@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-rust-modules",
-  "description": "Rust tests of elektron-native-boot that scan the module library; runs when module sources, fixtures, devices or the SDK manifest change. The patchkit tests are its own targets: rust-tests (cached library tests) and rust-tests-integration.",
+  "description": "Rust tests that read the module library or the port files: digi-engine's patched_boot test, which builds content modules, and the tests of elektron-native-boot, which compare images with ports/. Runs when module sources, fixtures, devices, ports or the SDK manifest change. The patchkit tests are its own targets: rust-tests (cached library tests) and rust-tests-integration.",
   "targets": {
     "rust-tests": {
       "executor": "nx:run-commands",
@@ -21,7 +21,7 @@
         "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*", { "externalDependencies": ["smol-toml"] }],
       "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo nextest run -p elektron-native-boot --release --locked --offline",
+        "command": "node tools/nx/rust-env.mjs -- cargo nextest run -p elektron-native-boot -p digi-engine --release --locked --offline -E 'package(elektron-native-boot) | binary(patched_boot)'",
         "cwd": "."
       }
     }

@@ -50,11 +50,7 @@ export const targetRules = {
         const device = answers.device;
         if (!device) {
           // a port that does not answer: the app's target changes, the document does not
-          steps.push({
-            kind: 'note',
-            text: `No device answered on ${target.port}. The workspace keeps its target.`,
-            announce: false,
-          });
+          steps.push({ kind: 'warn', text: `No device answered on ${target.port}. The workspace keeps its target.` });
         } else if (empty) {
           steps.push({ kind: 'edit', edit: { edit: 'firstTarget', device: device.model, port: target.port } });
         } else {

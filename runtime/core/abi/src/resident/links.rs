@@ -20,6 +20,12 @@ pub struct LinkRows {
     pub dl_stats_hook: *const (),
     /// `core/dsp-link`: `void dl_tick_cb_drop(u32 start, u32 end)`, clears the per-block callback that points into a range.
     pub dl_tick_cb_drop: *const (),
+    /// `core/dsp-link`: `int dl_playhead(u32 *word)`, header word 2 of the last reply record (0, or -1 without a record address).
+    pub dl_playhead: *const (),
+    /// `core/peer-audio`: `int peer_audio_playhead_select(u32 wire)`.
+    pub peer_audio_playhead_select: *const (),
+    /// `core/peer-audio`: `int peer_audio_playhead(u32 *word)`.
+    pub peer_audio_playhead: *const (),
 }
 
 // The addresses name functions and tables of the image for the whole run of the system; the rows are built once and only read.

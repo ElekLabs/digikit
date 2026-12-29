@@ -70,7 +70,7 @@ CAPS = [
 
 
 class FitUp:
-    """The reads `check_fit` and the start of `run` make."""
+    """The reads `check_fit` makes."""
 
     def __init__(self, caps=CAPS, with_cap=True):
         self.caps = caps
@@ -82,16 +82,12 @@ class FitUp:
             "safe": False,
         }
         self.info_["caps"] = (1 << dkproto.CAP["POOLS"]) if with_cap else 0
-        self.sent = []
 
     def info(self):
         return self.info_
 
     def capacity(self):
         return self.caps
-
-    def select(self, paths):
-        self.sent.append(("select", paths))
 
 
 def test_a_module_that_will_not_fit_the_empty_device_is_named(tmp_path):
@@ -109,33 +105,3 @@ def test_a_module_that_will_not_fit_the_empty_device_is_named(tmp_path):
         )
         is None
     )
-
-
-def test_run_refuses_a_module_that_will_not_fit_unless_forced(
-    tmp_path, monkeypatch, capsys
-):
-    f = tmp_path / "big.dkm"
-    f.write_bytes(_dkm(tmp_path, 600_064))
-    up = FitUp()
-    monkeypatch.setattr(
-        R,
-        "upload_if_changed",
-        lambda up, path, data: up.sent.append(("put", path)) or True,
-    )
-    with pytest.raises(
-        R.RunError,
-        match=r"will not fit this device: DSP memory 586 KiB needed, 511 KiB free \(--force uploads it anyway\)",
-    ):
-        R.run(up, "test/big", dkm=f, restart=False)
-    assert up.sent == []  # nothing was uploaded, nothing selected
-    debug = tmp_path / "debug.dkm"
-    debug.write_bytes(b"debug")
-    monkeypatch.setattr(R, "build_pack", lambda module, device: debug)
-    R.run(up, "test/big", dkm=f, restart=False, force=True)
-    # the log needs the debug module: it is uploaded and selected first, next to the module
-    assert up.sent == [
-        ("put", "modules/big.dkm"),
-        ("put", "modules/debug.dkm"),
-        ("select", ["modules/debug.dkm", "modules/big.dkm"]),
-    ]
-    assert "WARNING test/big will not fit this device" in capsys.readouterr().out

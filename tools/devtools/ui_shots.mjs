@@ -113,9 +113,16 @@ const modulesReady = async (p) => {
     await p.wait(100);
   }
 };
+/** The sidebar's MODULES section is there: the pages of the loaded modules are built after the inventory and their settings are read. */
+const moduleSection = (p) =>
+  p.until(
+    "[...document.querySelectorAll('.side-group')].some((e) => e.textContent === 'Modules')",
+    'The sidebar has no Modules section',
+  );
+
 /** Page helpers: `p.eval(js)`, `p.click(text)`, `p.tick(labelRegexSource)`, `p.hover(selector)`, `p.wait(ms)`. */
-/** Show `name` (Scope, Spectrum, Performance or Log) in the first pane of the instrument dock: open the dock from the title bar's Instruments
- * toggle when it is closed, then use the pane's picker. */
+/** Show `name` (Scope, Spectrum, Performance or Log) in the instrument dock: open the dock from the title bar's Instruments toggle when it
+ * is closed, then pick the tab on the side where the instrument lives. */
 const openInstrument = async (p, name) => {
   await p.eval(
     "(() => { if (!document.querySelector('.workbench-dock')) document.querySelector('button[aria-label=\"Instruments\"]')?.click(); })()",
@@ -123,13 +130,12 @@ const openInstrument = async (p, name) => {
   await p.until("document.querySelector('.workbench-dock')", 'The instrument dock did not open');
   await p.click(name, '.dock-pick');
 };
-/** Split the dock and show `name` in the second pane. */
-const splitDock = async (p, name) => {
+/** Split the dock with `left` shown on the left side and `right` on the right: Split moves the active tab to the new right side. */
+const splitDock = async (p, left, right) => {
+  await openInstrument(p, right);
   await p.click('Split', '.dock-button');
   await p.until("document.querySelectorAll('.dock-pane').length === 2", 'The dock did not split');
-  await p.eval(
-    `[...document.querySelectorAll('.dock-pane')][1].querySelectorAll('.dock-pick').forEach((b) => b.textContent === ${JSON.stringify(name)} && b.click())`,
-  );
+  await openInstrument(p, left);
 };
 /** The Metrics view of Performance in the dock (the inspector no longer has a Metrics tab). */
 const showMetrics = async (p) => {
@@ -157,7 +163,7 @@ const pickTarget = async (p, label) => {
       const popover = document.querySelector('.menu-popover[aria-label="Target"]');
       if (!popover?.matches(':popover-open')) { trigger.click(); return false; }
       const row = [...popover.querySelectorAll('.menu-row')].find((r) => r.textContent.includes(${JSON.stringify(label)}));
-      if (!row) return false;
+      if (!row || row.getAttribute('aria-disabled') === 'true') return false;
       row.click();
       return true;
     })()`);
@@ -1624,7 +1630,7 @@ const SCENES = [
   },
   // ---- the Memory panel (preview/memory-backend.mock.ts): bars per resource, segments per loaded module; mem=pluck|full|empty|dsp ----
   {
-    // a Digitone II with Pluck and Remote control loaded and one module that is not in the library ("other")
+    // a Digitone II with Pluck and Remote Control loaded and one module that is not in the library ("other")
     name: 'memory-dn2',
     q: 'page=files&card=dn2&mem=pluck',
     size: WIDE,
@@ -2099,7 +2105,7 @@ const SCENES = [
   // README shots: the site's modules and its device screens
   // ---- the workbench layout: the title bar's menus, the split dock, the enlarged screen, Settings › Layout and the New Workspace dialog ----
   {
-    // the Workspace menu with its Firmware submenu opened from the keyboard
+    // the Workspace menu with its Open Recent submenu opened from the keyboard
     name: 'titlebar-workspace-menu',
     q: 'page=emulator&setup',
     size: WIDE,
@@ -2107,11 +2113,12 @@ const SCENES = [
       await openMenu(p, '.workspace-trigger', 'Workspace');
       await p.eval("document.querySelector('.workspace-trigger').focus()");
       await p.key('ArrowDown', { code: 'ArrowDown', vk: 40 });
-      await p.key('f', { code: 'KeyF', vk: 70 });
+      await p.key('ArrowDown', { code: 'ArrowDown', vk: 40 });
+      await p.key('ArrowDown', { code: 'ArrowDown', vk: 40 });
       await p.key('ArrowRight', { code: 'ArrowRight', vk: 39 });
       await p.until(
-        "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Firmware' && m.matches(':popover-open'))",
-        'The Firmware submenu did not open',
+        "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Open Recent' && m.matches(':popover-open'))",
+        'The Open Recent submenu did not open',
       );
     },
   },
@@ -2138,8 +2145,7 @@ const SCENES = [
     q: 'page=emulator',
     size: WIDE,
     steps: async (p) => {
-      await openInstrument(p, 'Scope');
-      await splitDock(p, 'Performance');
+      await splitDock(p, 'Scope', 'Performance');
       await p.until("document.querySelector('.analyzer-plot canvas')", 'The Scope did not draw');
     },
   },
@@ -2210,16 +2216,16 @@ const SCENES = [
     },
   },
   {
-    // an emulator workspace (Change Firmware opens the unsaved one) with the Card submenu of the Workspace menu open
+    // an emulator workspace (Change Firmware opens the unsaved one) with the Card submenu of the Target menu open
     name: 'workspace-card-menu',
     q: 'page=emulator&setup',
     size: WIDE,
     steps: async (p) => {
-      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await openMenu(p, '.target-trigger', 'Target');
       await p.click(/^Firmware/, '.menu-row');
       await p.click(/^Change Firmware…/, '.menu-row');
       await p.wait(1500);
-      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await openMenu(p, '.target-trigger', 'Target');
       await p.click(/^Card/, '.menu-row');
       await p.until(
         "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Card' && m.matches(':popover-open'))",
@@ -2231,7 +2237,10 @@ const SCENES = [
     name: 'readme-emulator',
     q: 'page=emulator&card=dn2&frame=device-modules',
     size: WIDE,
-    steps: async (p) => p.wait(700),
+    steps: async (p) => {
+      await moduleSection(p);
+      await p.wait(700);
+    },
   },
   {
     // the Scope on the emulator's output (the preview's harmonic source) with the Metrics of Performance beside it, in the split dock
@@ -2239,14 +2248,14 @@ const SCENES = [
     q: 'page=emulator&card=dn2&frame=device-modules&seed=1',
     size: WIDE,
     steps: async (p) => {
-      await openInstrument(p, 'Scope');
+      await moduleSection(p);
+      await splitDock(p, 'Scope', 'Performance');
       await waitForAnalyzer(
         p,
         "document.querySelector('.analyzer-plot canvas')?.width > 0 && Math.abs(parseFloat(document.querySelector('.analyzer-meters tbody td:last-child')?.textContent) - 440) < 2",
         'Missing emulator trace or pitch',
       );
       await p.click(/^Freeze$/);
-      await splitDock(p, 'Performance');
       await p.click(/^Metrics$/, '.performance-modes button');
       await p.until(
         "[...document.querySelectorAll('.metrics dd')].length > 0 && [...document.querySelectorAll('.metrics dd')].every((d) => d.textContent !== '—') && /real time/.test(document.querySelector('.metrics')?.textContent)",
@@ -2261,6 +2270,7 @@ const SCENES = [
     q: 'page=emulator&card=dn2&frame=device-modules&perfHistory=60&seed=1',
     size: WIDE,
     steps: async (p) => {
+      await moduleSection(p);
       await openInstrument(p, 'Performance');
       await p.until(
         "document.querySelector('.performance-cf dd')?.textContent?.endsWith('%') && document.querySelector('.performance-dsp dd')?.textContent?.endsWith('%')",
@@ -2279,6 +2289,7 @@ const SCENES = [
     q: 'mode=modules&lib=site',
     size: WIDE,
     steps: async (p) => {
+      await moduleSection(p);
       await p.wait(500);
       // tick the first two library rows that can be installed
       await p.eval(

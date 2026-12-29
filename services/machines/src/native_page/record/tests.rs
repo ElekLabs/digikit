@@ -24,6 +24,14 @@ fn replacement_callback_checks_version_index_and_binding_bounds() {
     assert_eq!(unsafe { check(KIND_V2, page1.as_ptr(), 1, 8) }, OK);
     put(&mut page1, 44, 3);
     assert_eq!(unsafe { check(KIND_V2, page1.as_ptr(), 1, 8) }, E_FORMAT);
+    // the playhead flag (4) is free of the page index; a flag past it is unknown
+    put(&mut page1, 44, 6);
+    assert_eq!(unsafe { check(KIND_V2, page1.as_ptr(), 1, 8) }, OK);
+    put(&mut page1, 44, 8);
+    assert_eq!(unsafe { check(KIND_V2, page1.as_ptr(), 1, 8) }, E_FORMAT);
+    put(&mut body, 44, 5);
+    assert_eq!(unsafe { check(KIND_V2, body.as_ptr(), 1, 8) }, OK);
+    put(&mut body, 44, 1);
     for (offset, value) in [(0, 1), (40, 2), (44, 2), (52, 1), (56, 8)] {
         let mut bad = body;
         put(&mut bad, offset, value);

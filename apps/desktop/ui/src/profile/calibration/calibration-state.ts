@@ -56,7 +56,8 @@ export function createCalibrationState(deps: CalibrationStateDeps) {
     () => (deps.visible?.() ?? true) && profile()?.name,
     async (name) => (await calibrator.tracks?.(name).catch(() => [] as number[])) ?? [],
   );
-  const note = () => trackNote(tracks() ?? []);
+  // not `settled`: while another profile's tracks load, the previous profile's note must not show
+  const note = () => trackNote((tracks.loading ? undefined : tracks()) ?? []);
   const [running, setRunning] = createSignal(false);
   const [stopping, setStopping] = createSignal(false);
   const [progress, setProgress] = createSignal('');

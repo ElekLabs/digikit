@@ -84,6 +84,36 @@ mark = "D"
 rule = "fw/view:cf_func"
 
 [[anchor]]
+name = "cf.view.site.fx_page_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x401e2218
+len = 4
+sha256 = "a0efdb6f202624aab584c526a224ce80b2e3edf966b861a28dea9f533ef24f5b"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
+name = "cf.view.site.master_page_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x401e251c
+len = 4
+sha256 = "e5353188c2edda1f0c3fd47b34aa3274d6580fdb737ab830f59e53bf6d1fd985"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
+name = "cf.view.site.parameter_page_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x401e1038
+len = 4
+sha256 = "c7605a01050209c7b09411f25987409d9b3914b47c65afa2893bd043c6e43d14"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
 name = "cf.view.site.sp_view_cb_vptr_lit"
 cpu = "cf"
 kind = "data"
@@ -133,6 +163,17 @@ addr = 0x44647900
 src = 0x4018c8e6
 len = 4
 sha256 = "74c8f17989fe6bc85e9d0fa8aafc457c376aae46de6562cba75ece3d8d7277b6"
+mark = "D"
+rule = "fw/view:cf_literal"
+
+[[anchor]]
+name = "cf.view.value.main_screen"
+cpu = "cf"
+kind = "value"
+addr = 0x44647980
+src = 0x4018e79a
+len = 4
+sha256 = "71f6136ea21cd2bac8031f8591a9b310cb5872729140ce8fd7c75bfa35345bed"
 mark = "D"
 rule = "fw/view:cf_literal"
 

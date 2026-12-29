@@ -25,15 +25,23 @@ pub struct CGallery {
 
 extern "C" {
     fn dk_story_list(count: *mut u32) -> *const CStory;
+    fn dk_story_undrawn(n: u32) -> *const std::ffi::c_char;
     fn dk_story_run(draw: extern "C" fn(*const CCanvas), page: *const c_void, cut: *mut CClipCount);
+    fn dk_story_run_recorded(
+        draw: extern "C" fn(*const CCanvas),
+        page: *const c_void,
+        cut: *mut CClipCount,
+    );
     fn dk_gallery_list(width: u32, height: u32, count: *mut u32) -> *const CGallery;
     fn dk_gallery_run(story: *const CGallery, page: *const c_void, cut: *mut CClipCount);
 }
 
-/// How a story is drawn: a story of the tables (index.c), or a page of the Contexts gallery (host/contexts.c).
+/// How a story is drawn: a story of the tables (the index that build.rs writes), or a page of the Contexts gallery (host/contexts.c).
 #[derive(Clone, Copy)]
 pub enum Draw {
     Table(extern "C" fn(*const CCanvas)),
+    /// A story of the tables whose text boxes are kept (`take_boxes`).
+    Recorded(extern "C" fn(*const CCanvas)),
     Gallery(*const CGallery),
 }
 
@@ -45,6 +53,7 @@ impl Draw {
         unsafe {
             match self {
                 Draw::Table(draw) => dk_story_run(draw, page, cut),
+                Draw::Recorded(draw) => dk_story_run_recorded(draw, page, cut),
                 Draw::Gallery(story) => dk_gallery_run(story, page, cut),
             }
         }
@@ -60,6 +69,10 @@ pub struct Story {
     pub desc: String,
     /// Drawn on the whole screen (the device's `[screen]` size) and not on the machine page canvas (`dk_story.screen`).
     pub screen: bool,
+    /// Declares that it cuts a text on purpose (`DK_STORY_CUTS_TEXT`).
+    pub cuts_text: bool,
+    /// Its text boxes are written beside the golden (`DK_STORY_BOXES`): a screen story that a device test compares with its screen.
+    pub boxes: bool,
 }
 
 impl Story {
@@ -69,10 +82,19 @@ impl Story {
     }
 }
 
+/// The screen files whose draw has not run since the start (build.rs `drawn_screens`). Read it after every story is rendered.
+pub fn undrawn_screens() -> Vec<String> {
+    (0..)
+        .map(|n| unsafe { dk_story_undrawn(n) })
+        .take_while(|p| !p.is_null())
+        .map(|p| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
+        .collect()
+}
+
 /// The stories of the tables and the pages of the Contexts gallery for a `width` x `height` screen.
 pub fn stories(width: u32, height: u32) -> Vec<Story> {
     let mut count = 0u32;
-    // SAFETY: the table of sdk/stories/index.c: `count` entries, static
+    // SAFETY: the table of the generated index: `count` entries, static
     let list = unsafe { std::slice::from_raw_parts(dk_story_list(&mut count), count as usize) };
     list.iter()
         .map(|s| Story {
@@ -80,7 +102,11 @@ pub fn stories(width: u32, height: u32) -> Vec<Story> {
             name: unsafe { CStr::from_ptr(s.name) }
                 .to_string_lossy()
                 .into_owned(),
-            draw: Draw::Table(s.draw),
+            draw: if s.canvas & 4 != 0 {
+                Draw::Recorded(s.draw)
+            } else {
+                Draw::Table(s.draw)
+            },
             // SAFETY: NULL or a string literal of the story table
             contract: (!s.contract.is_null()).then(|| {
                 unsafe { CStr::from_ptr(s.contract) }
@@ -91,7 +117,9 @@ pub fn stories(width: u32, height: u32) -> Vec<Story> {
             desc: unsafe { CStr::from_ptr(s.desc) }
                 .to_string_lossy()
                 .into_owned(),
-            screen: s.canvas != 0,
+            screen: s.canvas & 1 != 0,
+            cuts_text: s.canvas & 2 != 0,
+            boxes: s.canvas & 4 != 0,
         })
         .chain(gallery(width, height))
         .collect()
@@ -116,8 +144,26 @@ fn gallery(width: u32, height: u32) -> Vec<Story> {
                 .to_string_lossy()
                 .into_owned(),
             screen: false,
+            cuts_text: false,
+            boxes: false,
         })
         .collect()
+}
+
+thread_local! {
+    /// The text boxes of the recorded story that drew last: x, y, width, height.
+    static BOXES: std::cell::RefCell<Vec<[i32; 4]>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The boxes of the recorded stories drawn since the last call.
+pub fn take_boxes() -> Vec<[i32; 4]> {
+    BOXES.take()
+}
+
+/// `dk_story_text_box` of sdk/stories/host/boxes.c.
+#[no_mangle]
+pub extern "C" fn dk_story_text_box(x: i32, y: i32, w: i32, h: i32) {
+    BOXES.with_borrow_mut(|boxes| boxes.push([x, y, w, h]));
 }
 
 static GLYPHS: OnceLock<CGlyphs> = OnceLock::new();

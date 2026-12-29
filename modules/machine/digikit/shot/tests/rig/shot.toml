@@ -21,7 +21,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -68,7 +68,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.check]]
@@ -109,7 +109,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 10240, end = 25600, play = 768, pitch = 16384 }
+params = { smp = 0, start = 10240, end = 25600, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -151,7 +151,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 12800, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 12800, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -193,7 +193,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+params = { smp = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -235,7 +235,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 5120, end = 32512, play = 0, pitch = 16384 }
+params = { smp = 0, start = 5120, end = 32512, play = 0, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -277,7 +277,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -319,7 +319,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 48
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -342,8 +342,12 @@ tol = 2
 signed = true
 
 
+# On the DT2 the PITCH parameter rides the stock TUNE knob (knob 0): the voice reads its own word neutral (pinned to the default) and the tune is folded into the pitch, a semitone for
+# each 256. The three cases below give the offsets as that tune word (+12 semitones is 16384 + 3072); the module-word formula (3/2048 of a semitone for each unit) is the DN2's.
+
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch+12"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -361,7 +365,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 24576 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 19456 }
 blocks = 8
 
 [[case.check]]
@@ -386,6 +390,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch-12"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -403,7 +408,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 8192 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 13312 }
 blocks = 8
 
 [[case.check]]
@@ -428,6 +433,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: note+7,pitch+2.25"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -445,7 +451,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 17920 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16960 }
 blocks = 8
 
 [[case.check]]
@@ -487,7 +493,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -529,7 +535,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -571,7 +577,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 768, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 768, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -624,13 +630,13 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -676,13 +682,13 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.check]]
@@ -717,7 +723,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -751,7 +757,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 3840, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 3840, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -785,7 +791,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 4096, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 4096, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -819,7 +825,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -853,7 +859,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -898,31 +904,31 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -986,31 +992,31 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.check]]
@@ -1063,7 +1069,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -1097,7 +1103,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1146,7 +1152,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1184,7 +1190,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['rec', 0, 0], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1217,7 +1223,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['ctl', 0, 1], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1250,7 +1256,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['rec', 5, 2], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1283,7 +1289,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['rec', 2, 0], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1382,7 +1388,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1427,7 +1433,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1467,7 +1473,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
+params = { smp = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -1511,7 +1517,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 6503, end = 16256, play = 256, pitch = 16384 }
+params = { smp = 0, start = 6503, end = 16256, play = 256, pitch = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -1555,7 +1561,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
+params = { smp = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1599,7 +1605,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1643,7 +1649,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 16256, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 16256, play = 768, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1682,7 +1688,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1721,7 +1727,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 0, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 0, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1771,7 +1777,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 3252, end = 32512, play = 0, pitch = 16384 }
+params = { smp = 0, start = 3252, end = 32512, play = 0, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1815,7 +1821,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 20
 
 [[case.check]]
@@ -1846,7 +1852,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 20
 
 [[case.check]]
@@ -1877,7 +1883,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 48
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 20
 
 [[case.check]]
@@ -1908,13 +1914,13 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 
 [[case.check]]
@@ -1950,13 +1956,13 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 4
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.check]]
@@ -1970,3 +1976,373 @@ kind = "cursor"
 block = 5
 index = 2
 equals = 32
+
+# The playhead (sdk/dsp/contract/dk_playhead.inc): the word the voice publishes for the selected track is the voice's cursor while it sounds, and 0 when it does not.
+
+[[case]]
+name = "the playhead is the cursor: forward (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: reverse (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 4]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: loop (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 512, pitch = 16384 }
+blocks = 14
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 14]
+cursor_index = 2
+
+[[case]]
+name = "the playhead publishes nothing for a track that is not selected (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 3
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 5
+
+[[case.check]]
+kind = "playhead"
+blocks = [0, 5]
+active = false
+
+[[case]]
+name = "the playhead is the cursor: forward (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: reverse (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 4]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: loop (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 512, pitch = 16384 }
+blocks = 14
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 14]
+cursor_index = 2
+
+[[case]]
+name = "the playhead publishes nothing for a track that is not selected (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 3
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 5
+
+[[case.check]]
+kind = "playhead"
+blocks = [0, 5]
+active = false
+
+[[case]]
+name = "the playhead names the slot of a p-locked entry (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 5
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead names the entry that sounds when the chosen one is empty (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead names the slot of a p-locked entry (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 5
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead names the entry that sounds when the chosen one is empty (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false

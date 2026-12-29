@@ -1,4 +1,5 @@
 import { closureOf, type ModuleManifest } from '../emulator/module-manifests.ts';
+import { digikitRowIndex } from '../digikit-rows.ts';
 import type { Device } from '../firmware-inputs.ts';
 import { BASE_PATCH_SET, type DevRequest } from './request.ts';
 
@@ -16,15 +17,25 @@ const settingsKeys = (to: string, shot: string) => `tap:NO,tap:SETTINGS,wait:400
 /** The real DIGIKIT menu of the system package. */
 export const MENU_PRESET: Preset = {
   request: { target: BASE_PATCH_SET, store: [], trace: false },
-  keys: settingsKeys('tap:DOWN*8', 'digikit-menu'),
+  keys: settingsKeys('menu:last', 'digikit-menu'),
   only: 'dn2',
 };
 
 /** The module kinds the faceplate preview can show. */
 const RUNTIME_KINDS = ['machine', 'fx', 'service'];
 
-/** Tool kinds: a module with its own SETTINGS row (`dk_ui_settings_row`), opened from the list. */
+/** Tool kinds: a module that opens a page of its own, from a menu row. */
 const TOOL_KINDS = ['tool', 'raw'];
+
+/**
+ * A tool's keys, from the stock SETTINGS list, whose last row is DIGIKIT (a `raw` fixture that adds rows of its own with `dk_ui_settings_row` adds them behind it, so the last one is
+ * its row). A module with a DIGIKIT row (`dk_module_menu_row`) goes on to that row, found by its text; one without stays on the view the last row opens.
+ */
+const toolKeys = (row: string | undefined, moduleRows: readonly string[]) =>
+  settingsKeys(
+    row === undefined ? 'menu:last' : `menu:last,tap:YES,wait:600,tap:DOWN*${digikitRowIndex(row, moduleRows)}`,
+    'module',
+  );
 
 /** Stock machine rows to step through from the first one to the preview's row, per device (the stock rows differ). */
 const MACHINE_ROWS: Record<string, number> = { dt2: 7, dn2: 5 };
@@ -47,7 +58,7 @@ export function resolveModuleId(
 
 /**
  * The preview of one module: it goes on the card of the `emulator` image and is selected at boot. A machine is opened on its source row (the first machine
- * follows the stock rows of the device), a tool on its own SETTINGS row (the last: the firmware appends a module's row at the end of the list), anything else in DIGIKIT, MODULES. Its dependencies must be in the base set.
+ * follows the stock rows of the device), a tool by `toolKeys`, anything else in DIGIKIT, MODULES. Its dependencies must be in the base set.
  */
 export function modulePreset(
   name: string,
@@ -86,7 +97,10 @@ export function modulePreset(
           { shot: 'module' },
         ])
       : TOOL_KINDS.includes(kind)
-        ? settingsKeys('menu:last', 'module')
-        : 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:DOWN*3,tap:YES,wait:600,shot:module';
+        ? toolKeys(
+            read(id).menuRow,
+            closureOf([id], read).flatMap((m) => read(m).menuRow ?? []),
+          )
+        : 'tap:NO,tap:SETTINGS,wait:400,menu:last,tap:YES,wait:600,tap:UP*8,tap:DOWN*3,tap:YES,wait:600,shot:module';
   return { id, preset: { request: { target: BASE_PATCH_SET, store: [`${id}*`], trace: false }, keys } };
 }

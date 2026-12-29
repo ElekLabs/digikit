@@ -5,8 +5,8 @@ use super::refused::RefusedList;
 use super::{LifecycleError, PackageManager};
 use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::steps::Steps;
-use crate::{PackageId, MAX_PACKAGES};
-use dkrt_abi::provider::Declarations;
+use crate::{PackageId, State, MAX_PACKAGES};
+use dkrt_abi::provider::{Declarations, Status, Step};
 use dkrt_fit::ledger::{
     Aggregate, ClaimError, FitError, LedgerError, Owner, OwnerId, PoolKey, ResourceDecl, Want,
     MAX_POOLS,
@@ -75,29 +75,62 @@ where
             })
     }
 
-    /// Claims `units` of the pool `pool` (a name hash) of the service `service`, as that service: what it takes at run time and no record of a module claims (a send cell, whose
-    /// route is chosen while the device runs). `None`: no such service is up. `Some(Err)`: the pool's limit is spent.
-    pub fn claim_service_units(
+    /// The pool `pool` (a name hash) of the service `service`, when the service and `module` are both packages of the graph.
+    fn pool_for(&self, service: u32, pool: u32, module: PackageId) -> Option<PoolKey> {
+        self.graph.node(module)?;
+        let p = self.package_providing(service)?;
+        Some(PoolKey::new(Owner::Package(owner_id(p)), pool))
+    }
+
+    /// Claims one unit of the pool `pool` of the service `service` for `module`, which holds it from here on: what the device chooses while it runs and no record of
+    /// the module claims (a send cell). `place` is which one, from 0. The unit goes back with the module's other claims.
+    /// `None`: no such service is up, or no such module. `Some(Err)`: the pool's limit is spent.
+    pub fn claim_for(
         &mut self,
         service: u32,
         pool: u32,
-        units: u32,
+        module: PackageId,
+        place: u8,
     ) -> Option<Result<(), ClaimError>> {
-        let p = self.package_providing(service)?;
-        let want = Want::new(PoolKey::new(Owner::Package(owner_id(p)), pool), units);
-        Some(self.ledger.claim(owner_id(p), &[want]))
+        let key = self.pool_for(service, pool, module)?;
+        let claimed = self.ledger.claim_place(owner_id(module), key, place);
+        if let Err(ClaimError::Short(short)) = claimed {
+            self.spent = Some((module, short));
+        }
+        Some(claimed)
     }
 
-    /// Returns `units` of what the service `service` took of its pool `pool` with [`Self::claim_service_units`]. `false`: no such service is up.
-    pub fn release_service_units(&mut self, service: u32, pool: u32, units: u32) -> bool {
-        let Some(p) = self.package_providing(service) else {
+    /// One `attach` call of `p`; a failure carries its reason ([`Self::attach_refusal`]).
+    pub(super) fn attach_call(
+        &mut self,
+        p: PackageId,
+        services: &[PackageId],
+    ) -> Result<Step, LifecycleError> {
+        self.spent = None;
+        let attached = self.host.attach(p, services);
+        attached.map_err(|status| self.attach_refusal(p, status))
+    }
+
+    /// Why the attach of `p` that answered `status` failed: the shortage its own run-time claim met during it, else the step's status.
+    fn attach_refusal(&mut self, p: PackageId, status: Status) -> LifecycleError {
+        if let Some((package, short)) = self.spent.take() {
+            if package == p && status == dkrt_sdk::E_PLAN_FIT {
+                return LifecycleError::Short { package, short };
+            }
+        }
+        LifecycleError::Failed {
+            package: p,
+            entering: State::Active,
+            status,
+        }
+    }
+
+    /// Returns the unit [`Self::claim_for`] took. `false`: no such service or module.
+    pub fn release_for(&mut self, service: u32, pool: u32, module: PackageId, place: u8) -> bool {
+        let Some(key) = self.pool_for(service, pool, module) else {
             return false;
         };
-        self.ledger.release_units(
-            owner_id(p),
-            PoolKey::new(Owner::Package(owner_id(p)), pool),
-            units,
-        );
+        self.ledger.release_place(owner_id(module), key, place);
         true
     }
 

@@ -1,0 +1,6 @@
+{
+  "name": "@digi/module-generator",
+  "private": true,
+  "type": "module",
+  "generators": "./generators.json"
+}

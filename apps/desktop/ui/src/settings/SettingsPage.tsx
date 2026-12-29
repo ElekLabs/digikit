@@ -116,8 +116,8 @@ export default function SettingsPage(props: SettingsPageProps) {
           </SettingsGroup>
           <SettingsGroup id="settings-workspaces" title="Workspaces">
             <SettingRow
-              label="Reopen last workspace at start"
-              description="Opens the workspace you used last. A hardware workspace selects its device."
+              label="Start emulator when the app opens"
+              description="The last workspace always opens. This also starts its emulator."
             >
               <Switch
                 checked={props.startup.loadOnStart()}

@@ -49,6 +49,11 @@ export function fakeEmu(over: { dsp?: DspMode; status?: { dsp?: string; audio?: 
     device: 'dn2',
     dsp,
     runDir: '/run',
+    // a runtime with the debug module and a quiet log
+    log: {
+      info: async () => ({ log_sink: true, safe_mode: false }) as never,
+      logPage: async () => [0, 0, []],
+    },
     clock,
     status: async () => over.status ?? { dsp, audio: dsp === 'sharc' ? {} : null },
     stack: async () => emu.stackNow,

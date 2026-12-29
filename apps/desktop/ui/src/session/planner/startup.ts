@@ -99,7 +99,7 @@ export function starting(facts: SessionFacts, command: Command, answers: Answers
       const boot: Step[] =
         plan.boot && document.emulator && !owned ? startSteps(emulatorOf(document).firmware.path) : [];
       return makePlan(
-        'Starting emulator',
+        boot.length ? 'Starting emulator' : 'Opening workspace',
         [
           { kind: 'setDocument', workspace: plan.workspace },
           ...recoverySteps(facts, plan.workspace),

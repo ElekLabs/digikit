@@ -2,6 +2,7 @@
 //! generated code and the catalogue (`catalogue`) carry. Nothing here names a service: a folder with a manifest of `role = "service"` is one.
 
 use crate::error::*;
+use crate::resource::{ImageTable, PlatformTables};
 use crate::service_decl::ServiceDecl;
 use serde::Deserialize;
 use std::path::Path;
@@ -19,6 +20,8 @@ pub struct ServiceFile {
     pub version: String,
     /// `[module] callback_order`: the order of the services' callbacks, which is also the order of their generated `[[service]]` rows.
     pub callback_order: u32,
+    /// The devices `[targets]` names, by short name.
+    pub targets: Vec<String>,
     pub decl: ServiceDecl,
 }
 
@@ -27,6 +30,8 @@ struct Head {
     module: ModuleHead,
     #[serde(default)]
     service: ServiceDecl,
+    #[serde(default)]
+    targets: std::collections::BTreeMap<String, toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -44,7 +49,7 @@ struct ModuleHead {
 
 /// The service manifest in `text`, read from `path` (for messages): `None` when it is not a service. The declarations are checked
 /// (`ServiceDecl::validate`).
-pub fn parse(path: &str, text: &str) -> Result<Option<ServiceFile>> {
+pub fn parse(path: &str, text: &str, tables: &[ImageTable]) -> Result<Option<ServiceFile>> {
     let head: Head = toml::from_str(text).map_err(|e| err!("{path}: {e}"))?;
     if head.module.role.as_deref() != Some("service") {
         return Ok(None);
@@ -54,20 +59,56 @@ pub fn parse(path: &str, text: &str) -> Result<Option<ServiceFile>> {
             "{path}: a module of role \"service\" names its `service`"
         ));
     };
+    head.service.validate(&head.module.id)?;
+    let targets: Vec<String> = head
+        .targets
+        .keys()
+        .map(|t| t.split('-').next().unwrap_or(t).to_string())
+        .collect();
     head.service
-        .validate(&head.module.id, &crate::devdata::has_profile_key)?;
+        .check_numbers(&head.module.id, &targets, tables)?;
     Ok(Some(ServiceFile {
         service,
         path: path.to_string(),
         module: head.module.id.clone(),
         version: head.module.version,
         callback_order: head.module.callback_order,
+        targets,
         decl: head.service,
     }))
 }
 
+/// The runtime devices, by short name.
+pub(crate) fn runtime_devices() -> Vec<String> {
+    crate::devdata::profile_values()
+        .into_iter()
+        .map(|(short, _)| short)
+        .collect()
+}
+
+/// Whether `name` is a number of a runtime device's profile.
+pub(crate) fn is_number(name: &str) -> bool {
+    crate::devdata::profile_values()
+        .iter()
+        .any(|(_, keys)| keys.iter().any(|(k, _)| k == name))
+}
+
 /// The folders that hold one folder for each service (`<root>/<name>/dks/module.toml`): the services of the runtime and the fixture services of the tests.
 pub const ROOTS: [&str; 2] = ["services", "tests/fixtures/services"];
+
+/// Whether the `lib.rs` of a service file takes its hook table from `gen_hooks.rs`: it has the declaration `mod gen_hooks;` (a mention in a comment or a string does not count).
+/// `patchkit gen` writes the table for these services, and `service-check` has nothing to compare for them.
+pub fn declares_generated_hooks(lib_text: &str) -> bool {
+    lib_text.lines().any(|line| {
+        let code = line.split("//").next().unwrap_or("").trim();
+        let rest = match code.strip_prefix("pub") {
+            Some(r) if r.starts_with('(') => r.split_once(')').map_or("", |x| x.1),
+            Some(r) => r,
+            None => code,
+        };
+        rest.trim() == "mod gen_hooks;"
+    })
+}
 
 /// Every service manifest under `root/<ROOTS>/*/dks/`, in folder order. A folder of `ROOTS` that does not exist holds none.
 pub fn read(root: &Path) -> Result<Vec<ServiceFile>> {
@@ -81,6 +122,9 @@ pub fn read(root: &Path) -> Result<Vec<ServiceFile>> {
         here.sort();
         folders.extend(here);
     }
+    let platform = PlatformTables::read(root)?;
+    let runtime = runtime_devices();
+    let tables = platform.image_tables(&runtime, &is_number)?;
     let mut out: Vec<ServiceFile> = vec![];
     for folder in folders {
         let manifest = folder.join("dks/module.toml");
@@ -92,7 +136,7 @@ pub fn read(root: &Path) -> Result<Vec<ServiceFile>> {
             .unwrap_or(&manifest)
             .to_string_lossy()
             .into_owned();
-        if let Some(file) = parse(&rel, &text)? {
+        if let Some(file) = parse(&rel, &text, &tables)? {
             if let Some(first) = out.iter().find(|f| f.service == file.service) {
                 return Err(err!(
                     "{rel}: the service {} is also provided by {}",

@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,7 @@ from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.devtools import pid_dirs, size_cap, wb_pgo  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
 from tools.firmware import config  # noqa: E402
-from tools.patchkit import pk_device, pk_dsp_budget, pk_hostdir  # noqa: E402
+from tools.patchkit import pk_device, pk_dsp_budget  # noqa: E402
 
 OUT = ROOT / "out" / "runs" / "patchkit"
 
@@ -383,43 +383,60 @@ def install_system_package(folder: Path) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def system_package() -> bytes:
+    """The bytes of this checkout's system package."""
+    if not SYSTEM_PACKAGE_FILE.exists():
+        raise HarnessError(
+            f"missing {SYSTEM_PACKAGE_FILE}: run nx run core/runtime:package"
+        )
+    data = SYSTEM_PACKAGE_FILE.read_bytes()
+    if not data:
+        raise HarnessError(f"{SYSTEM_PACKAGE_FILE} is empty")
+    return data
+
+
+def cell_card_folder(device: str, root: Path = OUT) -> Path:
+    """The folder that a cell of DEVICE mounts: this checkout's system package at the store path that stage 1 reads
+    (without it a cell boots core-only) and, for a device with a sample card, the test sounds."""
+    files: dict[str, bytes] = {}
+    if pk_device.load(device).get("acceptance", {}).get("sample_card"):
+        # the sounds alone stay in `samples/`: the TypeScript card builder and the device test keys read them there
+        card_check.make_samples(root / "samples")
+        files = card_check.sample_files()
+    files[f"digikit/{SYSTEM_PACKAGE_STORE_PATH}"] = system_package()
+    return card_check.CardFolders(root / "card-content").of(files)
+
+
 PLUSDRIVE = ROOT / "dist" / "plusdrive" / "plusdrive"
 
 
 def build_package_card(folder: Path, device: str) -> str:
-    """The card image of FOLDER (`plusdrive build`, no project seeded: the same call as the TS card builder's), next to it."""
+    """The card image of FOLDER (`plusdrive build`, no project seeded: the same call as the TS card builder's), next to it.
+    FOLDER is content-named (`cell_card_folder`), so its name keys the image."""
     if not PLUSDRIVE.exists():
         raise HarnessError(f"missing {PLUSDRIVE}: run nx run plusdrive-format:cli")
-    package = (folder / "digikit" / SYSTEM_PACKAGE_STORE_PATH).read_bytes()
-    if not package:
-        raise HarnessError(f"{folder}: the system package to put on the card is empty")
-    key = hashlib.sha256(package).hexdigest()[:12]
-    image = (
-        folder.parent / f"{folder.name}-{key}.img"
-    )  # content-keyed: one build per package, callers hold the card lock
-    if image.exists():
-        return str(image)
-    tmp = image.with_name(f".{image.name}.{os.getpid()}.tmp")
-    try:
+
+    def build(image: Path) -> None:
+        package = (folder / "digikit" / SYSTEM_PACKAGE_STORE_PATH).read_bytes()
         r = subprocess.run(
-            [PLUSDRIVE, "build", folder, "-o", tmp, "--device", device, "--no-project"],
+            [PLUSDRIVE, "build", folder, "-o", image, "--device", device, "--no-project"],
             cwd=ROOT, capture_output=True, text=True, timeout=120,
         )  # fmt: skip
         if r.returncode:
             raise HarnessError(f"plusdrive build: {r.stderr}{r.stdout}")
         stored = subprocess.run(
-            [PLUSDRIVE, "store", "ls", tmp, "--device", device, "--cat", SYSTEM_PACKAGE_STORE_PATH],
+            [PLUSDRIVE, "store", "ls", image, "--device", device, "--cat", SYSTEM_PACKAGE_STORE_PATH],
             cwd=ROOT, capture_output=True, timeout=120,
         )  # fmt: skip
         why = package_mismatch(
             package, stored.stdout if stored.returncode == 0 else b""
         )
         if why:
-            raise HarnessError(f"{image}: not stored, {why}")
-        os.replace(tmp, image)
-    finally:
-        tmp.unlink(missing_ok=True)
-    return str(image)
+            raise HarnessError(f"{folder}: image not kept, {why}")
+
+    return str(
+        card_check.publish(folder.with_name(f"{folder.name}-{device}.img"), build)
+    )
 
 
 def package_mismatch(want: bytes, stored: bytes) -> str | None:
@@ -572,33 +589,6 @@ def plan_symbol(plan: dict[str, Any], name: str, module: str | None = None) -> i
     return found.pop()
 
 
-def runtime_text() -> str:
-    """The runtime version as the menu prints it (`major.minor.patch` of the packed value generated from sdk/sdk.toml)."""
-    from tools.device.dklog_kinds import RUNTIME_PACKED as v
-
-    return f"{v >> 16}.{v >> 8 & 255}.{v & 255}"
-
-
-def text_rows(
-    word: Callable[[int], int], base: int, count: int, stride: int
-) -> list[str]:
-    """COUNT NUL-terminated rows of STRIDE bytes at BASE, read by big-endian words (WORD(addr))."""
-    rows = []
-    for i in range(count):
-        raw = b"".join(
-            word(base + stride * i + 4 * k).to_bytes(4, "big")
-            for k in range(stride // 4)
-        )
-        rows.append(raw.split(b"\0")[0].decode("latin-1"))
-    return rows
-
-
-def missing_rows(rows: list[str], has: list[str]) -> list[str]:
-    """The strings of HAS (`{runtime}` expanded) that no row equals."""
-    want = [h.replace("{runtime}", runtime_text()) for h in has]
-    return [w for w in want if w not in rows]
-
-
 class Goldens:
     """Frame hashes (sha256 hex of the 1024 raw OLED bytes) keyed `DEV-FW/modset/segment/checkpoint`."""
 
@@ -735,10 +725,8 @@ class Session:
             sample = (
                 pk_device.load(cell.device).get("acceptance", {}).get("sample_card")
             )
-            folder = OUT / ("samples" if sample else f"card-package-{cell.device}")
-            if sample:
-                card_check.make_samples(folder)
-            install_system_package(folder)
+            folder = cell_card_folder(cell.device)
+            self.log(card_folder=str(folder))
             with boot_lock(self.cache_dir, Path(f"card-{self.cell.device}")):
                 if sample:
                     self.card = emu.call("card.load", dir=str(folder))["card"]
@@ -1101,32 +1089,6 @@ class Session:
             raise HarnessError(f"symbol {name}: the image has no plan")
         return plan_symbol(json.loads(plan.read_text()), name, module)
 
-    def static(self, name: str) -> int:
-        """The address of a static a host reads: a host-directory id (`MENU_ABOUT`: a static of the system package, found through
-        the resident `DKRT_HOST_DIR`, runtime/core/abi.toml) or else a symbol of the patch plan."""
-        if name not in pk_hostdir.ids():
-            return self.symbol(name)
-        emu = self.emu
-        assert emu is not None
-        return pk_hostdir.read_package_address(
-            lambda a: emu.peek32(a) or 0, self.symbol("DKRT_HOST_DIR"), name
-        )
-
-    def expect_text(self, want: dict[str, Any]) -> None:
-        emu = self.emu
-        assert emu is not None
-        base = self.static(want["rows"])
-        count = emu.peek32(self.static(want["count"])) or 0
-        rows = text_rows(
-            lambda a: emu.peek32(a) or 0, base, count, int(want.get("stride", 24))
-        )
-        lost = missing_rows(rows, list(want["has"]))
-        self.check(
-            f"text {want['rows']}",
-            not lost,
-            f"rows {rows}" if not lost else f"no row {lost} in {rows}",
-        )
-
     def expect_dsp(self, want: dict[str, Any]) -> None:
         emu = self.emu
         assert emu is not None
@@ -1205,8 +1167,6 @@ class Session:
                 self.expect_pcm_db(want.get("min"), want.get("max"))
             elif "expect_mem" in step:
                 self.expect_mem(step["expect_mem"])
-            elif "expect_text" in step:
-                self.expect_text(step["expect_text"])
             elif "expect_dsp" in step:
                 self.expect_dsp(step["expect_dsp"])
             elif "expect_no_fault" in step:

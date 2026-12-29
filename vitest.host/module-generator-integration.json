@@ -1,0 +1,6 @@
+{
+  "name": "module-generator-integration",
+  "dir": "tools/generators/module",
+  "include": "tests/*.integration.test.ts",
+  "testTimeout": 1800000
+}

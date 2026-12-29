@@ -78,8 +78,8 @@ export type Step = { text?: string } &
     | { kind: 'mount'; replacement?: string }
     /** The emulator the launcher loaded is the workspace's emulator now (nothing boots). */
     | { kind: 'adopt' }
-    /** The mounted card starts on the emulator (`why`: the line of the status area, "Started at 12:00"). */
-    | { kind: 'boot'; why: string }
+    /** The mounted card starts on the emulator (`why`: the line of the status area, "Started at 12:00"; `cold`: without its checkpoint, a Cold Boot of an emulator that does not run). */
+    | { kind: 'boot'; why: string; cold?: true }
     /** The running card is loaded again from the document as it is now: a Reload (`reload`), a Cold Boot (`cold`), the Runtime and DSP ticks. */
     | { kind: 'reboot'; how: 'reload' | 'cold'; why: string }
     /** The controller builds the stale modules and applies them to the running session (Rebuild Modules). */
@@ -90,6 +90,11 @@ export type Step = { text?: string } &
     | { kind: 'refollow' }
     | { kind: 'preserve' }
     | { kind: 'stop' }
+    /**
+     * The running jobs that are to end before the app goes are cancelled and waited for (close-guard.ts). `warned`: what the user was told;
+     * the step fails, and the app stays, when a job warns of something else by now (it moved on while the workspace was saved).
+     */
+    | { kind: 'stopWork'; warned: string }
     | { kind: 'selectTarget'; target: Target }
     | { kind: 'buildCard'; build: CardBuild }
     | { kind: 'copyDspReport'; module: string; source: DspReportSource }
@@ -103,10 +108,15 @@ export type Step = { text?: string } &
     | { kind: 'discardWorking'; id: string; whenClean?: true }
     /** A Log line; `announce` also puts it in the status bar. */
     | { kind: 'note'; text: string; announce: boolean }
+    /** Something that did not happen as asked and the user must see: a notice (which writes the Log line), until the next workspace opens. */
+    | { kind: 'warn'; text: string }
     /** The notice strip offers the recovery copy the open found (newer than the folder), or none: the offer was taken. */
     | { kind: 'offerRecovery'; offer: WorkspaceRecoveryOffer | undefined }
-    /** The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit. */
-    | { kind: 'hostQuit' }
+    /**
+     * The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit.
+     * `hostKeeps`: the steps before this one could not read the mounted card, so the host keeps the tracked document and the card.
+     */
+    | { kind: 'hostQuit'; hostKeeps?: true }
   );
 
 /**
@@ -154,8 +164,9 @@ export type Inquiry = {
   | { ask: 'destination'; purpose: 'save' | 'export'; name: string; for?: string }
   | { ask: 'device'; port?: string }
   | { ask: 'cardChange' }
-  | { ask: 'leave'; message: string; save: string; discard: string }
-  | { ask: 'confirm'; message: string; action: string }
+  /** `stay`: the label of the default answer that keeps the app open; `warned`: the running job's warning the message has. */
+  | { ask: 'leave'; message: string; save: string; discard: string; stay?: string; warned?: string }
+  | { ask: 'confirm'; message: string; action: string; stay?: string; warned?: string }
   | { ask: 'firmware'; start: string | null }
   | { ask: 'input'; source: CardSource }
   | { ask: 'recovery' }
@@ -215,6 +226,8 @@ type Ask = Inquiry extends infer I ? (I extends unknown ? Omit<I, 'kind'> : neve
 
 /** The answers so far. A `null` is the user's Cancel (or a pick or a read that came back empty). */
 export interface Answers {
+  /** The job warning the last question of a quit had: another one is asked again. */
+  warned?: string;
   last?: SavedWorkspace | null;
   /** The boot the native side ran has ended: the facts say what it left. */
   native?: true;

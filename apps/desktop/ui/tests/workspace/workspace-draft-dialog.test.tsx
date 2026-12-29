@@ -25,6 +25,7 @@ function dialog() {
     name,
     setName,
     firmwarePath: () => '/f.syx',
+    draftError: () => undefined,
     chooseFirmware: async () => undefined,
     dismissDraft: vi.fn(),
     answerDraft,

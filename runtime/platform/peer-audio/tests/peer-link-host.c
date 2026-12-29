@@ -41,7 +41,7 @@ static void boot(uint32_t epoch)
 {
     memset(&wire, 0, sizeof(wire));
     wire.epoch = epoch;
-    wire.version = PEER_AUDIO_V9;
+    wire.version = PEER_AUDIO_V10;
 }
 
 static void run_to(PeerLinkState state)
@@ -73,7 +73,7 @@ static void test_a_word_that_is_not_ours_is_not_a_peer(void)
 
 static void test_another_wire_version_is_incompatible(void)
 {
-    const uint32_t others[] = {PEER_AUDIO_V9 - 1, PEER_AUDIO_V9 + 1, PEER_AUDIO_MAGIC};
+    const uint32_t others[] = {PEER_AUDIO_V10 - 1, PEER_AUDIO_V10 + 1, PEER_AUDIO_MAGIC};
     for (unsigned i = 0; i < sizeof(others) / sizeof(others[0]); ++i) {
         boot(3);
         wire.version = others[i];
@@ -232,7 +232,7 @@ static void test_state_changes_are_events_only_for_a_listener(void)
     while (peer_link_event_next(&e)) {
     }
     boot(11);
-    wire.version = PEER_AUDIO_V9;
+    wire.version = PEER_AUDIO_V10;
     run_to(PEER_LINK_RUNNING);
     unsigned seen = 0;
     while (peer_link_event_next(&e)) {

@@ -60,6 +60,10 @@ impl<C: CoreApi> Records<C> for LocalCount {
             let at = core::hint::black_box(self.items.len() + 3);
             return Err(self.items[at].0 as Status);
         }
+        // told again of an item the consumer holds: nothing to do
+        if self.items.contains(&(consumer.id().get(), key)) {
+            return Ok(());
+        }
         let free = self.items.iter_mut().find(|i| i.0 == 0).ok_or(E_FORMAT)?;
         *free = (consumer.id().get(), key);
         Ok(())

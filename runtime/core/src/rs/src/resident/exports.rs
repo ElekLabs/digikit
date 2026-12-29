@@ -23,7 +23,12 @@ unsafe extern "C" fn ui_core_handle() -> *mut u8 {
     core::ptr::null_mut()
 }
 
-unsafe extern "C" fn ui_stock_row(stock_menu: *mut u8, text: *const u8, run: *const (), arg: *mut u8) {
+unsafe extern "C" fn ui_stock_row(
+    stock_menu: *mut u8,
+    text: *const u8,
+    run: *const (),
+    arg: *mut u8,
+) {
     #[cfg(not(test))]
     if ui_linked(dk_ui_stock_row as usize) {
         dk_ui_stock_row(stock_menu, text, run, arg);
@@ -60,4 +65,5 @@ pub(super) static FNS: Group<ExportFns> = Group::new(ExportFns {
     selection_begin: crate::api::dkrt_selection_begin,
     selection_add: crate::api::dkrt_selection_add,
     selection_commit: crate::api::dkrt_selection_commit,
+    service_command: crate::resident_query::dkrt_service_command,
 });

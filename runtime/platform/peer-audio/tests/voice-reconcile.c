@@ -116,6 +116,7 @@ static void make_voice(Voice *v, uint8_t tag)
     put32(p + 4 * PEER_VOICE_W_VOICES, 2);
     put32(p + 4 * PEER_VOICE_W_STATE_BYTES, 16);
     put32(p + 4 * PEER_VOICE_W_CODE_BYTES, 4);
+    put32(p + 4 * PEER_VOICE_W_PLAYHEAD_OFFSET, PEER_VOICE_NO_PLAYHEAD);
     for (unsigned i = 0; i < PEER_VOICE_DEFAULTS; ++i)
         put32(p + 4 * (PEER_VOICE_W_DEFAULT + i), PEER_VOICE_NO_DEFAULT);
     p[PEER_VOICE_HEADER_BYTES + 2] = tag;

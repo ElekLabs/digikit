@@ -125,7 +125,7 @@ impl Engine {
             JobKind::Until(Until::Icount(n)) => done(icount >= *n),
             JobKind::Until(Until::Frames(n)) => done(frames(runtime) >= *n),
             JobKind::Sample(_) | JobKind::Checkpoint(_) => None,
-            JobKind::Boot { cache, limit } => {
+            JobKind::Boot { cache, limit, .. } => {
                 if runtime.status().ready {
                     self.boot_resets = 0;
                     // The boot cache is an optimisation. A snapshot does not carry a running second CPU (`save_state`), so a device with

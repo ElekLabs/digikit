@@ -34,7 +34,7 @@ static const dk_story grid_stories[] = {
     {"grid-showcase", grid_showcase, 0,
      "sixteen 13 x 13 cells in two rows of eight at a pitch of 15 across and 16 down; cell 1 is at the top-left pixel",
      DK_STORY_SCREEN},
-    {"grid-row", grid_row, 0, "no columns: one row, the cells past the box edge are cut",
+    {"grid-row", grid_row, 0, "0 columns: all cells in one row, cut at the edge of the box",
      DK_STORY_PAGE},
     {"grid-overlap", grid_overlap, 0, "a pitch smaller than the cells: the outlines overlap",
      DK_STORY_PAGE},

@@ -230,7 +230,7 @@ default = 0
 name = "gen"
 kind = "u32"
 default = 0
-# 21 level: log level (0 for now); 22 latched: parameter-word mask (machine contract 1.3), 23 spare
+# 21 level: log level (0 for now); 22 latched: parameter-word mask (machine contract 1.3), 23 spare: the adapter's state since load (DK_ROW_STATE, sdk/dsp/contract/dk_dispatch.inc)
 [[registry.field]]
 name = "level"
 kind = "u32"

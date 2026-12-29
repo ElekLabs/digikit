@@ -1,14 +1,14 @@
 //! The INFO page of a module as label and value rows: which rows there are, their order and their words. The facts come from the menu (the catalogue and the fit rule); the rows are decided here, so a host test
 //! runs them over plain facts.
 
-use crate::ModuleEntry;
+use crate::{ModuleEntry, RowText, TextOut};
 
 /// The bytes of a row's value (the longest is `NO: ` and the fit rule's reason, 40 bytes).
 pub const VALUE_MAX: usize = 48;
 /// The longest label of a row, in bytes (`VERSION`).
 pub const LABEL_MAX: usize = 8;
-/// The most rows a page has: kind, version, author, size, DSP, CPU, needs, fit and status.
-pub const MAX_ROWS: usize = 9;
+/// The most rows a page has: kind, version, author, size, DSP, CPU, needs, fit, status, the boot's result and the trace build.
+pub const MAX_ROWS: usize = 11;
 
 /// Whether the module fits next to the checked ones, as the fit rule (`dkrt_fit`) says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,8 +16,26 @@ pub enum Fit<'a> {
     Fits,
     /// It does not fit; the text is the first pool that is short (`DSP 400K > 254K FREE`).
     Wont(&'a str),
-    /// The module is not compatible with this device.
-    NotCompatible,
+    /// This runtime or device does not load the module; the text says why (`BUILT FOR 0.19.0`), or is empty.
+    NotCompatible(&'a str),
+    /// The rule says it fits, but it did not count every module that will load.
+    Unknown,
+}
+
+impl<'a> Fit<'a> {
+    /// The answer for `code` (0 the rule says fits, 1 it does not, 2 not compatible; 1 and 2 with their `reason`). `unknown`: the selection says that the rule did not count every module
+    /// ([`Selection::fit_unknown`](crate::Selection::fit_unknown)); that takes back a "fits" only.
+    pub fn of(code: u8, reason: &'a str, unknown: bool) -> Fit<'a> {
+        if code == 1 {
+            Fit::Wont(reason)
+        } else if code == 2 {
+            Fit::NotCompatible(reason)
+        } else if unknown {
+            Fit::Unknown
+        } else {
+            Fit::Fits
+        }
+    }
 }
 
 /// What the menu knows of one module beyond its [`ModuleEntry`]. An empty text is a fact the menu does not have: the row says `--`.
@@ -34,104 +52,96 @@ pub struct InfoFacts<'a> {
     /// The services and pools the module needs, as text; empty for none, and then there is no row.
     pub needs: &'a str,
     pub fit: Fit<'a>,
+    /// What the boot said of the module (`OK`, `REFUSED FULL CPU`), empty when it was not in the boot or the needs row says it.
+    pub result: &'a str,
+    /// The file is a build with `--trace`.
+    pub traced: bool,
 }
 
 /// One row: its label is a word of the page, its value is text of up to [`VALUE_MAX`] bytes.
 #[derive(Clone, Copy, Debug)]
 pub struct InfoRow {
     pub label: &'static str,
-    value: [u8; VALUE_MAX],
-    len: u8,
+    value: RowText<{ VALUE_MAX + 1 }>,
 }
 
 impl InfoRow {
     pub const BLANK: InfoRow = InfoRow {
         label: "",
-        value: [0; VALUE_MAX],
-        len: 0,
+        value: RowText::EMPTY,
     };
 
     /// The value text.
     pub fn value(&self) -> &str {
-        core::str::from_utf8(&self.value[..self.len as usize]).unwrap_or("")
+        self.value.as_str()
     }
 }
 
-/// A row's value as it is written: pieces joined, cut to [`VALUE_MAX`] bytes (on a character boundary, since the pieces are ASCII or whole strings).
-struct Writer<'r>(&'r mut InfoRow);
+/// The rows as they are made: there is room for [`MAX_ROWS`], which is every row a page can have.
+struct Page<'r> {
+    out: &'r mut [InfoRow; MAX_ROWS],
+    count: usize,
+}
 
-impl Writer<'_> {
-    fn put(&mut self, s: &str) {
-        for b in s.bytes() {
-            if (self.0.len as usize) < VALUE_MAX {
-                self.0.value[self.0.len as usize] = b;
-                self.0.len += 1;
-            }
-        }
-    }
-
-    fn number(&mut self, n: u32) {
-        let mut digits = [0u8; 10];
-        let mut k = digits.len();
-        let mut n = n;
-        loop {
-            k -= 1;
-            digits[k] = b'0' + (n % 10) as u8;
-            n /= 10;
-            if n == 0 {
-                break;
-            }
-        }
-        for d in &digits[k..] {
-            self.put(core::str::from_utf8(core::slice::from_ref(d)).unwrap_or(""));
-        }
+impl Page<'_> {
+    /// The next row, `--` for an empty `value`; returns the writer of its value.
+    fn row(&mut self, label: &'static str, value: &str) -> TextOut<'_> {
+        let row = &mut self.out[self.count];
+        self.count += 1;
+        *row = InfoRow::BLANK;
+        row.label = label;
+        row.value
+            .out()
+            .put(if value.is_empty() { "--" } else { value });
+        row.value.out()
     }
 }
 
 /// The page of `entry` and its `facts` into `out`; returns the rows written.
 pub fn rows(entry: &ModuleEntry, facts: &InfoFacts, out: &mut [InfoRow; MAX_ROWS]) -> usize {
-    let mut n = 0;
-    let mut row = |label: &'static str, write: &dyn Fn(&mut Writer)| {
-        out[n] = InfoRow::BLANK;
-        out[n].label = label;
-        write(&mut Writer(&mut out[n]));
-        n += 1;
-    };
-    // an unknown fact reads `--`, not a blank that looks like an empty value
-    let text = |w: &mut Writer, s: &str| w.put(if s.is_empty() { "--" } else { s });
-    row("KIND", &|w| w.put(entry.category.word()));
-    row("VERSION", &|w| match facts.version {
-        Some(v) => {
-            w.number(v >> 16);
-            w.put(".");
-            w.number(v >> 8 & 255);
-            w.put(".");
-            w.number(v & 255);
-        }
-        None => w.put("--"),
-    });
-    row("AUTHOR", &|w| text(w, facts.author));
-    row("SIZE", &|w| text(w, facts.size));
-    row("DSP", &|w| text(w, facts.dsp));
-    row("CPU", &|w| text(w, facts.cpu));
-    if !facts.needs.is_empty() {
-        row("NEEDS", &|w| w.put(facts.needs));
+    let mut page = Page { out, count: 0 };
+    let mut version = RowText::<16>::EMPTY;
+    if let Some(v) = facts.version {
+        version
+            .out()
+            .number(v >> 16)
+            .put(".")
+            .number(v >> 8 & 255)
+            .put(".")
+            .number(v & 255);
     }
-    // compares, not a `match`: a match over three variants may compile to a jump table, which the ColdFire image check refuses
-    row("FITS", &|w| {
-        if let Fit::Wont(reason) = facts.fit {
-            w.put("NO: ");
-            w.put(reason);
-        } else if facts.fit == Fit::NotCompatible {
-            w.put("NOT COMPATIBLE");
+    // an unknown fact reads `--`, not a blank that looks like an empty value
+    page.row("KIND", entry.category.word());
+    page.row("VERSION", version.as_str());
+    page.row("AUTHOR", facts.author);
+    page.row("SIZE", facts.size);
+    page.row("DSP", facts.dsp);
+    page.row("CPU", facts.cpu);
+    if !facts.needs.is_empty() {
+        page.row("NEEDS", facts.needs);
+    }
+    // compares, not a `match`: a match over the variants may compile to a jump table, which the ColdFire image check refuses
+    if let Fit::Wont(reason) = facts.fit {
+        page.row("FITS", "NO: ").put(reason);
+    } else if let Fit::NotCompatible(why) = facts.fit {
+        if why.is_empty() {
+            page.row("FITS", "NOT COMPATIBLE");
         } else {
-            w.put("YES");
+            page.row("FITS", "NO: ").put(why);
         }
-    });
-    row("STATUS", &|w| {
-        w.put(entry.status().map_or("NOT LOADED", |s| s.word()))
-    });
-    n
+    } else if facts.fit == Fit::Unknown {
+        page.row("FITS", "UNKNOWN");
+    } else {
+        page.row("FITS", "YES");
+    }
+    page.row("STATUS", entry.status().map_or("NOT LOADED", |s| s.word()));
+    if !facts.result.is_empty() {
+        page.row("RESULT", facts.result);
+    }
+    if facts.traced {
+        page.row("TRACE", "YES");
+    }
+    page.count
 }
 
 #[cfg(test)]

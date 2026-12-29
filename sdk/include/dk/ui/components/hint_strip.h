@@ -1,21 +1,28 @@
-/* <dk/ui/components/hint_strip.h>: the strip at the bottom of a screen. It fills the box it is given: a dotted rule on the box's top row and one line of `text` in the small font,
-   centred across the box, `style->height` rows in all (<dk/ui/metrics/strips.h>). Text wider than the box starts at its left edge and is cut at the right. The box is the hint
-   strip of `dk_layout_strips` (<dk/ui/layout/strips.h>). */
+/**
+ * @file dk/ui/components/hint_strip.h
+ * The hint strip is the line of help text at the bottom of a screen, under a dotted line.
+ *
+ * Use it on a screen that your module draws. Give `dk_hint_strip_draw` the box for the strip and the text. The box is usually the hint strip of `dk_layout_strips`.
+ *
+ * Limits: text that is wider than the box starts at the left edge, and the right edge cuts it.
+ */
 #ifndef DK_UI_COMPONENTS_HINT_STRIP_H
 #define DK_UI_COMPONENTS_HINT_STRIP_H
+/* For maintainers: the stock firmware has no hint strip (finding 188); the look is the choice of digikit. The measurements are in <dk/ui/metrics/strips.h>. */
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/strips.h>
 
-/** The measurements inside a hint strip. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of a hint strip. Get the stock values with `dk_hint_strip_style_stock`, change the fields that you need, and give the struct to `dk_hint_strip_draw`. */
 typedef struct dk_hint_strip_style {
-    int32_t height;    /**< rows of the strip, from the top of the box; cleared before drawing */
-    int32_t text_y;    /**< the text's top row */
-    int32_t rule_step; /**< columns between the dots of the rule; at least 1 */
+    int32_t height; /**< the rows of the strip, from the top of the box; the call clears them */
+    int32_t text_y; /**< the top row of the text */
+    int32_t
+        rule_step; /**< the columns from one dot of the line to the next; a value below 1 counts as 1 */
 } dk_hint_strip_style;
 
 /**
- * The stock style, from <dk/ui/metrics/strips.h>.
- * @return the stock measurements
+ * Returns the style of the stock hint strip.
+ * @return the style
  */
 static inline dk_hint_strip_style dk_hint_strip_style_stock(void)
 {
@@ -24,10 +31,10 @@ static inline dk_hint_strip_style dk_hint_strip_style_stock(void)
 }
 
 /**
- * Draws the hint strip in `c`, which is its box.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param text the hint; NULL or empty for the rule only
- * @param style the measurements; NULL for the stock style
+ * Draws the hint strip in the box `c`.
+ * @param c the box; the call draws nothing when `c` is NULL or has no `fill_rect`, `text` or `text_width` call
+ * @param text the hint, in the centre of the box; NULL or "" draws the dotted line only
+ * @param style the measurements, from `dk_hint_strip_style_stock`; NULL for the stock style
  */
 static inline void dk_hint_strip_draw(const dk_canvas *c, const char *text,
                                       const dk_hint_strip_style *style)

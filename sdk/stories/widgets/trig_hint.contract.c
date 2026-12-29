@@ -4,7 +4,7 @@
 
 static void trig_hint_contract(const dk_canvas *c)
 {
-    dk_trig_hint_draw(c, 0);
+    dk_trig_hint_draw(c, 16, 0);
 }
 
 static const dk_story trig_hint_contract_stories[] = {

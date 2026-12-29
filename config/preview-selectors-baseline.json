@@ -13,15 +13,11 @@
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .dock-pane #2",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .dock-pane #3",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .dock-pane #4",
-    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .dock-pane #5",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .dock-pick",
-    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .dock-pick #2",
-    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .dock-pick #3",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .menu-popover",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .menu-row",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .menu-row #2",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .menu-row #3",
-    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .notices",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .screen-enlarge",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .screen-enlarge #2",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: class .screen-enlarge #3",
@@ -77,7 +73,6 @@
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: partial attribute [aria-label$=",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: partial attribute [aria-label$= #2",
     "apps/desktop/ui/tests/preview/workbench-layout.test.ts: partial attribute [aria-label$= #3",
-    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: partial attribute [title^=",
-    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: position querySelectorAll(...)[n]"
+    "apps/desktop/ui/tests/preview/workbench-layout.test.ts: partial attribute [title^="
   ]
 }

@@ -1,0 +1,16 @@
+{
+  "machines": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs"
+  ],
+  "samples": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs"
+  ]
+}

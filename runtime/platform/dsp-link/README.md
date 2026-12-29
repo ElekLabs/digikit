@@ -50,6 +50,10 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   does not need the core (finding 48). The effect site (word 24) is written the same way. On the Digitone II the voice wrapper
   writes only the stages 4 and 5 (the slot is the voice) and words 15 to 23 are 0 (the dispatch counts and the guard belong to the Digitakt II wrapper; the
   Digitone II wrapper only scans rows of the new size).
+  The playhead (header word 2, record byte +0x08, which no stock code writes **[D]**: 0 in 130 samples on each device): a machine voice of the selected track stores its position
+  into `_dk_playhead` through `sdk/dsp/contract/dk_playhead.inc` (bit 31 active, bits 27 to 30 the track, bits 0 to 26 the frame), the block tail copies it into the record and
+  clears it, so a voice that ended or was killed is not active in the next block. Window 3 word 3 (`_dl_stctl + 12`, copied to `_dk_playhead_sel` on each window 3 write) names
+  the selected track + 1; 0 publishes nothing. The ColdFire reads the word with `dl_playhead`; `dkrt_abi::playhead` is the one owner of selection and unpacking.
   The module step (word 25): `core/dyndsp` exports `_dk_step`, a 32-bit DM word of this module. A module stores its step there. The sites that call modules
   (`core/fx`, `core/dsp-voice`) clear `_dk_step` right before each call into a module, so a step belongs to the call that stored it. The block tail (`src/dsp/dsp-link.inc`)
   copies `_dk_step` into word 25 of the record of the block, after all module calls of the block, and clears it again. So every record carries the step of its block

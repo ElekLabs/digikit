@@ -1,10 +1,14 @@
-/* <dk/ui/components/selection_block.h>: the tall selected item of the preset browser (finding 210): an inverted block that fills the box it is given, a top line in the small font (a `left` text at
-   the left and a `right` text ending at the right, either may be NULL or empty: the stock has the bank and slot at the left and the category at the right, which are the caller's) and the `name` in
-   the large font below it. The top line is a row of aligned columns (<dk/ui/components/column_row.h>: the left text, which takes the room, and the right text, which keeps its width): a longer left text ("TAKEN BY <module>") is cut by whole characters to the room the right text leaves, as a compact row's name is, and never overflows; it does not scroll (the name is the block's one scrolling text). A name wider than the box less its left
-   column is cut by whole characters (the stock, finding 210), or, with the `scroll` style, shown from the offset of a caller-owned `dk_scroll_text` (<dk/ui/components/scroll_text.h>), which
-   `dk_selection_block_advance` moves: a digikit choice, the stock paint has no scrolling. The box is the block of `dk_browser_list_draw`. */
+/**
+ * @file dk/ui/components/selection_block.h
+ * A selection block is the large inverted item of the preset browser: a small top line and a name in the large font.
+ *
+ * Use it for the selected item of a browser list. Give `dk_selection_block_draw` the box, the left and right text of the top line, and the name.
+ *
+ * Limits: the block cuts a long name by whole characters. With the scrolling style, the name scrolls, and you keep its `dk_scroll_text` state.
+ */
 #ifndef DK_UI_COMPONENTS_SELECTION_BLOCK_H
 #define DK_UI_COMPONENTS_SELECTION_BLOCK_H
+/* For maintainers: the stock block is finding 210. The box is the block of `dk_browser_list_draw`. The scrolling is the choice of digikit; the stock cuts the name. */
 #include <dk/platform/canvas.h>
 #include <dk/platform/sub_canvas.h>
 #include <dk/ui/components/column_row.h>
@@ -12,19 +16,18 @@
 #include <dk/ui/layout/row_columns.h>
 #include <dk/ui/metrics/browser_list.h>
 
-/** The measurements inside a block. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of a selection block. Get the stock values with `dk_selection_block_style_stock`, change the fields that you need, and give the struct to `dk_selection_block_draw`. */
 typedef struct dk_selection_block_style {
     int32_t
-        text_x; /**< the left column of the top line's left text and of the name; the right text ends this many columns from the box's right edge */
-    int32_t top_y;  /**< the top line's text row */
-    int32_t name_y; /**< the name's glyph box top row */
-    int32_t
-        scroll; /**< nonzero: a name that does not fit scrolls by the state given to the verbs; 0 cuts it (the stock) */
+        text_x; /**< the left column of the top line and of the name; the right text ends this many columns from the right edge */
+    int32_t top_y;  /**< the top row of the top line */
+    int32_t name_y; /**< the top row of the name */
+    int32_t scroll; /**< not 0: a name that does not fit scrolls; 0: the block cuts it */
 } dk_selection_block_style;
 
 /**
- * The stock style (finding 210, <dk/ui/metrics/browser_list.h>).
- * @return the measurements
+ * Returns the style of the stock block. It cuts a long name.
+ * @return the style
  */
 static inline dk_selection_block_style dk_selection_block_style_stock(void)
 {
@@ -34,8 +37,8 @@ static inline dk_selection_block_style dk_selection_block_style_stock(void)
 }
 
 /**
- * The stock style with the name scrolling when it does not fit (digikit's own choice).
- * @return the measurements
+ * Returns the stock style, but a long name scrolls.
+ * @return the style
  */
 static inline dk_selection_block_style dk_selection_block_style_scrolling(void)
 {
@@ -44,7 +47,7 @@ static inline dk_selection_block_style dk_selection_block_style_scrolling(void)
     return s;
 }
 
-/* Internal, not API: the box of the name inside the block box: its width is the room of the name. */
+/** Used by `dk_selection_block_draw`. Returns the box of the name in the block. */
 static inline dk_sub_canvas dk_selection_block_name_box(const dk_canvas *c,
                                                         const dk_selection_block_style *style)
 {
@@ -53,11 +56,11 @@ static inline dk_sub_canvas dk_selection_block_name_box(const dk_canvas *c,
 }
 
 /**
- * Advances the scrolling of the name by the block clock time since the last call (a style without `scroll` does nothing). The caller owns `state`; it starts again by itself when the name changes.
- * @param c the block's box; NULL does nothing
- * @param name the name; NULL is an empty one
- * @param state the scroll state; NULL does nothing
- * @param style the measurements; NULL for the stock style
+ * Moves a long name for the time since the last call. It does nothing when `style->scroll` is 0.
+ * @param c the box of the block; NULL does nothing
+ * @param name the name; NULL is an empty name
+ * @param state the scroll state that you keep; a new name starts again from its start; NULL does nothing
+ * @param style the measurements; NULL for the stock style, which does not scroll
  */
 static inline void dk_selection_block_advance(const dk_canvas *c, const char *name,
                                               dk_scroll_text *state,
@@ -78,13 +81,14 @@ static inline void dk_selection_block_advance(const dk_canvas *c, const char *na
 }
 
 /**
- * Draws the block in `c`, which is its box.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param left the top line's left text; NULL for none; any length (cut by whole characters to the room the right text leaves, the gap kept)
- * @param right the top line's right text; NULL for none; kept whole (cut only when wider than the block itself)
- * @param name the name in the large font; NULL for none
- * @param state the scroll state of the name; NULL draws it from its start; ignored by a style without `scroll`
+ * Draws the block in the box `c`.
+ * @param c the box; the call draws nothing when `c` is NULL, is empty or has no `fill_rect`, `invert_rect`, `text`, `text_width` or `text_in` call
+ * @param left the left text of the top line; NULL for none. The call cuts it to the room that the right text leaves
+ * @param right the right text of the top line; NULL for none. It is cut only when it is wider than the block
+ * @param name the name, in the large font; NULL for none
+ * @param state the scroll state of the name; NULL shows the start of the name. Used only when `style->scroll` is not 0
  * @param style the measurements; NULL for the stock style
+ * @since runtime 0.20.4
  */
 static inline void dk_selection_block_draw(const dk_canvas *c, const char *left, const char *right,
                                            const char *name, const dk_scroll_text *state,
@@ -106,7 +110,7 @@ static inline void dk_selection_block_draw(const dk_canvas *c, const char *left,
     }
     w = (int32_t)c->width;
     c->fill_rect(c, 0, 0, w - 1, (int32_t)c->height - 1, 0);
-    /* the top line: the right text at the right edge, whole; the left text takes the room that is left and is cut by whole characters, so a long one never reaches the right text */
+    /* the top line: the right text at the right edge, the left text in the room that is left */
     line.text_x = style->text_x;
     line.height = DK_BROWSER_ROW_PITCH;
     spec[0].gap_after = right && right[0] ? DK_BROWSER_BLOCK_TOP_GAP : 0;

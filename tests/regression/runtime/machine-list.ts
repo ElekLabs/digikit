@@ -213,9 +213,11 @@ export async function soundWord(rt: Rt, device: Device, track: number, index: nu
  * by gliding, so this is the value to compare a default or an edit against.
  */
 export async function storedKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
+  return soundWord(rt, device, track, knobIndex(device, position));
+}
+
+/** The index in the sound object's halfword array of the knob at `position` (a frame without groups, `group` and `gap` absent, has no gap). */
+export function knobIndex(device: Device, position: number): number {
   const frame = deviceProfile(device).modules!.frame!;
-  // a frame without groups (`group`, `gap` absent) has no gap
-  const index =
-    frame.mirror_base + position + (frame.group ? (frame.gap ?? 0) * Math.floor(position / frame.group) : 0);
-  return soundWord(rt, device, track, index);
+  return frame.mirror_base + position + (frame.group ? (frame.gap ?? 0) * Math.floor(position / frame.group) : 0);
 }

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
-import { changedObjectPaths, gateContext } from '../gate-context.mjs';
+import { changedObjectPaths, gateContext, GateStop } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
@@ -206,10 +206,31 @@ describe('a record reached by a change', () => {
     const a = ['a.device.test.ts', [`test-device--a--${DEV}`]];
     const b = ['b.device.test.ts', [`test-device-full--b--${DEV}`]];
     expect(only(['tests/two/a.device.test.ts'])).toEqual([a]);
-    expect(only(['tests/two/b.device.test.ts'])).toEqual([a, b]);
-    // a helper only a imports selects the record, but not b's device runs
+    expect(only(['tests/two/b.device.test.ts'])).toEqual([b]);
+    // a helper only a imports selects a alone
     const importsOf = (ids) => new Set(ids.some((id) => id.includes('--a--')) ? ['tests/two/helper.ts'] : []);
     expect(only(['tests/two/helper.ts'], { importsOf })).toEqual([a]);
+  });
+
+  const folder = {
+    name: 'folder',
+    root: 'tests/folder',
+    tags: ['test-only'],
+    modulesUnderTest: [],
+    targets: ['a', 'b', 'c'].map((f) => `test-device--${f}--${DEV}`),
+    metadata: { runtimeAcceptance: [{ files: ['a.device.test.ts', 'b.device.test.ts', 'c.device.test.ts'] }] },
+  };
+  const filesOf = (changed, extra) => ownershipSelection([folder], { changed, ...extra }).tests.map((t) => t.file);
+
+  it('selects an edited test file alone, not its record', () => {
+    expect(filesOf(['tests/folder/b.device.test.ts'])).toEqual(['b.device.test.ts']);
+  });
+
+  it('selects a changed helper of a test folder by the files that import it, or every file when none does', () => {
+    const importsOf = (ids) => new Set(ids.some((id) => !id.includes('--c--')) ? ['tests/folder/helper.ts'] : []);
+    expect(filesOf(['tests/folder/helper.ts'], { importsOf })).toEqual(['a.device.test.ts', 'b.device.test.ts']);
+    expect(filesOf(['tests/folder/frame.c'], { importsOf })).toHaveLength(3);
+    expect(filesOf(['tests/folder/helper.ts'], { importsOf: () => new Set() })).toHaveLength(3);
   });
 
   it('selects the record with leaves and counts the change covered', () => {
@@ -280,6 +301,103 @@ describe('gate context against the base', () => {
     const before = decl(KEY, 'cf.b');
     const now = decl(KEY, 'cf.b', 'cf.c');
     expect(ctx({ now: { [F]: now }, before: { [F]: before }, sources }).portUsers(F)).toEqual(['core/x']);
+  });
+
+  describe('what of an entry can change a build', () => {
+    const fn = (extra = '', users = '["core/ui"]') => `[[fn]]\nname = "${KEY}"\naddr = 1\nusers = ${users}\n${extra}`;
+    const hook = (users) => `[[hook]]\nname = "${KEY}"\nusers = ${users}\n`;
+    const users = (before, now) => ctx({ now: { [F]: now }, before: { [F]: before } }).portUsers(F);
+    const svc = (name) => `[[fn]]\nname = "${KEY}"\naddr = 1\nusers = ["core/ui", ${name}]\n`;
+
+    it('ignores a change of the users of a function', () => {
+      expect(users(fn(), fn('', '["core/ui", "core/runtime"]'))).toEqual([]);
+    });
+    it('ignores a change of doc', () => {
+      expect(users(fn('doc = "a"\n'), fn('doc = "b"\n'))).toEqual([]);
+    });
+    it('selects the users of an entry whose address or bind changed', () => {
+      expect(users(fn(), fn().replace('addr = 1', 'addr = 2'))).toEqual(['core/input']);
+      expect(users(fn('bind = 1\n'), fn('bind = 2\n'))).toEqual(['core/input']);
+    });
+    it('selects the users of an entry added or removed', () => {
+      expect(users('', fn())).toEqual(['core/input']);
+      expect(users(fn(), '')).toEqual(['core/input']);
+    });
+    it('selects the users of a hook whose users changed: they decide an image hook from a service hook', () => {
+      expect(users(hook('["core/runtime"]'), hook('["core/runtime", "core/services/x"]'))).toEqual(['core/input']);
+    });
+    it('selects only the service that joined or left the entry', () => {
+      expect(users(fn(), svc('"core/services/x"'))).toEqual(['core/services/x']);
+      expect(users(svc('"core/services/x"'), fn())).toEqual(['core/services/x']);
+    });
+    it('selects the users of the entry when a test fixture service joins it: no project to name', () => {
+      expect(users(fn(), svc('"test/svc-test"'))).toEqual(['core/input']);
+    });
+  });
+
+  describe('when the use index cannot be built', () => {
+    const broken = (calls) => (ref) => {
+      calls.push(ref);
+      throw Object.assign(new Error('no index\nmore'), { remedy: 'REMEDY-A' });
+    };
+    const fail = (now, before, calls = []) =>
+      gateContext('/x', 'main', {
+        read: (f) => now[f],
+        show: (f) => before[f],
+        projects: owners,
+        usesSourceAt: broken(calls),
+        deviceGlobs: () => [],
+      });
+    const fn = (doc, users) => `[[fn]]\nname = "${KEY}"\naddr = 1\ndoc = "${doc}"\nusers = ${users}\n`;
+
+    const stopOf = (usesSourceAt) => {
+      const c = gateContext('/x', 'main', {
+        read: () => fn('a', '["core/ui"]').replace('addr = 1', 'addr = 2'),
+        show: () => fn('a', '["core/ui"]'),
+        projects: owners,
+        usesSourceAt,
+        deviceGlobs: () => [],
+      });
+      try {
+        c.portUsers(F);
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    };
+    it('stops when an entry changed, with the ref and the remedy of the failing reader', () => {
+      const stop = stopOf(broken([]));
+      expect(stop).toBeInstanceOf(GateStop);
+      expect(stop.ref).toBe('the working tree');
+      expect(stop.remedy).toBe('REMEDY-A');
+    });
+    it('names no remedy when the failing reader names none', () => {
+      const stop = stopOf(() => {
+        throw new Error('git grep failed');
+      });
+      expect(stop).toBeInstanceOf(GateStop);
+      expect(stop.remedy).toBeUndefined();
+    });
+    it('does not fail when only doc or users changed', () => {
+      const c = fail({ [F]: fn('b', '["core/ui", "core/x"]') }, { [F]: fn('a', '["core/ui"]') });
+      expect(c.portUsers(F)).toEqual([]);
+    });
+    it('does not build the index when no entry changed', () => {
+      const calls = [];
+      const c = fail({ [F]: fn('a', '["core/ui"]') }, { [F]: fn('a', '["core/ui"]') }, calls);
+      expect(c.portUsers(F)).toEqual([]);
+      expect(calls).toEqual([]);
+    });
+    it('leaves the generated-port route wide, not failing', () => {
+      const c = gateContext('/x', 'main', {
+        read: () => '[[fn]]\nname = "a"\naddr = 2\n',
+        show: () => '[[fn]]\nname = "a"\naddr = 1\n',
+        projects: owners,
+        usesSourceAt: broken([]),
+        deviceGlobs: () => [{ short: DEV, globs: [`ports/${DEV}-*.toml`] }],
+      });
+      expect(c.portEntries(`ports/${DEV}-1.0.toml`)).toEqual({ users: [], wide: true });
+    });
   });
 
   it('names the users of a declaration removed since the base: the file is gone, so none', () => {

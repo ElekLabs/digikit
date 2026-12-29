@@ -33,12 +33,19 @@ pub use patchkit_firmware::flash_rpc;
 pub use patchkit_firmware::port;
 pub use patchkit_firmware::record;
 pub use patchkit_firmware::syx;
+pub use patchkit_firmware::test_input;
 pub use patchkit_firmware::{Error, Result};
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::budget_cli;
 pub use patchkit_gen::chaingen;
 pub use patchkit_gen::devgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::exportgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::hookgen;
 pub use patchkit_gen::modgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::versiongen;
 pub use patchkit_module::dkm;
 pub use patchkit_module::dkm_identity;
 pub use patchkit_module::dkmdsp;
@@ -52,8 +59,10 @@ pub use patchkit_module::module;
 pub use patchkit_module::module_shortcuts;
 pub use patchkit_module::module_summary;
 pub use patchkit_module::pack;
+pub use patchkit_module::packed_declaration;
 pub use patchkit_module::peer_voice;
 pub use patchkit_module::prim;
+pub use patchkit_module::service_takes;
 pub use patchkit_object::addrmap;
 pub use patchkit_object::dko;
 pub use patchkit_object::keys;
@@ -67,13 +76,13 @@ pub mod records_cli;
 pub use patchkit_apply::ship_map;
 pub use patchkit_apply::verify;
 pub use patchkit_contract::registration_floor;
+pub use patchkit_contract::resource;
 pub use patchkit_contract::sdkgen;
 pub use patchkit_contract::service_catalogue;
 pub use patchkit_contract::service_decl;
 pub use patchkit_contract::service_pools;
 pub use patchkit_contract::service_record;
 pub use patchkit_contract::service_registry;
-pub use patchkit_contract::service_resource;
 pub use patchkit_contract::service_use;
 pub use patchkit_contract::stock_keys;
 pub use patchkit_contract::tail_text;

@@ -53,6 +53,11 @@ A Rust module's map holds canonical names (`@<hash>`) for what the compiler name
 
 A ship map and a module map hold no firmware bytes and no firmware-derived text beyond the anchor names of the port files (committed).
 
+The map next to a SHARC catalog review (`review.addrmap.json`, [SHARC catalog](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex))
+takes its names from the database's `function_names`, as Workbench does. A declared (`dsp.*` anchor) or finding name is
+bare. A name that starts with `~` is less than that: a note of the image, a note carried from 1.16 by relocation hash,
+or the decoder's label (`~FUN_1c1234 (label)`).
+
 ## Peer CPU
 
 The second ColdFire CPU of a two-CPU device (the Syntakt) runs its own program at the same addresses as MAIN's image, so an address alone does not name its code. Entries of `cpu: peer` are its address space; a lookup names a peer address with `peer:0x40004324` (`patchkit addr`, `wb addrmap lookup`) and a log event that carries one (the program counter of `PEER_STAGE` step 1) asks for `peer`. The ship map holds, on such a device:
@@ -87,7 +92,7 @@ Layout: `DKRT_INDEX` has one word per module record: the address of that module'
 with `mod_len[i] != 0` starts at the L2 byte address `area + mod_off[i]` (`area` is word 3 of `dyndsp_info`); `dsp_base` is
 `l2_sw_base + (that address - l2_byte_base) / 2`. The slot count is read from the length of the `DKRT_INDEX` bytes.
 
-Callers: `tools.devtools.addrnames.AddrNames.for_image(..., peek=)` (Python tools: `dklog`) and `readLoadTable` in `tests/regression/runtime/addrmap.ts`
+Callers: `tools.devtools.addrnames.AddrNames.for_image(..., peek=)` (Python tools: `dklog.py`, which `dkprobe_run` imports), `readLoadTable` of `packages/dk-session` (`wb log crash --image`, the workbench) and `readLoadTable` in `tests/regression/runtime/addrmap.ts`
 only peek the symbols and pass the bytes on.
 
 ## Lookup
@@ -153,7 +158,7 @@ dist/patchkit/patchkit addr --map out/try/rt.addrmap.json --snapshot DKRT_INDEX=
 
 The second command is an all-zero module table: no module loaded. With real bytes, peek each symbol (its address is in `out/try/rt.plan.json`) for the given length and pass it as
 `--snapshot SYMBOL=HEX`; the table lists every module with `base` and `dsp_base`, and the same flags name addresses in the same call. `wb profile record --image X.syx` (emulator) and
-`tools/device/dklog.py` (device) do the peeking.
+`wb log crash` (`tools/devtools/wb_log_names.mjs`) do the peeking.
 
 ## Workbench
 
@@ -208,7 +213,7 @@ node tools/devtools/wb.mjs --format json profile report CAPTURE.json \
 ```
 
 `hotspots` keeps the sampled PC, owner, function entry, offset, measurement
-unit and, for catalog candidates, the HTML path and fragment. ColdFire
+unit and, for functions in the catalog, the HTML path and fragment. ColdFire
 addresses count bytes and SHARC PCs count short words. Match the map to
 the capture's stock firmware hash. Supply module maps with another `--map`
 and keep the capture's load table and the `.dkm` hashes for those maps. The
@@ -233,7 +238,7 @@ analysis using `--analyse` as described in [Instrumentation](INSTRUMENTATION.md#
 
 | Tool | Use |
 | --- | --- |
-| `tools/device/dklog.py crash --image X.syx [--module M.dkm]` | pc, registers and return-address-looking stack words of a crash record |
+| `mise run dk:log -- --port NAME crash --image X.syx [--module M.dkm]` | pc, registers and return-address-looking stack words of a crash record |
 | `wb profile record`, `wb profile report` | `cf.profile` (feature `cf-profile`) or, with `--cpu sharc`, `sharc.profile` (feature `sharc-profile`) of the emulator by function, loop and module ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)); `--map out/addrmap/<device>-<version>.dev.json` adds firmware names |
 | `tools/devtools/fastcov.py` | SHARC function names of the interpreter report |
 | `tools/emulator/snapread.py` | ColdFire names for `regs` and `tasks` (the image comes from the snapshot path or `--image`) |

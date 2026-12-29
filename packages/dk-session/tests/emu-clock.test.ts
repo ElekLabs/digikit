@@ -143,20 +143,35 @@ test('a halted DSP does not stop the clock', async () => {
 });
 
 test('emulatedProbe ends a lost probe after its emulated bound, however slow the wall clock', async () => {
-  vi.useRealTimers();
   let t = 0;
+  let cut = false;
   const probe = emulatedProbe({ now: async () => (t += 10) });
-  const out = await probe(
+  const out = probe(
     ({ signal }) =>
-      new Promise<string>((resolve) => signal.addEventListener('abort', () => resolve('aborted'), { once: true })),
+      new Promise<string>((resolve) =>
+        signal.addEventListener(
+          'abort',
+          () => {
+            cut = true;
+            resolve('aborted');
+          },
+          { once: true },
+        ),
+      ),
     200,
   );
-  assert.equal(out, 'aborted');
+  // a reading every 100 ms of wall time sees 10 emulated ms more; the first one is the start of the count
+  await vi.advanceTimersByTimeAsync(100 * 20);
+  assert.equal(cut, false, '190 emulated ms do not end it, though 2 s of wall time have passed');
+  await vi.advanceTimersByTimeAsync(100);
+  assert.equal(cut, true, '200 emulated ms do');
+  await vi.advanceTimersByTimeAsync(100); // the reading loop ends at its next tick
+  assert.equal(await out, 'aborted');
 });
 
 test('a probe whose every clock reading rejects is cut after M readings, not before', async () => {
-  vi.useFakeTimers();
-  const probe = emulatedProbe({ now: () => Promise.reject(new Error('gone')) });
+  // 20 readings without movement end a probe, 30 unanswered ones (`unansweredLimit`); one reading every 100 ms
+  const probe = emulatedProbe({ now: () => Promise.reject(new Error('gone')) }, { stalledPolls: 20 });
   let cut = false;
   const out = probe(
     ({ signal }) =>
@@ -172,11 +187,12 @@ test('a probe whose every clock reading rejects is cut after M readings, not bef
       ),
     1e9,
   );
-  await vi.advanceTimersByTimeAsync(100 * 2000);
+  await vi.advanceTimersByTimeAsync(100 * 29);
   assert.equal(cut, false, 'fewer than M rejected readings do not cut it');
-  await vi.advanceTimersByTimeAsync(100 * 800);
+  await vi.advanceTimersByTimeAsync(100);
+  assert.equal(cut, true, 'the Mth rejected reading cuts it');
+  await vi.advanceTimersByTimeAsync(100); // the reading loop ends at its next tick
   assert.equal(await out, 'aborted');
-  vi.useRealTimers();
 });
 
 test('a probe is cut at once when the connection is closed', async () => {

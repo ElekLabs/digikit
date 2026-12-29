@@ -63,22 +63,22 @@ static void scroll_text_one_over(const dk_canvas *c)
     char text[33];
     dk_layout_list_rows(&area.canvas, DK_LIST_COMPACT_PITCH, 2, row);
     room = row_room(&row[0].canvas);
-    dk_text_append(text, 0, 32, alphabet,
-                   dk_scroll_text_fit(&room.canvas, alphabet, (int32_t)room.canvas.width) + 1);
+    dk_text_fit_append(text, 0, 32, alphabet,
+                       dk_scroll_text_fit(&room.canvas, alphabet, (int32_t)room.canvas.width) + 1);
     scroll_row(&row[0].canvas, text, 0);
     scroll_row(&row[1].canvas, text, 12);
 }
 
 static const dk_story scroll_text_stories[] = {
     {"scroll-text-showcase", scroll_text_showcase, 0,
-     "a long name in a selected compact row at three moments: the start, mid-way and the end of its bounce (finding 209)",
+     "a long name in a selected row at three times: the start, the middle and the end",
      DK_STORY_PAGE},
     {"scroll-text-fits", scroll_text_fits, 0, "a text that fits its row never moves",
      DK_STORY_PAGE},
     {"scroll-text-empty", scroll_text_empty, 0, "an empty text and no text draw an empty row",
      DK_STORY_PAGE},
     {"scroll-text-one-over", scroll_text_one_over, 0,
-     "a text one character too wide: at its start, and one character on after the wait",
+     "a text one character too wide: at the start, and one character further after the wait",
      DK_STORY_PAGE},
 };
 

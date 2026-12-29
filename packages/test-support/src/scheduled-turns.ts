@@ -52,6 +52,25 @@ export function scheduledTurns(session: Pick<Session, 'client'>, clock: Clock) {
     throw new Error(`turnUntilMoved ${name}: ${before.toString(16)} did not move in ${maxEvents} events of ${detents}`);
   }
   /**
+   * One event of `detents` at a time until `done(read())` holds, for a readback that is not a number moving (a drawn readout, say); the same settle
+   * of 100 ms after each event as `turnUntilMoved`. Returns the value read and the events it took.
+   */
+  async function turnUntil<T>(
+    name: string,
+    read: () => Promise<T>,
+    done: (value: T) => boolean,
+    detents = 4,
+    { maxEvents = 16 } = {},
+  ): Promise<{ value: T; events: number }> {
+    for (let events = 1; events <= maxEvents; events++) {
+      await burst(name, 1, detents);
+      await waitClock(clock, 100);
+      const value = await read();
+      if (done(value)) return { value, events };
+    }
+    throw new Error(`turnUntil ${name}: the readback did not reach its state in ${maxEvents} events of ${detents}`);
+  }
+  /**
    * Turn until `read()` is within `tolerance` of `target` (the caller derives it from what it measures: one count's step of the value, say), turning back when it overshoots; returns the value reached and the bursts used.
    * What a burst moves depends on the filter's state (finding 201): the first counts after rest are swallowed, the velocity ratchet makes the distance grow faster
    * than the events, and events of one count ratchet little. So the loop does not predict a distance: far from the target it sends events of 4 counts, near it
@@ -92,5 +111,5 @@ export function scheduledTurns(session: Pick<Session, 'client'>, clock: Clock) {
       throw new Error(`turnTo ${name}: ${target.toString(16)} not reached: ${trace.map((v) => v.toString(16))}`);
     return { value, bursts: maxBursts, trace };
   }
-  return { burst, turnUntilMoved, turnTo };
+  return { burst, turnUntilMoved, turnUntil, turnTo };
 }

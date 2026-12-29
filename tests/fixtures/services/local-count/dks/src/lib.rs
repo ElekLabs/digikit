@@ -2,7 +2,7 @@
 //! the ColdFire.
 #![cfg_attr(target_arch = "m68k", no_std)]
 
-use dkrt_fixture_local_count::LocalCount;
+use dkrt_svc_local_count::LocalCount;
 use dkrt_sdk::records::KINDS_LOCAL_COUNT;
 
 dkrt_svc_rt::service!(

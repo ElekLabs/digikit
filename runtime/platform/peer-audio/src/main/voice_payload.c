@@ -17,11 +17,18 @@ int32_t voice_payload_check(const dk_voice_install *req)
 {
     const uint8_t *p = (const uint8_t *)req->payload;
     uint32_t bytes = req->payload_bytes;
-    if (!p || bytes < PEER_VOICE_HEADER_BYTES + 2 || (bytes & 1) ||
-        voice_payload_word(p, PEER_VOICE_W_MAGIC) != PEER_VOICE_MAGIC ||
-        voice_payload_word(p, PEER_VOICE_W_ABI) != PEER_VOICE_ABI ||
+    if (!p || bytes < PEER_VOICE_HEADER_BYTES_ABI_3 + 2 || (bytes & 1) ||
+        voice_payload_word(p, PEER_VOICE_W_MAGIC) != PEER_VOICE_MAGIC)
+        return DK_E_FORMAT;
+    /* ABI 3 (no playhead) and ABI 4 both install: the header size says where the code starts. */
+    uint32_t abi = voice_payload_word(p, PEER_VOICE_W_ABI);
+    uint32_t header_bytes = peer_voice_header_bytes(abi);
+    if (header_bytes == 0 || bytes < header_bytes + 2 ||
         voice_payload_word(p, PEER_VOICE_W_DEVICE) != PA_DEVICE_ID)
         return DK_E_FORMAT;
+    uint32_t playhead_offset = abi == PEER_VOICE_ABI
+                                   ? voice_payload_word(p, PEER_VOICE_W_PLAYHEAD_OFFSET)
+                                   : PEER_VOICE_NO_PLAYHEAD;
     uint32_t code_bytes = voice_payload_word(p, PEER_VOICE_W_CODE_BYTES);
     uint32_t note_on = voice_payload_word(p, PEER_VOICE_W_NOTE_ON);
     uint32_t render = voice_payload_word(p, PEER_VOICE_W_RENDER);
@@ -39,11 +46,13 @@ int32_t voice_payload_check(const dk_voice_install *req)
          (pool_offset < clear_bytes || pool_offset > state_bytes ||
           pool_entries * sizeof(dk_sample_pool_entry) > state_bytes - pool_offset)))
         return DK_E_FORMAT;
-    if (code_bytes < 2 || (code_bytes & 1) || bytes != PEER_VOICE_HEADER_BYTES + code_bytes ||
+    if (code_bytes < 2 || (code_bytes & 1) || bytes != header_bytes + code_bytes ||
         note_on >= code_bytes || render >= code_bytes || ((note_on | render) & 1) ||
         (contract & 0xff) != DK_MACHINE_V1 || (contract & DK_MACHINE_STEREO) ||
         (contract & ~(0xffu | DK_MACHINE_GATE)) || n_params > DK_MAX_PARAMS || (state_bytes & 3) ||
         clear_bytes > state_bytes || voices < 1)
+        return DK_E_FORMAT;
+    if (!peer_voice_playhead_fits(playhead_offset, clear_bytes))
         return DK_E_FORMAT;
     for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i) {
         uint32_t d = voice_payload_word(p, PEER_VOICE_W_DEFAULT + i);

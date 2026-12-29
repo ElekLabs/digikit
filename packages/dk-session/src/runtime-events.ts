@@ -23,6 +23,12 @@ export interface LogPageSource {
 
 const NEWEST = 0xffffffff;
 
+/** Where a cursor stands: its anchor event and the BOOT_START of the boot it follows. Plain data, so a tool can keep it between its runs (`LogCursor.resume`). */
+export interface LogPosition {
+  last: DkLogEvent | null;
+  boot: DkLogEvent | null;
+}
+
 const sameEvent = (a: DkLogEvent, b: DkLogEvent): boolean =>
   a.time === b.time && a.kind === b.kind && a.args.every((v, i) => v === b.args[i]);
 
@@ -63,6 +69,17 @@ export class LogCursor {
       const [, , events] = await this.page(newest);
       this.last = events.find((e) => e.seq === newest) ?? null;
     }
+  }
+
+  /** The position to keep between two runs of a tool. */
+  position(): LogPosition {
+    return { last: this.last, boot: this.boot };
+  }
+
+  /** Continue from a kept position: the next `read` returns what came after it, and says when a new boot or a gap lies between. */
+  resume(position: LogPosition): void {
+    this.last = position.last;
+    this.boot = position.boot;
   }
 
   /** Start before sequence 1 of the current boot. */

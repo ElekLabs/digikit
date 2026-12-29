@@ -27,8 +27,7 @@ static void zoom_range(const dk_canvas *c)
 
 static const dk_story zoom_stories[] = {
     {"zoom-fraction", zoom_fraction, 0, "a fraction shows one decimal below 10", DK_STORY_PAGE},
-    {"zoom-null-glyph", zoom_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked",
-     DK_STORY_PAGE},
+    {"zoom-null-glyph", zoom_null_glyph, 0, "no glyph: nothing is drawn", DK_STORY_PAGE},
     {"zoom-range", zoom_range, 0,
      "the ratio at x1, x10, x100, x1000 and past x9999 where it reads MAX", DK_STORY_PAGE},
 };

@@ -1,7 +1,7 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/debug",
-  "implicitDependencies": ["core/services/machines", "core/services/fx", "dkrt-svc-machines", "dkrt-svc-fx"],
+  "implicitDependencies": ["core/services/machines", "core/services/fx", "core/services/project", "dkrt-svc-machines", "dkrt-svc-fx", "dkrt-svc-project"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -55,19 +55,6 @@
       },
       {
         "files": [
-          "tests/debug-periodic.device.test.ts"
-        ],
-        "devices": [
-          "dt2"
-        ],
-        "dsp": "sharc",
-        "reason": "the DSP diagnostics words and the running-DSP check are written by the DSP; a link responder writes none",
-        "modules": [
-          "core/services/machines"
-        ]
-      },
-      {
-        "files": [
           "tests/debug-dsp-stats.device.test.ts"
         ],
         "devices": { "where": "capabilities.dsp", "is": "sharc" },
@@ -77,7 +64,8 @@
           "test/sine",
           "test/dyn-fx-gain",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ]
       },
       {

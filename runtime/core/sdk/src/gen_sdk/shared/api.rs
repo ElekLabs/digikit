@@ -4,8 +4,6 @@
 
 #[path = "../dsp_link/api.rs"]
 mod dsp_link;
-#[path = "../fx/api.rs"]
-mod fx;
 #[path = "../input/api.rs"]
 mod input;
 #[path = "../machines/api.rs"]
@@ -20,13 +18,14 @@ mod samples;
 mod sdhc_large;
 #[path = "../sequencer/api.rs"]
 mod sequencer;
+#[path = "../shortcuts/api.rs"]
+mod shortcuts;
 #[path = "../ui/api.rs"]
 mod ui;
 #[path = "../usb_bulk/api.rs"]
 mod usb_bulk;
 
 pub use dsp_link::*;
-pub use fx::*;
 pub use input::*;
 pub use machines::*;
 pub use project::*;
@@ -34,14 +33,24 @@ pub use runtime::*;
 pub use samples::*;
 pub use sdhc_large::*;
 pub use sequencer::*;
+pub use shortcuts::*;
 pub use ui::*;
 pub use usb_bulk::*;
+
+/// The callback type `page_draw_fn` of `[handle.callbacks]`.
+pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, state: *const u8);
+
+/// The callback type `page_input_fn` of `[handle.callbacks]`.
+pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, state: *const u8);
+
+/// The callback type `param_click_fn` of `[handle.callbacks]`.
+pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i32);
 
 /// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 177] = [
+pub const IMPORT_NAMES: [&str; 247] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -107,32 +116,12 @@ pub const IMPORT_NAMES: [&str; 177] = [
     "dk_project_modules",
     "dk_project_settings",
     "dk_project_read",
-    "dk_machine_param_get",
-    "dk_machine_param_set",
-    "dk_machine_add",
-    "dk_fx_add",
     "dk_record_add",
     "dk_service_declare_kind",
     "dk_service_declare_slot",
     "dk_service_declare_hook",
     "dk_service_declare_export",
     "dk_service_declare_resource",
-    "dk_machine_add_page",
-    "dk_fx_add_page",
-    "dk_machine_page_add_param",
-    "dk_fx_param_set_glyph",
-    "dk_fx_page_add_param",
-    "dk_machine_param_set_range",
-    "dk_machine_param_set_row",
-    "dk_machine_param_set_glyph",
-    "dk_machine_param_set_latched",
-    "dk_machine_param_set_role",
-    "dk_machine_param_on_click",
-    "dk_machine_page_set_canvas",
-    "dk_machine_page_bind",
-    "dk_machine_page_bind_local",
-    "dk_fx_set_routes",
-    "dk_fx_set_mix",
     "dk_sample_pool_open",
     "dk_sample_pool_add",
     "dk_sample_pool_clear",
@@ -219,10 +208,100 @@ pub const IMPORT_NAMES: [&str; 177] = [
     "dk_focus_route",
     "dk_focus_peeked_cell",
     "dk_focus_cells_page",
+    "dk_browser_list_draw",
+    "dk_browser_list_advance",
+    "dk_focus_add_list",
+    "dk_focus_list_selected",
+    "dk_focus_list_select",
+    "dk_focus_list_draw",
+    "dk_scrollbar_draw",
+    "dk_title_bar_draw",
+    "dk_column_row_draw",
+    "dk_column_row_advance",
+    "dk_side_panel_draw",
+    "dk_search_bar_draw",
+    "dk_search_bar_draw_scrolling",
+    "dk_search_bar_advance",
+    "dk_canvas_sub_into",
+    "dk_canvas_sub_counted_into",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_machine_page_set_turn_scale",
+    "dk_page_dots_draw",
+    "dk_text_len",
+    "dk_text_copy",
+    "dk_text_equal",
+    "dk_text_append",
+    "dk_text_cat",
+    "dk_text_utoa",
+    "dk_text_itoa",
+    "dk_text_trunc",
+    "dk_text_size",
+    "dk_text_secs",
+    "dk_path_join",
+    "dk_path_parent",
+    "dk_path_leaf",
+    "dk_sample_view_play_glyph",
+    "dk_frame_window_column",
+    "dk_frame_window_frame",
+    "dk_playhead_draw",
+    "dk_range_markers_draw",
+    "dk_peaks_draw",
+    "dk_waveform_draw",
+    "dk_chooser_view_attach_sized",
+    "dk_chooser_view_set_level",
+    "dk_chooser_view_show",
+    "dk_chooser_view_set_folder",
+    "dk_chooser_view_select",
+    "dk_chooser_view_selected",
+    "dk_chooser_view_set_panel",
+    "dk_chooser_view_set_info",
+    "dk_chooser_view_draw",
+    "dk_chooser_view_input",
+    "dk_chooser_row_insert",
+    "dk_path_split",
+    "dk_chooser_row_find",
+    "dk_chooser_dir_gone",
+    "dk_sample_slot_selectable",
+    "dk_sample_slot_replaceable",
+    "dk_sample_slot_err_info",
+    "dk_sample_slot_fail_text",
+    "dk_sample_slot_cell",
+    "dk_sample_slot_info_count",
+    "dk_sample_slot_info_line",
+    "dk_sample_file_info_count",
+    "dk_sample_file_info_line",
+    "dk_project_part_register",
+    "dk_project_part_bytes",
+    "dk_project_part_splice",
+    "dk_project_part_reserve",
+    "dk_focus_cells_pages",
+    "dk_param_find",
+    "dk_param_next",
+    "dk_param_info",
+    "dk_param_get",
+    "dk_param_set",
+    "dk_param_turn",
+    "dk_bindings_rebind",
+    "dk_bindings_reset",
+    "dk_bindings_stores",
+    "dk_shortcuts_list",
+    "dk_shortcuts_revision",
+    "dk_shortcuts_capture",
+    "dk_shortcuts_capture_result",
+    "dk_shortcuts_capture_cancel",
+    "dk_focus_list_shown",
+    "dk_focus_list_top",
+    "dk_shortcuts_check",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 79] = [
+pub const BUILTIN_NAMES: [&str; 158] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -302,10 +381,89 @@ pub const BUILTIN_NAMES: [&str; 79] = [
     "dk_focus_route",
     "dk_focus_peeked_cell",
     "dk_focus_cells_page",
+    "dk_browser_list_draw",
+    "dk_browser_list_advance",
+    "dk_focus_add_list",
+    "dk_focus_list_selected",
+    "dk_focus_list_select",
+    "dk_focus_list_draw",
+    "dk_scrollbar_draw",
+    "dk_title_bar_draw",
+    "dk_column_row_draw",
+    "dk_column_row_advance",
+    "dk_side_panel_draw",
+    "dk_search_bar_draw",
+    "dk_search_bar_draw_scrolling",
+    "dk_search_bar_advance",
+    "dk_canvas_sub_into",
+    "dk_canvas_sub_counted_into",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_page_dots_draw",
+    "dk_text_len",
+    "dk_text_copy",
+    "dk_text_equal",
+    "dk_text_append",
+    "dk_text_cat",
+    "dk_text_utoa",
+    "dk_text_itoa",
+    "dk_text_trunc",
+    "dk_text_size",
+    "dk_text_secs",
+    "dk_path_join",
+    "dk_path_parent",
+    "dk_path_leaf",
+    "dk_sample_view_play_glyph",
+    "dk_frame_window_column",
+    "dk_frame_window_frame",
+    "dk_playhead_draw",
+    "dk_range_markers_draw",
+    "dk_peaks_draw",
+    "dk_waveform_draw",
+    "dk_chooser_view_attach_sized",
+    "dk_chooser_view_set_level",
+    "dk_chooser_view_show",
+    "dk_chooser_view_set_folder",
+    "dk_chooser_view_select",
+    "dk_chooser_view_selected",
+    "dk_chooser_view_set_panel",
+    "dk_chooser_view_set_info",
+    "dk_chooser_view_draw",
+    "dk_chooser_view_input",
+    "dk_chooser_row_insert",
+    "dk_path_split",
+    "dk_chooser_row_find",
+    "dk_chooser_dir_gone",
+    "dk_sample_slot_selectable",
+    "dk_sample_slot_replaceable",
+    "dk_sample_slot_err_info",
+    "dk_sample_slot_fail_text",
+    "dk_sample_slot_cell",
+    "dk_sample_slot_info_count",
+    "dk_sample_slot_info_line",
+    "dk_sample_file_info_count",
+    "dk_sample_file_info_line",
+    "dk_focus_cells_pages",
+    "dk_param_find",
+    "dk_param_next",
+    "dk_param_info",
+    "dk_param_get",
+    "dk_param_set",
+    "dk_param_turn",
+    "dk_bindings_rebind",
+    "dk_bindings_reset",
+    "dk_bindings_stores",
+    "dk_focus_list_shown",
+    "dk_focus_list_top",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 50] = [
+pub const PROVIDED: [(&str, &str); 41] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -313,26 +471,6 @@ pub const PROVIDED: [(&str, &str); 50] = [
     ("project", "dk_project_modules"),
     ("project", "dk_project_settings"),
     ("project", "dk_project_read"),
-    ("machines", "dk_machine_param_get"),
-    ("machines", "dk_machine_param_set"),
-    ("machines", "dk_machine_add"),
-    ("fx", "dk_fx_add"),
-    ("machines", "dk_machine_add_page"),
-    ("fx", "dk_fx_add_page"),
-    ("machines", "dk_machine_page_add_param"),
-    ("fx", "dk_fx_param_set_glyph"),
-    ("fx", "dk_fx_page_add_param"),
-    ("machines", "dk_machine_param_set_range"),
-    ("machines", "dk_machine_param_set_row"),
-    ("machines", "dk_machine_param_set_glyph"),
-    ("machines", "dk_machine_param_set_latched"),
-    ("machines", "dk_machine_param_set_role"),
-    ("machines", "dk_machine_param_on_click"),
-    ("machines", "dk_machine_page_set_canvas"),
-    ("machines", "dk_machine_page_bind"),
-    ("machines", "dk_machine_page_bind_local"),
-    ("fx", "dk_fx_set_routes"),
-    ("fx", "dk_fx_set_mix"),
     ("samples", "dk_sample_pool_open"),
     ("samples", "dk_sample_pool_add"),
     ("samples", "dk_sample_pool_clear"),
@@ -356,4 +494,15 @@ pub const PROVIDED: [(&str, &str); 50] = [
     ("sequencer", "dk_sequencer_trigs"),
     ("sequencer", "dk_sequencer_edit_trigs"),
     ("sequencer", "dk_sequencer_freeze_rests"),
+    ("machines", "dk_machine_page_set_turn_scale"),
+    ("project", "dk_project_part_register"),
+    ("project", "dk_project_part_bytes"),
+    ("project", "dk_project_part_splice"),
+    ("project", "dk_project_part_reserve"),
+    ("shortcuts", "dk_shortcuts_list"),
+    ("shortcuts", "dk_shortcuts_revision"),
+    ("shortcuts", "dk_shortcuts_capture"),
+    ("shortcuts", "dk_shortcuts_capture_result"),
+    ("shortcuts", "dk_shortcuts_capture_cancel"),
+    ("shortcuts", "dk_shortcuts_check"),
 ];

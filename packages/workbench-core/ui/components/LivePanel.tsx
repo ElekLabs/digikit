@@ -30,6 +30,8 @@ export interface LivePanelProps {
   screen?: ScreenFrame;
   /** Makes the screen a button that calls this (enlarge). Unset: the screen is a plain display. */
   onEnlarge?: () => void;
+  /** A control shown over the display, beside the enlarge button and not inside it. */
+  displayAction?: () => JSX.Element;
   /** Called once, on creation. */
   ref?: (api: LivePanelApi) => void;
 }
@@ -249,6 +251,13 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
             </svg>
           </span>
         </button>
+      </Show>
+      <Show when={props.displayAction}>
+        {(action) => (
+          <div class="screen-action" style={glass()}>
+            {action()()}
+          </div>
+        )}
       </Show>
     </PanelArt>
   );

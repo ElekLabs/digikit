@@ -51,14 +51,14 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
         wire->request = 0;
         wire->response = 0;
         wire->heartbeat = 0;
-        for (uint32_t i = 0; i < 2; ++i)
-            wire->reserved[i] = 0;
+        wire->playhead_select = 0;
+        wire->playhead = 0;
         wire->voice_types = 0;
         wire->voice_starts = 0;
         wire->renderer_generation = 0;
         /* The epoch goes in before the version word: a reader that sees the version sees the epoch of this boot (the events generation, which entry.s counts up at each boot). */
         wire->epoch = events->generation;
-        wire->version = PEER_AUDIO_V9;
+        wire->version = PEER_AUDIO_V10;
         state->ready = 1;
         peer_boot_step(events, PEER_STEP_READY, wire->version);
     }

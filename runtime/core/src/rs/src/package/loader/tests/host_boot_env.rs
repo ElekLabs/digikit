@@ -1,31 +1,27 @@
 //! The boot's environment on the host (`BootEnv`): the platform is the fake one of the loader, the tables and the load go through the loader and the lifecycle the test built, and the
 //! steps the host cannot do (the settings store, the keep area's RAM) do nothing.
 
-use super::assembly_tests::Boot;
 use crate::boot_env::BootEnv;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::Rt;
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_sdk::sel::Record;
 
-use super::assembly_tests::{Card, DeviceRegistry};
+use super::{Images, Loader, Registry};
 
-pub(super) struct HostBootEnv {
-    l: *mut Boot,
-    rt: *mut Rt<FakePlatform, Card, DeviceRegistry>,
+pub(super) struct HostBootEnv<M: Images, R: Registry> {
+    l: *mut Loader<FakePlatform, M, R>,
+    rt: *mut Rt<FakePlatform, M, R>,
 }
 
-impl HostBootEnv {
+impl<M: Images, R: Registry> HostBootEnv<M, R> {
     /// The boot over loader `l` and the lifecycle `rt` made over it; both outlive the env.
-    pub(super) fn new(
-        l: &mut Boot,
-        rt: &mut Rt<FakePlatform, Card, DeviceRegistry>,
-    ) -> HostBootEnv {
+    pub(super) fn new(l: &mut Loader<FakePlatform, M, R>, rt: &mut Rt<FakePlatform, M, R>) -> Self {
         HostBootEnv { l, rt }
     }
 }
 
-impl BootEnv for HostBootEnv {
+impl<M: Images, R: Registry> BootEnv for HostBootEnv<M, R> {
     type P = FakePlatform;
 
     /// A fresh shared borrow of the loader's platform per call, through the raw pointer: `boot::run` holds none across `set_safe`, `read_tables`, `find_providers`, which make `&mut Boot`.
@@ -51,6 +47,9 @@ impl BootEnv for HostBootEnv {
     unsafe fn abandon_package(&self) {}
     /// The host has no settings store (`FakeStorage` models the files, not the record).
     unsafe fn settings_load(&self) {}
+    unsafe fn settle_restart(&self, _rec: &mut Record) -> Option<crate::restart_note::Settled> {
+        None
+    }
     /// The keep area is firmware RAM at a raw address.
     unsafe fn keep_probe(&self) {}
     unsafe fn crash_at_boot(&self) -> bool {
@@ -66,12 +65,11 @@ impl BootEnv for HostBootEnv {
         l.reserve_boot_settle();
         for k in 0..selection.count() {
             let path = selection.path(k).unwrap();
-            let n = dkrt_abi::mem::cstr_len(path, 64);
+            // the staged bytes are copied out: `capture` takes the loader again
             let file =
-                l.m.files
-                    .iter()
-                    .find(|(name, _)| name[..] == core::slice::from_raw_parts(path, n)[..])
-                    .map(|(_, bytes)| bytes.clone());
+                l.m.stage(path)
+                    .ok()
+                    .map(|f| core::slice::from_raw_parts(f.ptr, f.size as usize).to_vec());
             if let Some(file) = file {
                 l.capture(k, &file);
             }

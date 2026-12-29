@@ -3,11 +3,12 @@
 use core::cell::Cell;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::{SettingsOverlay, SETTINGS_OVERLAY_VERSION};
-use dkrt_svc_project::engine::{
+use dkrt_abi::settings_owner::Owner;
+use dkrt_svc_project::Host;
+use dkrt_svc_project::{
     Env, Files, HookRecord, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath,
     ModuleWarning, SlotRecord, StoreJob,
 };
-use dkrt_svc_project::project::Host;
 
 std::thread_local! {
     /// The next `open` fails with this status (a test sets it before `start`).
@@ -47,7 +48,7 @@ impl Env for TestHost {
     }
     fn irq_restore(&self, _: u32) {}
     fn slot_record(&self, slot: u32) -> Option<SlotRecord> {
-        (slot == 3).then(|| SlotRecord {
+        (slot == 3 || slot == 0x80).then_some(SlotRecord {
             name: *b"CONTRACT\0\0\0\0\0\0\0\0",
             stamp: 7,
         })
@@ -66,7 +67,7 @@ impl Env for TestHost {
     }
     fn log(&mut self, _: u16, _: [u32; 5]) {}
     fn toast(&mut self, _: u32) {}
-    fn record_get(&mut self, _: &[u8], _: &mut [u8]) -> i32 {
+    fn record_get(&mut self, _: Owner, _: &[u8], _: &mut [u8]) -> i32 {
         dkrt_sdk::proto::E_SET_NOKEY
     }
     fn changed(&mut self, _: &[u8]) {}
@@ -79,6 +80,9 @@ impl Env for TestHost {
     fn find_module_file(&mut self, _: &[u8]) -> Result<ModulePath, i32> {
         Err(dkrt_sdk::E_NOT_FOUND)
     }
+    fn module_changes_pending(&self) -> bool {
+        false
+    }
     fn live_load(&mut self, _: &ModulePath) -> i32 {
         dkrt_sdk::E_BUSY
     }
@@ -87,6 +91,9 @@ impl Env for TestHost {
             phase: LIVE_PHASE.with(|s| s.get()),
             result: 0,
             op: 0,
+            serial: 0,
+            done_result: 0,
+            torn: false,
         }
     }
     fn selection_add(&mut self, _: &ModulePath) -> i32 {
@@ -123,11 +130,13 @@ unsafe extern "C" fn put(_: *const u8, _: u32, _: *const u8, _: u32, _: *const u
 unsafe extern "C" fn remove(_: *const u8, _: u32, _: *const u8, _: u32) -> i32 {
     dkrt_sdk::proto::E_SET_OFF
 }
+unsafe extern "C" fn module_removed(_: *const u8, _: u32) {}
 pub static TABLE: SettingsOverlay = SettingsOverlay {
     version: SETTINGS_OVERLAY_VERSION,
     get,
     put,
     remove,
+    module_removed,
 };
 
 // SAFETY: a zero-sized type.
@@ -148,4 +157,19 @@ unsafe impl Host for TestHost {
     fn overlay() -> *const SettingsOverlay {
         &TABLE
     }
+}
+
+/// The stock setter was called with `slot`: what the hook records for the next pass.
+pub fn hook_slot(slot: u32) {
+    HOOKS.with(|h| {
+        h.put_back(
+            &TestHost,
+            &dkrt_svc_project::Pending {
+                slot_val: slot,
+                slot_flag: 1,
+                slot_stamp: 1,
+                ..dkrt_svc_project::Pending::new()
+            },
+        )
+    });
 }

@@ -2,6 +2,7 @@
 
 use crate::build_error::BuildError;
 use crate::bus::{Bus, Layout};
+use crate::reach::Reach;
 use crate::route::Route;
 use crate::site::Site;
 use crate::slots::{MAX_SLOTS, Slots};
@@ -190,6 +191,11 @@ impl<'a> Chain<'a> {
     /// The first site that serves `route`.
     pub fn site_for(&self, route: Route) -> Option<&Site<'a>> {
         self.site_index_for(route).map(|i| &self.sites()[i])
+    }
+
+    /// What the route pick needs of this chain.
+    pub fn reach(&self) -> Reach {
+        Reach::new(self.routes(), self.slots)
     }
 
     /// The mask of the routes that have a site.

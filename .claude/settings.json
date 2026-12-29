@@ -1,4 +1,12 @@
 {
+  "permissions": {
+    "ask": [
+      "Bash(*gate.mjs*--wide*)",
+      "Bash(*test:all*--wide*)",
+      "Bash(*test-subset*--wide*)",
+      "Bash(*test:subset*--wide*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -6,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && .venv/bin/python -m tools.devtools.agent_guard"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && node tools/devtools/hooks/agent-guard.mjs"
           }
         ]
       }

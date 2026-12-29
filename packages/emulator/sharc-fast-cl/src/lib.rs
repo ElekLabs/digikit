@@ -7,6 +7,9 @@
 //! Nothing about the engine's memory layout is baked into the code: the
 //! kernel sees only its context buffer and the window pointers in it.
 
+/// The version of the Cranelift this backend compiles DSP code with.
+pub const CRANELIFT_VERSION: &str = cranelift_codegen::VERSION;
+
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{self, AbiParam, InstBuilder, MemFlagsData, types};
 use cranelift_codegen::settings::{self, Configurable};
@@ -348,6 +351,11 @@ impl Emit<'_, '_> {
                     Un::Zext => self.b.ins().uextend(types::I64, x),
                     Un::Not => self.b.ins().bnot(x),
                     Un::Clz => self.b.ins().clz(x),
+                    Un::IsZero64 => {
+                        let zero = self.b.ins().iconst(types::I64, 0);
+                        let is = self.b.ins().icmp(IntCC::Equal, x, zero);
+                        self.b.ins().uextend(types::I32, is)
+                    }
                 }
             }
             Op::Bin(bin, x, y) => {

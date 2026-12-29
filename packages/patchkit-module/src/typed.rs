@@ -245,7 +245,7 @@ pub struct ParamDef {
     pub min: i64,
     pub max: i64,
     pub default: i64,
-    /// The symbol of the click callback (a `DK_PARAM_ACTION` record), `void fn(u32 track)`.
+    /// The symbol of the click callback (a `DK_PARAM_ACTION` record), `void fn(void *arg, u32 track)` (`dk_param_click_fn`).
     pub action: Option<String>,
     /// The glyph (a `DK_PARAM_GLYPH` record, `dk_glyph`); `None`: the encoder.
     pub glyph: Option<u32>,
@@ -346,7 +346,7 @@ pub struct FxDef {
     /// Where the effect runs when the settings do not say otherwise: `"master"` (the default) or `"send"` (a send bus: one amount for each track).
     #[serde(default)]
     pub route: Option<String>,
-    /// The routes the user may choose in SETTINGS > FX ROUTING, a non-empty list of `"master"` and `"send"`. Left out: `["master"]`, or `["send", "master"]`
+    /// The routes the user may choose in DIGIKIT > FX ROUTING, a non-empty list of `"master"` and `"send"`. Left out: `["master"]`, or `["send", "master"]`
     /// when `route = "send"` (see `register::fx_routes`).
     #[serde(default)]
     pub routes: Option<Vec<String>>,

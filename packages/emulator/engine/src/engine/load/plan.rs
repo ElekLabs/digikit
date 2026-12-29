@@ -100,7 +100,7 @@ impl Engine {
         self.dsp = on;
     }
 
-    /// `firmware.load {auto_no}`: press NO once the runtime this load installs is ready.
+    /// `firmware.load` and `card.load` `{auto_no}`: press NO once the runtime this load installs is ready.
     pub fn want_auto_no(&mut self, on: bool) {
         self.want_auto_no = on;
     }
@@ -114,7 +114,7 @@ impl Engine {
     pub fn kept_runtime_info(&self, bytes: &[u8]) -> Option<Value> {
         self.loaded
             .as_ref()
-            .filter(|l| l.current == bytes)
+            .filter(|l| l.current[..] == *bytes)
             .and_then(|l| l.runtime_info.clone())
     }
 

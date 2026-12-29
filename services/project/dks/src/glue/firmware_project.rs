@@ -3,7 +3,7 @@
 use core::ptr::{addr_of, read_volatile};
 #[cfg(target_arch = "m68k")]
 use dkrt_abi::dev_addr::DevAddr;
-use dkrt_svc_project::engine::ListingLayout;
+use dkrt_svc_project::ListingLayout;
 
 /// `MmcFs *f(void)` of the firmware (`cf.project.fn.mmcfs`); 0 on a host build and when the port has no such name.
 #[cfg(target_arch = "m68k")]

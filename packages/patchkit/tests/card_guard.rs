@@ -13,7 +13,7 @@ fn root() -> PathBuf {
 }
 
 fn image() -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware/Syntakt_OS1.42.syx")).ok()
+    patchkit::test_input::stock_image(&root(), "Syntakt_OS1.42.syx")
 }
 
 /// A symbol of the plan by module id and name; the version of the module is not part of the lookup.
@@ -225,6 +225,8 @@ fn the_runtime_only_info_entry_matches_the_stock_firmware_port_file() {
     let port = reg.find(&stock_hash).unwrap();
     let texts = patchkit::fwgen::fw_texts(&root()).unwrap();
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let takes = patchkit::service_takes::read(&root()).unwrap();
+    patchkit::portfile::check_decls(&reg, &decls, &takes, false).unwrap();
     let port_data = patchkit::portfile::build_data(&reg, port, &decls, false).unwrap();
     let port_file = patchkit::portfile::pack(&port_data).unwrap();
     let port_id = patchkit::portfile::parse(&port_file).unwrap().fw_id;

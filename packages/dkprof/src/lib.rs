@@ -3,6 +3,7 @@
 //! - [`profile`]: the artifact `dk.profile/1`: run identity, clock, raw counters, metrics (a value or N/A with a reason), markers, loss and overhead.
 //! - [`report`]: raw counters named through the address map into per-function and per-module self aggregates. Only self counts are added up:
 //!   a raw counter is a count at one address, never an inclusive cost.
+//! - [`stage`]: the self counts of a SHARC series added up per part of a stage of the signal path (`[[chain.stage.part]]` of the device file).
 //! - [`budget`]: the machine budget in instructions per block, the verdict on a measurement and the rule that admits a selection of modules.
 //! - [`calibrate`]: the device/model factor of the DSP stats rows and the ColdFire spans, the file `dk.calibration/1`, its report and the estimate for a profile.
 //! - [`lookup`]: the address lookup and the load table decode, as JSON in and out.
@@ -15,4 +16,5 @@ pub mod lookup;
 pub mod module;
 pub mod profile;
 pub mod report;
+pub mod stage;
 pub mod wasm;

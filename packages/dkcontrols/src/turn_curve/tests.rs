@@ -22,16 +22,19 @@ fn a_curve_is_worth_one_word_per_unit_until_a_scale_is_set() {
 }
 
 #[test]
-fn the_unit_and_the_dead_zone_follow_the_feel() {
-    for digikit in [
-        TurnCurve::detent(),
-        TurnCurve::choice(3),
-        TurnCurve::switch(),
-    ] {
-        assert_eq!(digikit.unit(), crate::ValueUnit::Integer);
-        assert!(!digikit.dead_zone());
-    }
-    let stock = TurnCurve::placeholder();
+fn a_curve_in_integers_keeps_its_counts_and_leaves_its_steps_unscaled() {
+    let stock = TurnCurve::new(
+        false,
+        TurnStep::new(0, 6, 1, true),
+        TurnStep::new(0, 6, 4, true),
+        1,
+        8,
+    );
+    let plain = stock.in_integers();
     assert_eq!(stock.unit(), crate::ValueUnit::Words);
-    assert!(stock.dead_zone());
+    assert_eq!(plain.unit(), crate::ValueUnit::Integer);
+    assert!(!plain.part(false).x256() && !plain.part(true).x256());
+    assert_eq!(plain.part(true).divisor(), 6);
+    assert_eq!(plain.multiplier(true), 8);
+    assert!(!plain.nolock());
 }

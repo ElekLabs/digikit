@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/probe-full-tests",
+  "tags": [
+    "test-only",
+    "tier:full"
+  ],
+  "implicitDependencies": [
+    "digikit/probe",
+    "core/services/fx",
+    "core/services/project",
+    "digikit/remote",
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "sharc-probe.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "digikit/remote",
+          "test/dsp-facts",
+          "test/sharc-probe",
+          "test/step-beacon",
+          "core/services/fx",
+          "core/services/project"
+        ]
+      }
+    ]
+  }
+}

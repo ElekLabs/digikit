@@ -186,7 +186,6 @@ Run output goes to `out/runs/<scenario-or-kind>/<stamp>/` ([INSTRUMENTATION.md](
 | Tool | Purpose |
 | --- | --- |
 | `tools/patchkit/machineprofile.py` | Identify a known MAIN OS by hash and report its machine-related anchors and preconditions. |
-| `tools/patchkit/machinepatch.py` / `tools/patchkit/machinebuild.py` | Plan and build the static MAIN OS patches for an eighth machine. |
 | `tools/coldfire/isacheck.py` | Refuse any instruction a ColdFire V4e (ISA_A/B/C + EMAC) does not have, in a `.dko.json`, an ELF object or an archive; `--committed` scans every committed (core) module object and `--cached` the built objects in `out/cache/dko` (finding 35). It is a front end of `patchkit dko isa-check FILE...`: the check (the ISA allow-list) exists once, in `packages/patchkit/src/build/cf.rs`, and the module build runs it in process. |
 | `tools/patchkit/pk_cdemo.py` | `proof`: boot with `test/c-demo` (64-bit divide, remainder, multiply, shifts through the ColdFire libgcc helpers) selected in a card's selection record and compare its results with Python (finding 35). |
 | `tools/device/dksettings.py` | The settings record on the host (`python -m tools.device.dksettings FILE [--json]`): decode, encode, which copy is in use, the keys by owner printed as what they hold; the same rules as `dkrt_sdk::settings` and `patchkit-tools store dump`, kept equal by `runtime/core/vectors/settings-vectors.json` (finding 63). |

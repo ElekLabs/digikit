@@ -56,8 +56,10 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "packages/patchkit/",
             "packages/dkaddrmap/",
             "packages/dkports/",
+            "packages/dkpatchrecord/",
             "packages/dksharc/",
             "packages/dkheader/",
+            "packages/module-tables/",
             "packages/dkdecl/",
             "ports/",
             "tools/patchkit/pk_",
@@ -69,8 +71,8 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         ("tests/patchkit",),
     ),
     (
-        # The tests that put the system package on a card (`install_system_package`, built by
-        # `core/runtime:package`, which python-tests-integration-selected depends on): no Python import
+        # The tests that put the system package on a card (`cell_card_folder` of the patchkit harness, or
+        # `install_system_package`; `core/runtime:package` builds it, and python-tests-integration-selected depends on it): no Python import
         # reaches the package, so they run when a committed object it is built from, or its builder, changes.
         "system-package",
         (
@@ -125,17 +127,13 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "tools/devtools/py_select.py",
             "tools/devtools/fx_tier.py",
             "tools/devtools/nx_graph.py",
-            "tools/devtools/agent_guard.py",
             ".claude/settings.json",
             "tools/devtools/verify_build.py",
             "tools/patchkit/pk_proofs.py",
             "tools/devtools/benchlock.py",
             "tools/devtools/test_outcomes.py",
         ),
-        (
-            "tests/devtools/test_agent_guard.py",
-            "tests/devtools/test_test_outcomes.py",
-        ),
+        ("tests/devtools/test_test_outcomes.py",),
     ),
     (
         "launcher",

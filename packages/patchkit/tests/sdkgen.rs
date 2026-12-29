@@ -138,9 +138,7 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     assert!(h.contains("typedef int32_t dk_io_step_fn(void *arg);"));
     assert!(h.contains("typedef struct dk_page_state dk_page_state;"));
     assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);"));
-    assert!(h.contains(
-        "Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING."
-    ));
+    assert!(h.contains("Needs core/usb-bulk: without it, the call returns DK_E_MISSING."));
     // a module that is not in the image gives DK_E_MISSING (E_MISSING of [load.status]) from `_open`; the accessor's stub records its provider as the module's need before it returns DK_E_MISSING; a void call does nothing
     assert!(rs.contains(
         "pub unsafe extern \"C\" fn dk_usb_bulk_open(_a0: *mut u8, _a1: *mut *mut u8) -> i32 { crate::loader::stub_missing(\"core/usb-bulk\"); -73 as _ }"
@@ -263,19 +261,11 @@ fn the_service_abi_hash_follows_every_byte_and_the_file_name_and_is_never_zero()
 #[test]
 fn a_bad_wrapper_is_refused() {
     let text = sdk_text();
-    // a pure wrapper cannot convert a callback: the function must name its hand-written module (`wrapper = "builder"` on a callback import, dropped)
-    let marks = text.matches("wrapper = \"builder\"\n").count();
-    let refused = (0..marks).any(|k| {
-        let at = text
-            .match_indices("wrapper = \"builder\"\n")
-            .nth(k)
-            .unwrap()
-            .0;
-        let bad = format!(
-            "{}{}",
-            &text[..at],
-            &text[at + "wrapper = \"builder\"\n".len()..]
-        );
+    // a pure wrapper cannot convert a callback: the function must name its hand-written module (the `wrapper` of a callback import, dropped)
+    let refused = text.match_indices("\nwrapper = \"").any(|(at, _)| {
+        let line = at + 1;
+        let end = line + text[line..].find('\n').expect("the line ends") + 1;
+        let bad = format!("{}{}", &text[..line], &text[end..]);
         render(&bad)
             .err()
             .is_some_and(|e| e.0.contains("pure wrapper cannot take the callback"))
@@ -426,7 +416,10 @@ fn a_params_key_that_is_no_parameter_and_a_comment_end_in_a_text_are_refused() {
     let stray = text.replacen(", text = \"the message", ", nope = \"the message", 1);
     assert_ne!(stray, text);
     assert!(render(&stray).unwrap_err().0.contains("not a parameter"));
-    let closing = text.replacen("doc = \"Close a menu.\"", "doc = \"Close a menu. */\"", 1);
-    assert_ne!(closing, text);
+    // the text of the first import, whatever its words are
+    let (before, imports) = text.split_once("[[import]]").unwrap();
+    let closed = imports.replacen("\ndoc = \"", "\ndoc = \"*/ ", 1);
+    assert_ne!(closed, imports);
+    let closing = format!("{before}[[import]]{closed}");
     assert!(render(&closing).unwrap_err().0.contains("comment end"));
 }

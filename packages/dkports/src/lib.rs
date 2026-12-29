@@ -13,6 +13,6 @@ mod space;
 pub use error::{Error, Result};
 #[cfg(not(target_arch = "wasm32"))]
 pub use files::{PORT_FILE, concern_text, concern_text_opt, port_dirs, port_file_paths, port_text};
-pub use port::{Anchor, Fixup, Hook, Limits, Port, PortInfo, Region};
+pub use port::{Anchor, Fixup, Hook, Limits, Port, PortInfo, Region, anchors_of};
 pub use registry::Registry;
 pub use space::Space;

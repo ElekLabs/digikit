@@ -4,6 +4,7 @@
 // Every URL goes through BASE_URL (GitHub Pages serves the site under a sub-path).
 import { DkSession } from '@digi/dk-session';
 import type { DkTransport } from '@digi/dk-session';
+import { createAssetStatus, READY_ASSETS } from '@digi/workbench-core/assets/asset-status.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import { indexedDbValueStore } from '@digi/workbench-core/blob-store.ts';
@@ -152,6 +153,8 @@ export function createWebEnv(
     source,
     moduleFiles: (id) => MODULE_FILES[id],
     wasm,
+    // the site ships its files: there is nothing to build
+    assets: createAssetStatus(async () => READY_ASSETS),
     deviceName: async (device) => deviceNameOf(device),
     libraryDevices: [...siteDevices()],
     extras: {

@@ -45,7 +45,7 @@
 }
 
 .workspace-draft {
-  width: min(26rem, 80vw);
+  width: min(28rem, 80vw);
   padding: 1rem;
   background: var(--panel-2);
   color: var(--ink);
@@ -109,6 +109,15 @@
   font-size: 12px;
 }
 
+.workspace-error {
+  margin: 0;
+  padding: 0.25rem 0.8rem;
+  background: var(--bad-bg);
+  color: var(--alert-text);
+  border-bottom: 1px solid var(--alert-outline);
+  font-size: 12px;
+}
+
 .workspace-notice .spinner {
   width: 10px;
   height: 10px;
@@ -136,7 +145,7 @@
   top: 3.2rem;
   inset-inline-start: 50%;
   transform: translateX(-50%);
-  width: min(26rem, 80vw);
+  width: min(28rem, 80vw);
   padding: 0.8rem 1rem;
   background: var(--panel);
   color: var(--ink);

@@ -66,17 +66,21 @@ unsafe extern "C" fn t_remove(id: *const u8, il: u32, key: *const u8, kl: u32) -
     STORE.lock().unwrap().remove(&k);
     REMOVE_ANSWER.lock().unwrap().unwrap_or(OK)
 }
+unsafe extern "C" fn t_module_removed(_: *const u8, _: u32) {}
+
 static TABLE: SettingsOverlay = SettingsOverlay {
     version: SETTINGS_OVERLAY_VERSION,
     get: t_get,
     put: t_put,
     remove: t_remove,
+    module_removed: t_module_removed,
 };
 static OTHER_VERSION: SettingsOverlay = SettingsOverlay {
     version: 99,
     get: t_get,
     put: t_put,
     remove: t_remove,
+    module_removed: t_module_removed,
 };
 
 /// The tests own their provider; the store and the answer are shared statics, so they take the runtime's test lock.

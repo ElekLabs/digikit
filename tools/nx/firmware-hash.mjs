@@ -2,6 +2,7 @@
 //   node tools/nx/firmware-hash.mjs [--stock] [--cells] [PATH ...]
 //   --stock  every stock image that devices/*.toml names (`[[firmware]] filename`, under $DIGI_FIRMWARE_DIR, else firmware/)
 //   --syx    the stock image of each acceptance cell and nothing else (`patchkit apply` reads no analysis file): the key of `patchkit:device-images`
+//            `--device DEV` keeps the cell of that device
 //   --cells  the image of each acceptance cell and the analysis files that `tools.patchkit.port_resolve` opens for it under out/ (the cfdb database,
 //            the firmware databases, the Ghidra manifest, the extracted sections): machine-local, so the key holds their bytes
 //   --overrides  the environment overrides that change what a run executes or reads: the binary overrides (DIGI_PATCHKIT, DIGI_PATCHKIT_BIN
@@ -21,7 +22,8 @@ import { CELLS, firmwareDir, overrideInputs, syxPath } from './device-inputs.mjs
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const args = process.argv.slice(2);
-const files = new Set(args.filter((arg) => !arg.startsWith('--')));
+const only = args.includes('--device') ? args[args.indexOf('--device') + 1] : undefined;
+const files = new Set(args.filter((arg) => !arg.startsWith('--') && arg !== only));
 const inRoot = (p) => join(root, p);
 if (args.includes('--stock')) {
   for (const file of globSync('devices/*.toml', { cwd: root })) {
@@ -30,7 +32,8 @@ if (args.includes('--stock')) {
     }
   }
 }
-if (args.includes('--syx')) for (const cell of CELLS) files.add(syxPath(cell).replace(`${root}/`, ''));
+if (args.includes('--syx'))
+  for (const cell of CELLS.filter(({ dev }) => !only || dev === only)) files.add(syxPath(cell).replace(`${root}/`, ''));
 if (args.includes('--module-files')) for (const file of loaderFiles(root)) files.add(file);
 if (args.includes('--cf-native') && process.env.CF_NATIVE_DIR)
   files.add(resolve(root, process.env.CF_NATIVE_DIR, 'kernels.rs'));

@@ -1,6 +1,6 @@
 # Stage profile: a total per stage in `wb profile report`
 
-Status: agreed with Em, 2026-12-22 (eight parts; the parts live in `[[chain.stage]]` of the device files; every function list is checked against the image by a second agent before it counts as [V]). Nothing is built. First the chain tables move to `devices/<stem>-chain.toml` (Em, 2026-12-22; plan section 7), and the parts go there. It serves step 2 of section 7 "How much room there is" of
+Status: agreed with Em, 2026-12-22 (eight parts; the parts live in `[[chain.stage]]` of the device files; every function list is checked against the image by a second agent before it counts as [V]). **Built** (2026-12-23): anchors in `ports/fw/dsp/stage.toml` (one function per row, `len` = the whole function, 42 on DT2 and 49 on DN2, all resolved on DT2 1.17, DN2 1.12 and DN2 1.11), parts in `devices/digitakt-ii-chain.toml` and `devices/digitone-ii-chain.toml`, the sum in `packages/dkprof/src/stage.rs`, shown by `wb profile report FILE --stages dt2-1.17`. The chain tables moved to `devices/<stem>-chain.toml` (Em, 2026-12-22; plan section 7), and the parts go there. It serves step 2 of section 7 "How much room there is" of
 [signal-path](signal-path.md) and [finding 231](../findings/231-headroom.md), whose stage sums were made by hand with a scratch
 script (`out/runs/headroom/scratch/stage_sum.py`, not committed).
 
@@ -33,9 +33,12 @@ report has an owner and a name. A function with no part lands in `unassigned`, s
 
 **dkprof computes, nothing else does.** A new `packages/dkprof/src/stage.rs` (`StageTable` from the loaded device file,
 `StageReport` per series and CPU) takes the resolved function rows that `report::build_with` already has and adds their `self_count`
-per part. The sum of the parts, `shared` and `unassigned` equals the series total (a check in the function, a unit test over made-up
-rows). The loader is the one of `[chain]` (`packages/chain`, `ChainData`); `wasm.rs` takes the table as one more JSON argument, as it
-takes the address maps. `wb profile report` prints the table below, `--format json` adds `stages`, the workbench shows the same rows.
+per part. The sum of the parts, `shared` and `unassigned` equals the series total by construction (a debug assertion and a unit test over
+made-up rows, not a safeguard against bad input). The loader is the one of `[chain]` (`packages/chain`, `ChainData`), and the anchors are read
+by `dkports::anchors_of`: `wasm.rs` takes the *text* of the chain file and of the port's `dsp/stage` file, so neither format is parsed in
+TypeScript. The stage section is its own result in the report: a stage failure (no chain file, no `dsp/stage` port file, an anchor the image does
+not resolve, an unknown device) leaves the functions and loops intact and sets `stages_unavailable` to the reason, which `wb profile report`
+prints and the workbench shows in place of the table. `wb profile report` prints the table below, `--format json` adds `stages`, the workbench shows the same rows.
 No second implementation in TypeScript.
 
 **What it needs first:** anchors for the functions that carry the weight. About 45 functions cover 99% of a block on each device
@@ -51,32 +54,37 @@ explicitly: no closure is computed at report time, so the report never depends o
   "DSP profile"): a part is right to the function that holds the entry, not to the instruction. The report prints
   `unassigned` and the unmapped share so the reader sees the error bound (under 3% on both devices in finding 231).
 - With a calibration (`--calibration`) the table adds `est. cyc/blk` and `% block` per part, using the same factor as the function
-  rows; without it the unit is emulator instructions and the header says so.
+  rows; without it the unit is emulator instructions and the header says so. A calibration that cannot apply (the profile is not in
+  instructions, `insn` or `instructions`; it has no `sharc.blocks`; the calibration has no DSP section) is never dropped silently: the report
+  has `calibration_note` and the text view prints `calibration: not applied: <reason>`.
 
 **Tests** (decision logic only): the part lookup over made-up function rows (a function in two parts is refused when the table is
-loaded; a function in none goes to `unassigned`; the sum equals the total); the loader refusing an unknown anchor. No test of file
+loaded; a function in none goes to `unassigned`; the sum equals the total); the table refusing an unknown anchor, and the report keeping its functions with a reason when the table cannot be made. No test of file
 layout or CLI text.
 
 **Not in this design:** call-graph inclusive costs, per-instruction attribution, the ColdFire side (`cf.profile` has its own
 function split and its own stage question), a stage table for the Syntakt peer (its handler is one function: finding 171).
 
-## Example (DT2 1.17, no module, nothing playing; the values of finding 231)
+## Example (DT2 1.17, no module, nothing playing; `out/runs/headroom/dt2/idle.profile.json`, the capture of finding 231)
 
 ```text
-$ wb profile report dt2-idle.profile.json --stages
-# sharc stages: 209,195 insn per block of 666,667 (31.4 %), emulator instructions, no calibration
-  stage        part            insn/block   % load   % block
-  tracks       frame in            23,333    11.2%     3.5%
-  tracks       voice               35,609    17.0%     5.3%
-  tracks       filter              25,386    12.1%     3.8%
-  tracks       voice chain         43,479    20.8%     6.5%
-  sends        sends + fx          40,722    19.5%     6.1%
-  master       master               6,193     3.0%     0.9%
-  master       post and output     11,757     5.6%     1.8%
-  shared       maths helpers       20,079     9.6%     3.0%
-  unassigned                        2,637     1.3%     0.4%
-  total                           209,195   100.0%    31.4%
+$ wb profile report dt2-idle.profile.json --stages dt2-1.17
+pc sharc by stage part (self counts of the functions of each part; unit insn):
+  tracks   frame          60419536  11.1%      23167.0/block
+  tracks   voice         102257072  18.7%      39209.0/block
+  tracks   filter         66206688  12.1%      25386.0/block
+  tracks   chain         104004432  19.1%      39879.0/block
+  sends    sends         102797258  18.8%      39416.1/block
+  master   master         16837248   3.1%       6456.0/block
+  master   output         30662256   5.6%      11757.0/block
+  shared   maths          54971424  10.1%      21078.0/block
+  unassigned               7423430   1.4%       2846.4/block
+  total                  545579344 100.0%     209194.5/block
 ```
+
+The placements that are open in the function list stay in the part the second check left them in and say so in their anchor's doc (`ports/fw/dsp/stage.toml`): the voice driver
+holds the filter and chain dispatch loops (counted as voice), and the saturator is called by the master as well (counted as chain). `unassigned` is the kernel, interrupt and task code
+that no stage calls. The unit is emulator instructions. With `--calibration` the table adds the estimated cycles per block and the share of a block; when the calibration cannot apply the report says why.
 
 ## Decisions for Em
 

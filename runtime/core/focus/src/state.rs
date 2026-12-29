@@ -4,7 +4,7 @@ use core::mem::{align_of, size_of, MaybeUninit};
 use dkcontrols::Focus;
 
 /// The version of the state layout, `DK_FOCUS_VERSION` of focus.h.
-pub(crate) const VERSION: u16 = 1;
+pub(crate) const VERSION: u16 = dkrt_sdk::focus::FOCUS_VERSION as u16;
 
 /// The state of one view's focus chain: the C `dk_focus` (focus.h), owned by the module. `dk_focus_init` writes it; every other call checks it first.
 ///
@@ -23,8 +23,7 @@ impl FocusState {
     /// Write an empty focus for `view` at `at`.
     ///
     /// `room` is the size of the caller's struct (what its header was built with). A caller built against a smaller `dk_focus` than this runtime needs is refused before anything is written: the
-    /// state would run past its struct. That is the growth rule of this struct (see focus.h): a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus` import, so such a module is
-    /// refused at load, and this check is the net under it.
+    /// state would run past its struct. The growth rule of this struct (see focus.h) is that `FOCUS_WORDS` grows only with a MINOR of the runtime; this check is the net under it.
     ///
     /// # Safety
     /// `at` is null (refused) or valid for writes of `room` bytes.

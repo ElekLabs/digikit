@@ -3,6 +3,7 @@ import { fileHashHex, poll, RUNTIME_SERVICE_NAMES, RuntimeEvents, type DkSession
 import { libraryModuleOf, nodeHeaderReader, type Device } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 import { install } from '@digi/workbench-core/modules/install.ts';
+import { conflictText } from '@digi/workbench-core/modules/migration.ts';
 import { nameHash, portFileOf, serviceFileOf } from '@digi/workbench-core/modules/services.ts';
 import type { InstallDeps } from '@digi/workbench-core/modules/transfer-types.ts';
 import { timePhase } from '../timing.ts';
@@ -81,8 +82,8 @@ export async function installModules(
           )
         : undefined;
       const refusals: string[] = [];
-      await timePhase('module.upload', () =>
-        install(
+      await timePhase('module.upload', async () => {
+        const { conflicts } = await install(
           dk,
           reader,
           library.map((m) => m.id),
@@ -91,8 +92,9 @@ export async function installModules(
             if (e.event === 'refuse' && e.refusal) refusals.push(JSON.stringify(e.refusal));
           },
           deps,
-        ),
-      );
+        );
+        if (conflicts) throw new Error(conflictText(conflicts));
+      });
       if (refusals.length) throw new Error(`the install refused ${refusals.join('; ')}`);
       const paths = library.map((m) => m.path);
       await dk.select(paths);

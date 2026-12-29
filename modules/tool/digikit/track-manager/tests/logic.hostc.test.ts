@@ -21,7 +21,7 @@ test('track_names codec and grid_cursor, built from the module C files', () => {
         path.join(here, 'logic-driver.c'),
         path.join(here, '../src/c/track_names.c'),
         path.join(here, '../src/c/grid_cursor.c'),
-        path.join(here, '../../../../../sdk/src/core/text.c'),
+        path.join(here, '../../../../../runtime/apps/ui-components/src/text.c'),
         '-o',
         binary,
       ],

@@ -24,11 +24,22 @@
  * The voice exports the values as the global const `<prefix>_defaults` (`dk_voice_defaults`, <dk/host/voice_defaults.h>);
  * patchkit packs them. A default is at most 0xffff, a word past n_params is PEER_VOICE_NO_DEFAULT. ABI 2 payloads are
  * refused: the header is 32 bytes longer.
+ *
+ * Version 4 adds the playhead of the voice: one word, `playhead_offset`, the byte offset inside the state of each voice of a 32-bit word that the voice keeps up to date,
+ * or PEER_VOICE_NO_PLAYHEAD for a voice without one. The word is the one layout of `dkrt_abi::playhead::pack` (<dk/host/playhead.h> has the C side): bit 31 active, bits 25 to 28 the
+ * slot (the module's own value), bits 0 to 24 the frame, bits 29 and 30 left to the host (it adds the generation of MAIN's selection). The voice stores it in every render in which it sounds and stores 0 when it ends; the offset is a multiple of 4 and the word lies inside the
+ * first `state_clear_bytes` bytes of the state, which note_on clears, so a new note never starts from the old word. The voice exports the offset as the global const `<prefix>_playhead`
+ * (`dk_voice_playhead`, <dk/host/playhead.h>) next to its `<prefix>_desc`; patchkit packs it. The host copies the word of the selected track into the mailbox once for each frame (wire.h
+ * `reserved`), and only while the voice of that track runs.
+ * ABI 3 payloads are accepted as voices without a playhead: their header is 88 bytes, the first 22 words of this one, and the code follows it. `peer_voice_header_bytes` gives the
+ * header size of an ABI.
  */
 enum {
     PEER_VOICE_MAGIC = 0x444b5056, /* DKPV */
-    PEER_VOICE_ABI = 3,
-    PEER_VOICE_HEADER_BYTES = 88,
+    PEER_VOICE_ABI = 4,
+    PEER_VOICE_ABI_3 = 3, /* still accepted: a voice without a playhead */
+    PEER_VOICE_HEADER_BYTES = 92,
+    PEER_VOICE_HEADER_BYTES_ABI_3 = 88,
     PEER_VOICE_W_MAGIC = 0,
     PEER_VOICE_W_ABI = 1,
     PEER_VOICE_W_DEVICE = 2,
@@ -45,9 +56,27 @@ enum {
     PEER_VOICE_W_POOL_ENTRIES = 13,
     PEER_VOICE_W_DEFAULT = 14, /* eight words */
     PEER_VOICE_DEFAULTS = 8,   /* DK_MAX_PARAMS */
-    PEER_VOICE_WORDS = 22,
+    PEER_VOICE_W_PLAYHEAD_OFFSET = 22,
+    PEER_VOICE_WORDS = 23,
 };
 #define PEER_VOICE_NO_DEFAULT 0xffffffffu
+#define PEER_VOICE_NO_PLAYHEAD 0xffffffffu
+
+/* Whether `offset` is a playhead word a voice may declare: none, or a whole word inside the first `clear_bytes` bytes of its state. */
+static inline __attribute__((always_inline)) uint32_t peer_voice_playhead_fits(uint32_t offset,
+                                                                               uint32_t clear_bytes)
+{
+    return offset == PEER_VOICE_NO_PLAYHEAD ||
+           ((offset & 3) == 0 && offset < clear_bytes && clear_bytes - offset >= 4);
+}
+
+/* The header size of a payload of `abi`, 0 for an ABI that is not accepted. */
+static inline __attribute__((always_inline)) uint32_t peer_voice_header_bytes(uint32_t abi)
+{
+    return abi == PEER_VOICE_ABI     ? PEER_VOICE_HEADER_BYTES
+           : abi == PEER_VOICE_ABI_3 ? PEER_VOICE_HEADER_BYTES_ABI_3
+                                     : 0;
+}
 
 /* Word `index` of a staged header. The staging memory holds the 16-bit words as MAIN sent them, so
  * the value does not depend on the byte order of the CPU that reads it. */

@@ -23,6 +23,7 @@ const dk_story *dk_stories_components_contracts(unsigned *count)
         dk_stories_components_title_bar_contract,
         dk_stories_components_track_grid_contract,
         dk_stories_components_value_bar_contract,
+        dk_stories_components_waveform_contract,
     };
     static dk_story contracts[DK_STORY_SECTION_MAX];
     static unsigned n;

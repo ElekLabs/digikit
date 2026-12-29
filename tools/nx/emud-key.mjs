@@ -59,8 +59,11 @@ export const SOURCE_GLOBS = [
   'packages/emulator/**',
   'packages/dkaddrmap/**',
   'packages/dkports/**',
+  'packages/dkpatchrecord/**',
   'packages/dksharc/**',
   'packages/dkheader/**',
+  'packages/module-tables/**',
+  'packages/chain/**',
   'packages/dkdecl/**',
   'packages/dksample/**',
   'packages/dkupload/**',
@@ -490,7 +493,8 @@ export const parseDepfile = (text) => {
     }
     if (token) deps.push(token);
   }
-  return [...new Set(deps)];
+  // rustc on Windows writes verbatim paths (`\\?\C:\...`): the prefix is dropped so that paths compare equal.
+  return [...new Set(deps.map((d) => d.replace(/^\\\\\?\\/, '')))];
 };
 
 // Path.resolve() of Python (symlinks of the existing part resolved, the rest kept).

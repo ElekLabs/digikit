@@ -3,35 +3,36 @@
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use dkrt_sdk::shortcuts::{self, action_kind};
+use module_tables::Entry;
 
 /// Bytes of the version 1 entry on the ColdFire (before `scope`): the least an entry has. The offset of each field is `[limits.module_shortcuts]` of sdk/decl, which the header `_Static_assert`s.
 pub(super) const ACTION_ENTRY_BYTES: u32 = shortcuts::ACTION_DEF_BYTES_V1;
 const ID: u32 = shortcuts::ACTION_DEF_ID;
 const LABEL: u32 = shortcuts::ACTION_DEF_LABEL;
 const KIND: u32 = shortcuts::ACTION_DEF_KIND;
-const MIN: u32 = shortcuts::ACTION_DEF_MIN;
-const MAX: u32 = shortcuts::ACTION_DEF_MAX;
+const RESERVED_A: u32 = shortcuts::ACTION_DEF_RESERVED_A;
+const RESERVED_B: u32 = shortcuts::ACTION_DEF_RESERVED_B;
 const ON: u32 = shortcuts::ACTION_DEF_ON;
 const OFF: u32 = shortcuts::ACTION_DEF_OFF;
-const SET: u32 = shortcuts::ACTION_DEF_SET;
+const RESERVED_C: u32 = shortcuts::ACTION_DEF_RESERVED_C;
 const ARG: u32 = shortcuts::ACTION_DEF_ARG;
 const SCOPE: u32 = shortcuts::ACTION_DEF_SCOPE;
 
 /// Characters of a label (the header field is 24 bytes with the NUL).
 const LABEL_MAX: usize = 23;
 
-/// What the action does and the callbacks that make it so (image offsets of functions).
+/// The callbacks of an action (image offsets of functions): every action is a trigger, a value goes through a parameter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ActionKind {
-    Trigger { on: u32, off: Option<u32> },
-    Value { min: i32, max: i32, set: u32 },
+pub struct Trigger {
+    pub on: u32,
+    pub off: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionDecl {
     id: String,
     label: String,
-    kind: ActionKind,
+    trigger: Trigger,
     arg: Option<u32>,
     /// The `id` of the page the action applies to; `None` for a global action (also an entry of version 1, which has no `scope`).
     scope: Option<String>,
@@ -60,42 +61,40 @@ impl ActionDecl {
                 "{who}: label: 1 to {LABEL_MAX} characters from space to tilde"
             ));
         }
-        let function = |field: u32, name: &str| r.function(at + field, &format!("{who} {name}"));
+        let function =
+            |field: u32, name: &str| match r.function(at + field, &format!("{who} {name}"))? {
+                // the loader refuses it, so such a module would not load
+                Some(at) if at % 2 != 0 => Err(err!("{who} {name} is at an odd address")),
+                found => Ok(found),
+            };
         let on = function(ON, "on")?;
         let off = function(OFF, "off")?;
-        let set = function(SET, "set")?;
-        let min = r.plain(at + MIN, &format!("{who} min"))? as i32;
-        let max = r.plain(at + MAX, &format!("{who} max"))? as i32;
-        let kind = match r.plain(at + KIND, &format!("{who} kind"))? {
-            k if k == u32::from(action_kind::TRIGGER) => {
-                let on = on.ok_or_else(|| err!("{who}: a trigger needs `on`"))?;
-                if set.is_some() || min != 0 || max != 0 {
-                    return Err(err!("{who}: a trigger has no `set`, `min` or `max`"));
-                }
-                ActionKind::Trigger { on, off }
+        // the three fields a value action used: refused, so a module written for them is told, not packed with a callback that never runs
+        let kind = r.plain(at + KIND, &format!("{who} kind"))?;
+        if kind != u32::from(action_kind::TRIGGER) {
+            return Err(err!(
+                "{who}: kind {kind} is not DK_ACTION_TRIGGER: an action has no value, declare a parameter for one"
+            ));
+        }
+        for (field, name) in [(RESERVED_A, "reserved_a"), (RESERVED_B, "reserved_b")] {
+            if r.plain(at + field, &format!("{who} {name}"))? != 0 {
+                return Err(err!("{who}: {name} is reserved: leave it 0"));
             }
-            k if k == u32::from(action_kind::VALUE) => {
-                let set = set.ok_or_else(|| err!("{who}: a value needs `set`"))?;
-                if on.is_some() || off.is_some() {
-                    return Err(err!("{who}: a value has no `on` or `off`"));
-                }
-                if min >= max {
-                    return Err(err!("{who}: min {min} is not below max {max}"));
-                }
-                ActionKind::Value { min, max, set }
-            }
-            k => {
-                return Err(err!(
-                    "{who}: kind {k} is neither DK_ACTION_TRIGGER nor DK_ACTION_VALUE"
-                ));
-            }
-        };
-        let arg = r.pointer(at + ARG, &format!("{who} arg"))?;
+        }
+        // a pointer in the reserved word (the old `set`) carries a relocation, so it is read as one
+        if r.target(at + RESERVED_C, &format!("{who} reserved_c"))?
+            .is_some()
+        {
+            return Err(err!("{who}: reserved_c is reserved: leave it NULL"));
+        }
+        let on = on.ok_or_else(|| err!("{who}: a trigger needs `on`"))?;
+        let trigger = Trigger { on, off };
+        let arg = r.target(at + ARG, &format!("{who} arg"))?;
         let scope = Self::read_scope(r, at, &who)?;
         Ok(ActionDecl {
             id,
             label,
-            kind,
+            trigger,
             arg,
             scope,
             at,
@@ -104,9 +103,10 @@ impl ActionDecl {
 
     /// The `scope` of the entry at `at`: the text of the page id it names, which must be a string of the module; null, and an entry too short to have the field (version 1), are global.
     fn read_scope(r: &ImageReader, at: u32, who: &str) -> Result<Option<String>> {
-        let size = r.plain(at, &format!("{who} size"))?;
+        let entry = Entry::read(r.memory(), at)
+            .map_err(|f| ImageReader::refusal(f, &format!("{who} size")))?;
         let what = format!("{who} scope");
-        if size < SCOPE + 4 || r.target(at + SCOPE, &what)?.is_none() {
+        if !entry.has(SCOPE) || r.target(at + SCOPE, &what)?.is_none() {
             return Ok(None);
         }
         let scope = r.string(at + SCOPE, &what)?;
@@ -124,8 +124,8 @@ impl ActionDecl {
     pub fn label(&self) -> &str {
         &self.label
     }
-    pub fn kind(&self) -> ActionKind {
-        self.kind
+    pub fn trigger(&self) -> Trigger {
+        self.trigger
     }
     /// The image offset of the `arg` pointer's target, `None` when the action has no `arg`.
     pub fn arg(&self) -> Option<u32> {

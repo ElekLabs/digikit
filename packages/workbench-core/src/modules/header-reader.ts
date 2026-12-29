@@ -42,7 +42,8 @@ export interface DecodedHeader {
   size: number;
   /** The ABI fingerprint of a service file (header word 0x3c); 0 for a module and for a service in C. */
   abi: number;
-  group: Group;
+  /** Null (unknown) when the header table cannot be read. */
+  group: Group | null;
   /** Null when the file has no header table this runtime reads (an older or a newer packer, or a damaged table): `tableError` says which. */
   table: HeaderTable | null;
   tableError: string | null;

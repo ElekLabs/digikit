@@ -1,30 +1,33 @@
-/* <dk/ui/components/settings_pane.h>: the left pane of a settings list, the title of the menu over a rule (the stock VerticalMenuView and VerticalSettingsMenuView, finding 203
-   section 4). It fills the box it is given, the columns before the list's rows (`DK_SETTINGS_PANE_W` of them in the stock): the title in the small font from the text origin, clear
-   rows around it, and a rule under it. The stock blits the menu's icon at the bottom left (finding 203 section 4: at 1, 1 counted up from the bottom); a style with an `icon` draws it
-   there, before the title. Long text runs to the box's edge and is cut there. Like the stock, an empty title (NULL or "") draws nothing, not even the rule. The list
-   itself is `dk_selection_row_draw` in the stock settings style, in the box beside the pane. */
+/**
+ * @file dk/ui/components/settings_pane.h
+ * The settings pane is the left part of a settings screen: the title of the menu over a line.
+ *
+ * Use it next to a list of `dk_selection_row_draw` rows. Give `dk_settings_pane_draw` the box left of the rows (`DK_SETTINGS_PANE_W` columns) and the title.
+ *
+ * Limits: the edge of the box cuts a long title. The pane can show one icon, at the bottom left.
+ */
 #ifndef DK_UI_COMPONENTS_SETTINGS_PANE_H
 #define DK_UI_COMPONENTS_SETTINGS_PANE_H
+/* For maintainers: the stock views are VerticalMenuView and VerticalSettingsMenuView (finding 203 section 4). */
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/settings_pane.h>
 
-/** The measurements inside a settings pane. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of a settings pane. Get the stock values with `dk_settings_pane_style_stock`, change the fields that you need, and give the struct to `dk_settings_pane_draw`. */
 typedef struct dk_settings_pane_style {
-    int32_t text_x;    /**< the title's left column */
-    int32_t text_y;    /**< the title's top row */
-    int32_t text_rows; /**< rows of the clear box the title is drawn in, from `text_y` */
-    int32_t rule_y;    /**< the rule's row */
-    int32_t rule_x;    /**< the rule's left column */
-    int32_t rule_w;    /**< the rule's width */
-    const dk_glyph *
-        icon; /**< the menu's icon, or NULL for none (a stock menu blits its own, whose size varies) */
-    int32_t icon_x;      /**< the icon's left column */
-    int32_t icon_bottom; /**< empty rows under the icon, to the bottom of the box */
+    int32_t text_x;       /**< the left column of the title */
+    int32_t text_y;       /**< the top row of the title */
+    int32_t text_rows;    /**< the rows that the call clears for the title, from `text_y` */
+    int32_t rule_y;       /**< the row of the line */
+    int32_t rule_x;       /**< the left column of the line */
+    int32_t rule_w;       /**< the width of the line */
+    const dk_glyph *icon; /**< the icon of the menu, or NULL for none */
+    int32_t icon_x;       /**< the left column of the icon */
+    int32_t icon_bottom;  /**< the empty rows between the icon and the bottom of the box */
 } dk_settings_pane_style;
 
 /**
- * The stock style, from <dk/ui/metrics/settings_pane.h> (finding 203 section 4 [V]), with no icon.
- * @return the stock measurements
+ * Returns the style of the stock settings pane, with no icon.
+ * @return the style
  */
 static inline dk_settings_pane_style dk_settings_pane_style_stock(void)
 {
@@ -41,10 +44,10 @@ static inline dk_settings_pane_style dk_settings_pane_style_stock(void)
 }
 
 /**
- * Draws the pane in `c`, which is its box.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param title the menu's title; NULL or "" draws nothing
- * @param style the measurements; NULL for the stock style
+ * Draws the settings pane in the box `c`. It clears the rows of the title only, not the whole box.
+ * @param c the box; the call draws nothing when `c` is NULL or has no `fill_rect` or `text` call
+ * @param title the title of the menu; NULL or "" draws nothing, and no line
+ * @param style the measurements, from `dk_settings_pane_style_stock`; NULL for the stock style. The icon also needs a canvas with a `glyph` call
  */
 static inline void dk_settings_pane_draw(const dk_canvas *c, const char *title,
                                          const dk_settings_pane_style *style)

@@ -51,7 +51,7 @@ it('shows the card modules while reading service details, even when the provisio
       capacity: async () => {
         showedModulesBeforeServices =
           !app.state.browsing() &&
-          app.state.lastView()?.card_only[0]?.path === 'modules/example.dkm' &&
+          app.state.lastView()?.card_only[0]?.card_path === 'modules/example.dkm' &&
           app.inventory.modules()[0]?.name === 'example';
         return [];
       },

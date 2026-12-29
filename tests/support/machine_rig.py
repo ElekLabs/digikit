@@ -220,6 +220,20 @@ def _build(sp: pk_conform.MachineSpec) -> _Built:
         state = addr
         inits.append((addr, bytes(desc[3] * stride), True))
         addr += desc[3] * stride
+    # the playhead words of core/dsp-link (sdk/dsp/contract/dk_playhead.inc) for a module that publishes: zero data, as on the DSP
+    if any(
+        "dk_playhead" in Path(s).read_text() for s in sp.sources if Path(s).is_file()
+    ):
+        for name in (
+            "_dk_playhead",
+            "_dk_playhead_age",
+            "_dk_playhead_sel",
+            "_dk_playhead_serial",
+        ):
+            data[name] = addr
+            inits.append((addr, bytes(4), False))
+            own[-1].append((addr, 4))
+            addr += 4
     if addr > DATA_END:
         raise pk_conform.ConformError(
             f"{module}: data symbols need {addr - DATA_BASE:#x} bytes of L2, {DATA_END - DATA_BASE:#x} are free"

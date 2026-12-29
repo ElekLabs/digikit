@@ -23,7 +23,7 @@
     "gcc-wasm": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/, built from the pinned gcc and binutils sources, the pinned wasi-sdk and the native m68k toolchain (tools/patchkit/gcc_wasm_build.sh, gcc_wasm_pack.sh). Rebuilt only when the recipe, the pins or the native toolchain change (tens of minutes on a cold work folder out/gcc-wasm); replayed from the local and the shared cache otherwise. Needs the native toolchain: uv run python -m tools.patchkit.pk_toolchains m68k.",
+      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/, built from the pinned gcc and binutils sources, the pinned wasi-sdk and the native m68k toolchain (tools/patchkit/gcc_wasm_build.sh, gcc_wasm_pack.sh). Copied from the compiler store of the clone (tools/patchkit/compiler-store.mjs), else downloaded from the release pinned in tools/patchkit/gcc-wasm.release.json (compiler-release.mjs). Built from source only when neither has the recipe key (an hour or more on a cold work folder out/gcc-wasm), which needs the native toolchain: uv run python -m tools.patchkit.pk_toolchains m68k.",
       "inputs": [
         "{workspaceRoot}/tools/patchkit/gcc_wasm_build.sh",
         "{workspaceRoot}/tools/patchkit/gcc_wasm_pack.sh",
@@ -31,13 +31,14 @@
         "{workspaceRoot}/tools/patchkit/gcc-wasm.lock.json",
         "{workspaceRoot}/tools/patchkit/toolchain/pins.toml",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
-        "{workspaceRoot}/tools/patchkit/gcc_wasm_identity.mjs",
-        { "runtime": "node tools/patchkit/gcc_wasm_identity.mjs" },
+        "{workspaceRoot}/tools/patchkit/compiler-store.mjs",
+        "{workspaceRoot}/tools/patchkit/compiler-release.mjs",
+        "{workspaceRoot}/tools/patchkit/process-claim.mjs",
         { "externalDependencies": [] }
       ],
       "outputs": ["{workspaceRoot}/dist/gcc-wasm"],
       "options": {
-        "command": "tools/patchkit/gcc_wasm_build.sh out/gcc-wasm && tools/patchkit/gcc_wasm_pack.sh out/gcc-wasm dist/gcc-wasm",
+        "command": "node tools/patchkit/compiler-store.mjs ensure out/gcc-wasm dist/gcc-wasm",
         "cwd": "."
       }
     },
@@ -69,6 +70,7 @@
         "{workspaceRoot}/runtime/core/fit/**/*",
         "{workspaceRoot}/ports/bindings/rs/**/*",
         "{workspaceRoot}/packages/dkheader/**/*",
+        "{workspaceRoot}/packages/module-tables/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/config/test-source-patterns.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",

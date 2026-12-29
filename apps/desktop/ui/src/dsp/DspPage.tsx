@@ -76,7 +76,7 @@ export default function DspPage(props: {
       }
     },
   );
-  // a resource read while it loads suspends the root and brings back the boot screen: read it only once it has a value
+  // a resource read while it loads replaces the page area with "Loading…": read it only once it has a value
   const settledCatalog = () => settled(catalog);
   const choices = () => settledCatalog()?.modules ?? [];
   const moduleChoice = () => choices().find((choice) => choice.id === moduleId());

@@ -1,0 +1,5 @@
+id: test-name-no-device
+valid: []
+invalid:
+  - |
+    it('boots', () => {});

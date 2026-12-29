@@ -257,71 +257,106 @@ extern "C" fn entry() -> ! {
     }
 }
 
+/// Host tests of other queues (`worker`): empty the table and the fake kernel, then run the task's loop body by hand.
+#[cfg(test)]
+pub(crate) unsafe fn test_reset() {
+    TABLE = [EMPTY; JOBS];
+    NEXT_ID = 0;
+    NEXT_SEQ = 0;
+    STEP_ID = 0;
+    TASK_UP = 0;
+    TEST_REFUSE = false;
+    TEST_CREATES = 0;
+    TEST_POSTS = 0;
+    TEST_PAUSES = 0;
+    TEST_CURRENT = io_tcb();
+    STEP_BUSY = false;
+}
+
+/// Host tests: the task wakes and runs what is runnable.
+#[cfg(test)]
+pub(crate) unsafe fn test_drain() {
+    drain();
+}
+
+/// Host tests: one round of the task: every job that is runnable now gets one step, in turn.
+#[cfg(test)]
+pub(crate) unsafe fn test_round() {
+    let runnable = (*addr_of!(TABLE)).iter().filter(|j| j.state == RUN).count();
+    for _ in 0..runnable {
+        run_one();
+    }
+}
+
 /// Run the runnable jobs, one step each in turn, until none is runnable.
 unsafe fn drain() {
-    loop {
-        let pick = locked(|| {
-            let mut best: Option<usize> = None;
-            let mut i = 0;
-            while i < JOBS {
-                if TABLE[i].state == RUN {
-                    best = match best {
-                        Some(b) if (TABLE[i].seq.wrapping_sub(TABLE[b].seq) as i32) >= 0 => Some(b),
-                        _ => Some(i),
-                    };
-                }
-                i += 1;
+    while run_one() {}
+}
+
+/// Run one step of the job whose turn it is. False: no job is runnable.
+unsafe fn run_one() -> bool {
+    let pick = locked(|| {
+        let mut best: Option<usize> = None;
+        let mut i = 0;
+        while i < JOBS {
+            if TABLE[i].state == RUN {
+                best = match best {
+                    Some(b) if (TABLE[i].seq.wrapping_sub(TABLE[b].seq) as i32) >= 0 => Some(b),
+                    _ => Some(i),
+                };
             }
-            match best {
-                Some(b) => {
-                    TABLE[b].state = STEP;
-                    write_volatile(addr_of_mut!(STEP_OWNER), TABLE[b].owner);
-                    write_volatile(addr_of_mut!(STEP_ID), TABLE[b].id);
-                    Some((b, TABLE[b].step, TABLE[b].ctx))
-                }
-                None => None,
-            }
-        });
-        let (b, step, ctx) = match pick {
-            Some(p) => p,
-            None => return,
-        };
-        write_volatile(addr_of_mut!(STEP_BUSY), false);
-        let result = match step {
-            Some(f) => f(ctx),
-            None => IO_E_CANCELLED,
-        };
-        crate::aux::step_end();
-        // a step that met a busy store and asks to run again waits a moment first (a step that never met one runs again at once)
-        if result == IO_MORE && read_volatile(addr_of!(STEP_BUSY)) {
-            kernel::pause();
+            i += 1;
         }
-        let id = read_volatile(addr_of!(STEP_ID));
-        write_volatile(addr_of_mut!(STEP_ID), 0);
-        let ended = locked(|| {
-            let j = &mut TABLE[b];
-            if j.cancelled || (result != IO_MORE && result != IO_WAIT) {
-                j.status = if j.cancelled { IO_E_CANCELLED } else { result };
-                j.state = END;
-                true
-            } else if result == IO_MORE {
-                j.state = RUN;
-                j.seq = next_seq();
-                false
-            } else if j.woken {
-                j.woken = false;
-                j.state = RUN;
-                j.seq = next_seq();
-                false
-            } else {
-                j.state = WAIT;
-                false
+        match best {
+            Some(b) => {
+                TABLE[b].state = STEP;
+                write_volatile(addr_of_mut!(STEP_OWNER), TABLE[b].owner);
+                write_volatile(addr_of_mut!(STEP_ID), TABLE[b].id);
+                Some((b, TABLE[b].step, TABLE[b].ctx))
             }
-        });
-        if ended {
-            crate::store_writer::end_job(id);
+            None => None,
         }
+    });
+    let (b, step, ctx) = match pick {
+        Some(p) => p,
+        None => return false,
+    };
+    write_volatile(addr_of_mut!(STEP_BUSY), false);
+    let result = match step {
+        Some(f) => f(ctx),
+        None => IO_E_CANCELLED,
+    };
+    crate::aux::step_end();
+    // a step that met a busy store and asks to run again waits a moment first (a step that never met one runs again at once)
+    if result == IO_MORE && read_volatile(addr_of!(STEP_BUSY)) {
+        kernel::pause();
     }
+    let id = read_volatile(addr_of!(STEP_ID));
+    write_volatile(addr_of_mut!(STEP_ID), 0);
+    let ended = locked(|| {
+        let j = &mut TABLE[b];
+        if j.cancelled || (result != IO_MORE && result != IO_WAIT) {
+            j.status = if j.cancelled { IO_E_CANCELLED } else { result };
+            j.state = END;
+            true
+        } else if result == IO_MORE {
+            j.state = RUN;
+            j.seq = next_seq();
+            false
+        } else if j.woken {
+            j.woken = false;
+            j.state = RUN;
+            j.seq = next_seq();
+            false
+        } else {
+            j.state = WAIT;
+            false
+        }
+    });
+    if ended {
+        crate::store_writer::end_job(id);
+    }
+    true
 }
 
 // ---- the API ------------------------------------------------------------------------------------------------------------------

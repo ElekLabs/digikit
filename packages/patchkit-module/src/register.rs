@@ -11,7 +11,8 @@
 //!   kind 7 PARAM_V2 (0x54): the same, then u32 role (`DK_ROW_*`, the feel the turn follows); the packer writes this kind, a file of the first kind has no role
 //!   kind 2 MACHINE (0x6c): u32 key, clone_of, position, own_dsp, level; i32 knobs[8]; name[24]; short[24]
 //!   kind 3 PAGE    (0x60): u32 type, knobs[8], level; name[24]; title[24]            (Digitone II)
-//!   kind 5 ACTION  (0x10): u32 param (the index of a PARAM record of the same file), image offset of the click callback `void fn(u32 track)`
+//!   kind 4 ACTION  (0x10): u32 param (the index of a PARAM record of the same file), image offset of the click callback `void fn(void *arg, u32 track)`
+//!                           (`dk_param_click_fn`)
 //!   kind 4 EFFECT  (0x1a4): u32 fx, mix, n_knobs, id; tab[8]; title[24]; 7 knobs of (u32 position, display, f32 min, max, default; name[24]; short[8])
 //!                           (the page of a run-time effect, Digitakt II; `fx` is the index of the effect record in the DSP section; `id` is the
 //!                           effect's 16-bit ID, `effect_id`: the kit stores it with the effect's values, so a kit load restores values only to the effect they came from)
@@ -273,7 +274,7 @@ pub fn effect_page(module: &str, fx: usize, d: &crate::typed::FxDef) -> Result<O
 }
 
 /// The routes of effect `d` as (mask of `dkmdsp::ROUTE_*`, default route). `route` is `"master"` (the default when left out) or `"send"`. `routes` lists the routes the user may
-/// choose in SETTINGS > FX ROUTING; left out it is `["master"]`, and `["send", "master"]` when `route = "send"` (so a send effect falls back to the master when the send slots
+/// choose in DIGIKIT > FX ROUTING; left out it is `["master"]`, and `["send", "master"]` when `route = "send"` (so a send effect falls back to the master when the send slots
 /// are taken, and a master effect is a master effect). A send-only effect says `routes = ["send"]`. Refused: a name that is not `master` or `send`, an empty `routes`, a route twice,
 /// and a `route` that `routes` does not list.
 pub fn fx_routes(module: &str, d: &crate::typed::FxDef) -> Result<(u32, u32)> {
@@ -596,7 +597,8 @@ impl Register {
             if owner_pages.iter().filter(|p| p.page == page.page).count() > 1 {
                 return Err(err!("unique native page indexes required"));
             }
-            if page.flags & !3 != 0
+            // 1 overlay, 2 wide canvas, 4 playhead (services/machines native_page/page.rs)
+            if page.flags & !7 != 0
                 || (page.flags != 0 && page.version != 2)
                 || (page.flags & 1 != 0 && page.page != 0)
                 || (page.flags & 2 != 0 && page.page != 1)
@@ -1161,9 +1163,14 @@ mod tests {
         r.native_pages[1].flags = 2;
         r.check().unwrap();
         assert_eq!(Register::parse(&r.encode()).unwrap(), r);
-        for flags in [3, 4] {
+        for flags in [3, 8] {
             r.native_pages[1].flags = flags;
             assert!(r.check().is_err());
+        }
+        // the playhead flag is free of the page index
+        for flags in [4, 6] {
+            r.native_pages[1].flags = flags;
+            r.check().unwrap();
         }
         r.native_pages[1].flags = 0;
         r.native_pages[0].flags = 2;

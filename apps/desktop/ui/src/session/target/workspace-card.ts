@@ -12,11 +12,11 @@ export interface Mounted {
 }
 
 /**
- * What the emulator runs. `card`: the workspace's working card, from the first boot's success on until it is cleared; none for an emulator the
+ * What the emulator booted with. `card`: the workspace's working card, from the first boot's success on until it is cleared; none for an emulator the
  * launcher loaded (adopted), which loads its file again with the app's choices and none of a card's. `runtime`, `dsp`: the choices it booted
  * with (a changed choice drops the image pin at the next load).
  */
-export interface Running {
+export interface BootedWith {
   card: string | undefined;
   runtime: boolean;
   dsp: boolean;
@@ -29,26 +29,22 @@ export interface WorkspaceCardDeps {
 export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
   const [mount, setMount] = createSignal<string>();
   const [starting, setStarting] = createSignal<Mounted>();
-  const [running, setRunning] = createSignal<Running>();
+  const [bootedWith, setBootedWith] = createSignal<BootedWith>();
   /** The digest of the live card when its workspace started: what "unchanged" means while no checkpoint exists yet. */
   let baseline: string | undefined;
-
-  /** A card whose start ended without running is let go, quietly. */
-  const drop = (card: string) => host.release(card).catch(() => {});
 
   return {
     /** The working card the emulator runs, from the first boot's success on. */
     mount,
     starting,
-    running,
+    /** The card (if any) and the runtime and DSP choices the emulator booted with: what a reload compares; not whether it runs. */
+    bootedWith,
     /** The card holds something to let go of: it runs or it starts. */
     active: () => !!mount() || !!starting(),
     /** The card a write captures: the mounted one, or the one that starts (its first checkpoint is written before it is the workspace's card). */
     held: () => mount() ?? starting()?.card,
     /** The choices the mounted card booted with; none while no card runs. */
-    choices: () => (mount() ? running() : undefined),
-    /** The emulator runs something: a card, or the launcher's file. */
-    loaded: () => !!mount() || !!running(),
+    choices: () => (mount() ? bootedWith() : undefined),
 
     /** The card is mounted and about to boot. */
     begin: (mounted: Mounted) => setStarting({ card: mounted.card, firmwarePath: mounted.firmwarePath }),
@@ -57,7 +53,7 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
 
     /** The emulator runs `card` with these choices: its baseline is the digest it has now. */
     hold(card: string, choices: { runtime: boolean; dsp: boolean }): Promise<void> {
-      setRunning({ card, ...choices });
+      setBootedWith({ card, ...choices });
       setMount(card);
       return host.digest(card).then(
         (digest) => void (baseline = digest),
@@ -65,11 +61,11 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
       );
     },
     /** The emulator the launcher loaded runs with these choices and has no card. */
-    holdLauncher: (choices: { runtime: boolean; dsp: boolean }) => setRunning({ card: undefined, ...choices }),
+    holdLauncher: (choices: { runtime: boolean; dsp: boolean }) => setBootedWith({ card: undefined, ...choices }),
     /** A reload booted the running card with other choices; a detach that ended the reload left no card, so nothing is recorded. */
     choose: (choices: { runtime: boolean; dsp: boolean }) => {
-      const current = running();
-      if (current?.card !== undefined) setRunning({ card: current.card, ...choices });
+      const current = bootedWith();
+      if (current?.card !== undefined) setBootedWith({ card: current.card, ...choices });
     },
 
     /** The card against the last checkpoint, or the baseline while none exists: the digest when it differs. */
@@ -85,20 +81,21 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
       if (card) await host.preserve(card);
     },
 
-    /** A card that was mounted for a start that never began is let go. */
+    /** A card that was mounted for a start that never began is let go (a refusal is the caller's, as for `release`). */
     async releasePending() {
       const pending = starting();
       if (pending) {
         setStarting(undefined);
-        await drop(pending.card);
+        await host.release(pending.card);
       }
     },
-    drop,
+    /** Let go of `card`: the host refuses it while an emulator holds it, and the refusal is the caller's. */
+    release: (card: string) => host.release(card),
     /** The card no longer runs: the state is forgotten. Returns the card to release, when there was one. */
     forget(): string | undefined {
       const card = mount();
       setMount(undefined);
-      setRunning(undefined);
+      setBootedWith(undefined);
       baseline = undefined;
       return card;
     },

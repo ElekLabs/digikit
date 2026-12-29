@@ -55,3 +55,43 @@ test.each([
   expect(rig.log.mock.calls).toEqual(lines);
   expect(rig.notices.list().map((n) => n.text)).toEqual(shown);
 });
+
+const texts = (notices: ReturnType<typeof make>['notices']) => notices.rows().map((n) => n.text);
+
+test('the banner is one row: the most severe notice, and of equal severity the newest', () => {
+  const { notices } = make();
+  notices.post({ tone: 'info', text: 'Why it started cold' });
+  notices.post({ tone: 'error', text: 'Start failed.' });
+  notices.post({ tone: 'warn', text: 'Core only' });
+  notices.post({ tone: 'error', text: 'Save failed.' });
+  expect(texts(notices)).toEqual(['Save failed.']);
+  expect(notices.hidden()).toBe(3);
+});
+
+test('a notice that replaces one of its key is the newest of its severity', () => {
+  const { notices } = make();
+  notices.post({ key: 'a', tone: 'error', text: 'A1' });
+  notices.post({ key: 'b', tone: 'error', text: 'B' });
+  notices.post({ key: 'a', tone: 'error', text: 'A2' });
+  expect(notices.list().map((n) => n.text)).toEqual(['A2', 'B']);
+  expect(texts(notices)).toEqual(['A2']);
+});
+
+test('dismissing the shown notice reveals the next; expanding lists all in order and the list closes when one is left', () => {
+  const { notices } = make();
+  notices.post({ tone: 'info', text: 'Info' });
+  notices.post({ tone: 'warn', text: 'Warn' });
+  notices.post({ tone: 'error', text: 'Error' });
+  notices.expand();
+  expect(texts(notices)).toEqual(['Error', 'Warn', 'Info']);
+  expect(notices.hidden()).toBe(0);
+  notices.dismiss(notices.rows()[0]!.id);
+  expect(texts(notices)).toEqual(['Warn', 'Info']);
+  notices.dismiss(notices.rows()[0]!.id);
+  expect(notices.expanded()).toBe(false);
+  notices.post({ tone: 'error', text: 'Again' });
+  expect(texts(notices)).toEqual(['Again']);
+  expect(notices.hidden()).toBe(1);
+  notices.collapse();
+  expect(notices.expanded()).toBe(false);
+});

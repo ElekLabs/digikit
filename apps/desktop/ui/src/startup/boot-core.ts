@@ -20,8 +20,3 @@ export function bootingStatus(b: Booting): string {
 export function bootingScreen(b: Booting): string {
   return `${bootingStatus(b)} the first boot of a firmware can take a minute`;
 }
-
-/** The status bar text for a failed load. */
-export function loadFailure(name: string, error: string): string {
-  return `Loading ${name || 'the firmware'} failed: ${error}`;
-}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gatedHead, provenLines, splitReprove } from '../reprove.mjs';
+import { builderMoved, gatedHead, provenLines, splitReprove } from '../reprove.mjs';
 import { passedGates } from '../selection-record.mjs';
 
 const set = (...a) => new Set(a);
@@ -106,5 +106,35 @@ describe('gatedHead', () => {
   it('fails with no default when no passed gate is an ancestor', () => {
     expect(gatedHead({ ...base, isAncestor: () => false }).error).toContain('run the gate or pass --reprove-from');
     expect(gatedHead({ passed: [], full, isAncestor: () => true }).error).toContain('no passed gate');
+  });
+});
+
+describe('builderMoved', () => {
+  const builder = 'packages/patchkit-build/src/build/canon.rs';
+  const blob = (o) => `runtime/core/build/${o}.dko.json`;
+  const same = { before: { [blob('a')]: '1' }, after: { [blob('a')]: '1' } };
+  const moved = { before: { [blob('a')]: '1' }, after: { [blob('a')]: '2' } };
+
+  it('waives as today without a builder change (a builder test source is none)', () => {
+    expect(builderMoved({ files: ['modules/x/y.c'], ...moved })).toBeUndefined();
+    expect(builderMoved({ files: ['packages/patchkit-build/src/build/canon/tests.rs'], ...moved })).toBeUndefined();
+  });
+  it('waives as today when the builder change moved no object', () => {
+    expect(builderMoved({ files: [builder], ...same })).toBeUndefined();
+  });
+  it('waives nothing when an object moved with its folder untouched', () => {
+    expect(builderMoved({ files: [builder], ...moved })).toMatch(/moved runtime\/core\/build\/a\.dko\.json/);
+  });
+  it('waives as today when the moved object has its own sources changed', () => {
+    expect(builderMoved({ files: [builder, 'runtime/core/a.c'], ...moved })).toBeUndefined();
+  });
+  it('waives nothing when the packer changed', () => {
+    expect(builderMoved({ files: ['packages/patchkit-module/src/dkm.rs'], ...same })).toMatch(/packer/);
+  });
+  it("waives nothing when the branch's own builder change is not in main's index", () => {
+    expect(builderMoved({ files: [builder], ...same, ownBuilder: true })).toMatch(/branch changes the builder/);
+  });
+  it('waives nothing when an index could not be read', () => {
+    expect(builderMoved({ files: [builder], unreadable: 'no objects index for abc' })).toMatch(/could not be read/);
   });
 });

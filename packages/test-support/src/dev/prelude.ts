@@ -4,25 +4,40 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { supervisor } from '@digi/control-client';
 import { repoRoot } from '../firmware-inputs.ts';
+import { moduleArtifact } from '../rig/module-artifact.ts';
+
+/** Whether the Nx pack of the debug module has left its package for DEVICE. */
+function packed(device: 'dn2' | 'dt2'): boolean {
+  try {
+    moduleArtifact(device, 'digikit/debug');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const git = promisify(execFile);
 
+/** The module every card has: the prelude has Nx pack it (cached), so a call does not pack it again. */
+const DEBUG_PROJECT = 'digikit/debug';
+
 /**
- * What dk:dev needs built before it starts: the patchkit binary and its port files, the plusdrive formatter, the system package and the emulator daemons (the SHARC ones and the no-DSP one the Syntakt runs).
- * One Nx run (one startup of the graph, the tasks in parallel, each a cache hit when current, except `daemon-nodsp`, an incremental cargo build). The targets name exactly these six tasks: no other project
- * of the list has a target of these names (`daemon-nodsp` is `digi-control`'s alone).
+ * What dk:dev needs built before it starts: the patchkit binary and its port files, the plusdrive formatter, the system package, the emulator daemons (the SHARC ones and the no-DSP one the Syntakt runs),
+ * patchkit.wasm (the header decoder that names the store path of every module file of the card) and the pack of the debug module (every card has it). One Nx run (one startup of the graph, the tasks in
+ * parallel, each a cache hit when current, except `daemon-nodsp`, an incremental cargo build). The targets name exactly these seven tasks: no other project of the list has a target of these names
+ * (`daemon-nodsp` is `digi-control`'s alone).
  */
 export const PRELUDE_ARGS = [
   'run-many',
   '-t',
-  'cli,ports,package,daemons,daemon-nodsp',
+  'cli,ports,package,daemons,daemon-nodsp,wasm,pack',
   '-p',
-  'patchkit,plusdrive-format,core/runtime,digi-control',
+  `patchkit,plusdrive-format,core/runtime,digi-control,${DEBUG_PROJECT}`,
 ] as const;
 
 /** Where a change cannot touch any task of the prelude: content modules (dk:dev builds the module it loads itself), tests, TypeScript packages and apps, docs. */
 const UNAFFECTED = [
-  /^modules\//,
+  /^modules\/(?!tool\/digikit\/debug\/)/,
   /^tests\//,
   /^docs\//,
   /^apps\//,
@@ -151,7 +166,11 @@ export function realPreludeIo(root: string = repoRoot()): PreludeIo {
       }
     },
     outputsPresent: () =>
-      ['dist/daemons.json', 'dist/bin/digi-emud-nodsp'].every((f) => fs.existsSync(path.join(root, f))),
+      ['dist/daemons.json', 'dist/bin/digi-emud-nodsp', 'apps/web/public/patchkit.wasm'].every((f) =>
+        fs.existsSync(path.join(root, f)),
+      ) &&
+      packed('dn2') &&
+      packed('dt2'),
     async nx() {
       const child = spawn('node', ['tools/nx/nx.mjs', ...PRELUDE_ARGS], { cwd: root, stdio: 'inherit' });
       const info = await supervisor.exited(child);

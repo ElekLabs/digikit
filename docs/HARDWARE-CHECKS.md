@@ -39,7 +39,7 @@ Devices: Digitakt II OS 1.17, Digitone II OS 1.12 and Syntakt OS 1.42. Run the s
 ### 2. Load the modules
 
 - On the Transfer page, install **track-solo** and press **Load**. This is a live load, with no restart. It puts the **sequencer** and **shortcuts** services it needs on the card first.
-- Once only: tick the three in SETTINGS > DIGIKIT > MODULES and choose APPLY & RESTART. Check that they come back after a power cycle.
+- Once only: in SETTINGS > DIGIKIT > MODULES, press YES on each of the three that reads UNLOADS AT RESTART or has no status, then NO, and answer YES to APPLY n CHANGES?. Check that they come back after a power cycle.
 
 ### 3. Solo a track
 
@@ -53,7 +53,7 @@ Devices: Digitakt II OS 1.17, Digitone II OS 1.12 and Syntakt OS 1.42. Run the s
 ### 4. Health and memory
 
 - SETTINGS > DIGIKIT > HEALTH: no MEM, BAD or DMG flags.
-- SETTINGS > DIGIKIT > MEMORY: the three modules use about 31 KiB of the 512 KiB arena (measured on the emulator).
+- SETTINGS > DIGIKIT > MEMORY: the three modules use about 31 KiB of the 2 MiB arena (measured on the emulator).
 
 ### 5. Soak
 
@@ -70,6 +70,6 @@ Send:
 
 - the device log: `mise run dk:log -- --port Digitakt follow` (saved under `out/runs/device-logs/`);
 - a screenshot: `mise run dk:screen -- out/runs/shots/screen.png --port Digitakt`;
-- a crash record, if there is one: `uv run python -m tools.device.dklog crash --image out/patch/digikit-dt2.syx`.
+- a crash record, if there is one: `mise run dk:log -- --port Digitakt crash --image out/patch/digikit-dt2.syx`.
 
 For the Digitone II or Syntakt, use that device's port name in `--port`.

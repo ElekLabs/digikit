@@ -97,6 +97,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
   const { state } = app;
   const behind = state.busy();
   if (behind) {
+    app.backend.stopRead();
     state.queueJob({ group: 'target', what, behind, start: () => void runTransfer(app, what, f) });
     return;
   }
@@ -128,6 +129,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
         }),
       },
       async (job) => {
+        state.holdJob(job.id);
         state.banner.begin(job.id);
         try {
           // a job that the user stopped is not a failure: no error line, the log says so, and both sides are read again
@@ -169,7 +171,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
  * leaves the files that were verified and none half done. Delete and Restart are short and have nothing to stop in the middle. */
 export const cancellable = (what: string): boolean => what === 'Uploading' || what === 'Installing';
 
-/** Stop the running job: no later file starts, and every request that waits on the session ends as cancelled. */
+/** Stop the running job: a compile ends at once, no later file starts, and every request that waits on the session ends as cancelled. */
 export const cancelJob = (app: TransferApp): void => {
   app.state.askStop();
   app.target.cancelPending();

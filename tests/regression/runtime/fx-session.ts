@@ -3,7 +3,7 @@ import { aggregate } from '../aggregate-error.ts';
 import { record } from './artifacts.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { fxProfile, type FxProfile } from './device-data.ts';
-import { expectSafetyReport } from './lifetime-safety.ts';
+import { expectProjectSaveReport, expectSafetyReport, fileSectors } from './lifetime-safety.ts';
 import { runtimeRig } from '../device/runtime-rig.ts';
 import type { FxCardPreset } from '@digi/test-support/rig/fx-card-preset';
 
@@ -28,6 +28,8 @@ export interface PreparedFxSessionOptions {
   initial: string;
   presets: Record<string, FxCardPreset>;
   requireAudible?: RequireAudible;
+  /** The test saves the project, so the project service adds its file to the module store: the store sectors are checked against the files of the case's card. */
+  savesProject?: boolean;
   /**
    * The rig's default (`link`) applies when omitted. A test that reads audio, frames or a word the DSP writes declares `'sharc'`.
    */
@@ -56,7 +58,12 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
       afterClose: async () => {
         const { artifacts, watch } = parts();
         const results = await Promise.allSettled([
-          (async () => expectSafetyReport(watch!.afterClose()))(),
+          (async () => {
+            const report = watch!.afterClose();
+            if (!config.savesProject) return expectSafetyReport(report);
+            const cards = Object.keys(config.presets).map((name) => reusable.baseline(name).cardImage);
+            expectProjectSaveReport(report, await fileSectors(cards, device));
+          })(),
           (async () => record(artifacts, 'rendered-shots', renderShots(artifacts)))(),
         ]);
         const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason);

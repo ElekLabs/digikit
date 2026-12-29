@@ -60,11 +60,11 @@ pub struct Manifest {
     pub native_page: Vec<crate::typed::NativePageDef>,
     #[serde(skip)]
     pub voice: Vec<crate::typed::VoiceDef>,
-    /// `[[machine]] id = "..."`: the machines the module declares in init (`dk_machine_add`); the id is all the manifest says of one. Their keys go in the
+    /// `[[machine]] id = "..."`: the machines the module declares in `dk_module_machines`; the id is all the manifest says of one. Their keys go in the
     /// `.dkm` keys table (`dkheader::table`).
     #[serde(default, rename = "machine")]
     pub machines: Vec<IdRef>,
-    /// `[[fx]] id = "..."`: the same for effects (`dk_fx_add`).
+    /// `[[fx]] id = "..."`: the same for effects (`dk_module_effects`).
     #[serde(default, rename = "fx")]
     pub fxs: Vec<IdRef>,
     /// `[[record]] kind = "lfo_shape", id = "ramp"`: a record of a generic kind (`[[service.record]]` `generic = true`) that `init` emits with `dk_record_add`. Its key is
@@ -85,6 +85,11 @@ pub struct Manifest {
     /// that handles each. Their name hashes and entry offsets go in the `HOOKS` entry of the header table; the port file gives each a trampoline.
     #[serde(default, rename = "hook")]
     pub hooks: Vec<ServiceHook>,
+    /// `[[firmware]] name = "cf.page.fn.native_library_sound"`, `devices = ["dn2"]`: a firmware function, data object or value that a service file uses and that only some
+    /// devices have. On the other devices it resolves to 0, as the port file lists it absent. A name that a target device lacks and that is not declared stops the build
+    /// (`port::takes_missing_on_ports`), and so does a declaration that is no longer needed.
+    #[serde(default, rename = "firmware")]
+    pub firmware: Vec<ServiceFirmware>,
     /// `[[patch]] name = "cf.machine.patch.list_alloc"`: a patch site of the port file (plain bytes of 1, 2 or 4, as a table pointer or a bound) that a service module writes
     /// at load with a value its `start` computes (`patches = [..]` of `service!`) and restores at unload. The name hash goes in a `HOOKS` item with the patch entry.
     #[serde(default, rename = "patch")]
@@ -140,8 +145,8 @@ impl Manifest {
                     self.module.id
                 ));
             }
-            self.service
-                .validate(&self.module.id, &crate::devdata::has_profile_key)?;
+            // the numbers are checked by `patchkit gen` (with the tables as read) and by the pack (for its device)
+            self.service.validate(&self.module.id)?;
         }
         for r in &self.repack {
             let who = &self.module.id;
@@ -216,13 +221,13 @@ impl Manifest {
         ] {
             if old.is_some() {
                 return Err(err!(
-                    "[[{name}]] is no longer read: declare machines and effects with `dk_machine_add` / `dk_fx_add` in init and list their ids as [[machine]] / [[fx]] in module.toml"
+                    "[[{name}]] is no longer read: declare machines and effects in `dk_module_machines` / `dk_module_effects` (<dk/platform/declaration.h>) and list their ids as [[machine]] / [[fx]] in module.toml"
                 ));
             }
         }
         if self.shortcut_old.is_some() {
             return Err(err!(
-                "[[shortcut]] is no longer read: declare actions and default keys as the const tables `dk_module_actions` and `dk_module_key_bindings` (<dk/platform/actions.h>, <dk/platform/key_bindings.h>)"
+                "[[shortcut]] is no longer read: declare actions and default keys as the const tables `dk_module_actions` and `dk_module_bindings` (<dk/platform/actions.h>, <dk/platform/bindings.h>)"
             ));
         }
         Ok(())
@@ -335,6 +340,14 @@ impl Manifest {
 
     /// What a `role = "service"` module provides (`None` for any other role). SDK services keep their generated exports.
     pub fn provided_service(&self) -> Result<Option<crate::dkm::Provided>> {
+        self.provided_service_for(None)
+    }
+
+    /// [`Manifest::provided_service`] as packed for `device`, whose numbers the `device:` limits of the pools take.
+    pub fn provided_service_for(
+        &self,
+        device: Option<&str>,
+    ) -> Result<Option<crate::dkm::Provided>> {
         let id = &self.module.id;
         if self.module.role != Some(ModuleRole::Service) {
             if self.module.service.is_some()
@@ -545,7 +558,10 @@ impl Manifest {
                 dkheader::SLOTS_MAX
             ));
         }
-        let pools = crate::service_pools::lower(service, &self.service)?;
+        let numbers = device
+            .map(patchkit_contract::resource::DeviceLimits::of)
+            .transpose()?;
+        let pools = crate::service_pools::lower(service, &self.service, numbers.as_ref())?;
         Ok(Some(crate::dkm::Provided {
             service: service.clone(),
             callback_order: self.module.callback_order,
@@ -568,8 +584,14 @@ impl Manifest {
 }
 
 /// The module's provided service for `pack` (see [`Manifest::provided_service`]).
-pub fn service_of(m: &Module) -> Result<Option<crate::dkm::Provided>> {
-    m.manifest.provided_service()
+pub fn service_of(m: &Module, device: Option<&str>) -> Result<Option<crate::dkm::Provided>> {
+    if device.is_none() && crate::service_pools::needs_device(&m.manifest.service) {
+        return Err(err!(
+            "{}: a pool takes its limit from the device (`device:<key>`): pack with --device",
+            m.manifest.module.id
+        ));
+    }
+    m.manifest.provided_service_for(device)
 }
 
 /// An entry of `[[export]]`: the name of an exported function.
@@ -672,6 +694,15 @@ pub struct ServiceHook {
     /// the site is an error (`patchkit-tools service-check`). Not with `devices` or `when`.
     #[serde(default)]
     pub optional: bool,
+}
+
+/// An entry of `[[firmware]]` of a service: a firmware name that only the listed devices have.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceFirmware {
+    pub name: String,
+    /// The devices that have the name (short names of `devices/*.toml`).
+    pub devices: Vec<String>,
 }
 
 /// An entry of `[[patch]]` of a service: the patch site of the port files (`ports/`); the bytes are the service's own, given in `init`.
@@ -852,7 +883,7 @@ pub struct RegistryDef {
     pub first: ExprSrc,
     /// Most entries the framework can take.
     pub max: u32,
-    /// A device limit (`[limits]` of the device file, see `devdata::LIMIT_NAMES`) that caps the entries on that device below `max`.
+    /// A device limit (`[limits]` of the device file, see `devdata::has_limit`) that caps the entries on that device below `max`.
     #[serde(default)]
     pub limit: Option<String>,
     pub region: String,
@@ -1176,6 +1207,10 @@ pub struct ObjectRef {
     /// anchors, so that a port that cannot serve the object is found at build time, not by an unresolved symbol or a fault at boot.
     #[serde(default)]
     pub require_anchors: Vec<String>,
+    /// Rust only: the crate's cargo features the object is built with (`patchkit build`). `patchkit gen` reads them to give the hook table of a crate one variant per
+    /// feature-built object (`hookgen`).
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 impl ObjectRef {
@@ -1367,6 +1402,8 @@ pub struct Module {
     /// The compiler's names of each canonical (Rust) object, by the object's path in the manifest: for the readers that show names (the
     /// address map of a pack). Not part of what is packed.
     pub names: BTreeMap<String, crate::dko::Names>,
+    /// The committed ids of the declaration tables (`declared_ids.txt`); `None` for a module without the file. [`Module::from_parts`] leaves it `None`: its caller sets it.
+    pub id_list: Option<String>,
 }
 
 impl Module {
@@ -1471,6 +1508,7 @@ impl Module {
             dir: Default::default(),
             provenance: BTreeMap::new(),
             names: BTreeMap::new(),
+            id_list: None,
         })
     }
 
@@ -1689,7 +1727,7 @@ impl Library {
     }
 
     /// The path of every `module.toml` under `root` (a module root), sorted by directory.
-    fn manifest_paths(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    pub(crate) fn manifest_paths(root: &std::path::Path) -> Vec<std::path::PathBuf> {
         fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
             let Ok(rd) = std::fs::read_dir(dir) else {
                 return;
@@ -1770,6 +1808,8 @@ impl Library {
             let skip_missing = lenient || built.as_ref().is_some_and(|(_, _, allow)| !allow);
             let mut m = Module::from_parts_with(&text, &read, skip_missing)
                 .map_err(|e| err!("{}: {e}", p.display()))?;
+            // the manifest does not name it, so it is read here and not through the reader of what the manifest names
+            m.id_list = std::fs::read_to_string(dir.join(crate::packed_declaration::ID_LIST)).ok();
             m.dir = dir;
             m.provenance = provenance.into_inner();
             m.names = names.into_inner();
@@ -1796,6 +1836,7 @@ impl Library {
                 dir: path.parent().unwrap().to_path_buf(),
                 provenance: BTreeMap::new(),
                 names: BTreeMap::new(),
+                id_list: None,
             }])?;
         }
         Ok(headers)
@@ -2203,25 +2244,16 @@ mod manifest_tests {
     #[test]
     fn a_service_declares_resources_and_records_that_are_checked() {
         let m = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"format\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
+            "[[service.resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"format\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
         )
         .unwrap();
         assert_eq!((m.service.resource.len(), m.service.record.len()), (1, 1));
         // a pool says why its limit is what it is
         let e =
-            load_service("[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\n")
+            load_service("[[service.resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\n")
                 .unwrap_err()
                 .to_string();
         assert!(e.contains("`limit_kind` is required"), "{e}");
-        let e = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:no_such_key\"\nlimit_kind = \"format\"\n",
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            e.contains("test/ledger") && e.contains("no_such_key"),
-            "{e}"
-        );
     }
 
     /// A port without an anchor that the object lists in `require_anchors` is named at placement (`apply`), anchor by anchor, and a port that has them all is not.

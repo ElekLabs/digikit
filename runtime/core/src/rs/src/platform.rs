@@ -178,6 +178,10 @@ impl Platform for RealPlatform {
                 stock_machine_types: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
                     .map_or(0, |p| p.stock_machine_types),
                 tracks: dev::tracks(),
+                sound_tracks: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(0, |p| p.sound_tracks),
+                fx_track: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .and_then(|p| p.fx_track),
                 key_codes: dev::key_codes(),
                 // a build-time fact of the device's keys file, like `stock_machine_types`: the table of profiles has it
                 key_groups: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
@@ -479,9 +483,13 @@ impl Tasking for RealPlatform {
     unsafe fn sem_post(&self, sem: *mut u32) {
         dkfw::rtos::sem_post(sem)
     }
+    #[cfg(not(test))]
     unsafe fn sleep_us(&self, us: u32) {
         dkfw::rtos::sleep_us(us)
     }
+    /// A host build has no firmware task to sleep (`cf.rtos.fn.sleep_us` is not linked): `restart::run` over this platform settles the card without waiting.
+    #[cfg(test)]
+    unsafe fn sleep_us(&self, _us: u32) {}
     unsafe fn task_create(
         &self,
         tcb: u32,
@@ -534,10 +542,7 @@ impl SamplePool for RealPlatform {
         }
     }
     unsafe fn worker(&self) -> u32 {
-        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there): nothing is queued
-        if core::hint::black_box(dkfw::samples::worker_get as usize) == 0
-            || core::hint::black_box(dkfw::samples::worker_queue as usize) == 0
-        {
+        if !self.worker_declared() {
             return 0;
         }
         dkfw::samples::worker_get()
@@ -550,6 +555,16 @@ impl SamplePool for RealPlatform {
         done: *mut c_void,
     ) {
         dkfw::samples::worker_queue(worker, name, job, done);
+    }
+}
+
+impl RealPlatform {
+    /// Does the port declare the firmware's sample worker for this image? The one fact that decides which task runs the job queue
+    /// (`worker/executor.rs`).
+    pub fn worker_declared(&self) -> bool {
+        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there)
+        core::hint::black_box(dkfw::samples::worker_get as usize) != 0
+            && core::hint::black_box(dkfw::samples::worker_queue as usize) != 0
     }
 }
 
@@ -794,3 +809,35 @@ pub unsafe fn midi_send(len: u32, msg: *const u8, port: u32) {
 }
 
 pub use dkrt_abi::mem::{cstr_eq, cstr_len, rd32, wr32};
+
+impl crate::restart_note::ResetStatus for RealPlatform {
+    fn reset_status(&self) -> Option<u8> {
+        // MCF5441x RCM.RSR (finding 36): the register sits in the peripheral window of every device
+        Some(unsafe { core::ptr::read_volatile(0xEC09_0001 as *const u8) })
+    }
+}
+
+/// A function that only the device image has: a host test links none of them.
+macro_rules! device_fn {
+    ($f:path) => {{
+        #[cfg(test)]
+        {
+            None
+        }
+        #[cfg(not(test))]
+        {
+            Some($f)
+        }
+    }};
+}
+
+/// The firmware functions of a parameter call, which the resident table passes to the package. A function the device's firmware does not have links as 0, which is
+/// `None`.
+pub(crate) const PARAMETER_FNS: dkrt_abi::resident::ParameterFns =
+    dkrt_abi::resident::ParameterFns {
+        project: device_fn!(dkfw::project::singleton),
+        object_of: device_fn!(dkfw::param::object_of),
+        set_value: device_fn!(dkfw::param::set_value),
+        key_down: device_fn!(dkfw::input::key_down),
+        invalidate: device_fn!(dkfw::view::invalidate),
+    };

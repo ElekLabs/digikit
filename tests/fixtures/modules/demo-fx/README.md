@@ -2,7 +2,7 @@
 
 The design-system demo effect ([design system](../../../../docs/design/design-system.md), scenarios). **A digikit FX page design: on the device once fx step F6 adds an FX canvas hook.** Until then an effect cannot draw its own page, so the two halves are separate:
 
-- **On the device** the module is an effect on the **stock FX page**: `dk_fx_add`, a page of three knobs (time, feedback, mode) and the framework's MIX knob, routes master and send (`dk_fx_set_routes`), a pass-through DSP (`src/dsp/fxdemo.s`). No canvas hook and no new service or declaration surface. Its glyphs are the knob glyphs of the stock cells.
+- **On the device** the module is an effect on the **stock FX page**: its tables declare a page of three knobs (time, feedback, mode), the framework's MIX knob and the routes master and send, a pass-through DSP (`src/dsp/fxdemo.s`). No canvas hook and no new service or declaration surface. Its glyphs are the knob glyphs of the stock cells.
 - **In the host stories** `sdk/stories/scenarios/demo_fx.c` includes `src/page.c` and draws the design: the parameter page is `dk_param_page_draw` at its stock 4 x 2 default (the four parameters, placeholders in the other cells; the mode is a cell whose picture is the choice icon), and the second page shows the effect's routes with the `route` component (`dk_route_draw`). Stories per state (insert, send, both, one route only; a selected cell; min and max) and a key-script scenario, goldens in `sdk/stories/golden/<device>/demo-fx-*.png` (`mise run stories`, `stories:check`).
 
 The look has one owner. `src/fxdemo.h` and `src/page.c` hold the **parameter table** (name, kind, range, default, glyph skin; plain data) and the pure page draw; `src/module.c` reads the same table to register the effect.

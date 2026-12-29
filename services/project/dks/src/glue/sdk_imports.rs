@@ -64,7 +64,7 @@ mod stub {
     const MISSING: i32 = super::E_MISSING;
     /// The listing client opens: the handle is a dummy that the other stubs ignore, so a host test can start the owner.
     pub unsafe fn dk_files_open(_: *mut u8, out: *mut *mut u8) -> i32 {
-        *out = 1 as *mut u8;
+        *out = core::ptr::dangling_mut::<u8>();
         0
     }
     pub unsafe fn dk_files_list(

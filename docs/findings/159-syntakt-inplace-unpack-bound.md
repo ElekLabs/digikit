@@ -35,12 +35,12 @@ E. Not helpful: reordering cf.expansion, splitting the stream, packer depth/nice
 - A + 33 KB feature cut (B): about 35 KB under.
 - Verify statically: scratch copy of devices/syntakt.toml (and the port copy it reads) with main_margin_min = 64, `patchkit apply` the device set to a scratch file,
   check size (patchkit size prints the margin line; verify.rs:115 guard uses the same floor), then run packages/emulator/boot/examples/depack_check.rs
-  with --stage 0x40200000 --base 0x800003ec on the resulting MAIN stream: length and SHA-256 must equal the patched MAIN. For floor 0..64 also check
+  with --stage 0x40200000 --base 0x800003fc **[C]** (0x800003ec before; the bootstrap loads at 0x800003fc, [222](222-syntakt-start-and-restart.md)) on the resulting MAIN stream: length and SHA-256 must equal the patched MAIN. For floor 0..64 also check
   inplace_margin of the final stream equals the floor. No device needed for the proof of the unpack; hardware boot stays [O].
 
 ## 4. Risks
 - Floor too low: the bootstrap hangs before MAIN (finding 152): unit stays at the logo, recovery needs the startup key [O] (finding 146 sec 6). Mitigate: depack_check on the real depacker with the exact stream; keep >= a few hundred bytes of slack rather than 0.
-- The depacker's byte-at-a-time read is [D] (one read, 152 item 2), second-agent check of 0x8000041c wanted before [V]; a prefetch of a word would need floor >= 4.
+- The depacker's byte-at-a-time read is [D] (one read, 152 item 2), second-agent check of 0x8000042c wanted before [V]; a prefetch of a word would need floor >= 4.
 - Container limit: OS-upgrade stage 2 MiB, container_max 0x1FFE00 (146 sec 4); A/B only shrink the container, no new receiver risk. C adds a section the receiver
   accepts as bytes but a bootstrap table walk of unknown ids is unread [O].
 - The lane's own numbers moved (size shows 2,149,568 / 52,928 over with card-guard in the set; caller figure 5,888 over): recompute the bound with the final runtime.

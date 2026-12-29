@@ -1,8 +1,8 @@
 //! `lfo` service, the `Query` part: `Q_LIST` lists every shape that a module keeps (docs/plans/extensibility.md, section 7). An item is one shape in wave-number order: its key is the
 //! wave number, its kind `KIND_LFO_SHAPE`, its consumer the module record + 1 that keeps it (the platform table's consumer of the row), its body the 4-character name.
 use crate::lfo::Lfo;
-use crate::records::{MAX_SHAPES, NAME_LEN, RANGE};
-use crate::shapes::name_of;
+use crate::shape::{MAX_SHAPES, NAME_LEN, RANGE};
+use crate::shape_table::name_of;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest, Q_LIST};
 use dkrt_abi::provider::{Query, Status};

@@ -10,8 +10,6 @@ pub const STEP_ADVANCE: u32 = 2;
 pub const SCRIPT_LIST: u32 = 1;
 /// `dk_story_script.component`: a parameter page of cells.
 pub const SCRIPT_CELLS: u32 = 2;
-/// `dk_story_script.component`: a side panel pair.
-pub const SCRIPT_PANEL: u32 = 3;
 /// `dk_story_script.component`: a track toggle screen (`pages`, `on_mask`).
 pub const SCRIPT_TOGGLE: u32 = 4;
 /// `dk_story_script.component`: a scroll view (`scroll_rows`, `scroll_fit`).
@@ -66,8 +64,6 @@ pub struct CScript {
     pub component: u32,
     pub entries: *const CListEntry,
     pub entry_count: u32,
-    pub has_left: u32,
-    pub has_right: u32,
     pub own_page_key: u32,
     pub cells: *const CCell,
     pub cell_count: u32,

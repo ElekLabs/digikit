@@ -574,7 +574,8 @@ fn measure_device(
 }
 
 fn measure_runtime_object(path: &Path) -> Result<RuntimeReport> {
-    let dko = patchkit::dko::read_named_with(path, &patchkit::build::object_keys::BuildKeys::new())?;
+    let dko =
+        patchkit::dko::read_named_with(path, &patchkit::build::object_keys::BuildKeys::new())?;
     let mut r = RuntimeReport {
         path: path.display().to_string(),
         ..Default::default()

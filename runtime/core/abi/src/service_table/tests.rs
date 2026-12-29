@@ -193,3 +193,20 @@ fn a_block_shorter_than_the_shares_gives_the_last_services_what_is_left() {
     let lens: Vec<usize> = SHARES.lock().unwrap().iter().map(|s| s.1).collect();
     assert_eq!(lens, std::vec![30, 16]);
 }
+
+/// The provider named 7 (`provider`) has no command part, so a command to it is refused loudly, as is one to a name no row has.
+#[test]
+fn a_command_to_a_service_without_the_part_or_to_no_service_is_refused() {
+    let rows: &'static [ProviderHandle] =
+        Box::leak(Vec::from([provider(false)]).into_boxed_slice());
+    let table = ServiceTable {
+        rows,
+        core: core::ptr::null(),
+    };
+    let mut reply = [0u8; 4];
+    // SAFETY: neither row has a command part, so nothing is called.
+    unsafe {
+        assert_eq!(table.command(7, 0x100, &[], &mut reply), E_MISSING);
+        assert_eq!(table.command(8, 0x100, &[], &mut reply), E_MISSING);
+    }
+}

@@ -19,6 +19,7 @@ fn main() {
             .flag("-Werror")
             .include(sdk.join("include"))
             .file(sdk.join("tests/canvas/sub_driver.c"))
+            .file(root.join("../../apps/ui-components/src/sub_canvas.c"))
             .compile("dk_canvas_driver");
     }
 }

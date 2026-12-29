@@ -61,6 +61,10 @@ int32_t peer_link_admit(void);
 /* A client's question (the voice host, the sample store): 0 only in RUNNING. DK_E_BUSY while the peer is not ready (the call answers LOADING and is repeated), DK_E_CONTRACT for another wire
  * version, DK_E_PEER_NOT_READY once the wait passed PEER_LINK_WAIT_BLOCKS: the peer is not ready, and the call fails with a message instead of loading for ever. */
 int32_t peer_link_acquire(void);
+/* Task context, polls first: RUNNING and the peer's frame counter moved within the last `bound` ticks of the block clock (peer_heartbeat.h). For a reader of a value the receiver rewrites in every frame
+ * (the playhead): the link stays RUNNING up to PEER_LINK_STALL_BLOCKS after the receiver stopped, and a frozen value must not be taken as a live one in that time. */
+bool peer_link_beating(uint32_t bound);
+
 /* Interrupt-safe: RUNNING or RECOVERING, as of the last poll. For the pump only. */
 bool peer_link_running(void);
 

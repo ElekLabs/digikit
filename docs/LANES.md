@@ -178,7 +178,8 @@ dated run directories (`YYYYMMDD-...`, one or two levels below `out/runs` and
 `out/native/runs`) not modified for N days, and `-- --yes` deletes them. The
 age option is off by default and a directory a running `digi-emud` or node
 process uses is skipped. With `--runs-days N` the pass also lists the undated
-tool output of `out/runs/patchkit`: `run-devreload-*` directories and `cells/*` files not modified for N days,
+tool output of `out/runs/patchkit`: `run-devreload-*` directories, `cells/*` files and `card-content/*` entries (the
+[card folders](TESTING.md#card-folders); their time is the last use) not modified for N days,
 and the dead-process directories of `out/runs/.cache/images/<pid>` (process
 gone, a day old; the current process's own is never listed). `samples/` is read
 back by tests and stays. `lane.sh --prune` runs
@@ -201,7 +202,7 @@ and a cap may evict more than the space really held. The digikit cards are
 capped after a new card is written; the patched cache once per harness process.
 
 The age rule is the guarantee of `clean_runs`: an entry (a dated run directory,
-`run-devreload-*`, a `cells/*` file, a temp `digi-*` directory, a dead-pid image
+`run-devreload-*`, a `cells/*` file, a `card-content/*` entry, a temp `digi-*` directory, a dead-pid image
 directory) is deleted only when the newest mtime anywhere inside it, files and
 directories, links not followed, is older than the limit. The scan of running
 `digi-emud`, node and python processes (command line and working directory,

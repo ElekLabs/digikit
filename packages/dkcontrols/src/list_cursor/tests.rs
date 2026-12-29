@@ -528,3 +528,21 @@ fn a_selection_that_follows_the_window_keeps_it_over_the_row() {
     assert_eq!(c.selected(), 9);
     assert!(c.top() <= 9 && 9 < c.top() + 4);
 }
+
+/// No cap on the rows: a list past 5000 rows scrolls and selects to its last row.
+#[test]
+fn a_list_of_many_rows_selects_to_its_last_row() {
+    let mut c = cursor(6000, 5, 16);
+    c.select(5999);
+    assert_eq!(c.selected(), 5999);
+    assert_eq!(c.count(), 6000);
+    assert_eq!(c.handle(0, &func_press(Control::Up)), ListAction::Moved);
+    assert_eq!(c.selected(), 5994);
+    for _ in 0..5 {
+        c.handle(0, &press(Control::Down));
+    }
+    assert_eq!(c.selected(), 5999);
+    let mut wide = cursor(usize::MAX, 5, 16);
+    wide.select(usize::MAX);
+    assert_eq!(wide.count(), usize::MAX);
+}

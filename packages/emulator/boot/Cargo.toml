@@ -29,15 +29,17 @@ device-profile = { path = "../device-profile" }
 dt2-firmware-loader = { path = "../loader" }
 emmc-card = { path = "../card" }
 machine = { path = "../machine" }
-patchkit-firmware = { path = "../../patchkit-firmware" }
-patchkit-apply = { path = "../../patchkit-apply" }
-patchkit-module = { path = "../../patchkit-module" }
+dkpatchrecord = { path = "../../dkpatchrecord" }
 periph = { path = "../periph", default-features = false }
 plusdrive-format = { path = "../plusdrive" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 live-audio = { path = "../live", optional = true }
+
+[dev-dependencies]
+# The port files the resolver tests compare the image against (the one reader of ports/).
+dkports = { path = "../../dkports" }
 
 [lints]
 workspace = true

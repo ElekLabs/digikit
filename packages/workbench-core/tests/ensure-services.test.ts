@@ -145,7 +145,8 @@ test('the library files of a device list the services and port files by their st
       keys: () => ({ repeat: null, shared: null, missing: null }),
     }),
   });
-  const listed = await app.loadLibraryFiles('dev');
+  const deps = (await app.installDeps('dev'))!;
+  const listed = [...deps.services, ...deps.ports];
   expect(listed.map((f) => f.path)).toEqual(['services/machines.dks', 'ports/dev-1.12.dkport']);
   expect(listed.every((f) => f.hash.length > 0)).toBe(true);
 });

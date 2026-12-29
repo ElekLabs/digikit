@@ -102,17 +102,25 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | No `#[allow(clippy::too_many_arguments)]` (Rust): an allow hides a case from the clippy ratchet | ast-grep `no-allow-too-many-arguments`, counted in the same baseline | 36 |
 | Public only if used outside (Rust) | not checked: `unreachable_pub` gives 844 cases, mostly in crates that export through `pub use`, so it stays off | none |
 | Every crate takes the lints | `tools/lint/arch-rules.mjs`: each workspace member has `[lints] workspace = true` | 0 |
+| No new Python tool | `tools/lint/new-python.mjs`, part of `arch-rules`: a `.py` file added under `tools/` outside `tools/coldfire`, `tools/sharc_dev` and `tools/firmware` fails; a moved one does not ([plan](plans/typescript-tooling.md)) | 0 |
 | No `static mut` | ast-grep `no-static-mut` | 226 |
-| Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 17 |
+| Generic code lives once, in the system package: no `static` function (inline or not) in a UI or sample header that has more than one statement or one that is not a `return` or an expression (a loop, a branch or a switch counts; no file is exempt, the old cases are in the baseline) | ast-grep `no-fat-inline` (`tools/lint/arch/rules`), run by the pre-commit hook on `.c` and `.h` too; the layer check `objects` fails a content module that defines a function the system package serves as an import | the cases of `no-fat-inline` in `config/arch-rules-baseline.json` |
+| A UI layer includes only the layers below it; a screen file includes no key, settings, files, focus or view header | Clang's `-fmodules-decluse` over the map of `tools/lint/ui-layers` (the `ui-layers` target, in `lint`; [design system](DESIGN-SYSTEM.md)) | 1 (an entry of `EXCEPTIONS`) |
+| A `*_screen.c` only draws: no state, no function declared by hand, no `#if` (the row above keeps it from the calls of other layers) | ast-grep `screen-draws-only` | 0 |
+| A story draws each `*_screen.c` of the menu and the modules | the story build (`packages/dkstories/build.rs`, `mise run stories:check`) | 0 |
+| Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 0 |
 | No device `cfg` outside `dks/src/device_*.rs` | ast-grep `no-device-cfg` | 0 |
 | A `...Facet` trait has no default method | ast-grep `facet-no-default-method` | 0 |
 | No fallback to a default device | ast-grep `no-default-device` | 1 |
 | No call into module code around the core, in services | ast-grep `no-module-call-pointer` (the firmware calls of `services/*/dks` are left out) | 11 |
 | No `_for_test` function in product code | ast-grep `no-for-test-in-product` | 12 |
 | No `utils`, `types`, `common`, `helpers` or `misc` file | ast-grep `no-grab-bag-file` | 1 |
+| A device test sits beside the code it proves | ast-grep `device-test-beside-its-code` (the allowed folders are its `ignores`) | 37 |
 | At most 6 arguments (TypeScript) | oxlint `max-params` in `tools/lint/arch/oxlintrc.json` | 19 |
 | At most 800 lines of code in a file (TypeScript) | oxlint `max-lines`, same file | 5 |
 | No branch on a device name | ast-grep `no-device-branch` (`tools/lint/rules`) | in its rule |
+| The level in a test file name is a known one | ast-grep `test-name-level` | 0 |
+| No device id or name in a test file name | ast-grep `test-name-no-device` | 0 |
 | Layers and import loops | `check:layers`, oxlint `import/no-cycle` | none allowed |
 | State is private; a part of a service is its own module | the compiler | none |
 | Owner, idempotence, the right name, one implementation | people: the design shown first and the review | not counted |

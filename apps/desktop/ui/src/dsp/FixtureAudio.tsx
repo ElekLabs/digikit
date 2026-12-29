@@ -1,5 +1,6 @@
 import { Show, createResource, onCleanup } from 'solid-js';
 import type { FsHost } from '@digi/workbench-core/host/host.ts';
+import { settled } from '@digi/workbench-core/ui/settled.ts';
 import ComparisonAudio from './ComparisonAudio';
 
 const wavLimit = 32 * 1024 * 1024;
@@ -31,7 +32,7 @@ export default function FixtureAudio(props: { fs: Pick<FsHost, 'read'>; folder: 
   const [media] = createResource(async () => Promise.all([load('dry.wav'), load('wet.wav')] as const));
 
   return (
-    <Show when={media()} keyed>
+    <Show when={settled(media)} keyed>
       {(urls) => (
         <>
           <ComparisonAudio urls={urls} labels={labels} position={() => undefined} />

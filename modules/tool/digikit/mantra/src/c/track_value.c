@@ -1,5 +1,6 @@
 /* track_value: see track_value.h. */
 #include "track_value.h"
+#include <dk/core/bytes.h>
 
 #include "generators.h"
 #include "name_hash.h"
@@ -8,19 +9,6 @@
 #define GROUP_HEAD 5u
 #define NAME 4u
 #define VARINT_MAX 5u
-
-static uint32_t get32(const uint8_t *p)
-{
-    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
-}
-
-static void put32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)v;
-}
 
 /* The varint at `*at`: 1 and its value, with `*at` after it. 0 for one that runs past `len` or 32 bits. */
 static int get_varint(const uint8_t *v, uint32_t len, uint32_t *at, int32_t *out)
@@ -59,7 +47,7 @@ static uint32_t group_at(const uint8_t *v, uint32_t len, uint32_t at, uint32_t *
 {
     if (at > len || len - at < GROUP_HEAD)
         return 0;
-    *generator = get32(v + at);
+    *generator = dk_bytes_get32(v + at);
     *count = v[at + 4];
     at += GROUP_HEAD;
     for (uint32_t i = 0; i < *count; ++i) {
@@ -93,7 +81,7 @@ uint32_t track_value_on(const uint8_t *v)
 
 uint32_t track_value_generator(const uint8_t *v)
 {
-    return get32(v + 2);
+    return dk_bytes_get32(v + 2);
 }
 
 int track_value_param(const uint8_t *v, uint32_t len, uint32_t generator, uint32_t param,
@@ -107,7 +95,7 @@ int track_value_param(const uint8_t *v, uint32_t len, uint32_t generator, uint32
         if (g == generator) {
             uint32_t p = at + GROUP_HEAD;
             for (uint32_t i = 0; i < count; ++i) {
-                uint32_t name = get32(v + p);
+                uint32_t name = dk_bytes_get32(v + p);
                 p += NAME;
                 int32_t value;
                 get_varint(v, len, &p, &value);
@@ -145,7 +133,7 @@ static uint32_t build_group(const uint8_t *old, uint32_t len, const dk_generator
     for (uint32_t i = 0; i < g->param_count; ++i) {
         if (!(stored >> i & 1u))
             continue;
-        put32(out + n, generators_param_hash(g, i));
+        dk_bytes_put32(out + n, generators_param_hash(g, i));
         n += NAME;
         n += put_varint(out + n, values[i]);
         ++count;
@@ -157,7 +145,7 @@ static uint32_t build_group(const uint8_t *old, uint32_t len, const dk_generator
             uint32_t p = at + GROUP_HEAD;
             for (uint32_t i = 0; i < old_count; ++i) {
                 uint32_t from = p;
-                uint32_t name = get32(old + p);
+                uint32_t name = dk_bytes_get32(old + p);
                 int32_t ignored;
                 p += NAME;
                 get_varint(old, len, &p, &ignored);
@@ -171,7 +159,7 @@ static uint32_t build_group(const uint8_t *old, uint32_t len, const dk_generator
         }
         at = end;
     }
-    put32(out + start, hash);
+    dk_bytes_put32(out + start, hash);
     out[start + 4] = (uint8_t)count;
     return n;
 }
@@ -215,7 +203,7 @@ uint32_t track_value_build(const uint8_t *old, uint32_t len, uint32_t on,
     const uint32_t hash = name_hash(g->name);
     out[0] = TRACK_VALUE_VERSION;
     out[1] = on ? 1u : 0u;
-    put32(out + 2, hash);
+    dk_bytes_put32(out + 2, hash);
     uint32_t n = build_group(old, len, g, values, stored, out, HEADER);
     return copy_groups(old, len, hash, out, n);
 }

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { groupOfType } from '@digi/workbench-core/library/manifest.ts';
+import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { parseDevArgs } from '../src/dev/args.ts';
 import { main, type CliDeps } from '../src/dev/cli.ts';
 import { modulePreset, resolveModuleId } from '../src/dev/presets.ts';
@@ -113,11 +115,18 @@ test("a machine preview opens its source row, with the device's stock rows; any 
     ).length,
     5,
   );
+  // without a DIGIKIT row the keys end on the last row of the stock list
   for (const kind of ['tool', 'raw'])
     assert.match(
       modulePreset('preview', 'dn2', sets, lib(kind)).preset.keys,
       /menu:last,tap:YES,wait:600,shot:module$/,
     );
+  // with one, they go on to it: here the only module row, under the five fixed ones
+  const rowed = manifests(m('core/base', 'framework'), {
+    ...m('example/preview', 'tool', ['core/base']),
+    menuRow: 'Preview',
+  });
+  assert.match(modulePreset('preview', 'dn2', sets, rowed).preset.keys, /tap:DOWN\*4,tap:YES,wait:600,shot:module$/);
   assert.match(
     modulePreset('preview', 'dn2', sets, lib('fx')).preset.keys,
     /tap:DOWN\*3,tap:YES,wait:600,shot:module$/,
@@ -139,10 +148,15 @@ function deps(): {
   const ran: string[] = [];
   const quit: string[] = [];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-cli-'));
-  const lib = manifests(m('core/base', 'framework'), m('example/voice', 'machine', ['core/base']));
+  const lib = manifests(
+    m('core/base', 'framework'),
+    m('example/voice', 'machine', ['core/base']),
+    m('digikit/debug', 'tool'),
+  );
   const emu = fakeEmu({ dsp: 'link' });
   const io = {
     manifest: (id: string) => lib.get(id)!,
+    storePath: (id: string) => modulePath(id, groupOfType(lib.get(id)!.type ?? '') ?? 'Tools'),
     patchSets: () => sets,
     closure: (roots: readonly string[]) => closureOf(roots, (id) => lib.get(id)!),
     patchkit: async (args: string[]) => {
@@ -161,6 +175,8 @@ function deps(): {
     attach: async () => undefined,
     boot: async () => emu,
     buildCard: async () => '/card',
+    logMemory: () => ({ load: async () => undefined, save: async () => undefined }),
+    saveLog: () => undefined,
     now: () => 0,
     log: () => {},
   } as unknown as DevIo;

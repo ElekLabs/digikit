@@ -38,7 +38,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          tables, matched to the modules with `role = \"service\"` and `service = NAME`) and those named by --module (id) or --service (name): one JSON line each
                                          {service, module_id, store_path}; with --pack-dir each is also written as DIR/<name>.dks and the line has file;
                                          explicit names alone without files or --pack-dir are a manifest lookup
-  pack    MODULE_ID -o OUT.dkm [--addrmap map.json] [--name N] [--device SHORT] [--trace] [--manifest PATH]...   the module's ColdFire object as a run-time .dkm
+  pack    MODULE_ID -o OUT.dkm [--addrmap map.json] [--name N] [--device SHORT] [--trace] [--write-ids] [--manifest PATH]...   the module's ColdFire object as a run-time .dkm (--write-ids: write declared_ids.txt anew)
                                          (a `role = \"service\"` module packs to a .dks: OUT must end in .dks; any other module: not .dks);
                                          builds the objects that are stale first (content modules: cache out/cache/dko)
                                          (a `dynamic = true` module: its machine and param records for --device)
@@ -274,6 +274,7 @@ fn run(a: Args) -> Result<()> {
             &a.root,
             rest,
             &patchkit::build::object_keys::BuildKeys::new(),
+            &|| patchkit::build::object_keys::core_objects(&a.root),
         )?,
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {
@@ -496,6 +497,9 @@ fn run(a: Args) -> Result<()> {
                 let mut files = patchkit::devgen::sdk_files(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
                 files.extend(patchkit::chaingen::generate(&a.root)?);
+                files.extend(patchkit::exportgen::generate(&a.root)?);
+                files.extend(patchkit::hookgen::generate(&a.root)?);
+                files.extend(patchkit::versiongen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;
@@ -706,6 +710,7 @@ plan.json {}",
                 device: flag(rest, "--device"),
                 name: flag(rest, "--name"),
                 trace: rest.iter().any(|a| a == "--trace"),
+                write_ids: rest.iter().any(|a| a == "--write-ids"),
                 ports: Some(
                     patchkit::port::Registry::from_dir(&a.root.join("ports")).map_err(|e| e.0),
                 ),
@@ -738,6 +743,12 @@ plan.json {}",
                 }
             }
             write(&out, &packed.bytes)?;
+            if opts.write_ids
+                && let Some(m) = lib.get(id)
+            {
+                patchkit::packed_declaration::PackedDeclaration::of_packed(&packed.dkm)?
+                    .write_ids(&m.dir)?;
+            }
             if let Some(p) = flag(rest, "--addrmap") {
                 packed.write_addrmap(std::path::Path::new(&p))?;
             }
@@ -881,24 +892,7 @@ plan.json {}",
             let dev = flag(rest, "--device").ok_or_else(|| Error(USAGE.into()))?;
             let out = flag(rest, "-o").ok_or_else(|| Error(USAGE.into()))?;
             let models = patchkit::typed::Models::from_dir(&a.root.join("devices"))?;
-            // a spec with machines packs the object of the fixture synth-decl (built when stale)
-            let decl_id = patchkit::dkmsynth::DECL_MODULE.to_string();
-            let decl = if spec.machines > 0 {
-                let lib = selected_library(
-                    &a.root,
-                    &selected_source(rest)?,
-                    false,
-                    std::slice::from_ref(&decl_id),
-                    std::slice::from_ref(&decl_id),
-                )?;
-                let m = lib
-                    .get(&decl_id)
-                    .ok_or_else(|| Error(format!("no module {decl_id}")))?;
-                m.objects.iter().find(|o| o.arch == "cf").cloned()
-            } else {
-                None
-            };
-            let file = patchkit::dkmsynth::synth(&spec, &dev, &models, decl.as_ref())?;
+            let file = patchkit::dkmsynth::synth(&spec, &dev, &models)?;
             if rest.iter().any(|a| a == "--size") {
                 let d = patchkit::dkm::Dkm::parse(&file)?;
                 println!(
@@ -1268,6 +1262,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
     let sub = rest.first().map(String::as_str).unwrap_or("");
     let texts = patchkit::fwgen::fw_texts(root)?;
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let takes = patchkit::service_takes::read(root)?;
     // `--with-test-hooks`: the port file of the test image, which also lists the hooks of the test fixture service
     let with_test = rest.iter().any(|x| x == "--with-test-hooks");
     match sub {
@@ -1327,6 +1322,8 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 return Err(Error(USAGE.into()));
             }
             std::fs::create_dir_all(&out).map_err(|e| Error(format!("{}: {e}", out.display())))?;
+            // the rule of the missing address is one check for the build, not one for each port
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             for p in reg.ports.iter().filter(|p| {
                 all || (Some(&p.port.device) == dev.as_ref()
                     && Some(&p.port.version) == ver.as_ref())
@@ -1392,6 +1389,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
             }
             // every firmware name and hook a service takes is in the port file of every committed port that a service targets (a name or hook that only some devices
             // have is listed and absent on the others)
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             let mut bad = 0;
             for p in reg
                 .ports

@@ -20,12 +20,14 @@ fn object() -> Dko {
                 section: Some(".text.@aa".into()),
                 value: 0,
                 global: false,
+                size: 0,
             },
             DkoSymbol {
                 name: "dk_exported".into(),
                 section: Some(".text.@aa".into()),
                 value: 0,
                 global: true,
+                size: 0,
             },
         ],
         relocs: vec![DkoReloc {

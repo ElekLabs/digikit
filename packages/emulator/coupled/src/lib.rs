@@ -557,6 +557,12 @@ impl CoupledRuntime {
         elektron_native_boot::clock::unscale_instr(self.elapsed_instructions(), self.cf_ips())
     }
 
+    /// The instruction count at which `elapsed_emulated` is `emulated` on the clock as it runs now: a point in the run that a later
+    /// `rebase_clock` does not move.
+    pub fn icount_at(&self, emulated: u64) -> u64 {
+        self.input_base + elektron_native_boot::clock::scale_instr(emulated, self.cf_ips())
+    }
+
     /// Raw instructions to step to reach `emulated` (base-rate instructions
     /// since ready); 0 when already past it.
     pub fn instructions_until(&self, emulated: u64) -> u64 {
@@ -935,11 +941,8 @@ mod profile_tests {
 
     #[test]
     fn automatic_profile_accepts_identical_bytes_and_rejects_another_firmware() {
-        let path = std::env::temp_dir().join(format!(
-            "digi-auto-profile-{}-{}.syx",
-            std::process::id(),
-            std::thread::current().name().unwrap_or("test")
-        ));
+        let path =
+            std::env::temp_dir().join(format!("digi-auto-profile-{}.syx", std::process::id()));
         std::fs::write(&path, [1, 2, 3, 4]).unwrap();
         let options = automatic(path.clone());
         assert!(matches_automatic_profile(&options, &[1, 2, 3, 4]));

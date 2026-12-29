@@ -6,6 +6,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { Show, createEffect, createSignal, onCleanup, untrack, type JSX } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
+import { requireInstalled } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { cardRefresh } from '../../card/card-state';
 import { createDkProfLoader } from '../../dkprof-env';
 import { deviceNameOf, deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
@@ -76,7 +77,7 @@ export default function CalibrationPanel(props: {
     // Transfer installs on the selected target: only when this pane reads it, and only while it is still the target the run began on
     install: async (ids) => {
       props.source.check();
-      await app.backend.install(ids, () => {});
+      requireInstalled(await app.backend.install(ids, () => {}));
     },
     prof: prof ?? (async () => Promise.reject(new Error('dkprof.wasm needs the desktop host'))),
     texts: calibrationTexts,

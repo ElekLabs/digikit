@@ -24,5 +24,5 @@ fn only_the_register_calls_ask_for_the_part() {
     assert!(imports_ui(b"dk_workbench_register"));
     assert!(imports_ui(b"dk_workbench_register_queries"));
     assert!(!imports_ui(b"dk_workbench"));
-    assert!(!imports_ui(b"dk_machine_add"));
+    assert!(!imports_ui(b"dk_machine_page_set_turn_scale"));
 }

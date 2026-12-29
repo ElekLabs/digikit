@@ -19,7 +19,7 @@ fn root() -> PathBuf {
 }
 
 fn image(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware").join(name)).ok()
+    patchkit::test_input::stock_image(&root(), name)
 }
 
 const DT2: &str = "Digitakt_II_OS1.17.syx";
@@ -1370,7 +1370,7 @@ fn a_registry_limit_caps_the_entries_at_the_device_files_number() {
     let bad = FW.replace("max = 3", "max = 3\nlimit = \"nope\"");
     expect_err(
         try_module("t/fw", "", &bad, Some(cf_obj())),
-        "is not a device limit",
+        "is a limit of no device file",
     );
 }
 
@@ -1808,6 +1808,6 @@ fn a_patch_time_effect_row_of_any_module_but_core_dynfx_is_refused() {
             &ids,
             Options::default(),
         ),
-        "core/fx: registry fx takes no patch-time entry (an effect is a run-time module (builder calls in init, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx); t/fxrow adds `gain`",
+        "core/fx: registry fx takes no patch-time entry (an effect is a run-time module (declared in tables, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx); t/fxrow adds `gain`",
     );
 }

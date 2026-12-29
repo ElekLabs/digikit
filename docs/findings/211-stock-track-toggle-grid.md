@@ -31,4 +31,4 @@ Stock screens that show every track as a numbered cell and switch something per 
 
 ## Host reference canvas
 
-The story goldens render text one row higher than the firmware's UI font (capitals at the top of the text box on the host canvas; one row down on the device, `metrics/font_boxes.h`): every text row of the goldens of this component, as of the title bar, is one row above the frames; every other pixel is equal **[D]**. The contract story runs on the device viewer.
+**[C]** (2026-12-25, replaces "the goldens are one row above the frames"): `dk_canvas.text` takes the top of the 6-row text box, and the capitals of the UI font start one row down in it, on the host canvas as on the device (`canvas_map.c`: baseline y_up = 64 - y - 6; `metrics/font_boxes.h`). In the goldens the footer "TRG 1-16" (`DK_TRIG_HINT_Y` 58) has its capitals on rows 59 to 63, the rows of the stock frames: it sits on the last screen row, as stock draws it (y_up 0). **[D]** (golden pixels read; the frames were not captured again). The contract story runs on the device viewer.

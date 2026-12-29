@@ -6,8 +6,8 @@
 //! The pure part is [`build`]: it takes the sources as values, so a test gives fixture manifests.
 
 use crate::error::*;
+use crate::resource::{Aggregate, Limit};
 use crate::service_catalogue::ServiceFile;
-use crate::service_resource::{Aggregate, Quantity};
 use dkheader::name_hash;
 use serde_json::{Value, json};
 
@@ -54,11 +54,11 @@ fn hex(v: u32) -> String {
     format!("{v:#010x}")
 }
 
-fn limit_text(q: &Option<Quantity>) -> Value {
+fn limit_text(q: &Option<Limit>) -> Value {
     match q {
         None => Value::Null,
-        Some(Quantity::Number(n)) => json!(n),
-        Some(Quantity::Text(t)) => json!(t),
+        Some(Limit::Number(n)) => json!(n),
+        Some(l) => json!(l.to_string()),
     }
 }
 
@@ -195,7 +195,7 @@ pub fn build(src: &Sources) -> Result<Value> {
     }))
 }
 
-/// The scale of a pool as text: a number as digits, `profile:<key>` as written, none as null.
+/// The scale of a pool as text: a number as digits, `device:<name>` as written, none as null.
 fn scale_text(v: &Value) -> Value {
     match v {
         Value::Number(n) => json!(n.to_string()),
@@ -215,7 +215,7 @@ pub fn json_text(doc: &Value) -> String {
 pub fn ts_text(doc: &Value) -> String {
     let mut s = format!("// {HEADER}\n\n");
     s.push_str(
-        "/** One pool of the resource ledger: who owns it, what its limit is made of and the words a person reads. */\nexport interface PoolInfo {\n  /** `<owner>.<name>`. */\n  id: string;\n  /** `name_hash` of the owner (a service, or `core`). */\n  ownerHash: number;\n  /** `name_hash` of the pool name. */\n  hash: number;\n  /** The limit as the owner writes it: a number, `profile:<key>`, `table:<name>`, `init`, or none (the pool draws from another). */\n  limit: string | null;\n  /** Why the limit is what it is: `format`, `physical`, `budget` or `slots`. */\n  limitKind: string | null;\n  /** At most 4 characters for the device menu, or none. */\n  label: string | null;\n  /** What one unit is. */\n  unit: string;\n  /** What a person reads in Workbench, or none (then the label, the unit and the id are what there is). */\n  title: string | null;\n  /** How the claims add up: `sum` or `max` (the largest claim counts for every unit of `scale`), or none for a core pool. */\n  aggregate: string | null;\n  /** The factor of a `max` pool: a number or `profile:<key>`, or none. */\n  scale: string | null;\n  /** The pool this one draws from, `<owner>.<name>`, or none. */\n  drawsFrom: string | null;\n}\n\n",
+        "/** One pool of the resource ledger: who owns it, what its limit is made of and the words a person reads. */\nexport interface PoolInfo {\n  /** `<owner>.<name>`. */\n  id: string;\n  /** `name_hash` of the owner (a service, or `core`). */\n  ownerHash: number;\n  /** `name_hash` of the pool name. */\n  hash: number;\n  /** The limit as the owner writes it: a number, `device:<name>`, `chain:<place>`, or none (the pool draws from another). */\n  limit: string | null;\n  /** Why the limit is what it is: `format`, `physical`, `budget` or `slots`. */\n  limitKind: string | null;\n  /** At most 4 characters for the device menu, or none. */\n  label: string | null;\n  /** What one unit is. */\n  unit: string;\n  /** What a person reads in Workbench, or none (then the label, the unit and the id are what there is). */\n  title: string | null;\n  /** How the claims add up: `sum` or `max` (the largest claim counts for every unit of `scale`), or none for a core pool. */\n  aggregate: string | null;\n  /** The factor of a `max` pool: a number or `device:<name>`, or none. */\n  scale: string | null;\n  /** The pool this one draws from, `<owner>.<name>`, or none. */\n  drawsFrom: string | null;\n}\n\n",
     );
     let q = |v: &Value| match v {
         Value::Null => "null".to_string(),

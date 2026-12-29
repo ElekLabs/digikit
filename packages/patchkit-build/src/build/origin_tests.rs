@@ -200,6 +200,11 @@ fn without_a_toolchain_the_error_names_the_object_the_wanted_hash_and_the_found_
         "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\n",
     )
     .unwrap();
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"fixture\"\nversion = \"0.0.0\"\n",
+    )
+    .unwrap();
     std::fs::write(dir.join("src/lib.rs"), "// one\n").unwrap();
     std::fs::write(
         dir.join("module.toml"),

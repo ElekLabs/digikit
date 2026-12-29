@@ -44,7 +44,7 @@ conflicts = []
 [[gen]]
 kind = "gas"
 path = "build/gen/device-{dev}.inc"
-uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES", "MACHINE_TYPE_ROWS"]
+uses = ["DEVICE_ID", "MACHINE_TRACKS", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES", "MACHINE_TYPE_ROWS"]
 
 [targets]
 "dt2-1.17" = "experimental"
@@ -665,7 +665,7 @@ reserve_limit = "machine_type_rows"
 # list does not show (position 0xffffffff) and nobody can pick; a stored project that names it plays as type 0.
 index_table = "types.toml"
 # A machine is a run-time module: machines.dks (R12-6) acts on its rows, and nothing loads that file for a patched-in row. patchkit refuses an [[entry]] of this registry.
-refuse_entries = "a machine is a run-time module (builder calls in init, packed as a .dkm); machines.dks needs a module that names the service"
+refuse_entries = "a machine is a run-time module (declared in tables, packed as a .dkm); machines.dks needs a module that names the service"
 # core/rows reserves the rows that run-time machines fill (below).
 refuse_entries_except = ["core/rows"]
 
@@ -950,6 +950,11 @@ _gn_stock = "machines.first"
 _gn_tail = "hook.cf.machine.site.gain_index.tail"
 _ts_first = "machines.dyn64.index"
 _ts_return = "hook.cf.machine.site.track_type_store.return"
+_ks_return = "hook.cf.machine.site.kit_sound.return"
+_ps_return = "hook.cf.machine.site.paste_sound.return"
+_pu_return = "hook.cf.machine.site.paste_sound_undo.return"
+_copy = "cf.mem.fn.copy"
+_default_sound = "cf.machine.fn.default_sound"
 
 [[op]]
 op = "hook"
@@ -961,6 +966,26 @@ devices = ["st"]
 op = "hook"
 hook = "cf.machine.hook.track_type_store"
 to = "mf_track_type_store"
+devices = ["st"]
+
+# with the raised load bound (`bound_over`): a loaded kit keeps a run-time type off the tracks that can hold none
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.kit_sound"
+to = "mf_kit_sound"
+devices = ["st"]
+
+# the same rule for the two copies of a whole sound that ask no permit
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.paste_sound"
+to = "mf_paste_sound"
+devices = ["st"]
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.paste_sound_undo"
+to = "mf_paste_sound_undo"
 devices = ["st"]
 
 # ---- the dispatch ---------------------------------------------------------------------------------------------------

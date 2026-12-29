@@ -381,7 +381,7 @@ Emulator first:
 - [x] Debug (toggle in DIGIKIT, on by default for now): a live log over the SysEx protocol, CPU exception capture across a soft reset,
   a DSP heartbeat watch, a read-only memory peek over ranges in the device TOML, and a Mac tool that writes the log to a file. Lane r4,
   commit 3a6bd772, finding 46, scenarios `debug-log` and `crash-capture`, `tools/device/dklog.py`, cost measurement `pk_digikit_cost` (PCM equal, +0.004 %
-  instructions). Open: whether RAM survives a soft reset on the device (ABOUT `RAM KEPT` after one menu restart tells); the heartbeat watch has not run
+  instructions). Open: whether RAM survives a soft reset on the device (`RAM_KEEP kept=1` in `dklog follow` after one menu restart tells); the heartbeat watch has not run
   with a real `dl_diag` (lane b).
 - [x] Preflight (`mise run preflight -- IMAGE`; rungs A, B, C defined in docs/PATCHING.md): before every flash, check the base is the known stock image, sections 2, 4, 5 and 8 are byte-identical, the checksum and
   HMAC hold, the sizes are in limits; print the hashes. Define the rung images.

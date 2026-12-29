@@ -5,8 +5,8 @@
 use crate::package::module_scope::ModuleScope;
 use crate::package::resident;
 use crate::package::{
-    commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, reload, scan,
-    settings_overlay, settings_reload,
+    commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, parameters,
+    reload, scan, settings_overlay, settings_reload,
 };
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::hooks::*;
@@ -76,6 +76,9 @@ pub(crate) static HOOKS: PackageHooks = PackageHooks {
             turn: Some(dkrt_menu_list::TextSlot::turn),
         },
     },
+    provider_command: ProviderCommandHooks {
+        command: Some(provider_command),
+    },
 };
 
 /// The package's first-use setup (`init_once`): the package gets the resident table and the resident core gets the hooks. A resident table the package cannot use (`dkrt_abi::resident::check`) gives the
@@ -126,6 +129,8 @@ unsafe extern "C" fn tick(phase: u32) {
         files::tick();
     } else if phase == tick_phase::MODULES {
         entry::tick_all();
+        // after the modules: what they set this pass is drawn once
+        parameters::flush();
     } else {
         handlers::services().tick(phase);
     }
@@ -311,6 +316,34 @@ unsafe extern "C" fn overlay_remove(
 }
 
 // ---- providers -----------------------------------------------------------------------------------------------------------
+
+/// The command of `provider`: the loader says whether the provider is up at that version, then its row runs the operation on its owner.
+unsafe extern "C" fn provider_command(
+    provider: u32,
+    minimum: u32,
+    op: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> i32 {
+    if let Err(code) = loader::resident_command(provider, minimum) {
+        return code;
+    }
+    let slice = |p: *const u8, n: u32| {
+        if n == 0 {
+            &[][..]
+        } else {
+            core::slice::from_raw_parts(p, n as usize)
+        }
+    };
+    let reply = if reply_size == 0 {
+        &mut [][..]
+    } else {
+        core::slice::from_raw_parts_mut(reply, reply_size as usize)
+    };
+    handlers::services().command(provider, op, slice(request, request_size), reply)
+}
 
 unsafe extern "C" fn provider_query(provider: u32, minimum: u32, out: *mut u32) -> i32 {
     match loader::resident_query(provider, minimum) {

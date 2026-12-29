@@ -29,5 +29,5 @@ export const changedObjects = (before, after) =>
 export const objectChangeMessage = (changed) =>
   changed.length
     ? `gate: ${changed.length} core object file(s) changed during the run (a stale object was rebuilt):\n${changed.map((f) => `  ${f}`).join('\n')}\n` +
-      'gate: rebuild them first (dist/patchkit/patchkit --root . build --tree runtime, and --tree services), then run the gate again.'
+      'gate: rebuild them first (dist/patchkit/patchkit --root . build --tree runtime, and --tree services; for a fixture, build its module directory), then run the gate again.'
     : '';

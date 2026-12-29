@@ -29,11 +29,26 @@ pub enum Ignore {
     Store = 5,
     /// Not a file's reason: a stock save into the slot whose load failed was skipped (it has no image to write, and its files stay as they are).
     SaveSkipped = 6,
-    /// Not a file's reason: a stock save was dropped because the firmware's listing had no record of the slot within `REC_WAIT_MS`.
+    /// Not a file's reason: a stock save was dropped because its hook could not read the live project, or because it was of a project whose image was never here (loaded and left
+    /// between two passes). Nothing is written and the slot's file stays the one that matches.
     SaveNoRecord = 7,
     /// Not a file's reason: the state of the old copy did not survive a reload of the service file (the bytes did not parse or hold a value the file checks refuse), so the project is unbound.
     CarryDropped = 8,
+    // 9, 11 and 12 are retired: logs of an older build may carry them.
+    /// Not a file's reason: the queue of loads and saves was full and its oldest event (a load or a save of this slot) was dropped.
+    QueueFull = 10,
+    /// Not a file's reason: the record part's callback answered an error other than "not found" (the log's status word is the answer, the first word the event). The part stays registered.
+    PartFailed = 13,
+    /// Not a file's reason: a stock save was written, but the record part was not asked for it (the log's status word is the stamp of the save): the file holds the part's bytes of before.
+    PartNotAsked = 14,
 }
+
+/// The toast word of a save that was given up or not written. It is no reason of `PROJECT_IGNORED` (the log says the cause of each case); `Env::toast` takes it beside the `Ignore` reasons,
+/// and it is above all of them.
+pub const TOAST_SAVE_FAILED: u32 = 0x100;
+
+/// The toast word of a save that was written with the part's bytes of before it (`PartNotAsked`).
+pub const TOAST_PART_NOT_SAVED: u32 = 0x101;
 
 /// The header of `b` as it stands (no checks; `b` holds at least `HEADER` bytes).
 pub fn head_of(b: &[u8]) -> Head {

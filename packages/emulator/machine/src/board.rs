@@ -148,7 +148,18 @@ pub struct GuestBusAccess {
 /// RCM.RCR, the reset control register: bit 7 is SOFTRST (docs/findings/36-boot-load-spike.md section 3).
 pub const RCM_RCR: u32 = 0xEC09_0000;
 
+/// RCM.RSR, the reset status register (a byte after RCR): bit 5 is a software reset, bit 3 a power-on reset (finding 36; the bootstrap tests bit 5).
+pub const RCM_RSR: u32 = 0xEC09_0001;
+/// What RSR holds after a power-on reset and after a software reset **[O]**: the bits are the ones the bootstrap and the runtime test; whether the chip leaves other bits set is not known.
+pub const RSR_POWER_ON: u8 = 0x08;
+pub const RSR_SOFT: u8 = 0x20;
+
 impl Board {
+    /// Set the reset status register as the boot finds it (`RSR_POWER_ON` for a cold start, `RSR_SOFT` after a guest reset). The emulator does not reset the chip itself: the host that owns the machine says which reset began this boot.
+    pub fn set_reset_status(&mut self, rsr: u8) {
+        let _ = self.ram_write(RCM_RSR, 1, u32::from(rsr));
+    }
+
     /// Has the guest written SOFTRST to RCM.RCR? (The machine does not reset itself: the host that owns it restarts the boot.)
     pub fn soft_reset_requested(&self) -> bool {
         self.soft_reset
@@ -585,7 +596,8 @@ impl Board {
         }
     }
 
-    /// One frame of the link model against the window, when there is one. A request the model cannot answer is the error.
+    /// One frame of the link model against the window, when there is one and its boot handshake is over (`MailboxPeer::take_wire`). A
+    /// request the model cannot answer is the error.
     pub fn run_peer_wire_model(&mut self) -> Result<(), String> {
         let Some((mut model, base)) = self.peer.as_mut().and_then(MailboxPeer::take_wire) else {
             return Ok(());
@@ -2714,6 +2726,7 @@ mod tests {
         assert!(!plain.peer().unwrap().frame_clock());
     }
 
+    /// A board in link mode, after the boot handshake (the model runs from there on).
     fn link_board() -> Board {
         use periph::peer_wire::{Geometry, PeerWireModel};
         let mut b = board(CompletionPolicy::Oracle);
@@ -2727,6 +2740,7 @@ mod tests {
             heap_bytes: 64_931_840,
         };
         b.use_peer_wire_model(PeerWireModel::new(geometry), 0x600);
+        b.peer_mut().unwrap().irq4_delivered = periph::peer::BOOT_IRQ4;
         b
     }
 

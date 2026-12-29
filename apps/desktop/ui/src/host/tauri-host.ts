@@ -96,8 +96,10 @@ export function createTauriHost(): Host {
           if (deciding) return;
           deciding = true;
           try {
-            const quit = await decide();
-            await invoke('workspace_quit', { confirm: quit });
+            const decision = await decide();
+            // the fallback route is also the page's own way to leave the keeping to the host
+            if (decision === 'keep') await fallback();
+            else await invoke('workspace_quit', { confirm: decision === 'quit' });
           } catch {
             await fallback();
           } finally {
@@ -242,6 +244,12 @@ export function createTauriHost(): Host {
         stop: () => invoke('remote_audio_stop'),
         status: () => invoke('remote_audio_status'),
       },
+      midiIn: {
+        list: () => invoke('midi_inputs'),
+        listen: (name) => invoke('midi_listen', { name }),
+        close: () => invoke('midi_unlisten'),
+        recv: (ms) => invoke('midi_listen_recv', timeout(ms)),
+      },
       midi: {
         ports: () => invoke('midi_ports'),
         open: (name) => invoke('midi_open', { name }),
@@ -273,7 +281,7 @@ export function createTauriHost(): Host {
       dkprofWasm: () => invoke('dkprof_wasm'),
       sampleWasm: () => invoke('sample_wasm'),
       toolchainFile: (name) => invoke('toolchain_file', { name }),
-      assetsBuilding: () => invoke('assets_building'),
+      assetStatus: () => invoke('asset_status'),
     },
     emu: {
       setSource: (path) => invoke('emu_set_source', { path }),

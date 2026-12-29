@@ -1,20 +1,23 @@
-/* <dk/ui/widgets/zoom.h>: a zoom readout (the ZOOM cell): the zoom icon (`play/zoom`, 9x9) and the ratio as "xN" in the small font, the pair placed in the box it is given by
-   `place` (centred by default); the text is centred on the icon's rows. `ratio` is a Q8 number (256 is x1). One decimal below 10 ("x1.4"), none from 10 ("x512"), "xMAX" above
-   9999. The text is at most 5 characters. The background is not cleared. */
+/**
+ * @file dk/ui/widgets/zoom.h
+ * The zoom widget shows a zoom ratio: an icon and a text such as "x1.4" or "x512".
+ *
+ * Use it on a screen with a zoom control. Give `dk_zoom_draw` the box, the zoom icon and the ratio. The text shows one decimal below 10, and "xMAX" above 9999. It does not clear the box.
+ */
 #ifndef DK_UI_WIDGETS_ZOOM_H
 #define DK_UI_WIDGETS_ZOOM_H
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/align.h>
 #include <dk/ui/metrics/zoom.h>
 
-/** The measurements inside a zoom cell. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of the zoom widget. Get the stock values with `dk_zoom_style_stock`, change the fields that you need, and give the struct to `dk_zoom_draw`. */
 typedef struct dk_zoom_style {
-    int32_t gap; /**< between the icon and the text */
+    int32_t gap; /**< the pixels between the icon and the text */
 } dk_zoom_style;
 
 /**
- * The stock style, from <dk/ui/metrics/zoom.h>.
- * @return the stock measurements
+ * Returns the style of the stock zoom widget.
+ * @return the style
  */
 static inline dk_zoom_style dk_zoom_style_stock(void)
 {
@@ -23,9 +26,9 @@ static inline dk_zoom_style dk_zoom_style_stock(void)
 }
 
 /**
- * Writes the text of `ratio` (Q8) into `out`.
- * @param out 6 bytes
- * @param ratio the zoom ratio in Q8 (256 is x1)
+ * Writes the text of a zoom ratio.
+ * @param out room for 6 bytes
+ * @param ratio the ratio times 256: 256 is x1
  */
 static inline void dk_zoom_text(char out[6], uint32_t ratio)
 {
@@ -58,11 +61,11 @@ static inline void dk_zoom_text(char out[6], uint32_t ratio)
 }
 
 /**
- * Draws the zoom icon and ratio placed in `box`.
- * @param box the box to draw in
- * @param place where the pair sits in the box
- * @param icon the zoom icon (`&dk_glyph_play_zoom`); NULL draws nothing
- * @param ratio the zoom ratio in Q8
+ * Draws the zoom icon and the ratio, in the box `box`.
+ * @param box the box to draw in; NULL or a canvas without a `glyph`, `text` or `text_width` call draws nothing
+ * @param place where the icon and text stand in the box
+ * @param icon the zoom icon, `&dk_glyph_play_zoom`; NULL draws nothing
+ * @param ratio the ratio times 256: 256 is x1
  * @param style the measurements; NULL for the stock style
  */
 static inline void dk_zoom_draw(const dk_canvas *box, dk_place place, const dk_glyph *icon,

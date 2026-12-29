@@ -5,7 +5,12 @@ import type { EmuLaunch, EmuSource } from '@digi/workbench-core/host/host.ts';
 import { at } from '@digi/workbench-core/testing';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
-import type { FirmwareInfo, LoadOptions, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
+import type {
+  ControllerStatus,
+  FirmwareInfo,
+  LoadOptions,
+  RuntimeSnapshot,
+} from '@digi/workbench-core/runtime/runtime.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal, onCleanup } from 'solid-js';
@@ -47,7 +52,7 @@ export function pin(overrides: Partial<Omit<LoadSpec, 'workspace'>> & Partial<Lo
     runtime: runtime ?? true,
     dsp: dsp ?? false,
     sourceSha256: 'a'.repeat(64),
-    cold: cold ?? false,
+    ...(cold && { cold }),
     workspace: { needsSetUp: true, resume: undefined, ...hooks },
   };
 }
@@ -58,7 +63,6 @@ export const plain = (path: string): LoadSpec => ({
   card: undefined,
   runtime: true,
   dsp: false,
-  cold: false,
   workspace: { needsSetUp: false, resume: undefined },
 });
 
@@ -69,6 +73,10 @@ export function mountFirmware(
   extras: {
     /** The open workspace the controls act on; none: the ticks are the defaults of the next one. */
     workspace?: ControlsWorkspace;
+    /** The card's outdated modules and the compiler; none: the app has none. */
+    cardModules?: Parameters<typeof createEmulatorFirmware>[0]['cardModules'];
+    /** The native session's stop (the controller's `firmware.stop`). */
+    stopSession?: () => Promise<void>;
   } = {},
 ) {
   const host = createFakeHost({ 'emu.setSource': (path: string) => file(path) });
@@ -80,6 +88,10 @@ export function mountFirmware(
     reloadModules: vi.fn(async (): Promise<ReloadReport> => ({ path: 'none', ms: 4 })),
     restart: vi.fn(async () => snapshot),
     cancelJob: vi.fn(async () => {}),
+    /** What the controller runs: it keeps the session of an earlier load unless a test says otherwise. */
+    controllerStatus: vi.fn(async (): Promise<ControllerStatus> => ({ firmware: { card: null } })),
+    /** The controller's session taken over: the status it reports goes through the firmware like any snapshot (wired below). */
+    join: vi.fn(async () => {}),
     pause: vi.fn(),
     resume: vi.fn(),
   };
@@ -87,7 +99,8 @@ export function mountFirmware(
     showSnapshot: vi.fn(),
     releaseHeldKeys: vi.fn(),
     setError: vi.fn(),
-    setReloadNote: vi.fn(),
+    message: { progress: vi.fn(), confirm: vi.fn(), clear: vi.fn() },
+    notices: { post: vi.fn(), clear: vi.fn() },
     watchSnapshotError: vi.fn(),
     resetHealth: vi.fn(),
     setBrowseDevice: vi.fn(),
@@ -115,9 +128,12 @@ export function mountFirmware(
       ticked,
       refreshServices,
       systemPackage,
+      cardModules: extras.cardModules,
+      stopSession: extras.stopSession,
       logWriter,
       ...callbacks,
     });
+    runtime.join.mockImplementation(async () => firmware.update({ type: 'snapshot', snapshot }));
     // what the session's boot step does: load in a job of the emulator, with a run signal of its own; no spec loads the last one again
     let last: LoadSpec | undefined;
     const boot = (spec?: LoadSpec, why = 'Loaded at') => {

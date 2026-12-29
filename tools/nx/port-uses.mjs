@@ -9,6 +9,8 @@
 // `check-port-users.mjs --report` prints where the two differ.
 import { parse } from 'smol-toml';
 
+// Known limit: a `[[struct]]` name is cut at its capital (`cf.view.struct`), which credits the whole group. That covers core/ui by accident;
+// services/fx and services/machines write only the generated type names and are not credited (docs/TESTING.md).
 /** The extended regular expression of one candidate name in a file (also the pattern of the `git grep`). */
 export const TOKEN_PATTERN = '(cf|dsp)\\.[a-z0-9_]+(\\.[a-z0-9_]+)*';
 const TOKEN = new RegExp(TOKEN_PATTERN, 'g');

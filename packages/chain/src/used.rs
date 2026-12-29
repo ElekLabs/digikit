@@ -22,6 +22,15 @@ impl Used {
         }
     }
 
+    /// What is taken when the caller knows the rows (one bit each) and the rows on each route (`Route::wire` order), not the placements. The cost is zero.
+    pub const fn counted(rows: u8, by_route: [u8; 3]) -> Used {
+        Used {
+            rows,
+            by_route,
+            cost: [0; MAX_SITES],
+        }
+    }
+
     /// Take a placement's row and cost.
     pub fn add(&mut self, p: &Placement) {
         self.rows |= 1 << p.row();

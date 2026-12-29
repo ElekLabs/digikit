@@ -1121,7 +1121,9 @@ fn cold_sharc_boot(
         cold_idle: cold_idle.to_path_buf(),
         cold_state: None,
         dsp_patch: None,
+        dsp_init: None,
         relax_fs_check: false,
+        after_soft_reset: false,
         reset_out: None,
         keep_ram: None,
     };

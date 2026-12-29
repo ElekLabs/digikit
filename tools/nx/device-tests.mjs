@@ -2,7 +2,8 @@
 // conformance, test-only and regression nodes. The cache keys are in device-test-keys.mjs; build and pack targets are in module-build.mjs.
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mjs';
+import { cellShorts, deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mjs';
+import { deviceImagesTarget } from './device-image-targets.mjs';
 import { CONFORMANCE_DIR } from './device-owners.mjs';
 import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
@@ -26,8 +27,12 @@ export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance
 // every committed core object, built (checked) first: the full key holds them as outputs of these tasks
 export const CORE_OBJECTS = { target: 'build-objects', projects: ['tag:core-objects'] };
 // Writes the hash of the image, plan and address map that `patchkit apply` makes for each acceptance firmware and patch set
-// (tools/nx/device-images.mjs).
+// (tools/nx/device-images.mjs), for every device: `patchkit:device-images` merges the per-device targets. A run on one device depends on the
+// target of that device alone (`imagesOf`), so an image of another device is not built for it.
 export const DEVICE_IMAGES = 'patchkit:device-images';
+export const imagesOf = (device) => `patchkit:${deviceImagesTarget(device)}`;
+// Writes the digest of each device file but its patch sets (tools/nx/device-profiles.mjs): a narrow key holds all of them, and no image.
+export const DEVICE_PROFILES = 'patchkit:device-profiles';
 // Writes the `needs` verdict of the packs in tests/regression/runtime/needs-packs.json (tools/nx/pack-verdicts.mjs).
 export const PACK_VERDICTS = 'patchkit:pack-verdicts';
 // The system package every harness card carries (tests/regression/runtime/system-package.ts).
@@ -67,7 +72,15 @@ export const deviceParts = (
   uploadable = false,
   opts = {},
 ) => {
-  const dependsOn = [...SHARED_TASKS, IMAGE_BUILD, CORE_OBJECTS, DEVICE_IMAGES, PACK_VERDICTS, SYSTEM_PACKAGE];
+  const dependsOn = [
+    ...SHARED_TASKS,
+    IMAGE_BUILD,
+    CORE_OBJECTS,
+    DEVICE_IMAGES,
+    DEVICE_PROFILES,
+    PACK_VERDICTS,
+    SYSTEM_PACKAGE,
+  ];
   if (uploadable) dependsOn.push('pack');
   // a module under test that goes on the card as a pack: its pack is in the key (`packOutputs`), so the task builds it first
   for (const id of opts.modulesUnderTest ?? []) if (opts.moduleUnderTestRoots?.[id]?.pack) dependsOn.push(`${id}:pack`);
@@ -207,10 +220,13 @@ export const deviceTargets = (
         ...target,
         // a device outside the acceptance devices has no daemon key, image hashes or patchkit key in dist/bytes, so a cached result could not follow its inputs
         ...(ALL_DEVICES.includes(device) ? {} : { cache: false }),
-        // a device without a SHARC DSP has no entry in dist/daemons.json: its daemon is the build without a core
-        ...(NO_DSP.includes(device)
-          ? { dependsOn: target.dependsOn.map((task) => (task === DAEMONS ? DAEMON_NODSP : task)) }
-          : {}),
+        dependsOn: target.dependsOn.flatMap((task) => {
+          // a device without a SHARC DSP has no entry in dist/daemons.json: its daemon is the build without a core
+          if (task === DAEMONS && NO_DSP.includes(device)) return [DAEMON_NODSP];
+          // the images of its own device; a device without a cell has none (no [acceptance] firmware to patch)
+          if (task === DEVICE_IMAGES) return cellShorts().includes(device) ? [imagesOf(device)] : [];
+          return [task];
+        }),
         inputs: [
           ...forDevice(target.inputs, device),
           // the guard set follows the build of the daemon; every other device run leaves it out (tools/nx/build-guard.mjs)
@@ -484,6 +500,7 @@ export const conformanceTarget = (
           IMAGE_BUILD,
           CORE_OBJECTS,
           DEVICE_IMAGES,
+          DEVICE_PROFILES,
           SYSTEM_PACKAGE,
         ],
         inputs: allModules.inputs,

@@ -1,5 +1,6 @@
 //! Sections of the file: where one starts, its owner, the section of an owner.
 use super::*;
+use crate::bytes_equal::bytes_equal;
 use dkrt_sdk::settings::get16;
 
 /// A section: where it starts, its tag and where its body lies.
@@ -27,20 +28,6 @@ pub(super) fn sec_at(b: &[u8], used: usize, at: usize) -> Option<Sec> {
     })
 }
 
-pub(super) fn same(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
 pub(super) fn owner_of(b: &[u8], s: &Sec) -> Option<(usize, usize)> {
     if s.tag != TAG_DATA || s.body >= s.end {
         return None;
@@ -57,7 +44,7 @@ pub(super) fn find_section(b: &[u8], used: usize, owner: &[u8]) -> Option<Sec> {
     while at < used {
         let s = sec_at(b, used, at)?;
         if let Some((o, n)) = owner_of(b, &s) {
-            if same(&b[o..o + n], owner) {
+            if bytes_equal(&b[o..o + n], owner) {
                 return Some(s);
             }
         }
@@ -68,5 +55,7 @@ pub(super) fn find_section(b: &[u8], used: usize, owner: &[u8]) -> Option<Sec> {
 
 /// Does the key start with `<owner>/`?
 pub(super) fn has_prefix(key: &[u8], owner: &[u8]) -> bool {
-    key.len() > owner.len() + 1 && same(&key[..owner.len()], owner) && key[owner.len()] == b'/'
+    key.len() > owner.len() + 1
+        && bytes_equal(&key[..owner.len()], owner)
+        && key[owner.len()] == b'/'
 }

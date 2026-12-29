@@ -490,7 +490,7 @@ class BootRig(M.Rig):
         return hit[0]["base"] + off[0]
 
     def assign_table(self) -> dict[str, Any]:
-        """The boot's machine-type assignment (`DKRT_ASSIGN`, assign.rs): the sticky map and, per machine of the selection, its module's
+        """The boot's machine-type assignment (`DKRT_ASSIGN`, type_numbers.rs): the sticky map and, per machine of the selection, its module's
         selection index, machine key (`hash << 8`) and assigned type (0: none was free)."""
         base = self.service_symbol("machines", "DKRT_ASSIGN")
         w = [self.w(base + 4 * i) for i in range(3 + 8 + 3 * 64)]

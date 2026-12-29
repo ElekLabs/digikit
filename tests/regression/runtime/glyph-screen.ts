@@ -106,3 +106,21 @@ export async function settledGlyph(
     },
   );
 }
+
+/** The one place of the glyph `id` on the screen (its first frame only for the slot icon, any frame for a value glyph such as the tune knob), or undefined when it is not drawn. */
+export function placeOf(
+  screen: boolean[][],
+  id: string,
+  firstFrameOnly: boolean,
+): { x: number; y: number; w: number; h: number } | undefined {
+  const glyph = glyphById(glyphSet(), id);
+  const places = new Set(
+    found(screen, glyph)
+      .filter((h) => !firstFrameOnly || h.frame === 0)
+      .map((h) => `${h.x},${h.y}`),
+  );
+  if (places.size === 0) return undefined;
+  if (places.size !== 1) throw new Error(`${places.size} places of ${id} on the page, expected one`);
+  const [x, y] = [...places][0]!.split(',').map(Number);
+  return { x: x!, y: y!, w: glyph.w, h: glyph.h };
+}

@@ -27,7 +27,6 @@
         "files": [
           "safe-mode-key.device.test.ts"
         ],
-        "dsp": "sharc",
         "modules": [
           "test/c-demo",
           "test/entry-demo",
@@ -51,6 +50,11 @@
       {
         "files": [
           "boot-restart.device.test.ts"
+        ],
+        "devices": [
+          "dt2",
+          "dn2",
+          "st"
         ],
         "dsp": "link",
         "modules": [

@@ -1,16 +1,14 @@
-use crate::PanelSide;
-
 /// What a [`SidePanel`](crate::SidePanel) did with an event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelAction {
-    /// Open this panel.
-    Open(PanelSide),
-    /// A panel closed: back to the main list.
-    BackToMain,
-    /// NO at the main list: close the view.
-    Close,
-    /// Taken, no change (LEFT in the left panel, an arrow the view has no panel for).
-    Ignored,
-    /// Not the panel's; the active list or panel handles it.
+    /// The cursor moved to another row of the panel.
+    Moved,
+    /// YES or the level push on this row.
+    Picked(usize),
+    /// The panel asks to close: the arrow that points back to the main list, or NO. The owner moves the focus back (or shows an earlier page of the panel first).
+    Leave,
+    /// Taken, no change: an end of the rows, the arrow that points away from the list, the repeat or release of a key it took.
+    Consumed,
+    /// Not the panel's.
     Unhandled,
 }

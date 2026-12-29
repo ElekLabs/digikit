@@ -18,6 +18,12 @@ impl TurnStep {
         }
     }
 
+    /// The same part with its output left in the units of the row, not scaled to a word.
+    pub(crate) const fn without_x256(mut self) -> TurnStep {
+        self.x256 = false;
+        self
+    }
+
     /// The velocity gain: a turn of more than one step adds `accel * steps / 8` to the velocity.
     pub const fn accel(&self) -> i32 {
         self.accel

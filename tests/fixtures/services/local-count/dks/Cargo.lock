@@ -15,7 +15,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-fixture-local-count"
+name = "dkrt-sdk"
+version = "0.1.0"
+
+[[package]]
+name = "dkrt-svc-local-count"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
@@ -23,17 +27,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-fixture-local-count-dks"
+name = "dkrt-svc-local-count-dks"
 version = "0.1.0"
 dependencies = [
- "dkrt-fixture-local-count",
  "dkrt-sdk",
+ "dkrt-svc-local-count",
  "dkrt-svc-rt",
 ]
-
-[[package]]
-name = "dkrt-sdk"
-version = "0.1.0"
 
 [[package]]
 name = "dkrt-svc-rt"

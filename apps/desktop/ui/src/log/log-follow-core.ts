@@ -16,6 +16,7 @@ import {
   type Fault,
   type LogConfig,
   LogCursor,
+  logGapText,
 } from '@digi/dk-session';
 import { CAP, LOG_KIND, LOG_LEVELS } from '@digi/dk-session/gen_proto';
 import type { LogInput, Origin } from '@digi/workbench-core/log/log-entry.ts';
@@ -265,7 +266,7 @@ export class LogFollower {
     }
     if (events.length > 0) {
       if (events.some((e) => NAMED_KINDS.has(e.kind))) await this.refreshNames(s);
-      if (lost > 0) rows.push(this.note(`${lost} events lost (the ring held from ${events[0]!.seq})`));
+      if (lost > 0) rows.push(this.note(logGapText(lost, events[0]!.seq)));
       for (const ev of events) this.take(ev, rows);
       this.seenNewest = Math.max(this.seenNewest, events[events.length - 1]!.seq);
       this.o.out.push(rows);

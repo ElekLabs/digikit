@@ -31,11 +31,11 @@ import { LIBRARY_JOB } from '../../src/session/resources';
 /** The session with the menus' names for its commands: each submits the command and answers whether it ran to its end. */
 /** What a load that ran the card reports: a cold boot of a card with nothing to install, or a resume of its checkpoint. */
 export const ranCard = (
-  how: { resumed?: boolean; installed?: boolean } = {},
+  how: { resumed?: boolean; installed?: boolean; setup?: Extract<LoadResult, { kind: 'running' }>['setup'] } = {},
 ): Extract<LoadResult, { kind: 'running' }> => ({
   kind: 'running',
   outcome: how.resumed ? { kind: 'resumed' } : { kind: 'cold', reason: 'no checkpoint', dropToken: false },
-  installed: how.installed ?? false,
+  setup: how.setup ?? (how.installed ? 'installed' : 'done'),
 });
 
 export function verbs(session: WorkspaceSession) {
@@ -107,7 +107,7 @@ export const emptySlot = (): SavedWorkspace => ({
 
 export const launch = { loaded: false, syx: null, card: null, runtime: null };
 
-/** The app's start with no last workspace (Auto-load off): it opens the unsaved workspace. */
+/** The app's start with no last workspace (Start emulator when the app opens off): it opens the unsaved workspace. */
 export const started = async (made: ReturnType<typeof setup>, loadOnStart = false) => {
   await made.workspace.startup(launch, loadOnStart);
   return made;
@@ -218,7 +218,7 @@ export function setup(
   const firmware = {
     source: () => ({ path: '/firmware.syx' }),
     emulatorLoaded: running,
-    status: () => (running() ? {} : undefined),
+    setup: () => undefined,
     watching: () => true,
     defaultRuntime: () => true,
     defaultDsp: () => true,
@@ -282,17 +282,24 @@ export function setup(
       jobs,
       logJob: (line) => log.push(line),
       notices,
+      runtimeReport: () => undefined,
       announce: (text) => announced.push(text),
       selectTarget,
       runtime: {
         modulesLoaded: () => new Promise(() => {}),
+        firmwareReady: () => new Promise(() => {}),
         loadStates: async () => [],
         session: () => Promise.reject(new Error('no session')),
         debug: () => {},
       },
       native: { status: async () => undefined, cancel: async () => {}, join: async () => {}, next: async () => {} },
       prepareCard,
-      cardModules: { rows: async () => [], update: async () => ({ outcomes: [] }) },
+      cardModules: {
+        rows: async () => [],
+        compilerReady: () => false,
+        compile: async () => [],
+        update: async () => ({ outcomes: [] }),
+      },
       now: () => new Date('2026-12-04T10:00:00.000Z'),
       confirm,
       decide,

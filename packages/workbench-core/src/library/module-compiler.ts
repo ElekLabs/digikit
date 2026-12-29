@@ -22,11 +22,17 @@ export class CompileError extends Error {
  * Gives the compiler when a build needs it, not when the app starts: the toolchain may be built in the background by then. Undefined where the app has no
  * compiler; it may throw `CompileError` with the reason (and what to run).
  */
-export type CompilerProvider = () => Promise<ModuleCompiler | undefined>;
+export type CompilerProvider = (note?: Note) => Promise<ModuleCompiler | undefined>;
+
+/** Where a job's work says what takes a while: the job's own line. */
+export type Note = (text: string) => void;
 
 export interface ModuleCompiler {
   /** Names the toolchain and its version: a different toolchain builds again (part of the build cache key). */
   readonly toolchainId: string;
-  /** Compiles the `.dkmod` for the device id (`[device] short` of a `devices/*.toml` file); throws `CompileError` when the module does not build. */
-  compile(dkmod: Uint8Array, device: string): Promise<CompileResult>;
+  /**
+   * Compiles the `.dkmod` for the device id (`[device] short` of a `devices/*.toml` file); throws `CompileError` when the module does not build. An abort of
+   * `signal` ends the compile with the abort reason.
+   */
+  compile(dkmod: Uint8Array, device: string, signal?: AbortSignal): Promise<CompileResult>;
 }

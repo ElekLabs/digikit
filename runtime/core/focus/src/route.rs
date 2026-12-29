@@ -1,6 +1,18 @@
+use crate::list::CBrowserView;
 use crate::{CCells, Host};
 use core::mem::size_of;
-use dkcontrols::{CellAction, Control, ControlEvent, EventFlags, PeekAction};
+use dkcontrols::{
+    CellAction, Control, ControlEvent, EventFlags, ListAction, PanelAction, PeekAction,
+    ScrollAction,
+};
+use dkrt_sdk::focus::{
+    COMPONENT_CELLS, COMPONENT_LIST, COMPONENT_PANEL, COMPONENT_SCROLL, FOCUS_CELLS_CHANGED,
+    FOCUS_CELLS_CONSUMED, FOCUS_CELLS_PAGE_CHANGED, FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_NEXT_PAGE,
+    FOCUS_KEY_PEEK_END, FOCUS_KEY_PEEK_START, FOCUS_LIST_ADJUSTED, FOCUS_LIST_BACK,
+    FOCUS_LIST_CONSUMED, FOCUS_LIST_MOVED, FOCUS_LIST_PICKED, FOCUS_PANEL_CONSUMED,
+    FOCUS_PANEL_LEAVE, FOCUS_PANEL_MOVED, FOCUS_PANEL_PICKED, FOCUS_SCROLL_BACK,
+    FOCUS_SCROLL_CONSUMED, FOCUS_SCROLL_MOVED,
+};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_KEY};
 
 /// `dk_input_event` of <dk/platform/input_event.h>.
@@ -44,19 +56,78 @@ pub struct CRoute {
     pub(crate) arg1: i32,
 }
 
-/// `DK_COMPONENT_CELLS` of focus.h.
-const KIND_CELLS: u32 = 1;
-/// `DK_FOCUS_CELLS_*` of focus.h, the actions of a cells component.
-const CELLS_CHANGED: u32 = 1;
-const CELLS_PAGE_CHANGED: u32 = 2;
-const CELLS_PAGE_KEY: u32 = 3;
-const CELLS_CONSUMED: u32 = 4;
-/// `arg0` of `DK_FOCUS_CELLS_PAGE_KEY`.
-const KEY_NEXT_PAGE: i32 = 1;
-const KEY_PEEK_START: i32 = 2;
-const KEY_PEEK_END: i32 = 3;
-
 impl CRoute {
+    /// What a list component reported for `component`. `Adjusted` (LEFT and RIGHT: a list of rows has no value to adjust) is reported on the first press of the key, with the signed amount in
+    /// `arg0` (a module opens a panel on it); its repeats are consumed; `Unhandled` is `unhandled()`.
+    pub(crate) fn list(component: usize, action: ListAction, first_press: bool) -> Option<CRoute> {
+        // if-let chains, not a `match`: see `CRoute::cells`
+        let (action, arg0) = if action == ListAction::Moved {
+            (FOCUS_LIST_MOVED, 0)
+        } else if let ListAction::Picked(row) = action {
+            (FOCUS_LIST_PICKED, row as i32)
+        } else if action == ListAction::Back {
+            (FOCUS_LIST_BACK, 0)
+        } else if action == ListAction::Unhandled {
+            return None;
+        } else if let (ListAction::Adjusted(by), true) = (action, first_press) {
+            (FOCUS_LIST_ADJUSTED, by)
+        } else {
+            (FOCUS_LIST_CONSUMED, 0)
+        };
+        Some(CRoute {
+            handled: 1,
+            component: component as i32,
+            kind: COMPONENT_LIST,
+            action,
+            arg0,
+            arg1: 0,
+        })
+    }
+
+    /// What a panel component reported for `component`; `Unhandled` is `unhandled()`.
+    pub(crate) fn panel(component: usize, action: PanelAction) -> Option<CRoute> {
+        let (action, arg0) = if action == PanelAction::Moved {
+            (FOCUS_PANEL_MOVED, 0)
+        } else if let PanelAction::Picked(row) = action {
+            (FOCUS_PANEL_PICKED, row as i32)
+        } else if action == PanelAction::Leave {
+            (FOCUS_PANEL_LEAVE, 0)
+        } else if action == PanelAction::Unhandled {
+            return None;
+        } else {
+            (FOCUS_PANEL_CONSUMED, 0)
+        };
+        Some(CRoute {
+            handled: 1,
+            component: component as i32,
+            kind: COMPONENT_PANEL,
+            action,
+            arg0,
+            arg1: 0,
+        })
+    }
+
+    /// What a scroll component reported for `component`; `Unhandled` is `unhandled()`.
+    pub(crate) fn scroll(component: usize, action: ScrollAction) -> Option<CRoute> {
+        let action = if action == ScrollAction::Moved {
+            FOCUS_SCROLL_MOVED
+        } else if action == ScrollAction::Back {
+            FOCUS_SCROLL_BACK
+        } else if action == ScrollAction::Unhandled {
+            return None;
+        } else {
+            FOCUS_SCROLL_CONSUMED
+        };
+        Some(CRoute {
+            handled: 1,
+            component: component as i32,
+            kind: COMPONENT_SCROLL,
+            action,
+            arg0: 0,
+            arg1: 0,
+        })
+    }
+
     /// An event nobody took: `handled` 0 and the rest zero.
     pub(crate) fn unhandled() -> CRoute {
         CRoute::default()
@@ -66,24 +137,24 @@ impl CRoute {
     pub(crate) fn cells(component: usize, action: CellAction) -> Option<CRoute> {
         // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
         let (action, arg0, arg1) = if let CellAction::Changed { cell, value } = action {
-            (CELLS_CHANGED, cell as i32, value)
+            (FOCUS_CELLS_CHANGED, cell as i32, value)
         } else if let CellAction::PageChanged = action {
-            (CELLS_PAGE_CHANGED, 0, 0)
+            (FOCUS_CELLS_PAGE_CHANGED, 0, 0)
         } else if let CellAction::PageKey(PeekAction::NextPage) = action {
-            (CELLS_PAGE_KEY, KEY_NEXT_PAGE, 0)
+            (FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_NEXT_PAGE as i32, 0)
         } else if let CellAction::PageKey(PeekAction::PeekStart) = action {
-            (CELLS_PAGE_KEY, KEY_PEEK_START, 0)
+            (FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_PEEK_START as i32, 0)
         } else if let CellAction::PageKey(PeekAction::PeekEnd) = action {
-            (CELLS_PAGE_KEY, KEY_PEEK_END, 0)
+            (FOCUS_CELLS_PAGE_KEY, FOCUS_KEY_PEEK_END as i32, 0)
         } else if let CellAction::PageKey(PeekAction::None) | CellAction::Consumed = action {
-            (CELLS_CONSUMED, 0, 0)
+            (FOCUS_CELLS_CONSUMED, 0, 0)
         } else {
             return None;
         };
         Some(CRoute {
             handled: 1,
             component: component as i32,
-            kind: KIND_CELLS,
+            kind: COMPONENT_CELLS,
             action,
             arg0,
             arg1,
@@ -97,21 +168,20 @@ impl CRoute {
 pub struct Sources {
     size: u32,
     cells: *const CCells,
-    /// The rows of a list (`dk_browser_view`): no component reads them yet.
-    #[allow(dead_code)]
-    rows: *const u8,
+    /// The rows of a list (`dk_browser_view`).
+    rows: *const CBrowserView,
 }
 
 impl Sources {
     /// The bytes of the first version of the struct: the least `size` a module may pass.
     const V1_SIZE: u32 = size_of::<Sources>() as u32;
 
-    /// The sources of a module that has `cells` and no rows: what the header's `dk_focus_sources_make` writes.
-    pub const fn new(cells: *const CCells) -> Sources {
+    /// The sources of a module with these `cells` and `rows` (either may be null): what the header's `dk_focus_sources_make` writes.
+    pub const fn new(cells: *const CCells, rows: *const CBrowserView) -> Sources {
         Sources {
             size: Self::V1_SIZE,
             cells,
-            rows: core::ptr::null(),
+            rows,
         }
     }
 
@@ -136,5 +206,10 @@ impl Sources {
     /// The cells of the module, or null when it gave none.
     pub(crate) fn cells(&self) -> *const CCells {
         self.cells
+    }
+
+    /// The rows of the module's list, or null when it gave none.
+    pub(crate) fn rows(&self) -> *const CBrowserView {
+        self.rows
     }
 }

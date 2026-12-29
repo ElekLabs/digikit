@@ -213,15 +213,21 @@ pub(super) fn hash_object(top: &Path, bytes: &[u8], write: bool) -> Result<Strin
 
 /// `patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT...]`: the dry run lists what would be added. Without objects:
 /// every built core object of the working tree (an object file with its sidecar beside it). `--index COMMIT` adds the index of COMMIT.
-/// `patchkit objects fetch [OBJECT...]`: makes each object file equal to the store's build of its key (the sidecar a local build wrote, else the
-/// index of the merge base with the remote's main; without arguments every object of that index), for a reader that opens the files itself.
+/// `patchkit objects fetch [OBJECT...]`: makes each object file equal to the store's build of its key (the hash of the sources, else the sidecar
+/// a local build wrote, else the index of the merge base with the remote's main; without arguments every core object the module manifests of
+/// the tree declare, `core_objects()`, repository-relative), for a reader that opens the files itself.
 /// `patchkit objects index [REV]`: prints the index that stands for REV (default: the merge base with the remote's main), as published.
 /// `patchkit objects keys OBJECT...`: prints `{path: key}` through the one key rule (the hash of the sources now, else the attested key,
 /// else the merge base's index), nothing adopted; fails on the first object with no key.
 /// `patchkit objects plan`: `build` when no published index stands for HEAD (a file that can change an object differs since the nearest one),
 /// else `copy <commit>`: the index of that commit stands, and `objects index-copy` publishes it for HEAD.
 /// `patchkit objects index-copy [--push] COMMIT`: publish the index that stands for COMMIT as the index of COMMIT (it built no object).
-pub fn run(root: &Path, args: &[String], keys: &dyn crate::keys::Keys) -> Result<()> {
+pub fn run(
+    root: &Path,
+    args: &[String],
+    keys: &dyn crate::keys::Keys,
+    core_objects: &dyn Fn() -> Result<Vec<String>>,
+) -> Result<()> {
     let mut push = false;
     let mut remote = std::env::var(super::REMOTE_VAR).unwrap_or_else(|_| "origin".into());
     let mut files = vec![];
@@ -312,21 +318,12 @@ pub fn run(root: &Path, args: &[String], keys: &dyn crate::keys::Keys) -> Result
         }
         Some("fetch") => {
             if files.is_empty() {
-                // every core object: the ones built here, and the ones the index of the merge base names (it may be missing while the
-                // objects of this tree are all built here: said, not hidden)
-                files = store.built_objects();
-                match store.base_index() {
-                    Ok(index) => {
-                        for p in index.objects.keys() {
-                            let f = store.top.join(p);
-                            if !files.contains(&f) {
-                                files.push(f);
-                            }
-                        }
-                    }
-                    Err(e) if files.is_empty() => return Err(e),
-                    Err(e) => eprintln!("patchkit: {e}; fetching the objects built here only"),
-                }
+                // every core object the module manifests of this tree declare; the key of each comes from the sources, else the attested
+                // key, else the index (the one rule of `object_text_with`)
+                files = core_objects()?
+                    .into_iter()
+                    .map(|rel| store.top.join(rel))
+                    .collect();
             }
             for f in &files {
                 store.object_text_with(f, keys)?;

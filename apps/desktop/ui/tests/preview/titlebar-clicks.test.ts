@@ -58,6 +58,42 @@ const CONTROLS: Control[] = [
 ];
 
 describe('title bar clicks', () => {
+  test('the Target menu opens during a job on the target and greys what waits for it', async () => {
+    const p = await preview.newPage();
+    await p.openClean('page=emulator&setup&mode=modules');
+    await p.workspaceOpen();
+    await p.click(byRole('button', 'Transfer'));
+    const box = `${byRole('checkbox', /^Install (analog|bd|pluck)/).all}.find((x) => !x.disabled)`;
+    await p.until(box);
+    await p.eval(`${box}.click()`);
+    const install = byRole('button', /^Install/);
+    await p.until(`${install} && !(${install}).disabled`);
+    await p.eval('window.__sim.holdUploads()');
+    await p.click(install);
+    await p.until('window.__sim.counts.heldUploads > 0', 'the install job to run');
+
+    // `click` fails on a disabled button
+    await p.click(byRole('button', 'Target'));
+    const menu = byRole('menu', 'Target');
+    const within = { within: menu };
+    const rows = [
+      byRole('menuitemcheckbox', /^Emulator/, within),
+      byRole('menuitem', /^(Start|Stop) Emulator/, within),
+      byRole('menuitem', 'Rescan Devices', within),
+    ];
+    for (const row of rows) await p.until(`(${row})?.getAttribute('aria-disabled') === 'true'`);
+    const reason = await p.eval<string>(`(${rows[2]}).title`);
+    const holder = reason.replace(/^Wait for (.*) to finish$/, '$1');
+    await p.until(`(${menu}).textContent.includes(${JSON.stringify(`${holder}…`)})`);
+    for (const name of ['Firmware', 'Card']) {
+      await p.click(byRole('menuitem', new RegExp(`^${name}`), within));
+      await p.until(byRole('menu', name).toString());
+    }
+
+    await p.eval('window.__sim.releaseUploads()');
+    for (const row of rows) await p.until(`(${row}) && !(${row}).hasAttribute('aria-disabled')`);
+  });
+
   for (const control of CONTROLS) {
     test(`${control.name}: the centre is the control and a click makes it react`, async (ctx) => {
       const p = await preview.newPage();

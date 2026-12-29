@@ -34,6 +34,11 @@ export function isTimeout(e: unknown): boolean {
   return (e as { kind?: string })?.kind === 'timeout' || /"kind":\s*"timeout"/.test(raw);
 }
 
+/** The user stopped the job (`isCancelled`). */
+export class CancelledError extends Error {
+  readonly kind = 'cancelled';
+}
+
 /** The target answers, or is known to run, without the digikit runtime: no digikit request can succeed until it has one. */
 export class NoRuntimeError extends Error {
   readonly kind = 'noruntime';

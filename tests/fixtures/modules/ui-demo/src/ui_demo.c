@@ -33,7 +33,7 @@ static void do_toast(void *ctx, int32_t arg)
     dk_ui_toast(g_ui, "HELLO FROM CORE UI");
 }
 
-/* arg 0: a short message; 1: lines too long for the window (cut to the box); 2: the text of a pick that does not fit the pool (sdk/src/chooser/logic.c). */
+/* arg 0: a short message; 1: lines too long for the window (cut to the box); 2: the text of a pick that does not fit the pool (dk_sample_slot_fail_text of <dk/chooser/logic.h>). */
 static void do_message(void *ctx, int32_t arg)
 {
     (void)ctx;

@@ -21,6 +21,11 @@ SHOT_DATA const dk_machine_desc shot_desc = {
     .stack_bytes = 192,
 };
 
+/* The playhead word sits in the cleared part of the state, so a new note never starts from the old word (<dk/host/playhead.h>). */
+SHOT_DATA const dk_voice_playhead shot_playhead = {
+    .state_offset = offsetof(shot_state, playhead),
+};
+
 SHOT_DATA const dk_voice_pool shot_pool = {
     .state_offset = offsetof(shot_state, pool),
     .entries = SHOT_POOL_ENTRIES,
@@ -173,6 +178,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     const int16_t *pcm;
     for (i = 0; i < DK_BLOCK; ++i)
         out[i] = 0, v[i] = 0;
+    s->playhead = 0; /* set again below while the voice sounds */
     if (s->done || !s->token)
         return DK_DONE;
     /* the pool rule: ready and token before anything is read, the fields next, and the same check again before the PCM */
@@ -247,6 +253,11 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     s->index = idx;
     s->frac = frac;
     s->done = done;
+    if (!done)
+        s->playhead = dk_playhead_pack(
+            s->entry & (SHOT_POOL_ENTRIES - 1),
+            (uint32_t)
+                idx); /* the entry this voice plays and the cursor, as the SHARC voice publishes them */
     gain = gain_q32(SHOT_GAIN_BITS);
     step = done ? gain_q32(SHOT_RAMP_STEP_BITS) : 0;
     for (i = 0; i < DK_BLOCK; ++i) {

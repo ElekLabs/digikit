@@ -6,7 +6,7 @@ export function folderOf(header: HeaderDoc): string {
   return pagePath(header).split('/').slice(0, -1).join('/');
 }
 
-/** What the folder is called in an index: `dk/platform` is `platform`, `dk` stays `dk`. */
-export function folderLabel(folder: string): string {
-  return folder.includes('/') ? folder.split('/').slice(1).join('/') : folder;
+/** Whether a header is generated (under `gen/` or `dk/shared/`) and not written by hand. */
+export function isGenerated(header: HeaderDoc): boolean {
+  return header.path.startsWith('dk/shared/') || header.path.includes('/gen/');
 }

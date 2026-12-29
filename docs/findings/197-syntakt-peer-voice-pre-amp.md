@@ -10,6 +10,12 @@ Marks: **[D]** read from image bytes or measured once here, **[O]** open. Nothin
 - Consequence: the AMP and FILTER pages shape every peer machine, and the stock AMP defaults (ATK 0, HOLD 0x4000, DEC 0x7f00, SUS 0x6400, REL 0x2000, MODE 0x100) apply. Em accepted this. **[D]**
 - A voice still ends at `DK_DONE`, a retrigger or a kill; the stock amp can silence the audible note earlier but the host does not see that. Skipping the overwritten stock render and ending voices from the post-amp lane stay out of scope. **[O]**
 
+## A note start: the voice opens one block after the start bit
+
+- **[D]** On a start, `FUN_40001476` sets amp state 5 when the start argument and the AMP word AENR (record + 0x82, frame `0xe0 + 0xe*v + 0xc`) are non-zero (bytes 0x400014dc..0x400014ea), ramps the lane down from the amp's level word by 1/32 of it each sample (loop 0x400015cc..0x400015e0), and leaves state 2 before the same call returns. State 5 is therefore never readable between blocks: the amp words at `0x800049e0 + 0xc*v` (state, counter, level) read 0, then 2 for the block of the start, then 0 with the counter at 32.
+- **[D]** Measured once (st 1.42, emulator, SHOT on track 3, AENR 0x0100, a note after an earlier one that the amp still held): a peer PC profile of the window of one start counts 32 executions of each instruction of the ramp loop (0x400015d4..0x400015e0), so state 5 ran for that one block. The level word read before the start was `0x80000000` (unity: the ramp starts from full level).
+- The machine stage sets the start copy that the class code reads at the end of the block of the start, so a stock machine sounds its new note from the next block. The host therefore holds a start for one block (`PeerVoice.pending`, `peer/host_body.h`): the old voice renders in the block of the start, the new one opens in the next. **[D]** Measured (`note-start.device.test.ts`): first, repeat and retriggered notes begin at file frame 0 with a first pulse of 64 frames like the later ones and no fall in the first 64 frames; L and R differ by a constant 24-bit offset of the outputs (about 3.6e-7, in silence too). Before the change the first 32 frames fell from near full level to 0.
+
 ## Proof
 
 `modules/machine/digikit/shot/tests/syntakt/peer-store-sample.device.test.ts` (st 1.42, 2026-12-11, all 8 tests pass): the AMP and FLTR pages are driven through the encoders (stored words follow, the frame follows at the next trig), the numbers are the captured PCM's (20 ms window RMS).

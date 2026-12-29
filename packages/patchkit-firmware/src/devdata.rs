@@ -39,9 +39,8 @@ pub struct DeviceInfo {
     pub build_floor: Option<[u8; 4]>,
     /// `[limits] modules`: module slots of the runtime's tables.
     pub modules: Option<u64>,
-    /// `[limits] fx_slots`: effects the device's chain takes (at most the contract's `DK_FX_MAX`).
-    pub fx_slots: Option<u64>,
-    /// Every key of `[limits]` (`param_rows`, `send_rows`, ...): what a reservation's `count` expression reads.
+    /// Every key of `[limits]` (`param_rows`, `send_rows`, ...) and the chain's numbers (`chain_numbers`): what a reservation's `count` expression and a
+    /// registry's `limit` read.
     pub limits: BTreeMap<String, u64>,
     /// `[patch_sets]`: named module sets as roots (the modules they require are added), e.g. `emulator` and `device`.
     pub patch_sets: BTreeMap<String, Vec<String>>,
@@ -50,6 +49,8 @@ pub struct DeviceInfo {
     pub dsp_blocks_per_second: Option<u64>,
     /// `[adapter.machine] voices`: voices of the machine adapter.
     pub machine_voices: Option<u64>,
+    /// How many knobs a machine of a module has for its parameters: the length of `param_slots` of `[adapter.machine]` or `[modules.knobs]`.
+    pub machine_param_slots: Option<u64>,
     /// `[adapter.peer_audio] pool_entries`: sample pool entries of each voice type of a peer device.
     pub peer_pool_entries: Option<u64>,
     /// The peer's program regions that `[adapter.peer_audio]` reserves, as `(name, lo, hi)` of the peer's address space: the renderer slots, the copied receiver and its
@@ -187,18 +188,12 @@ impl DeviceInfo {
     pub fn limit_of(&self, name: &str) -> Option<u64> {
         self.limits.get(name).copied()
     }
-
-    /// A device limit by the name a registry's `limit` key uses; `None` for an unknown name or a device file without it.
-    pub fn limit(&self, name: &str) -> Option<u64> {
-        match name {
-            "fx_slots" => self.fx_slots,
-            _ => None,
-        }
-    }
 }
 
-/// Names a registry's `limit` may use.
-pub const LIMIT_NAMES: [&str; 1] = ["fx_slots"];
+/// Whether a device file has the limit `name`: what a registry's `limit` may name.
+pub fn has_limit(name: &str) -> bool {
+    all().iter().any(|d| d.limit_of(name).is_some())
+}
 
 /// The part of `[rows]` a reservation count reads: each `[[rows.block]]` is `per` times the `[limits]` key `limit`, named `rows_b<N>` (N from 1,
 /// in file order) in a count expression. The other keys of `[rows]` and of a block belong to `patchkit gen` (`devgen.rs`).
@@ -229,6 +224,7 @@ struct File {
     patch: Option<Patch>,
     card: Option<CardDoc>,
     adapter: Option<AdapterDoc>,
+    modules: Option<ModulesDoc>,
     board: Option<BoardDoc>,
     #[serde(default)]
     firmware: Vec<FirmwareDoc>,
@@ -263,6 +259,15 @@ struct PeerAudioDoc {
 #[derive(Deserialize)]
 struct MachineDoc {
     voices: Option<u64>,
+    param_slots: Option<Vec<u64>>,
+}
+#[derive(Deserialize)]
+struct ModulesDoc {
+    knobs: Option<KnobsDoc>,
+}
+#[derive(Deserialize)]
+struct KnobsDoc {
+    param_slots: Option<Vec<u64>>,
 }
 #[derive(Deserialize)]
 struct SamplePoolDoc {
@@ -496,6 +501,7 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
         ids.push(identity.clone());
         // identity only: nothing to patch
         let Some(p) = f.patch else { continue };
+        let runtime_target = identity.runtime_target;
         let Some(syx_id) = d.syx_id else {
             return Err(err!("devices/{n}: [patch] needs [device] syx_id"));
         };
@@ -531,9 +537,11 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                 }
             },
             modules: f.limits.as_ref().and_then(|l| l.0.get("modules").copied()),
-            fx_slots: f.limits.as_ref().and_then(|l| l.0.get("fx_slots").copied()),
             limits: {
                 let mut limits = f.limits.map(|l| l.0).unwrap_or_default();
+                if runtime_target {
+                    add_chain_numbers(n, &d.short, &mut limits)?;
+                }
                 let reservation = f.rows.as_ref().map(|r| &r.reservation);
                 for (key, value) in reservation.into_iter().flatten() {
                     if !limits.contains_key(key) {
@@ -566,6 +574,18 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                 .as_ref()
                 .and_then(|a| a.machine.as_ref())
                 .and_then(|m| m.voices),
+            machine_param_slots: f
+                .modules
+                .as_ref()
+                .and_then(|m| m.knobs.as_ref())
+                .and_then(|k| k.param_slots.as_ref())
+                .or_else(|| {
+                    f.adapter
+                        .as_ref()
+                        .and_then(|a| a.machine.as_ref())
+                        .and_then(|m| m.param_slots.as_ref())
+                })
+                .map(|slots| slots.len() as u64),
             peer_pool_entries: f
                 .adapter
                 .as_ref()
@@ -577,6 +597,51 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
         });
     }
     Ok((ids, out))
+}
+
+
+/// The file of `devices/` that describes the device `short` (`digitakt-ii.toml`).
+pub fn device_file(short: &str) -> Option<String> {
+    DEVICE_FILES.iter().find_map(|(name, text)| {
+        let t: toml::Table = toml::from_str(text).ok()?;
+        (t.get("device")?.get("short")?.as_str()? == short).then(|| name.to_string())
+    })
+}
+
+/// Adds the numbers of the chain file of the runtime device `short` to `numbers`, the limits of its device file `file`. Every runtime device has a chain
+/// file (one with no effect places says 0), and a device file that writes one of its numbers itself is refused: the chain file is their one home.
+pub fn add_chain_numbers(
+    file: &str,
+    short: &str,
+    numbers: &mut BTreeMap<String, u64>,
+) -> Result<()> {
+    let Some((chain, text)) = chain_file(short) else {
+        return Err(err!(
+            "devices/{file} ({short}): a runtime device needs a chain file beside it; a device with no effect places says `[chain.slots] total = 0, send = 0`"
+        ));
+    };
+    for (name, n) in
+        crate::chain_numbers::chain_numbers(text).map_err(|e| err!("devices/{chain}: {e}"))?
+    {
+        if numbers.insert(name.to_string(), n).is_some() {
+            return Err(err!(
+                "devices/{file}: [limits] {name} comes from [chain.slots] of {chain}; remove it"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The chain file of the device `short`, if it has one: (its name, its text).
+fn chain_file(short: &str) -> Option<(String, &'static str)> {
+    let name = format!(
+        "{}-chain.toml",
+        device_file(short)?.trim_end_matches(".toml")
+    );
+    DEVICE_FILES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, text)| (name, *text))
 }
 
 /// The regions of `[adapter.peer_audio]` in the peer's address space: renderer slots, then the receiver, then its state.
@@ -608,8 +673,10 @@ fn tables() -> &'static (Vec<Identity>, Vec<DeviceInfo>) {
     })
 }
 
-/// The profile keys a device file does not write as an integer of its own: `dsp_voices` is `[adapter.machine] voices` (0 on a device with no machine adapter).
-pub const DERIVED_PROFILE_KEYS: [&str; 1] = ["dsp_voices"];
+/// The profile keys a device file does not always write as an integer of its own: `dsp_voices` is `[adapter.machine] voices` (0 on a device with no machine adapter);
+/// `sample_clients` (the sample pools modules can hold at once) is `[adapter.peer_audio] voice_types` on a device whose peer audio keeps the sample store, one for each
+/// voice type it installs, and `[limits] sample_clients` elsewhere.
+pub const DERIVED_PROFILE_KEYS: [&str; 2] = ["dsp_voices", "sample_clients"];
 
 /// The profile of every runtime-target device (a file with `[digikit]`): (short name, every profile key with its value, sorted by key). The keys are the integers of
 /// `[limits]` and `[digikit]` and the derived ones ([`DERIVED_PROFILE_KEYS`]). The runtime resolves a `profile:<key>` limit from this table by the hash of the key.
@@ -642,6 +709,7 @@ pub fn profile_values() -> Vec<(String, Vec<(String, u64)>)> {
                 }
             }
         }
+        add_chain_numbers(n, short, &mut keys).unwrap_or_else(|e| panic!("{}", e.0));
         let voices = raw
             .get("adapter")
             .and_then(|a| a.get("machine"))
@@ -650,36 +718,30 @@ pub fn profile_values() -> Vec<(String, Vec<(String, u64)>)> {
             .and_then(|v| u64::try_from(v).ok())
             .unwrap_or(0);
         keys.insert("dsp_voices".to_string(), voices);
+        let voice_types = raw
+            .get("adapter")
+            .and_then(|a| a.get("peer_audio"))
+            .and_then(|p| p.get("voice_types"))
+            .and_then(|v| v.as_integer())
+            .and_then(|v| u64::try_from(v).ok());
+        let written = keys.get("sample_clients").copied();
+        assert!(
+            voice_types.is_none() || written.is_none(),
+            "devices/{n}: [limits] sample_clients is derived from [adapter.peer_audio] voice_types here; remove it"
+        );
+        // a device that says neither has no key: a `device:sample_clients` limit then does not pack for it
+        if let Some(n) = voice_types.or(written) {
+            keys.insert("sample_clients".to_string(), n);
+        }
         out.push((short.to_string(), keys.into_iter().collect()));
     }
     out
 }
 
-/// Whether `key` is an integer in `[limits]` or `[digikit]` of every device file that is a runtime target (has `[digikit]`): the names a service
-/// manifest may write as `profile:<key>`.
-pub fn has_profile_key(key: &str) -> bool {
-    if DERIVED_PROFILE_KEYS.contains(&key) {
-        return true;
-    }
-    let mut any = false;
-    for (n, text) in DEVICE_FILES {
-        let Ok(raw) = toml::from_str::<toml::Table>(text) else {
-            panic!("devices/{n}: embedded device file does not parse")
-        };
-        if !raw.contains_key("digikit") {
-            continue;
-        }
-        let found = ["limits", "digikit"].iter().any(|t| {
-            raw.get(*t)
-                .and_then(|v| v.get(key))
-                .is_some_and(|v| v.is_integer())
-        });
-        if !found {
-            return false;
-        }
-        any = true;
-    }
-    any
+/// The value of the profile key `key` of the device `short` ([`profile_values`]): what a `device:<key>` limit writes into a file packed for it.
+pub fn profile_value(short: &str, key: &str) -> Option<u64> {
+    let (_, keys) = profile_values().into_iter().find(|(d, _)| d == short)?;
+    keys.into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
 /// Every device file's identity (patchable or not), in file-name order.
@@ -784,13 +846,6 @@ mod tests {
         // a word of the set that no runtime device has would read as an empty list, which means every device
         let e = devices_with("card", "unknown").unwrap_err().to_string();
         assert!(e.contains("no runtime device has"), "{e}");
-    }
-
-    #[test]
-    fn profile_keys_are_integers_of_every_runtime_device_file() {
-        assert!(has_profile_key("fx_slots") && has_profile_key("modules"));
-        assert!(!has_profile_key("name"), "a string is no profile key");
-        assert!(!has_profile_key("no_such_key"));
     }
 
     const DT2: &str = include_str!("../../../devices/digitakt-ii.toml");

@@ -149,7 +149,6 @@
     "packages/patchkit-apply/src/portfile.rs",
     "packages/patchkit-module/src/prim.rs",
     "packages/patchkit-object/src/protect.rs",
-    "packages/patchkit-firmware/src/record.rs",
     "packages/patchkit-tools/src/record_rules.rs",
     "packages/patchkit/src/records_cli.rs",
     "packages/patchkit-module/src/register.rs",

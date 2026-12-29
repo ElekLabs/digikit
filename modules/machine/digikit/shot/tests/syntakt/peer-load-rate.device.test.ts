@@ -2,11 +2,14 @@ import fs from 'node:fs';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { seedSettingsCard } from '@digi/regression/runtime/settings-record.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { emulatorClock } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 import { storeSampleCard } from '../store-sample-card.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the rate at which the peer program takes the samples');
 
 // How fast the Syntakt's peer takes a store sample into its pool. The samples service reads the card file and the platform's pump hands the chunks to the peer at its frame rate;
 // only the firmware's peer shows how many chunks it accepts a second, so this is a device test. The sample is 80 s of mono at 48 kHz, generated here (3,840,000 frames), and the

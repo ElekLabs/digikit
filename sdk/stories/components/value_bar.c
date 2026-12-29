@@ -39,9 +39,9 @@ static void value_bar_degenerate(const dk_canvas *c)
 static const dk_story value_bar_stories[] = {
     {"value-bar-showcase", value_bar_showcase, 0,
      "the bar fills its box: empty, one step, half and full", DK_STORY_PAGE},
-    {"value-bar-over", value_bar_over, 0, "a value above the maximum clamps to a full bar",
+    {"value-bar-over", value_bar_over, 0, "a value above the maximum shows a full bar",
      DK_STORY_PAGE},
-    {"value-bar-style", value_bar_style, 0, "a style: a two pixel frame", DK_STORY_PAGE},
+    {"value-bar-style", value_bar_style, 0, "a changed style: a frame of 2 pixels", DK_STORY_PAGE},
     {"value-bar-degenerate", value_bar_degenerate, 0,
      "a maximum of 0 fills nothing, a box 2 pixels wide draws nothing, and the same value at half of 10 for reference",
      DK_STORY_PAGE},

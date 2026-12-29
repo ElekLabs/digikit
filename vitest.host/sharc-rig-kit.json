@@ -3,6 +3,7 @@
   "dir": "packages/sharc-rig-kit",
   "include": "tests/*.test.ts",
   "exclude": [
+    "tests/*.integration.test.ts",
     "tests/stereo-image.test.ts"
   ]
 }

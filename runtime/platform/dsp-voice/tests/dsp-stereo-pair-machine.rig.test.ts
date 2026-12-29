@@ -8,11 +8,14 @@
  */
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MachineRig, machineSpec, nw, REC, RECORDS } from '@digi/sharc-rig-kit';
+import { MachineRig, machineSpec, nw, REC, RECORDS, TABLE } from '@digi/sharc-rig-kit';
+import { ROW_STATE, ROW_STEREO } from './row-state.ts';
 
 const FIXTURE = path.resolve(import.meta.dirname, '../../../../tests/fixtures/dsp/stereo-machine.s');
 // DT2 1.17 stock pan stage: the pair gate is word +0xd8 of the even voice's param record (byte 0x2506ec + 0xdc * 2t + 0xd8)
 const gateAddress = (track: number) => 0x2506ec + 0xdc * 2 * track + 0xd8;
+/** The state word of the machine's voice row, the first row of the rig's table. */
+const STATE_WORD = TABLE + 4 * ROW_STATE;
 
 async function stereoRig(): Promise<MachineRig> {
   const base = machineSpec('test/sine', 'dt2')!;
@@ -119,29 +122,52 @@ describe('machine contract 1.2 on the Digitakt II', () => {
     }
   });
 
-  it('a stereo machine sets the stock pair gate, a mono machine leaves it', async () => {
+  /** One block of a note on the current track: the stock note start wrote the gate 0, then the block hook and the voice ran. */
+  async function note(rig: MachineRig) {
+    rig.poke(nw(gateAddress(rig.track)), 0);
+    rig.trigger();
+    const out = await rig.block('friendly', [
+      [gateAddress(rig.track), 1],
+      [STATE_WORD, 1],
+    ]);
+    return { gate: out.extra[0]![0] ?? 0, state: (out.extra[1]![0] ?? 0) >>> 0 };
+  }
+
+  // Without the bit the block hook writes no gate, so a gate of 1 here is the dispatch code's own write: the first note after a load, and an image whose hook does not set the gate.
+  it('a render that returns DK_STEREO writes the pair gate itself and marks its row, keeping the track bits', async () => {
+    // The fixture declares nothing about stereo (the desc of test/sine), as a module packed earlier: the status of `render` is all there is.
     const rig = await stereoRig();
     try {
-      const at = gateAddress(rig.track);
-      const gate = async (r: MachineRig) => ((await r.block('friendly', [[at, 1]])).extra[0]![0] ?? 0);
-      rig.setParam('level', 0);
       rig.setNote(60, 100);
-      expect(await gate(rig), 'nothing ran yet').toBe(0);
-      rig.trigger();
-      expect(await gate(rig), 'stereo pair path of the stock pan stage').toBe(1);
-      rig.poke(nw(at), 0);
-      expect(await gate(rig), 'every block, a stale 0 cannot stay').toBe(1);
+      expect(await note(rig), 'first note on track 1').toEqual({ gate: 1, state: (ROW_STEREO | 0b01) >>> 0 });
+      rig.select(1);
+      expect((await note(rig)).state, 'track 2 adds its bit').toBe((ROW_STEREO | 0b11) >>> 0);
+      rig.poke(nw(STATE_WORD), 0); // as the service publishes a row
+      expect((await note(rig)).gate, 'after a publish: the dispatch write alone').toBe(1);
+    } finally {
+      await rig.close();
+    }
+  });
 
-      const mono = await MachineRig.open(machineSpec('test/sine', 'dt2')!);
-      try {
-        mono.setParam('level', 0x7f00);
-        mono.setNote(60, 100);
-        mono.trigger();
-        await mono.block('friendly');
-        expect(await gate(mono)).toBe(0);
-      } finally {
-        await mono.close();
-      }
+  // the other order: the state word holds track bits (zeroed state) before the machine is known to be stereo
+  it('keeps the track bits that were there before the first stereo render', async () => {
+    const rig = await stereoRig();
+    try {
+      rig.setNote(60, 100);
+      rig.poke(nw(STATE_WORD), 0b110);
+      expect((await note(rig)).state, 'a new track sets its bit and the stereo bit').toBe((ROW_STEREO | 0b111) >>> 0);
+      expect((await note(rig)).state, 'a track whose bit is set').toBe((ROW_STEREO | 0b111) >>> 0);
+    } finally {
+      await rig.close();
+    }
+  });
+
+  it('a mono machine never writes the gate or marks its row', async () => {
+    const rig = await MachineRig.open(machineSpec('test/sine', 'dt2')!);
+    try {
+      rig.setParam('level', 0x7f00);
+      rig.setNote(60, 100);
+      for (let n = 0; n < 2; n++) expect(await note(rig)).toEqual({ gate: 0, state: 0b01 });
     } finally {
       await rig.close();
     }

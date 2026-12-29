@@ -7,7 +7,7 @@ export interface MapEntry {
   module?: string;
 }
 
-/** A code symbol of our own ColdFire code: not a section (`.text`), not a static (the statics of a service are upper case: `DKRT_FXP`). */
+/** A code symbol of our own ColdFire code: not a section (`.text`), not a static (the statics of a service are upper case: `DKRT_FX_COUNTS`). */
 export const isFunction = (e: MapEntry) =>
   e.cpu === 'cf' &&
   e.layer !== 'anchor' &&

@@ -4,13 +4,21 @@
 //!
 //! `RealCore` is a zero-sized type that delegates to the core functions, so a call through it costs what the direct call cost. A function that a host test must
 //! drive takes a generic `C: CoreApi` (no `dyn`: the runtime has no allocator and no vtables); everything else calls the `REAL_CORE` constant.
+use crate::package::declarations;
 use crate::package::registry;
-use crate::package::resident::{dlog, settings, worker};
-use dkrt_abi::core_api::ItemsTooSmall;
+use crate::package::resident::{dlog, worker};
+use crate::package::settings::settings;
+use dkrt_abi::core_api::{ItemsTooSmall, ResourceId};
+use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::provider::ConsumerId;
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_reply::SettingsReply;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
+use module_tables::Wanted;
 
 pub use dkrt_abi::core_api::{CoreApi, ModuleFn, JOB_E_CANCELLED, LOG_INFO};
 
@@ -118,11 +126,16 @@ impl CoreApi for RealCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Release { handle, at }))
     }
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
-        crate::package::lifecycle::claim_service_pool(service, pool, units)
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        crate::package::lifecycle::claim_service_pool(of.service(), of.pool(), module.get(), place)
     }
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
-        crate::package::lifecycle::release_service_pool(service, pool, units)
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        crate::package::lifecycle::release_service_pool(
+            of.service(),
+            of.pool(),
+            module.get(),
+            place,
+        )
     }
     fn table_row(&self, handle: u32, key: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Row { handle, key }))
@@ -161,6 +174,19 @@ impl CoreApi for RealCore {
             .name
             .as_ptr()
     }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        // SAFETY: the loader's state is read in the UI task, as the directory's is.
+        let Some(name) = (unsafe { crate::package::loader::module_title(owner) }) else {
+            return false;
+        };
+        *out = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
+        out[..name.text().len()].copy_from_slice(name.text().as_bytes());
+        true
+    }
     unsafe fn module_of(&self, ctx: *const u8) -> u8 {
         match crate::package::entry::own_rec(ctx as *mut u8) {
             Some(rec) => (rec + 1) as u8,
@@ -184,11 +210,31 @@ impl CoreApi for RealCore {
     fn irq_restore(&self, sr: u32) {
         PLATFORM.irq_restore(sr)
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        settings::get(key, out)
+    unsafe fn settings_get(
+        &self,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(settings().get(*owner, key, out))
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        settings::put(key, value)
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(settings().get_from(scope, *owner, key, out))
+    }
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply {
+        SettingsReply::of(settings().put(scope, *owner, key, value).map(|()| 0))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         crate::package::settings_overlay::set(overlay)
@@ -196,8 +242,16 @@ impl CoreApi for RealCore {
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         crate::package::settings_reload::reload_when_possible(id)
     }
+    unsafe fn module_changes_pending(&self) -> bool {
+        crate::package::settings_reload::module_changes_pending()
+    }
     unsafe fn settings_changed(&self, id: &[u8]) {
-        crate::package::settings_reload::changed(id)
+        // the list of the user's bindings is no module: the bindings read it again
+        if SettingsOwner::filed(id) == Some(SettingsOwner::BINDINGS) {
+            crate::package::bindings::project_changed()
+        } else {
+            crate::package::settings_reload::changed(id)
+        }
     }
     unsafe fn live(&self, op: u32, path: *const u8) -> i32 {
         crate::package::reload::dkrt_live(op, path)
@@ -241,6 +295,15 @@ impl CoreApi for RealCore {
         dlog::call_module(usize::from(owner) - 1, f, arg, index);
         dkrt_sdk::OK
     }
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        args_call::call(self, owner, generation, f, args)
+    }
     unsafe fn job_post(
         &self,
         owner: u8,
@@ -252,6 +315,59 @@ impl CoreApi for RealCore {
     }
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {
         worker::cancel(owner, id)
+    }
+    fn bindings_revision(&self) -> u32 {
+        crate::package::bindings::revision()
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        crate::package::bindings::rows(kind, from, out)
+    }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        crate::package::bindings::actions(from, out)
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        crate::package::bindings::action(target, out)
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        crate::package::bindings::fire(target, index, down)
+    }
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        declarations::entry(owner, index, Wanted::Machine(out))
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        declarations::entry(owner, index, Wanted::Effect(out))
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        declarations::entry(owner, index, Wanted::Parameter(out))
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        declarations::entry(owner, index, Wanted::Page(out))
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        // the firmware read of the resident core, through its row: the package links no firmware
+        let read = crate::package::resident::imports::rows().dk_debug_track_type;
+        #[cfg(target_arch = "m68k")]
+        if !read.is_null() {
+            use dkrt_abi::dev_addr::DevAddr;
+            // SAFETY: a row of the table that is not null is the resident core's function of that signature, a plain read
+            unsafe {
+                let read: dkrt_sdk::api::DkDebugTrackTypeFn =
+                    dkrt_abi::dev_fn!(DevAddr::of_abi_addr(read).get());
+                return read(track);
+            }
+        }
+        // a host build has no firmware
+        let _ = (read, track);
+        -1
     }
     fn dsp(&self) -> &'static mut DspState {
         crate::package::dsp::ds()
@@ -294,5 +410,6 @@ pub use dkrt_test_support::{FakeCore, ServiceCall};
 #[cfg(test)]
 pub(crate) use crate::test_lock::LOCK as TEST_LOCK;
 
+mod args_call;
 #[cfg(test)]
 mod tests;

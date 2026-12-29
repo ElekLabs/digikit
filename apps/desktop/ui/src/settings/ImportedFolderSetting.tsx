@@ -13,7 +13,7 @@ export default function ImportedFolderSetting(props: {
   platform: Platform;
 }) {
   const [folder, { mutate }] = createResource(() => props.host.imported.folder());
-  // read only once it has a value: reading a pending resource suspends the root and shows the boot screen
+  // read only once it has a value: reading a pending resource replaces the page area with "Loading…"
   const current = () => settled(folder);
   const [error, setError] = createSignal('');
   const run = async (action: () => Promise<Awaited<ReturnType<typeof useDefaultImportedFolder>> | null>) => {

@@ -1,36 +1,35 @@
-/* <dk/ui/components/param_page.h>: a parameter page, the grid of knob cells of the stock knob pages drawn on a `dk_canvas`: 4 columns by 2 rows by default (finding 203 section 7), the
-   cells in the boxes of `dk_layout_grid_cell` over `dk_knob_grid` (the one rule for cell boxes, <dk/ui/layout/grid.h>). The page has no state of its own: the caller passes the cells of the page
-   on every draw. A cell of the grid past the caller's cells draws the empty placeholder (`DK_CELL_EMPTY` of <dk/ui/components/param_row.h>), as the stock page does for a page with
-   fewer than 8 parameters. Other layouts go through the style (one row of 4, 3 columns by 2); the default is the stock 4 x 2. Hand-written; no allocation.
-
-   The drawing lives once in the system package (runtime/apps/ui-components/src/param_page.c), a module reaches it through the import declared below, and the host stories compile the same file (see
-   <dk/ui/components/param_row.h>). This header keeps the style, the metrics and the declaration. Flashed code never includes it. */
+/**
+ * @file dk/ui/components/param_page.h
+ * A parameter page is a grid of knob cells, 4 columns by 2 rows, like a parameter page of the stock firmware.
+ *
+ * Use it when your screen shows more parameters than one row holds. Give `dk_param_page_draw` the cells of the page on each draw. A place with no cell shows a dotted outline.
+ */
 #ifndef DK_UI_COMPONENTS_PARAM_PAGE_H
 #define DK_UI_COMPONENTS_PARAM_PAGE_H
+/* For maintainers: the drawing is in runtime/apps/ui-components/src/param_page.c, in the system package; the host stories compile the same file. Flashed code never includes this header.
+   The stock grid is finding 203 section 7. The growth rule of the style is on `dk_param_row_style` (param_row.h). */
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/param_row.h>
 
 enum {
     DK_PARAM_PAGE_STYLE_SIZE_V1 =
-        20 /* bytes of `dk_param_page_style` in its first version: the smallest `size` the package accepts. Never changes. */
+        20 /**< the smallest `size` that a `dk_param_page_style` can have; it never changes */
 };
 
-/** The grid of a parameter page. Plain data: start from `dk_param_page_style_stock()`, change a field, pass it. It crosses into the system package, so `size` comes first and every
- *  draw reads it once: fields beyond a smaller `size` are the stock ones, a `size` below `DK_PARAM_PAGE_STYLE_SIZE_V1` is refused, and a style that grows raises the `since` of the imports
- *  that read it (the growth rule is on `dk_param_row_style`). */
+/** The measurements of the grid of a parameter page. Get the stock values with `dk_param_page_style_stock`, change the fields that you need, and give the struct to `dk_param_page_draw`. */
 typedef struct dk_param_page_style {
-    uint32_t size; /**< bytes of this struct, written by `dk_param_page_style_stock` */
-    uint32_t cols; /**< cells in a row of the grid; at least 1 */
-    uint32_t rows; /**< rows of the grid */
-    int32_t
-        x; /**< the first cell's box from the left of the page's box (it may be negative: the stock grid starts left of the canvas) */
-    int32_t y; /**< and from its top */
+    uint32_t
+        size; /**< the size of this struct in bytes; `dk_param_page_style_stock` sets it; do not change it */
+    uint32_t cols; /**< the number of columns; 0 draws nothing */
+    uint32_t rows; /**< the number of rows */
+    int32_t x;     /**< the left column of the first cell; it can be negative */
+    int32_t y;     /**< the top row of the first cell */
 } dk_param_page_style;
 
 /**
- * The stock style, from <dk/ui/metrics/knob_grid.h>: 4 columns, 2 rows, at the stock origin of the 99 x 53 page canvas.
- * @return the stock measurements
+ * Returns the style of the stock parameter page: 4 columns by 2 rows, for a page box of 99x53 pixels.
+ * @return the style
  */
 static inline dk_param_page_style dk_param_page_style_stock(void)
 {
@@ -40,13 +39,14 @@ static inline dk_param_page_style dk_param_page_style_stock(void)
 }
 
 /**
- * Draws a parameter page in `c`, which is its box: `cols * rows` cells row by row, the first `n` from `cells` and the rest as the empty placeholder.
- * @param c the page's box
- * @param cells the cells of the page; cell k is `cells[k]`
- * @param n the number of cells; the cells past `cols * rows` are not drawn
- * @param knob the default knob of the cells with no glyph, or NULL for none
- * @param page the grid, made by `dk_param_page_style_stock`; NULL for the stock one
- * @param style the measurements of a cell, made by `dk_param_row_style_stock`; NULL for the stock style
+ * Draws a parameter page in the box `c`: `cols * rows` cells, row by row.
+ * @param c the box of the page; NULL draws nothing
+ * @param cells the cells of the page
+ * @param n the number of cells; a place after them shows a dotted outline, and cells after the grid are not drawn
+ * @param knob the default knob for cells with no glyph, or NULL for none
+ * @param page the grid; NULL for the stock grid
+ * @param style the measurements of a cell; NULL for the stock style. When the `size` of a style is too small, the call logs a warning and draws nothing
+ * @since runtime 0.20.2
  */
 void dk_param_page_draw(const dk_canvas *c, const dk_param_cell *cells, uint32_t n,
                         const dk_glyph *knob, const dk_param_page_style *page,

@@ -2,14 +2,17 @@
 //! Run through `mise run stories:check` and `stories:update` (packages/dkstories/README.md), which supplies the glyph set and the font metrics.
 mod c_glyph;
 mod canvas_c;
+mod focus_host;
 mod font;
 mod glyph_set;
 mod image;
+mod menu_story;
 mod render;
 mod screen;
 mod script;
 mod story;
 mod story_clock;
+mod story_device;
 mod surface;
 
 use image::{Diff, Image};
@@ -82,10 +85,14 @@ fn orphans(dir: &Path, stories: &[story::Story]) -> Result<Vec<String>, String> 
             .file_name()
             .to_string_lossy()
             .into_owned();
-        if let Some(story) = name.strip_suffix(".png") {
-            if !stories.iter().any(|s| s.name == story) {
-                names.push(story.to_string());
-            }
+        let gone = if let Some(story) = name.strip_suffix(".png") {
+            (!stories.iter().any(|s| s.name == story)).then_some(story)
+        } else {
+            name.strip_suffix(".boxes.json")
+                .filter(|story| !stories.iter().any(|s| s.name == *story && s.boxes))
+        };
+        if let Some(story) = gone {
+            names.push(story.to_string());
         }
     }
     names.sort();
@@ -118,22 +125,46 @@ fn go() -> Result<bool, String> {
         }
     }
     let mut all_ok = true;
+    // every status word of the MODULES list has its picture
+    for status in dkrt_menu_list::Status::ALL {
+        let name = menu_story::story_of(status);
+        if !stories.iter().any(|s| s.name == name) {
+            println!("{name} missing: no story of the status {}", status.word());
+            all_ok = false;
+        }
+    }
     let mut devices = vec![];
     for (device, width, height) in &a.devices {
+        story_device::set(device)?;
         let mut entries = vec![];
         for s in stories
             .iter()
             .filter(|s| a.only.as_ref().is_none_or(|o| *o == s.name))
         {
-            let (actual, clipped) = render::render(s.draw, s.screen, &fonts, *width, *height)?;
+            let (actual, cut) = render::render(s.draw, s.screen, &fonts, *width, *height)?;
+            let clipped = cut.clipped();
             let file = format!("{}.png", s.name);
             let golden_path = a.golden.join(device).join(&file);
             let actual_path = a.out.join(device).join(format!("{}.actual.png", s.name));
             let diff_path = a.out.join(device).join(format!("{}.diff.png", s.name));
             actual.write(&actual_path)?;
+            // the boxes a device test compares the screen with: written and checked with the golden
+            let taken = story::take_boxes();
+            let boxes_path = golden_path.with_extension("boxes.json");
+            let boxes = if s.boxes {
+                if !s.screen {
+                    return Err(format!("{}: only a screen story keeps its boxes", s.name));
+                }
+                Some(format!("{}\n", json!(taken)))
+            } else {
+                None
+            };
             let _ = std::fs::remove_file(&diff_path);
             if a.update {
                 actual.write(&golden_path)?;
+                if let Some(boxes) = &boxes {
+                    std::fs::write(&boxes_path, boxes).map_err(|e| e.to_string())?;
+                }
             }
             let status = match Image::read(&golden_path) {
                 Err(_) if golden_path.exists() => "unreadable",
@@ -147,10 +178,20 @@ fn go() -> Result<bool, String> {
                     }
                 },
             };
-            // a showcase draws nothing outside its canvas; an edge case may clip on purpose
+            // a showcase draws nothing outside its canvas; an edge case may clip on purpose, and one that cuts a text declares it (a declaration with no cut is out of date)
             let differs = status == "fail";
+            let stale_boxes = std::fs::read_to_string(&boxes_path).ok() != boxes;
+            let status = if status == "pass" && stale_boxes {
+                "boxes"
+            } else {
+                status
+            };
             let status = if s.is_showcase() && clipped > 0 {
                 "clipped"
+            } else if cut.text() > 0 && !s.cuts_text {
+                "cuts-text"
+            } else if s.cuts_text && cut.text() == 0 {
+                "no-cut"
             } else {
                 status
             };
@@ -158,7 +199,7 @@ fn go() -> Result<bool, String> {
                 all_ok = false;
             }
             println!("{device} {} {status}", s.name);
-            entries.push(json!({ "name": s.name, "status": status, "contract": s.contract, "desc": s.desc, "showcase": s.is_showcase(), "screen": s.screen, "clipped": clipped, "golden": golden_path.exists(), "diff": differs }));
+            entries.push(json!({ "name": s.name, "status": status, "contract": s.contract, "desc": s.desc, "showcase": s.is_showcase(), "screen": s.screen, "clipped": clipped, "textCut": cut.text(), "golden": golden_path.exists(), "diff": differs }));
         }
         // a golden whose story is gone (removed or renamed) is a failure too; only a full run knows them all
         if a.only.is_none() {
@@ -168,6 +209,13 @@ fn go() -> Result<bool, String> {
             }
         }
         devices.push(json!({ "id": device, "width": width, "height": height, "stories": entries }));
+    }
+    // a story that includes a screen file proves nothing until it draws it; only a full run draws every story
+    if a.only.is_none() {
+        for screen in story::undrawn_screens() {
+            println!("{screen} not-drawn: no story calls its draw (sdk/stories/scenarios)");
+            all_ok = false;
+        }
     }
     let manifest: Value = json!({ "devices": devices });
     std::fs::create_dir_all(&a.out).map_err(|e| e.to_string())?;

@@ -85,7 +85,7 @@ pub const FX_DESC_WORDS: usize = dkheader::fx::DK_FX_DESC_WORDS as usize;
 pub const FX_MAX_PARAMS: u32 = dkheader::fx::DK_FX_MAX_PARAMS;
 pub const MAX_RELOCS: usize = dkheader::MAX_RELOCS as usize;
 pub const MAX_IMPORTS: usize = dkheader::MAX_IMPORTS as usize;
-pub const MAX_VOICES: usize = dkheader::MAX_VOICES as usize;
+pub const MAX_VOICE_ROWS: usize = dkheader::MAX_VOICE_ROWS as usize;
 /// Placement granule of the runtime's area allocator (bytes).
 pub const GRANULE: u32 = dkheader::GRANULE;
 
@@ -503,8 +503,8 @@ pub fn pack_with_gate(
             relocs.len()
         ));
     }
-    if voices.len() > MAX_VOICES {
-        return Err(err!("{} voices; at most {MAX_VOICES}", voices.len()));
+    if voices.len() > MAX_VOICE_ROWS {
+        return Err(err!("{} voices; at most {MAX_VOICE_ROWS}", voices.len()));
     }
     let mut vs = vec![];
     let entry_of = |name: &String| -> Result<u32> {
@@ -876,7 +876,7 @@ impl DspSection {
         let nimp = d.import_count();
         let nvoice = d.voice_count();
         let (fx_off, nfx) = d.fx();
-        if nrel > MAX_RELOCS || nimp > MAX_IMPORTS || nvoice > MAX_VOICES || nfx > MAX_FX {
+        if nrel > MAX_RELOCS || nimp > MAX_IMPORTS || nvoice > MAX_VOICE_ROWS || nfx > MAX_FX {
             return Err(err!(
                 "DSP section: too many relocations, imports, voices or effects"
             ));
@@ -1103,6 +1103,7 @@ mod tests {
             section: section.map(String::from),
             value,
             global,
+            size: 0,
         }
     }
     fn rel(offset: u64, t: &str, symbol: &str, addend: i64) -> DkoReloc {

@@ -217,7 +217,7 @@ describe('slot table and events', () => {
 
 describe('provisioning', () => {
   const row = (id: string, on_card: TransferRow['on_card'], loaded: boolean) =>
-    ({ id, path: `modules/${id}.dkm`, on_card, loaded }) as TransferRow;
+    ({ id, card_path: `modules/${id}.dkm`, target_path: `modules/${id}.dkm`, on_card, loaded }) as TransferRow;
 
   it('finds the module that brings in the project service in the library, a Tools module with the least id first', () => {
     const needs = [{ stem: 'project' }] as TransferRow['services'];

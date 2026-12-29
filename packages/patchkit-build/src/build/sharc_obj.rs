@@ -1131,6 +1131,7 @@ pub fn object_from_text(source: &str) -> Result<Dko> {
             section: Some(SECTION.into()),
             value: *off,
             global: *global,
+            size: 0,
         });
     }
     let mut ds: Vec<_> = obj.data_symbols.0.iter().collect();
@@ -1141,6 +1142,7 @@ pub fn object_from_text(source: &str) -> Result<Dko> {
             section: Some(sec.clone()),
             value: *off,
             global: *global,
+            size: 0,
         });
     }
     for name in &undefined {
@@ -1150,6 +1152,7 @@ pub fn object_from_text(source: &str) -> Result<Dko> {
                 section: None,
                 value: 0,
                 global: true,
+                size: 0,
             });
         }
     }

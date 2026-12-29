@@ -13,5 +13,9 @@ dkheader = { path = "../../../packages/dkheader" }
 dkcontrols = { path = "../../../packages/dkcontrols" }
 dkrt-sdk = { path = "../sdk" }
 
+[features]
+# A fake module registry (`fake`), for the host tests and the stories; never linked into the runtime.
+fake = []
+
 [lints]
 workspace = true

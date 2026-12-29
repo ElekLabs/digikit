@@ -8,7 +8,9 @@
     "core/services/machines",
     "dkrt-svc-machines",
     "core/services/fx",
+    "core/services/project",
     "dkrt-svc-fx",
+    "dkrt-svc-project",
     "core/peer-audio"
   ],
   "metadata": {
@@ -51,7 +53,8 @@
           "digikit/debug",
           "test/glyph-set",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "incidental": [
           {

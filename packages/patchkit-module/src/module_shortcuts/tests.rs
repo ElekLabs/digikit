@@ -16,6 +16,8 @@ struct Fx {
     /// The strings, appended behind the tables at `built` (a compiler keeps the tables of one kind together, and strings in `.rodata`).
     strings: Vec<String>,
     fixups: Vec<(u32, usize)>,
+    /// The byte sizes of the object's symbol table that differ from what was written (`None`: the symbol has no size).
+    sizes: Vec<(&'static str, Option<u32>)>,
 }
 
 impl Fx {
@@ -27,6 +29,7 @@ impl Fx {
             pending: None,
             strings: vec![],
             fixups: vec![],
+            sizes: vec![],
         }
     }
     fn align(&mut self) {
@@ -131,11 +134,19 @@ impl Fx {
     fn trigger(&mut self, id: &str, label: &str) {
         self.action(id, label, 1, (0, 0), (ON_FN, u32::MAX, u32::MAX));
     }
-    fn binding(&mut self, action: &str, hold: u16, press: u16) {
-        let a = self.string(action);
-        self.word(12);
+    /// A binding entry (16 bytes): the target, the source kind byte and the four bytes of its code.
+    fn entry(&mut self, target: &str, kind: u8, code: (u16, u16)) {
+        let a = self.string(target);
+        self.word(16);
         self.str_pointer(a);
-        self.half_pair(hold, press);
+        self.word(u32::from(kind) << 24);
+        self.half_pair(code.0, code.1);
+    }
+    fn binding(&mut self, action: &str, hold: u16, press: u16) {
+        self.entry(action, 1, (hold, press));
+    }
+    fn midi(&mut self, action: &str, kind: u8, number: u16) {
+        self.entry(action, kind, (number, 0));
     }
     /// The image with its strings placed behind the tables.
     fn built(&self) -> Vec<u8> {
@@ -150,29 +161,33 @@ impl Fx {
     }
     fn extract(&self) -> Result<ModuleShortcuts> {
         let sym = |n: &str| Ok(self.symbols.iter().find(|s| s.0 == n).map(|s| s.1));
-        ModuleShortcuts::extract(&self.built(), &self.relocs, &sym)
+        let size = |n: &str| match self.sizes.iter().find(|s| s.0 == n) {
+            Some(s) => s.1,
+            None => self.extent(n),
+        };
+        ModuleShortcuts::extract(&self.built(), &self.relocs, &sym, TableSizes::Object(&size))
+    }
+    /// The bytes of the symbol `name` as a compiler would record them: up to the next symbol, or the end of the tables.
+    fn extent(&self, name: &str) -> Option<u32> {
+        let start = self.symbols.iter().find(|s| s.0 == name)?.1;
+        let next = self.symbols.iter().map(|s| s.1).filter(|&at| at > start);
+        Some(next.min().unwrap_or(self.bytes.len() as u32) - start)
     }
     fn refused(&self) -> String {
         self.extract().expect_err("refused").0
     }
 }
 
-/// `mantra` (a trigger), `density` (a value) and one binding of `mantra`.
+/// `mantra` and `density` (two triggers) and one binding of `mantra`.
 fn both() -> Fx {
     let mut f = Fx::new();
     f.table("dk_module_actions");
     f.trigger("mantra", "Mantra page");
-    f.action(
-        "density",
-        "Density",
-        2,
-        (0, 32),
-        (u32::MAX, u32::MAX, SET_FN),
-    );
+    f.action("density", "Density", 1, (0, 0), (ON_FN, ON_FN, u32::MAX));
     f.count("dk_module_actions_count", 2);
-    f.table("dk_module_key_bindings");
+    f.table("dk_module_bindings");
     f.binding("mantra", TRK, PAGE);
-    f.count("dk_module_key_bindings_count", 1);
+    f.count("dk_module_bindings_count", 1);
     f
 }
 
@@ -182,22 +197,21 @@ fn both_tables_are_read_with_their_strings_and_callbacks() {
     let a = t.actions();
     assert_eq!((a[0].id(), a[0].label()), ("mantra", "Mantra page"));
     assert_eq!(
-        a[0].kind(),
-        ActionKind::Trigger {
+        a[0].trigger(),
+        Trigger {
             on: ON_FN,
             off: None
         }
     );
     assert_eq!(
-        a[1].kind(),
-        ActionKind::Value {
-            min: 0,
-            max: 32,
-            set: SET_FN
+        a[1].trigger(),
+        Trigger {
+            on: ON_FN,
+            off: Some(ON_FN)
         }
     );
-    let b = &t.key_bindings()[0];
-    assert_eq!((b.action(), b.hold(), b.press()), ("mantra", TRK, PAGE));
+    let b = &t.bindings()[0];
+    assert_eq!((b.target(), b.keys()), ("mantra", Some((TRK, PAGE))));
 }
 
 #[test]
@@ -206,10 +220,13 @@ fn a_binding_may_press_a_key_group() {
     f.table("dk_module_actions");
     f.trigger("solo", "Solo track");
     f.count("dk_module_actions_count", 1);
-    f.table("dk_module_key_bindings");
+    f.table("dk_module_bindings");
     f.binding("solo", 12, GROUP_TRACK);
-    f.count("dk_module_key_bindings_count", 1);
-    assert_eq!(f.extract().unwrap().key_bindings()[0].press(), GROUP_TRACK);
+    f.count("dk_module_bindings_count", 1);
+    assert_eq!(
+        f.extract().unwrap().bindings()[0].keys(),
+        Some((12, GROUP_TRACK))
+    );
 }
 
 #[test]
@@ -229,8 +246,8 @@ fn the_exports_are_the_hash_and_offset_of_each_table_and_count_with_no_flags() {
     let mut want: Vec<(u32, u32)> = [
         "dk_module_actions",
         "dk_module_actions_count",
-        "dk_module_key_bindings",
-        "dk_module_key_bindings_count",
+        "dk_module_bindings",
+        "dk_module_bindings_count",
     ]
     .iter()
     .map(|n| (dkheader::name_hash(n), at(n)))
@@ -247,8 +264,8 @@ fn a_table_that_is_absent_or_empty_has_no_exports() {
     f.table("dk_module_actions");
     f.trigger("mantra", "Mantra page");
     f.count("dk_module_actions_count", 1);
-    f.table("dk_module_key_bindings");
-    f.count("dk_module_key_bindings_count", 0);
+    f.table("dk_module_bindings");
+    f.count("dk_module_bindings_count", 0);
     let t = f.extract().unwrap();
     let names: Vec<u32> = t.exports().iter().map(|e| e.0).collect();
     assert_eq!(
@@ -267,9 +284,9 @@ fn a_binding_that_names_an_undeclared_action_is_refused() {
     f.table("dk_module_actions");
     f.trigger("mantra", "Mantra page");
     f.count("dk_module_actions_count", 1);
-    f.table("dk_module_key_bindings");
+    f.table("dk_module_bindings");
     f.binding("nope", TRK, PAGE);
-    f.count("dk_module_key_bindings_count", 1);
+    f.count("dk_module_bindings_count", 1);
     assert!(
         f.refused().contains("names action \"nope\""),
         "{}",
@@ -381,32 +398,85 @@ fn a_callback_must_be_a_relocated_function_of_the_module() {
 }
 
 #[test]
-fn the_kinds_check_their_own_fields() {
+fn an_action_is_a_trigger_with_no_reserved_field_set() {
     type Case = (u32, (i32, i32), (u32, u32, u32), &'static str);
-    let kinds: [Case; 5] = [
+    let cases: [Case; 6] = [
         (1, (0, 0), (u32::MAX, u32::MAX, u32::MAX), "needs `on`"),
+        (
+            1,
+            (3, 0),
+            (ON_FN, u32::MAX, u32::MAX),
+            "reserved_a is reserved",
+        ),
         (
             1,
             (0, 5),
             (ON_FN, u32::MAX, u32::MAX),
-            "no `set`, `min` or `max`",
+            "reserved_b is reserved",
         ),
-        (2, (0, 0), (u32::MAX, u32::MAX, SET_FN), "not below max"),
-        (2, (0, 9), (ON_FN, u32::MAX, SET_FN), "no `on` or `off`"),
+        (
+            1,
+            (0, 0),
+            (ON_FN, u32::MAX, SET_FN),
+            "reserved_c is reserved",
+        ),
+        // the old value kind: refused with the way out
+        (
+            2,
+            (0, 32),
+            (u32::MAX, u32::MAX, SET_FN),
+            "declare a parameter",
+        ),
         (
             3,
             (0, 0),
             (ON_FN, u32::MAX, u32::MAX),
-            "neither DK_ACTION_TRIGGER",
+            "is not DK_ACTION_TRIGGER",
         ),
     ];
-    for (kind, minmax, fns, expect) in kinds {
+    for (kind, minmax, fns, expect) in cases {
         let mut f = Fx::new();
         f.table("dk_module_actions");
         f.action("a", "A", kind, minmax, fns);
         f.count("dk_module_actions_count", 1);
         assert!(f.refused().contains(expect), "{expect}: {}", f.refused());
     }
+}
+
+#[test]
+fn a_count_that_is_not_the_size_of_the_table_is_refused_with_the_sizeof_form() {
+    let mut f = both();
+    // two entries of 40 bytes in the symbol table, a count of 2: good
+    f.sizes = vec![
+        ("dk_module_actions", Some(80)),
+        ("dk_module_bindings", Some(16)),
+    ];
+    assert!(f.extract().is_ok());
+    // the table grew to three entries and the count is still 2
+    f.sizes = vec![("dk_module_actions", Some(120))];
+    let why = f.refused();
+    assert!(
+        why.contains("sizeof dk_module_actions / sizeof dk_module_actions[0]"),
+        "{why}"
+    );
+    // a table that is shorter than its count
+    f.sizes = vec![("dk_module_bindings", Some(8))];
+    assert!(
+        f.refused().contains("dk_module_bindings_count"),
+        "{}",
+        f.refused()
+    );
+}
+
+#[test]
+fn a_table_without_a_size_in_the_object_is_refused() {
+    let mut f = both();
+    f.sizes = vec![("dk_module_bindings", None)];
+    let why = f.refused();
+    assert!(
+        why.contains("dk_module_bindings has no size") && why.contains("rebuild the object"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -441,11 +511,11 @@ fn the_table_frame_is_checked() {
     assert!(f.refused().contains("defined together"), "{}", f.refused());
     // a stride below the fields this version knows
     let mut f = Fx::new();
-    f.table("dk_module_key_bindings");
+    f.table("dk_module_bindings");
     f.word(8);
     f.bytes.extend_from_slice(&[0; 8]);
-    f.count("dk_module_key_bindings_count", 1);
-    assert!(f.refused().contains("at least 12 bytes"), "{}", f.refused());
+    f.count("dk_module_bindings_count", 1);
+    assert!(f.refused().contains("at least 16 bytes"), "{}", f.refused());
     // a second entry whose size differs from the first
     let mut f = Fx::new();
     f.table("dk_module_actions");
@@ -465,11 +535,13 @@ fn the_table_frame_is_checked() {
     f.table("dk_module_actions");
     f.trigger("a", "A");
     f.count("dk_module_actions_count", 2);
+    // the symbol says two entries, but the image holds one
+    f.sizes = vec![("dk_module_actions", Some(80))];
     assert!(f.refused().contains("runs past"), "{}", f.refused());
     // too many entries
     let mut f = Fx::new();
-    f.table("dk_module_key_bindings");
-    f.count("dk_module_key_bindings_count", 9);
+    f.table("dk_module_bindings");
+    f.count("dk_module_bindings_count", 9);
     assert!(f.refused().contains("8 at most"), "{}", f.refused());
     // a stride that is no multiple of 4, or past the largest read
     for stride in [42u32, 260] {
@@ -489,7 +561,6 @@ fn the_table_frame_is_checked() {
 #[test]
 fn the_keys_of_a_binding_are_logical_keys_or_a_group() {
     for (hold, press, expect) in [
-        (0, PAGE, "not a logical key"),
         (TRK, 0, "neither a logical key nor a key group"),
         (TRK, 0x200, "neither a logical key nor a key group"),
         (TRK, TRK, "also the press key"),
@@ -499,9 +570,9 @@ fn the_keys_of_a_binding_are_logical_keys_or_a_group() {
         f.table("dk_module_actions");
         f.trigger("a", "A");
         f.count("dk_module_actions_count", 1);
-        f.table("dk_module_key_bindings");
+        f.table("dk_module_bindings");
         f.binding("a", hold, press);
-        f.count("dk_module_key_bindings_count", 1);
+        f.count("dk_module_bindings_count", 1);
         assert!(
             f.refused().contains(expect),
             "{hold} {press}: {}",
@@ -511,7 +582,7 @@ fn the_keys_of_a_binding_are_logical_keys_or_a_group() {
 }
 
 #[test]
-fn only_key_bindings_put_a_hard_need_on_the_input_service() {
+fn only_a_key_source_puts_a_hard_need_on_the_input_service() {
     let t = both().extract().unwrap();
     let need = t.input_need().unwrap();
     assert_eq!(
@@ -525,6 +596,72 @@ fn only_key_bindings_put_a_hard_need_on_the_input_service() {
     let actions_only = f.extract().unwrap();
     assert_eq!(actions_only.actions().len(), 1);
     assert_eq!(actions_only.input_need(), None);
+    // a MIDI source waits for a service that reads it and makes no need
+    f.table("dk_module_bindings");
+    f.midi("a", 2, 20);
+    f.count("dk_module_bindings_count", 1);
+    assert_eq!(f.extract().unwrap().input_need(), None);
+}
+
+fn with_one(f: impl FnOnce(&mut Fx)) -> Fx {
+    let mut f2 = Fx::new();
+    f2.table("dk_module_actions");
+    f2.trigger("a", "A");
+    f2.count("dk_module_actions_count", 1);
+    f2.table("dk_module_bindings");
+    f(&mut f2);
+    f2.count("dk_module_bindings_count", 1);
+    f2
+}
+
+#[test]
+fn a_binding_has_a_source_of_each_kind_and_a_key_may_have_no_hold() {
+    use super::Source;
+    let kinds = [
+        (2u8, Source::Cc(127)),
+        (3, Source::Nrpn(0)),
+        (4, Source::Note(60)),
+    ];
+    for (kind, want) in kinds {
+        let n = match want {
+            Source::Cc(n) | Source::Nrpn(n) | Source::Note(n) => n,
+            Source::Key { .. } => unreachable!(),
+        };
+        let t = with_one(|f| f.midi("a", kind, n)).extract().unwrap();
+        assert_eq!(t.bindings()[0].source(), want);
+    }
+    let t = with_one(|f| f.binding("a", 0, PAGE)).extract().unwrap();
+    assert_eq!(t.bindings()[0].keys(), Some((0, PAGE)));
+}
+
+#[test]
+fn a_source_that_is_no_kind_or_a_number_out_of_range_is_refused() {
+    for (kind, number, expect) in [
+        (0u8, 1u16, "no binding source"),
+        (9, 1, "no binding source"),
+        (2, 128, "not a CC number"),
+        (4, 128, "not a note number"),
+        (3, 16384, "not an NRPN number"),
+    ] {
+        let f = with_one(|f| f.midi("a", kind, number));
+        assert!(
+            f.refused().contains(expect),
+            "{kind} {number}: {}",
+            f.refused()
+        );
+    }
+}
+
+#[test]
+fn the_old_key_binding_export_is_refused_naming_the_new_one() {
+    let mut f = Fx::new();
+    f.table("dk_module_key_bindings");
+    f.count("dk_module_key_bindings_count", 0);
+    let why = f.refused();
+    assert!(
+        why.contains("dk_module_key_bindings") && why.contains("dk_module_bindings"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -566,20 +703,16 @@ fn the_limits_are_the_declared_ones() {
             f.trigger(&format!("a{i}"), "A");
         }
         f.count("dk_module_actions_count", actions);
-        f.table("dk_module_key_bindings");
+        f.table("dk_module_bindings");
         for _ in 0..bindings {
             f.binding("a0", TRK, PAGE);
         }
-        f.count("dk_module_key_bindings_count", bindings);
+        f.count("dk_module_bindings_count", bindings);
         f
     };
-    assert!(build(MAX_ACTIONS, MAX_KEY_BINDINGS).extract().is_ok());
+    assert!(build(MAX_ACTIONS, MAX_BINDINGS).extract().is_ok());
     assert!(build(MAX_ACTIONS + 1, 1).refused().contains("16 at most"));
-    assert!(
-        build(1, MAX_KEY_BINDINGS + 1)
-            .refused()
-            .contains("8 at most")
-    );
+    assert!(build(1, MAX_BINDINGS + 1).refused().contains("8 at most"));
 }
 
 #[test]

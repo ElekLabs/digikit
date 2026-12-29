@@ -58,6 +58,8 @@ pub struct FakePlatform {
     /// The transport state `play_state` returns (`None`: the platform cannot read it). Starts stopped.
     pub play: Cell<Option<u32>>,
     pub reset: Cell<bool>,
+    /// What `reset_status` returns (`None`: the register cannot be read).
+    pub rsr: Cell<Option<u8>>,
     /// The panel key `key_down` reports as held (any key number): the safe-mode key of a boot test.
     pub key_held: Cell<bool>,
     /// The exception hook word has been pointed at the runtime's hook.
@@ -125,6 +127,7 @@ impl FakePlatform {
             os_upgrade: Cell::new(false),
             play: Cell::new(Some(0)),
             reset: Cell::new(false),
+            rsr: Cell::new(None),
             key_held: Cell::new(false),
             exc_hook: Cell::new(false),
             info: RefCell::new(BTreeMap::new()),
@@ -1207,4 +1210,10 @@ fn every_contract_row_names_a_host_test() {
         rows >= 10,
         "the checks of the design and the exception hook"
     );
+}
+
+impl crate::restart_note::ResetStatus for FakePlatform {
+    fn reset_status(&self) -> Option<u8> {
+        self.rsr.get()
+    }
 }

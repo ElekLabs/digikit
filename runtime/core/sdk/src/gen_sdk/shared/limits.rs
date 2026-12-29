@@ -6,6 +6,7 @@ pub const MAP_N: usize = 8;
 pub const MACHINE_TYPES: usize = 64;
 pub const MACHINE_PAGES: usize = 16;
 pub const SHORTCUT_BINDINGS: usize = 16;
+pub const SHORTCUT_ACTIONS: usize = 32;
 pub const LFO_WAVES: usize = 32;
 pub const MACHINE_ROWS: usize = 8;
 pub const PARAM_ROWS: usize = 48;

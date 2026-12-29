@@ -36,7 +36,10 @@ part; the commit mark is for readers.
 `mise run setup` runs `lefthook install`; the hooks sit in the shared git dir, so every worktree has them
 (`lefthook.yml` is the one config, see [development](DEVELOPMENT.md#git-hooks)). The `commit-msg` hook runs
 commitlint locally, but only once lefthook is installed (`mise run setup`); CI always checks every commit of a pull
-request and the pull request title.
+request and the pull request title. A title edit does not rerun the
+check, and the merge queue does not look at the title: after an edit, push a commit or close and reopen the pull
+request. On a first-time contributor's fork, CI starts only when a maintainer approves it, so check the title in
+review before that: `echo "TITLE" | pnpm exec commitlint`.
 
 ## Examples
 

@@ -82,7 +82,7 @@ pub async fn firmware_prepare(
 fn package_envelope() -> Result<Vec<u8>, String> {
     let root = digi_control::runtime_patch::find_root(None)?;
     syspkg::envelope(&root).map_err(|e| {
-        format!("Could not build the system package ({e}) from runtime/core/build: run `pnpm nx:pilot run patchkit:objects-check`.")
+        format!("Could not build the system package ({e}): its parts are not built in this checkout. Run `pnpm nx:pilot run core/runtime:package`.")
     })
 }
 

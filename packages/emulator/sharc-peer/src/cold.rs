@@ -47,8 +47,12 @@ pub struct ColdInputs {
     /// The firmware DSP diff, applied once to raw reset state before DSP initialization.
     /// The DSP must reach idle before the ColdFire starts. `None` restores cold-idle unchanged.
     pub dsp_patch: Option<crate::dsp_patch::DspPatch>,
+    /// Where initialised states of a changed DSP are kept for reuse (`dsp_init`); `None` initialises from raw reset.
+    pub dsp_init: Option<std::sync::Arc<dyn crate::dsp_init::DspInitStore>>,
     /// Ready at the main panel, without waiting for the filesystem check (a soft reset on a card an earlier boot used).
     pub relax_fs_check: bool,
+    /// This boot follows a guest reset (RCM.RCR): the reset status register (`RCM.RSR`) then shows a software reset, else a power-on reset.
+    pub after_soft_reset: bool,
     /// Where the boot leaves the card writes when the guest asks for a soft reset (RCM.RCR) before it is ready: the boot then ends
     /// with the error [`SOFT_RESET`] and the caller boots again from those writes (a module whose `init` resets the machine
     /// takes the boot through safe mode this way).
@@ -99,6 +103,8 @@ pub struct ColdReport {
     pub wall_seconds: f64,
     /// Of `wall_seconds`: reading the DSP files and starting the DSP engine.
     pub dsp_start_seconds: f64,
+    /// The DSP start took a stored initialised state instead of running a changed DSP from raw reset.
+    pub dsp_start_reused: bool,
 }
 
 fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
@@ -162,6 +168,7 @@ pub fn boot_emulator_to_ready(
     if inputs.relax_fs_check {
         emulator.relax_fs_check();
     }
+    emulator.set_reset_status(inputs.after_soft_reset);
     if let Some(keep) = &inputs.keep_ram
         && !keep.input.is_empty()
     {
@@ -187,14 +194,15 @@ pub fn boot_emulator_to_ready(
     let sample_link = dsp.sample_link == Some(device_profile::SampleLink::Lp0);
     emulator.enable_ssi_diagnostic(96_000)?;
     let core = crate::dsp_core::core_for_device(&profile.device, &dsp.image)?;
-    let engine_inputs = if inputs.dsp_patch.is_some() {
+    let (engine_inputs, dsp_start_reused) = if inputs.dsp_patch.is_some() {
         let path = inputs.cold_state.as_ref().ok_or(
             "raw DSP cold.state is required; regenerate ready inputs with `mise run emu:ready -- <device> --force`",
         )?;
         let state = std::fs::read(path).map_err(|e| format!(
             "raw DSP cold.state {}: {e}; regenerate ready inputs with `mise run emu:ready -- <device> --force`", path.display()
         ))?;
-        crate::dsp_core::initialize_cold_dsp(
+        crate::dsp_init::initialize(
+            inputs.dsp_init.as_deref(),
             core,
             crate::dsp_core::EngineInputs {
                 image,
@@ -221,13 +229,14 @@ pub fn boot_emulator_to_ready(
         if sidecar.len() <= 24 || &sidecar[..8] != DSP_MAGIC {
             return Err("cold-idle state is not a DT2DSP01 file".into());
         }
-        crate::dsp_core::EngineInputs {
+        let restored = crate::dsp_core::EngineInputs {
             image,
             state: sidecar[24..].to_vec(),
             clock_base: u64::from_le_bytes(sidecar[8..16].try_into().unwrap()),
             patch: None,
             idle,
-        }
+        };
+        (restored, false)
     };
     let base = engine_inputs.clock_base;
     let (peer, handle, shared) =
@@ -346,6 +355,7 @@ pub fn boot_emulator_to_ready(
                 frames,
                 wall_seconds: started.elapsed().as_secs_f64(),
                 dsp_start_seconds,
+                dsp_start_reused,
             });
         }
         if status.icount >= BOOT_LIMIT {

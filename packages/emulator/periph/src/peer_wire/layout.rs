@@ -1,4 +1,4 @@
-//! The wire of `wire.h` (version 9) as Rust: word indices of the 512-byte mailbox, command numbers, replies, and the device's geometry.
+//! The wire of `wire.h` as Rust: word indices of the 512-byte mailbox, command numbers, replies, and the device's geometry.
 
 use std::fmt;
 
@@ -7,6 +7,8 @@ pub use super::wire_numbers::*;
 
 /// The boot epoch the model reports (the real one is the peer's boot generation; MAIN only needs it non-zero and stable).
 pub const BOOT_EPOCH: u32 = 1;
+/// `PEER_PLAYHEAD_GENERATION_MASK`: the bits of a playhead word that carry the generation of MAIN's selection.
+pub const PLAYHEAD_GENERATION_MASK: u32 = 0x6000_0000;
 /// Words of the mailbox (`sizeof(PeerAudioWire) == 512`).
 pub const WIRE_WORDS: usize = 128;
 
@@ -23,7 +25,8 @@ pub mod word {
     pub const RESULT: usize = 8;
     pub const EPOCH: usize = 9;
     pub const HEARTBEAT: usize = 10;
-    pub const RESERVED: usize = 11;
+    pub const PLAYHEAD_SELECT: usize = 11;
+    pub const PLAYHEAD: usize = 12;
     pub const PCM: usize = 13;
     pub const PCM_WORDS: usize = 112;
     pub const VOICE_TYPES: usize = 125;

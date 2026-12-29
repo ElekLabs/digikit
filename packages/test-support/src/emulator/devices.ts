@@ -7,6 +7,9 @@ import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 import type { DspMode } from '../session-policy.ts';
 import { patchSetOf } from '../rig/declared-patch-sets.ts';
+import { nothingHere } from '../test-events/empty-run.ts';
+
+export { nothingHere };
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
 const ALL_DEVICES: readonly Device[] = ['dt2', 'dn2'];
@@ -30,14 +33,17 @@ export const DEVICES: readonly Device[] = selectDevices();
 /** Registers a skipped test when `DIGI_DEVICE` removed every device of a file, so the file still has a test. Does nothing when `selected` is not empty. */
 export function skipEmptyHalf(selected: readonly Device[], name: string): void {
   if (selected.length === 0)
-    test.skip(`${name}: no device of this file is selected by DIGI_DEVICE=${process.env.DIGI_DEVICE}`, () => {});
+    test.skip(
+      nothingHere(`${name}: no device of this file is selected by DIGI_DEVICE=${process.env.DIGI_DEVICE}`),
+      () => {},
+    );
 }
 
 /** `describe` for a file pinned to one device: skipped, without running `define`, when `DIGI_DEVICE` selects another device. */
 export function describeOn(device: Device, name: string, define: () => void, skip = false): void {
   if (selectDevices([device]).length === 0) {
     describe.skip(name, () => {
-      test('not selected by DIGI_DEVICE', () => {});
+      test(nothingHere('not selected by DIGI_DEVICE'), () => {});
     });
   } else {
     describe.skipIf(skip)(name, define);

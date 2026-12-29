@@ -50,6 +50,7 @@ fn object(sections: Vec<DkoSection>, relocs: Vec<DkoReloc>) -> Dko {
             section: Some(s.name.clone()),
             value: 0,
             global: false,
+            size: 0,
         })
         .collect();
     symbols.push(DkoSymbol {
@@ -57,6 +58,7 @@ fn object(sections: Vec<DkoSection>, relocs: Vec<DkoReloc>) -> Dko {
         section: None,
         value: 0,
         global: true,
+        size: 0,
     });
     Dko {
         format: 1,

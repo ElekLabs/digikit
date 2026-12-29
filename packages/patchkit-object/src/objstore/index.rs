@@ -50,24 +50,65 @@ pub fn index_path(commit: &str) -> String {
     format!("{FOLDER}/index/{commit}.json")
 }
 
-/// Whether a change to `path` can change a core object. The list of what cannot is short and conservative: documents, the apps, the tests, CI
-/// files and the Nx tooling never reach a compiler; everything else (the sources, the SDK, patchkit, the pins, the lockfiles) may.
+/// The directories no object build reaches: a change under one never changes an object. Documents, the apps, the tests, CI files and the Nx
+/// tooling never reach a compiler. Of the packages, only the ones outside the closure of what the build reads: patchkit and its path
+/// dependencies (transitively, among them `packages/emulator/{coldfire,sharc-rt,loader,card,machine,periph}`), the path dependencies of the
+/// core crates and the sources a core module manifest names. patchkit-build's guard test computes that closure and fails when an entry here
+/// lies in it. An entry is added only after that check; when unsure, leave it out (a path not listed here may change an object).
+pub const NEVER_AFFECT: &[&str] = &[
+    ".gitignore",
+    ".gitattributes",
+    "docs/",
+    "apps/",
+    "tests/",
+    ".github/",
+    "modules/",
+    "tools/nx/",
+    "tools/lint/",
+    "tools/devtools/",
+    // the emulator crates the build does not link (the daemon, the engines, the SHARC cores, the coupled run, the tests)
+    "packages/emulator/boot/",
+    "packages/emulator/bootstrap/",
+    "packages/emulator/control/",
+    "packages/emulator/coupled/",
+    "packages/emulator/device-profile/",
+    "packages/emulator/dynlib/",
+    "packages/emulator/engine/",
+    "packages/emulator/live/",
+    "packages/emulator/plusdrive/",
+    "packages/emulator/sharc/",
+    "packages/emulator/sharc-core-lib/",
+    "packages/emulator/sharc-fast-cl/",
+    "packages/emulator/sharc-fast-wasm/",
+    "packages/emulator/sharc-gen/",
+    "packages/emulator/sharc-peer/",
+    "packages/emulator/sharc-stats/",
+    "packages/emulator/tests/",
+    "packages/emulator/wasm-core/",
+    // the TypeScript packages (no Cargo.toml, so no path dependency of any crate); not `packages/wire`: a module build runs its generator
+    "packages/control-client/",
+    "packages/dk-session/",
+    "packages/error-text/",
+    "packages/module-ui/",
+    "packages/runtime-abi/",
+    "packages/sdkdocs/",
+    "packages/sharc-rig-kit/",
+    "packages/signal/",
+    "packages/target/",
+    "packages/test-support/",
+    "packages/workbench-core/",
+];
+
+/// Whether a change to `path` can change a core object: every path may, but the ones that cannot (see [`NEVER_AFFECT`]).
+/// A file named `*.dko.*` is object build output (the object, its sidecar, origin note, names, and the temporary file of an atomic write
+/// of any of them), never a source.
 pub fn affects_objects(path: &str) -> bool {
-    const NEVER: [&str; 10] = [
-        ".gitignore",
-        ".gitattributes",
-        "docs/",
-        "apps/",
-        "tests/",
-        ".github/",
-        "modules/",
-        "tools/nx/",
-        "tools/lint/",
-        "tools/devtools/",
-    ];
+    if path.rsplit('/').next().is_some_and(|f| f.contains(".dko.")) {
+        return false;
+    }
     // the CI build script decides what is built, so a change of it can change every object
     path == "tools/nx/ci-objects.mjs"
-        || !(path.ends_with(".md") || NEVER.iter().any(|p| path.starts_with(p)))
+        || !(path.ends_with(".md") || NEVER_AFFECT.iter().any(|p| path.starts_with(p)))
 }
 
 /// The index that stands for `commits[0]` (first-parent history, newest first). `index_of(c)` is the published index of `c`, if any;

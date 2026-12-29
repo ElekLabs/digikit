@@ -61,6 +61,10 @@ pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/fx/gen/fx.h";
 pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 /// The constants of `[input] consts`: the public header.
 pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
+/// The constants of `[knob_box] consts`: the public header.
+pub const C_KNOB_BOX_OUT: &str = "sdk/include/dk/ui/gen/knob_box.h";
+/// The numbers of `[focus]`: the data header that <dk/ui/controls/focus.h> includes.
+pub const C_FOCUS_CONSTS_OUT: &str = "sdk/include/dk/ui/gen/focus_consts.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -77,6 +81,8 @@ pub const C_RECORDS_OUT: &str = "sdk/include/dk/shared/records.h";
 pub const C_LOG_KINDS_OUT: &str = "sdk/include/dk/shared/log_kinds.h";
 /// The logical key names of the device files (`[input.keys]`), written by `devgen::keys_h`.
 pub const C_KEYS_OUT: &str = "sdk/include/dk/shared/keys.h";
+/// What the panels print where that is not the logical name (`[input.key_labels]`), written by `devgen::key_labels_h`.
+pub const C_KEY_LABELS_OUT: &str = "sdk/include/dk/shared/key_labels.h";
 /// The generated C header of the sample pool numbers, relative to the repository root.
 pub const C_SAMPLE_OUT: &str = "sdk/include/dk/sample/gen/sample.h";
 /// The generated SHARC+ include of the sample pool record layout, relative to the repository root.
@@ -118,6 +124,7 @@ const TS_WIDTH: usize = 120;
 #[serde(deny_unknown_fields)]
 struct Sdk {
     runtime: Runtime,
+    declaration_tables: DeclarationTables,
     keys: KeysToml,
     input: InputToml,
     machine: Machine,
@@ -136,6 +143,8 @@ struct Sdk {
     handle: Handle,
     import: Vec<Import>,
     page: PageToml,
+    knob_box: KnobBoxToml,
+    focus: FocusToml,
     dsp: DspToml,
     core_table: Vec<CoreTableVerb>,
 }
@@ -224,6 +233,36 @@ struct PageToml {
     /// Glyphs, display kinds and routes that builders use: written to the public header.
     consts: Vec<MachineConst>,
 }
+/// The numbers of `dk_focus`: `[focus]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusToml {
+    consts: Vec<FocusConst>,
+    /// `dk_component_kind`.
+    kinds: Vec<FocusConst>,
+    /// `dk_focus_action`.
+    actions: Vec<FocusConst>,
+}
+
+/// One number of `[focus]`. It may be below 0 (`DK_FOCUS_NONE`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusConst {
+    name: String,
+    value: i64,
+    doc: String,
+    /// A host build may define the name before the header, so it is a macro and no enumerator.
+    #[serde(default)]
+    host_override: bool,
+}
+
+/// The stock knob box: `[knob_box]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KnobBoxToml {
+    /// Where the stock knob lights its pixels in a parameter cell (`DK_KNOB_BOX_*`, `DK_KNOB_PICTURE_W`).
+    consts: Vec<MachineConst>,
+}
 /// A name a module may import: `[[import]]`, in the order of the runtime's table.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -257,7 +296,7 @@ struct Import {
     #[serde(default)]
     test: bool,
     /// The import is a function of a service file (an export of a `.dks`, listed in its header from the provided imports of its service): the runtime's table has no entry for it, and a module resolves it at load from the provider's
-    /// exports (`dk_machine_param_get` of `machines.dks`).
+    /// exports (`dk_machine_page_set_turn_scale` of `machines.dks`).
     #[serde(default)]
     provided: bool,
     /// With `provided`: the module of the service's `dks/src` that holds the hand-written function (`fw`, `builder`, `glue`). Without it the export is a pure
@@ -279,6 +318,8 @@ struct Handle {
     contexts: Vec<String>,
     /// The callback types of the service imports, by name (`io_step_fn`): the C type is `dk_<name>`, the Rust type `<Name>`. The names end in `_fn`.
     callbacks: BTreeMap<String, String>,
+    /// The doc comment of each type and callback, by its name in `types` or `callbacks`.
+    docs: BTreeMap<String, String>,
 }
 /// The typed C view of a contract: `[machine.c]`, `[fx.c]`. Entries are `"<type> <name> // doc"`; `fns` are `"<ret> <name>(<args>) // doc"`.
 #[derive(Deserialize)]
@@ -398,6 +439,9 @@ struct ServiceDecl {
     /// A test-only service: not in public SDK headers, docs or templates.
     #[serde(default)]
     test: bool,
+    /// The service file's version (`[module] version` of its manifest), packed like the runtime's: set by `with_services`, not in `sdk/decl`.
+    #[serde(skip)]
+    version: u32,
 }
 /// One record kind: its number, the whole record's length (header included) and the service that owns it.
 #[derive(Deserialize)]
@@ -457,6 +501,19 @@ struct LimitsSection {
     max: LimitsMax,
     format: FormatLimits,
     module_shortcuts: ShortcutLimits,
+    /// `[limits.module_declaration]`: the layout of the declaration tables, by name (`dkrt_sdk::declaration`).
+    module_declaration: BTreeMap<String, u32>,
+    module_menu_row: MenuRowLimits,
+}
+
+/// `[limits.module_menu_row]`: the layout of a content module's or a service file's `dk_module_menu_row` (`dkrt_sdk::menu_row`, `<dk/shared/limits.h>`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MenuRowLimits {
+    menu_row_def_bytes: u32,
+    menu_row_def_open: u32,
+    menu_row_def_arg: u32,
+    menu_row_def_text: u32,
 }
 /// `[limits.module_shortcuts]`: the layout and limits of a content module's exported tables of actions and key bindings (`dkrt_sdk::shortcuts`, `<dk/shared/limits.h>`).
 #[derive(Deserialize)]
@@ -467,22 +524,27 @@ struct ShortcutLimits {
     action_def_id: u32,
     action_def_label: u32,
     action_def_kind: u32,
-    action_def_min: u32,
-    action_def_max: u32,
+    action_def_reserved_a: u32,
+    action_def_reserved_b: u32,
     action_def_on: u32,
     action_def_off: u32,
-    action_def_set: u32,
+    action_def_reserved_c: u32,
     action_def_arg: u32,
     action_def_scope: u32,
-    key_binding_def_bytes: u32,
-    key_binding_def_action: u32,
-    key_binding_def_hold: u32,
-    key_binding_def_press: u32,
+    binding_def_bytes: u32,
+    binding_def_target: u32,
+    binding_def_source: u32,
+    binding_def_key_hold: u32,
+    binding_def_key_press: u32,
+    binding_def_number: u32,
     module_actions: u32,
-    module_key_bindings: u32,
+    module_bindings: u32,
     action_label_bytes: u32,
     action_kind_trigger: u32,
-    action_kind_value: u32,
+    binding_source_key: u32,
+    binding_source_cc: u32,
+    binding_source_nrpn: u32,
+    binding_source_note: u32,
 }
 /// `[format]`: the layout of the `.dkm` header and of its DSP section, as named `u32` constants.
 #[derive(Deserialize)]
@@ -511,6 +573,10 @@ struct FormatLimits {
     record_ui_bytes: u32,
     record_align: u32,
     module_author_bytes: u32,
+    module_display_name_bytes: u32,
+    reserved_module_authors: Vec<String>,
+    reserved_module_names: Vec<String>,
+    reserved_module_advice: String,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -545,17 +611,27 @@ const IDENTITY_TAG_MAX: usize = 4;
 /// Checks the words of both `IDENTITY` enums (printable, tags short, no value or name twice).
 fn check_identity(sdk: &Sdk) -> Result<()> {
     let f = &sdk.limits.format;
-    for (what, list) in [("module_type", &f.module_type), ("module_category", &f.module_category)] {
+    for (what, list) in [
+        ("module_type", &f.module_type),
+        ("module_category", &f.module_category),
+    ] {
         for (i, v) in list.iter().enumerate() {
-            let printable = |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
+            let printable =
+                |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
             if !printable(&v.word) || !printable(&v.tag) || v.tag.len() > IDENTITY_TAG_MAX {
                 return Err(err!(
                     "{SOURCE}: {what} {}: word and tag are printable text and the tag has at most {IDENTITY_TAG_MAX} characters",
                     v.name
                 ));
             }
-            if list[..i].iter().any(|o| o.name == v.name || o.value == v.value) {
-                return Err(err!("{SOURCE}: {what} {} repeats a name or a value", v.name));
+            if list[..i]
+                .iter()
+                .any(|o| o.name == v.name || o.value == v.value)
+            {
+                return Err(err!(
+                    "{SOURCE}: {what} {} repeats a name or a value",
+                    v.name
+                ));
             }
         }
     }
@@ -637,7 +713,8 @@ fn header_const(sdk: &Sdk, name: &str) -> u32 {
         .map_or(0, |c| c.value)
 }
 /// The format limits in file order, then the ones that come from other keys: (generated name, value).
-/// `MAX_VOICES` and `MAX_FX` are the contract maxima `machine_rows` and `fx_slots`.
+/// `MAX_VOICE_ROWS` (the voice entries, one for each run-time machine, of one DSP section) and `MAX_FX` are the contract maxima `machine_rows` and `fx_slots`.
+/// A voice row is not a voice: the voices of one machine are `DK_MAX_VOICES` of `sdk/decl/machine.toml`.
 fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
     let f = &sdk.limits.format;
     vec![
@@ -656,6 +733,7 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("RECORD_UI_BYTES", f.record_ui_bytes),
         ("RECORD_ALIGN", f.record_align),
         ("MODULE_AUTHOR_BYTES", f.module_author_bytes),
+        ("MODULE_DISPLAY_NAME_BYTES", f.module_display_name_bytes),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -670,7 +748,7 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("SLOTS_MAX", f.slots_max),
         ("INFO_MAX", f.info_max),
         ("DSP_SLOT_WORDS", sdk.dsp.slots.words),
-        ("MAX_VOICES", sdk.limits.max.machine_rows as u32),
+        ("MAX_VOICE_ROWS", sdk.limits.max.machine_rows as u32),
         ("MAX_FX", sdk.limits.max.fx_slots as u32),
         ("SEL_V1_PATHS", f.sel_v1_paths),
         ("SERVICE_RECORD_BASE", f.service_record_base),
@@ -684,6 +762,10 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
             "MAX_SHORTCUT_BINDINGS",
             sdk.limits.max.shortcut_bindings as u32,
         ),
+        (
+            "MAX_SHORTCUT_ACTIONS",
+            sdk.limits.max.shortcut_actions as u32,
+        ),
     ]
 }
 
@@ -696,22 +778,38 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("ACTION_DEF_ID", s.action_def_id),
         ("ACTION_DEF_LABEL", s.action_def_label),
         ("ACTION_DEF_KIND", s.action_def_kind),
-        ("ACTION_DEF_MIN", s.action_def_min),
-        ("ACTION_DEF_MAX", s.action_def_max),
+        ("ACTION_DEF_RESERVED_A", s.action_def_reserved_a),
+        ("ACTION_DEF_RESERVED_B", s.action_def_reserved_b),
         ("ACTION_DEF_ON", s.action_def_on),
         ("ACTION_DEF_OFF", s.action_def_off),
-        ("ACTION_DEF_SET", s.action_def_set),
+        ("ACTION_DEF_RESERVED_C", s.action_def_reserved_c),
         ("ACTION_DEF_ARG", s.action_def_arg),
         ("ACTION_DEF_SCOPE", s.action_def_scope),
-        ("KEY_BINDING_DEF_BYTES", s.key_binding_def_bytes),
-        ("KEY_BINDING_DEF_ACTION", s.key_binding_def_action),
-        ("KEY_BINDING_DEF_HOLD", s.key_binding_def_hold),
-        ("KEY_BINDING_DEF_PRESS", s.key_binding_def_press),
+        ("BINDING_DEF_BYTES", s.binding_def_bytes),
+        ("BINDING_DEF_TARGET", s.binding_def_target),
+        ("BINDING_DEF_SOURCE", s.binding_def_source),
+        ("BINDING_DEF_KEY_HOLD", s.binding_def_key_hold),
+        ("BINDING_DEF_KEY_PRESS", s.binding_def_key_press),
+        ("BINDING_DEF_NUMBER", s.binding_def_number),
         ("MODULE_ACTIONS", s.module_actions),
-        ("MODULE_KEY_BINDINGS", s.module_key_bindings),
+        ("MODULE_BINDINGS", s.module_bindings),
         ("ACTION_LABEL_BYTES", s.action_label_bytes),
         ("ACTION_KIND_TRIGGER", s.action_kind_trigger),
-        ("ACTION_KIND_VALUE", s.action_kind_value),
+        ("BINDING_SOURCE_KEY", s.binding_source_key),
+        ("BINDING_SOURCE_CC", s.binding_source_cc),
+        ("BINDING_SOURCE_NRPN", s.binding_source_nrpn),
+        ("BINDING_SOURCE_NOTE", s.binding_source_note),
+    ]
+}
+
+/// The menu row's layout (`[limits.module_menu_row]`) in file order: (generated name, value).
+fn menu_row_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
+    let m = &sdk.limits.module_menu_row;
+    vec![
+        ("MENU_ROW_DEF_BYTES", m.menu_row_def_bytes),
+        ("MENU_ROW_DEF_OPEN", m.menu_row_def_open),
+        ("MENU_ROW_DEF_ARG", m.menu_row_def_arg),
+        ("MENU_ROW_DEF_TEXT", m.menu_row_def_text),
     ]
 }
 
@@ -940,6 +1038,15 @@ fn rust_limits(sdk: &Sdk) -> String {
         let n = if n == "DKM_HEADER" { "HEADER" } else { n };
         let _ = writeln!(s, "pub const {n}: u32 = {v};");
     }
+    for (n, words) in reserved_modules(sdk) {
+        let words: Vec<String> = words.iter().map(|w| format!("{w:?}")).collect();
+        let _ = writeln!(s, "pub const {n}: &[&str] = &[{}];", words.join(", "));
+    }
+    let _ = writeln!(
+        s,
+        "pub const RESERVED_MODULE_ADVICE: &str = {:?};",
+        sdk.limits.format.reserved_module_advice
+    );
     s.push('\n');
     for c in &sdk.format.consts {
         if let Some(d) = &c.doc {
@@ -1045,11 +1152,12 @@ pub struct LimitsMax {
     pub machine_types: u64,
     pub machine_pages: u64,
     pub shortcut_bindings: u64,
+    pub shortcut_actions: u64,
     pub lfo_waves: u64,
 }
 
 /// The value of the `[limits.max]` key `key`.
-fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
+pub fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
     Some(match key {
         "modules" => m.modules,
         "selection_paths" => m.selection_paths,
@@ -1064,6 +1172,7 @@ fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
         "machine_types" => m.machine_types,
         "machine_pages" => m.machine_pages,
         "shortcut_bindings" => m.shortcut_bindings,
+        "shortcut_actions" => m.shortcut_actions,
         "lfo_waves" => m.lfo_waves,
         _ => return None,
     })
@@ -1099,8 +1208,7 @@ pub fn key_order() -> Vec<String> {
     sdk_embedded().keys.order
 }
 
-/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a key number is below it.
-pub const KEY_GROUP_BASE: u32 = 0x100;
+pub use dkrt_sdk::binding_keys::KEY_GROUP_BASE;
 
 /// The key group names in the order of their numbers: group `i` is `KEY_GROUP_BASE + i + 1`.
 pub fn key_group_order() -> Vec<String> {
@@ -1209,6 +1317,15 @@ pub fn fx(text: &str) -> Result<Fx> {
 pub fn machine(text: &str) -> Result<Machine> {
     Ok(parse(text)?.machine)
 }
+/// `[declaration_tables]`: the first versions that take a content module's declaration tables.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeclarationTables {
+    runtime: String,
+    machines: String,
+    fx: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Runtime {
@@ -1223,8 +1340,18 @@ struct Runtime {
     workbench_queries: String,
     /// The runtime version that first knows the processor part (`PART_PROCESSOR`) of a provider row.
     processor_part: String,
+    /// The runtime version that first knows the command part (`PART_COMMAND`) of a provider row.
+    command_part: String,
+    /// The runtime version that first reads a `dk_module_menu_row`.
+    module_menu_row: String,
+    /// The runtime version that first knows the parameter store part (`PART_PARAMETERS`) of a provider row.
+    parameters_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
+    /// The runtime version that first reads a content module's `dk_module_bindings`.
+    module_bindings: String,
+    /// The runtime version that first has the 2 MiB module arena: the floor of a file that does not fit the 512 KiB one.
+    large_arena: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -1290,16 +1417,74 @@ pub fn workbench_typed_runtime() -> u32 {
         .expect("sdk/decl [runtime] workbench_typed")
 }
 
+/// Minimum runtime for a file that declares a DIGIKIT menu row.
+pub fn module_menu_row_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.module_menu_row)
+        .expect("sdk/decl [runtime] module_menu_row")
+}
+
 /// Minimum runtime for a module that declares Workbench queries.
 pub fn processor_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.processor_part)
         .expect("sdk/decl [runtime] processor_part")
 }
 
+/// Minimum runtime for a service file that carries the command part.
+pub fn command_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
+}
+
+/// The runtime version a service file with the parameter store part declares.
+pub fn parameters_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.parameters_part)
+        .expect("sdk/decl [runtime] parameters_part")
+}
+
 /// Minimum runtime for a content module that has exports or the identity entry.
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
         .expect("sdk/decl [runtime] module_exports")
+}
+
+/// Minimum runtime for a content module that has declaration tables: the one that reads them.
+pub fn declaration_tables_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().declaration_tables.runtime)
+        .expect("sdk/decl [declaration_tables] runtime")
+}
+
+/// The first version of each service that takes declaration tables, packed: `(machines, fx)`.
+pub fn declaration_tables_services() -> (u32, u32) {
+    let tables = sdk_embedded().declaration_tables;
+    let version =
+        |s: &str| parse_runtime(s).expect("sdk/decl [declaration_tables] service version");
+    (version(&tables.machines), version(&tables.fx))
+}
+
+/// A service floor of `[declaration_tables]` against the service's own version: one that a provider of that version cannot meet would refuse every module.
+fn declaration_floor_met(sdk: &Sdk, service: &str, version: u32) -> Result<()> {
+    let floor = match service {
+        "machines" => &sdk.declaration_tables.machines,
+        "fx" => &sdk.declaration_tables.fx,
+        _ => return Ok(()),
+    };
+    let floor = parse_runtime(floor)?;
+    if floor >> 8 != version >> 8 || floor > version {
+        return Err(err!(
+            "{SOURCE}: [declaration_tables] {service} has another MAJOR.MINOR than the service's version, or is above it"
+        ));
+    }
+    Ok(())
+}
+
+/// Minimum runtime for a content module that has default bindings.
+pub fn module_bindings_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.module_bindings)
+        .expect("sdk/decl [runtime] module_bindings")
+}
+
+/// Minimum runtime for a file that does not fit the module arena of an older runtime.
+pub fn large_arena_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.large_arena).expect("sdk/decl [runtime] large_arena")
 }
 
 pub fn workbench_queries_runtime() -> u32 {
@@ -1348,6 +1533,13 @@ struct Kind {
 /// and each owner is a `[[service]]` row.
 fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile]) -> Result<Sdk> {
     for f in services {
+        if let Some(d) = sdk.service.iter_mut().find(|d| d.name == f.service) {
+            d.version =
+                parse_runtime(&f.version).map_err(|e| err!("{}: [module] version: {e}", f.path))?;
+        }
+        if let Some(version) = sdk.service.iter().find(|d| d.name == f.service) {
+            declaration_floor_met(&sdk, &f.service, version.version)?;
+        }
         let mut seen: Vec<u32> = vec![];
         for r in &f.decl.record {
             let name = r.name.to_uppercase();
@@ -1510,14 +1702,59 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
         ));
     }
+    let command = parse_runtime(&sdk.runtime.command_part)?;
+    if command < queries || command > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] command_part must be between workbench_queries and version"
+        ));
+    }
+    let parameters = parse_runtime(&sdk.runtime.parameters_part)?;
+    if parameters < queries || parameters > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] parameters_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
             "{SOURCE}: [runtime] module_exports must be between workbench_queries and version"
         ));
     }
+    let bindings = parse_runtime(&sdk.runtime.module_bindings)?;
+    if bindings < exports || bindings > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
+        ));
+    }
+    let large = parse_runtime(&sdk.runtime.large_arena)?;
+    if large < bindings || large > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] large_arena must be between module_bindings and version"
+        ));
+    }
+    let menu_row = parse_runtime(&sdk.runtime.module_menu_row)?;
+    if menu_row < exports || menu_row > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] module_menu_row must be between module_exports and version"
+        ));
+    }
+    let tables = parse_runtime(&sdk.declaration_tables.runtime)?;
+    if tables > version {
+        return Err(err!(
+            "{SOURCE}: [declaration_tables] runtime must not be above [runtime] version"
+        ));
+    }
     // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
-    for (name, floor) in [("processor_part", processor), ("module_exports", exports)] {
+    for (name, floor) in [
+        ("processor_part", processor),
+        ("command_part", command),
+        ("parameters_part", parameters),
+        ("module_exports", exports),
+        ("module_bindings", bindings),
+        ("large_arena", large),
+        ("module_menu_row", menu_row),
+        ("[declaration_tables] runtime", tables),
+    ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(
                 "{SOURCE}: [runtime] {name} has another MAJOR.MINOR than version: a file with this feature needs the runtime's own MINOR, so raise it with `version` at every MINOR"
@@ -1831,21 +2068,57 @@ fn fx_inc(sdk: &Sdk) -> String {
     s
 }
 
+/// The column limit of the C sources (.clang-format).
+const C_COLUMNS: usize = 100;
+
+/// A `/** */` comment at `indent`, wrapped at [`C_COLUMNS`]; a word longer than a line stays whole.
+fn c_doc(indent: &str, text: &str) -> String {
+    let mut out = String::new();
+    let mut line = format!("{indent}/**");
+    for (i, word) in text.split_whitespace().enumerate() {
+        // the closer " */" must fit behind the last word
+        if i > 0 && line.len() + 1 + word.len() + 3 > C_COLUMNS {
+            out.push_str(&line);
+            out.push('\n');
+            line = format!("{indent}   ");
+        }
+        line.push(' ');
+        line.push_str(word);
+    }
+    out.push_str(&line);
+    out.push_str(" */");
+    out
+}
+
+/// The doc comment of an enum type of a contract's numbers.
+fn enum_doc(ty: &str) -> &'static str {
+    match ty {
+        "dk_status" => "What the `render` call of a machine returns.",
+        "dk_param_kind" => "How a machine reads the knob word of a parameter.",
+        "dk_fx_status" => "What the `process` call of an effect returns.",
+        _ => unreachable!("an enum with no doc: {ty}"),
+    }
+}
+
 /// The C header of a contract's numbers: guarded `#define` lines, then the enums, then the byte and word offsets of the fields.
 /// `enums` lists (type name, test for the names of its members); the other constants are macros. The values are the ones of the
 /// `.inc` file; a `_MAGIC` is printed in hex and `DK_LEVEL_BOUND_BITS` also as the float `DK_LEVEL_BOUND`.
 fn c_consts(
+    file: &str,
+    purpose: &str,
     guard: &str,
     consts: &[MachineConst],
     enums: &[(&str, fn(&str) -> bool)],
     prefix: &str,
     structs: [(&str, &[String]); 2],
 ) -> String {
-    let mut s = format!("/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n");
+    let mut s = format!(
+        "/**\n * @file {file}\n *\n * {purpose} */\n/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n"
+    );
     let in_enum = |n: &str| enums.iter().any(|(_, f)| f(n));
     for c in consts.iter().filter(|c| !in_enum(&c.name)) {
         if let Some(d) = &c.doc {
-            let _ = writeln!(s, "/* {d} */");
+            let _ = writeln!(s, "/** {d} */");
         }
         if c.name.ends_with("_MAGIC") {
             let _ = writeln!(s, "#define {} 0x{:08x}u", c.name, c.value);
@@ -1861,10 +2134,10 @@ fn c_consts(
             // <dk/core/module.h> defines DK_OK as a macro of the same value; the enumerator below takes over.
             let _ = writeln!(s, "\n#undef {}", c.name);
         }
-        let _ = writeln!(s, "\ntypedef enum {{");
+        let _ = writeln!(s, "\n/** {} */\ntypedef enum {{", enum_doc(ty));
         for c in consts.iter().filter(|c| f(&c.name)) {
             if let Some(d) = &c.doc {
-                let _ = writeln!(s, "    /* {d} */");
+                let _ = writeln!(s, "    /** {d} */");
             }
             let _ = writeln!(s, "    {} = {},", c.name, c.value);
         }
@@ -1885,9 +2158,20 @@ fn c_consts(
     s
 }
 
+/// The ids no module has (`[limits.format] reserved_module_*`): (generated name, words).
+fn reserved_modules(sdk: &Sdk) -> [(&'static str, &[String]); 2] {
+    let f = &sdk.limits.format;
+    [
+        ("RESERVED_MODULE_AUTHORS", &f.reserved_module_authors),
+        ("RESERVED_MODULE_NAMES", &f.reserved_module_names),
+    ]
+}
+
 /// `sdk/include/dk/shared/limits.h`: the format limits as C `#define`s, `DK_` plus the generated name (`DK_ARENA_HDR`).
 fn limits_h(sdk: &Sdk) -> String {
-    let mut s = format!("/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n");
+    let mut s = format!(
+        "/**\n * @file dk/shared/limits.h\n *\n * These are the limits and constants of the module file format. */\n/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n"
+    );
     for (n, v) in format_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
@@ -1900,8 +2184,11 @@ fn limits_h(sdk: &Sdk) -> String {
             let _ = writeln!(s, "#define DK_{p}_{} {}", identity_const(&v.name), v.value);
         }
     }
-    for (n, v) in shortcut_limits(sdk) {
+    for (n, v) in shortcut_limits(sdk).into_iter().chain(menu_row_limits(sdk)) {
         let _ = writeln!(s, "#define DK_{n} {v}");
+    }
+    for (n, v) in &sdk.limits.module_declaration {
+        let _ = writeln!(s, "#define DK_{} {v}", n.to_uppercase());
     }
     s.push_str("\n#endif /* DK_GEN_LIMITS_H */\n");
     s
@@ -1910,7 +2197,7 @@ fn limits_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/shared/module_words.h`: the words of the module types and categories as lookups. A value that is not declared gives `"?"`.
 fn module_words_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n#ifndef DK_MODULE_WORDS_H\n#define DK_MODULE_WORDS_H\n\n#include <stdint.h>\n\n#include \"dk/shared/limits.h\"\n"
+        "/**\n * @file dk/shared/module_words.h\n *\n * These functions give the words and tags for the type and the category of a module. */\n/* {HEADER} */\n#ifndef DK_MODULE_WORDS_H\n#define DK_MODULE_WORDS_H\n\n#include <stdint.h>\n\n#include \"dk/shared/limits.h\"\n"
     );
     let f = &sdk.limits.format;
     for (m, list) in [("type", &f.module_type), ("category", &f.module_category)] {
@@ -1918,7 +2205,7 @@ fn module_words_h(sdk: &Sdk) -> String {
         for (what, field) in [("word", 0), ("tag", 1)] {
             let _ = writeln!(
                 s,
-                "\n/* The {what} of a module {m} value. */\nstatic inline const char *dk_module_{m}_{what}(uint8_t value)\n{{\n    switch (value) {{"
+                "\n/** The {what} of a module {m} value. */\nstatic inline const char *dk_module_{m}_{what}(uint8_t value)\n{{\n    switch (value) {{"
             );
             for v in list {
                 let text = if field == 0 { &v.word } else { &v.tag };
@@ -1939,7 +2226,10 @@ fn module_words_h(sdk: &Sdk) -> String {
 fn ts_module_words(sdk: &Sdk) -> String {
     let mut s = format!("// {HEADER}\n\n");
     let f = &sdk.limits.format;
-    for (m, list) in [("MODULE_TYPES", &f.module_type), ("MODULE_CATEGORIES", &f.module_category)] {
+    for (m, list) in [
+        ("MODULE_TYPES", &f.module_type),
+        ("MODULE_CATEGORIES", &f.module_category),
+    ] {
         let _ = writeln!(
             s,
             "/** The declared values, in display and sort order. */\nexport const {m} = ["
@@ -1979,25 +2269,23 @@ fn status_name(sdk: &Sdk, protocol: bool, n: &str) -> String {
 /// (`devgen.rs`), and an enumerator of the same name would be replaced by the macro of the module that includes both; the offsets, limits and `.inc` numbers are
 /// read by the assembler or are unsigned (`0x..u`), which an enum (`int`) would change.
 fn status_h(sdk: &Sdk) -> String {
-    let mut s = format!("/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n");
+    let mut s = format!(
+        "/**\n * @file dk/core/status.h\n *\n * The status codes are the results of loading, of module calls and of uploads. */\n/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n"
+    );
     for (title, protocol, table) in [
         (
-            "Results of loading and of the module calls ([load.status])",
+            "Results of loading and of module calls",
             false,
             &sdk.load.status,
         ),
-        (
-            "Replies of the upload commands ([protocol.status])",
-            true,
-            &sdk.protocol.status,
-        ),
+        ("Replies of the upload commands", true, &sdk.protocol.status),
     ] {
-        let _ = writeln!(s, "\n/* {title}. */\nenum {{");
+        let _ = writeln!(s, "\n/** {title}. */\nenum {{");
         for (n, st) in by_code(table) {
             let text = st.text.replace("*/", "* /");
             let _ = writeln!(
                 s,
-                "    {} = {}, /* {text} */",
+                "    {} = {}, /**< {text} */",
                 status_name(sdk, protocol, n),
                 st.code
             );
@@ -2041,7 +2329,9 @@ fn sample_checked(sdk: &Sdk) -> Result<&SampleToml> {
 /// `sdk/include/dk/sample/gen/sample.h`: the sample pool numbers as C `#define`s.
 fn sample_h(sdk: &Sdk) -> Result<String> {
     let m = sample_checked(sdk)?;
-    let mut s = format!("/* {HEADER} */\n#ifndef DK_GEN_SAMPLE_H\n#define DK_GEN_SAMPLE_H\n\n");
+    let mut s = format!(
+        "/**\n * @file dk/sample/gen/sample.h\n *\n * These constants are the sizes and the layout of the sample pool. */\n/* {HEADER} */\n#ifndef DK_GEN_SAMPLE_H\n#define DK_GEN_SAMPLE_H\n\n"
+    );
     let _ = writeln!(s, "#define DK_SAMPLE_PEAK_BINS {}u", m.peak_bins);
     let _ = writeln!(s, "#define DK_SAMPLE_WINDOW_MAX {}u", m.window_max);
     let _ = writeln!(s, "#define DK_SAMPLE_POOL_ENTRIES {}u", m.pool_entries);
@@ -2111,6 +2401,8 @@ fn stub_inc(sdk: &Sdk) -> Result<String> {
 fn machine_consts_h(sdk: &Sdk) -> String {
     let m = &sdk.machine;
     c_consts(
+        "dk/machines/gen/machine_consts.h",
+        "These are the constants of the machine contract: limits, result codes and struct offsets.",
         "DK_GEN_MACHINE_CONSTS_H",
         &m.consts,
         &[
@@ -2126,6 +2418,8 @@ fn machine_consts_h(sdk: &Sdk) -> String {
 fn fx_consts_h(sdk: &Sdk) -> String {
     let m = &sdk.fx;
     c_consts(
+        "dk/fx/gen/fx_consts.h",
+        "These are the constants of the effect contract: limits, result codes and struct offsets.",
         "DK_GEN_FX_CONSTS_H",
         &m.consts,
         &[("dk_fx_status", is_fx_status)],
@@ -2270,6 +2564,8 @@ fn rust_ty(t: &Ty) -> String {
         "bool" => "bool".to_string(),
         "float" => "f32".to_string(),
         b if t.ptr > 0 && b.starts_with("dk_") => "u8".to_string(),
+        // a struct passed by value: the SDK crate defines it
+        b if b.starts_with("dk_") && !t.td => format!("crate::{b}"),
         b if t.td => {
             if t.ptr == 0 {
                 return format!("Option<{}>", camel(b));
@@ -2680,99 +2976,101 @@ fn build_fn(name: &str) -> &str {
     n.strip_prefix("module_ctx_").unwrap_or(n)
 }
 
-/// `services/<service>/dks/src/gen_exports.rs`: for each `provided` import of the service, in `sdk/decl` order, the pure `extern "C"` wrapper
-/// (or a reference to the hand-written function of `wrapper`), a type check against `api`, and `exports()` for `service!`.
-fn gen_exports_rs(service: &str, imps: &[(&Import, Option<Sig>)]) -> String {
-    let mine: Vec<_> = imps
-        .iter()
-        .filter(|(im, _)| im.provided && im.service.as_deref() == Some(service))
-        .collect();
-    let pure = mine.iter().any(|(im, _)| im.wrapper.is_none());
-    let mut s = format!(
-        "// {HEADER}\n\n//! The exports of the `{service}` service file: the builder calls that are thin wrappers over `dkrt_svc_{service}::build` and the list `service!` declares\n//! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.\n\nuse dkrt_sdk::api;\n"
-    );
-    if pure {
-        let _ = writeln!(
-            s,
-            "use dkrt_svc_{service}::build;\nuse dkrt_svc_rt::ImportCore;"
-        );
-    }
-    for (im, sig) in &mine {
-        let Some(sig) = sig else { continue };
-        if im.wrapper.is_some() {
-            continue;
-        }
-        let args: Vec<String> = sig
-            .args
-            .iter()
-            .map(|(t, n)| format!("{}: {}", rust_name(n), rust_ty(t)))
-            .collect();
-        let call: Vec<String> = sig.args.iter().map(|(_, n)| rust_name(n)).collect();
-        let ret = if sig.ret.base == "void" && sig.ret.ptr == 0 {
-            String::new()
-        } else {
-            format!(" -> {}", rust_ty(&sig.ret))
-        };
-        let _ = write!(
-            s,
-            "\n#[cfg_attr(target_arch = \"m68k\", no_mangle)]\npub unsafe extern \"C\" fn {}({}){ret} {{\n    build::{}(&ImportCore, {})\n}}\n",
-            im.name,
-            args.join(", "),
-            build_fn(&im.name),
-            call.join(", ")
-        );
-    }
-    let path = |im: &Import| match &im.wrapper {
-        Some(w) => format!("crate::{w}::{}", im.name),
-        None => im.name.clone(),
-    };
-    s.push_str("\n// the entries have the types sdk/sdk.toml gives the imports\n");
-    for (im, _) in mine.iter().filter(|(im, _)| !im.internal) {
-        let _ = writeln!(s, "const _: api::{}Fn = {};", camel(&im.name), path(im));
-    }
-    let _ = writeln!(
-        s,
-        "\n/// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.\npub fn exports() -> [(u32, *const u8); {}] {{\n    [",
-        mine.len()
-    );
-    for (im, _) in &mine {
-        let _ = writeln!(
-            s,
-            "        (dkrt_svc_rt::name_hash({:?}), {} as *const u8),",
-            im.name,
-            path(im)
-        );
-    }
-    s.push_str("    ]\n}\n");
-    s
+/// One `provided` import of a service as the data its `gen_exports.rs` is written from (`patchkit-gen` renders it).
+#[derive(Clone, Debug)]
+pub struct ExportRow {
+    /// The import's name: the export's symbol.
+    pub name: String,
+    /// `Some(module)`: a hand-written function `crate::<module>::<name>`; `None`: a pure wrapper over `build::<build_fn>`.
+    pub wrapper: Option<String>,
+    /// A test-only import: in the export list, not type-checked against `api`.
+    pub internal: bool,
+    /// The parameters as Rust text: (name, type).
+    pub args: Vec<(String, String)>,
+    /// The result type as Rust text; `None` for `void`.
+    pub ret: Option<String>,
+    /// The crate function a pure wrapper calls.
+    pub build_fn: String,
+    /// The name of the `api::<Camel>Fn` type of the import.
+    pub fn_type: String,
 }
 
-/// The `gen_exports.rs` of every service with a `dks/` folder under `root` and `provided` imports, by path. A service file with provided imports and no `dks/` folder is no file yet: it has none.
-/// Its list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
-fn gen_exports(sdk: &Sdk, root: &std::path::Path) -> Result<Vec<(String, String)>> {
-    let imps = imports_checked(sdk, true)?;
+/// The exports of one service file with a `dks/` folder under `root`.
+#[derive(Clone, Debug)]
+pub struct ServiceExports {
+    pub service: String,
+    /// `services/<service>/dks`, relative to the repository root.
+    pub dks: String,
+    /// The rows, in the order of `sdk/decl`.
+    pub rows: Vec<ExportRow>,
+}
+
+/// The version of each service that has a manifest (`[module] version`), by service name in the order of `sdk/decl`; test-only services left out.
+pub fn service_versions(root: &std::path::Path) -> Result<Vec<(String, u32)>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = with_services(parse(&text)?, &services)?;
+    Ok(sdk
+        .service
+        .iter()
+        .filter(|d| !d.test && d.version != 0)
+        .map(|d| (d.name.clone(), d.version))
+        .collect())
+}
+
+/// For every service with a `dks/` folder under `root` and `provided` imports, its exports. A service file with provided imports and no `dks/` folder is no file yet: it has none.
+/// The list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
+pub fn service_exports(root: &std::path::Path) -> Result<Vec<ServiceExports>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = parse(&text)?;
+    let imps = imports_checked(&sdk, true)?;
     let mut out = vec![];
     for d in sdk.service.iter() {
-        let has = imps
-            .iter()
-            .any(|(im, _)| im.provided && im.service.as_deref() == Some(d.name.as_str()));
         let dks = format!("services/{}/dks", d.name);
-        if has && root.join(&dks).is_dir() {
-            out.push((
-                format!("{dks}/src/gen_exports.rs"),
-                gen_exports_rs(&d.name, &imps),
-            ));
+        let mine: Vec<_> = imps
+            .iter()
+            .filter(|(im, _)| im.provided && im.service.as_deref() == Some(d.name.as_str()))
+            .collect();
+        if mine.is_empty() || !root.join(&dks).is_dir() {
+            continue;
         }
+        let rows = mine
+            .iter()
+            .map(|(im, sig)| ExportRow {
+                name: im.name.clone(),
+                wrapper: im.wrapper.clone(),
+                internal: im.internal,
+                args: sig
+                    .iter()
+                    .flat_map(|s| s.args.iter())
+                    .map(|(t, n)| (rust_name(n), rust_ty(t)))
+                    .collect(),
+                ret: sig
+                    .as_ref()
+                    .filter(|s| !(s.ret.base == "void" && s.ret.ptr == 0))
+                    .map(|s| rust_ty(&s.ret)),
+                build_fn: build_fn(&im.name).to_string(),
+                fn_type: format!("{}Fn", camel(&im.name)),
+            })
+            .collect();
+        out.push(ServiceExports {
+            service: d.name.clone(),
+            dks,
+            rows,
+        });
     }
     Ok(out)
 }
 
 /// A struct of a typed view as C text.
 fn c_struct(s: &mut String, name: &str, comment: &str, fields: &[CField]) {
-    let _ = writeln!(s, "/* {comment} */\ntypedef struct {name} {{");
+    let _ = writeln!(s, "/** {comment} */\ntypedef struct {name} {{");
     for CField(t, n, doc) in fields {
         let d = format!("    {};", c_decl(t, n));
-        let _ = writeln!(s, "{d:<39} /* {doc} */");
+        let _ = writeln!(s, "{d:<39} /**< {doc} */");
     }
     let _ = writeln!(s, "}} {name};\n");
 }
@@ -2788,10 +3086,11 @@ fn view_h(
     c: &CView,
     regs: &str,
 ) -> String {
-    let mut s = format!("/* {HEADER} */\n/* sdk/include/{file} -- {purpose} */\n");
+    let mut s = format!("/**\n * @file {file}\n *\n * {purpose}");
     if let Some(t) = &c.intro {
-        let _ = writeln!(s, "/* {} */", t.trim());
+        let _ = write!(s, "\n *\n * {}", t.trim());
     }
+    let _ = writeln!(s, " */\n/* {HEADER} */");
     let _ = write!(
         s,
         "#ifndef {guard}\n#define {guard}\n\n#include <stdint.h>\n#include <{consts_h}>\n\n"
@@ -2809,7 +3108,7 @@ fn view_h(
     };
     let _ = writeln!(s, "/* {rules} */\n");
     for (name, sig, doc) in fns {
-        let _ = writeln!(s, "/* {doc} */");
+        let _ = writeln!(s, "/** {doc} */");
         let _ = writeln!(
             s,
             "{};\n",
@@ -2826,10 +3125,14 @@ fn machine_h(sdk: &Sdk) -> Result<String> {
     Ok(view_h(
         "DK_GEN_MACHINE_H",
         "dk/machines/gen/machine.h",
-        "the machine contract, version DK_MACHINE_V1 (docs/design/module-sdk.md 4.1): structs and SHARC+ entry points.",
+        "The machine contract, version DK_MACHINE_V1, is the data and the entry points of a machine.",
         "dk/machines/gen/machine_consts.h",
         [
-            ("dk_voice_in", "per call, built by the adapter", &v.input),
+            (
+                "dk_voice_in",
+                "The input of one call of a machine.",
+                &v.input,
+            ),
             (
                 "dk_machine_desc",
                 "one per module in read-only data, found by the manifest's symbol",
@@ -2848,10 +3151,10 @@ fn fx_h(sdk: &Sdk) -> Result<String> {
     Ok(view_h(
         "DK_GEN_FX_H",
         "dk/fx/gen/fx.h",
-        "the FX contract, version DK_FX_V1 (docs/design/module-sdk.md 4.2): structs and the SHARC+ entry point.",
+        "The effect contract, version DK_FX_V1, is the data and the entry point of an effect.",
         "dk/fx/gen/fx_consts.h",
         [
-            ("dk_fx_in", "per call, built by the adapter", &v.input),
+            ("dk_fx_in", "The input of one call of an effect.", &v.input),
             ("dk_fx_desc", "one per module in read-only data", &v.desc),
         ],
         &v.fns,
@@ -3011,11 +3314,11 @@ fn registers_md(sdk: &Sdk) -> String {
 /// `sdk/include/dk/shared/log_kinds.h`: the log kinds as `DK_LOG_<NAME>` numbers for `dk_log_event`.
 fn log_kinds_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/shared/log_kinds.h -- the kinds of the runtime's log events (`[[log.kind]]`), for dk_log_event(kind, flags, args). */\n#ifndef DK_GEN_LOG_KINDS_H\n#define DK_GEN_LOG_KINDS_H\n\n"
+        "/**\n * @file dk/shared/log_kinds.h\n *\n * The log kinds are the numbers of the log events of the runtime, for `dk_log_event`. */\n/* {HEADER} */\n#ifndef DK_GEN_LOG_KINDS_H\n#define DK_GEN_LOG_KINDS_H\n\n"
     );
     let _ = writeln!(
         s,
-        "/* flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */\n#define DK_LOG_F_KEEP {}\n",
+        "/** A flag of `dk_log_event`: the log keeps the event also when debug is off. */\n#define DK_LOG_F_KEEP {}\n",
         sdk.log.f_keep
     );
     s.push_str("enum {\n");
@@ -3036,12 +3339,12 @@ fn is_test_service(sdk: &Sdk, name: &str) -> bool {
 fn record_defines(s: &mut String, n: &str, k: &RecKind) {
     let _ = writeln!(
         s,
-        "#define DK_RECORD_SERVICE_{n} 0x{:08x}u /* the service that owns the kind */",
+        "#define DK_RECORD_SERVICE_{n} 0x{:08x}u /**< the service that owns the kind */",
         dkheader::name_hash(&k.service)
     );
     let _ = writeln!(
         s,
-        "#define DK_RECORD_KIND_{n} {}{} /* local to the service */",
+        "#define DK_RECORD_KIND_{n} {} /**< the number of the kind in its service */{}",
         k.id,
         if k.generic {
             ""
@@ -3051,7 +3354,7 @@ fn record_defines(s: &mut String, n: &str, k: &RecKind) {
     );
     let _ = writeln!(
         s,
-        "#define DK_RECORD_LEN_{n} {} /* with the 8-byte record header */",
+        "#define DK_RECORD_LEN_{n} {} /**< with the 8-byte record header */",
         k.len
     );
 }
@@ -3059,7 +3362,7 @@ fn record_defines(s: &mut String, n: &str, k: &RecKind) {
 /// `sdk/include/dk/shared/records.h`: the record kinds (`[[service.record]]`) for `dk_record_add`.
 fn records_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/shared/records.h -- the record kinds of the `register` section; a module passes the service and the kind of a generic one to dk_record_add; the typed call `dk_<kind>_add` of a generic kind passes them. */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/shared/imports.h>\n\n"
+        "/**\n * @file dk/shared/records.h\n *\n * The record kinds are what a module can declare, such as an LFO shape.\n\n   For a generic kind, call its `dk_<kind>_add` function. It gives the service and the kind to `dk_record_add`. */\n/* {HEADER} */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/shared/imports.h>\n\n"
     );
     // the public header lists the kinds of the services of the SDK; the kinds of a test service are not in it (a test module gets the constants of its records in its own `build/gen/module_ids.h`)
     let mut kinds: Vec<_> = sdk
@@ -3076,9 +3379,9 @@ fn records_h(sdk: &Sdk) -> String {
     for (n, k) in kinds.iter().filter(|(_, k)| k.generic) {
         let _ = write!(
             s,
-            "\n/* Declare one `{lower}` record: {len} bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
+            "\n/** Declares one `{lower}` record. Call it in `init`. `bytes` is the record without its 8-byte header, and `len` is {body}.\n * Returns 0, DK_E_CONTEXT, DK_E_FORMAT or DK_E_DECL_FULL. */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
             lower = n.to_lowercase(),
-            len = k.len
+            body = k.len - 8
         );
     }
     s.push_str("\n#endif /* DK_GEN_RECORDS_H */\n");
@@ -3088,11 +3391,11 @@ fn records_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/page/gen/page_consts.h`: the constants of `[page] consts`.
 fn page_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/page/gen/page_consts.h -- the row templates (DK_ROW_*), the display of an effect parameter and the routes of an effect (dk_machine_param_set_row, dk_fx_page_add_param, dk_fx_set_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
+        "/**\n * @file dk/page/gen/page_consts.h\n *\n * These constants are the row templates of a parameter, the display of an effect parameter and the routes of an effect. */\n/* {HEADER} */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
     );
     for c in &sdk.page.consts {
         if let Some(d) = &c.doc {
-            let _ = writeln!(s, "/* {d} */");
+            let _ = writeln!(s, "/** {d} */");
         }
         let _ = writeln!(s, "#define {} {}", c.name, c.value);
     }
@@ -3100,14 +3403,82 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/ui/gen/knob_box.h`: the constants of `[knob_box] consts`, as an enum (no macro; a value is a name, not an address).
+fn knob_box_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/**\n * @file dk/ui/gen/knob_box.h\n *\n * The knob box is the place of the firmware knob in a parameter cell. */\n/* {HEADER} */\n#ifndef DK_GEN_KNOB_BOX_H\n#define DK_GEN_KNOB_BOX_H\n\nenum {{\n"
+    );
+    let last = sdk.knob_box.consts.len().saturating_sub(1);
+    for (i, c) in sdk.knob_box.consts.iter().enumerate() {
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "    /** {d} */");
+        }
+        let comma = if i == last { "" } else { "," };
+        let _ = writeln!(s, "    {} = {}{comma}", c.name, c.value);
+    }
+    s.push_str("};\n\n#endif /* DK_GEN_KNOB_BOX_H */\n");
+    s
+}
+
+/// `sdk/include/dk/ui/gen/focus_consts.h`: the numbers of `[focus]`, as enums with the names of the public API.
+fn focus_consts_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/**\n * @file dk/ui/gen/focus_consts.h\n *\n * These are the numbers of `dk_focus`. Include <dk/ui/controls/focus.h>, not this file. */\n/* {HEADER} */\n#ifndef DK_GEN_FOCUS_CONSTS_H\n#define DK_GEN_FOCUS_CONSTS_H\n"
+    );
+    let f = &sdk.focus;
+    for c in f.consts.iter().filter(|c| c.host_override) {
+        let _ = writeln!(
+            s,
+            "\n{}\n#ifndef {name}\n#define {name} {}\n#endif",
+            c_doc("", &c.doc),
+            c.value,
+            name = c.name
+        );
+    }
+    for (doc, tag, consts) in [
+        (
+            "The limits and special values of the focus.",
+            None,
+            &f.consts,
+        ),
+        (
+            "The kind of a component, and so of the action that it reports.",
+            Some("dk_component_kind"),
+            &f.kinds,
+        ),
+        (
+            "The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.",
+            Some("dk_focus_action"),
+            &f.actions,
+        ),
+    ] {
+        let open = tag.map_or("enum".to_string(), |t| format!("typedef enum {t}"));
+        let _ = writeln!(s, "\n{}\n{open} {{", c_doc("", doc));
+        for c in consts.iter().filter(|c| !c.host_override) {
+            let value = if c.value >= 0x100 {
+                format!("0x{:x}", c.value)
+            } else {
+                c.value.to_string()
+            };
+            let _ = writeln!(s, "{}\n    {} = {value},", c_doc("    ", &c.doc), c.name);
+        }
+        let _ = match tag {
+            Some(t) => writeln!(s, "}} {t};"),
+            None => writeln!(s, "}};"),
+        };
+    }
+    s.push_str("\n#endif /* DK_GEN_FOCUS_CONSTS_H */\n");
+    s
+}
+
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/input/gen/input_consts.h -- the kinds and flag bits of an input event, the level encoder's control and the numbers of the view pool (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
+        "/**\n * @file dk/input/gen/input_consts.h\n *\n * These are the constants of input events and module screens (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n/* {HEADER} */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
     );
     for c in &sdk.input.consts {
         if let Some(d) = &c.doc {
-            let _ = writeln!(s, "/* {d} */");
+            let _ = writeln!(s, "/** {d} */");
         }
         if c.value < 0x8000 {
             let _ = writeln!(s, "#define {} {}u", c.name, c.value);
@@ -3194,6 +3565,8 @@ pub fn render(
         (SERVICES_RS_OUT.to_string(), rust_services(&sdk)),
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
+        (C_KNOB_BOX_OUT.to_string(), knob_box_h(&sdk)),
+        (C_FOCUS_CONSTS_OUT.to_string(), focus_consts_h(&sdk)),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),
@@ -3292,15 +3665,23 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
 
 /// The files of `dkrt-abi` that a service file and the runtime share across the boundary (interfaces B and C), relative to the repository root. `gen_svc_abi.rs`
 /// itself and the other files of the crate are not in the list.
-pub const SVC_ABI_FILES: [&str; 9] = [
+pub const SVC_ABI_FILES: [&str; 14] = [
     "runtime/core/abi/src/service.rs",
     "runtime/core/abi/src/core_api.rs",
+    // the rows `CoreApi` copies out to a service
+    "runtime/core/abi/src/binding.rs",
+    // the entries of a module's declaration, which `CoreApi` copies out too
+    "runtime/core/abi/src/declared.rs",
     "runtime/core/abi/src/link.rs",
     "runtime/core/abi/src/dsp.rs",
     "runtime/core/abi/src/registry.rs",
     "runtime/core/abi/src/core_imports.rs",
     CORE_TABLES_OUT,
     "runtime/core/abi/src/platform.rs",
+    // the owner and scope codes of the settings imports, and the reserved owners the runtime knows
+    "runtime/core/abi/src/settings_owner.rs",
+    "runtime/core/abi/src/settings_scope.rs",
+    "runtime/core/abi/src/settings_reply.rs",
     // the slot offsets of the hook stubs: the image stubs and the dispatch code of a service must agree on them
     STUB_INC_OUT,
 ];
@@ -3395,45 +3776,29 @@ fn catalogue_files(
             (short, id, keys)
         })
         .collect();
-    let mut tables = vec![];
-    let mut folders: Vec<_> = std::fs::read_dir(root.join("runtime/platform"))
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .collect();
-    folders.sort();
-    for folder in folders {
-        let Ok(text) = std::fs::read_to_string(folder.join("module.toml")) else {
-            continue;
-        };
-        let doc: toml::Table = toml::from_str(&text)
-            .map_err(|e| err!("{}: {e}", folder.join("module.toml").display()))?;
-        let module = doc
-            .get("module")
-            .and_then(|m| m.get("id"))
-            .and_then(|i| i.as_str())
-            .unwrap_or("")
-            .to_string();
-        for t in doc
-            .get("table")
-            .and_then(|t| t.as_array())
-            .into_iter()
-            .flatten()
-        {
-            tables.push(PlatformTable {
-                module: module.clone(),
-                fields: serde_json::to_value(t).map_err(|e| err!("{module}: {e}"))?,
-            });
-        }
-    }
+    let platform = crate::resource::PlatformTables::read(root)?;
+    let tables = platform
+        .docs()
+        .iter()
+        .map(|t| {
+            Ok(PlatformTable {
+                module: t.module().to_string(),
+                fields: serde_json::to_value(t.fields())
+                    .map_err(|e| err!("{}: {e}", t.module()))?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let runtime = crate::service_catalogue::runtime_devices();
+    let image_tables = platform.image_tables(&runtime, &crate::service_catalogue::is_number)?;
     let doc = crate::catalogue::build(&Sources {
         devices,
         tables,
         services,
         core,
     })?;
-    Ok(vec![
+    let mut files = vec![crate::resource::image_tables_file(&image_tables)];
+    files.extend(service_constants(services)?);
+    files.extend([
         (
             crate::catalogue::JSON_OUT.to_string(),
             crate::catalogue::json_text(&doc),
@@ -3442,7 +3807,38 @@ fn catalogue_files(
             crate::catalogue::TS_OUT.to_string(),
             crate::catalogue::ts_text(&doc),
         ),
-    ])
+    ]);
+    Ok(files)
+}
+
+/// `src/gen_resources.rs` of every service of the repository that declares a resource (`resource::constants`).
+fn service_constants(
+    services: &[crate::service_catalogue::ServiceFile],
+) -> Result<Vec<(String, String)>> {
+    let mut files = vec![];
+    for f in services
+        .iter()
+        .filter(|f| !f.decl.test && !f.decl.resource.is_empty())
+    {
+        let mut devices = vec![];
+        for short in &f.targets {
+            let numbers = crate::resource::DeviceLimits::of(short)?;
+            devices.push((numbers.get("id")? as u32, numbers));
+        }
+        devices.sort_by_key(|(id, _)| *id);
+        devices.dedup_by_key(|(id, _)| *id);
+        let Some(crate_dir) = f.path.strip_suffix("dks/module.toml") else {
+            return Err(err!(
+                "{}: a service manifest is `<crate>/dks/module.toml`",
+                f.path
+            ));
+        };
+        files.push((
+            format!("{crate_dir}src/gen_resources.rs"),
+            crate::resource::constants::render(&f.service, &f.decl.resource, &devices),
+        ));
+    }
+    Ok(files)
 }
 
 /// The outputs, reading `sdk/decl` and the runtime's `abi.toml` under the repository root.
@@ -3468,7 +3864,6 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         svc_abi_rs(root, &[(CORE_TABLES_OUT, &core_tables)])?,
     ));
     files.push((CORE_TABLES_OUT.to_string(), core_tables));
-    files.extend(gen_exports(&parse(&text)?, root)?);
     files.extend(catalogue_files(
         &with_services(parse(&text)?, &services)?,
         &services,

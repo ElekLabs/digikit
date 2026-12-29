@@ -1,33 +1,34 @@
-/* <dk/ui/layout/row_columns.h>: the columns of a list row, aligned over the rows of a list. Layout in the horizontal direction: a row box and one spec per column give one box per
-   column. A column's width has one of two rules: fixed (a number of pixels, which is also what a "fit to the widest text" column is: measure the texts of the whole list once with
-   `dk_layout_widest_text` and pass the result, so every row of the list gets the same column) or flex (the first flex column takes the room the others leave). When the columns do not
-   fit the row, the flex column is the one that is cut (down to 0 pixels), so the fixed columns stay whole; a column that begins past the right edge of the row is cut by the row's own box
-   when drawn. Each column is followed by a clear gap (`gap_after`, not after the last). Where a text sits in its box (left or right) is the component's concern
-   (<dk/ui/components/column_row.h>). Digikit's own layout (the stock compact rows have one text column). Stateless plain C over <dk/platform/sub_canvas.h>; no allocation, no static
-   state, no macro. */
+/**
+ * @file dk/ui/layout/row_columns.h
+ * The row column functions divide a list row into columns that line up in all rows.
+ *
+ * Use them when you draw rows with more than one text; `dk_column_row_draw` uses them for you. Give each column a fixed width or the flex rule. The first flex column takes the room that is left.
+ *
+ * Limits: when the fixed columns do not fit, the flex column gets no room and the row cuts the columns at its right edge.
+ */
 #ifndef DK_UI_LAYOUT_ROW_COLUMNS_H
 #define DK_UI_LAYOUT_ROW_COLUMNS_H
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 
-/** How a column's width is decided. */
+/** The width rule of a column. */
 typedef enum dk_column_rule {
-    DK_COLUMN_FIXED, /**< `width` pixels, whole whatever the room */
-    DK_COLUMN_FLEX   /**< the room the other columns leave; `width` is ignored */
+    DK_COLUMN_FIXED, /**< the column is `width` pixels wide */
+    DK_COLUMN_FLEX   /**< the column takes the room that is left; `width` is not used */
 } dk_column_rule;
 
-/** One column of a row. Plain data. */
+/** One column of a row. */
 typedef struct dk_column_spec {
-    dk_column_rule rule; /**< how the width is decided */
+    dk_column_rule rule; /**< the width rule */
     int32_t
-        width; /**< pixels of a fixed column (`dk_layout_widest_text` for a column that fits its texts) */
-    int32_t gap_after; /**< clear pixels between this column and the next; unused after the last */
+        width; /**< the width of a fixed column in pixels; for a column as wide as its texts, use `dk_layout_widest_text` */
+    int32_t gap_after; /**< the clear pixels after this column; not used for the last column */
 } dk_column_spec;
 
 /**
- * The widest of `texts` in the canvas's font: the width of a column that fits its texts. Measure once per list and put the result in every row's spec.
- * @param c any canvas of the list's font; NULL or a canvas without `text_width` gives 0
- * @param texts the texts that can appear in the column; NULL entries count as empty
+ * Returns the width of the widest text. Use it once for a list, and give the result to the column of every row.
+ * @param c a canvas with the font of the list; NULL or a canvas without a `text_width` call gives 0
+ * @param texts the texts that the column can show; a NULL entry is empty
  * @param count the number of texts
  * @return the width in pixels
  */
@@ -45,12 +46,11 @@ static inline int32_t dk_layout_widest_text(const dk_canvas *c, const char *cons
 }
 
 /**
- * The boxes of the columns of a row, left to right, each as high as `row`. A fixed column is `width` wide. The first flex column takes what is left of the row after the fixed
- * columns and every gap (0 when nothing is left); a second flex column gets 0. With no flex column the columns keep their widths and the row's right part stays empty.
- * @param row the row's box (inset it first for the margins); NULL gives `count` boxes with no pixels that must not be drawn on
+ * Writes the box of each column, from left to right, as high as the row. The first flex column takes what the fixed columns and the gaps leave; a second flex column gets 0.
+ * @param row the box of the row, without margins; NULL gives empty boxes, and you must not draw on them
  * @param count the number of columns
- * @param spec `count` specs
- * @param out `count` boxes, valid only while `row` lives
+ * @param spec `count` columns
+ * @param out room for `count` boxes; they are valid only while `row` is
  */
 static inline void dk_layout_row_columns(const dk_canvas *row, uint32_t count,
                                          const dk_column_spec *spec, dk_sub_canvas *out)

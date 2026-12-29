@@ -13,4 +13,6 @@ export interface HeaderDoc {
   parseErrors: number;
   /** What was left out of `symbols`. */
   skipped: Skipped;
+  /** The SDK headers that the header's shared source (`sdk/src/<same path>.c`) includes; none without such a source. */
+  sourceIncludes?: string[];
 }

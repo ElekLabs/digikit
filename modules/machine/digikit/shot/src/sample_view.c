@@ -9,6 +9,7 @@ void sample_view_init(sample_view *v, dk_sample_pool *pool)
     v->win_state = SAMPLE_VIEW_WIN_NONE;
     v->win_count = 0;
     v->last_valid = 0;
+    v->win_error = 0;
     for (unsigned i = 0; i < DK_SAMPLE_POOL_ENTRIES; i++)
         v->peak_failed[i] = 0;
 }
@@ -30,11 +31,13 @@ int sample_view_update(sample_view *v, unsigned slot, dk_sample_info *info, int 
         v->peak_count = 0;
     }
     if (want_peaks && v->peak_count == 0 && v->peak_failed[slot] != info->token) {
-        if (v->pool)
-            v->peak_count =
-                dk_sample_pool_peaks(v->pool, slot, info->token, v->peaks, sizeof(v->peaks));
-        if (v->peak_count <= 0)
+        int32_t r =
+            v->pool ? dk_sample_pool_peaks(v->pool, slot, info->token, v->peaks, sizeof(v->peaks))
+                    : 0;
+        /* A hard error is cached for this token. E_CHANGED (the backing's overview is another entry's, a recount is queued) and E_BUSY (not answered yet) are "ask again next draw". */
+        if (r <= 0 && r != DK_SAMPLE_E_CHANGED && r != DK_SAMPLE_E_BUSY)
             v->peak_failed[slot] = info->token;
+        v->peak_count = r > 0 ? r : 0;
     }
     return 0;
 }
@@ -62,6 +65,7 @@ const dk_sample_peak *sample_view_window(sample_view *v, unsigned slot, uint32_t
                v->win_token == token && v->win_first == first && v->win_span == span &&
                v->win_columns == columns;
     if (r > 0) {
+        v->win_error = 0;
         v->win_slot = slot;
         v->win_token = token;
         v->win_first = first;
@@ -83,6 +87,7 @@ const dk_sample_peak *sample_view_window(sample_view *v, unsigned slot, uint32_t
         *count = (unsigned)r;
         return v->window;
     }
+    v->win_error = r < 0 && r != DK_SAMPLE_E_BUSY && r != DK_SAMPLE_E_CHANGED;
     if (r < 0) {
         v->win_state = SAMPLE_VIEW_WIN_NONE;
         return 0;
@@ -101,6 +106,11 @@ const dk_sample_peak *sample_view_window(sample_view *v, unsigned slot, uint32_t
         v->win_count = 0;
     }
     return 0;
+}
+
+int sample_view_window_failed(const sample_view *v)
+{
+    return v->win_error;
 }
 
 const dk_sample_peak *sample_view_last_window(const sample_view *v, unsigned slot, uint32_t token,

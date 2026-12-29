@@ -6,7 +6,7 @@ use crate::{
 /// Cells per page: the encoders A to D.
 pub const CELLS_PER_ENCODER_PAGE: usize = 4;
 /// The parameter page keys of a device (`Control::Page` 0 to 5).
-pub const PAGE_KEYS: u8 = 6;
+pub const PAGE_KEYS: u8 = dkrt_sdk::focus::FOCUS_PAGE_KEYS as u8;
 /// How long the value of the cell turned last stays shown once the turning ends: the turning-ended countdown of the knob motion (finding 201: 40 settle steps, 4 s).
 /// A digikit default: the stock peek display time is **[O]**.
 pub const VALUE_PEEK_MS: u32 = 4000;

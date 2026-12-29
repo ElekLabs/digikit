@@ -32,7 +32,7 @@ _Static_assert(offsetof(PeerMachineList, stock_type) == 0x1cc, "PeerMachineList.
 _Static_assert(offsetof(PeerMachineList, move_callback) == 0x1ec, "PeerMachineList.move_callback offset");
 _Static_assert(offsetof(PeerMachineList, track) == 0x200, "PeerMachineList.track offset");
 
-/* DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it. */
+/* DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it. Syntakt 1.42 (0x40030622, called by `MachineParameterPageView::vfunc_4`): the machine type of the view's selected sound (the browser's when `view+0x6c` says so, else the track's at `view+0x74`/`+0x78`), -1 without one (`FUN_400249ce` reads the byte at +0xa2 of the sound record). */
 int32_t dk_fw_machine_current_track_type(uint8_t *view) __asm__("cf.machine.fn.current_track_type");
 /* cf.machine.fn.dispatch: no sig yet */
 /* cf.machine.fn.list.entry: no sig yet */
@@ -48,7 +48,7 @@ void dk_fw_machine_view_build(uint32_t view) __asm__("cf.machine.fn.view.build")
 extern const uint8_t dk_fw_machine_list_table __asm__("cf.machine.data.list.table");
 /* Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe. */
 extern const uint8_t dk_fw_machine_name_table __asm__("cf.machine.data.name.table");
-/* Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row. */
+/* Syntakt 1.42: a 132-byte (33-word) table per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row. [C] It is not a page map: its readers are `TrigModListView`'s (0x4004e47e and 0x4004eb46), so it is the per-type list of mute destinations (finding 177 corrected). */
 extern const uint8_t dk_fw_machine_pagemap_table __asm__("cf.machine.data.pagemap.table");
 /* Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2. */
 extern const uint8_t dk_fw_machine_permit_table __asm__("cf.machine.data.permit.table");

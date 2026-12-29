@@ -6,13 +6,13 @@ fn decl(toml: &str) -> ServiceDecl {
 }
 
 fn lowered(toml: &str) -> Pools {
-    lower("fx", &decl(toml)).unwrap()
+    lower("fx", &decl(toml), None).unwrap()
 }
 
 #[test]
-fn a_profile_limit_with_a_label_is_the_hash_of_the_key_and_a_padded_text() {
+fn a_chain_limit_with_a_label_is_the_hash_of_the_key_and_a_padded_text() {
     let p = lowered(
-        "[[resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"format\"\nlabel = \"FX\"\n",
+        "[[resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"format\"\nlabel = \"FX\"\n",
     );
     assert_eq!(
         p.resources,
@@ -47,12 +47,15 @@ fn every_form_of_limit_has_its_source() {
     };
     let n = of("16");
     assert_eq!((n.limit_src, n.limit), (limit_src::NUMBER, 16));
-    let i = of("\"init\"");
-    assert_eq!((i.limit_src, i.limit), (limit_src::INIT, 0));
-    let t = of("\"table:machine_types\"");
+    let t = of("\"device:machine_types\"");
     assert_eq!(
         (t.limit_src, t.limit),
         (limit_src::TABLE, name_hash("machine_types"))
+    );
+    let key = of("\"device:machine_rows\"");
+    assert_eq!(
+        (key.limit_src, key.limit),
+        (limit_src::PROFILE, name_hash("machine_rows"))
     );
     // no limit: a number that means none
     let none = lowered("[[resource]]\nname = \"a\"\ndraws_from = \"core.dsp_cost\"\n").resources[0];
@@ -65,7 +68,7 @@ fn every_form_of_limit_has_its_source() {
 #[test]
 fn a_max_pool_scales_by_a_profile_key_and_draws_from_a_core_pool() {
     let p = lowered(
-        "[[resource]]\nname = \"voice_cost\"\naggregate = \"max\"\nscale = \"profile:dsp_voices\"\ndraws_from = \"core.dsp_cost\"\n",
+        "[[resource]]\nname = \"voice_cost\"\naggregate = \"max\"\nscale = \"device:dsp_voices\"\ndraws_from = \"core.dsp_cost\"\n",
     );
     let r = p.resources[0];
     assert_eq!(
@@ -97,9 +100,44 @@ fn a_pool_that_draws_from_a_sibling_names_this_service_as_the_owner() {
     assert_eq!(p.resources[0].limit_kind, limit_kind::SLOTS);
 }
 
+/// A resource's own number is written into the file, so that an image whose profile lacks the name still has the limit.
+#[test]
+fn a_resource_number_is_the_number_of_the_device_the_file_is_packed_for() {
+    let d = decl(
+        "[[resource]]\nname = \"w\"\nlimit = \"device:lab.widgets\"\nlimit_kind = \"budget\"\n",
+    );
+    for (device, n) in [("da", 2), ("db", 5)] {
+        let numbers = DeviceLimits::new(device, "x.toml", [("lab.widgets", n)]);
+        let p = lower("fx", &d, Some(&numbers)).unwrap();
+        assert_eq!(
+            (p.resources[0].limit_src, u64::from(p.resources[0].limit)),
+            (limit_src::NUMBER, n),
+            "{device}"
+        );
+    }
+}
+
+#[test]
+fn a_number_the_device_file_lacks_does_not_pack() {
+    let d = decl(
+        "[[resource]]\nname = \"w\"\nlimit = \"device:lab.widgets\"\nlimit_kind = \"budget\"\n",
+    );
+    let numbers = DeviceLimits::new("dx", "x.toml", [("rows", 1)]);
+    let e = lower("fx", &d, Some(&numbers)).unwrap_err();
+    assert!(
+        e.0.contains("devices/x.toml (dx): [limits] has no `lab.widgets`"),
+        "{e}"
+    );
+}
+
 #[test]
 fn a_pool_must_say_why_its_limit_is_what_it_is() {
-    let e = lower("fx", &decl("[[resource]]\nname = \"slots\"\nlimit = 4\n")).unwrap_err();
+    let e = lower(
+        "fx",
+        &decl("[[resource]]\nname = \"slots\"\nlimit = 4\n"),
+        None,
+    )
+    .unwrap_err();
     assert!(e.0.contains("`limit_kind` is required"), "{e}");
 }
 
@@ -108,6 +146,7 @@ fn a_limit_above_32_bits_is_refused() {
     let e = lower(
         "fx",
         &decl("[[resource]]\nname = \"a\"\nlimit = 4294967296\nlimit_kind = \"budget\"\n"),
+        None,
     )
     .unwrap_err();
     assert!(e.0.contains("over 32 bits"), "{e}");
@@ -116,7 +155,7 @@ fn a_limit_above_32_bits_is_refused() {
 #[test]
 fn the_items_survive_the_header_table() {
     let p = lowered(
-        "[[resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"format\"\nlabel = \"FX\"\n[[resource]]\nname = \"cost\"\ndraws_from = \"core.dsp_cost\"\n",
+        "[[resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"format\"\nlabel = \"FX\"\n[[resource]]\nname = \"cost\"\ndraws_from = \"core.dsp_cost\"\n",
     );
     let t = Table {
         resources: &p.resources,

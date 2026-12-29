@@ -1,5 +1,5 @@
 //! The one place that lays glyph pixels out as the firmware's `Bitmap` words: one `u32` per column, bit 31 is row 0 and bit 0 is row 31
-//! (the rule of `services/lfo/src/graph.rs`, `t[c] |= 1 << (31 - k)`). The native and the browser build both come through here.
+//! (the rule of `services/lfo/src/picture.rs`, `t[c] |= 1 << (31 - k)`). The native and the browser build both come through here.
 
 use crate::error::*;
 

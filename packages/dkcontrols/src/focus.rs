@@ -1,6 +1,6 @@
 use crate::{
     CellPage, Cells, Chord, ChordSink, Component, ComponentId, ControlEvent, FocusError,
-    RouteResult, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
+    RouteResult, Sources, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
 };
 
 /// The default places of one view's focus chain: a typical view has one or two components.
@@ -10,12 +10,12 @@ pub const FOCUS_CAPACITY: usize = 4;
 pub const FOCUS_TEXTS: usize = 1;
 
 /// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on wasm32, the larger of the two 32-bit layouts (a 64-bit host has
-/// wider fields; ColdFire aligns a word to 2 bytes where wasm32 aligns it to 4, so its `Focus` is a few bytes smaller, which the reserve holds with room to spare). This is the one place the
-/// number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/gen/focus_words.h>` from it, and builds this crate for wasm32 (CI has the target), where
+/// wider fields; ColdFire aligns a word to 2 bytes where wasm32 aligns it to 4, so its `Focus` is a few bytes smaller, which the reserve holds with room to spare). The number is declared once, in
+/// `[focus]` of sdk/decl/ui.toml (`DK_FOCUS_WORDS` in <dk/ui/gen/focus_consts.h> is the same number). The `check-wasm` task of this crate builds it for wasm32 (CI has the target), where
 /// the first assert below pins it to the real layout; the second keeps it a reserve every 32-bit build (the services build for ColdFire) fits in.
-pub const FOCUS_WORDS: usize = 133;
+pub const FOCUS_WORDS: usize = dkrt_sdk::focus::FOCUS_WORDS as usize;
 
-// A change to the size of `Focus` stops the wasm32 build until this number follows it (and the generated header with it).
+// A change to the size of `Focus` stops the wasm32 build until `DK_FOCUS_WORDS` in sdk/decl/ui.toml follows it (`mise run gen:modules`).
 #[cfg(target_arch = "wasm32")]
 const _: () = assert!(core::mem::size_of::<Focus>() == FOCUS_WORDS * 4);
 
@@ -225,8 +225,8 @@ impl<const N: usize, const T: usize> Focus<N, T> {
     }
 
     /// Step 1 of the routing order: a component's behaviour takes the event or leaves it. `now` is the block clock reading (`dk_time_blocks`): the knob motions of the cells and of a list
-    /// settle themselves from it, so nothing ticks a focus. `seed` feeds a text component's random name; `cells` is what a cell component reads
-    /// (use [`NoCells`](crate::NoCells) when there is none).
+    /// settle themselves from it, so nothing ticks a focus. `seed` feeds a text component's random name; `sources` is what the kinds of component read from the owner's memory (the cells of a cell page, the rows of a list)
+    /// (use [`Sources::none`] when there is none).
     ///
     /// - A turn, and the first press of a key, go to the focused component. A press nobody takes is unhandled.
     /// - The repeats and the release of a key go to the component that took its press, even if the focus moved meanwhile (a behaviour takes every event of a key it took
@@ -236,13 +236,13 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         now: u32,
         event: &ControlEvent,
         seed: u32,
-        cells: &dyn Cells,
+        sources: &Sources,
     ) -> RouteResult {
         let Some(slot) = event.control().key_slot() else {
-            return self.offer(now, self.focused(), event, seed, cells);
+            return self.offer(now, self.focused(), event, seed, sources);
         };
         if event.first_press() {
-            let result = self.offer(now, self.focused(), event, seed, cells);
+            let result = self.offer(now, self.focused(), event, seed, sources);
             self.held[slot] = match result {
                 RouteResult::HandledBy(id, _) => id.0 + 1,
                 RouteResult::Unhandled => 0,
@@ -255,7 +255,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         }
         match holder {
             0 => RouteResult::Unhandled,
-            held => self.offer(now, Some(ComponentId(held - 1)), event, seed, cells),
+            held => self.offer(now, Some(ComponentId(held - 1)), event, seed, sources),
         }
     }
 
@@ -265,7 +265,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         id: Option<ComponentId>,
         event: &ControlEvent,
         seed: u32,
-        cells: &dyn Cells,
+        sources: &Sources,
     ) -> RouteResult {
         let Some(id) = id else {
             return RouteResult::Unhandled;
@@ -274,7 +274,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
             .components
             .get_mut(id.index())
             .and_then(Option::as_mut)
-            .and_then(|component| component.route(now, event, seed, cells, &mut self.texts));
+            .and_then(|component| component.route(now, event, seed, sources, &mut self.texts));
         match taken {
             Some(action) => RouteResult::HandledBy(id, action),
             None => RouteResult::Unhandled,

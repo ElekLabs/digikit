@@ -366,6 +366,43 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             Err(_) => return E_NOT_FOUND,
         }
+        // the shortcut tables, the declaration tables and the menu row, judged now: the load would refuse damaged ones, or a file past the limits, when the old module is gone already
+        let exports = new
+            .items(dkheader::tag::EXPORTS)
+            .map_or(&[][..], |(_, items)| items);
+        let name = core::slice::from_raw_parts(c.f.add(H_NAME), cstr_len(c.f.add(H_NAME), 31));
+        let tables = crate::package::bindings::would_admit(
+            &crate::package::core_api::REAL_CORE,
+            rec,
+            name,
+            c.f,
+            &c.head,
+            exports,
+        );
+        let tables = tables.map_err(|refusal| refusal.status()).and_then(|()| {
+            crate::package::declarations::would_admit(
+                &crate::package::core_api::REAL_CORE,
+                rec,
+                c.f,
+                &c.head,
+                exports,
+            )
+        });
+        if let Err(status) = tables {
+            self.refusal
+                .set(RefusalDetail::new(RULE_FILE, k as u8, status as u32));
+            return status;
+        }
+        let named = new
+            .items(dkheader::tag::NAME)
+            .and_then(|(_, item)| dkheader::DisplayName::read(item))
+            .is_some();
+        let file = crate::package::menu_rows::RowFile::Module { at: k as u8, named };
+        if let Err(status) = self.would_admit_menu_row(rec, &c, exports, file) {
+            self.refusal
+                .set(RefusalDetail::new(RULE_FILE, k as u8, status as u32));
+            return status;
+        }
         self.live_plan(
             k,
             core::slice::from_raw_parts(c.f.add(c.reg_off as usize), c.reg_size as usize),

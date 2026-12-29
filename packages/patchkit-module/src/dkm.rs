@@ -8,8 +8,10 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
-use crate::module_shortcuts::ModuleShortcuts;
-use crate::registration_floor::RegistrationFloor;
+use crate::module_menu_row::{MenuRowDecl, RowFile};
+use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
+use crate::packed_declaration::PackedDeclaration;
+use crate::registration_floor::{RegistrationFloor, declaration_needs, needs_large_arena};
 use std::collections::{BTreeMap, BTreeSet};
 
 // The layout numbers are `[format]` of sdk/decl, through `dkheader` (the runtime reads the same constants).
@@ -283,13 +285,15 @@ fn table_with_needs(
     kinds_add: &[dkheader::KindDecl],
     callback_order: Option<dkheader::Pair>,
     local: &LocalImports,
-    registration_floor: u32,
+    floors: &[(&str, u32)],
     payloads: &[crate::module::PayloadBody],
     pools: &[dkheader::Resource],
     labels: &[dkheader::Label],
     uses: &[dkheader::Claim],
     shortcuts: &ModuleShortcuts,
+    derived: &[dkheader::Claim],
     identity: Option<dkheader::Identity>,
+    display_name: Option<dkheader::DisplayName>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -338,16 +342,17 @@ fn table_with_needs(
             }),
         }
     }
-    if registration_floor != 0 {
-        let service = dkheader::name_hash("runtime");
+    // the least versions the file requires for what it uses or declares: the runtime's, and the services that take its tables
+    for (name, floor) in floors.iter().filter(|(_, floor)| *floor != 0) {
+        let service = dkheader::name_hash(name);
         match needs.iter_mut().find(|n| n.service == service) {
             Some(n) => {
-                n.min_version = n.min_version.max(registration_floor);
+                n.min_version = n.min_version.max(*floor);
                 n.hard = true;
             }
             None => needs.push(dkheader::Need {
                 service,
-                min_version: registration_floor,
+                min_version: *floor,
                 hard: true,
             }),
         }
@@ -388,6 +393,7 @@ fn table_with_needs(
     resources.extend_from_slice(pools);
     label_items.extend_from_slice(labels);
     claims.extend_from_slice(uses);
+    claims.extend_from_slice(derived);
     exports.extend_from_slice(exports_add);
     hooks.extend_from_slice(hooks_add);
     slots.extend_from_slice(slots_add);
@@ -414,6 +420,7 @@ fn table_with_needs(
     let t = Table {
         payloads: &places,
         identity,
+        display_name,
         provides: &provided,
         needs: &needs,
         platform_needs: &platform_needs,
@@ -464,6 +471,8 @@ pub struct Options {
     pub payloads: Vec<crate::module::PayloadBody>,
     /// What a content module is (`[module]` of its `module.toml`): the `IDENTITY` entry. `None` for a service file and for a module the manifest gives none (a framework).
     pub identity: Option<dkheader::Identity>,
+    /// The name a person reads (`[module] name`): the `NAME` entry. `None` where `identity` is.
+    pub display_name: Option<dkheader::DisplayName>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -519,7 +528,7 @@ pub struct Provided {
     /// ([`hook_device_mask`]).
     pub hooks: Vec<(String, String, Vec<String>)>,
     /// The names of `hooks` that are `optional` (`[[hook]] optional = true`): the `HOOKS` item has `dkheader::HOOK_OPTIONAL` in its entry word, and the loader drops the hook
-    /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`port::hooks_missing_on_ports`).
+    /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`ServiceTakes::missing_on_ports`).
     pub optional_hooks: Vec<String>,
     /// The patches the service takes (`[[patch]]`): (patch name of the port, devices it is for; empty: every device). Each is a `HOOKS` item with the entry
     /// `HOOK_ENTRY_PATCH` and the device mask in its top byte; the bytes come from the service's `init` (`dk_service_declare_patch`), not from the file.
@@ -595,13 +604,6 @@ fn file_sha(file: &[u8]) -> [u8; 32] {
     h.finalize().into()
 }
 
-fn valid_name(n: &str) -> bool {
-    !n.is_empty()
-        && n.len() < NAME_LEN
-        && n.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'/'))
-}
-
 /// Pack a ColdFire object. The entry points are the fields of its `dk_module` constant. Every undefined symbol is an import resolved by the
 /// runtime's table at load time; only 32-bit absolute relocations may name one.
 pub fn pack(obj: &Dko, o: &Options) -> Result<Vec<u8>> {
@@ -668,7 +670,7 @@ pub fn pack_full_max(
 
 /// Pack an object (or none), the keys table and a DSP section (see [`crate::dkmdsp`]; empty: none). The table at the header's 0x90 pair is the
 /// keys table (`dkheader::table`, from `dkheader::write_keys`; size 0 for a module with no machine and no effect). The module declares its
-/// machines, pages and parameters with builder calls in `init`.
+/// machines, pages and parameters in its declaration tables.
 pub fn pack_keys(obj: Option<&Dko>, keys: &[u8], dsp: &[u8], o: &Options) -> Result<Vec<u8>> {
     pack_keys_with_declared(obj, keys, dsp, o, &Declared::default())
 }
@@ -680,6 +682,8 @@ pub(crate) struct Declared<'a> {
     pub service_imports: &'a [crate::module::ServiceImport],
     /// The least runtime the file needs, besides what its imports and tables need (0: none).
     pub runtime_floor: u32,
+    /// The claims the packer itself derives, besides those of the keys table (`sample_client`).
+    pub claims: &'a [dkheader::Claim],
     /// The ids of the platform modules the manifest `requires` (`core/usb-bulk`): each is a hard platform need (`NEEDS` bit 1), met by the image's `platform_set`.
     pub platform_requires: &'a [String],
 }
@@ -785,6 +789,18 @@ pub fn pack_data_only_max(
     )
 }
 
+/// Why `dkheader::valid_module_name` refuses `name`, and what to choose instead.
+fn bad_name(name: &str) -> String {
+    if dkheader::reserved_module_name(name.as_bytes()) {
+        format!(
+            "bad module name {name:?}: {}",
+            dkheader::RESERVED_MODULE_ADVICE
+        )
+    } else {
+        format!("bad module name {name:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /")
+    }
+}
+
 fn pack_inner(
     obj: Option<&Dko>,
     data_only: bool,
@@ -813,6 +829,7 @@ fn pack_inner(
             section: Some(".text".into()),
             value: 0,
             global: true,
+            size: 0,
         }],
         relocs: vec![],
     };
@@ -823,11 +840,8 @@ fn pack_inner(
             obj.arch
         ));
     }
-    if !valid_name(&o.name) {
-        return Err(err!(
-            "module name {:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /",
-            o.name
-        ));
+    if !dkheader::valid_module_name(o.name.as_bytes()) {
+        return Err(err!("{}", bad_name(&o.name)));
     }
     let defined: BTreeSet<&str> = obj
         .symbols
@@ -922,17 +936,56 @@ fn pack_inner(
     } else {
         [Some(0), None, None, None]
     };
-    // the actions and default key bindings of a content module (a data-only module and a service declare none)
+    // the actions and default key bindings of a content module (a data-only module and a service declare none); a count is checked against the byte size of its table in the object
+    let size = |n: &str| {
+        obj.symbols
+            .iter()
+            .find(|s| s.name == n && s.section.is_some())
+            .and_then(|s| u32::try_from(s.size).ok())
+            .filter(|&bytes| bytes != 0)
+    };
     let shortcuts = if data_only {
         ModuleShortcuts::default()
     } else {
-        ModuleShortcuts::extract(&image, &relocs, &sym)?
+        ModuleShortcuts::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
     };
+    // what a content module declares in tables; a data-only module and a service declare nothing
+    let declaration = if data_only {
+        PackedDeclaration::default()
+    } else {
+        PackedDeclaration::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
+    };
+    if o.service.is_some() && !declaration.is_empty() {
+        return Err(err!(
+            "a service file declares no machines, effects, parameters or pages: only a content module does"
+        ));
+    }
     if o.service.is_some() && !shortcuts.is_empty() {
         return Err(err!(
             "a service file declares no actions or key bindings: only a content module does"
         ));
     }
+    // the row in the DIGIKIT menu, of a content module or a service file
+    let menu_row = if data_only {
+        None
+    } else {
+        let is_code = |at: u32| {
+            obj.sections.iter().any(|s| {
+                s.kind == "text"
+                    && linked
+                        .places
+                        .get(&s.name)
+                        .is_some_and(|&p| (p..p + u64::from(s.size)).contains(&u64::from(at)))
+            })
+        };
+        let file = match o.service {
+            Some(_) => RowFile::Service,
+            None => RowFile::Module {
+                named: o.display_name.is_some(),
+            },
+        };
+        MenuRowDecl::extract(&image, &relocs, &sym, &is_code, file)?
+    };
     // the ABI fingerprint of a service built with `dkrt-svc-rt`: the value of the data symbol `dk_svc_abi` (a big-endian word in the image)
     let svc_abi = match sym("dk_svc_abi")? {
         None => 0,
@@ -1104,6 +1157,20 @@ fn pack_inner(
             .iter()
             .map(|&(a, b)| dkheader::Pair { a, b }),
     );
+    exports.extend(
+        declaration
+            .exports()
+            .iter()
+            .map(|&(a, b)| dkheader::Pair { a, b }),
+    );
+    if let Some((a, b)) = menu_row.map(|row| row.export()) {
+        if exports.iter().any(|p| p.a == a) {
+            return Err(err!(
+                "the service lists dk_module_menu_row in its exports: remove it, the packer exports the row itself"
+            ));
+        }
+        exports.push(dkheader::Pair { a, b });
+    }
     exports.sort_by_key(|p| p.a);
     let callback_order = o.service.as_ref().and_then(|s| {
         s.callback_order.map(|b| dkheader::Pair {
@@ -1111,71 +1178,100 @@ fn pack_inner(
             b,
         })
     });
-    let registration_floor = RegistrationFloor {
-        query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
-        registers_service: !local.owners.is_empty()
-            || callback_order.is_some()
-            || exports.iter().any(|e| e.b & dkheader::EXPORT_BOUND != 0),
-        processor_part: obj
-            .sections
-            .iter()
-            .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
-        module_exports: o.service.is_none() && !exports.is_empty(),
-        module_identity: o.identity.is_some(),
+    let write = |large_arena: bool| -> Result<Vec<u8>> {
+        let registration_floor = RegistrationFloor {
+            declaration_tables: !declaration.is_empty(),
+            query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
+            registers_service: !local.owners.is_empty()
+                || callback_order.is_some()
+                || exports.iter().any(|e| e.b & dkheader::EXPORT_BOUND != 0),
+            processor_part: obj
+                .sections
+                .iter()
+                .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
+            command_part: obj
+                .sections
+                .iter()
+                .any(|s| s.name.contains("DK_SVC_COMMAND")),
+            parameters_part: obj
+                .sections
+                .iter()
+                .any(|s| s.name.contains("DK_SVC_PARAMETERS")),
+            module_exports: o.service.is_none() && !exports.is_empty(),
+            module_identity: o.identity.is_some(),
+            module_bindings: !shortcuts.bindings().is_empty(),
+            large_arena,
+            menu_row: menu_row.is_some(),
+        }
+        .runtime();
+        let floors: Vec<(&str, u32)> = declaration_needs(
+            declaration.declares_machines(),
+            declaration.declares_effects(),
+        )
+        .chain([("runtime", registration_floor)])
+        .collect();
+        let table = table_with_needs(
+            reg,
+            &imports,
+            &provides,
+            &exports,
+            &svc_hooks,
+            &svc_slots,
+            &svc_kinds,
+            callback_order,
+            &local,
+            &floors,
+            &o.payloads,
+            o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
+            o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
+            o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
+            &shortcuts,
+            declared.claims,
+            o.identity,
+            o.display_name,
+        )?;
+        // the boot planner captures the table of every package up to that size: a module with a larger table would not load
+        if table.len() > dkheader::table::BOOT_TABLE_MAX {
+            return Err(err!(
+                "the header table is {} bytes, over the boot planner's {}-byte limit: declare fewer exports, needs or claims",
+                table.len(),
+                dkheader::table::BOOT_TABLE_MAX
+            ));
+        }
+        emit(&EmitParts {
+            name: &o.name,
+            version: o.version,
+            role: if o.service.is_some() {
+                ROLE_SERVICE
+            } else {
+                ROLE_MODULE
+            },
+            // the runtime version the module needs, and the trace flag
+            runtime_word: runtime_need(
+                needed_runtime(imports.iter().copied())
+                    .max(registration_floor)
+                    .max(declared.runtime_floor),
+            ) | if o.trace { FLAG_TRACE } else { 0 },
+            svc_abi,
+            image: &image,
+            bss: linked.bss_size as u32,
+            align,
+            imports: &imports,
+            relocs: &relocs,
+            entries: [init, fini, tick, menu],
+            table: &table,
+            dsp,
+            payloads: &o.payloads,
+            max_file,
+        })
+    };
+    // what a load takes of the arena is read from the file itself, as the runtime's fit reads it; the floor adds bytes to the header table only, none to the arena
+    let file = write(false)?;
+    if needs_large_arena(needs(&file)?.arena_total()) {
+        write(true)
+    } else {
+        Ok(file)
     }
-    .runtime();
-    let table = table_with_needs(
-        reg,
-        &imports,
-        &provides,
-        &exports,
-        &svc_hooks,
-        &svc_slots,
-        &svc_kinds,
-        callback_order,
-        &local,
-        registration_floor,
-        &o.payloads,
-        o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
-        o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
-        o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
-        &shortcuts,
-        o.identity,
-    )?;
-    // the boot planner captures the table of every package up to that size: a module with a larger table would not load
-    if table.len() > dkheader::table::BOOT_TABLE_MAX {
-        return Err(err!(
-            "the header table is {} bytes, over the boot planner's {}-byte limit: declare fewer exports, needs or claims",
-            table.len(),
-            dkheader::table::BOOT_TABLE_MAX
-        ));
-    }
-    emit(&EmitParts {
-        name: &o.name,
-        version: o.version,
-        role: if o.service.is_some() {
-            ROLE_SERVICE
-        } else {
-            ROLE_MODULE
-        },
-        // the runtime version the module needs, and the trace flag
-        runtime_word: runtime_need(
-            needed_runtime(imports.iter().copied())
-                .max(registration_floor)
-                .max(declared.runtime_floor),
-        ) | if o.trace { FLAG_TRACE } else { 0 },
-        svc_abi,
-        image: &image,
-        bss: linked.bss_size as u32,
-        align,
-        imports: &imports,
-        relocs: &relocs,
-        entries: [init, fini, tick, menu],
-        table: &table,
-        dsp,
-        payloads: &o.payloads,
-        max_file,
-    })
 }
 
 /// What [`emit`] lays out as a file.
@@ -1365,8 +1461,8 @@ impl Dkm {
         let nl = name_raw.iter().position(|b| *b == 0).unwrap_or(NAME_LEN);
         let name =
             String::from_utf8(name_raw[..nl].to_vec()).map_err(|_| err!("name is not UTF-8"))?;
-        if !valid_name(&name) {
-            return Err(err!("bad module name {name:?}"));
+        if !dkheader::valid_module_name(name.as_bytes()) {
+            return Err(err!("{}", bad_name(&name)));
         }
         let image_size = get(f, H_IMAGE_SIZE) as usize;
         let image = rng(get(f, H_IMAGE_OFF) as usize, image_size)?.to_vec();
@@ -1467,6 +1563,7 @@ pub(crate) mod tests {
             section: section.map(String::from),
             value,
             global: true,
+            size: 0,
         }
     }
     fn rel(section: &str, offset: u64, t: &str, symbol: &str, addend: i64) -> DkoReloc {
@@ -1525,6 +1622,7 @@ pub(crate) mod tests {
         Options {
             payloads: vec![],
             identity: None,
+            display_name: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1707,6 +1805,7 @@ pub(crate) mod tests {
         let id = Identity::new(module_type::FX, category::FX, "fadedlimes").unwrap();
         let o = Options {
             identity: Some(id),
+            display_name: None,
             version: 0x0001_0203,
             ..opts()
         };
@@ -2065,7 +2164,7 @@ pub(crate) mod tests {
         assert_eq!(&f[H_SVC_ABI..H_SVC_ABI + 4], &[0u8; 4]);
         // no import is linked: the file needs no runtime version, any runtime of the same format loads it
         assert_eq!(get(&f, H_RUNTIME), 0);
-        let f = pack_keys(Some(&object()), &[], &[0u8; 16], &opts()).unwrap();
+        let f = pack_keys(Some(&object()), &[], &dsp_section(100, 0), &opts()).unwrap();
         assert_eq!(&f[H_ROLE..H_ROLE + 8], &[0u8; 8]);
         let traced = Options {
             trace: true,
@@ -2097,7 +2196,7 @@ pub(crate) mod tests {
     }
 
     /// A DSP section of an 8-byte image with BSS bytes of bss and one version 3 voice with `voices` states of 20 bytes (0: version 2).
-    fn dsp_section(bss: u32, voices: u32) -> Vec<u8> {
+    pub(crate) fn dsp_section(bss: u32, voices: u32) -> Vec<u8> {
         crate::dkmdsp::DspSection {
             sample_tracks: None,
             device: 1,
@@ -2119,6 +2218,26 @@ pub(crate) mod tests {
             fxs: vec![],
         }
         .encode()
+    }
+
+    /// The floor of a large file is judged on what a load takes of the arena (`Needs::arena_total`), not on image and bss: a module's block holds its record too.
+    #[test]
+    fn a_module_whose_block_fits_no_small_arena_declares_the_large_arena_floor() {
+        let packed = |bss: u32| {
+            let mut o = object();
+            o.sections[2].size = bss;
+            o.stamp_isa();
+            let f = pack(&o, &opts()).unwrap();
+            (needs(&f).unwrap(), Dkm::parse(&f).unwrap())
+        };
+        let large = crate::sdkgen::large_arena_runtime();
+        let image = packed(12).1.image.len() as u32;
+        // image and bss fill the 512 KiB arena but for one row: the record behind them does not fit
+        let (n, d) = packed(524_256 - 32 - image);
+        assert!(dkheader::arena_block(image + d.bss).unwrap() <= 524_256);
+        assert!(n.arena_total() > 524_256);
+        assert_eq!(d.runtime_min, large);
+        assert!(packed(500_000).1.runtime_min < large);
     }
 
     #[test]
@@ -2328,10 +2447,10 @@ pub(crate) mod tests {
         assert!(!table["dk_settings_open"].provided);
         assert_eq!(needed_runtime(["dk_settings_open", "memcpy"]), 0x000700);
         // an import of a service file is a need of its service, not of the runtime: it does not count
-        assert!(table["dk_machine_add"].provided);
-        assert_eq!(needed_runtime(["dk_machine_add"]), 0);
+        assert!(table["dk_machine_page_set_turn_scale"].provided);
+        assert_eq!(needed_runtime(["dk_machine_page_set_turn_scale"]), 0);
         assert_eq!(
-            needed_runtime(["dk_machine_add", "dk_settings_open"]),
+            needed_runtime(["dk_machine_page_set_turn_scale", "dk_settings_open"]),
             0x000700
         );
         assert!(
@@ -2351,8 +2470,9 @@ pub(crate) mod tests {
         assert_eq!(Dkm::parse(&f).unwrap().imports, vec!["dk_settings_open"]);
         // one that links only a service import, or nothing of the SDK, needs no runtime version
         let mut o = entry_object(&[0, 8]);
-        o.symbols.push(sym("dk_machine_add", None, 0));
-        o.relocs.push(rel(".text", 0, "cf.32", "dk_machine_add", 0));
+        o.symbols.push(sym("dk_machine_page_set_turn_scale", None, 0));
+        o.relocs
+            .push(rel(".text", 0, "cf.32", "dk_machine_page_set_turn_scale", 0));
         o.stamp_isa();
         assert_eq!(get(&pack(&o, &opts()).unwrap(), H_RUNTIME), 0);
         assert_eq!(get(&pack(&object(), &opts()).unwrap(), H_RUNTIME), 0);
@@ -2721,6 +2841,7 @@ pub(crate) mod tests {
         };
         assert!(with(&|g| put(g, 4, 2)).contains("format 2 is not supported"));
         assert!(with(&|g| g[H_NAME] = b' ').contains("bad module name"));
+        assert!(with(&|g| g[H_NAME..H_NAME + 3].copy_from_slice(b"fx/")).contains("bad module name"));
         assert!(with(&|g| put(g, H_ROLE, 3)).contains("role 3 is not supported"));
         // the first relocation: past the image, an unknown kind, an import that is not in the import table
         let at = get(&f, H_RELOC_OFF) as usize;

@@ -4,8 +4,14 @@
 // refuse. The read side (what the menus, the notice strip and the dialogs show) and the calls firmware makes of the workspace (the start, a new
 // firmware, the ticks, the file watcher, a reset) are here too. Everything is built from `deps`: no module-level state, so a test gives fakes.
 import { createEffect, createMemo, createSignal } from 'solid-js';
-import { isEmpty, type DspReportSource, type WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
+import {
+  isEmpty,
+  type DspReportSource,
+  type QuitDecision,
+  type WorkspaceHost,
+} from '@digi/workbench-core/host/workspace.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
+import { createCloseGuard } from '@digi/workbench-core/jobs/close-guard.ts';
 import type { JobLogger, JobsApp, JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../emulator/firmware';
@@ -38,6 +44,8 @@ import type { CleanStopDeps } from './target/clean-stop';
 import { createEmulatorTarget } from './target/emulator';
 import type { CardModules } from './target/stale-modules';
 import type { NativeDeps } from './target/takeover';
+import type { SetupResult } from '../emulator/run-state';
+import { createSetupNotice } from './setup-notice';
 import { createStaleModulesNotice } from './stale-modules-notice';
 import { createSessionView, NOTICE } from './view';
 import type { NoticeAction, Notices } from '../notices/notices';
@@ -57,13 +65,15 @@ export interface SessionDeps {
   logJob: JobLogger;
   /** The app's notices: a failed start or save, the recovery offer and why the start was cold are raised here. */
   notices: Notices;
-  /** The shell's last-event text in the status bar. */
+  /** What the runtime of the selected target (emulator or device) reports about its boot when it is not a normal one (the boot monitor's reading); the setup notice shows it. */
+  runtimeReport(): string | undefined;
+  /** A message for the status bar: a confirmation, or why a command did not run. */
   announce(text: string): void;
   firmware: {
     source(): { path: string } | undefined;
     emulatorLoaded(): boolean;
-    /** The emulator reports a status: it has started. */
-    status(): unknown;
+    /** How the setup after the last boot ended: a failed one is a notice (`setup-notice.ts`). */
+    setup(): SetupResult | undefined;
     /** The file watcher is on. */
     watching(): boolean;
     defaultRuntime(): boolean;
@@ -99,9 +109,12 @@ export interface SessionDeps {
   /** The time of a device event (the planner reads no clock). */
   now?(): Date;
   /** The questions, asked in the app's own UI (no browser dialog). An abort of `signal` answers Cancel. */
-  confirm(message: string, action: string, signal?: AbortSignal): Promise<boolean>;
+  confirm(message: string, action: string, signal?: AbortSignal, stay?: string): Promise<boolean>;
   /** The question of leaving a workspace with changes: Save, Don't Save or Cancel. An abort of `signal` answers Cancel. */
-  decide(prompt: { message: string; save: string; discard: string }, signal?: AbortSignal): Promise<LeaveChoice>;
+  decide(
+    prompt: { message: string; save: string; discard: string; stay?: string },
+    signal?: AbortSignal,
+  ): Promise<LeaveChoice>;
   /** The question of a write that takes too long: leave without it, keep waiting, or Cancel. */
   slow(prompt: { message: string; leave: string; wait: string }): Promise<SlowChoice>;
   pickFirmware(start: string | null): Promise<string | null>;
@@ -115,29 +128,35 @@ const leaveActionOf = (command: Command): LeaveAction =>
 
 export function createWorkspaceSession(deps: SessionDeps) {
   const { host, document, workspaces, firmware } = deps;
-  const act = (
-    kind: 'locateFirmware' | 'useCurrentFirmware' | 'restoreRecovery' | 'discardRecovery' | 'updateCardModules',
-    label: string,
-  ): NoticeAction => ({
+  const act = (command: Command, label: string): NoticeAction => ({
     label,
-    run: () => void submit({ kind }),
-    disabled: () => !explain({ kind }).enabled,
+    run: () => void submit(command),
+    disabled: () => !explain(command).enabled,
   });
   const view = createSessionView({
     notices: deps.notices,
     failureActions: (action) =>
       action === 'locate-firmware'
-        ? [act('locateFirmware', 'Locate Firmware…')]
+        ? [act({ kind: 'locateFirmware' }, 'Locate Firmware…')]
         : action === 'use-current-firmware'
-          ? [act('useCurrentFirmware', 'Use Current Firmware')]
+          ? [act({ kind: 'useCurrentFirmware' }, 'Use Current Firmware')]
           : [],
-    recoveryActions: () => [act('restoreRecovery', 'Restore Unsaved Changes'), act('discardRecovery', 'Discard')],
+    recoveryActions: () => [
+      act({ kind: 'restoreRecovery' }, 'Restore Unsaved Changes'),
+      act({ kind: 'discardRecovery' }, 'Discard'),
+    ],
+    restoreActions: () => [act({ kind: 'setRestoreCheckpoint', restore: true }, 'Turn on')],
+    restoreOn: () => document.current()?.emulator?.restoreCheckpoint,
   });
   const draftDialog = createDraftDialog();
-  /** The session's state beyond what the document and the queue say: `quitting` is entered by the Quit's last step. */
-  const [state, setState] = createSignal<'running' | 'quitting'>('running');
+  /**
+   * The session's state beyond what the document and the queue say: quitting is entered by the Quit's last step, with who keeps the
+   * workspace (`hostKeeps`: the host, because the card could not be read).
+   */
+  const [state, setState] = createSignal<'running' | 'quitting' | 'hostKeeps'>('running');
   const workingCopy = createWorkingCopy({ host, document });
   const jobs = createSessionJobs(deps.jobs);
+  const closeGuard = createCloseGuard(deps.jobs);
   /** What the open workspace's document declares: the emulator and the device are its targets, and a write asks the one it has. */
   const device = createDeviceTarget({
     document,
@@ -183,7 +202,6 @@ export function createWorkspaceSession(deps: SessionDeps) {
    */
   const reported = {
     source: createMemo(() => firmware.source()?.path),
-    started: createMemo(() => !!firmware.status()),
     watching: createMemo(firmware.watching),
     emulatorLoaded: createMemo(firmware.emulatorLoaded),
   };
@@ -203,7 +221,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
         sides: () => (beside ? beside.others() : queued ? queue.sides() : []),
       },
       targets: () => ({ emulator: emulator.facts(), device: device.facts() }),
-      quitting: () => state() === 'quitting',
+      quitting: () => state() !== 'running',
       slot: isSlot,
       slotRoot: workspaces.slotRoot,
       card: emulator.mount,
@@ -211,10 +229,10 @@ export function createWorkspaceSession(deps: SessionDeps) {
       recoveryOffered: () => deps.notices.has(NOTICE.recovery),
       copied: workingCopy.copied,
       holds,
+      closeWarning: closeGuard.warning,
       target: deps.target.current,
       firmware: {
         source: reported.source,
-        status: reported.started,
         watching: reported.watching,
         emulatorLoaded: reported.emulatorLoaded,
         defaultRuntime: firmware.defaultRuntime,
@@ -234,9 +252,10 @@ export function createWorkspaceSession(deps: SessionDeps) {
     workingCopy,
     view,
     logJob: deps.logJob,
+    stopWork: closeGuard.stopWork,
     prepareCard: deps.prepareCard,
     announce: deps.announce,
-    enterQuitting: () => setState('quitting'),
+    enterQuitting: (hostKeeps) => setState(hostKeeps ? 'hostKeeps' : 'quitting'),
     ask: {
       confirm: deps.confirm,
       decide: deps.decide,
@@ -261,11 +280,12 @@ export function createWorkspaceSession(deps: SessionDeps) {
   });
 
   /** The host keeps the latest document and its place in memory: when this page cannot answer at quit, the host persists it. */
-  createEffect(() => {
+  const track = () => {
     const doc = document.current();
     const root = document.root();
-    void host.track(doc && root ? doc : null, doc && root ? root : null).catch(() => {});
-  });
+    return host.track(doc && root ? doc : null, doc && root ? root : null);
+  };
+  createEffect(() => void track().catch(() => {}));
 
   async function submit(command: Command): Promise<Result> {
     const result = await queue.submit(command);
@@ -280,7 +300,13 @@ export function createWorkspaceSession(deps: SessionDeps) {
   createStaleModulesNotice({
     notices: deps.notices,
     stale: () => emulator.facts().staleModules,
-    action: act('updateCardModules', 'Update Card Modules'),
+    action: act({ kind: 'updateCardModules' }, 'Update Card Modules'),
+  });
+  createSetupNotice({
+    notices: deps.notices,
+    emulator: () => deps.target.current().kind === 'emulator',
+    setup: firmware.setup,
+    runtimeReport: deps.runtimeReport,
   });
   createAutosaver({ submit, document });
   const { warning } = createWorkspaceTarget({
@@ -298,8 +324,14 @@ export function createWorkspaceSession(deps: SessionDeps) {
     explain,
     /** The guard of a handler that is not a session command (the Rename popover): it acts only where the planner enables it. */
     act: guarded(explain, deps.announce),
-    /** The app is asked to close or quit: whether it may now. */
-    quit: () => ran({ kind: 'quit' }),
+    /** The app is asked to close or quit: whether it may now, and who keeps the workspace. */
+    quit: async (): Promise<QuitDecision> => {
+      if (!(await ran({ kind: 'quit' }))) return 'stay';
+      if (state() !== 'hostKeeps') return 'quit';
+      // the host writes what it tracks: it has the latest document before it goes, also when the quit's own cleanup made it drop it
+      await track();
+      return 'keep';
+    },
     /** The workspace's emulator is starting: its card is mounted or booting and not yet running. */
     starting: emulator.starting,
     /** The runtime and DSP choices the mounted card booted with; none while no card runs. */
@@ -328,6 +360,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
     },
     /** The New Workspace dialog is open: the inquiry of a New is pending. */
     draft: draftDialog.open,
+    /** The draft dialog's own error line (a failed firmware picker). */
+    draftError: draftDialog.error,
     /** The document has changes the folder does not have (a changed card is asked separately). What a device showed is not one. */
     edited: () => document.changed(),
     /** The New Workspace dialog's Create answers the question the New command asked, its dismissal answers Cancel. */
@@ -352,18 +386,22 @@ export function createWorkspaceSession(deps: SessionDeps) {
     warning,
     /** The Target menu's state of the emulator, from the emulator target's own lifecycle: it goes on while another target is selected. */
     emulatorLifecycle: () => emulator.facts().lifecycle,
+    emulatorCardHeld: () => emulator.facts().active,
     /** The Target menu's detail of the device: what the workspace saw on it last. */
     hardwareDetail: () => lastSeenText(saved()?.document.hardware?.lastSeen),
     /** Whether the open workspace restores its checkpoint on open; none without an emulator section. */
     restoreCheckpoint: () => saved()?.document.emulator?.restoreCheckpoint,
     /** The firmware file a new workspace would use: the app's current one. */
     firmwarePath: () => firmware.source()?.path,
-    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is a notice. */
+    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is the dialog's error line (the dialog is modal, a notice would be behind it). */
     chooseFirmware: async () => {
+      draftDialog.retry();
       try {
         return await deps.pickFirmware(firmware.source()?.path ?? null);
       } catch (e) {
-        deps.notices.post({ tone: 'error', text: `Choosing firmware failed. ${errorText(e)}` }, e);
+        const text = `Choosing firmware failed. ${errorText(e)}`;
+        draftDialog.fail(text);
+        deps.notices.record('error', text, e);
         return null;
       }
     },

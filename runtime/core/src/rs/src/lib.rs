@@ -22,6 +22,8 @@ use core::ptr::{addr_of, read_volatile, write_volatile};
 use dkrt_sdk::*;
 
 mod api;
+mod restart;
+mod restart_note;
 mod arena;
 mod dev;
 mod memory;
@@ -68,7 +70,7 @@ mod transport;
 mod store_cmds;
 mod admin_cmds;
 
-pub use resident_query::dkrt_service_query;
+pub use resident_query::{dkrt_service_command, dkrt_service_query};
 
 #[cfg(not(test))]
 #[panic_handler]
@@ -126,7 +128,7 @@ mod package;
 use package::loader;
 
 #[cfg(test)]
-mod contract_tests;
+mod contract_assembly_tests;
 #[cfg(test)]
 mod fake_boot_env;
 #[cfg(test)]

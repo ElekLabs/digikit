@@ -2,6 +2,9 @@
 use super::c_types::CCell;
 use dkcontrols::{curve_of_feel, Cell, CellKind, Cells};
 
+/// The device whose feel table a script reads: the roles a story names feel the same on every device.
+const STORY_DEVICE: u32 = 2;
+
 pub struct StoryCells {
     cells: Vec<Cell>,
 }
@@ -22,9 +25,11 @@ impl StoryCells {
                     }
                 },
                 value: c.value,
-                curve: curve_of_feel(c.feel).unwrap_or_else(|| {
-                    // a stock role needs the device files' feel tables, which a story does not carry: a script that names one is wrong, loudly
-                    panic!("a story cell has the feel {:#x}: only the digikit feels", c.feel)
+                curve: curve_of_feel(STORY_DEVICE, c.feel).unwrap_or_else(|| {
+                    panic!(
+                        "a story cell has the feel {:#x}: DK_FEEL_STEPPED or a DK_ROW_* role",
+                        c.feel
+                    )
                 }),
             })
             .collect();

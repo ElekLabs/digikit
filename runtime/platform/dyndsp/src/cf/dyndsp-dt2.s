@@ -33,11 +33,15 @@ dyndsp_info:
     .long   _dd_vfirst
     .long   DYN_TYPES
     .long   _dd_vcount
-    .long   56
+    .long   60
     DSP_IMPORT _dv_exp2
     DSP_IMPORT _dv_frame_hw
     DSP_IMPORT _dv_frame_sw
     DSP_IMPORT _dk_step
+    DSP_IMPORT _dk_playhead
+    DSP_IMPORT _dk_playhead_age
+    DSP_IMPORT _dk_playhead_sel
+    DSP_IMPORT _dk_playhead_serial
     DSP_IMPORT _dl_slots
     DSP_IMPORT _dv_bcw
     DSP_IMPORT _dv_blk

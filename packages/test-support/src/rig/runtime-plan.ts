@@ -113,7 +113,7 @@ export interface PreparedRuntimePlan {
 
 /**
  * Offline plan preparation of the patch set (`apply --set`): its result is the image, plan and address map hashed in
- * dist/bytes/images.sha256, so this file does not count as running patchkit live. An explicit module list goes through
+ * dist/bytes/images-<device>.sha256, so this file does not count as running patchkit live. An explicit module list goes through
  * runtime-plan-modules.ts. Also supplies startup instrumentation before a daemon exists.
  */
 export function prepareRuntimePlanOffline(
@@ -126,11 +126,11 @@ export function prepareRuntimePlanOffline(
   return prepareOfflineWith(patchkitCovered, options, directory, artifacts, symbols);
 }
 
-/** `apply --set` is covered by dist/bytes/images.sha256 only for a firmware and patch set that file has a line for (the acceptance cells). */
+/** `apply --set` is covered by dist/bytes/images-<device>.sha256 only for a firmware and patch set that file has a line for (the acceptance cells). */
 function assertCovered({ device, firmware, runtime }: Pick<SessionOptions, 'device' | 'firmware' | 'runtime'>): void {
   const set = patchSetOf(runtime?.patchSet);
-  const file = path.join(repoRoot(), 'dist/bytes/images.sha256');
-  if (!fs.existsSync(file)) throw new Error(`missing ${file}: run nx run patchkit:device-images`);
+  const file = path.join(repoRoot(), `dist/bytes/images-${device}.sha256`);
+  if (!fs.existsSync(file)) throw new Error(`missing ${file}: run nx run patchkit:device-images--${device}`);
   if (
     !fs
       .readFileSync(file, 'utf8')
@@ -138,7 +138,7 @@ function assertCovered({ device, firmware, runtime }: Pick<SessionOptions, 'devi
       .some((line) => line.startsWith(`${device}-${firmware} ${set} image `))
   )
     throw new Error(
-      `${device} ${firmware} with patch set ${set} is not in dist/bytes/images.sha256: add the firmware to CELLS in tools/nx/device-inputs.mjs, or run patchkit through runtime/patchkit.ts (a live test)`,
+      `${device} ${firmware} with patch set ${set} is not in dist/bytes/images-${device}.sha256: add the firmware to CELLS in tools/nx/device-inputs.mjs, or run patchkit through runtime/patchkit.ts (a live test)`,
     );
 }
 
@@ -187,7 +187,7 @@ const copyListed =
 
 /**
  * Offline plan preparation for a static list of module roots from image-roots.json: the image, plan and address map were made ahead
- * (hashed in dist/bytes/images.sha256), so this file does not count as running patchkit live. A list that is not in the file fails.
+ * (hashed in dist/bytes/images-<device>.sha256), so this file does not count as running patchkit live. A list that is not in the file fails.
  */
 export function prepareRuntimePlanListedOffline(
   options: Pick<SessionOptions, 'device' | 'firmware' | 'runtime'>,

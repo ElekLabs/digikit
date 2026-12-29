@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
 import {
+  AGED_MS,
   MAX_OVERTAKE,
   PROTOCOL_VERSION,
   acquire,
@@ -152,7 +153,7 @@ describe('emu-slot order and run guarantee', () => {
   const ticket = (dir, id, fields) =>
     fs.writeFileSync(
       path.join(dir, `wait-${process.pid}.${id}`),
-      JSON.stringify({ at: 1, cores: 1, overtaken: 0, protocol: PROTOCOL_VERSION, ...fields }),
+      JSON.stringify({ at: Date.now(), cores: 1, overtaken: 0, protocol: PROTOCOL_VERSION, ...fields }),
     );
   const headOf = async (parent, holderText) => {
     const dir = path.join(parent, 'emu-slots');
@@ -313,6 +314,54 @@ describe('selectAdmission', () => {
     const old = (overtaken) => w('old', { cores: 8, overtaken, protocol: PROTOCOL_VERSION - 1 });
     expect(round([old(MAX_OVERTAKE), w('new')], 'new', { inUse: 6 })).toEqual({ admit: true, overtaken: [] });
     expect(round([w('old', { protocol: undefined }), w('new')], 'new').admit).toBe(true);
+  });
+});
+
+describe('emu-slot waiting age', () => {
+  const now = 10 * AGED_MS;
+  const order = (waiters, merge) => {
+    const parent = tmp();
+    const dir = path.join(parent, 'emu-slots');
+    fs.mkdirSync(dir);
+    if (merge) fs.writeFileSync(path.join(parent, 'merge-slot.json'), JSON.stringify({ holder: 's', branch: merge }));
+    for (const [i, { waited, ...fields }] of waiters.entries())
+      fs.writeFileSync(
+        path.join(dir, `wait-${process.pid}.${i}`),
+        JSON.stringify({ at: now - waited, cores: 1, protocol: PROTOCOL_VERSION, ...fields }),
+      );
+    return orderedWaiters(dir, 1, now);
+  };
+  const targets = (waiters, merge) => order(waiters, merge).map((w) => w.target);
+  const long = { target: 'long', priority: 600, waited: 1000 };
+  const starting = { target: 'starting', priority: 60, waited: 1000, run: 'new' };
+
+  it('serves a short test that waited AGED_MS before newly added long ones', () => {
+    const short = { target: 'short', priority: 30, waited: AGED_MS };
+    expect(targets([long, starting, short])).toEqual(['short', 'starting', 'long']);
+  });
+
+  it('keeps the order by run and priority below AGED_MS', () => {
+    const short = { target: 'short', priority: 30, waited: AGED_MS - 1 };
+    expect(targets([short, long, starting])).toEqual(['starting', 'long', 'short']);
+  });
+
+  it('serves aged waiters oldest first, after the merge-slot lane', () => {
+    const older = { target: 'older', priority: 30, waited: 3 * AGED_MS };
+    const newer = { target: 'newer', priority: 600, waited: 2 * AGED_MS };
+    const holder = { target: 'holder', priority: 1, waited: 0, branches: ['b'] };
+    expect(targets([newer, older, holder], 'b')).toEqual(['holder', 'older', 'newer']);
+  });
+
+  it('passes over an aged waiter that does not fit at most MAX_OVERTAKE times', () => {
+    const big = { target: 'big', priority: 600, waited: 2 * AGED_MS, cores: 4 };
+    const small = { target: 'small', priority: 30, waited: AGED_MS };
+    const admit = (overtaken) => {
+      const waiters = order([small, big]).map((w) => (w.target === 'big' ? { ...w, overtaken } : w));
+      const me = waiters.find((w) => w.target === 'small').name;
+      return selectAdmission({ waiters, me, used: 2, inUse: 6, capacity: 8 }).admit;
+    };
+    expect(admit(MAX_OVERTAKE - 1)).toBe(true);
+    expect(admit(MAX_OVERTAKE)).toBe(false);
   });
 });
 

@@ -159,12 +159,22 @@ export const resolutionAt = (root, ref, manifest) => {
 const nameOf = (key) => key.slice(0, key.lastIndexOf('@'));
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** True when the path package of `manifest` (relative to the repository root) gains a dependency on a package that was there already: no move of the
+ * resolution, but the manifest still selects the tests of its crate. */
+export const gainedEdge = (before, after, manifest) =>
+  [...after].some(
+    ([key, now]) =>
+      key.endsWith(`+path:${manifest}`) &&
+      now.deps.some((d) => !before.get(key)?.deps.includes(d) && before.has(edgePackage(d))),
+  );
+
 /**
  * @param {Map<string, {features: string[], deps: string[]}> | null} before
  * @param {Map<string, {features: string[], deps: string[]}> | null} after
  * @returns {boolean} true when a side is null, a package of one side has the same name but another version or source on the other (a bump), or a package
- * on both sides differs in features, gains or loses a dependency on a package that is on both sides. Packages only on one side, whose name is not on
- * the other, do not count: what they change in a shared package shows as its features or dependencies.
+ * on both sides differs in features or loses a dependency on a package that is on both sides. A gained dependency does not count, and neither do
+ * packages only on one side, whose name is not on the other: their code arrives through the sources that use it, and what they change in a shared
+ * package shows as its features.
  */
 export const resolutionMoved = (before, after) => {
   if (before === null || after === null) return true;
@@ -177,9 +187,8 @@ export const resolutionMoved = (before, after) => {
     const now = after.get(key);
     if (!now) continue;
     if (!same(was.features, now.features)) return true;
-    // an edge to a package on one side only (a new crate, a removed or renamed one) changes code only through the sources that use it
+    // a new edge (the gaining crate's manifest still counts: gainedEdge), or one to a package on one side only, changes code only through sources
     if (was.deps.some((d) => !now.deps.includes(d) && after.has(edgePackage(d)))) return true;
-    if (now.deps.some((d) => !was.deps.includes(d) && before.has(edgePackage(d)))) return true;
   }
   return false;
 };

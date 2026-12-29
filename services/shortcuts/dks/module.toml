@@ -1,6 +1,7 @@
 [module]
 id = "core/services/shortcuts"
-version = "0.12.0"
+# the version the file provides (PROVIDES), on the scale of the imports' `since`: the dk_shortcuts_* calls are since 0.13.2, dk_shortcuts_check since 0.13.3
+version = "0.13.4"
 name = "shortcuts service"
 category = "core"
 role = "service"
@@ -43,10 +44,6 @@ conflicts = []
 [[service.uses]]
 table = "key_subscribers"
 rows = 1
-
-# The `Query` part (`Q_LIST`): the resident query entry, which the loader binds so a resident app can ask the service for its items.
-[[export]]
-name = "dk_service_query_v1"
 
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/shortcuts`): the file is `shortcuts.dks`.
 [[object]]

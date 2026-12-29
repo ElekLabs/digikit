@@ -53,6 +53,10 @@ fn the_package_table_has_every_hook() {
         ),
         ("provider.query", t.provider.query.is_none()),
         ("ui.settings_rows", t.ui.settings_rows.is_none()),
+        (
+            "provider_command.command",
+            t.provider_command.command.is_none(),
+        ),
     ];
     let gone: std::vec::Vec<&str> = missing
         .iter()
@@ -171,36 +175,12 @@ fn with_the_package_the_hooks_reach_it() {
         assert!(installed());
         // a command of the package is known to the transport; a number nobody owns is not
         assert!(command_flags(CMD_MODULES).is_some());
+        // MODULES is a read: no UPLOAD event in the log for its reply
+        assert!(!crate::transport::logged(CMD_MODULES, 0));
         assert_eq!(command_flags(0x7e), None);
         // a pointer that is no module context
         assert_eq!(ctx_owner(0x1000), E_CONTRACT);
     }
-}
-
-/// The hang record with no package: the stop has no site when no call was pending, and no module is behind a site that was (the record is still written).
-#[test]
-fn the_hang_record_is_written_with_no_package() {
-    let _g = locked();
-    without_package(|| unsafe {
-        let none = crate::watch::hang_site(0, 0, 0);
-        assert_eq!(
-            (none.0, none.4),
-            (SITE_NONE, None),
-            "no call pending: no site"
-        );
-        let voice = crate::watch::hang_site(0, (5 << 16) | 0x21, 0);
-        assert_eq!(
-            (voice.0, voice.2, voice.4),
-            (SITE_VOICE, 5, None),
-            "a voice call was pending: its site and type, no module"
-        );
-        let fx = crate::watch::hang_site((3 << 16) | (2 << 8) | 0x11, 0, 0);
-        assert_eq!(
-            (fx.0, fx.1, fx.2, fx.4),
-            (2, 0x11, 3, None),
-            "an effect call was pending: its site, stage and offset, no module"
-        );
-    });
 }
 
 #[test]

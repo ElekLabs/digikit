@@ -33,10 +33,8 @@ static void level_clamp(const dk_canvas *c)
 static const dk_story level_stories[] = {
     {"level-showcase", level_showcase, 0, "the fader at four values of its range 0..127",
      DK_STORY_PAGE},
-    {"level-null-glyph", level_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked",
-     DK_STORY_PAGE},
-    {"level-clamp", level_clamp, 0, "values above 127 clamp to the last frame, the same as 127",
-     DK_STORY_PAGE},
+    {"level-null-glyph", level_null_glyph, 0, "no glyph: nothing is drawn", DK_STORY_PAGE},
+    {"level-clamp", level_clamp, 0, "a value above 127 shows the same as 127", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_level(unsigned *count)

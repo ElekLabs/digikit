@@ -5,3 +5,8 @@ ruleDirs:
   - rules
 testConfigs:
   - testDir: rule-tests
+# The test-name rules read every test file as one language (`kind: ERROR` catches the JSX it cannot parse): one rule file covers .ts, .tsx and .mjs.
+languageGlobs:
+  typescript:
+    - '**/*.test.tsx'
+    - '**/*.test.mjs'

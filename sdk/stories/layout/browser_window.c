@@ -51,7 +51,7 @@ static void browser_window_short(const dk_canvas *c)
 
 static const dk_story browser_window_stories[] = {
     {"browser-window-showcase", browser_window_showcase, 0,
-     "the cursor in the middle of a long list: the block never moves and every row that fits above and below it shows an item",
+     "the cursor in the middle of a long list: all rows above and below show an item",
      DK_STORY_PAGE},
     {"browser-window-first", browser_window_first, 0,
      "the first item: the rows above the block stay blank", DK_STORY_PAGE},

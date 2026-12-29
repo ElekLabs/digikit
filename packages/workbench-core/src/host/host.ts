@@ -9,6 +9,7 @@ import type { CaptureHost } from '../audition/capture.ts';
 import type { DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
 import type { EditionKind } from '../edition/edition.ts';
+import type { AssetGroups } from '../assets/asset-status.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -140,6 +141,18 @@ export interface MidiHost {
   cancel(): Promise<void>;
 }
 
+/** A MIDI input of the computer, for the MIDI Controller: channel messages and start, continue and stop; SysEx is not passed. One port at a
+ * time, apart from `MidiHost`'s. */
+export interface MidiInputHost {
+  list(): Promise<string[]>;
+  /** Listen to `name` (closing the port before it). */
+  listen(name: string): Promise<void>;
+  /** Safe to repeat. */
+  close(): Promise<void>;
+  /** The messages since the last call, each one whole; empty after `timeoutMs`. Fails when the port is closed. */
+  recv(timeoutMs: number): Promise<number[][]>;
+}
+
 /** The USB bulk interface (nusb). One link at a time; the OUT-only pair has no `recv` (the replies come over SysEx). */
 export interface BulkHost {
   list(): Promise<BulkListed[]>;
@@ -171,6 +184,7 @@ export interface RemoteAudioHost {
 export interface PortsHost {
   audio?: RemoteAudioHost;
   midi: MidiHost;
+  midiIn: MidiInputHost;
   bulk: BulkHost;
 }
 
@@ -191,8 +205,8 @@ export interface FirmwareHost {
   sampleWasm(): Promise<ArrayBuffer>;
   /** A file of the WebAssembly module toolchain (`cc1.wasm`, ..., `toolchain.json`, `inputs.bin`: `patchkit:gcc-wasm`, `patchkit:gcc-wasm-inputs`); throws when the build has none. */
   toolchainFile(name: string): Promise<ArrayBuffer>;
-  /** Whether the background build of the app's assets (`mise run wb`) is still running: a missing toolchain file is then not built yet, not absent. */
-  assetsBuilding(): Promise<boolean>;
+  /** The background build of the app's assets (`mise run wb`), by group (`createAssetStatus` is its owner). */
+  assetStatus(): Promise<AssetGroups>;
 }
 
 /** The emulator app shell: the firmware file, the launch, the build. The RPC to the running emulator is `rpc`. */

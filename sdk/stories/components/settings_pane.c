@@ -46,16 +46,13 @@ static void settings_pane_empty(const dk_canvas *c)
 
 static const dk_story settings_pane_stories[] = {
     {"settings-pane-showcase", settings_pane_showcase, 0,
-     "the stock settings list: the title at column 3 over a rule on row 11, the rows in the 82 column bar beside it",
+     "a settings screen: the title over a line at the left, the list rows at the right",
      DK_STORY_SCREEN},
-    {"settings-pane-icon", settings_pane_icon, 0,
-     "the pane with the menu's icon at the bottom left, 1 column in and 1 row up (the stock blit at 1, 1 from the bottom)",
+    {"settings-pane-icon", settings_pane_icon, 0, "the pane with an icon at the bottom left",
      DK_STORY_SCREEN},
-    {"settings-pane-long", settings_pane_long, 0,
-     "a title wider than the pane is cut at the pane's edge", DK_STORY_PAGE},
-    {"settings-pane-empty", settings_pane_empty, 0,
-     "no title: nothing is drawn, not even the rule (the stock shows the pane only for a title)",
-     DK_STORY_PAGE},
+    {"settings-pane-long", settings_pane_long, 0, "a title wider than the pane is cut at its edge",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
+    {"settings-pane-empty", settings_pane_empty, 0, "no title: nothing is drawn", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_settings_pane(unsigned *count)

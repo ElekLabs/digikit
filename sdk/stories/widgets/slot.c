@@ -39,10 +39,9 @@ static void slot_null_glyph(const dk_canvas *c)
 static const dk_story slot_stories[] = {
     {"slot-showcase", slot_showcase, 0, "the four states of a slot: empty, ready, loading, missing",
      DK_STORY_PAGE},
-    {"slot-digits", slot_digits, 0, "one digit, and a slot number past 99 that clamps",
+    {"slot-digits", slot_digits, 0, "a number with one digit, and a number above 99",
      DK_STORY_PAGE},
-    {"slot-null-glyph", slot_null_glyph, 0, "a NULL glyph draws nothing: only the cell is marked",
-     DK_STORY_PAGE},
+    {"slot-null-glyph", slot_null_glyph, 0, "no glyph: nothing is drawn", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_slot(unsigned *count)

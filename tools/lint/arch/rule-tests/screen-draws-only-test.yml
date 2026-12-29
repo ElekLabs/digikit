@@ -1,0 +1,55 @@
+id: screen-draws-only
+valid:
+  - |
+    enum { MARGIN = 4 };
+    static const char *const words[2] = {"YES", "NO"};
+    static const int32_t margin = 4;
+    void x_screen_draw(const dk_canvas *c, const x_screen *s);
+    static void row(const dk_canvas *c, const char *label);
+    static void row(const dk_canvas *c, const char *label)
+    {
+        static const uint8_t mask[2] = {1, 2};
+        char line[8];
+        dk_title_bar_draw(c, label, 0);
+    }
+  - |
+    #ifndef X_SCREEN_H
+    #define X_SCREEN_H
+    void x_screen_draw(const dk_canvas *c, const x_screen *s);
+    #endif
+invalid:
+  - |
+    static dk_ui *ui;
+  - |
+    static uint32_t cursor = 0;
+  - |
+    static const char *current;
+  - |
+    static void (*hook)(void);
+  - |
+    uint32_t (*reader)(void *arg);
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+        static uint32_t frames;
+        frames++;
+    }
+  - |
+    int32_t active_track(void);
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+        extern uint32_t dk_project_status(void);
+        uint32_t status = dk_project_status();
+    }
+  - |
+    #ifdef __m68k__
+    enum { MARGIN = 4 };
+    #endif
+  - |
+    void x_screen_draw(const dk_canvas *c)
+    {
+    #if defined(__m68k__)
+        dk_title_bar_draw(c, "DEVICE", 0);
+    #endif
+    }

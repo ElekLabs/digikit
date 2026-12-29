@@ -1,15 +1,12 @@
-/* <dk/ui/widgets/slot.h>: a sample slot readout (the SMP cell). It draws the slot icon (`play/slot`, 9x9) and the slot number in the small font.
-   Both are centred in a 22x17 cell (<dk/ui/metrics/slot.h>). `place` puts the cell in the box.
-   `state` shows what the slot holds:
-   - READY: the number (0..99; a larger value becomes 99).
-   - EMPTY: "-".
-   - LOADING: "...".
-   - MISSING: the number, with the icon inverted.
-   These are display rules only. They do not depend on the sample banks or the parameter codes of the firmware.
-   Content that is wider than the cell starts at the left edge of the cell.
-   The widget does not clear the background. The caller clears the box. */
+/**
+ * @file dk/ui/widgets/slot.h
+ * The slot widget shows a sample slot: an icon and the slot number, or its state.
+ *
+ * Use it for a parameter that selects a sample. Give `dk_slot_draw` the box, the slot icon, the slot number and the state. You decide the state, and you clear the box before the call.
+ */
 #ifndef DK_UI_WIDGETS_SLOT_H
 #define DK_UI_WIDGETS_SLOT_H
+/* For maintainers: the stock cell is finding 188. The states are display rules only; they do not depend on the sample banks or parameter codes of the firmware. */
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/align.h>
 #include <dk/ui/metrics/slot.h>
@@ -18,22 +15,22 @@
 typedef enum dk_slot_state {
     DK_SLOT_EMPTY = 0,   /**< no sample: shows "-" */
     DK_SLOT_READY = 1,   /**< a sample: shows the slot number */
-    DK_SLOT_LOADING = 2, /**< a sample is loading: shows "..." */
-    DK_SLOT_MISSING = 3  /**< the sample is gone: shows the number with the icon inverted */
+    DK_SLOT_LOADING = 2, /**< a sample that loads: shows "..." */
+    DK_SLOT_MISSING = 3  /**< a sample that is missing: shows the number, with the icon inverted */
 } dk_slot_state;
 
-/** The measurements inside a slot cell. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of the slot widget. Get the stock values with `dk_slot_style_stock`, change the fields that you need, and give the struct to `dk_slot_draw`. */
 typedef struct dk_slot_style {
-    int32_t width;  /**< the cell's width: the content is centred in it */
-    int32_t height; /**< the cell's height */
-    int32_t gap;    /**< between the icon and the number */
-    int32_t icon_y; /**< the icon's top row in the cell */
-    int32_t text_y; /**< the number's top row in the cell */
+    int32_t width;  /**< the width of the cell; the content stands in its centre */
+    int32_t height; /**< the height of the cell */
+    int32_t gap;    /**< the pixels between the icon and the number */
+    int32_t icon_y; /**< the top row of the icon in the cell */
+    int32_t text_y; /**< the top row of the number in the cell */
 } dk_slot_style;
 
 /**
- * The stock style, from <dk/ui/metrics/slot.h>.
- * @return the stock measurements
+ * Returns the style of the stock slot cell, 22x17 pixels.
+ * @return the style
  */
 static inline dk_slot_style dk_slot_style_stock(void)
 {
@@ -42,11 +39,11 @@ static inline dk_slot_style dk_slot_style_stock(void)
 }
 
 /**
- * Draws the slot cell in `box`. Draws nothing when `box` lacks a needed call or `icon` is NULL.
- * @param box the box to draw in
- * @param place where the cell sits in the box
- * @param icon the slot icon (`&dk_glyph_play_slot`); NULL draws nothing
- * @param slot the slot number; READY and MISSING show it, larger than 99 shows as 99
+ * Draws the slot cell in the box `box`. Content that is wider than the cell starts at the left edge of the cell.
+ * @param box the box to draw in; NULL or a canvas without a `glyph`, `text` or `text_width` call draws nothing
+ * @param place where the cell stands in the box
+ * @param icon the slot icon, `&dk_glyph_play_slot`; NULL draws nothing
+ * @param slot the slot number, shown for `DK_SLOT_READY` and `DK_SLOT_MISSING`; above 99 shows 99
  * @param state what the slot holds
  * @param style the measurements; NULL for the stock style
  */
@@ -82,7 +79,7 @@ static inline void dk_slot_draw(const dk_canvas *box, dk_place place, const dk_g
     total = (int32_t)icon->w + style->gap + box->text_width(box, text);
     left = cell.x + (style->width - total) / 2;
     if (left < cell.x)
-        left = cell.x; /* wider than the cell: starts at its left edge and runs out on the right */
+        left = cell.x; /* wider than the cell: starts at its left edge */
     box->glyph(box, icon, 0, left, cell.y + style->icon_y);
     if (state == DK_SLOT_MISSING && box->invert_rect)
         box->invert_rect(box, left, cell.y + style->icon_y, left + (int32_t)icon->w - 1,

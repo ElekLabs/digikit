@@ -21,7 +21,7 @@
 `put FILE [PATH]` streams FILE (read from disk in chunks, so a large sample is not held in memory) to PATH (default: `modules/<file name>`) in chunks of at most 32 KiB, two requests in flight, and
 checks the file's hash on the device (END reads the staged file back from the card). `--chunk` and `--depth` set the chunk size and the
 requests in flight; `put` prints a timing line (tools/device/dktiming.py) and `--timing FILE` keeps every request and reply as JSON lines. It changes only the module store; an uploaded
-module appears in DIGIKIT > MODULES and loads after APPLY & RESTART (or `tools.device.dkrun`, which also selects and restarts).
+module appears in DIGIKIT > MODULES and loads after APPLY & RESTART (or `mise run dk:run`, which also selects and restarts).
 
 Python (the kept scenarios use it): ``Uploader(EmuTransport(emu))`` or ``Uploader(RtMidiTransport("Digitakt"))``. The framing is
 `frame()` / `parse_reply()`; the 8-in-7 packing is `tools.firmware.build.encode_8in7` and `tools.device.midisniff.unpack_8in7`.
@@ -292,26 +292,46 @@ class RtMidiTransport:
     def __init__(self, port_substring: str):
         import rtmidi  # type: ignore[import-not-found]
 
+        # Each MidiIn / MidiOut is an ALSA sequencer client until it is deleted. Linux has 64 user clients (128..191), and a poll
+        # that opens a transport while the device reboots would use them up ("open /dev/snd/seq failed: Cannot allocate memory")
+        # if a failed open or a close left them to the cycle collector: delete them explicitly.
         self.mi, self.mo = rtmidi.MidiIn(), rtmidi.MidiOut()
-        names_in, names_out = self.mi.get_ports(), self.mo.get_ports()
-        pi = next(
-            (i for i, n in enumerate(names_in) if port_substring.lower() in n.lower()),
-            None,
-        )
-        po = next(
-            (i for i, n in enumerate(names_out) if port_substring.lower() in n.lower()),
-            None,
-        )
-        if pi is None or po is None:
-            raise SystemExit(f"no MIDI port matching {port_substring!r}: {names_in}")
-        self.mi.open_port(pi)
-        self.mo.open_port(po)
-        self.mi.ignore_types(sysex=False, timing=True, active_sense=True)
+        try:
+            names_in, names_out = self.mi.get_ports(), self.mo.get_ports()
+            pi = next(
+                (
+                    i
+                    for i, n in enumerate(names_in)
+                    if port_substring.lower() in n.lower()
+                ),
+                None,
+            )
+            po = next(
+                (
+                    i
+                    for i, n in enumerate(names_out)
+                    if port_substring.lower() in n.lower()
+                ),
+                None,
+            )
+            if pi is None or po is None:
+                raise SystemExit(
+                    f"no MIDI port matching {port_substring!r}: {names_in}"
+                )
+            self.mi.open_port(pi)
+            self.mo.open_port(po)
+            self.mi.ignore_types(sysex=False, timing=True, active_sense=True)
+        except BaseException:
+            self.close()
+            raise
 
     def close(self) -> None:
+        """Close the ports and free the ALSA clients (the transport is unusable afterwards)."""
         for p in (self.mi, self.mo):
             with contextlib.suppress(Exception):  # the device may be gone already
                 p.close_port()
+            with contextlib.suppress(Exception):
+                p.delete()
 
     def send(self, msg: bytes) -> None:
         self.mo.send_message(list(msg))

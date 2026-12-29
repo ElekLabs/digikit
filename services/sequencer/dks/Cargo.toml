@@ -19,6 +19,8 @@ default = ["dt2"]
 dt2 = []
 dn2 = []
 st = []
+# Never on here: the name the file's source cfg tests (`not(feature = "as-service-file")`), declared so the build knows it. The host crate turns it on when it compiles the file into its tests.
+as-service-file = []
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../../runtime/core/test-support" }

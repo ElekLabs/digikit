@@ -8,7 +8,7 @@ import { labelOf, openRecent, specOf, type CommandId } from './command-table';
 /** Where the native menu carries commands: in order, with the Open Recent submenu and separators. The rest are in the page. */
 export const menuLayout = {
   File: ['new', 'open', 'recent', '-', 'save', 'save-as', 'rename', 'close', '-'],
-  View: ['sidebar', 'instruments', 'inspector', '-', 'use-layout-default', 'reset-layout', '-'],
+  View: ['sidebar', 'instruments', 'inspector', 'midi-controller', '-', 'use-layout-default', 'reset-layout', '-'],
 } as const satisfies Record<string, readonly (CommandId | 'recent' | '-')[]>;
 
 /** The commands the native menu owns on macOS: the page does not handle their keys there. */

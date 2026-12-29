@@ -6,6 +6,7 @@ use super::manager_assembly_tests::{id, local_ping_v2};
 use super::*;
 use crate::dlog::{self, Ev};
 use crate::package::lifecycle::{Rt, RtManifest};
+use crate::package::reload::Change;
 use dkrt_fixture_local_ping::{OP_COUNT, STATE_VERSION};
 use dkrt_sdk::logk;
 
@@ -100,7 +101,7 @@ fn a_closure_reload_keeps_the_count_and_logs_it_as_carried() {
             watch();
             assert_eq!(
                 c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
-                dkrt_sdk::OK,
+                Change::Over(OK),
                 "{}",
                 c.dev
             );
@@ -139,7 +140,7 @@ fn a_new_copy_whose_range_excludes_the_old_layout_starts_from_import_none_and_lo
             watch();
             assert_eq!(
                 c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
-                dkrt_sdk::OK,
+                Change::Over(OK),
                 "{}",
                 c.dev
             );
@@ -174,7 +175,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
             watch();
             assert_eq!(
                 c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
-                dkrt_sdk::E_NOMEM,
+                Change::Unchanged(dkrt_sdk::E_NOMEM),
                 "{}",
                 c.dev
             );
@@ -206,7 +207,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
             c.l.m.fail_alloc = None;
             assert_eq!(
                 c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
-                dkrt_sdk::OK,
+                Change::Over(OK),
                 "{}",
                 c.dev
             );

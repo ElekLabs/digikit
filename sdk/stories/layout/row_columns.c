@@ -51,7 +51,7 @@ static const dk_story row_columns_stories[] = {
      DK_STORY_PAGE},
     {"row-columns-overflow", row_columns_overflow, 0,
      "columns wider than their row: the flex column shrinks to nothing, the fixed ones stay whole; with no flex column the right of the row stays empty",
-     DK_STORY_PAGE},
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_layout_row_columns(unsigned *count)

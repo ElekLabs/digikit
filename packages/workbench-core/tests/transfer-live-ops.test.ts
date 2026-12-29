@@ -35,7 +35,14 @@ import { storageBar } from '../src/transfer/storage-bar.ts';
 import { FakeHeaders } from '../src/modules/fake-headers.ts';
 
 /** The rows of these tests are built from manifests and never decode a file. */
-const headers = new FakeHeaders();
+const headers = new FakeHeaders(true);
+/** The header bytes of a card file of module `id`. */
+const cardHeaderOf = (id: string): Uint8Array => {
+  const b = new Uint8Array(0xa0);
+  b.set(new TextEncoder().encode('DKMF'));
+  b.set(new TextEncoder().encode(id), 0x40);
+  return b;
+};
 import {
   capacityTag,
   installBytes,
@@ -54,15 +61,18 @@ import {
   applyEvent,
   eventText,
   installOutcome,
+  progressFraction,
   startProgress,
 } from '../src/transfer/transfer-core.ts';
 
 // neutral device ids from the device data: nothing here depends on which device it is
 const [DEV_A, DEV_B] = runtimeDeviceIds as readonly [string, string];
 
-const row = (over: Partial<TransferRow> & { path: string }): TransferRow => ({
+const row = ({ path, ...over }: Partial<TransferRow> & { path: string }): TransferRow => ({
   id: null,
-  name: over.path,
+  ...(over.on_card === 'no' ? {} : { card_path: path }),
+  target_path: path,
+  name: path,
   group: 'Tools',
   test: false,
   version: null,
@@ -92,7 +102,7 @@ function view(over: Partial<TransferView> = {}): TransferView {
       row({ id: 'a/chorus', path: 'modules/chorus.dkm', name: 'chorus', group: 'Effects', on_card: 'no' }),
     ],
     card_only: [
-      row({ path: 'modules/orphan.dkm', name: 'orphan', group: 'Effects' }),
+      row({ path: 'modules/orphan.dkm', name: 'orphan', group: 'Effects', not_in_library: true }),
       svc('services/fx.dks', { needed_by: ['modules/pluck.dkm'] }),
       svc('services/old.dks', { needed_by: [] }),
     ],
@@ -104,7 +114,7 @@ test('both panes use one grouping; the device adds "Not in library" for a card-o
   const v = view();
   expect(available(v, false).map((g) => g.group)).toEqual(['Machines', 'Effects', 'LFO shapes', 'Tools']);
   const groups = deviceGroups(v, undefined);
-  expect(groups.map((g) => [g.group, g.rows.map((r) => r.path)])).toEqual([
+  expect(groups.map((g) => [g.group, g.rows.map((r) => r.card_path)])).toEqual([
     ['Machines', ['modules/pluck.dkm']],
     [NOT_IN_LIBRARY, ['modules/orphan.dkm']],
   ]);
@@ -112,15 +122,15 @@ test('both panes use one grouping; the device adds "Not in library" for a card-o
   const lost = groups.find((g) => g.group === NOT_IN_LIBRARY)!.rows;
   expect(lost.flatMap((r) => deviceTags(r).map((t) => t.text))).not.toContain('not in library');
   // the same function with no extra group keeps a card-only module under its header group
-  expect(groupRows(v.card_only.filter((r) => !r.path.endsWith('.dks')))[1]?.rows.map((r) => r.path)).toEqual([
-    'modules/orphan.dkm',
-  ]);
+  expect(groupRows(v.card_only.filter((r) => !r.card_path!.endsWith('.dks')))[1]?.rows.map((r) => r.card_path)).toEqual(
+    ['modules/orphan.dkm'],
+  );
 });
 
 test('a service file is never a row; the unused one is counted and can be deleted', () => {
   const v = view();
   const rows = deviceGroups(v, undefined).flatMap((g) => g.rows);
-  expect(rows.some((r) => r.path.endsWith('.dks'))).toBe(false);
+  expect(rows.some((r) => r.card_path!.endsWith('.dks'))).toBe(false);
   expect(unusedServices(v)).toEqual({ paths: ['services/old.dks'], verified: true });
   expect(unusedServicesText(unusedServices(v))).toBe('1 service file no module needs');
   expect(deletePaths(v, new Set(['services/fx.dks', 'services/old.dks', 'modules/orphan.dkm']))).toEqual([
@@ -135,7 +145,7 @@ test('a port file is no row; the header shows it, warns when it is for another f
   expect(
     deviceGroups(ok, undefined)
       .flatMap((g) => g.rows)
-      .some((r) => r.path.endsWith('.dkport')),
+      .some((r) => r.card_path!.endsWith('.dkport')),
   ).toBe(false);
   expect(portLine(ok)).toEqual({ state: 'ok', text: `port ${DEV_A}-1.12 ✓`, stale: [] });
   const other = view({ card_only: [port(`ports/${DEV_A}-1.11.dkport`, { for_firmware: 'abcd' })] });
@@ -259,11 +269,11 @@ test('a module whose service is not on the card says what it needs; the popover 
 });
 
 test('a module row gets Reload and Unload when loaded, Load when only on the card, nothing when only in the library', () => {
-  expect(liveActions({ path: 'm.dkm', loaded: true, on_card: 'yes' })).toEqual(['reload', 'unload']);
-  expect(liveActions({ path: 'm.dkm', loaded: false, on_card: 'other version' })).toEqual(['load']);
-  expect(liveActions({ path: 'm.dkm', loaded: false, on_card: 'no' })).toEqual([]);
-  expect(liveActions({ path: 'services/fx.dks', loaded: true, on_card: 'yes' })).toEqual([]);
-  expect(liveActions({ path: `ports/${DEV_B}-1.17.dkport`, loaded: false, on_card: 'yes' })).toEqual([]);
+  expect(liveActions({ card_path: 'm.dkm', loaded: true, on_card: 'yes' })).toEqual(['reload', 'unload']);
+  expect(liveActions({ card_path: 'm.dkm', loaded: false, on_card: 'other version' })).toEqual(['load']);
+  expect(liveActions({ loaded: false, on_card: 'no' })).toEqual([]);
+  expect(liveActions({ card_path: 'services/fx.dks', loaded: true, on_card: 'yes' })).toEqual([]);
+  expect(liveActions({ card_path: `ports/${DEV_B}-1.17.dkport`, loaded: false, on_card: 'yes' })).toEqual([]);
 });
 
 test('a result is done, refused with the runtime reason (nothing changed) or failed (not loaded)', () => {
@@ -375,9 +385,10 @@ test('the right-pane header leaves the free space to the storage bar when the vi
   expect(storageLine({ ...v, usage })).toMatch(/^Modules: \d+ files?, [^·]+$/);
 });
 
-test('a source module that is not compiled yet is a row from its manifest: ticked, on the card by its path, no bytes counted', () => {
+test('a source module that is not compiled yet is a row from its manifest: ticked, on the card by its header id, no bytes counted', () => {
   const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
-  const { modules } = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {});
+  const read = { [m.path]: cardHeaderOf(m.id) };
+  const { modules } = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, read);
   expect(modules[0]).toMatchObject({
     id: 'em/draw',
     group: 'Effects',
@@ -391,6 +402,21 @@ test('a source module that is not compiled yet is a row from its manifest: ticke
   expect(installModules(v, new Set([key]))).toEqual(['em/draw']);
   expect(installBytes(v, new Set([key]))).toBe(0);
   expect(mergeView(headers, [m], [], [], null, {}).modules[0]!.on_card).toBe('no');
+});
+
+test('a module the runtime holds until a restart is marked though it is still listed as loaded', () => {
+  const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
+  const held = {
+    index: 0,
+    name: 'em-draw.dkm',
+    state: 'FAILED' as const,
+    result: -87,
+    detail: [0, 0] as [number, number],
+  };
+  const card = [{ path: m.path, size: 99, hash: 'h' }];
+  const [listed] = mergeView(headers, [m], card, [m.name], null, { [m.path]: cardHeaderOf(m.id) }, [held]).modules;
+  expect(listed).toMatchObject({ loaded: true, load_state: 'FAILED' });
+  expect(deviceTags(listed!).map((t) => t.text)).toContain('restart needed');
 });
 
 test('a boot selection keeps the old entries, adds without duplicates and refuses more than the ceiling of a saved selection', async () => {
@@ -433,6 +459,18 @@ test('a module that did not compile is told with its log, leaves the steps, and 
   expect(eventText({ event: 'build', id: 'em/a' })).toBe('Compiling em/a');
   expect(eventText(event)).toBe('em/bad did not compile and was not installed:\nx.c:1: error: bad');
   expect(applyEvent(start, event).modules.map((m) => m.id)).toEqual(['em/a']);
+  const one = applyEvent(startProgress(['em/a'], false), { event: 'build', id: 'em/a' });
+  expect(one.message).toBe('Compiling a');
+  let p = applyEvent(start, { event: 'build', id: 'em/a' });
+  p = applyEvent(p, { event: 'build', id: 'em/bad' });
+  expect(p.message).toBe('Compiling 1 of 2: a');
+  p = applyEvent(p, { ...event, done: 1, total: 2 });
+  expect(p.message).toBe('Compiling 2 of 2: a');
+  const before = progressFraction(p);
+  p = applyEvent(p, { event: 'built', id: 'em/a', done: 2, total: 2 });
+  expect(p.modules.map((m) => m.state)).toEqual(['built']);
+  expect(progressFraction(p)).toBeGreaterThan(before);
+  expect(applyEvent(p, { event: 'error', message: 'x' }).modules[0]?.state).toBe('failed');
   expect(installOutcome({ uploaded: [], onCard: [], refused: [], failed: ['em/bad'] }, 'done')).toEqual({
     nothing: ['em/bad'],
   });
@@ -506,6 +544,7 @@ test('a module card-service refs leave out its firmware-module needs', () => {
     card: [{ path: m.path, needs: [need(0xf9d7754e, 'firmware module'), need(0x12345678, 'service')] }],
     provides: {},
   };
-  const view = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {}, [], sv);
+  const read = { [m.path]: cardHeaderOf(m.id) };
+  const view = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, read, [], sv);
   expect(view.modules[0]?.card_services).toEqual([{ label: 'Service 0x12345678', state: 'not on device' }]);
 });

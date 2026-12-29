@@ -606,3 +606,48 @@ fn the_recorder_pairs_a_pending_request_with_its_answer_and_a_line_parses_back()
     m.frame(&mut w).unwrap();
     assert!(recorder.after(&w).is_none());
 }
+
+/// `voice` as ABI 4 packs it: one word more in the header, the offset of the playhead in the state.
+fn voice_with_playhead(offset: u32) -> Vec<u16> {
+    let mut halves = voice(0);
+    halves[3] = 4;
+    halves.splice(44..44, [(offset >> 16) as u16, offset as u16]);
+    halves
+}
+
+#[test]
+fn a_voice_with_a_playhead_installs_when_the_word_lies_in_the_cleared_state() {
+    for (offset, reply) in [
+        (0xffff_ffff, REPLY_OK), // none
+        (0, REPLY_OK),
+        (12, REPLY_OK), // the last word of the 16 cleared bytes
+        (16, REPLY_INVALID),
+        (2, REPLY_INVALID),
+    ] {
+        let (mut m, mut w) = fresh();
+        let halves = voice_with_playhead(offset);
+        let count = halves.len() as u32;
+        put_pcm(&mut w, &halves);
+        let write = Command::VoiceWrite as u32;
+        assert_eq!(
+            post(&mut m, &mut w, write, 1, 7, 0, count).unwrap(),
+            REPLY_OK
+        );
+        put_pcm(&mut w, &[0; 16]);
+        let install = Command::VoiceInstall as u32;
+        assert_eq!(
+            post(&mut m, &mut w, install, 1, 7, 0x100, count).unwrap(),
+            reply,
+            "playhead offset {offset:#x}"
+        );
+    }
+}
+
+#[test]
+fn a_playhead_selection_is_answered_with_no_position_under_its_generation() {
+    let (mut m, mut w) = fresh();
+    w.set_word(word::PLAYHEAD_SELECT, 0x4000_0003);
+    w.set_word(word::PLAYHEAD, 0x6000_0000); // what MAIN stores with a selection: another generation
+    m.frame(&mut w).unwrap();
+    assert_eq!(w.word(word::PLAYHEAD), 0x4000_0000);
+}

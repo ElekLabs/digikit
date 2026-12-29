@@ -4,7 +4,7 @@
 | control flow of the site and ends in the stock code either by `jmp dk_tail_<hash of the hook>` (the displaced instructions of the site as in the user's firmware, made by
 | the port file) or, when a branch is among them, by `jmp mf_x_*` to an exit that the hook declares in `ports/fw` (`exits`; `dk_exit_<hash>_<n>`, an absolute address the port file resolves:
 | the jump changes no register or flag). The aliases `mf_x_*`, `mf_spt` are the `[object.externs]` of module.toml.
-| `DKRT_MF_TAB` holds the registry words of the image's `rows_info` (core/rows), bound by `start` (`info.rs`); its words give the registry rows and counts and the address of the slot map. Offsets T_* below; the same layout is in hooks-dn2.s and in `image.rs`.
+| `DKRT_MF_TAB` holds the registry words of the image's `rows_info` (core/rows), bound by `start` (`image_table.rs`); its words give the registry rows and counts and the address of the slot map. Offsets T_* below; the same layout is in hooks-dn2.s and in `image.rs`.
 |
 | Hook convention: registers the stock site frees are scratch (`ports/fw/machine.toml` lists them per hook); everything else a routine saves.
 | The image keeps the dispatch hook (`mf_dispatch` of core/rows: it answers a type of the registry with its row).

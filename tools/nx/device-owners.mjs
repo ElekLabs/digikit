@@ -300,6 +300,21 @@ export const ownershipSelection = (
   const tsChanged = changed.filter(
     (f) => f.endsWith('.ts') && !f.endsWith('.device.test.ts') && !(groupOnly && harnessGroupOf(f, groups)),
   );
+  // A helper of a device test folder: a TypeScript file of a test-only project that the project's own device runs import. It selects the test
+  // files that import it (the `imports` rule), not every test of the folder.
+  const importedHelper = (file, project) =>
+    project.tags?.includes('test-only') &&
+    file.endsWith('.ts') &&
+    (project.metadata?.runtimeAcceptance ?? []).some((rec) =>
+      (rec.files ?? []).some((f) =>
+        importsOf?.(leavesOf(f, project.targets).map((leaf) => `${project.name}:${leaf}`)).has(file),
+      ),
+    );
+  for (const [name, entries] of touched)
+    touched.set(
+      name,
+      entries.filter(({ file, rule }) => rule !== 'owner' || !importedHelper(file, byName.get(name))),
+    );
   const covered = new Set();
   const tests = [];
   const serviceNotes = new Map(); // service dir -> the line the gate prints
@@ -345,8 +360,15 @@ export const ownershipSelection = (
           tsChanged.filter((c) => held.has(c)).forEach((file) => why.push({ rule: 'imports', file, detail: f }));
         }
       if (!why.length) continue;
-      const via = new Set(why.map((w) => w.file));
+      const testFiles = new Set((rec.files ?? []).map((f) => `${root}/${f}`));
       for (const file of rec.files ?? []) {
+        // A reason about one test file (that file changed, or it imports a changed file) selects that file only; any other reason selects
+        // every file of the record.
+        const reasons = why.filter((w) => {
+          if (w.rule === 'imports') return w.detail === file;
+          return w.rule !== 'record' || !testFiles.has(w.file) || w.file === `${root}/${file}`;
+        });
+        if (!reasons.length) continue;
         const leaves = leavesOf(file, targets);
         // A full-tier-only file (tag tier:full) has test-device-full--<dev> targets and no merge leaves: the merge gate does not run it
         // for a module under test, port or hub change (the full tier does). An edit of the file itself or of a file it imports is its module under test: its own device runs run.
@@ -367,14 +389,14 @@ export const ownershipSelection = (
           project: name,
           file,
           named: [],
-          changed: [...via],
-          why,
+          changed: [...new Set(reasons.map((w) => w.file))],
+          why: reasons,
           dsp: rec.dsp ?? 'zero',
           targets: leaves,
           everyDevice: rec.everyDevice === true,
         });
       }
-      via.forEach((f) => covered.add(f));
+      why.forEach((w) => covered.add(w.file));
     }
   }
   // A touched project no device test names: printed, because a silent drop looks like a pass.

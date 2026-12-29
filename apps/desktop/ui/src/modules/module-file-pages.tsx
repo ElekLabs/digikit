@@ -1,5 +1,6 @@
 import {
   createModuleClient,
+  modulePageIcon,
   type DescribedSchema,
   type DynamicSettings,
   type FileNameSetting,
@@ -74,16 +75,7 @@ function FilePanel(props: {
           <Show when={props.settings}>
             {(settings) => (
               <For each={props.choices}>
-                {(field) => (
-                  <FileChoice
-                    ctx={ctx}
-                    id={props.id}
-                    field={field}
-                    settings={settings()}
-                    files={files}
-                    refresh={refresh}
-                  />
-                )}
+                {(field) => <FileChoice ctx={ctx} id={props.id} field={field} settings={settings()} files={files} />}
               </For>
             )}
           </Show>
@@ -123,12 +115,14 @@ export function moduleFilePage(app: TransferApp, id: string, parts: ModulePagePa
       schema: schema ?? { version: 1, settings: [] },
       hasPage: definition !== undefined || imported !== undefined,
       hasFiles: spec !== undefined,
+      icon: modulePageIcon(definition ?? imported?.definition),
     },
     open(current) {
       const client = createModuleClient(channel(current));
       const settings: DynamicSettings | undefined = schema ? client.settings(schema) : undefined;
       const { files } = client;
       return {
+        live: client.live,
         settings,
         Panel: spec
           ? () => (
@@ -164,6 +158,7 @@ export function moduleFilePages(app: TransferApp) {
             settings: deviceSettingsChannel(id),
             queries: deviceQueryChannel(),
             files: bindModuleFiles(id, app.target.bindSession(), current),
+            live: app.changes,
           }),
       }),
     ]),

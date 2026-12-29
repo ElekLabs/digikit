@@ -3,10 +3,10 @@ import { LOG_LEVELS, type LogEntry, type LogFilter, type LogLevel, type Origin }
 
 /** The choices of the panel's Show filter, most serious first, and what the app starts with. */
 export const SHOW_LEVELS: readonly { level: LogLevel; label: string }[] = [
-  { level: 'error', label: 'Errors' },
-  { level: 'warn', label: 'Warnings' },
-  { level: 'info', label: 'Info' },
-  { level: 'debug', label: 'Debug' },
+  { level: 'error', label: 'Errors only' },
+  { level: 'warn', label: 'Warnings and above' },
+  { level: 'info', label: 'Info and above' },
+  { level: 'debug', label: 'All' },
 ];
 export const DEFAULT_SHOW: LogLevel = 'info';
 export const isLogLevel = (value: string | null): value is LogLevel => LOG_LEVELS.some((l) => l === value);

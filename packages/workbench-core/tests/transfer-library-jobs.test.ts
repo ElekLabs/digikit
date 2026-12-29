@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
-import { readLibrary } from '../src/transfer/read-library.ts';
 import { runLibrary } from '../src/transfer/run-library.ts';
 import { runTransfer } from '../src/transfer/run-transfer.ts';
 import type { TransferEnv } from '../src/transfer/env.ts';
@@ -42,7 +41,7 @@ test('Import runs while a device read is in progress, shows its result and reads
 test('with no device (the target gone), the library lists, imports and fails readably', async () => {
   const app = offline();
   app.state.setBrowseDevice(device);
-  await readLibrary(app);
+  await app.libraryReader.read(device);
   assert.deepEqual(
     app.state.lastView()?.modules.map((r) => r.id),
     ['a/x'],
@@ -56,12 +55,23 @@ test('with no device (the target gone), the library lists, imports and fails rea
   assert.equal(app.state.libraryError(), undefined);
 });
 
+test('a job while browsing reads the wanted device again, not the connected one', async () => {
+  const scanned: string[] = [];
+  const app = createFakeTransferApp({
+    env: { library: { ...library(), scan: async (d) => (scanned.push(d), library().scan(d)) } },
+  });
+  app.connection.noteConnection({ type: 'answered', device: { id: 'dn2', name: 'dn2' } });
+  await app.libraryReader.read(device);
+  await runLibrary(app, 'Adding', async () => ['ok']);
+  assert.deepEqual(scanned, [device, device]);
+});
+
 test('a device read that never settles does not hold the library list', async () => {
   const app = offline();
   app.state.setBrowseDevice(device);
   void runTransfer(app, 'Reading', () => new Promise<void>(() => {}));
   await settle();
-  await readLibrary(app);
+  await app.libraryReader.read(device);
   assert.equal(app.state.lastView()?.modules.length, 1);
   assert.equal(app.state.busy(), 'Reading', 'still waiting for the device');
 });
@@ -82,4 +92,19 @@ test('a library job asked for during another waits in sight and then runs', asyn
   await settle();
   assert.equal(ran, true);
   assert.deepEqual(app.state.waiting(), []);
+});
+
+test('Transfer reports progress on its own job only, not on another job of the target', async () => {
+  const app = offline();
+  const detail = () => app.jobs.jobs().list[0]?.detail;
+  let end = () => {};
+  const flash = app.jobs.runJob('Flashing', { group: 'target' }, () => new Promise<void>((done) => (end = done)));
+  app.state.jobProgress(0.5, 'left over');
+  assert.equal(detail(), undefined);
+  end();
+  await flash;
+  void runTransfer(app, 'Uploading', () => new Promise<void>((done) => (end = done)));
+  app.state.jobProgress(0.5, 'sending');
+  assert.equal(detail(), 'sending');
+  end();
 });

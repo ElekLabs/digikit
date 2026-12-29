@@ -1,0 +1,9 @@
+id: device-test-beside-its-code
+snapshots:
+  "it('boots', () => {});\n":
+    labels:
+      - source: |
+          it('boots', () => {});
+        style: primary
+        start: 0
+        end: 23

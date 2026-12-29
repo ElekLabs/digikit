@@ -35,12 +35,15 @@ int32_t dk_input_open(dk_module_ctx *ctx, dk_input **out)
     *out = (dk_input *)&input_token;
     return 0;
 }
+static int key_calls;
+static unsigned last_key, last_down;
 int32_t dk_input_key(dk_input *in, uint32_t code, uint32_t down)
 {
     (void)in;
-    (void)code;
-    (void)down;
-    return 0;
+    key_calls++;
+    last_key = code;
+    last_down = down;
+    return code == 127u ? -1 : 0; /* core/input refuses a code outside the device's keys */
 }
 /* The settings page of the module is tested on the host UI model (runtime/platform/ui/host); here its calls do nothing. */
 void dk_ui_menu_add_text(dk_ui_menu *m, const char *text)
@@ -108,10 +111,46 @@ static void accepted(u32 encoder, int delta, int expected)
     }
 }
 
-int main(void)
+/* The commands of the module as the host sends them: STATE, KEY, RELEASE, malformed bodies, core/input's refusal.
+ * These values were asserted on the device before the move (remote-input.device.test.ts). */
+static int32_t send(u32 cmd, const u8 *body, u32 len)
+{
+    u8 out[4];
+    return handlers[cmd](cmd, 1, body, len, out);
+}
+
+static void commands(void)
+{
+    u8 out[4] = {0};
+    assert(handlers[0x3e](0x3e, 1, 0, 0, out) == 3);
+    assert(out[0] == 1 && out[1] == 1 && out[2] == 30);
+
+    u8 down[] = {2, 1}, up[] = {2, 0};
+    assert(send(0x38, down, 2) == 0 && last_key == 2 && last_down == 1);
+    assert(send(0x38, up, 2) == 0 && last_key == 2 && last_down == 0);
+    assert(send(0x3a, 0, 0) == 0);
+
+    /* a key still held is let go by RELEASE, once */
+    int before = key_calls;
+    assert(send(0x38, down, 2) == 0);
+    assert(send(0x3a, 0, 0) == 0 && key_calls == before + 2 && last_key == 2 && last_down == 0);
+
+    u8 one[] = {1}, bad_down[] = {2, 2}, no_enc[] = {0, 1}, key127[] = {127, 1};
+    assert(send(0x38, one, 1) == -50);
+    assert(send(0x38, bad_down, 2) == -50);
+    assert(send(0x39, no_enc, 2) == -50);
+    assert(send(0x38, key127, 2) == -1); /* core/input's result reaches the host */
+}
+
+int main(int argc, char **argv)
 {
     static int ctx_token;
     assert(dk_module.init((dk_module_ctx *)&ctx_token) == 0);
+    (void)argv;
+    if (argc > 1) {
+        commands();
+        return 0;
+    }
 
     accepted(1, 100, 30);
     accepted(1, 100, 0);

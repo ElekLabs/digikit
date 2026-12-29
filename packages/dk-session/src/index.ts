@@ -3,7 +3,7 @@ export * from './dkupload-core.ts';
 export * from './dk-error.ts';
 export * from './fmt-version.ts';
 export * from './pools.ts';
-export { describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
+export { BOOT_RESULT_LOADING, bootLoading, describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
 export {
   H_ROLE,
   BOOT_ROWS,
@@ -33,7 +33,11 @@ export * from './modules-reply.ts';
 export * from './lifecycle-event.ts';
 export * from './peer-event.ts';
 export * from './runtime-log.ts';
+export * from './crash-record.ts';
+export * from './log-file.ts';
+export * from './log-levels.ts';
 export * from './runtime-events.ts';
+export * from './log-check.ts';
 export {
   matchesParameterChange,
   ParameterObserverUnsupported,

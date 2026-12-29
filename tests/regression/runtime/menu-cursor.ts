@@ -27,7 +27,10 @@ export const guestCursor = (rt: CursorRt): MenuCursor => {
   const facts = viewStackFacts(device);
   if (!facts) throw new Error(`${device} has no [ui] facts in its device file`);
   const read = emulatorRead(rt.session);
-  return { selected: () => readTopMenuSelected(read, facts), rows: () => readTopMenuItems(read, facts) };
+  return {
+    selected: () => readTopMenuSelected(read, facts),
+    rows: () => readTopMenuItems(read, facts),
+  };
 };
 
 /** The first row shown of the top view's menu in guest memory: a text page's own state (it moves the scroll word, never the selection). */

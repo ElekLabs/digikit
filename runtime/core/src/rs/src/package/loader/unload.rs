@@ -1,4 +1,4 @@
-//! The take-down of a record: hooks and ticks (`uninstall_cf`, `stop_tick_once`, `quiesce_service`) and the registrations and jobs that `release_record` drops.
+//! The take-down of a record: hooks and ticks (`uninstall_cf`, `stop_tick_once`, `quiesce_service`) and the registrations and jobs that `stop_record` drops.
 use super::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
@@ -43,11 +43,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
     }
 
-    /// The start of a service's take-down: no new tick call and no resident query entry. The package manager restores the entries (hook sites, slots) itself, after this and before
+    /// The start of a service's take-down: no new tick call, no resident query entry and no command. The package manager restores the entries (hook sites, slots) itself, after this and before
     /// it stops the service.
     pub(super) unsafe fn quiesce_service(&mut self, rec: usize) {
         crate::package::entry::stop_tick(rec);
-        self.provs[rec - PROVIDER_BASE].query_v1 = 0;
+        self.provs[rec - PROVIDER_BASE].take_down();
     }
 }
 
@@ -63,7 +63,7 @@ pub(super) unsafe fn retire_jobs(rec: usize) -> bool {
 }
 
 /// What the code of record `rec` (range `[base, base + size)`) registered in the resident tables, undone: its sinks, SysEx commands, `core/dsp-link` tick callback, poll
-/// functions and unload observers. Nothing may point into the range afterwards. Idempotent; `release_record` runs it after `fini` and `fail` after a refused load.
+/// functions and unload observers. Nothing may point into the range afterwards. Idempotent; `stop_record` runs it after `fini` and `fail` after a refused load.
 pub(super) unsafe fn drop_registrations(rec: usize, base: u32, size: u32) {
     // a sink it set is released with it, with or without a `fini`; nothing may point into its range
     crate::package::resident::dlog::release_sinks(rec);

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -159,6 +160,33 @@ def test_partial_entry_is_a_miss(tmp_path: Path) -> None:
     (entry / "key.txt").unlink()
     stand.ensure(root)
     assert stand.builds == 2
+
+
+def test_threads_of_one_process_insert_at_the_same_time(tmp_path: Path) -> None:
+    group = tmp_path / "store" / "dn2"
+    names = ["a", "b", "c", "d"]
+    meet = threading.Barrier(len(names), timeout=10)
+    errors: list[BaseException] = []
+
+    def insert(name: str) -> None:
+        def fill(tmp: Path) -> None:
+            (tmp / "lib").write_text(name)
+            meet.wait()  # every thread has its directory filled before any one publishes
+
+        try:
+            assert store.insert(group, f"key-{name}", "lib", fill)
+        except BaseException as exc:  # noqa: BLE001 - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=insert, args=(name,)) for name in names]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors
+    for name in names:
+        assert (group / f"key-{name}" / "lib").read_text() == name
+    assert not list(group.glob(".tmp-*"))
 
 
 def test_concurrent_insert_of_the_same_key_uses_the_winner(tmp_path: Path) -> None:

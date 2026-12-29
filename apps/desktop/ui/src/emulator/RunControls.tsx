@@ -13,7 +13,7 @@ import type { Command } from '../session/command';
 import type { Explained } from '../session/planner';
 import { modulesMenuItems, reloadMenuItems, reloadSummary, type ModulesMenuState } from '../commands/run-menu-items';
 
-type RunFirmware = Pick<EmulatorFirmware, 'status' | 'runtimeHere' | 'dspHere' | 'paused'> &
+type RunFirmware = Pick<EmulatorFirmware, 'emulatorLoaded' | 'runtimeHere' | 'dspHere' | 'paused'> &
   Pick<
     EmulatorControls,
     | 'resumeOn'
@@ -60,8 +60,8 @@ export default function RunControls(props: {
   const doUpdateCard = () => void props.session.submit({ kind: 'updateCardModules' });
   const pauseLabel = () => (f.paused() ? 'Run' : 'Pause');
 
-  // a boolean memo: the status object is new on every poll, and the menu rebuilds only when this flips
-  const hasStatus = createMemo(() => !!f.status());
+  // a memo of the run state's view, so the menu rebuilds only when it flips
+  const hasStatus = createMemo(() => f.emulatorLoaded());
   const reloadItems = () =>
     reloadMenuItems(
       {

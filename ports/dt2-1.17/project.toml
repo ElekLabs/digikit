@@ -102,6 +102,16 @@ mark = "V"
 rule = "fw/project:cf_call"
 
 [[anchor]]
+name = "cf.project.site.save_entry"
+cpu = "cf"
+kind = "code"
+addr = 0x40043a30
+len = 8
+sha256 = "2823502671e7bbff2c6affd8ca735fa23ecd1eba60aeda5913a571206fc35462"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.site.save_exit"
 cpu = "cf"
 kind = "code"
@@ -130,6 +140,28 @@ len = 8
 sha256 = "50651933b5187b55ffdccd402abd23a518edb19f0a8040a9a5d8e12cd5f56136"
 mark = "D"
 rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.value.kit_base"
+cpu = "cf"
+kind = "value"
+addr = 0xedc61c
+src = 0x4004460a
+len = 4
+sha256 = "ef6b2f44518d45136a1898ee664822847e2cd788e06328b3582d18d3288eb98a"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
+name = "cf.project.value.kit_stride"
+cpu = "cf"
+kind = "value"
+addr = 0x5574
+src = 0x400445fe
+len = 4
+sha256 = "1777faee2fbbf92263bad3517f3a1fc65f65eef51e54322a1f746723fa2f3ac0"
+mark = "D"
+rule = "fw/project:cf_imm"
 
 [[anchor]]
 name = "cf.project.value.project_ptr"
@@ -211,6 +243,14 @@ kind = "tail"
 check = "1f955be0672e3190"
 
 [[hook]]
+name = "cf.project.hook.save_entry"
+site = "cf.project.site.save_entry"
+mode = "replace"
+len = 8
+kind = "tail"
+check = "2823502671e7bbff"
+
+[[hook]]
 name = "cf.project.hook.save_exit"
 site = "cf.project.site.save_exit"
 mode = "replace"
@@ -222,7 +262,6 @@ check = "86e679d731efc375"
 name = "cf.project.hook.slot_set"
 site = "cf.project.site.slot_set"
 mode = "replace"
-clobbers = ["d1", "ccr"]
 len = 6
 kind = "tail"
 check = "64bee39ef32625df"

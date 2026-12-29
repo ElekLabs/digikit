@@ -12,8 +12,8 @@
 // the emulator core limit (the performance cores, at most EMULATOR_CORES_LIMIT, or DIGI_BUDGET). The slot count stays the
 // machine's emulator ceiling (budget().tasks), so every process looks at all slots and counts every holder's cores. The
 // load of the rest of the machine is not looked at; the OS scheduler shares the CPU, and cargo builds run at a lower
-// priority than emulators (tools/nx/resources.mjs). Waiters are served by priority:
-// the longest expected run first (its last duration, kept clone-wide beside the slots, else coupled before zero-DSP), so long
+// priority than emulators (tools/nx/resources.mjs). A waiter that has waited AGED_MS goes before those that have not,
+// the oldest first. The others are served by priority: the longest expected run first (its last duration, kept clone-wide beside the slots, else coupled before zero-DSP), so long
 // coupled tasks start first and do not end the gate alone.
 // One waiter at a time holds the `admit` lock and decides, in serving order (selectAdmission): the first waiter whose cores
 // fit the budget is admitted, and one that does not fit never blocks those behind it, except a waiter passed over MAX_OVERTAKE
@@ -21,8 +21,8 @@
 // cores file before it releases the lock, so the next decision already counts it.
 // A waiter that fails to get the lock keeps its last real decision in its ticket (status shows why it waits).
 // The lane that holds the merge slot (`<git common dir>/merge-slot.json`, its `branch`) goes first among the waiters: a
-// ticket whose lane branch matches ranks above every priority. A run (DIGI_RUN_DIR, one Nx launcher run) with no emulator
-// yet also ranks above the rest, so a run is never starved.
+// ticket whose lane branch matches ranks above every priority and age. A run (DIGI_RUN_DIR, one Nx launcher run) with no
+// emulator yet ranks above the other waiters that have not aged; an aged waiter ranks above it.
 // DIGI_EMU_SLOTS=N is a fixed count with no core or order check (for an A/B).
 //
 // Lock rules are those of tests/regression/runtime/run-claim.ts: the lock file appears with the pid in it
@@ -40,7 +40,10 @@ import { MODE_CORES, budget, emulatorBudget, workCores } from '../nx/resources.m
 
 // Version of the ticket and holder files and of the admission rules. Bump it with any change a second copy of this file
 // would misread, and with any change to the admission rules. Every ticket and holder file carries it.
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
+
+// From this wait on (since the ticket's `at`), newer and longer runs no longer go first.
+export const AGED_MS = 20 * 60_000;
 
 const UNREADABLE_LOCK_MS = 10 * 60_000;
 const POLL_MS = 500; // the default; a task may set its own `pollMs`
@@ -260,8 +263,8 @@ const runHasEmulator = (dir, slots, run) => {
   return false;
 };
 
-// The live waiters in the order they are served: the merge-slot holder's lane, then a run with no emulator, then the
-// highest priority, then the oldest. Dead waiters are removed.
+// The live waiters in the order they are served: the merge-slot holder's lane, then the aged (oldest first), then a run
+// with no emulator, then the highest priority, then the oldest. Dead waiters are removed.
 let tickets = 0;
 
 // How often a waiter was passed over: a file of its own beside the ticket (`over-<pid>.<n>`), written only by the
@@ -275,7 +278,7 @@ export const bumpOvertaken = (dir, ticketName) => {
   }
 };
 
-export const orderedWaiters = (dir, slots) => {
+export const orderedWaiters = (dir, slots, now = Date.now()) => {
   const found = [];
   const mergeBranch = mergeHolderBranch(dir);
   for (const name of fs.readdirSync(dir)) {
@@ -300,14 +303,17 @@ export const orderedWaiters = (dir, slots) => {
     const runEmpty = Boolean(ticket.run) && !runHasEmulator(dir, slots, ticket.run);
     const rank =
       mergeBranch !== undefined && Array.isArray(ticket.branches) && ticket.branches.includes(mergeBranch)
-        ? 2
-        : runEmpty
-          ? 1
-          : 0;
+        ? 3
+        : now - ticket.at >= AGED_MS
+          ? 2
+          : runEmpty
+            ? 1
+            : 0;
     const overtaken = Number(lockText(overFile(dir, name))) || 0;
     found.push({ ...ticket, overtaken, pid, name, rank });
   }
-  return found.toSorted((x, y) => y.rank - x.rank || y.priority - x.priority || x.at - y.at);
+  // Among the aged (rank 2) the priority does not count.
+  return found.toSorted((x, y) => y.rank - x.rank || (x.rank === 2 ? 0 : y.priority - x.priority) || x.at - y.at);
 };
 
 // The decision of one round, pure. `waiters` are in serving order and include `me` (a ticket name). The first waiter whose

@@ -42,3 +42,21 @@ pub(crate) fn dl_stats_hook() -> usize {
 pub(crate) fn dl_tick_cb_drop() -> usize {
     core::hint::black_box(table().links.dl_tick_cb_drop as usize)
 }
+
+/// `core/dsp-link` `dl_playhead`: its address, or 0.
+#[inline(always)]
+pub(crate) fn dl_playhead() -> usize {
+    core::hint::black_box(table().links.dl_playhead as usize)
+}
+
+/// `core/peer-audio` `peer_audio_playhead_select`: its address, or 0.
+#[inline(always)]
+pub(crate) fn peer_audio_playhead_select() -> usize {
+    core::hint::black_box(table().links.peer_audio_playhead_select as usize)
+}
+
+/// `core/peer-audio` `peer_audio_playhead`: its address, or 0.
+#[inline(always)]
+pub(crate) fn peer_audio_playhead() -> usize {
+    core::hint::black_box(table().links.peer_audio_playhead as usize)
+}

@@ -38,6 +38,26 @@ int main(void)
         sp_geometry(BASE, 0x10000, 8192, 0, 8130, 8130 + 64,
                     &h)); /* mono PCM does not fit the extent */
 
+    /* block offsets outside [bias, limit) or an extent past the limit */
+    printf("bounds %d %d %d %d %d\n", sp_geometry(BASE, 0x3ff, 8192, 0, 2000, 2080, &h),
+           sp_geometry(BASE, 0x400, 8192, 0, 2000, 2080, &h),
+           sp_geometry(BASE, SP_POOL_LIMIT, 8192, 0, 2000, 2080, &h),
+           sp_geometry(BASE, SP_POOL_LIMIT - 8191u, 8192, 0, 2000, 2080, &h),
+           sp_geometry(BASE, SP_POOL_LIMIT - 8192u, 8192, 0, 2000, 2080, &h));
+    /* edges: the smallest valid block, the top block with the real DT2 pool base, and the last word of the NW32 alias */
+    {
+        uint32_t top = SP_POOL_LIMIT - 8192u;
+        int a = sp_geometry(BASE, SP_NATIVE_BLOCK_BIAS, 8192, 0, 2000, 2080, &h);
+        printf("edge_min %d %x\n", a, h.base_l);
+        a = sp_geometry(BASE, top, 8192, 1, 4000, 4080, &h);
+        printf("edge_top %d %x %x\n", a, h.base_l, h.base_r);
+        /* a pool base that puts the right plane's start on the last aligned byte of the alias, then one word past it */
+        uint32_t last = SP_DDR_PHYS_END - 4u - (top - SP_NATIVE_BLOCK_BIAS + 4096u + 32u);
+        a = sp_geometry(last, top, 8192, 1, 4000, 4080, &h);
+        printf("edge_alias %d %x\n", a, h.base_r);
+        a = sp_geometry(last + 4u, top, 8192, 1, 4000, 4080, &h);
+        printf("edge_past %d %x\n", a, h.base_r);
+    }
     s = sp_pick_slot(0x3f0, keys, busy);
     printf("pick0 %x\n", s);
     busy[0x3ff] = 1;

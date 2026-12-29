@@ -12,7 +12,6 @@ import {
   Match,
   Show,
   Switch,
-  lazy,
   Suspense,
   createEffect,
   createMemo,
@@ -47,10 +46,15 @@ import WorkspaceMenu, { type WorkspaceMenuApi } from './workspace/WorkspaceMenu'
 import WorkspaceDraftDialog from './workspace/WorkspaceDraftDialog';
 import Notices from './notices/Notice';
 import { createNotices } from './notices/notices';
+import { holdReload } from './startup/held-reload';
+import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
-import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
+import { cardRows, compileStaleModules, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
+import { eventText, hasLogLine } from '@digi/workbench-core/transfer/transfer-core.ts';
+import { logTransferEvent } from '@digi/workbench-core/transfer/event-log.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
-import { modulesLoaded } from './emulator/modules-loaded';
+import { firmwareReady, modulesLoaded } from './emulator/modules-loaded';
+import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
 import { createCardPrepare } from './firmware/card-prepare';
 import { createWorkspaceSession } from './session/session';
 import { createWorkspaces } from './workspace/workspaces';
@@ -64,6 +68,7 @@ import { createTargetHealth } from './target/target-health';
 import type { SpanRecording } from './profile/span-recording';
 import type { PerformanceView } from './profile/PerformancePanel';
 import { createSavedPerformance } from './profile/saved-performance';
+import Reading from './profile/Reading';
 import { createUtilizationHistory, type UtilizationPoint } from './profile/utilization-history';
 import { percent } from './target/device-health';
 import type { Page } from './page-core';
@@ -83,6 +88,8 @@ import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './l
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
+import { deferredView } from './layout/deferred-view';
+import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
 import { bindWorkspaceLayout } from './workspace/workspace-layout';
 import { createWorkspaceDocument } from './workspace/workspace-document';
@@ -94,10 +101,12 @@ import DspPage from './dsp/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './log/LogPanel';
-import FirmwareCatalog, { type CatalogSelection } from './firmware/FirmwareCatalog';
-import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
+import MidiPanel from './midi/MidiPanel';
+import { createMidiInstrument, midiOffReason } from './midi/midi-instrument';
+import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
+import { stageFiles } from './profile/stage-files';
 import TitleBar from './TitleBar';
 import RemotePage from './remote/RemotePage';
 import RemoteAudio from './remote/RemoteAudio';
@@ -106,9 +115,7 @@ import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { useFirmwareApp, useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { audioProcessorLabel, dspLine } from './dsp/dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
-import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import RunControls from './emulator/RunControls';
-import { keyOf } from './commands/shortcuts';
 import { createPrefs } from './prefs';
 import KeyHints from './commands/KeyHints';
 import { createKeyHintsOwner } from './commands/key-hints-owner';
@@ -117,13 +124,12 @@ import { holds } from './session/holds';
 import { bindAppLog } from './log/app-log';
 import Navigation from './shell/Navigation';
 import StatusBar from './shell/StatusBar';
+import { isStopped } from './target/target-menu-items';
+import StartEmulatorButton from './emulator/StartEmulatorButton';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { targetOps } from '@digi/workbench-core/target-ops/session-store.ts';
 import FilesPage from '@digi/workbench-core/ui/files/FilesPage.tsx';
 import { errorText } from '@digi/error-text';
-
-const PerformancePanel = lazy(() => import('./profile/PerformancePanel'));
-const AnalyzerPanel = lazy(() => import('./analyzer/AnalyzerPanel'));
 
 export interface WorkbenchShellOptions {
   /** The channel of a loaded module instance. The default is the device's; the preview simulates one. */
@@ -167,12 +173,29 @@ export default function WorkbenchShell(
   });
   const editionFailure = untrack(() => props.editionFailure);
   if (editionFailure) notices.post({ tone: 'error', text: editionFailureText(editionFailure) });
+  // development only: a production build has no `import.meta.hot`
+  if (import.meta.hot) {
+    const reload = holdReload((event, listener) => import.meta.hot!.on(event, listener));
+    createEffect(() => {
+      if (reload.held())
+        notices.post({
+          key: 'code-changed',
+          tone: 'info',
+          text: 'App code changed',
+          sticky: true,
+          actions: [{ label: 'Reload', run: reload.reload }],
+        });
+    });
+  }
   /** A failure to tell the user: a notice, which writes the Log line unless a job or the executor wrote it (`cause`). */
   const reportError = (cause: unknown) => notices.post({ tone: 'error', text: errorText(cause) }, cause);
   /** The emulator's own error line: it replaces the one before, and '' ends it. */
-  const setFirmwareError = (text: string) =>
-    text ? notices.post({ key: 'firmware', tone: 'error', text }) : notices.clear('firmware');
+  const setFirmwareError = (text: string, cause?: unknown) =>
+    text ? notices.post({ key: 'firmware', tone: 'error', text }, cause) : notices.clear('firmware');
   const savedPerformance = createSavedPerformance();
+  // the dock's views with code of their own: the shell holds each load, for the dock moves a view from side to side while it loads
+  const PerformancePanel = deferredView(() => import('./profile/PerformancePanel'), 'Opening performance history…');
+  const AnalyzerPanel = deferredView(() => import('./analyzer/AnalyzerPanel'), 'Opening analyzer…');
   // the preview starts with a dock of this height
   if (props.initialDockHeight) layout.setHeight(props.initialDockHeight);
   const { emulatorSession, lastMidiPort, lastMidiSession, target } = app.target;
@@ -190,7 +213,8 @@ export default function WorkbenchShell(
     warmScene();
     scenePreparer.prepare();
   };
-  const [reloadNote, setReloadNote] = createSignal('');
+  const statusMessage = createStatusMessage(realClock);
+  onCleanup(statusMessage.dispose);
   const [now, setNow] = createSignal(Date.now());
   const [load_, setLoad] = createSignal<NativeAudioStatus['load']>();
   const [audio, setAudio] = createSignal<NativeAudioStatus>();
@@ -199,13 +223,9 @@ export default function WorkbenchShell(
   const [dockDrag, setDockDrag] = createSignal(false);
   const [page, setPage] = createSignal<Page>(props.initialPage ?? 'run');
   const [moduleId, setModuleId] = createSignal('');
-  const [firmwareTab, setFirmwareTab] = createSignal<'flash' | 'catalog'>('flash');
-  const [catalogSelection, setCatalogSelection] = createSignal<CatalogSelection>();
-  const [fromProfile, setFromProfile] = createSignal(false);
-  function openCatalog(selection: CatalogSelection) {
-    setCatalogSelection(selection);
-    setFromProfile(selection.path !== undefined && selection.entry !== undefined);
-    setFirmwareTab('catalog');
+  const [firmwareRequest, setFirmwareRequest] = createSignal<FirmwareRequest>();
+  function openFirmware(request: FirmwareRequest) {
+    setFirmwareRequest(request);
     setPage('firmware');
   }
   const filePages = moduleFilePages(app);
@@ -223,7 +243,9 @@ export default function WorkbenchShell(
     return app.inventory.modules().flatMap((module) => {
       const { name } = module;
       const view = runtimePage(module) ?? filePages.get(name);
-      return view && hasModuleEntry(view.descriptor) ? [{ id: name, name: view.descriptor.name, view }] : [];
+      return view && hasModuleEntry(view.descriptor)
+        ? [{ id: name, name: view.descriptor.name, icon: view.descriptor.icon, view }]
+        : [];
     });
   });
   function openModule(id: string) {
@@ -241,12 +263,14 @@ export default function WorkbenchShell(
     () => (page() === 'module' ? { id: moduleId() } : undefined),
     () => setPage('transfer'),
   );
-  /** The modules of the emulator's boot, answered when the runtime says it is through. */
-  const emulatorModulesLoaded = async () => {
+  /** The modules of the emulator's boot, answered when its boot report has none still loading. */
+  const emulatorModulesLoaded = async () => modulesLoaded(await emulatorSession());
+  /** The emulator's firmware is ready (FW_READY in the debug log): the health the clean stop asks for. */
+  const emulatorFirmwareReady = async () => {
     const session = await emulatorSession();
-    return modulesLoaded(session, new RuntimeEvents(session, session.clock));
+    return firmwareReady(session, new RuntimeEvents(session, session.clock));
   };
-  /** The load codes of the emulator's boot now, for a boot that has no FW_READY to wait for (a resume). */
+  /** The load codes of the emulator's boot now, for a boot that is not waited for (a resume). */
   const emulatorLoadStates = async () => (await emulatorSession()).loadStates();
   let live: LivePanelApi | undefined;
   const screenFrame = createScreenFrame();
@@ -284,11 +308,25 @@ export default function WorkbenchShell(
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
+    cardModules: {
+      compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
+      replaceStale: (on, version, stop, line) =>
+        app.backend.replaceStaleModules(
+          on,
+          version,
+          (e) => {
+            if (hasLogLine(e)) logTransferEvent(app, e, line);
+          },
+          line,
+          stop,
+        ),
+    },
     logWriter,
     showSnapshot: (snapshot) => live?.show(snapshot),
     releaseHeldKeys: () => live?.releaseAll(),
     setError: setFirmwareError,
-    setReloadNote,
+    message: statusMessage,
+    notices,
     watchSnapshotError: (error) => watchHealth({ error }),
     resetHealth: () => (health = healthStart()),
     setBrowseDevice: app.state.setBrowseDevice,
@@ -336,6 +374,8 @@ export default function WorkbenchShell(
       (!isEmulator() || (emulatorLoaded() && !paused() && !emulatorBusy())),
     generation: emulatorGeneration,
     push: logWriter.logInputs,
+    // the card's rows only add the files' runtime versions: without them the line has none
+    failures: async (states) => bootFailures(states, await cardRows(app.backend).catch(() => [])),
     shown: windowShown,
   });
   const journal = keyValueJournal(app.storage);
@@ -364,10 +404,7 @@ export default function WorkbenchShell(
         publishRun: props.host.dspQuality?.targetFixture,
         openRunFolder: (run) => props.host.shell.openRunFolder(run),
         provision: {
-          rows: async () => {
-            const { port } = await (await binding.session()).info();
-            return (await app.backend.list(port, () => {})).modules;
-          },
+          rows: async () => (await app.backend.list()).modules,
           install: (ids) => app.backend.install(ids, () => {}),
           addToBootSelection: (paths) => app.backend.addToBootSelection(paths, () => {}),
         },
@@ -450,6 +487,7 @@ export default function WorkbenchShell(
     const current = target();
     cardRefresh();
     inventoryConnected();
+    app.changes.count();
     if (
       page() === 'transfer' ||
       busy('target') ||
@@ -460,14 +498,9 @@ export default function WorkbenchShell(
       untrack(connectionState) === 'noruntime'
     )
       return;
-    const binding = app.target.bindSession();
-    void app.inventory.refresh(async () => {
-      const session = await binding.session();
-      const info = await session.info(true);
-      binding.check();
-      return { session, info };
-    });
+    void app.backend.refreshInventory();
   });
+  onCleanup(app.changes.watch());
   const pollAudio = async () => {
     try {
       const a = await runtime()?.nativeAudio?.();
@@ -550,13 +583,33 @@ export default function WorkbenchShell(
     layout,
     id: () => workspaceDocument.current()?.id,
   });
+  // the controller sends to the emulated device only, and lives here so that a chosen input stays forwarded while another view shows
+  const midi = createMidiInstrument({
+    host: untrack(() => props.host),
+    storage: app.storage,
+    workspaceId: () => workspaceDocument.current()?.id,
+    off: () =>
+      midiOffReason({
+        emulator: isEmulator(),
+        switching: !!app.target.switching(),
+        booting: !!booting(),
+        loaded: emulatorLoaded(),
+        paused: paused(),
+      }),
+  });
   const workspaceConfirm = createWorkspaceConfirm();
   const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });
   const workspace =
     workspaceHost &&
     workspaces &&
     createWorkspaceSession({
-      layout: workspaceLayout,
+      // Save As: the copy keeps the dock and the MIDI Controller's settings
+      layout: {
+        adopt(from, to) {
+          workspaceLayout.adopt(from, to);
+          midi.settings.adopt(from, to);
+        },
+      },
       document: workspaceDocument,
       host: workspaceHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
@@ -564,7 +617,8 @@ export default function WorkbenchShell(
       jobs: app.jobs,
       logJob: app.env.logJob,
       notices,
-      announce: setReloadNote,
+      runtimeReport: safeBootWarning,
+      announce: statusMessage.confirm,
       workspaces,
       hardware: {
         cancelPending: app.target.cancelPending,
@@ -582,6 +636,7 @@ export default function WorkbenchShell(
       runtime: {
         session: emulatorSession,
         modulesLoaded: emulatorModulesLoaded,
+        firmwareReady: emulatorFirmwareReady,
         loadStates: emulatorLoadStates,
         debug: (text, detail) => logEvent('app', 'debug', text, detail),
       },
@@ -604,16 +659,17 @@ export default function WorkbenchShell(
           prompt.message,
           [
             { label: prompt.save, value: 'save' },
-            { label: prompt.discard, value: 'discard', danger: true },
+            { label: prompt.discard, value: 'discard' },
           ],
           'cancel',
           signal,
+          prompt.stay,
         ),
       slow: (prompt) =>
         workspaceConfirm.choose<SlowChoice>(
           prompt.message,
           [
-            { label: prompt.leave, value: 'leave', danger: true },
+            { label: prompt.leave, value: 'leave' },
             { label: prompt.wait, value: 'wait' },
           ],
           'cancel',
@@ -628,8 +684,18 @@ export default function WorkbenchShell(
         log: (text, detail) => logEvent('app', 'warn', text, detail),
       }),
       cardModules: {
-        rows: (device) => cardRows(app.backend, device),
-        update: (device, ids) => updateStaleModules(app.backend, device, ids),
+        rows: () => cardRows(app.backend),
+        compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
+        compile: (on, ids, stop) => compileStaleModules(app.loadCompiled, on, ids, stop),
+        update: (_device, ids, line) =>
+          updateStaleModules(
+            app.backend,
+            ids,
+            (e) => {
+              if (hasLogLine(e)) line(eventText(e));
+            },
+            line,
+          ),
       },
       // not while the target switches: the workspace's card and target are settling
       holds: () =>
@@ -641,6 +707,10 @@ export default function WorkbenchShell(
         }),
       clearCapture: savedPerformance.returnToLive,
     });
+  // a stopped emulator has no picture: the faceplate drops the last frame and its LEDs
+  createEffect(() => {
+    if (workspace && isStopped(workspace.emulatorLifecycle(), workspace.emulatorCardHeld())) live?.clear();
+  });
   // the ticks, Reset, the file watcher and the app's start act on the workspace; the native session starts once it exists
   const controls = createEmulatorControls({
     firmware,
@@ -689,7 +759,7 @@ export default function WorkbenchShell(
     }),
     openRename: () => workspaceMenu?.rename(),
     blocked: () => modalOpen() || aboutOpen(),
-    announce: setReloadNote,
+    say: statusMessage.confirm,
     report: reportError,
   });
   const onKey = (e: KeyboardEvent) => {
@@ -722,7 +792,7 @@ export default function WorkbenchShell(
         `digiemu-${report.device}-diagnostics.json`,
         JSON.stringify(report, null, 2),
       );
-      setReloadNote(`Diagnostics saved to ${path}.`);
+      statusMessage.confirm(`Diagnostics saved to ${path}.`);
       logEvent('emulator', 'info', `diagnostics saved to ${path}`);
     } catch (e) {
       notices.post({ tone: 'error', text: `Diagnostics failed. ${errorText(e)}` });
@@ -737,7 +807,6 @@ export default function WorkbenchShell(
       notices.post({ tone: 'error', text: `Repository open failed. ${errorText(e)}` });
     }
   };
-  const logKey = keyOf('instruments', platform);
   // the runtime logs of the emulator and of the device on the MIDI port chosen last (nothing is read while the emulator is paused)
   const dkprof = createDkProfLoader(props.host);
   const logFollow = createLogFollow({
@@ -770,7 +839,11 @@ export default function WorkbenchShell(
     if (!isEmulator()) return connection().label;
     const boot = booting();
     if (boot) return bootingStatus(boot);
-    if (!status()) return 'no firmware';
+    // a workspace's emulator section always names a firmware
+    if (!status())
+      return workspace?.hasEmulator() && isStopped(workspace.emulatorLifecycle(), workspace.emulatorCardHeld())
+        ? 'stopped'
+        : 'no firmware';
     if (paused()) return 'paused';
     const unavailable = audio()?.idle_unavailable;
     if (unavailable) return `idle unavailable: ${unavailable}`;
@@ -785,41 +858,37 @@ export default function WorkbenchShell(
         <p class="note">The emulator is not running.</p>
       </Show>
       <dl>
-        <dt>Firmware</dt>
-        <dd>{status() ? `${status()!.device} ${status()!.version} · ${phase()}` : '—'}</dd>
-        <dt>Instructions</dt>
-        <dd>{status()?.icount.toLocaleString() ?? '—'}</dd>
-        <dt>{audioProcessor()}</dt>
-        <dd>{dspLine(info()?.dsp, audioProcessor())}</dd>
-        <dt>Audio output</dt>
-        <dd>{audio()?.output_device ?? (audio()?.setup_needed ? 'no audio for this firmware' : '—')}</dd>
-        <dt>Speed</dt>
-        <dd>{rate() !== undefined ? `${rate()!.toFixed(2)}× real time (recent)` : '—'}</dd>
-        <dt>Underruns</dt>
-        <dd classList={{ warn: (sink()?.underrun_events ?? 0) > 0 }}>{sink()?.underrun_events ?? 0}</dd>
-        <dt>DSP cost</dt>
-        <dd>
+        <Reading name="Firmware">{status() ? `${status()!.device} ${status()!.version} · ${phase()}` : '—'}</Reading>
+        <Reading name="Instructions">{status()?.icount.toLocaleString() ?? '—'}</Reading>
+        <Reading name={audioProcessor()}>{dspLine(info()?.dsp, audioProcessor())}</Reading>
+        <Reading name="Audio output">
+          {audio()?.output_device ?? (audio()?.setup_needed ? 'no audio for this firmware' : '—')}
+        </Reading>
+        <Reading name="Speed">{rate() !== undefined ? `${rate()!.toFixed(2)}× real time (recent)` : '—'}</Reading>
+        <Reading name="Underruns" warn={(sink()?.underrun_events ?? 0) > 0}>
+          {sink()?.underrun_events ?? 0}
+        </Reading>
+        <Reading name="DSP cost">
           {typeof audio()?.dsp_tiers?.dsp_cpu_per_audio_s === 'number'
             ? `${audio()!.dsp_tiers!.dsp_cpu_per_audio_s!.toFixed(2)} CPU s / audio s`
             : '—'}
-        </dd>
-        <dt>Produced</dt>
-        <dd>{audio() ? `${audio()!.source_audio_seconds.toFixed(2)} s` : '—'}</dd>
-        <dt>CF load</dt>
-        <dd>{load_() ? `${Math.round(load_()!.cf.real_pct)} %` : '—'}</dd>
-        <dt title="Estimated load of the real chip. The model figure counts one cycle per instruction.">
-          DSP load (est.)
-        </dt>
-        <dd>
+        </Reading>
+        <Reading name="Produced">{audio() ? `${audio()!.source_audio_seconds.toFixed(2)} s` : '—'}</Reading>
+        <Reading name="CF load">{load_() ? `${Math.round(load_()!.cf.real_pct)} %` : '—'}</Reading>
+        <Reading
+          name="DSP load (est.)"
+          title="Estimated load of the real chip. The model figure counts one cycle per instruction."
+        >
           {load_()?.dsp
             ? `${Math.round(load_()!.dsp!.real_pct)} % est. (worst ${Math.round(load_()!.dsp!.real_high_pct)} %), model ${Math.round(load_()!.dsp!.model_pct)} %`
             : '—'}
-        </dd>
-        <dt title="Highest estimated DSP load since the meter reset.">DSP window peak</dt>
-        <dd>{load_()?.dsp?.peak_pct !== undefined ? `${Math.round(load_()!.dsp!.peak_pct!)} % est.` : '—'}</dd>
+        </Reading>
+        <Reading name="DSP window peak" title="Highest estimated DSP load since the meter reset.">
+          {load_()?.dsp?.peak_pct !== undefined ? `${Math.round(load_()!.dsp!.peak_pct!)} % est.` : '—'}
+        </Reading>
       </dl>
-      <Show when={reloadNote()}>
-        <p class="note">{reloadNote()}</p>
+      <Show when={statusMessage.text()}>
+        <p class="note">{statusMessage.text()}</p>
       </Show>
     </div>
   );
@@ -830,14 +899,12 @@ export default function WorkbenchShell(
     ) : (
       <div class="card-body metrics">
         <dl>
-          <dt>CF load</dt>
-          <dd>{percent(remoteHealth()?.cpu)}</dd>
-          <dt>DSP load</dt>
-          <dd>{percent(remoteHealth()?.dsp)}</dd>
-          <dt>DSP peak</dt>
-          <dd>{percent(remoteHealth()?.peak)}</dd>
-          <dt>Last sample received</dt>
-          <dd>{remoteHealth() ? new Date(remoteHealth()!.received).toLocaleTimeString() : '—'}</dd>
+          <Reading name="CF load">{percent(remoteHealth()?.cpu)}</Reading>
+          <Reading name="DSP load">{percent(remoteHealth()?.dsp)}</Reading>
+          <Reading name="DSP peak">{percent(remoteHealth()?.peak)}</Reading>
+          <Reading name="Last sample received">
+            {remoteHealth() ? new Date(remoteHealth()!.received).toLocaleTimeString() : '—'}
+          </Reading>
         </dl>
       </div>
     );
@@ -849,11 +916,6 @@ export default function WorkbenchShell(
         tone: 'error',
         text: 'This page is the desktop app’s console; start it with mise run workbench.',
       });
-  });
-  createEffect(() => {
-    const warning = isEmulator() && safeBootWarning();
-    if (warning) notices.post({ key: 'safe-boot', tone: 'warn', text: warning });
-    else notices.clear('safe-boot');
   });
 
   return (
@@ -872,6 +934,26 @@ export default function WorkbenchShell(
         emulatorDetail={status() ? `${status()!.device.toUpperCase()} ${status()!.version}` : undefined}
         onError={reportError}
         targetWorkspace={workspace}
+        targetEmulatorFiles={{
+          watching: firmware.watching,
+          toggleWatching: firmware.toggleWatching,
+          firmwarePath: () => {
+            const saved = workspace?.saved()?.document.emulator?.firmware.path;
+            // an empty saved path falls through to the loaded file too
+            if (saved) return saved;
+            return firmware.source()?.path;
+          },
+          canLoadSampleFolder: () => {
+            const id = workspace?.saved()?.document.device;
+            return (
+              !workspace?.empty() &&
+              id !== undefined &&
+              registry.ids.includes(id) &&
+              registry.get(id).capabilities.card === 'path-fs' &&
+              !!runtime()?.cards
+            );
+          },
+        }}
         workspace={
           <Show when={workspaceMenuVisible() && workspace}>
             {(current) => (
@@ -879,19 +961,6 @@ export default function WorkbenchShell(
                 workspace={current()}
                 router={router}
                 platform={platform}
-                watching={firmware.watching}
-                firmwarePath={() => firmware.source()?.path}
-                toggleWatching={firmware.toggleWatching}
-                canLoadSampleFolder={() => {
-                  const id = current().saved()?.document.device;
-                  return (
-                    !current().empty() &&
-                    id !== undefined &&
-                    registry.ids.includes(id) &&
-                    registry.get(id).capabilities.card === 'path-fs' &&
-                    !!runtime()?.cards
-                  );
-                }}
                 api={(api) => (workspaceMenu = api)}
               />
             )}
@@ -905,7 +974,7 @@ export default function WorkbenchShell(
                 platform={platform}
                 device={device()}
                 session={current()}
-                hasCheckpoint={!!workspace?.saved()?.document.emulator?.card.checkpoint}
+                hasCheckpoint={!!workspace?.saved()?.document.emulator?.resume}
                 checkpointMs={workspace?.saved()?.document.emulator?.resume?.savedMs}
                 loaded={app.inventory.modules()}
                 router={router}
@@ -928,247 +997,247 @@ export default function WorkbenchShell(
         }}
       />
 
-      <Notices notices={notices} />
-
-      <div class="shell">
-        <Navigation
-          open={layout.sidebarOpen()}
-          page={page()}
-          modules={modulePages()}
-          moduleId={moduleId()}
-          onToggle={() => router.run('sidebar')}
-          onNavigate={setPage}
-          onOpenModule={openModule}
-          onAbout={() => setAboutOpen(true)}
-          onAboutHover={prepareAbout}
-        />
-        <AboutDialog
-          open={aboutOpen()}
-          version={buildInfo()?.version}
-          repository={buildInfo()?.repository}
-          onOpenRepository={() => void openRepository()}
-          onClose={() => setAboutOpen(false)}
-          mountScene={async (host) => {
-            const prepared = await scenePreparer.take();
-            const m = await import('./shell/about-scene');
-            const { still } = aboutPreview(location.search);
-            return m.mountAboutScene(host, {
-              root: document.documentElement,
-              svg: mark,
-              reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-              cache: boardCache,
-              ...(prepared ? { prepared } : {}),
-              ...(still ? { still } : {}),
-            });
-          }}
-        />
-        <div class="content" data-testid="page-content">
-          <Show when={workspace}>
-            {(current) => (
-              <>
-                <WorkspaceDraftDialog workspace={current()} />
-                <WorkspaceConfirm confirm={workspaceConfirm} />
-              </>
-            )}
-          </Show>
-          {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
-          <div class="emu-page" hidden={page() !== 'run'}>
-            <div class="emu-row">
-              <main
-                hidden={!isEmulator()}
-                class="stage"
-                aria-label={`${panel().name} front panel`}
-                style={{ visibility: booting() && !knownDevice() ? 'hidden' : undefined }}
-              >
-                <Show when={screenFocus.focused()}>
-                  <ScreenFocusView source={screenFrame} onRestore={screenFocus.exit} />
-                </Show>
-                <div class="surface" hidden={screenFocus.focused()}>
-                  <LivePanel
-                    panel={panel()}
-                    screen={screenFrame}
-                    onEnlarge={() => {
-                      live?.releaseAll();
-                      screenFocus.enter();
-                    }}
-                    runtime={runtime}
-                    onError={reportError}
-                    ref={(api) => (live = api)}
-                  />
-                </div>
-              </main>
-              <Show when={sidePanelsShown() && !isEmulator() && !app.target.switching() && selected()} keyed>
-                {(source) => <RemotePage source={source} />}
-              </Show>
-            </div>
-          </div>
-          <Show when={page() === 'module'}>
-            <Show
-              when={modulePage()}
-              keyed
-              fallback={
-                <p class="note" role="status">
-                  This module is not loaded on {targetLabel(target())}.
-                </p>
-              }
-            >
-              {(view) => <ModulePageView page={view} current={() => modulePage() === view} />}
-            </Show>
-          </Show>
-          <DspPage
-            active={page() === 'dsp'}
-            fs={props.host.fs}
-            rig={props.host.dspQuality}
-            runFixture={
-              props.host.dspQuality?.targetFixture
-                ? (module, device, { signal, onProgress }) =>
-                    runHostFixture({
-                      port: props.host.dspQuality!.targetFixture!,
-                      devices: registry,
-                      panel: (id) => panels[id],
-                      module,
-                      device,
-                      signal,
-                      onProgress,
-                      sampleWasm: () => props.host.firmware.sampleWasm(),
-                    })
-                : undefined
-            }
-            audition={audition()}
-            fixtureEmulator={isEmulator()}
-            fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
-            workspace={workspace?.dspWorkspace()}
-            workspaceBusy={workspace?.occupied()}
-            saveDsp={workspace?.saveDsp}
-            openTransfer={() => setPage('transfer')}
-          />
-          <Show when={page() === 'transfer'}>
-            <TransferPage
-              onEmulator={() => setPage('run')}
-              onFlash={() => {
-                setFirmwareTab('flash');
-                setPage('firmware');
-              }}
-              pages={{ has: (id) => modulePages().some((item) => item.id === id), open: openModule }}
+      <div class="work" data-testid="work-area">
+        <div class="page-area" style={{ 'min-height': `${PAGE_MIN_PX}px` }}>
+          <Notices notices={notices} />
+          <div class="shell">
+            <Navigation
+              open={layout.sidebarOpen()}
+              page={page()}
+              modules={modulePages()}
+              moduleId={moduleId()}
+              onToggle={() => router.run('sidebar')}
+              onNavigate={setPage}
+              onOpenModule={openModule}
+              onAbout={() => setAboutOpen(true)}
+              onAboutHover={prepareAbout}
             />
-          </Show>
-          <Show when={page() === 'files' && !app.target.switching() && selected()} keyed>
-            {(ops) => (
-              <FilesPage
-                store={ops.store}
-                refresh={cardRefresh}
-                halted={() =>
-                  target().kind === 'emulator' && paused()
-                    ? 'The emulator is paused. Press Run to read its card.'
-                    : null
-                }
-                save={(name, bytes) => props.host.fs.saveLog(bytes, name, 'file')}
-                extra={
-                  <Show when={target().kind === 'emulator'}>
-                    <CardPanel host={props.host} reload={controls.reset} logWriter={logWriter} />
-                  </Show>
-                }
-              />
-            )}
-          </Show>
-          <Show when={page() === 'firmware'}>
-            <div class="firmware-workspace">
-              <Show when={props.host.symbols?.catalogFrame}>
-                <div class="firmware-tabs">
-                  <Segmented
-                    label="Firmware view"
-                    options={
-                      [
-                        { id: 'flash', label: 'Flash' },
-                        { id: 'catalog', label: 'Catalog' },
-                      ] as const
-                    }
-                    value={firmwareTab()}
-                    onChange={setFirmwareTab}
-                  />
-                </div>
+            <AboutDialog
+              open={aboutOpen()}
+              version={buildInfo()?.version}
+              repository={buildInfo()?.repository}
+              onOpenRepository={() => void openRepository()}
+              onClose={() => setAboutOpen(false)}
+              mountScene={async (host) => {
+                const prepared = await scenePreparer.take();
+                const m = await import('./shell/about-scene');
+                const { still } = aboutPreview(location.search);
+                return m.mountAboutScene(host, {
+                  root: document.documentElement,
+                  svg: mark,
+                  reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+                  cache: boardCache,
+                  ...(prepared ? { prepared } : {}),
+                  ...(still ? { still } : {}),
+                });
+              }}
+            />
+            <div class="content" data-testid="page-content">
+              <Show when={workspace}>
+                {(current) => (
+                  <>
+                    <WorkspaceDraftDialog workspace={current()} />
+                    <WorkspaceConfirm confirm={workspaceConfirm} />
+                  </>
+                )}
               </Show>
-              <Show when={firmwareTab() === 'catalog' && props.host.symbols?.catalogFrame} fallback={<FirmwarePage />}>
-                <FirmwareCatalog
-                  symbols={props.host.symbols!}
-                  selection={catalogSelection()}
+              <Suspense
+                fallback={
+                  <p class="note" role="status">
+                    Loading…
+                  </p>
+                }
+              >
+                {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
+                <div class="emu-page" hidden={page() !== 'run'}>
+                  <div class="emu-row">
+                    <main
+                      hidden={!isEmulator()}
+                      class="stage"
+                      data-testid="device-stage"
+                      aria-label={`${panel().name} front panel`}
+                      style={{ visibility: booting() && !knownDevice() ? 'hidden' : undefined }}
+                    >
+                      <Show when={screenFocus.focused()}>
+                        <ScreenFocusView source={screenFrame} onRestore={screenFocus.exit} />
+                      </Show>
+                      <div class="surface" data-testid="device-surface" hidden={screenFocus.focused()}>
+                        <LivePanel
+                          panel={panel()}
+                          screen={screenFrame}
+                          onEnlarge={() => {
+                            live?.releaseAll();
+                            screenFocus.enter();
+                          }}
+                          runtime={runtime}
+                          onError={reportError}
+                          displayAction={
+                            workspace &&
+                            (() => (
+                              <StartEmulatorButton
+                                router={router}
+                                selected={isEmulator()}
+                                lifecycle={workspace.emulatorLifecycle()}
+                                cardHeld={workspace.emulatorCardHeld()}
+                              />
+                            ))
+                          }
+                          ref={(api) => (live = api)}
+                        />
+                      </div>
+                    </main>
+                    <Show when={sidePanelsShown() && !isEmulator() && !app.target.switching() && selected()} keyed>
+                      {(source) => <RemotePage source={source} />}
+                    </Show>
+                  </div>
+                </div>
+                <Show when={page() === 'module'}>
+                  <Show
+                    when={modulePage()}
+                    keyed
+                    fallback={
+                      <p class="note" role="status">
+                        This module is not loaded on {targetLabel(target())}.
+                      </p>
+                    }
+                  >
+                    {(view) => <ModulePageView page={view} current={() => modulePage() === view} />}
+                  </Show>
+                </Show>
+                <DspPage
+                  active={page() === 'dsp'}
+                  fs={props.host.fs}
+                  rig={props.host.dspQuality}
+                  runFixture={
+                    props.host.dspQuality?.targetFixture
+                      ? (module, device, { signal, onProgress }) =>
+                          runHostFixture({
+                            port: props.host.dspQuality!.targetFixture!,
+                            devices: registry,
+                            panel: (id) => panels[id],
+                            module,
+                            device,
+                            signal,
+                            onProgress,
+                            sampleWasm: () => props.host.firmware.sampleWasm(),
+                          })
+                      : undefined
+                  }
+                  audition={audition()}
+                  fixtureEmulator={isEmulator()}
+                  fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
+                  workspace={workspace?.dspWorkspace()}
+                  workspaceBusy={workspace?.occupied()}
+                  saveDsp={workspace?.saveDsp}
+                  openTransfer={() => setPage('transfer')}
+                />
+                <Show when={page() === 'transfer'}>
+                  <TransferPage
+                    onEmulator={() => setPage('run')}
+                    onFlash={() => openFirmware({ tab: 'flash' })}
+                    pages={{ has: (id) => modulePages().some((item) => item.id === id), open: openModule }}
+                  />
+                </Show>
+                <Show when={page() === 'files' && !app.target.switching() && selected()} keyed>
+                  {(ops) => (
+                    <FilesPage
+                      store={ops.store}
+                      refresh={cardRefresh}
+                      halted={() =>
+                        target().kind === 'emulator' && paused()
+                          ? 'The emulator is paused. Press Run to read its card.'
+                          : null
+                      }
+                      save={(name, bytes) => props.host.fs.saveLog(bytes, name, 'file')}
+                      extra={
+                        <Show when={target().kind === 'emulator'}>
+                          <CardPanel host={props.host} reload={controls.reset} logWriter={logWriter} />
+                        </Show>
+                      }
+                    />
+                  )}
+                </Show>
+                <FirmwareWorkspace
+                  shown={page() === 'firmware'}
+                  host={props.host}
+                  request={firmwareRequest()}
                   source={symbolSource()}
                   imageRevision={isEmulator() ? info() : connectionState()}
                   imageFor={(source) => selectedSymbolImage(props.host, source)}
-                  select={setCatalogSelection}
                   settings={() => setPage('settings')}
-                  back={fromProfile() ? () => setPage('run') : undefined}
+                  backToProfile={() => setPage('run')}
                 />
-              </Show>
-            </div>
-          </Show>
-          <SettingsPage
-            shown={page() === 'settings'}
-            host={props.host}
-            platform={platform}
-            appearance={props.appearance}
-            startup={firmware}
-            buildInfo={buildInfo()}
-            keyHints={keyHints}
-            device={device()}
-            router={router}
-            symbols={{
-              source: symbolSource(),
-              imageRevision: isEmulator() ? info() : connectionState(),
-              imageFor: (binding) => selectedSymbolImage(props.host, binding),
-              targetName: targetLabel(target()),
-              openCatalog: props.host.symbols?.catalogFrame ? (sha256) => openCatalog({ sha256 }) : undefined,
-            }}
-          />
-        </div>
-        <Show when={!app.target.switching() && selected()} keyed>
-          {(source) => (
-            <SidePanels
-              dock={layout}
-              host={props.host}
-              visible={workspacePage()}
-              liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}
-              savedCapture={savedPerformance.current()}
-              showCaptureControls={showCaptureControls}
-              openCapture={() => captureInput?.click()}
-              captureContext={workspace?.captureContext}
-              collectSpans={performanceOpen() && source.target.kind !== 'none'}
-              profileGeneration={isEmulator() ? emulatorGeneration() : 1}
-              onSpanRecording={setSpanRecording}
-              openCatalog={
-                props.host.symbols?.catalogFrame
-                  ? (path, sha256, entry) => openCatalog({ path, sha256, entry })
-                  : undefined
-              }
-              active={!isEmulator() || !!status()}
-              starting={emulatorStarting()}
-              source={source}
-            />
-          )}
-        </Show>
-      </div>
-
-      <InstrumentDock
-        dock={layout}
-        available={(instrument) => (instrument === 'Scope' || instrument === 'Spectrum' ? !!analyzerFeed : true)}
-        onDragging={setDockDrag}
-        render={(instrument) => (
-          <Switch>
-            <Match when={instrument === 'Log'}>
-              <div class="log-drawer log-body" data-testid="log-drawer">
-                <LogPanel
+                <SettingsPage
+                  shown={page() === 'settings'}
                   host={props.host}
-                  follow={logFollow}
-                  log={log}
-                  close={() => layout.hide('Log')}
-                  emulatorRunning={props.logSources?.emulator.running ?? (() => !!status())}
-                  devicePort={props.logSources?.device.port ?? lastMidiPort}
-                  toggleKey={logKey}
+                  platform={platform}
+                  appearance={props.appearance}
+                  startup={firmware}
+                  buildInfo={buildInfo()}
+                  keyHints={keyHints}
+                  device={device()}
+                  router={router}
+                  symbols={{
+                    source: symbolSource(),
+                    imageRevision: isEmulator() ? info() : connectionState(),
+                    imageFor: (binding) => selectedSymbolImage(props.host, binding),
+                    targetName: targetLabel(target()),
+                    openCatalog: firmwareTabUnavailable(props.host, 'catalog')
+                      ? undefined
+                      : (sha256) => openFirmware({ sha256 }),
+                  }}
                 />
-              </div>
-            </Match>
-            <Match when={instrument === 'Performance'}>
-              <Suspense fallback={<p role="status">Opening performance history…</p>}>
+              </Suspense>
+            </div>
+            <Show when={!app.target.switching() && selected()} keyed>
+              {(source) => (
+                <SidePanels
+                  dock={layout}
+                  host={props.host}
+                  stageFiles={stageFiles}
+                  visible={workspacePage()}
+                  liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}
+                  savedCapture={savedPerformance.current()}
+                  showCaptureControls={showCaptureControls}
+                  openCapture={() => captureInput?.click()}
+                  captureContext={workspace?.captureContext}
+                  collectSpans={performanceOpen() && source.target.kind !== 'none'}
+                  profileGeneration={isEmulator() ? emulatorGeneration() : 1}
+                  onSpanRecording={setSpanRecording}
+                  openCatalog={
+                    firmwareTabUnavailable(props.host, 'catalog')
+                      ? undefined
+                      : (path, sha256, entry) => openFirmware({ path, sha256, entry })
+                  }
+                  active={!isEmulator() || emulatorLoaded()}
+                  starting={emulatorStarting()}
+                  source={source}
+                />
+              )}
+            </Show>
+          </div>
+        </div>
+        <InstrumentDock
+          dock={layout}
+          available={(instrument) => (instrument === 'Scope' || instrument === 'Spectrum' ? !!analyzerFeed : true)}
+          onDragging={setDockDrag}
+          render={(instrument) => (
+            <Switch>
+              <Match when={instrument === 'MIDI'}>
+                <MidiPanel panel={midi} />
+              </Match>
+              <Match when={instrument === 'Log'}>
+                <div class="log-drawer log-body" data-testid="log-drawer">
+                  <LogPanel
+                    host={props.host}
+                    follow={logFollow}
+                    log={log}
+                    emulatorRunning={props.logSources?.emulator.running ?? (() => emulatorLoaded())}
+                    devicePort={props.logSources?.device.port ?? lastMidiPort}
+                  />
+                </div>
+              </Match>
+              <Match when={instrument === 'Performance'}>
                 <PerformancePanel
                   points={utilization().points()}
                   now={now()}
@@ -1178,33 +1247,31 @@ export default function WorkbenchShell(
                   showProfile={showProfile}
                   recording={spanRecording()}
                   savedPerformance={savedPerformance}
-                  activeTarget={selected().target.kind !== 'none' && (!isEmulator() || !!status())}
+                  activeTarget={selected().target.kind !== 'none' && (!isEmulator() || emulatorLoaded())}
                   metrics={readings()}
                 />
-              </Suspense>
-            </Match>
-            <Match when={analyzerFeed}>
-              {(feed) => (
-                <Suspense fallback={<p role="status">Opening analyzer…</p>}>
+              </Match>
+              <Match when={analyzerFeed}>
+                {(feed) => (
                   <AnalyzerPanel
                     feed={feed()}
                     mode={instrument === 'Spectrum' ? 'Spectrum' : 'Scope'}
                     target={selected().target}
                   />
-                </Suspense>
-              )}
-            </Match>
-          </Switch>
-        )}
-      />
+                )}
+              </Match>
+            </Switch>
+          )}
+        />
+      </div>
 
       <StatusBar
         isEmulator={isEmulator()}
-        inactive={isEmulator() ? paused() || !status() || !!booting() : connection().state !== 'connected'}
+        inactive={isEmulator() ? paused() || !emulatorLoaded() || !!booting() : connection().state !== 'connected'}
         label={statusLabel()}
         remoteAudio={<Show when={remoteAudio}>{(audio) => <RemoteAudio audio={audio()} source={selected} />}</Show>}
         outputDevice={audio()?.output_device}
-        dspOff={isEmulator() && !!status() && dspHere() && info()?.dsp?.enabled === false}
+        dspOff={isEmulator() && emulatorLoaded() && dspHere() && info()?.dsp?.enabled === false}
         rate={rate()}
         starting={starting()}
         buildInfo={buildInfo()}
@@ -1212,11 +1279,13 @@ export default function WorkbenchShell(
         load={load_()}
         remoteHealth={remoteHealth()}
         currentJob={currentJob()}
+        assets={app.env.assets.groups()}
         jobCount={jobs().list.length}
-        reloadNote={reloadNote()}
+        statusMessage={statusMessage.text()}
         unreadErrors={log.unread()}
         onShowPerformance={showPerformance}
         onShowLog={() => showInDock('Log')}
+        onOpenFlash={() => openFirmware({ tab: 'flash' })}
         onShowPgo={() => showSettings('settings-performance')}
       />
       <KeyHints held={keyHints.held} platform={platform} />

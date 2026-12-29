@@ -48,7 +48,7 @@ export function serviceMapEntries(device: Session['options']['device'], service:
 }
 
 /**
- * The address of `symbol` of a loaded service, e.g. `serviceSymbol(runtime, plan, 'fx', 'DKRT_FXP')`: the load address plus the offset in the service's address map.
+ * The address of `symbol` of a loaded service, e.g. `serviceSymbol(runtime, plan, 'fx', 'DKRT_FX_COUNTS')`: the load address plus the offset in the service's address map.
  */
 export async function serviceSymbol(
   runtime: WithSession,
@@ -93,7 +93,7 @@ export async function expectNoRefusedCalls(
 }
 
 /**
- * A name lookup for a test that reads the state of a service and of the image together: the names of the service's own symbols (`DKRT_FXP`, `DKRT_FXS`, the
+ * A name lookup for a test that reads the state of a service and of the image together: the names of the service's own symbols (`DKRT_FX_COUNTS`, the
  * `DKRT_FXP_*` statics; the old lower-case `fxp_*` names of the hook labels map to them) resolve through the service, every other name through the image's plan.
  * The base is read once: call it again after a reload that can move the service.
  */
@@ -139,8 +139,8 @@ export function hasServiceSymbols(runtime: WithSession): boolean {
   return bound.has(runtime.session);
 }
 
-/** The name lookup of the last boot of the session (`bindServiceSymbols`), or the image's plan alone when no service was found. Symbols of the fx service: `DKRT_FXP`,
- * `DKRT_FXS`, `DKRT_FXP_TAB`, `DKRT_FXP_COUNT`, `DKRT_FXP_SEND_ROW`, ... (the old `fxp_*` names map to them). */
+/** The name lookup of the last boot of the session (`bindServiceSymbols`), or the image's plan alone when no service was found. Symbols of the fx service: `DKRT_FX_COUNTS`,
+ * `DKRT_FXP_TAB`, `DKRT_FXP_COUNT`, `DKRT_FXP_SEND_ROW`, ... (the old `fxp_*` names map to them). */
 export function symbolsOf(runtime: WithSession, plan: RuntimePlan): (name: string) => number {
   return bound.get(runtime.session) ?? ((name) => planSymbol(plan, name));
 }

@@ -73,17 +73,15 @@ static void search_bar_scrolling(const dk_canvas *c)
 
 static const dk_story search_bar_stories[] = {
     {"search-bar-showcase", search_bar_showcase, 0,
-     "the stock search bar over the last row of a list: the rule on its second row, SEARCH at the left, FN+NO: CLEAR at the right (finding 207 section 3)",
+     "the search bar over the last row of a list: the search text at the left, FN+NO: CLEAR at the right",
      DK_STORY_SCREEN},
     {"search-bar-filter", search_bar_filter, 0,
-     "digikit's filter bar: FILTER and the value, no hint (the stock has no filter indicator)",
-     DK_STORY_SCREEN},
+     "the filter style: FILTER and the value, with no text at the right", DK_STORY_SCREEN},
     {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12",
-     DK_STORY_SCREEN},
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
     {"search-bar-empty", search_bar_empty, 0, "an empty search: the quotes only", DK_STORY_SCREEN},
     {"search-bar-scrolling", search_bar_scrolling, 0,
-     "a value too long for its room scrolls in the filter bar (the stock quoted value does not): at its start, and 18 steps on",
-     DK_STORY_SCREEN},
+     "a filter value that is too long scrolls: at the start, and 18 steps later", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_components_search_bar(unsigned *count)

@@ -1,15 +1,16 @@
-//! The units a service takes of its own pools while it runs (the CoreApi verbs `pool_claim` and `pool_release`): a send cell, say, that no record of a module claims because a
-//! route is chosen at run time. The service is named by its name hash; the claim is the service's own consumer claim in the ledger, so CAPACITY reads it like any other
-//! claim, a service that stops returns it with the rest (`release_resources`), and a claim past the pool's limit is refused.
+//! The units a module holds of a service's pool because of what the device chose while it runs (the CoreApi verbs `pool_claim` and `pool_release`): a send cell, say,
+//! that no record of the module claims because its route is a setting. The service is named by its name hash and the module by its owner byte (record + 1). The claim is
+//! the module's in the ledger, so CAPACITY reads it like any other claim and it goes back with the module's take-down (`release_resources`) whatever the service does.
 
 use super::rt::get;
+use dkrt_abi::package::PackageId;
 
-/// `dkc_pool_claim`: take `units` of the pool `pool` (a name hash) of the service `service`, as that service. 0, `E_MISSING` (no lifecycle, or the service is not up), or
-/// `E_PLAN_FIT` (the pool's limit is spent).
-pub(crate) fn claim(service: u32, pool: u32, units: u32) -> i32 {
+/// `dkc_pool_claim`: take one unit of the pool `pool` (a name hash) of the service `service` for the module with owner byte `owner`; `place` is which one, from 0. 0, `E_MISSING` (no lifecycle, the service is not up or there is no such module), or `E_PLAN_FIT` (the pool's limit is spent).
+pub(crate) fn claim(service: u32, pool: u32, owner: u8, place: u8) -> i32 {
+    let module = PackageId(owner.wrapping_sub(1));
     match get()
         .and_then(|rt| rt.manager())
-        .and_then(|m| m.claim_service_units(service, pool, units))
+        .and_then(|m| m.claim_for(service, pool, module, place))
     {
         None => dkrt_sdk::E_MISSING,
         Some(Ok(())) => dkrt_sdk::OK,
@@ -17,11 +18,12 @@ pub(crate) fn claim(service: u32, pool: u32, units: u32) -> i32 {
     }
 }
 
-/// `dkc_pool_release`: return `units` of what `service` took of its pool `pool`. 0, or `E_MISSING` as for [`claim`].
-pub(crate) fn release(service: u32, pool: u32, units: u32) -> i32 {
+/// `dkc_pool_release`: return what [`claim`] took with the same arguments. 0, or `E_MISSING` as for [`claim`].
+pub(crate) fn release(service: u32, pool: u32, owner: u8, place: u8) -> i32 {
+    let module = PackageId(owner.wrapping_sub(1));
     match get()
         .and_then(|rt| rt.manager())
-        .map(|m| m.release_service_units(service, pool, units))
+        .map(|m| m.release_for(service, pool, module, place))
     {
         Some(true) => dkrt_sdk::OK,
         _ => dkrt_sdk::E_MISSING,

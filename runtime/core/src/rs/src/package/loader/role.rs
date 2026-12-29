@@ -561,7 +561,7 @@ unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
 }
 
 /// The table of the loaded service file `rec` that its place step kept, and the record's copy of what it keeps; `None` when it kept none (no hooks, exports or slots).
-unsafe fn kept_table<P: PackagePlatform, M: Images, R: Registry>(
+pub(super) unsafe fn kept_table<P: PackagePlatform, M: Images, R: Registry>(
     l: &Loader<P, M, R>,
     rec: usize,
 ) -> Result<Option<(PackageHeader<'static>, ProvRec)>, i32> {
@@ -595,6 +595,8 @@ pub(super) unsafe fn service_publish<P: PackagePlatform, M: Images, R: Registry>
         let addr = base.wrapping_add(w.1 & !dkheader::EXPORT_FLAGS);
         if w.1 & dkheader::EXPORT_QUERY != 0 {
             query_v1 = addr;
+        } else if w.0 == dkheader::MENU_ROW_EXPORT {
+            // data of this file (`menu_rows`), never linked: every file with a row exports the same name
         } else if let Err(e) = l.exports.publish_with_scope(rec, w.0, addr, bound) {
             return Err(e);
         }
@@ -704,19 +706,29 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
     Ok(true)
 }
 
+/// The service file `rec` is activated: its row answers commands from now on (`Loader::resident_command`).
+fn up<P: PackagePlatform, M: Images, R: Registry>(
+    l: &mut Loader<P, M, R>,
+    rec: usize,
+    query_v1: u32,
+) -> i32 {
+    l.provs[index_of(rec)].bring_up(query_v1);
+    OK
+}
+
 unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
     l: &mut Loader<P, M, R>,
     rec: usize,
 ) -> i32 {
     let query_v1 = match service_publish(l, rec) {
         Ok(Some(q)) => q,
-        Ok(None) => return OK,
+        Ok(None) => return up(l, rec, 0),
         Err(e) => return e,
     };
     let mut it = ServiceItems::empty();
     match service_items(l, rec, &mut it) {
         Ok(true) => {}
-        Ok(false) => return OK,
+        Ok(false) => return up(l, rec, 0),
         Err(e) => return e,
     }
     let base = crate::package::records::module(rec).base;
@@ -744,10 +756,7 @@ unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
         key: l.provs[index_of(rec)].sort_key(),
     };
     match Backend::install(&mut l.installer, &l.p, rec as u8, &cf) {
-        Ok(()) => {
-            l.provs[index_of(rec)].query_v1 = query_v1;
-            OK
-        }
+        Ok(()) => up(l, rec, query_v1),
         Err(e) => {
             Backend::restore(&mut l.dsp_install, &l.p, rec as u8);
             e

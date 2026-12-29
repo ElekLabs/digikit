@@ -9,6 +9,7 @@ import {
   startingPhase,
   syncController,
   updateJob,
+  type CloseWarning,
   type ControllerJob,
   type Job,
   type JobGroup,
@@ -43,6 +44,8 @@ export interface JobHandle {
   /** A line in the Log while the job runs (the progress detail is written too, when it changes); `level` and `detail` as in a JobLogLine. */
   note(text: string, extra?: { level?: LogLevel; detail?: string; data?: unknown }): void;
   disableCancel?(): void;
+  /** What closing the app comes to from now on; undefined: nothing to ask. */
+  warnOnClose?(warning: CloseWarning | undefined): void;
   /** The result no longer belongs to anything (the run's session was left): the job writes no end line, neither done nor failed. */
   discard(): void;
 }
@@ -51,10 +54,10 @@ export interface JobHandle {
 export function createJobs(log: JobLogger = () => {}) {
   const [jobs, setJobs] = createSignal(emptyJobs());
   const busy = (group: JobGroup): boolean => groupBusy(jobs(), group);
-  /** The job shown in the status bar: the first one (an emulator job before a target job). */
+  /** The job shown in the status bar: one that writes a flash, else an emulator job, else the oldest. */
   const currentJob = (): Job | undefined => {
     const list = jobs().list;
-    return list.find((j) => j.group === 'emulator') ?? list[0];
+    return list.find((j) => j.writesFlash) ?? list.find((j) => j.group === 'emulator') ?? list[0];
   };
   /** Run `work` as a job of `group`; throws JobBusyError when the group has a job. The job ends when `work` settles. */
   async function runJob<T>(
@@ -63,6 +66,7 @@ export function createJobs(log: JobLogger = () => {}) {
       group: JobGroup;
       cancel?: () => void;
       owner?: string;
+      writesFlash?: boolean;
       /** How a failure reads in the Log: the reason after `<label>: failed: ` and the detail under it (default: the error's message, its lines as detail). */
       failure?: (e: unknown) => { reason: string; detail?: string; data?: unknown };
       /** An error that is the job's stop (the user's cancel, seen as an error) and not a failure: the end line reads `cancelled`. */
@@ -80,6 +84,7 @@ export function createJobs(log: JobLogger = () => {}) {
         label,
         cancel: opts.cancel && (() => ((cancelled = true), opts.cancel?.())),
         ...(opts.owner && { owner: opts.owner }),
+        ...(opts.writesFlash && { writesFlash: true }),
       },
       began,
     );
@@ -112,6 +117,7 @@ export function createJobs(log: JobLogger = () => {}) {
         },
         note: (text, extra) => line(extra?.level ?? 'info', text, extra),
         disableCancel: () => setJobs((s) => updateJob(s, id, { cancel: undefined })),
+        warnOnClose: (closeWarning) => setJobs((s) => updateJob(s, id, { closeWarning })),
         discard: () => void (discarded = true),
       });
       if (!discarded)

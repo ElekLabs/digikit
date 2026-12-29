@@ -1,7 +1,7 @@
 # 209: the Syntakt's `link` and `zero` DSP modes
 
 Marks: **[V]** verified against image bytes by a second agent, **[D]** measured or read once here, **[O]** open, **[C]** corrects an earlier claim. Date 2026-12-18.
-Image: st 1.42, peer wire version 9 (`runtime/platform/peer-audio/src/wire.h`).
+Image: st 1.42, peer wire version 9 at the time, 10 since (`runtime/platform/peer-audio/src/wire.h`).
 
 ## Result
 
@@ -9,7 +9,7 @@ Image: st 1.42, peer wire version 9 (`runtime/platform/peer-audio/src/wire.h`).
 
 | mode | what runs on a peer-CPU device | the mailbox (0x600..0x7ff of the link window) |
 | --- | --- | --- |
-| `link` | MAIN, the audio frame clock, the six boot IRQ4; no peer program | answered by `periph::peer_wire` in every frame: epoch, version, heartbeat, every command of `enum PeerAudioCommand` |
+| `link` | MAIN, the audio frame clock, the six boot IRQ4; no peer program | answered by `periph::peer_wire` in every frame after the boot handshake: epoch, version, heartbeat, every command of `enum PeerAudioCommand` |
 | `zero` | the same | untouched: the version word stays what the stock firmware left, the runtime's peer link stays offline |
 | `cold` | MAIN and the real peer program (the peer CPU model, finding 136); no ready snapshot | answered by the program |
 
@@ -17,19 +17,20 @@ Image: st 1.42, peer wire version 9 (`runtime/platform/peer-audio/src/wire.h`).
 
 ## What the link model answers
 
-`PeerWireModel` (`packages/emulator/periph/src/peer_wire/`) is a port of the receiver's mailbox code (`peer/frame.c`, `host_body.h`, `pool_body.h`) as data, run once for each frame the frame source fires:
+`PeerWireModel` (`packages/emulator/periph/src/peer_wire/`) is a port of the receiver's mailbox code (`peer/frame.c`, `host_body.h`, `pool_body.h`) as data, run once for each frame the frame source fires after the boot handshake:
 
-- the first frame writes the epoch (1) and then the version word (`PEER_AUDIO_V9`), as `peer_audio_frame` does; every frame adds one to `heartbeat`;
+- **[C]** (2026-12-25) the model's first frame comes after the boot handshake (the sixth IRQ4, where the real receiver enters its frame loop, finding 136). Before, it ran with the first audio frame; the stock fill of the mailbox (`peer_window_fill`, stored at IRQ4 #1) then wiped the version word, MAIN's `PeerLink` stayed OFFLINE, and a module with a peer voice failed with `E_DSP_XFER` about 55 s after the boot. Until this fix no voice was ever installed in `link`. That hid a second fault: the model took only packed voices of ABI 3 and refused digikit/shot (ABI 4, one header word more for the playhead) with INVALID. It now takes the ABIs and header sizes from `dkheader`, as the receiver takes both;
+- the first frame writes the epoch (1) and then the version word (`PEER_AUDIO_V10`), as `peer_audio_frame` does; every frame adds one to `heartbeat`;
 - a request with `request != response` gets `result`, and `response` is written last. VOICE_WRITE stages the first 44 halfwords of the payload (its header); VOICE_INSTALL checks what the receiver checks (header, contract, state and pool geometry, defaults, ranges, the machine type being free), sets `voice_types`, and answers IN_USE for an installed type, INVALID for the rest; VOICE_RETIRE (with the kept pool of `offset` 1) and VOICE_COUNT; the pool commands keep per-entry state with the first-fit heap accounting of `peer/pool.h`, answer the reserve token in `generation`, NO_SPACE when the heap has no room, and POOL_FREE the largest free run in frames; STATS answers a zeroed block; the three renderer commands keep the receiver's bookkeeping (`peer/renderer.h`: the staged chunk, the active generation) and answer as it does, INVALID included, and `renderer_generation` follows the active renderer after every command;
 - the geometry (voice types, slot size, code size, pool entries, heap bytes, mailbox offset, tracks) is read from `[adapter.peer_audio]` of the device file, never written again in Rust.
 
-What it does not model: no voice plays (`voice_starts` stays 0, and the statistics block is zero, though the real receiver counts frames after VOICE_COUNT); no PCM and no renderer code is stored. **[D]** None of these is read by MAIN's runtime (`voice_starts` has no reader outside the peer's host tests). It never invents a playhead: a request it cannot answer is an error.
+What it does not model: no voice plays (`voice_starts` stays 0, and the statistics block is zero, though the real receiver counts frames after VOICE_COUNT); no PCM and no renderer code is stored. **[D]** None of these is read by MAIN's runtime (`voice_starts` has no reader outside the peer's host tests). The playhead word answers no position under the generation of MAIN's selection, as the receiver does for a voice that does not run. A request it cannot answer is an error.
 
-**Intended difference.** Every command of `enum PeerAudioCommand` is answered as the receiver does. A command number that is not in it (the removed 1 to 4, 8, 9, 12, or one above 20) is not answered: the real receiver says INVALID, the model deliberately does not (a test that sends one has found a wire change or a bug, which should fail loudly, not pass on a reply): it stops the run with `peer link model: command N ... is not one of enum PeerAudioCommand` through the emulator's fault (`Runtime::set_error`, as `PeerCpuStopped` does). A wire change cannot drift: `peer_wire/header_tests.rs` reads `wire.h`, `peer/payload.h` and the SDK constants and fails when the version, a command, a field's place or a voice header word differs from the Rust (a lane that moves the wire to version 10 has to move the model, or its build fails).
+**Intended difference.** Every command of `enum PeerAudioCommand` is answered as the receiver does. A command number that is not in it (the removed 1 to 4, 8, 9, 12, or one above 20) is not answered: the real receiver says INVALID, the model deliberately does not (a test that sends one has found a wire change or a bug, which should fail loudly, not pass on a reply): it stops the run with `peer link model: command N ... is not one of enum PeerAudioCommand` through the emulator's fault (`Runtime::set_error`, as `PeerCpuStopped` does). The version, the commands and the replies are generated for both languages from one table (`patchkit-gen/src/peer_wire.rs`). `peer_wire/header_tests.rs` fails when a field of the mailbox (`wire.h`) or a word of the voice header (`peer/payload.h`) moves. **[C]** (2026-12-25) It did not cover the voice header before, which is how the model fell behind ABI 4. The machine constants and the playhead's generation mask are still copies without a check.
 
 ## Snapshots
 
-The board's peer section is `PEE4` (`PEE3` plus the model's state, `PEW1`) in `link`, and `PEE3` in `zero` and `cold`; the `PEE3` bytes are unchanged. A peer with a model refuses every other section, and one without refuses `PEE4`, each with an error that names the mode, so a snapshot is never misread across modes. The engine's store already separates the modes by file name (`-link`, `-zero`; `DspMode::snapshot_suffix`), as for a SHARC device, so the store key of test-support needs no mode. **[D]** `board::tests::a_link_snapshot_round_trips_and_a_restore_into_another_mode_is_refused`.
+The board's peer section is `PEE4` (`PEE3` plus the model's state, `PEW2`) in `link`, and `PEE3` in `zero` and `cold`; the `PEE3` bytes are unchanged. A peer with a model refuses every other section, and one without refuses `PEE4`, each with an error that names the mode, so a snapshot is never misread across modes. The engine's store already separates the modes by file name (`-link`, `-zero`; `DspMode::snapshot_suffix`), as for a SHARC device, so the store key of test-support needs no mode. **[D]** `board::tests::a_link_snapshot_round_trips_and_a_restore_into_another_mode_is_refused`.
 
 ## Proof
 

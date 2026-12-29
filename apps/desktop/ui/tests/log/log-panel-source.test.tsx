@@ -34,10 +34,8 @@ test('a module list that arrives later adds options and keeps the existing ones 
         host={{} as never}
         follow={follow as never}
         log={log as never}
-        close={() => {}}
         emulatorRunning={() => true}
         devicePort={() => undefined}
-        toggleKey="Ctrl+J"
       />
     ),
     root,

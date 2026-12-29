@@ -1,0 +1,12 @@
+---
+// The commit this site was built from. Actions sets GITHUB_SHA; local builds have none and show no footer.
+const commit = process.env.GITHUB_SHA;
+---
+
+{commit && (
+  <footer class="sitefoot">
+    <div class="wrap">
+      Built from <a href={`https://github.com/ElekLabs/digikit/commit/${commit}`}>{commit.slice(0, 8)}</a>
+    </div>
+  </footer>
+)}

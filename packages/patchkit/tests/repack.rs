@@ -14,7 +14,7 @@ fn root() -> PathBuf {
 }
 
 fn image() -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware").join(ST)).ok()
+    patchkit::test_input::stock_image(&root(), ST)
 }
 
 fn registry() -> Registry {
@@ -336,7 +336,7 @@ fn the_digitakt_and_digitone_device_images_have_no_literal_tail() {
         ("Digitakt_II_OS1.17.syx", "dt2"),
         ("Digitone_II_OS1.12.syx", "dn2"),
     ] {
-        let Ok(raw) = std::fs::read(root().join("firmware").join(name)) else {
+        let Some(raw) = patchkit::test_input::stock_image(&root(), name) else {
             continue;
         };
         let reg = registry();

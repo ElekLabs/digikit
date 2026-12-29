@@ -355,8 +355,24 @@ static void browser_window(void)
     assert(w.above == 1 && w.below == 1);
 }
 
+/* A box over no parent is empty and harmless; a call with no `out` writes nothing. */
+static void refused_boxes(void)
+{
+    dk_sub_canvas box = dk_canvas_sub(0, 2, 3, 10, 10), counted;
+    dk_clip_count cut = {0, 0};
+    assert(box.canvas.width == 0 && box.canvas.height == 0);
+    box.canvas.fill_rect(&box.canvas, 0, 0, 5, 5, 1);
+    box.canvas.text(&box.canvas, 0, 0, "ABC");
+    assert(box.canvas.text_width(&box.canvas, "ABC") == 0);
+    counted = dk_canvas_sub_counted(0, 0, 0, 4, 4, &cut);
+    assert(counted.canvas.width == 0 && counted.canvas.height == 0);
+    dk_canvas_sub_into(0, 0, 0, 0, 4, 4);
+    dk_canvas_sub_counted_into(0, 0, 0, 0, 4, 4, 0);
+}
+
 int main(void)
 {
+    refused_boxes();
     browser_window();
     counting();
     equal_split();

@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { Reporter, TestCase, TestModule } from 'vitest/node';
 import { META_FILE_DSP, type DspUsage } from './dsp-usage.ts';
+import { emptyRuns } from './empty-run.ts';
+import { setupOnly } from '../rig/setup-only.ts';
 import {
   buildRecord,
   errorText,
@@ -73,9 +75,9 @@ export interface ReporterDeps {
 }
 
 /**
- * Observe-only: appends one record per finished test to tests.jsonl (see record.ts). It asserts nothing and changes no
- * result. Every hook body is contained: the first failure logs one warning and disables the reporter for the rest of
- * the run, so nothing here can throw into Vitest. The DSP use and the declared device and mode arrive in the test's
+ * Appends one record per finished test to tests.jsonl (see record.ts). Every record hook is contained: the first failure logs one warning and disables
+ * the records for the rest of the run, so none of them can throw into Vitest. The one result it changes: a run that skipped every test of a device
+ * file fails (empty-run.ts). The DSP use and the declared device and mode arrive in the test's
  * `meta` (dsp-usage.ts).
  */
 export default class TestEventsReporter implements Reporter {
@@ -83,12 +85,15 @@ export default class TestEventsReporter implements Reporter {
   #ctx: RunContext | undefined;
   #root = '';
   #off = false;
+  /** Whether this run may skip every test on purpose: a `-t` name filter, or the setup-only read audit. */
+  #mayBeEmpty: boolean;
   #progress: ProgressTracker | undefined;
   #progressFile: string | undefined;
   #warn: (text: string) => void;
 
   constructor(deps: ReporterDeps = {}) {
     this.#warn = deps.warn ?? ((text) => console.warn(text));
+    this.#mayBeEmpty = setupOnly(deps.env ?? process.env);
     this.#guard(() => {
       const env = deps.env ?? process.env;
       this.#root = worktreeRoot(process.cwd());
@@ -166,7 +171,27 @@ export default class TestEventsReporter implements Reporter {
     });
   }
 
+  onInit(vitest: { config: { testNamePattern?: RegExp } }): void {
+    this.#mayBeEmpty ||= vitest.config.testNamePattern !== undefined;
+  }
+
+  /** Apart from the records' guard: a failed record write must not switch the rule off. */
+  #failEmptyRuns(modules: readonly TestModule[]): void {
+    if (this.#mayBeEmpty) return;
+    try {
+      for (const failure of emptyRuns(modules)) {
+        console.error(failure);
+        process.exitCode = 1;
+      }
+    } catch (error) {
+      this.#guard(() => {
+        throw error;
+      });
+    }
+  }
+
   onTestRunEnd(modules: readonly TestModule[]): void {
+    this.#failEmptyRuns(modules);
     for (const module of modules) {
       this.#emit((ctx) => {
         const usage = (module.meta() as Record<string, unknown>)[META_FILE_DSP] as DspUsage | undefined;

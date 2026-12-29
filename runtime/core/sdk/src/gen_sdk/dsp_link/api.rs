@@ -3,8 +3,8 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_dsp_link_open`: Open the DSP link service: `*out` is the handle, the result 0. Without core/dsp-link the result is DK_E_MISSING and `*out` is untouched.
+/// `dk_dsp_link_open`: Gives the DSP link handle. Call it in `init`. See <dk/platform/dsp_link.h>.
 pub type DkDspLinkOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
 
-/// `dk_dsp_link_set_tick`: Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>.
+/// `dk_dsp_link_set_tick`: Sets the function that runs on each audio block with a copy of the last DSP reply. There is one for all modules. See <dk/platform/dsp_link.h>.
 pub type DkDspLinkSetTickFn = unsafe extern "C" fn(dl: *mut u8, cb: *mut u8) -> i32;

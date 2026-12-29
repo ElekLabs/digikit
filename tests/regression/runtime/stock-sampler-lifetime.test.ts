@@ -13,6 +13,14 @@ import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
 import { memory } from './memory.ts';
 import { panelKeys } from './flows/panel-keys.ts';
+import {
+  highlightFirstMachine,
+  highlightReplaceSlotOne,
+  oledTitle,
+  pickSlotOne,
+  returnToSamplesRoot,
+  takeHighlightedMachine,
+} from './flows/stock-sampler.ts';
 import { emulatorDk, pollEmulated, expectPollEmulated } from './waits.ts';
 
 // Current DT2 1.17 observations in finding81. All diagnostic accesses are reads.
@@ -37,14 +45,6 @@ function toneWav(hz: number): Uint8Array {
   for (let n = 0; n < frames; n++)
     wav.writeInt16LE(Math.round(12000 * Math.sin((2 * Math.PI * hz * n) / 48000)), 44 + n * 2);
   return wav;
-}
-
-/** Column-major OLED: the top eight pixels are byte 7 of each column. */
-function oledTitle(data: string | undefined): string {
-  if (!data) throw new Error('SAMPLES navigation requires decoded OLED bytes');
-  const raw = Buffer.from(data, 'base64');
-  expect(raw.length).toBe(1024);
-  return Buffer.from(raw.filter((_, index) => index % 8 === 7)).toString('hex');
 }
 
 /** Top pixel row of the inverted (white) bar in the action menu column, or null. A bar has two full white border rows. */
@@ -225,30 +225,17 @@ async function discovery(
       expect(verified.ok).toBe(true);
     }
     await observe('boot-before-selection');
-    await ui.tap('NO');
-    await ui.chord('TRK', 'TRIG 1');
-    await ui.chord('FUNC', 'SRC');
-    for (let i = 0; i < 16; i++) await ui.tap('UP');
+    await highlightFirstMachine(runtime);
     await observe('stock-machine-list-first-row');
-    await ui.tap('YES');
-    await ui.settle(300);
-    await ui.tap('YES');
-    await ui.settle(300);
-    await ui.tap('SRC');
+    await takeHighlightedMachine(runtime);
     const before = await observe('baseline-before-note');
     expect(before.dsp.slots.unknown).toBe(0);
     expect(before.dsp.voices.unknown).toBe(0);
     const first = await note('baseline');
     const baseline = await observe('baseline-after-note');
     // Selection only. This does not unload, replace or reclaim the previous slot.
-    await ui.turn('ENC D', 1);
-    // The built card has duplicate sample references. Choose project slot 1
-    // explicitly; a knob detent alone can land on another reference to the same file.
-    for (let i = 0; i < 16; i++) await ui.tap('UP');
-    await ui.tap('DOWN');
-    await observe('selection-popup');
-    await ui.tap('YES');
-    await ui.settle(300);
+    // The built card has duplicate sample references: project slot 1 is chosen explicitly.
+    await pickSlotOne(runtime, () => observe('selection-popup'));
     await observe('selected-slot-before-note');
     const second = await note('selected-slot');
     const selected = await observe('selected-slot-after-note');
@@ -272,13 +259,7 @@ async function discovery(
     await ui.chord('FUNC', 50); // DT2 SAMPLING: devices/digitakt-ii-leds.toml, not KEYBOARD (18).
     for (let i = 0; i < 4; i++) await ui.tap('UP');
     const samplesRoot = await observe('samples-menu');
-    await ui.tap('DOWN'); // PROJECT RAM
-    await ui.tap('YES');
-    for (let i = 0; i < 16; i++) await ui.tap('UP');
-    await ui.tap('DOWN'); // A001, not A000/OFF
-    await ui.tap('RIGHT');
-    for (let i = 0; i < 8; i++) await ui.tap('UP');
-    for (let i = 0; i < 3; i++) await ui.tap('DOWN'); // REPLACE, not UNLOAD
+    await highlightReplaceSlotOne(runtime);
     await observe('first-replace-action');
     await ui.tap('YES');
     for (let i = 0; i < 16; i++) await ui.tap('UP'); // +Drive root: FACTORY, stockproof, fixture files
@@ -310,11 +291,7 @@ async function discovery(
     // discovery. Closing the ASSIGN overlay alone need not leave its browser.
     await ui.chord('TRK', 'TRIG 1');
     await ui.tap('SRC');
-    await ui.turn('ENC D', 1);
-    for (let i = 0; i < 16; i++) await ui.tap('UP');
-    await ui.tap('DOWN');
-    await ui.tap('YES');
-    await ui.settle(300);
+    await pickSlotOne(runtime);
     await observe('a-src-before-trigger');
     const capture = path.join(out, 'active-a-to-b.wav');
     await session.client.call('pcm.tap', { action: 'start' });
@@ -334,25 +311,11 @@ async function discovery(
       // only as far as this run's observed SAMPLES root; blind NOs can close it.
       const rootTitle = oledTitle(samplesRoot.frame.data_b64);
       shared.rootTitle = rootTitle;
-      let atRoot = false;
-      for (let depth = 0; depth < 6; depth++) {
-        const frame = await session.client.framebufferGet({ hash: true, data: true });
-        record(out, `samples-root-route-${depth}`, frame);
-        if (oledTitle(frame.data_b64) === rootTitle) {
-          atRoot = true;
-          break;
-        }
-        await ui.tap('NO');
-      }
-      expect(atRoot, 'returned to the observed SAMPLES root before PROJECT RAM').toBe(true);
-      for (let i = 0; i < 4; i++) await ui.tap('UP');
-      await ui.tap('DOWN');
-      await ui.tap('YES'); // PROJECT RAM
-      for (let i = 0; i < 16; i++) await ui.tap('UP');
-      await ui.tap('DOWN');
-      await ui.tap('RIGHT');
-      for (let i = 0; i < 8; i++) await ui.tap('UP');
-      for (let i = 0; i < 3; i++) await ui.tap('DOWN');
+      expect(
+        await returnToSamplesRoot(runtime, rootTitle),
+        'returned to the observed SAMPLES root before PROJECT RAM',
+      ).toBe(true);
+      await highlightReplaceSlotOne(runtime);
       await ui.tap('YES'); // REPLACE browser remembers stockproof/a
       await ui.tap('DOWN'); // b
       record(out, 'b-highlight', await session.client.framebufferGet({ hash: true, data: true }));

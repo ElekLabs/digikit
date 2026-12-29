@@ -18,7 +18,7 @@ const USAGE: &str = "usage: patchkit-tools [--root DIR] COMMAND ...
                                          [uses.<device>] of the module's module.toml (only those lines change; comments stay); prints wrote/unchanged PATH
   records --problems FILE|-              the block's records against the rule of the service that owns each kind (Records::validate): prints the problems as a
                                          JSON array (`[]` when good; exit 0 either way, 1 only on an error; the decoded rows are `patchkit records --json`)
-  imports [--json] FILE.dkm...           the SDK imports (service calls and builder calls of init) each file links, from its import table
+  imports [--json] FILE.dkm...           the SDK imports (runtime and service calls) each file links, from its import table
   coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...   the [[import]] entries of sdk/decl that the files link, by service;
                                          exit 1 when one is neither linked nor in the allow-list (docs/TESTING.md, SDK-surface coverage)
   store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]   digikit's own data on a card image or a raw sector dump:

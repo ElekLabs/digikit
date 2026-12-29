@@ -2,7 +2,7 @@
 //! wave, 64 bytes big-endian; its number is the firmware's wave number of the row, so `add_at` puts a wave back where a saved sound expects it. The table writes the cells under the
 //! interrupt mask (its fill is the platform's `lfo_table_set`) and gives a vacated row the stock sine (`lfo_table_clear`): the service writes neither, and clears nothing when a module goes
 //! (the lifecycle vacates the module's rows) or when the service stops (the table does). The handle is the service's, issued in `start_in`.
-use crate::records::{MAX_SHAPES, SAMPLES};
+use crate::shape::{MAX_SHAPES, SAMPLES};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::sticky::Range;

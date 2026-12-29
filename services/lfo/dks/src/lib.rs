@@ -8,6 +8,8 @@
 use dkrt_sdk::records::KINDS_LFO;
 pub use dkrt_svc_lfo::lfo::Lfo as Owner;
 
+#[rustfmt::skip]
+mod gen_hooks;
 pub mod hooks;
 
 dkrt_svc_rt::service!(
@@ -15,10 +17,6 @@ dkrt_svc_rt::service!(
     "lfo",
     &KINDS_LFO,
     parts = [Records, Query],
-    hooks = [
-        ("cf.lfo.hook.wave_name", hooks::lfo_ui_name4),
-        ("cf.lfo.hook.wave_name3", hooks::lfo_ui_name3, optional),
-        ("cf.lfo.hook.graph_vec", hooks::lfo_ui_graph),
-    ],
+    hooks = [..gen_hooks::hook_words],
     fills = []
 );

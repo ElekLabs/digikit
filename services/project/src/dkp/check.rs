@@ -1,5 +1,6 @@
 //! The checks a file passes before its image is used.
 use super::*;
+use crate::bytes_equal::bytes_equal;
 use dkrt_sdk::settings::{entry_at, get16, get32};
 
 /// Check a file as read from the store: the codec (magic, version, bounds, crc32), the device, the header's own bounds and every section. `device` is this device's id.
@@ -79,7 +80,7 @@ pub(super) fn sections_ok(b: &[u8], used: usize) -> Result<(), Ignore> {
                 let mut q = o + n;
                 while q < p {
                     let f = entry_at(b, s.end, q).ok_or(Ignore::Format)?;
-                    if same(&b[f.key.0..f.key.0 + f.key.1], key) {
+                    if bytes_equal(&b[f.key.0..f.key.0 + f.key.1], key) {
                         return Err(Ignore::Format);
                     }
                     q = f.end;
@@ -92,7 +93,7 @@ pub(super) fn sections_ok(b: &[u8], used: usize) -> Result<(), Ignore> {
     Ok(())
 }
 
-/// Does the image hold digikit data: a module list with a module, or a section of an owner? (A file is written only then.)
+/// Does the image hold digikit data: a module list with a module, a section of an owner, or the bytes of a record part? (A file is written only then.)
 pub fn has_data(b: &[u8]) -> bool {
     let used = get32(b, FMT.o_used()) as usize;
     let mut at = HEADER;
@@ -100,7 +101,10 @@ pub fn has_data(b: &[u8]) -> bool {
         let Some(s) = sec_at(b, used, at) else {
             return false;
         };
-        if s.tag == TAG_DATA || (s.tag == TAG_MODULES && s.end > s.body) {
+        if s.tag == TAG_DATA
+            || (s.tag == TAG_MODULES && s.end > s.body)
+            || (s.tag >= TAG_PART_FIRST && s.end > s.body)
+        {
             return true;
         }
         at = s.end;

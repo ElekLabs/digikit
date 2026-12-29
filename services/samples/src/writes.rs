@@ -17,7 +17,7 @@ use dkrt_abi::dsp::PH_IDLE;
 use dkrt_abi::link::{LinkResult, Owner, Stream, Ticket};
 use dkrt_sdk::sample_tracks::{Strack, TRACKS};
 
-use crate::tracks::CLIENTS;
+use crate::pool_size::CLIENTS;
 
 const OP_NONE: u8 = 0;
 const OP_CLOSE: u8 = 1;

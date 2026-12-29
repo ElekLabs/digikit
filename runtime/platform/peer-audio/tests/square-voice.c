@@ -12,6 +12,10 @@ VOICE_DATA const dk_machine_desc voice_desc = {
     .stack_bytes = 64,
 };
 
+VOICE_DATA const dk_voice_playhead voice_playhead = {
+    .state_offset = offsetof(voice_state, playhead),
+};
+
 VOICE_DATA const dk_voice_pool voice_pool = {
     .state_offset = offsetof(voice_state, pool),
     .entries = VOICE_POOL_ENTRIES,
@@ -55,6 +59,7 @@ VOICE_TEXT int32_t voice_render(void *state, const dk_voice_in *in, const int32_
     if (selected) {
         const volatile dk_sample_pool_entry *e = &s->pool[params[3] - 1];
         if (!s->seen_token || !e->ready || e->token != s->seen_token) {
+            s->playhead = 0;
             for (uint32_t i = 0; i < DK_BLOCK; ++i)
                 out[i] = 0;
             return DK_DONE;
@@ -70,5 +75,7 @@ VOICE_TEXT int32_t voice_render(void *state, const dk_voice_in *in, const int32_
     }
     if (params[1] >= VOICE_FAULT_RENDER)
         out[0] = 0x501502f9; /* 1e10 */
+    s->playhead = in->gate ? dk_playhead_pack(in->track, s->frames) : 0;
+    s->frames += DK_BLOCK;
     return in->gate ? DK_OK : DK_DONE;
 }

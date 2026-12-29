@@ -1,11 +1,11 @@
 //! The files of the WebAssembly module toolchain, for the page's compile worker: `gcc-wasm/*` and `gcc-wasm/inputs.bin` of the `Assets`, by name. Only
 //! the names the assets list under `gcc-wasm/` are served; the files are build products, not in the repository.
-use crate::assets::Assets;
+use crate::assets::{AssetGroups, Assets};
 
-/// Whether the background asset build is still running (the toolchain files may appear): the page waits for them instead of failing.
-#[tauri::command]
-pub fn assets_building<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> bool {
-    Assets::of(&app).building()
+/// The state of the background asset build, by group: the page waits for a building group instead of failing.
+#[tauri::command(async)]
+pub fn asset_status<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> AssetGroups {
+    Assets::of(&app).status()
 }
 
 /// One toolchain file as raw bytes.

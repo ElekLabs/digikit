@@ -18,16 +18,15 @@ export interface ProjectFlow {
 }
 
 /**
- * The stock save and load dialogs stay up after the service's event (it is logged at the end of the firmware's work, before the dialog closes), and a dialog may close through an
- * intermediate view (progress, then done). The dialog is closed once the view that was on top before the key that opened it (`open`, a view object) is the top view again; an
- * intermediate view above it does not end the wait.
+ * The main screen with nothing above it: the help bubble is the top view then (`closeToMain`; MainScreenView is the bottom view). A popup, such as the one a pattern change
+ * shows, lies above it until it closes by itself, and a dialog until it is done.
  */
-const dialogCloses = (rt: Rt, open: number, what: string): Promise<void> =>
+const mainScreenOnTop = (rt: Rt, what: string): Promise<void> =>
   rt.ui.wait({
-    state: async () => (await rt.ui.stack())[0]?.view,
-    done: (top?: number) => top === open,
+    state: async () => (await rt.ui.stack())[0]?.vptr,
+    done: (top?: number) => top === viewClassOf(rt.session.options.device, 'help_bubble'),
     withinMs: 10_000,
-    what: `the ${what} dialog closes (the view that opened it is on top again)`,
+    what,
   });
 
 /** The end of a rename, paste or clear: no event exists and the dialog's view is not known to leave the stack, so the firmware gets emulated time (measured at about 2 s). */
@@ -127,6 +126,50 @@ async function tapForEvent(
   return found!;
 }
 
+/**
+ * What a load does with the unsaved changes of the open project. Loading another project asks "SAVE '<name>' BEFORE LOADING?": `save` answers YES (stock saves, then
+ * loads); `discard` answers NO, and YES to "ANY CHANGES WILL BE LOST. PROCEED WITH LOADING?". Loading the open project asks only the second question: `reload`.
+ */
+export type DirtyAnswer = 'save' | 'discard' | 'reload';
+
+/** YES on the project to load, then the answers to what a project with unsaved changes is asked (`DirtyAnswer`). Ends on PROJECT_LOADED; without `events` (no project service), when the PROJECT menu is on top again. */
+async function chooseAndAnswer(
+  rt: Rt,
+  events: ProjectLog | undefined,
+  slot: number,
+  since: number,
+  dirty: DirtyAnswer,
+): Promise<RuntimeEvent | undefined> {
+  const menu = viewClassOf(rt.session.options.device, 'project_menu');
+  const confirm = viewClassOf(rt.session.options.device, 'confirm');
+  const screen = async () => (await rt.session.client.framebufferGet({ hash: true, data: true })).data_b64!;
+  let found: RuntimeEvent | 'asked' | 'closed' | undefined;
+  let answered = '';
+  for (const key of dirty === 'discard' ? ['YES', 'NO', 'YES'] : ['YES', 'YES']) {
+    await rt.ui.tap(key, {
+      until: {
+        state: async () => {
+          await events?.pump();
+          found = events?.all('PROJECT_LOADED', forSlot(slot), since)[0];
+          const top = (await rt.ui.stack())[0]?.vptr;
+          // a question is another one when its text is
+          if (!found && top === confirm && (await screen()) !== answered) found = 'asked';
+          if (!found && !events && top === menu) found = 'closed';
+          return found;
+        },
+        done: (e?: RuntimeEvent | 'asked' | 'closed') => e !== undefined,
+        withinMs: 30_000,
+        what: `PROJECT_LOADED slot ${slot} or a question about unsaved changes`,
+      },
+    });
+    if (found === 'closed') return undefined;
+    if (found !== 'asked') return found;
+    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE });
+    answered = await screen();
+  }
+  throw new Error(`loadProject: a third question before the load of slot ${slot}`);
+}
+
 /** The current project's slot (-1: none), the signed byte of the firmware (`current_slot_byte` of the device file). */
 async function currentSlot(rt: Rt): Promise<number> {
   const device = rt.session.options.device;
@@ -137,7 +180,7 @@ async function currentSlot(rt: Rt): Promise<number> {
 
 async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
-  const main = (await rt.ui.stack())[0]!.view; // the view the dialog returns to
+  await mainScreenOnTop(rt, 'the main screen is on top before the save dialog opens');
   // The current project's slot decides the dialog: a project with a slot gets the confirmation (YES saves into its slot), a project without one gets the slot list (YES opens the
   // name editor, YES saves). The firmware's slot byte says which, so the key waits for that view and no other.
   const confirm = (await currentSlot(rt)) >= 0;
@@ -149,7 +192,7 @@ async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<R
     return undefined;
   }
   const saved = await tapForEvent(rt, 'YES', events, 'PROJECT_SAVED', from, since!);
-  await dialogCloses(rt, main, 'save');
+  await mainScreenOnTop(rt, 'the save dialog closes');
   return saved;
 }
 
@@ -192,12 +235,25 @@ export async function loadPanelProject(
 export async function saveProjectAs(
   rt: Rt,
   slot: number,
-  { events }: ProjectFlow = {},
+  { events, randomName = false }: ProjectFlow & { randomName?: boolean } = {},
 ): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
   await openProjectItem(rt, 1);
   await slotCursor(rt, slot);
   await rt.ui.tap('YES', { until: { view: 'name_editor' } }); // the slot: opens the name editor
+  if (randomName) {
+    // a random name in the editor: the screen shows another name
+    const screen = async () => (await rt.session.client.framebufferGet({ hash: true, data: true })).data_b64!;
+    const shown = await screen();
+    await rt.ui.tap('SETTINGS', {
+      until: {
+        state: screen,
+        done: (now: string) => now !== shown,
+        withinMs: 10_000,
+        what: 'the name editor shows a new name',
+      },
+    });
+  }
   let saved: RuntimeEvent | undefined;
   if (events) {
     saved = await tapForEvent(rt, 'YES', events, 'PROJECT_SAVED', slot, since!); // the name editor: save (the save returns to the PROJECT menu)
@@ -210,11 +266,12 @@ export async function saveProjectAs(
 /**
  * LOAD PROJECT slot `slot`. The list holds the saved projects in slot order (`saved`), the cursor starts on the current one (`from`), and YES loads at once (no confirmation when
  * nothing is unsaved). With `events` the end is PROJECT_LOADED of the slot.
+ * `dirty` answers the question without `events` too (a run without the project service). No test calls it so; one debug run proved it (finding 238 section 6.1).
  */
 export async function loadProject(
   rt: Rt,
   slot: number,
-  { events, from = 0, saved }: ProjectFlow & { saved: readonly number[] },
+  { events, from = 0, saved, dirty }: ProjectFlow & { saved: readonly number[]; dirty?: DirtyAnswer },
 ): Promise<RuntimeEvent | undefined> {
   const rows = [...saved].toSorted((a, b) => a - b);
   const at = rows.indexOf(from);
@@ -225,10 +282,16 @@ export async function loadProject(
   await openProjectItem(rt, 0);
   await slotCursor(rt, to);
   let loaded: RuntimeEvent | undefined;
-  if (events) {
-    loaded = await tapForEvent(rt, 'YES', events, 'PROJECT_LOADED', slot, since!); // the project: loads
+  if (events || dirty) {
+    loaded = dirty
+      ? await chooseAndAnswer(rt, events, slot, since ?? 0, dirty)
+      : await tapForEvent(rt, 'YES', events!, 'PROJECT_LOADED', slot, since!); // the project: loads
     await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // as in saveProjectAs: no view change shown
-  } else await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
+  } else {
+    await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
+    if ((await rt.ui.stack())[0]?.vptr === viewClassOf(rt.session.options.device, 'confirm'))
+      throw new Error(`loadProject: slot ${slot} asks about unsaved changes; say what to answer (\`dirty\`)`);
+  }
   await leaveMenus(rt);
   return loaded;
 }

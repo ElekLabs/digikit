@@ -92,11 +92,9 @@ export function createCalibrator(deps: CalibrationDeps): Calibrator {
             ? {
                 modules: {
                   library: async () =>
-                    (await deps.loadLibrary((await session.info()).port)).map((m) => ({
-                      id: m.id,
-                      path: m.path,
-                      bytes: m.bytes,
-                    })),
+                    (await deps.loadLibrary((await session.info()).port)).flatMap((m) =>
+                      m.group === null ? [] : [{ id: m.id, path: m.path, bytes: m.bytes }],
+                    ),
                   install,
                 },
               }

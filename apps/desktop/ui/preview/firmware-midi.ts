@@ -224,7 +224,11 @@ export function createFirmwareMidi(query: URLSearchParams, fixture: FirmwareFixt
     if (msg[1] === 0x00 && msg[2] === 0x20) stock(to, device, msg);
     else if (msg[1] === 0x7d && msg[5] === CMD.INFO) await info(to, device, msg[6]!);
     else if (msg[1] === 0x7d && (msg[5] === CMD.SETTINGS || msg[5] === CMD.FAULT)) settings(to, device, msg);
-    else if (msg[1] === 0x7d && DEBUG_COMMANDS.has(msg[5]!) && (await debugLoaded(to, device))) debug(to, msg);
+    else if (msg[1] === 0x7d && DEBUG_COMMANDS.has(msg[5]!)) {
+      if (await debugLoaded(to, device)) debug(to, msg);
+      // no module registered the command: E_PROTO (runtime/core/src/rs/src/package/hooks.rs:186)
+      else if (device.runtime) reply(to, msg[5]!, msg[6]!, E_PROTO);
+    }
   }
 
   function close() {

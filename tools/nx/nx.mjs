@@ -16,13 +16,16 @@ import {
   jobShare,
   nextestThreads,
   niceCommand,
+  nxTaskShare,
   reserve,
   workCores,
 } from './resources.mjs';
 import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
+import { DEVICE_RUN_LIMIT, deviceGate, namedDeviceRuns } from './device-ready.mjs';
 import { hasUnboundedHeavyTask, parseGraph } from './heavy-tasks.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
+import { LAUNCHER_ENV, LauncherRuns } from './launcher-runs.mjs';
 
 export function runsTasks(args) {
   const first = args[0];
@@ -55,26 +58,24 @@ export function runSize(args) {
   return projects.length * targets.length;
 }
 
-// The tags every project of a run shares that matter for its level: `rust-cached` when the run selects hermetic crates only
-// (a tag filter naming it, or explicit projects all of them), so their rust-tests count as unit level.
-async function runTags(args) {
+// The tags every project of a run shares that matter for its level: `rust-cached` when the run selects tagged crates only (a tag
+// filter naming it, or explicit projects all of them), so their rust-tests count as unit level. The tag of the project graph is the
+// one source; only rust-tests have a level that depends on it, so only such a run asks (`query` runs Nx and gives its stdout).
+export function runTags(args, query) {
   if (args.some((arg) => arg.includes('rust-cached'))) return ['rust-cached'];
-  const spec = args[0] === 'run' ? args[1] : args[0];
-  const named =
-    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
-    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
-  const projects = named
-    ? named.split(',')
-    : spec?.includes(':') && !spec.startsWith('-')
-      ? [spec.slice(0, spec.lastIndexOf(':'))]
-      : [];
+  const projects = listedProjects(args);
   if (!projects.length || projects.some((p) => /[*!~]|^tag:/.test(p))) return [];
-  const { HERMETIC, LIB_TESTS } = await import('./cargo.mjs');
-  return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
+  if (!targetsOf(args).includes('rust-tests')) return [];
+  try {
+    const tagged = JSON.parse(query(['show', 'projects', '-p', 'tag:rust-cached', '--json']));
+    return projects.every((p) => tagged.includes(p)) ? ['rust-cached'] : [];
+  } catch {
+    return [];
+  }
 }
 
-// The explicit projects of a run (`-p a,b`, `--projects=a`, or the project of `run a:target`), or [''] when unnamed.
-function projectsOf(args) {
+// The projects an invocation lists (`-p a,b`, `--projects=a`, or the project of `run a:target`), patterns included.
+function listedProjects(args) {
   const named =
     args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
     args.find((arg) => arg.startsWith('--projects='))?.slice(11);
@@ -84,6 +85,19 @@ function projectsOf(args) {
     : spec?.includes(':') && !spec.startsWith('-')
       ? [spec.slice(0, spec.lastIndexOf(':'))]
       : [];
+  return list.filter(Boolean);
+}
+
+// The device runs an invocation names (Infinity when it can't tell), a `test-device` target outside `-t` included.
+function deviceRunsOf(args) {
+  const targets = targetsOf(args);
+  const stray = args.flatMap((a) => a.split(',')).some((a) => a.startsWith('test-device') && !targets.includes(a));
+  return stray ? Infinity : namedDeviceRuns(targets, listedProjects(args));
+}
+
+// The explicit projects of a run, or [''] when unnamed.
+function projectsOf(args) {
+  const list = listedProjects(args);
   const exact = list.filter((p) => p && !/[*!~]|^tag:/.test(p));
   return exact.length ? exact : [''];
 }
@@ -91,7 +105,7 @@ function projectsOf(args) {
 function targetsOf(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    for (const flag of ['-t', '--targets']) {
+    for (const flag of ['-t', '--targets', '--target']) {
       if (arg === flag) return args[i + 1]?.split(',').filter(Boolean) ?? [];
       if (arg.startsWith(`${flag}=`))
         return arg
@@ -142,8 +156,8 @@ export function usesRemote(args, env) {
   );
 }
 
-// Task runs print compact output: one line per task and the first failure block of each failed task
-// (tools/nx/failures.mjs); the full output goes to out/runs/nx/<stamp>.log. `--verbose` or DIGI_NX_VERBOSE=1
+// Task runs print compact output: no line for a passed task, a line and the first failure block for each
+// failed one (tools/nx/failures.mjs); the full output goes to out/runs/nx/<stamp>.log. `--verbose` or DIGI_NX_VERBOSE=1
 // keeps Nx's own output, as does any other `--output-style` or NX_DEFAULT_OUTPUT_STYLE.
 export function compactArgs(args, env) {
   const verbose = args.includes('--verbose') || (env.DIGI_NX_VERBOSE && env.DIGI_NX_VERBOSE !== '0');
@@ -205,21 +219,42 @@ async function main() {
   // The run's directory: the launcher log's stem. Per-test records (tests.jsonl) of the run's tasks go there; it is not a cache input.
   const runStem = `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
   env.DIGI_RUN_DIR ??= `${cwd}/out/runs/nx/${runStem}`;
-  env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || String(b.nxTasks);
+  // Machine-wide folders of the benchlock and of the outermost launcher runs, both in out/ (one folder for every lane).
+  const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
+  // The Nx tasks are shared by the outermost runs alive now, this one included (resources.mjs nxTaskShare); a run under another
+  // (a gate's nx, a task that calls the launcher) inherits its parent's value through NX_PARALLEL and is not counted. The count is
+  // taken now, so a run that then queues for a heavy-run slot counts while it waits and does not see runs that start later.
+  const runs = new LauncherRuns(`${lockPath}.runs`);
+  let nxTasks = String(b.nxTasks);
+  if (runsTasks(args) && !runs.nested(process.env)) {
+    const joined = runs.join(process.pid);
+    process.on('exit', joined.release);
+    env[LAUNCHER_ENV] = String(process.pid);
+    nxTasks = String(nxTaskShare(b.nxTasks, joined.runs));
+  }
+  env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || nxTasks;
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
+  // Checked before anything starts. `nx test-device P` (the target as the verb) runs tasks too.
+  if (runsTasks(args[0]?.startsWith('test-device') ? ['run', ...args] : args)) {
+    const count = deviceRunsOf(args);
+    const refused = count >= DEVICE_RUN_LIMIT && deviceGate(count, env, cwd);
+    if (refused) {
+      console.error(`nx: ${refused}`);
+      process.exit(2);
+    }
+  }
   // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
   // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before. The command prefix
   // that takes the slot, or undefined when the run takes none (also with BENCHLOCK=0).
   // A nested launcher (DIGI_HEAVY_HOLDER set) runs under a slot already held: no graph call.
-  const heavyByName = runsTasks(args) && isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args));
+  const heavyByName = runsTasks(args) && isHeavyRun(targetsOf(args), runTags(args, queryNx(env)), projectsOf(args));
   const heavyPrefix =
     heavyByName && !process.env.DIGI_HEAVY_HOLDER && needsHeavySlot(args, queryNx(env), console.error)
       ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), [], process.env)
       : undefined;
   // One run's share of the cores: a run heavy by its target names divides by the heavy-run slots (resources.mjs heavyJobShare),
   // whether or not it takes the slot; any other run by the holders of the shared benchlock now (jobShare).
-  const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
   const share = heavyByName
     ? heavyJobShare(b.budget)
     : jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
@@ -284,6 +319,8 @@ async function main() {
     print: (line) => console.log(line),
     logPath,
     hint: hintFor,
+    ticks: [env.CI, env.DIGI_NX_TICKS].some(Boolean),
+    ci: Boolean(env.CI),
     elapsed: () => (Date.now() - started) / 1000,
   });
   const child = spawn(full[0], full.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], env });

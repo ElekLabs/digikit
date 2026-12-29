@@ -1,7 +1,8 @@
 // Default modules (packages/workbench-core/src/firmware/default-modules-core.ts): the unticked choices and the install run over a fake device.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { SEL_CEIL } from '@digi/dk-session';
+import { supportsIn } from '../src/library/manifest.ts';
+import { DkError, SEL_CEIL } from '@digi/dk-session';
 import {
   DefaultModuleError,
   installDefaults,
@@ -11,6 +12,23 @@ import {
   withTick,
   type DefaultOps,
 } from '../src/firmware/default-modules-core.ts';
+import { buildLibrary, waitForRuntime } from '../src/firmware/default-modules-session.ts';
+
+test('the build line counts the compiles that ended and names the oldest open one', async () => {
+  const lines: string[] = [];
+  await buildLibrary(
+    async (_ids, emit) => {
+      emit({ event: 'build', id: 'em/a' });
+      emit({ event: 'build', id: 'em/b' });
+      emit({ event: 'built', id: 'em/a', done: 1, total: 2 });
+      emit({ event: 'built', id: 'em/b', done: 2, total: 2 });
+      return { library: [], failed: [] };
+    },
+    ['em/a', 'em/b'],
+    (text) => lines.push(text),
+  );
+  assert.deepEqual(lines, ['Compiling a', 'Compiling 1 of 2: a', 'Compiling 2 of 2: b']);
+});
 
 const entries = [
   { id: 'digikit/remote', summary: 'Remote control over USB' },
@@ -36,7 +54,7 @@ class Fake implements DefaultOps {
   paths = new Map([
     ['digikit/remote', 'modules/remote.dkm'],
     ['digikit/debug', 'modules/debug.dkm'],
-    ['fx/other', 'modules/other.dkm'],
+    ['em/other', 'modules/other.dkm'],
   ]);
   card = new Set<string>();
   /** Modules whose file on the card differs from the fresh build: `upload` replaces it. */
@@ -89,7 +107,7 @@ class Fake implements DefaultOps {
 
 test('uploads each module, selects the ones not loaded (the loaded stay), restarts once', async () => {
   const d = new Fake();
-  d.now = ['fx/other'];
+  d.now = ['em/other'];
   const seen: string[] = [];
   const lines = await installDefaults(d, ['digikit/remote', 'digikit/debug'], (p) =>
     seen.push(`${p.done}/${p.total} ${p.text}`),
@@ -184,4 +202,55 @@ test('a selection over the saved selection ceiling is refused without a change o
 test('the Custom boot screen toggle picks the patch set that adds core/introblank', () => {
   assert.equal(patchSetFor(false), 'device');
   assert.equal(patchSetFor(true), 'device-introblank');
+});
+
+test('waitForRuntime asks again until a runtime answers, and gives up with the last reason', async () => {
+  let t = 0;
+  const now = () => t;
+  const sleep = async (ms: number) => void (t += ms);
+  const answers: (() => { runtime: number })[] = [
+    () => {
+      throw new Error('no reply from the device');
+    },
+    () => ({ runtime: 0 }),
+    () => ({ runtime: 5 }),
+  ];
+  let i = 0;
+  await waitForRuntime({ info: async () => answers[i++]!() as never }, { ms: 10_000, everyMs: 1000 }, sleep, now);
+  assert.equal(i, 3);
+  assert.equal(t, 2000);
+  await assert.rejects(
+    waitForRuntime(
+      {
+        info: async () => {
+          throw new Error('no reply from the device');
+        },
+      },
+      { ms: 3000, everyMs: 1000 },
+      sleep,
+      now,
+    ),
+    /does not answer INFO within 3 s \(no reply from the device\)/,
+  );
+  await assert.rejects(
+    waitForRuntime(
+      {
+        info: async () => {
+          throw new DkError({ error: 'cancelled', kind: 'cancelled' });
+        },
+      },
+      { ms: 3000, everyMs: 1000 },
+      sleep,
+      now,
+    ),
+    DkError,
+  );
+});
+
+test('supportsIn: a module runs on the devices of its ports, on any with no ports, and an unknown module is left to the install', () => {
+  const texts = ['[module]\nid = "x/one"\nports = ["dt2-1.17", "dn2-1.12"]\n', '[module]\nid = "x/any"\n'];
+  assert.equal(supportsIn(texts, 'x/one', 'dn2'), true);
+  assert.equal(supportsIn(texts, 'x/one', 'st'), false);
+  assert.equal(supportsIn(texts, 'x/any', 'st'), true);
+  assert.equal(supportsIn(texts, 'x/none', 'st'), true);
 });

@@ -1,4 +1,6 @@
-use crate::{CellAction, DialogAction, ListAction, PanelAction, TextAction, ToggleAction};
+use crate::{
+    CellAction, DialogAction, ListAction, PanelAction, ScrollAction, TextAction, ToggleAction,
+};
 
 /// What the focused component did with an event, by its kind; the module acts on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,4 +11,5 @@ pub enum ComponentAction {
     Panel(PanelAction),
     Toggle(ToggleAction),
     Cells(CellAction),
+    Scroll(ScrollAction),
 }

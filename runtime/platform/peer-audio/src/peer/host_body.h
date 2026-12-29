@@ -55,6 +55,7 @@ static PEER_TEXT void end_voices(PeerVoiceHost *host, uint32_t type)
         if (host->bound[track] == type) {
             host->bound[track] = 0; /* the next frame reads the track's type again */
             host->voice[track].running = 0;
+            host->voice[track].pending = 0;
         }
     }
 }
@@ -80,6 +81,9 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
         t->voices = PEER_AUDIO_TRACKS;
         t->state_bytes = t->state_clear_bytes = t->n_params = 0;
         t->pool_offset = t->pool_entries = 0;
+        t->header_bytes = PEER_VOICE_HEADER_BYTES;
+        t->playhead_offset = PEER_VOICE_NO_PLAYHEAD;
+        t->playhead_logged = 0;
         t->note_on = t->render = 0;
         t->disabled = 0;
         t->window_start = 0;
@@ -97,8 +101,16 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
         return PEER_AUDIO_OK;
     }
     if (!wire->generation || wire->generation != t->staged_generation || count != t->staged_words ||
-        count < PEER_VOICE_WORDS * 2)
+        count < PEER_VOICE_HEADER_BYTES_ABI_3 / 2)
         return PEER_AUDIO_INVALID;
+    /* ABI 3 and ABI 4 both install: the header size says where the code starts, and an ABI 3 voice has no playhead. */
+    uint32_t abi = peer_voice_word(words, PEER_VOICE_W_ABI);
+    uint32_t header_bytes = peer_voice_header_bytes(abi);
+    if (header_bytes == 0 || count < header_bytes / 2)
+        return PEER_AUDIO_INVALID;
+    uint32_t playhead_offset = abi == PEER_VOICE_ABI
+                                   ? peer_voice_word(words, PEER_VOICE_W_PLAYHEAD_OFFSET)
+                                   : PEER_VOICE_NO_PLAYHEAD;
     uint32_t code_bytes = peer_voice_word(words, PEER_VOICE_W_CODE_BYTES);
     uint32_t contract = peer_voice_word(words, PEER_VOICE_W_CONTRACT);
     uint32_t note_on = peer_voice_word(words, PEER_VOICE_W_NOTE_ON);
@@ -109,11 +121,10 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     uint32_t n_params = peer_voice_word(words, PEER_VOICE_W_N_PARAMS);
     uint32_t pool_offset = peer_voice_word(words, PEER_VOICE_W_POOL_OFFSET);
     uint32_t pool_entries = peer_voice_word(words, PEER_VOICE_W_POOL_ENTRIES);
-    if (peer_voice_word(words, PEER_VOICE_W_MAGIC) != PEER_VOICE_MAGIC ||
-        peer_voice_word(words, PEER_VOICE_W_ABI) != PEER_VOICE_ABI || code_bytes < 2 ||
+    if (peer_voice_word(words, PEER_VOICE_W_MAGIC) != PEER_VOICE_MAGIC || code_bytes < 2 ||
         code_bytes > PA_VOICE_CODE_BYTES || (code_bytes & 1) ||
-        count * 2 != PEER_VOICE_HEADER_BYTES + code_bytes || note_on >= code_bytes ||
-        render >= code_bytes || ((note_on | render) & 1))
+        count * 2 != header_bytes + code_bytes || note_on >= code_bytes || render >= code_bytes ||
+        ((note_on | render) & 1))
         return PEER_AUDIO_INVALID;
     /* Mono machines only: a stereo voice needs the second lane word of the stock mix. */
     if ((contract & 0xff) != DK_MACHINE_V1 || (contract & DK_MACHINE_STEREO) ||
@@ -128,6 +139,9 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
         (pool_entries != 0 &&
          (pool_offset < clear_bytes || pool_offset > state_bytes ||
           pool_entries * sizeof(dk_sample_pool_entry) > state_bytes - pool_offset)))
+        return PEER_AUDIO_INVALID;
+    /* The playhead word: none, or a whole word in the cleared part of the state. */
+    if (!peer_voice_playhead_fits(playhead_offset, clear_bytes))
         return PEER_AUDIO_INVALID;
     /* The defaults: a value that a knob word can hold, none past the parameters. */
     for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i) {
@@ -152,6 +166,9 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     t->n_params = n_params;
     t->pool_offset = pool_offset;
     t->pool_entries = pool_entries;
+    t->header_bytes = header_bytes;
+    t->playhead_offset = playhead_offset;
+    t->playhead_logged = 0;
     t->disabled = 0;
     t->window_start = 0;
     t->window_faults = 0;
@@ -166,7 +183,7 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
         pool_reset_type(pool, type);
     }
     t->keep_offset = t->keep_entries = 0;
-    flush_code((const uint8_t *)words, PEER_VOICE_HEADER_BYTES + code_bytes);
+    flush_code((const uint8_t *)words, header_bytes + code_bytes);
     stats->type[type - 1].faults = 0;
     stats->disabled &= ~(1u << (type - 1));
     t->kit = kit;
@@ -337,16 +354,24 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     uint32_t spent = 0;
     for (uint32_t i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
         lane[i] = 0; /* the stock machine of a bound track is replaced */
-    if (stock->kill & bit)
+    /* A start opens the new sound in the block after it, as the stock machines do: the stock amp spends the block of the start fading the old sound, and the class code reads the start
+     * copy (voice + 0x38) that the machine stage sets at the end of that block (findings 173, 197). `pending` holds the start of the block before; the voice starts when it is set, and
+     * the note, the velocity and the knobs are those of the opening block, as the class code reads them live in every block. The old voice, if one runs, renders in the block of the start. */
+    uint32_t open = v->pending;
+    uint32_t start = stock->start & bit;
+    v->pending = 0;
+    if (stock->kill & bit) {
         v->running = 0;
+        open = start = 0; /* a kill ends the old sound and cancels a start that waits */
+    }
     if (t->disabled || t->silent) {
         v->running = 0;
         return 0;
     }
     if (stock->release & bit)
         v->gate = 0;
-    uint32_t start = (stock->start & bit);
-    if (!start && !v->running)
+    v->pending = start;
+    if (!open && !v->running)
         return 0;
 
     const PeerVoiceWords *words = &stock->voice[track];
@@ -372,9 +397,9 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     in.out_r = 0;
     in.gate = v->gate;
     uint8_t *state = voice_state(arena, type, t, track);
-    const uint8_t *code = slot_base(arena, type) + PEER_VOICE_HEADER_BYTES;
+    const uint8_t *code = slot_base(arena, type) + t->header_bytes;
     int32_t status = 0;
-    if (start) {
+    if (open) {
         for (uint32_t i = 0; i < t->state_clear_bytes; ++i)
             state[i] = 0;
         v->running = 1;
@@ -399,6 +424,9 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
             v->running = 0;
             return spent;
         }
+        /* A release of this block ends the voice that opens now, also with a new start in the same block: that start takes over in the next block. */
+        if (stock->release & bit)
+            v->gate = in.gate = 0;
     }
     uint32_t before = counting ? *timer : 0;
     status = ((peer_voice_render_fn *)peer_voice_entry(code, t->render))(state, &in, params);
@@ -450,6 +478,7 @@ static inline __attribute__((always_inline)) void bind_tracks(PeerVoiceHost *hos
         if (host->bound[track] != slot) {
             host->bound[track] = (uint8_t)slot;
             host->voice[track].running = 0;
+            host->voice[track].pending = 0;
         }
     }
 }
@@ -492,6 +521,36 @@ run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     }
 }
 
+/* The playhead of the selected track (wire.h version 10): the answer of this frame, written once after the voices ran. MAIN's word holds the track + 1 in bits 0 to 4 (0 for none) and the generation of its
+ * selection in bits 29 and 30 (`dkrt_abi::playhead::Selection::wire`). The answer is the voice's word with that generation: the generation is added in every frame, also when no voice answered, so MAIN
+ * sees the receiver has taken the selection. The word is read from the mailbox once, so the track and the generation belong to the same selection. A track past the tracks costs one load, a compare and
+ * one store, and a track that is not selected costs nothing. The voice's word counts only while its voice runs: `running` ends with a kill, a retire, a change of the bound type, a fault and the voice's
+ * own end, so the word of a voice that stopped is never handed out. A voice that declares no playhead answers no position and reports it once for each install (only while a log sink listens, as for
+ * every event). A stock track, a mute track and a silent type have no voice of ours: they answer none without a report. */
+static inline __attribute__((always_inline)) void
+publish_playhead(PeerVoiceHost *host, volatile PeerAudioWire *wire, uint8_t *arena)
+{
+    uint32_t word = 0;
+    uint32_t select = wire->playhead_select;
+    uint32_t track = (select & PEER_PLAYHEAD_TRACK_MASK) - 1;
+    if (track < PEER_AUDIO_TRACKS) {
+        uint32_t slot = host->bound[track];
+        if (slot >= 1 && slot <= PEER_AUDIO_VOICE_TYPES) {
+            PeerVoiceType *t = &host->type[slot - 1];
+            if (t->playhead_offset != PEER_VOICE_NO_PLAYHEAD) {
+                if (host->voice[track].running)
+                    word = *(volatile const uint32_t *)(voice_state(arena, slot, t, track) +
+                                                        t->playhead_offset);
+            } else if (!t->silent && !t->playhead_logged && host->events->enable) {
+                t->playhead_logged = 1;
+                peer_event(host->events, PEER_EVENT_NO_PLAYHEAD, slot, track, 0);
+            }
+        }
+    }
+    wire->playhead =
+        (word & ~PEER_PLAYHEAD_GENERATION_MASK) | (select & PEER_PLAYHEAD_GENERATION_MASK);
+}
+
 static inline __attribute__((always_inline)) void
 peer_voice_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *stock,
                  int32_t *output, PeerRecord *records, uint8_t *arena,
@@ -503,6 +562,7 @@ peer_voice_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFr
         run_frame(host, wire, stock, output, records, arena, stats, timer, 1);
     else
         run_frame(host, wire, stock, output, records, arena, stats, timer, 0);
+    publish_playhead(host, wire, arena);
 }
 
 #endif

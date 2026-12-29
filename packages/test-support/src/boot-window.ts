@@ -31,6 +31,8 @@ export interface ViewStackFacts {
   views: Readonly<Record<string, number>>;
   /** The address of the current project's slot, a signed byte (-1: none). */
   currentSlotByte?: number;
+  /** Where a ConfirmWindow holds the data pointers of its two lines (`[ui.confirm]`). */
+  confirm?: { titleOff: number; textOff: number };
 }
 
 export interface BootWindowFacts extends ViewStackFacts {
@@ -38,7 +40,7 @@ export interface BootWindowFacts extends ViewStackFacts {
   title: string;
   /** The vtable pointer stored at +0 of the MainScreenView: the main screen is reached once the bottom view of the list is this one (overlays such as the help bubble sit above it). */
   mainVptr: number;
-  /** The vtable pointer stored at +0 of a ConfirmWindow, and the offsets of its result (0 unanswered, 1 YES, 2 NO) and of the data pointer of its title string. */
+  /** The vtable pointer stored at +0 of a ConfirmWindow, and the offsets of its result (0 unanswered, 1 YES, 2 NO) and of the data pointer of its title string (`[ui.confirm]`). */
   confirmVptr: number;
   confirmResultOff: number;
   confirmTitleOff: number;
@@ -101,7 +103,15 @@ export function viewStackFactsOf(
     nodeViewOff: num(ui, 'node_view_off', u),
     views: viewClassesOf(ui, u),
     ...(ui.current_slot_byte === undefined ? {} : { currentSlotByte: num(ui, 'current_slot_byte', u) }),
+    ...confirmLinesOf(ui, where),
   };
+}
+
+function confirmLinesOf(ui: Record<string, unknown>, where: string): Pick<ViewStackFacts, 'confirm'> {
+  const table = ui.confirm as Record<string, unknown> | undefined;
+  if (!table) return {};
+  const at = `${where} [ui.confirm]`;
+  return { confirm: { titleOff: num(table, 'title_off', at), textOff: num(table, 'text_off', at) } };
 }
 
 /** The `[ui.views]` table, and the machine list's class by reference to `[ui.machine_list]` (one value, not a copy). */
@@ -131,13 +141,14 @@ export function bootWindowFactsOf(
   const w = `${where} [ui.boot_window]`;
   const stack = viewStackFactsOf(file, where);
   if (!stack) throw new Error(`${where} [ui]: brain_ptr is missing`);
+  if (!stack.confirm) throw new Error(`${where}: a boot window needs [ui.confirm]`);
   return {
     ...stack,
     title: window.title,
     mainVptr: num(window, 'main_vptr', w),
     confirmVptr: num(window, 'confirm_vptr', w),
     confirmResultOff: num(window, 'confirm_result_off', w),
-    confirmTitleOff: num(window, 'confirm_title_off', w),
+    confirmTitleOff: stack.confirm.titleOff,
     progressVptr: num(window, 'progress_vptr', w),
     fsMountedPtr: num(window, 'fs_mounted_ptr', w),
     fsStatePtr: num(window, 'fs_state_ptr', w),
@@ -252,8 +263,8 @@ export interface StackView {
   opaque: number;
 }
 
-/** The firmware's view stack, the top view first. Empty before the Brain exists. */
-export async function readViewStack(read: ReadMemory, facts: ViewStackFacts, max = 32): Promise<StackView[]> {
+/** One walk of the view list: a word at a time, so the firmware may change the list while it runs. */
+async function walkViewStack(read: ReadMemory, facts: ViewStackFacts, max: number): Promise<StackView[]> {
   const word = readWord(read);
   const brain = await word(facts.brainPtr);
   if (brain === 0) return [];
@@ -266,6 +277,35 @@ export async function readViewStack(read: ReadMemory, facts: ViewStackFacts, max
     node = await word(node + facts.listPrevOff);
   }
   return out;
+}
+
+const sameStack = (a: StackView[], b: StackView[]): boolean =>
+  a.length === b.length &&
+  a.every((v, i) => v.view === b[i]!.view && v.vptr === b[i]!.vptr && v.opaque === b[i]!.opaque);
+
+/** How many walks one read may take before the list counts as unstable. */
+const STACK_WALKS = 8;
+
+/**
+ * The firmware's view stack, the top view first. Empty before the Brain exists.
+ * The guest runs while the list is read a word at a time, so a view that closes during a walk leaves a freed node and a garbage next pointer. A stack is
+ * taken when two walks in a row give the same list; a walk that fails (a pointer outside the guest) is read again, and the last failure is thrown when no
+ * two walks ever agree.
+ */
+export async function readViewStack(read: ReadMemory, facts: ViewStackFacts, max = 32): Promise<StackView[]> {
+  let before: StackView[] | undefined;
+  let failure: unknown;
+  for (let walk = 0; walk < STACK_WALKS; walk++) {
+    try {
+      const now = await walkViewStack(read, facts, max);
+      if (before && sameStack(before, now)) return now;
+      before = now;
+    } catch (error) {
+      failure = error;
+      before = undefined;
+    }
+  }
+  throw failure ?? new Error(`the view stack changed in each of ${STACK_WALKS} walks`);
 }
 
 /** The size of one item of a stock menu's item vector: a shared_ptr<MenuItem>. */

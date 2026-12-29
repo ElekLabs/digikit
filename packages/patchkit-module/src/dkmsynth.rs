@@ -3,9 +3,8 @@
 //!
 //! The file is made by the same packer as a real module (`dkm::pack_data_only_max` or `dkm::pack_full_max`, `dkheader::write_keys`,
 //! `dkmdsp::DspSection::encode`), so the format has one source. A spec without machines has the ColdFire code `moveq #0,d0; rts` (the stub is
-//! `init`). A spec with machines packs the object of the fixture `tests/fixtures/modules/synth-decl` (`decl`): its `init` makes the builder calls
-//! (machine, page, parameters) that its data table `synth_decl` asks for, and `synth` only replaces the bytes of that table (`decl_table`; layout in
-//! the fixture's src/module.c). Everything else is data (`pad`, `fill`) or `bss`, which the file does not store. The DSP image is `fill` bytes (zero words are SHARC+ NOPs) and is never run: a voice names a type and an
+//! `init`). A spec with machines has no code: an empty `dk_module` and the declaration tables of its machines and parameters (`declaration_object`,
+//! <dk/platform/declaration.h>). Everything else is data (`pad`, `fill`) or `bss`, which the file does not store. The DSP image is `fill` bytes (zero words are SHARC+ NOPs) and is never run: a voice names a type and an
 //! entry at byte 0, and the capacity tests do not play it.
 //!
 //! ```toml
@@ -13,7 +12,7 @@
 //! pad = 0               # data bytes behind the code (a multiple of 4): makes the file larger
 //! fill = 0xa5           # the byte of `pad` (and of the DSP image)
 //! bss = 0               # ColdFire bss bytes (a multiple of 4)
-//! machines = 0          # machines m0, m1 ... (hashed keys), each with one page; `init` declares them
+//! machines = 0          # machines m0, m1 ... (hashed keys), declared in tables, each with one page
 //! params = 0            # parameters, spread over the machines (machine i gets params / machines, the first params % machines one more)
 //! pages = 0             # the [uses] page rows (Digitone II: one for each machine, so `machines` or more)
 //! oversize = false      # allow a file over the staging buffer
@@ -31,14 +30,12 @@
 
 use crate::dkm::{self, Options};
 use crate::dkmdsp::{DspSection, Voice};
-use crate::dko::{Dko, DkoSection, DkoSymbol};
+use crate::dko::{Dko, DkoReloc, DkoSection, DkoSymbol};
 use crate::error::*;
 use crate::register;
 use crate::typed::Models;
+use dkrt_sdk::declaration as layout;
 use serde::Deserialize;
-
-/// The fixture module whose object a spec with machines packs.
-pub const DECL_MODULE: &str = "test/synth-decl";
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,42 +102,126 @@ pub fn machine_id(i: u32) -> String {
     format!("m{i}")
 }
 
-/// The table `synth_decl` of SPEC (32-bit big-endian words): the machine count, then per machine its index (the row of its key in the keys table), its parameter count and a record
-/// (min, max, default) for each parameter.
-pub fn decl_table(spec: &Spec) -> Vec<u8> {
-    let mut words = vec![spec.machines];
+/// The object of a spec with machines: a `dk_module` with no entry, and the tables of its machines and parameters as a compiler lays them out. Machine `i` is `m<i>`,
+/// named `M<i>`; its parameters are `p0`, `p1` ... through the module, labelled `P0`, `P1` ... on each machine, 0 to 127 with default 0, spread over the machines
+/// (the first `params % machines` take one more).
+fn declaration_object(spec: &Spec) -> Dko {
+    let mut o = Tables::default();
+    o.section(".rodata.dk_module", "dk_module", vec![0; 16]);
+    let of = |i: u32| spec.params / spec.machines + u32::from(i < spec.params % spec.machines);
+    let mut machines = vec![];
+    let mut parameters = vec![];
     for i in 0..spec.machines {
-        let n = spec.params / spec.machines + u32::from(i < spec.params % spec.machines);
-        words.push(i);
-        words.push(n);
-        for _ in 0..n {
-            words.extend([0, 127, 0]);
+        let (id, name) = (machine_id(i), format!("M{i}"));
+        machines.push(vec![
+            (layout::IDENTITY_DEF_ID, Word::Text(id.clone())),
+            (layout::IDENTITY_DEF_LABEL, Word::Text(name.clone())),
+            (layout::IDENTITY_DEF_SHORT_LABEL, Word::Text(name)),
+        ]);
+        for j in 0..of(i) {
+            let knob = format!("p{}", parameters.len());
+            parameters.push(vec![
+                (layout::PARAMETER_DEF_ID, Word::Text(knob)),
+                (layout::PARAMETER_DEF_UNIT, Word::Text(id.clone())),
+                (layout::PARAMETER_DEF_LABEL, Word::Text(format!("P{j}"))),
+                (
+                    layout::PARAMETER_DEF_SHORT_LABEL,
+                    Word::Text(format!("P{j}")),
+                ),
+                (layout::PARAMETER_DEF_MAX, Word::Number(127 << 8)),
+            ]);
         }
     }
-    words.iter().flat_map(|w| w.to_be_bytes()).collect()
+    o.table("dk_module_machines", layout::MACHINE_DEF_BYTES, machines);
+    o.table(
+        "dk_module_parameters",
+        layout::PARAMETER_DEF_BYTES,
+        parameters,
+    );
+    o.finish()
 }
 
-/// The object of a spec with machines: DECL with the table of `synth_decl` replaced, and the `pad` and `bss` sections added.
-fn with_decl(spec: &Spec, decl: &Dko) -> Result<Dko> {
-    let mut obj = decl.clone();
-    let at = obj
-        .symbols
-        .iter()
-        .find(|s| s.name == "synth_decl")
-        .and_then(|s| s.section.clone())
-        .ok_or_else(|| err!("the fixture object has no `synth_decl`"))?;
-    let table = decl_table(spec);
-    let sec = obj
-        .sections
-        .iter_mut()
-        .find(|s| s.name == at)
-        .ok_or_else(|| err!("the fixture object has no section {at}"))?;
-    sec.size = table.len() as u32;
-    sec.align = 4;
-    sec.hex = hex(&table);
-    add_padding(spec, &mut obj);
-    obj.stamp_isa();
-    Ok(obj)
+/// One field of a table entry.
+enum Word {
+    Number(u32),
+    Text(String),
+}
+
+/// An object of data sections being built.
+#[derive(Default)]
+struct Tables {
+    sections: Vec<DkoSection>,
+    symbols: Vec<DkoSymbol>,
+    relocs: Vec<DkoReloc>,
+}
+
+impl Tables {
+    fn section(&mut self, section: &str, symbol: &str, bytes: Vec<u8>) {
+        self.sections.push(DkoSection {
+            name: section.into(),
+            kind: "data".into(),
+            align: 4,
+            size: bytes.len() as u32,
+            hex: hex(&bytes),
+        });
+        self.symbols.push(DkoSymbol {
+            name: symbol.into(),
+            section: Some(section.into()),
+            value: 0,
+            global: true,
+            size: bytes.len() as _,
+        });
+    }
+
+    /// The table `name` and its count; each entry starts with its size. A table of no entry is left out.
+    fn table(&mut self, name: &str, stride: u32, entries: Vec<Vec<(u32, Word)>>) {
+        if entries.is_empty() {
+            return;
+        }
+        let section = format!(".rodata.{name}");
+        let count = entries.len() as u32;
+        let mut bytes = vec![0; (stride * count) as usize];
+        for (i, fields) in entries.into_iter().enumerate() {
+            let at = stride as usize * i;
+            bytes[at..at + 4].copy_from_slice(&stride.to_be_bytes());
+            for (field, word) in fields {
+                let at = at + field as usize;
+                match word {
+                    Word::Number(n) => bytes[at..at + 4].copy_from_slice(&n.to_be_bytes()),
+                    Word::Text(text) => {
+                        let symbol = format!("dk_text_{}", self.symbols.len());
+                        let mut string = text.into_bytes();
+                        string.resize((string.len() + 4) & !3, 0);
+                        self.section(&format!(".rodata.{symbol}"), &symbol, string);
+                        self.relocs.push(DkoReloc {
+                            section: section.clone(),
+                            offset: at as _,
+                            rtype: "cf.32".into(),
+                            symbol,
+                            addend: 0,
+                        });
+                    }
+                }
+            }
+        }
+        self.section(&section, name, bytes);
+        self.section(
+            &format!(".rodata.{name}_count"),
+            &format!("{name}_count"),
+            count.to_be_bytes().to_vec(),
+        );
+    }
+
+    fn finish(self) -> Dko {
+        Dko {
+            format: crate::dko::FORMAT,
+            arch: "cf".into(),
+            toolchain: Default::default(),
+            sections: self.sections,
+            symbols: self.symbols,
+            relocs: self.relocs,
+        }
+    }
 }
 
 fn add_padding(spec: &Spec, obj: &mut Dko) {
@@ -164,7 +245,7 @@ fn add_padding(spec: &Spec, obj: &mut Dko) {
     }
 }
 
-/// The payload bytes of the record block that `init` of a spec with machines commits on DEV (runtime collect.rs `lower`): the 16-byte header, a
+/// The payload bytes of the record block that a spec with machines commits on DEV (runtime collect.rs `lower`): the 16-byte header, a
 /// MACHINE record (0x6c bytes) and a PARAM record (0x50) each, and on the Digitone II a page record (0x60) for each machine. 0 for a spec without machines.
 pub fn record_bytes(spec: &Spec, dev: &str) -> u32 {
     if spec.machines == 0 {
@@ -179,9 +260,8 @@ pub fn record_bytes(spec: &Spec, dev: &str) -> u32 {
         }
 }
 
-/// Make the `.dkm` of SPEC for device DEV (`dt2`, `dn2`): the device gives the parameter slots and the DSP section its device word. DECL is the
-/// object of the fixture synth-decl, needed for a spec with machines.
-pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Result<Vec<u8>> {
+/// Make the `.dkm` of SPEC for device DEV (`dt2`, `dn2`): the device gives the parameter slots and the DSP section its device word.
+pub fn synth(spec: &Spec, dev: &str, models: &Models) -> Result<Vec<u8>> {
     models
         .by_device
         .get(dev)
@@ -189,16 +269,10 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
     if spec.pad % 4 != 0 || spec.bss % 4 != 0 {
         return Err(err!("{}: pad and bss are multiples of 4", spec.name));
     }
-    let obj = if spec.machines > 0 {
-        let decl = decl.ok_or_else(|| {
-            err!(
-                "{}: a spec with machines needs the object of tests/fixtures/modules/synth-decl",
-                spec.name
-            )
-        })?;
-        with_decl(spec, decl)?
+    let mut obj = if spec.machines > 0 {
+        declaration_object(spec)
     } else {
-        let mut obj = Dko {
+        Dko {
             format: crate::dko::FORMAT,
             arch: "cf".into(),
             toolchain: Default::default(),
@@ -214,14 +288,14 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
                 section: Some(".text".into()),
                 value: 0,
                 global: true,
+                size: 0,
             }],
             relocs: vec![],
-        };
-        add_padding(spec, &mut obj);
-        // a made-up object holds nothing but the stub and data: the packer's record of an ISA check is for built objects
-        obj.stamp_isa();
-        obj
+        }
     };
+    add_padding(spec, &mut obj);
+    // a made-up object holds nothing but the stub and data: the packer's record of an ISA check is for built objects
+    obj.stamp_isa();
 
     let device = register::device_id(dev)?;
     let key = |m: &str| register::machine_key(&spec.name, m);
@@ -345,6 +419,7 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
     let opts = Options {
         payloads: vec![],
         identity: None,
+        display_name: None,
         name: spec.name.clone(),
         version: 0x00_01_00,
         trace: false,
@@ -375,44 +450,7 @@ mod tests {
     }
 
     fn make(text: &str, dev: &str) -> Vec<u8> {
-        synth(&Spec::parse(text).unwrap(), dev, &models(), Some(&decl())).unwrap()
-    }
-
-    /// A stand-in for the fixture object: a `dk_module` with no entry points and a table `synth_decl` (the built fixture needs the toolchain).
-    fn decl() -> Dko {
-        let section = |name: &str, kind: &str, size: u32| DkoSection {
-            name: name.into(),
-            kind: kind.into(),
-            align: 4,
-            size,
-            hex: hex(&vec![0; size as usize]),
-        };
-        let sym = |name: &str, sec: &str| DkoSymbol {
-            name: name.into(),
-            section: Some(sec.into()),
-            value: 0,
-            global: true,
-        };
-        let mut obj = Dko {
-            format: crate::dko::FORMAT,
-            arch: "cf".into(),
-            toolchain: Default::default(),
-            sections: vec![
-                DkoSection {
-                    hex: hex(&[0x70, 0x00, 0x4e, 0x75]),
-                    ..section(".text", "text", 4)
-                },
-                section(".rodata.dk_module", "data", 16),
-                section(".data.synth_decl", "data", 16),
-            ],
-            symbols: vec![
-                sym("dk_module", ".rodata.dk_module"),
-                sym("synth_decl", ".data.synth_decl"),
-            ],
-            relocs: vec![],
-        };
-        obj.stamp_isa();
-        obj
+        synth(&Spec::parse(text).unwrap(), dev, &models()).unwrap()
     }
 
     #[test]
@@ -475,34 +513,29 @@ mod tests {
             &Spec::parse("name = \"x\"\npages = 2\n").unwrap(),
             "dn2",
             &models(),
-            None,
         )
         .unwrap_err();
         assert!(e.0.contains("page belongs to a machine"), "{}", e.0);
     }
 
     #[test]
-    fn the_table_spreads_the_parameters_over_the_machines_and_replaces_the_fixture_data() {
+    fn the_parameters_are_spread_over_the_declared_machines() {
         let spec = Spec::parse("name = \"cap/t\"\nmachines = 3\nparams = 4\n").unwrap();
-        let w: Vec<u32> = decl_table(&spec)
-            .chunks(4)
-            .map(|c| u32::from_be_bytes(c.try_into().unwrap()))
-            .collect();
-        // 3 machines; 2, 1 and 1 parameters, each (min, max, default) = (0, 127, 0)
+        let tables = declaration_object(&spec);
+        let size = |name: &str| tables.symbols.iter().find(|s| s.name == name).unwrap().size;
         assert_eq!(
-            w,
-            [
-                3, 0, 2, 0, 127, 0, 0, 127, 0, 1, 1, 0, 127, 0, 2, 1, 0, 127, 0
-            ]
+            size("dk_module_machines"),
+            3 * layout::MACHINE_DEF_BYTES as u64
         );
-        let f = make(
+        assert_eq!(
+            size("dk_module_parameters"),
+            4 * layout::PARAMETER_DEF_BYTES as u64
+        );
+        // the packer reads and checks them as a module's own
+        make(
             "name = \"cap/t\"\nmachines = 3\nparams = 4\npad = 8\nfill = 7\n",
             "dt2",
         );
-        let d = Dkm::parse(&f).unwrap();
-        let table = decl_table(&spec);
-        assert!(d.image.windows(table.len()).any(|x| x == table.as_slice()));
-        assert!(d.image.ends_with(&[7; 8]));
     }
 
     #[test]
@@ -525,7 +558,7 @@ mod tests {
     #[test]
     fn an_oversize_file_needs_the_flag_and_bad_specs_are_refused() {
         let big = format!("name = \"cap/big\"\npad = {}\n", dkm::max_file() + 4464);
-        let e = synth(&Spec::parse(&big).unwrap(), "dt2", &models(), None).unwrap_err();
+        let e = synth(&Spec::parse(&big).unwrap(), "dt2", &models()).unwrap_err();
         assert!(e.0.contains("runtime stages"), "{}", e.0);
         let f = make(&format!("{big}oversize = true\n"), "dt2");
         assert!(f.len() > dkm::max_file());
@@ -537,7 +570,7 @@ mod tests {
             "name = \"x\"\n[dsp]\nimage = 8\n[[dsp.voice]]\nmachine = \"m9\"\n",
             "name = \"x\"\nsurprise = 1\n",
         ] {
-            let r = Spec::parse(bad).and_then(|s| synth(&s, "dt2", &models(), None));
+            let r = Spec::parse(bad).and_then(|s| synth(&s, "dt2", &models()));
             assert!(r.is_err(), "accepted: {bad}");
         }
     }

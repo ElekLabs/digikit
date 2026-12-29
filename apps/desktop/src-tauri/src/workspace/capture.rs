@@ -6,7 +6,7 @@ use super::{
     bundle::{CardCheckpoint, WorkingCard},
     document::{Firmware, problem},
     gzip,
-    resume::{Deadline, Declined, Patience, SAVE_PATIENCE},
+    resume::{Clock, Deadline, Declined, Monotonic, Patience, SAVE_PATIENCE},
 };
 use digi_control::{cards::RESUME_KEY, controller::overlay_path, firmware::sha256_hex};
 use serde::Deserialize;
@@ -100,11 +100,23 @@ pub(super) fn capture(
     pin: &Firmware,
     patience: Option<Patience>,
 ) -> Result<Option<Capture>, String> {
+    capture_on(&Monotonic, working, card, mode, pin, patience)
+}
+
+/// `capture` with the deadline read from `clock`.
+pub(super) fn capture_on(
+    clock: &dyn Clock,
+    working: &impl WorkingCard,
+    card: &Path,
+    mode: Mode,
+    pin: &Firmware,
+    patience: Option<Patience>,
+) -> Result<Option<Capture>, String> {
     if mode == Mode::None {
         return Ok(None);
     }
     let patience = patience.or((mode == Mode::Snapshot).then_some(SAVE_PATIENCE));
-    let deadline = patience.map(Deadline::start);
+    let deadline = patience.map(|p| Deadline::start(p, clock));
     let read = match &deadline {
         Some(deadline) => working.read_by(card, deadline)?,
         None => working.read(card)?,
@@ -157,7 +169,7 @@ pub(super) fn capture(
 fn ask(
     working: &impl WorkingCard,
     card: &Path,
-    deadline: &Deadline,
+    deadline: &Deadline<'_>,
 ) -> Option<super::resume::ResumePoint> {
     match working.checkpoint(card, deadline) {
         Ok(point) => Some(point),

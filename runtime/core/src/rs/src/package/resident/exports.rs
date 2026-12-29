@@ -102,11 +102,6 @@ pub(crate) unsafe fn poll_remove(f: usize) {
 }
 
 #[inline(always)]
-pub(crate) unsafe fn settings_put(key: *const u8, value: *const u8, len: u32) -> i32 {
-    (table().exports.settings_put)(key, value, len)
-}
-
-#[inline(always)]
 pub(crate) unsafe fn settings_flush() -> i32 {
     (table().exports.settings_flush)()
 }
@@ -119,27 +114,6 @@ pub(crate) unsafe fn menu_built(code: usize, data: usize) {
 #[inline(always)]
 pub(crate) unsafe fn menu_release(code: usize, data: usize) {
     (table().exports.menu_release)(code, data)
-}
-
-#[inline(always)]
-pub(crate) unsafe fn service_query(
-    provider: u32,
-    minimum: u32,
-    op: u32,
-    request: *const u8,
-    request_size: u32,
-    reply: *mut u8,
-    reply_size: u32,
-) -> i32 {
-    (table().exports.service_query)(
-        provider,
-        minimum,
-        op,
-        request,
-        request_size,
-        reply,
-        reply_size,
-    )
 }
 
 /// `core/ui`'s `dk_ui_core_handle`: null when `core/ui` is not in the image.

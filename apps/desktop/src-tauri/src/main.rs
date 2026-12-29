@@ -14,6 +14,7 @@ mod analyzer;
 mod app_icon;
 mod assets;
 mod audio_inputs;
+mod boot_log;
 mod bulk_port;
 mod desktop_runtime;
 mod dsp_capture;
@@ -46,7 +47,7 @@ struct Host {
     /// Where firmware files picked with Open... are put for `firmware.load` (`<run dir>/open`).
     open_dir: PathBuf,
     /// The firmware file the console shows, reloads and watches: the startup file, or the file set with `emu_set_source`
-    /// (Open, Auto-load firmware).
+    /// (Open, Start emulator when the app opens).
     source: std::sync::Mutex<Option<PathBuf>>,
     launch: Launch,
 }
@@ -691,6 +692,7 @@ fn main() {
     });
     let has_scenario = config.scenario.is_some();
     let (handle, _controller) = spawn(config);
+    boot_log::follow(&handle);
     if has_scenario {
         exit_on_scenario_done(&handle, startup.report.clone());
     }
@@ -915,7 +917,7 @@ fn main() {
             library::lib_store_module,
             library::sample_wasm,
             toolchain::toolchain_file,
-            toolchain::assets_building,
+            toolchain::asset_status,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,
@@ -927,6 +929,10 @@ fn main() {
             midi_port::midi_send,
             midi_port::midi_recv,
             midi_port::midi_cancel,
+            midi_port::midi_inputs,
+            midi_port::midi_listen,
+            midi_port::midi_unlisten,
+            midi_port::midi_listen_recv,
             bulk_port::bulk_list,
             bulk_port::bulk_open,
             bulk_port::bulk_close,
@@ -942,7 +948,8 @@ fn main() {
     // The window closed: let the controller end the session (`quit`: the module store is mirrored once more and the card's changes
     // are exported to the +Drive folder) before the process goes. Without it the controller thread is cut off mid-export.
     app.run(move |app, event| {
-        // Cmd+Q on macOS: a quit with no code of ours. The page decides; app.exit(0) after its answer comes back here with a code.
+        // A quit with no code of ours (the last window ended). The page decides; app.exit(0) after its answer comes back here with a code.
+        // Cmd+Q on macOS does not come here: it is the host's own menu item (native_menu), and `terminate:` raises only `Exit`.
         if let tauri::RunEvent::ExitRequested {
             api, code: None, ..
         } = &event
@@ -954,9 +961,12 @@ fn main() {
         }
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
-            // the unsaved workspace keeps its card for the next start, before the controller ends
-            app.state::<workspace::Tracked>()
-                .checkpoint(&app.state::<Host>(), &app.state::<state_dirs::StateDirs>());
+            // a quit the page did not decide keeps the workspace for the next start, before the controller ends
+            app.state::<workspace::Tracked>().checkpoint(
+                &app.state::<Host>(),
+                &app.state::<state_dirs::StateDirs>(),
+                &app.state::<workspace::Quit>(),
+            );
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();

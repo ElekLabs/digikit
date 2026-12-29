@@ -13,8 +13,16 @@ export interface StoryEntry {
   golden: Record<string, string>;
 }
 
-/** The manifest: the devices (the first is the default) and the stories. */
+/** A part of a screen, in pixels from its top left. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The manifest: the devices (the first is the default; `page` is the box a `page` story draws in) and the stories. */
 export interface StoryManifest {
-  devices: { id: string; width: number; height: number }[];
+  devices: { id: string; width: number; height: number; page: Box }[];
   stories: StoryEntry[];
 }

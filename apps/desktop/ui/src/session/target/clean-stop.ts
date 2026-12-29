@@ -5,9 +5,11 @@ import { errorText } from '@digi/error-text';
 const CLEAR_MS = 1000;
 
 export interface CleanStopDeps {
-  /** The modules of the running boot, answered when it reached FW_READY; rejects when the boot ends first. */
+  /** The modules of the running boot, answered when none still loads (the stale check). */
   modulesLoaded(): Promise<ModuleState[]>;
-  /** The load codes of the boot now, for a boot that has no FW_READY to wait for (a resume of a checkpoint). */
+  /** Answered when the running boot reached FW_READY; rejects when the boot ends first. */
+  firmwareReady(): Promise<unknown>;
+  /** The load codes of the boot now, for a boot that is not waited for (a resume of a checkpoint). */
   loadStates(): Promise<ModuleState[]>;
   /** The running emulator's session. */
   session(): Promise<Pick<DkSession, 'info' | 'retry'>>;
@@ -31,7 +33,7 @@ export function createCleanStop(deps: CleanStopDeps) {
     watch() {
       const mine = ++boot;
       healthy = false;
-      deps.modulesLoaded().then(
+      deps.firmwareReady().then(
         () => {
           if (mine === boot) healthy = true;
         },

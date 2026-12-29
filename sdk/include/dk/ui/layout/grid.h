@@ -1,26 +1,28 @@
-/* <dk/ui/layout/grid.h>: a grid of equal cells as boxes, the one rule for every cell grid (the knob page, the track toggle grid). A `dk_grid` is plain data: the columns, the size of a cell
-   and the pitch from one cell to the next across and down. Cell k is at column k % cols, row k / cols, and the first cell is at the top-left pixel of the box, so the box is the grid's origin:
-   place it with `dk_layout_inset` or `dk_canvas_sub`. A cell that does not lie in the box is cut by it. The stock grids are values of a style header (<dk/ui/layout/knob_grid.h> for the
-   knob page; <dk/ui/metrics/track_grid.h> holds the numbers of the track toggle grid). Stateless plain C; no allocation, no static state, no macro. */
+/**
+ * @file dk/ui/layout/grid.h
+ * The grid functions divide a box into cells of the same size, in rows and columns.
+ *
+ * Use them for a screen with a grid of items, such as knobs or tracks. Set the columns, the cell size and the pitch in a `dk_grid`, then get the box of each cell. The first cell is at the top left pixel of the box. The box cuts a cell that does not fit.
+ */
 #ifndef DK_UI_LAYOUT_GRID_H
 #define DK_UI_LAYOUT_GRID_H
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 
-/** The shape of a grid. Plain data: copy a stock grid, change a field, pass it. */
+/** The shape of a grid. */
 typedef struct dk_grid {
-    uint32_t cols;   /**< the cells in a row; 0 for a single row */
+    uint32_t cols;   /**< the number of cells in a row; 0 for one row */
     int32_t cell_w;  /**< the width of a cell */
     int32_t cell_h;  /**< the height of a cell */
-    int32_t pitch_x; /**< from the left edge of one cell to the next across */
-    int32_t pitch_y; /**< from the top edge of one row to the next down */
+    int32_t pitch_x; /**< the columns from the left edge of one cell to the next */
+    int32_t pitch_y; /**< the rows from the top edge of one row of cells to the next */
 } dk_grid;
 
 /**
- * The left edge of column `col` of `grid` in the grid's box, the one rule of the column positions.
- * @param grid the shape of the grid
- * @param col the column, from 0 at the left
- * @return the left edge in pixels, held within the range a box takes
+ * Returns the left edge of column `col`, from the left of the grid.
+ * @param grid the grid; not NULL
+ * @param col the column, from 0
+ * @return the left edge in pixels; a very large value is held in the range of a box
  */
 static inline int32_t dk_layout_grid_x(const dk_grid *grid, uint32_t col)
 {
@@ -29,11 +31,11 @@ static inline int32_t dk_layout_grid_x(const dk_grid *grid, uint32_t col)
 }
 
 /**
- * The box of cell `k` of `grid`, the one rule of `dk_layout_grid`.
- * @param box the box the grid starts in (at its top-left pixel)
- * @param grid the shape of the grid
- * @param k the cell, counted row by row
- * @return the cell's box, valid only while `box` lives
+ * Returns the box of cell `k`, counted row by row.
+ * @param box the box where the grid starts
+ * @param grid the grid; not NULL
+ * @param k the cell, from 0
+ * @return the box; it is valid only while `box` is
  */
 static inline dk_sub_canvas dk_layout_grid_cell(const dk_canvas *box, const dk_grid *grid,
                                                 uint32_t k)
@@ -47,11 +49,11 @@ static inline dk_sub_canvas dk_layout_grid_cell(const dk_canvas *box, const dk_g
 }
 
 /**
- * The boxes of `n` cells of `grid`, row by row. `grid->cols` = 0 lays them in one row.
- * @param box the box the grid starts in (at its top-left pixel)
- * @param grid the shape of the grid
+ * Writes the boxes of `n` cells, row by row.
+ * @param box the box where the grid starts; NULL writes nothing
+ * @param grid the grid; NULL writes nothing
  * @param n the number of cells; 0 writes nothing
- * @param out room for `n` boxes; cell k is `out[k]`
+ * @param out room for `n` boxes; cell k is `out[k]`; NULL writes nothing
  */
 static inline void dk_layout_grid(const dk_canvas *box, const dk_grid *grid, uint32_t n,
                                   dk_sub_canvas out[])

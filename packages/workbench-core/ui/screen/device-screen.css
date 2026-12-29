@@ -51,6 +51,17 @@
   }
 }
 
+/* a control over the faceplate screen: only the control itself takes the click */
+.screen-action {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.screen-action > * {
+  pointer-events: auto;
+}
+
 /* the faceplate screen as a button */
 .screen-enlarge {
   position: absolute;

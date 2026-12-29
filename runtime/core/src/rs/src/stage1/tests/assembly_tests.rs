@@ -171,7 +171,7 @@ mod package_block {
             let (entry, minor) = s.placed().expect("a placed package has its entry");
             assert_eq!(minor, RESIDENT_TABLE_MINOR);
             let base = entry.get() - h.entry;
-            // the package starts at its own block, which is the package's need rounded to 16 and holds it; the arena is as free as before: all 512 KiB
+            // the package starts at its own block, which is the package's need rounded to 16 and holds it; the arena is as free as before: all of it
             assert_eq!(
                 base - dkrt_sdk::syspkg::body::HEADER_BYTES as u32,
                 block.get(),
@@ -211,12 +211,17 @@ mod package_block {
         }
     }
 
+    const HEAP: u32 = 0x5000_0000;
+    const ARENA_SPAN: u32 = crate::memory::GuardedBlock::span(dkrt_sdk::ARENA_BYTES as u32);
+    /// Where the heap of `heap_placed` has the package block: behind the arena block.
+    const PACKAGE_AT: u32 = HEAP + ARENA_SPAN + 0x100;
+
     fn arena_stats() -> (u32, u32) {
         unsafe { arena::stats() }
     }
 
     /// A heap device: the arena claimed at "boot" from a heap block at `ARENA_AT`, then stage 1 with a placer whose heap answers `package_at` (0: no block). `then` sees the
-    /// result while the claim is up. The heap is a 2 MiB block of host RAM at `HEAP`: the arena (512 KiB, to `AT`) and a package of up to 1.5 MiB (the system package is over 512 KiB).
+    /// result while the claim is up. The heap is a block of host RAM at `HEAP`: the arena block, then room for a package of up to 1.5 MiB (the system package is over 512 KiB).
     fn heap_placed<R>(
         file: &[u8],
         package_at: u32,
@@ -228,9 +233,8 @@ mod package_block {
     ) -> R {
         use crate::memory::fake_source::{asked_of_heap, fake_heap, Ram};
         use crate::test_lock::LOCK;
-        const HEAP: u32 = 0x5000_0000;
         let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        let heap = Ram::at(HEAP, 1 << 21);
+        let heap = Ram::at(HEAP, ARENA_SPAN + (3 << 19));
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];
         heap.with(|| unsafe {
@@ -260,8 +264,7 @@ mod package_block {
         let f = artifact();
         let h = BodyHeader::decode(&f[HEADER_BYTES..]).unwrap();
         let need = round16(h.placed_bytes() as u32);
-        const AT: u32 = 0x5008_0100;
-        heap_placed(&f, AT, |status, s, _| {
+        heap_placed(&f, PACKAGE_AT, |status, s, _| {
             assert_eq!(status, PackageStatus::Ok);
             let (block, bytes) = crate::memory::runtime_memory().package();
             assert_eq!(
@@ -289,7 +292,7 @@ mod package_block {
     fn a_large_package_places_in_a_block_sized_from_its_need() {
         const LARGE: u32 = 394_000;
         let f = small_package(16, LARGE, &[]);
-        heap_placed(&f, 0x5008_0100, |status, s, _| {
+        heap_placed(&f, PACKAGE_AT, |status, s, _| {
             assert_eq!(
                 status,
                 PackageStatus::Ok,

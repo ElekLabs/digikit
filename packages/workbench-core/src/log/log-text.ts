@@ -2,7 +2,7 @@
 import type { LogLevel } from '../log-level.ts';
 import type { LogEntry } from './log-entry.ts';
 
-/** `error` and `warn` mark an entry; `debug` entries show only when the panel's Show filter is Debug. */
+/** `error` and `warn` mark an entry; `debug` entries show only when the panel's Show filter is All. */
 export const levelMark = (level: LogLevel): string => (level === 'error' ? ' ✕' : level === 'warn' ? ' !' : '');
 
 export const two = (n: number) => String(n).padStart(2, '0');

@@ -1,5 +1,6 @@
 // The preview's simulated runtime keeps the capability contract of the real one: INFO advertises a capability, and every command of it is answered in
-// the format of sdk.toml and decodes with the parsers Workbench uses; a command whose capability is not advertised is not registered, so it gets no reply.
+// the format of sdk.toml and decodes with the parsers Workbench uses; a command whose capability is not advertised is not registered: a debug command then
+// answers E_PROTO (runtime/core/src/rs/src/package/hooks.rs:186), and the sim leaves the others unanswered.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DkSession, hasCap, readSettingsRecord, type DkTransport } from '@digi/dk-session';
 import { CAP, CMD, SERVICE_CMD, STATUS } from '@digi/dk-session/gen_proto';
@@ -112,11 +113,19 @@ describe.each([
     for (const name of names) {
       for (const cmd of COMMANDS[name]) {
         const label = `${name} command 0x${cmd.toString(16)}`;
-        if (hasCap(info, name)) {
-          expect(await sent(cmd), `${label} is advertised and gets a reply`).not.toBeNull();
-          const parse = PARSERS[cmd];
-          if (parse) await expect(parse(dk), `${label} decodes`).resolves.toBeDefined();
-        } else expect(await sent(cmd), `${label} is not advertised and gets no reply`).toBeNull();
+        const advertised = hasCap(info, name);
+        // a debug command no module registered gets E_PROTO (runtime/core/src/rs/src/package/hooks.rs:186), any other no reply
+        const absent = Object.values<number>(SERVICE_CMD).includes(cmd)
+          ? STATUS.find(([, n]) => n === 'E_PROTO')![0]
+          : null;
+        const status = await sent(cmd);
+        expect(advertised ? status !== null : status, `${label}, advertised: ${advertised}`).toBe(
+          advertised ? true : absent,
+        );
+        // an advertised command with a parser also decodes
+        const parse = advertised ? PARSERS[cmd] : undefined;
+        const decoded = parse ? await parse(dk) : null;
+        expect(decoded, `${label} decodes`).toBeDefined();
       }
     }
   });

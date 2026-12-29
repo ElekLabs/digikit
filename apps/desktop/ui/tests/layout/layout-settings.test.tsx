@@ -9,7 +9,7 @@ import LayoutSettings from '../../src/layout/LayoutSettings';
 
 test('the pane toggles show the layout state and the key, and flip it through the router', () => {
   const layout = createLayout(memoryKeyValue());
-  const router = createCommandRouter({ owners: layoutActions(layout), announce: () => {} });
+  const router = createCommandRouter({ owners: layoutActions(layout), refuse: () => {} });
   const host = document.createElement('div');
   const dispose = render(() => <LayoutSettings platform="macos" router={router} />, host);
   const boxes = () => [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];

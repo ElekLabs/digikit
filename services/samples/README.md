@@ -7,19 +7,29 @@ concepts beside it. It differs from it in having no record kind (so no `Records`
 
 ```text
 src/samples.rs   the owner `Samples`: private state, the module API that needs the object as methods (`open`, `peaks`, `peaks_window`), `Provider` (start_in), `DspPart` and `Ticker` in one block each
-src/table.rs     `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
-src/tracks.rs    `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to the adapter and to the table writes (`Device` is its environment)
+src/peak_windows.rs  the waveform a page asks for: `PeakWindows`, one window for all clients, state in the owner
+src/peak_windows/  `peak_job.rs` (`PeakJob` in `PeakJobs`: the one job's data, outside the owner), `window_ask.rs` (`WindowAsk`: what a call asks for, and its checks),
+                 `job_link.rs` (`JobLink`: the job cells and the end routine the service file gives the owner at its start, through `JobFile`)
+src/pool/        which samples are loaded and where they are read:
+  table.rs       `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
+  tracks.rs      `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to the adapter and to the table writes (`Device` is its environment)
+  adapter.rs     `Pool`: the adapter's calls, found through its table `sample_pool_info` (`Pool::from_info`) or given by a host test
+  backing.rs     `Backing`: what holds the PCM, chosen once at `start` (the standard backing or a SampleStore); `Samples` has no test of which
+  store_pool.rs  `StorePool`: the module pools on a platform host's SampleStore, per (owner, index); `store_pool/load.rs` is one load (clear, reserve, write chunks, publish)
+  entry.rs       `Entry`: the entry a call names
+  answer.rs      `Answer`: the buffer of a caller and its size
+  window_source.rs, window_target.rs  what reads the frames of a window, and what a call resolves to
+src/pool_size.rs how many client slots and entries each backing has
 src/writes.rs    `Writes`: the queued table writes over the DSP link (close, publish), one in flight at a time, and when a client's table may be written
-src/pool.rs      `Pool`: the adapter's calls, found through its table `sample_pool_info` (`Pool::from_info`) or given by a host test
-src/backing.rs   `Backing`: what holds the PCM, chosen once at `start` (the standard backing or a SampleStore); `Samples` has no test of which
-src/store_pool.rs `StorePool`: the module pools on a platform host's SampleStore, per (owner, index); `store_pool/load.rs` is one load (clear, reserve, write chunks, publish)
-src/peakwin.rs   `PeakWindows`: one window per client (state, in the owner); `PeakJobs`: the jobs' data, one cell per client, outside the owner
+src/events.rs    `PoolEvent`; what the owner does with one is in `samples/reentry.rs`
+src/extrema.rs   the arithmetic of a peak
 src/files.rs     the sample root of the device and the identity of a file (`probe`)
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
 src/lib.rs       docs, `mod` and `pub use` only
-dks/             the service file: `lib.rs` (the `service!` call), `glue.rs` (the C entry points and the two pool event slots, which reach the owner), `gen_exports.rs` (generated)
-tests/           host tests over `FakeCore`: `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `contract.rs` (the shared suite on both profiles),
-                 `file.rs` (the service file's own code over the cell), `stubs/` (the `dkc_*` imports as host functions). Unit tests sit beside the code in `src/*/tests.rs`.
+dks/             the service file: `lib.rs` (the `service!` call), `exports.rs` (the C entry points and the two pool event slots, which reach the owner), `gen_exports.rs` (generated)
+tests/           host tests over `FakeCore`: `contract.rs` (the shared suite on every target; what it needs is in `fixture/mod.rs`), `window.rs` (the waveform from a module's call to
+                 the columns, on both backings), `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `file.rs` (the service file's own code over the
+                 cell), `support/store.rs` (a made-up SampleStore). The `dkc_*` imports are `runtime/core/test-support/stubs`. Unit tests sit beside the code in `src/*/tests.rs`.
 ```
 
 On a device with a peer core the image has a SampleStore (`sdk/include/dk/host/sample_store.h`) and the service uses it as its backing: each module that opens a pool gets its own pool of the store's entries, named to the store by the module's consumer id (its owner). A request for index `i` becomes `reserve`, `write` chunks in order (stereo goes unfolded; the host folds it) and `publish` for (owner, `i`), through a store lease of the file: one call for each tick, except that a step in the write phase hands the store up to 32 chunks, each a full `chunk_frames` read across sector ends, and stops at the first one the host holds back. When several requests wait, the ones made in the latest owner tick go first (a module restoring its pool in `init` is served in index order; a file the user picks goes ahead of the rest); a replaced entry is cleared first and gets a new token, a cleared or released entry is cleared in the host, and `READY` is reported after the host confirmed publication. A store without room is `E_TOO_BIG`; a refused chunk is `E_FORMAT` at publish. The pool keeps one peak overview, of the sample loaded last. This does not change the SHARC path of the other devices or enable the peer transport in hardware images. Assigning the published sample to a machine and triggering it are separate from loading it.
@@ -46,8 +56,8 @@ What goes where:
   `DK_SVC_OWNER.post` runs each at once, so the completions apply before the writes pump and the track step of the pass, as before the owner had a guard. `tests/dsp.rs` covers the order.
 - A module goes down through `DspPart::release`: its tracks are unbound without closing them in the DSP, the pool references are released, its peak window is stopped and its client
   slot is free. A write already in flight ends by itself.
-- A peak-window job holds no pointer into the owner. Its data (request, result, cursor) is a `PeakJob` cell of the static `DK_PEAK_JOBS` of the file, and a phase word hands it
+- A peak-window job holds no pointer into the owner. Its data (request, result, cursor) is a `PeakJob` cell of the static `DK_PEAK_JOBS` of the file (the owner gets it, with the end routine, at its start), and a phase word hands it
   between the UI task and the job task (`Idle`, `Posted`, `Running`, `Done`; the UI task touches it in `Idle` and `Done`, the job task in `Posted` and `Running`). The job's end
   (`peak_done`, UI task) keeps the status in the cell and posts a `PoolEvent::PeakDone` to the owner, which changes the window under its guard.
-- Tests: logic of the tracks, the writes and the windows in unit tests next to the code; the part calls in `dsp.rs` over one owner per test (no lock); the shared suite in `contract.rs` through `provider_contract`.
+- Tests: logic of the tracks, the writes and the windows in unit tests next to the code; the part calls in `dsp.rs` over one owner per test (no lock); the shared suite in `contract.rs` (`service_contract!`).
   A test that needs the adapter gives the owner a `Pool` (`pool::refusing()` and `..` struct update for the one function it watches).

@@ -1,6 +1,6 @@
 // What the app does when it starts, as one pure decision. Every run is a workspace: a firmware on the command line makes a new
 // unsaved one (a command-line card seeds it); otherwise the last workspace opens (only its device is selected when its target is one),
-// or the unsaved workspace (the slot) when there is none. Which workspace opens never depends on "Auto-load firmware"; whether its
+// or the unsaved workspace (the slot) when there is none. Which workspace opens never depends on "Start emulator when the app opens"; whether its
 // emulator boots does. The app always has a workspace open.
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';

@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { emulatorClock, pollUntil, scheduledTurns, waitClock } from '@digi/test-support';
+import path from 'node:path';
+import { Sample, prepareUpload } from '@digi/dk-session/dksample';
+import { openSamples } from '@digi/dk-session/samples';
+import { emulatorClock, pollUntil, repoRoot, scheduledTurns, waitClock } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 import { peakBetween, stereoOnset, toneAmplitude } from '@digi/signal';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
-import { record } from '@digi/regression/runtime/artifacts.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -103,29 +105,28 @@ export function expectSplitPair(name: string, c: Capture, from: number, to: numb
 
 // ---- the device ----------------------------------------------------------------------------------------------------------------
 
-/** Row of the first dynamic machine in the machine list: after the stock rows (DT2 7, DN2 5, finding 33). */
-const DYNAMIC_ROW = { dt2: 7, dn2: 5 } as const;
-
-/** The panel path of sample-playback.test.ts: FUNC+SRC, the sole dynamic machine, on the selected track (TRIG 1). */
-export async function selectDynamicMachine(runtime: Pick<TestRuntime, "session" | "ui">, artifacts: string): Promise<string> {
-  const { session } = runtime;
-  const ui = panelKeys(runtime);
-  await ui.tap('NO');
-  await session.client.inputButton(session.key('FUNC'), true);
-  try {
-    await ui.settle(5);
-    await ui.tap('SRC');
-  } finally {
-    await session.client.inputButton(session.key('FUNC'), false);
+/**
+ * Puts `bytes` into the stock sample folder `folder` once for each of `names` and selects each as the pool entry of the same position, on the devices whose samples live in the stock
+ * store (`storage.samples = 'stock-rpc'`). Returns what each select answered (0 when taken) and the state each entry reached (3 when ready).
+ */
+export async function seedStockPool(
+  rt: Pick<TestRuntime, 'dk' | 'clock'>,
+  folder: string,
+  names: string[],
+  bytes: Uint8Array,
+): Promise<{ taken: number[]; states: number[] }> {
+  const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
+  const backend = openSamples('stock-rpc', { session: rt.dk, hashOf: (data) => sample.hash(data) });
+  await backend.mkdir(folder);
+  const { select, settle } = trackApi(rt);
+  const taken: number[] = [];
+  const states: number[] = [];
+  for (const [index, name] of names.entries()) {
+    await backend.put(folder, prepareUpload(sample, `${name}.wav`, bytes));
+    taken.push(await select(`/${folder}/${name}`, index));
+    states.push((await settle(index)).state);
   }
-  await ui.settle(205);
-  for (let i = 0; i < 16; i++) await ui.tap('UP');
-  for (let i = 0; i < DYNAMIC_ROW[session.options.device as 'dt2' | 'dn2']; i++) await ui.tap('DOWN');
-  await ui.tap('YES', 300);
-  await ui.tap('YES', 300);
-  const page = await session.client.framebufferGet({ hash: true, data: true });
-  record(artifacts, 'machine-page', page);
-  return page.sha256 ?? '';
+  return { taken, states };
 }
 
 export interface TrackStatus {
@@ -300,10 +301,17 @@ export async function setSmp(
           await events.untilInputTaken(4, took);
           taken++;
         }
+        // the parameter buffer is rewritten on the next render: read until the word moves, for no longer than before (60 ms: the sample under the held note
+        // ends, and a swallowed detent leaves the word, so the next pass turns again)
+        for (let poll = 0; poll < 3 && (await readWord()) === word; poll++) await waitClock(runtime.clock, 20);
       } else {
-        await turns.burst('ENC D', 1, dir);
+        // the stock filter may swallow a detent: turn until the word moves, on the readback and not on a wait
+        try {
+          await turns.turnUntilMoved('ENC D', readWord, dir);
+        } catch {
+          // no move within its events: the next pass reads the word again and the loop ends on maxTurns
+        }
       }
-      await ui.settle(60);
     }
   } finally {
     await session.client.inputButton(session.key('TRIG 1'), false);

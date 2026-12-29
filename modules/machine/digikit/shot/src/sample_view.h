@@ -19,6 +19,7 @@ typedef struct sample_view {
         [DK_SAMPLE_POOL_ENTRIES]; /* per slot: the token whose peak fetch failed (not retried) */
     dk_sample_peak peaks[DK_SAMPLE_PEAK_BINS];
     uint32_t win_slot, win_token, win_first, win_span, win_columns; /* key of the detail window */
+    int win_error; /* the last window ask answered a hard error (no window at all, not E_BUSY/E_CHANGED): the page says so */
     int win_state; /* SAMPLE_VIEW_WIN_*: the key is requested (pending) or its columns are held (ready) */
     int32_t win_count; /* columns held when ready */
     dk_sample_peak window[DK_SAMPLE_WINDOW_MAX];
@@ -39,6 +40,9 @@ const dk_sample_peak *sample_view_window(sample_view *v, unsigned slot, uint32_t
                                          uint32_t first, uint32_t span, unsigned columns,
                                          unsigned *count);
 /* The last ready window of this slot and token (kept while newer ones are pending), or 0 if none. */
+/* The last window ask answered a hard error: the backing has no window. */
+int sample_view_window_failed(const sample_view *v);
+
 const dk_sample_peak *sample_view_last_window(const sample_view *v, unsigned slot, uint32_t token,
                                               uint32_t *first, uint32_t *span, unsigned *columns);
 int sample_view_status(const sample_view *v,

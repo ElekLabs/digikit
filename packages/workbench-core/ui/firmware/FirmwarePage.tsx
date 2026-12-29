@@ -1,18 +1,6 @@
 // The Firmware page, shared by the desktop Workbench and the site. The rules are in firmware-core.ts, the run in firmware-flow.ts, and
 // the state in firmware-state.ts. Transfer supplies the MIDI port, hardware connection indicator, and target selector.
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  batch,
-  createEffect,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-  type JSX,
-} from 'solid-js';
+import { For, Match, Show, Switch, batch, createEffect, createSignal, on, onMount, type JSX } from 'solid-js';
 import { ErrorLine } from '@digi/module-ui/ui';
 import Segmented from '../components/Segmented.tsx';
 import AutoRefresh from '../transfer/AutoRefresh.tsx';
@@ -152,16 +140,6 @@ export default function FirmwarePage(): JSX.Element {
     }
   };
   onMount(() => void read());
-  // Leaving the page while the image is sent: the device gets End with commit 0 and keeps its flash.
-  const leave = () => {
-    const r = run();
-    if (r.phase === 'sending' && !r.flashing) cancelFlash();
-  };
-  onMount(() => window.addEventListener('pagehide', leave));
-  onCleanup(() => {
-    window.removeEventListener('pagehide', leave);
-    leave();
-  });
   // another port: the old reading is not shown
   createEffectOn(target, () => {
     forgetDevice();

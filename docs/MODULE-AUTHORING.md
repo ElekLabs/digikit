@@ -3,7 +3,7 @@
 This is the how-to for content modules. A content module adds a machine, an effect or a tool to a Digitakt II or a Digitone II. You build it
 into a `.dkm` file. The digikit runtime loads the file from the card at boot. You do not patch a firmware image for it.
 
-[MODULES.md](MODULES.md) says what a module is and why it is built this way: the entry point, the builder calls, what is fixed in
+[MODULES.md](MODULES.md) says what a module is and why it is built this way: the entry point, the declaration tables, what is fixed in
 `module.toml`, the load path and the versions. This guide gives the steps. The SDK headers and templates are described in
 [sdk/README.md](../sdk/README.md).
 
@@ -307,12 +307,12 @@ for a machine, `[[fx]]` entries for an effect, and neither for a tool.
 
 | Kind | What it does | Language | What you write | Template |
 | --- | --- | --- | --- | --- |
-| machine | A new sound source. It renders one voice. | C for the declaration, SHARC+ assembly for the voice | `init` in `src/module.c`; `render`, `note_on`, `desc` in assembly | `sdk/templates/machine` |
-| effect | An effect on the master block or on a send bus. It has its own FX page. | C for the declaration, SHARC+ assembly for the effect | `init` in `src/module.c`; `process`, `desc` in assembly | `sdk/templates/fx` |
+| machine | A new sound source. It renders one voice. | C for the declaration, SHARC+ assembly for the voice | the tables in `src/module.c`; `render`, `note_on`, `desc` in assembly | `sdk/templates/machine` |
+| effect | An effect on the master block or on a send bus. It has its own FX page. | C for the declaration, SHARC+ assembly for the effect | the tables in `src/module.c`; `process`, `desc` in assembly | `sdk/templates/fx` |
 | tool | ColdFire code. It adds commands, reads the store or reacts to the UI loop. | C | `dk_module` with `init`, `fini`, `tick`, `menu` | `sdk/templates/tool` |
 
 The `core/*` modules are patched into the firmware. They are not content modules. They are described in [modules/README.md](../modules/README.md).
-The author `core` is reserved for them. The author `test` is reserved for fixtures. Use your own author, or `digikit` for the project's modules.
+The author `core` is reserved for them. The author `test` is reserved for fixtures. The author `fx` and the module names `dk` and `fx` are refused, because the device keeps its own settings under `fx/` and `dk/`. Use your own author, or `digikit` for the project's modules.
 
 ## 2. Set up
 
@@ -343,10 +343,10 @@ mise run module:new -- KIND AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--n
 
 | Part | Meaning |
 | --- | --- |
-| `KIND` | `machine`, `fx`, `tool` or `lfo-shape` (an LFO shape module; it goes to `modules/lfo-shape/AUTHOR/NAME`). |
+| `KIND` | `machine`, `fx`, `tool` or `lfo-shape`. `lfo-shape` is the template of an LFO shape pack. The pack is a tool: it goes to `modules/tool/AUTHOR/NAME`. |
 | `AUTHOR/NAME` | The module id. The author has lowercase letters, digits and dashes. The name is lower snake case. `core` and `framework` are refused. |
 | `--dir DIR` | Write `DIR/NAME` instead of the repository folder. |
-| `--title T` | Display name, 1 to 23 characters. Default: the name in Title Case. |
+| `--title T` | Display name, 1 to 19 characters. Default: the name in Title Case. |
 | `--short S` | Short name, 3 to 6 characters of A-Z and 0-9. Default: the first 4 letters of the name in upper case. |
 | `--no-build` | Write the files, but do not compile. |
 
@@ -358,7 +358,18 @@ mise run module:new -- fx alice/crunch --title Crunch --short CRU
 mise run module:new -- tool alice/hello --dir ~/my-modules
 ```
 
-The command copies the template, replaces the names and builds it. You start from code that compiles.
+The command runs an Nx generator (`tools/generators/module`). It checks the name, copies the template of the kind, replaces the names, runs `patchkit gen` and builds it.
+You start from code that compiles. Nothing is written when a check fails; when the generation or the build fails, the files stay and the message says what to run.
+
+```console
+$ mise run module:new -- fx alice/crunch
+created modules/fx/alice/crunch
+next: mise run module:check -- alice/crunch
+      mise run module:pack -- alice/crunch --device dt2
+      mise run dk:run -- alice/crunch --emu --seconds 10    # needs `mise run workbench` running
+```
+
+`mise run module:new -- service NAME` makes a runtime service instead (`services/NAME`, [DEVELOPMENT.md](DEVELOPMENT.md) "Module loop").
 
 | Kind | Folder | Files you get |
 | --- | --- | --- |
@@ -367,7 +378,7 @@ The command copies the template, replaces the names and builds it. You start fro
 | tool | `modules/tool/AUTHOR/NAME` | `module.toml`, `README.md`, `src/c/NAME.c` (`init` logs a line, `fini` is empty) |
 
 The command ends with the next commands: `module:check`, `module:pack` and `dk:run -- AUTHOR/NAME --emu --seconds 10` (section 8).
-`dk:run --emu` needs a running emulator: start `mise run workbench` in another shell first. To change a module and see it on the screen in a few
+`dk:run --emu` needs a running emulator that is not paused: start `mise run workbench` (or `mise run emu:serve -- --free`) in another shell first. To change a module and see it on the screen in a few
 seconds, use `mise run dk:dev` (section 8).
 
 For a folder outside the repository, list the parent folder in `PATCHKIT_MODULES` (several folders: separated by `:`). The module tasks find
@@ -382,7 +393,7 @@ mise run module:check -- alice/hello
 
 ```text
 module.toml        the manifest
-src/module.c       the declaration of the machine or effect: `init` with the builder calls
+src/module.c       the declaration tables of the machine or effect, and `dk_module`
 src/NAME.h         optional: parameter words shared by C and assembly
 src/dsp/NAME.s     SHARC+ assembly (machine, effect)
 src/c/NAME.c       ColdFire C (tool)
@@ -401,7 +412,7 @@ Do not edit anything in `build/gen/`. A `.dkmod` export leaves out `build/` (sec
 
 ## 5. The manifest and the declaration
 
-`module.toml` holds what must be known before any module code runs. Everything else is declared by builder calls in `init` (sections 5.2 to
+`module.toml` holds what must be known before any module code runs. Everything else is declared by constant tables in `src/module.c` (sections 5.2 to
 5.5). You write one declaration for both devices. The device profile (`devices/digitakt-ii.toml`, `devices/digitone-ii.toml`) fills in what is
 specific to a device. [MODULES.md](MODULES.md) explains the split.
 
@@ -411,11 +422,11 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 
 | Key | Meaning |
 | --- | --- |
-| `id` | `AUTHOR/NAME`. |
+| `id` | `AUTHOR/NAME`. The author `fx` is refused at pack and load (the FX routing keeps its settings under `fx/`). |
 | `version` | `major.minor.patch`. Change it for every release. |
-| `name` | Display name. |
+| `name` | Display name: 1 to 19 printable ASCII characters, each main word with a capital (`Frequency Shifter`, `Fast USB Transfer`); a machine's name may be in capitals, as the instrument shows its machines (`PLUCK`). The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
-| `type` | `machine`, `fx`, `tool` or `lfo-shape` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). `module:check` uses it to choose the conformance suite. |
+| `type` | `machine`, `fx` or `tool` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). An LFO shape pack is a `tool`. The value `lfo-shape` is for old files only. `module:check` uses it to choose the conformance suite. |
 | `author` | The author part of the id. |
 | `status` | `experimental` or `stable`. |
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
@@ -434,10 +445,10 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | `dsp` | Optional. The prefix of the DSP entry symbols, when it is not the id. The symbols are `_<prefix>_render` and `_<prefix>_note_on` (machine), `_<prefix>_process` (effect), and an optional `_<prefix>_desc`. |
 
 An id names the machine or effect only. The position of the entry in its list is its index: `patchkit gen` writes it to
-`build/gen/module_ids.h` as `DK_MACHINE_ID_<ID>` or `DK_FX_ID_<ID>`, and `init` passes it to the builder call. Do not change the order after a
+`build/gen/module_ids.h` as `DK_MACHINE_ID_<ID>` or `DK_FX_ID_<ID>`; the table of the machines or effects holds the same ids in the same order. Do not change the order after a
 release. A tool has neither list.
 
-`[[record]]` lists a record of a generic kind that `init` emits with `dk_record_add` (a kind that a service owns and that has no builder, such as `lfo_shape`): `kind` is the kind's lower-case name from `sdk/decl` `[records.kinds]` and `id` a local name for the record (the shape of an `lfo_shape`). Its key is `hash24(<module id>:<id>) << 8`: `patchkit gen` writes it to `build/gen/module_ids.h` as `DK_KEY_<ID>`, and `init` writes that constant as the first word of the record body. The packer writes the keys into the header table, so the boot planner refuses a kind no service owns and a key that another module of the selection has before the module loads. Machines and effects are builder calls, not `[[record]]`.
+`[[record]]` lists a record of a generic kind that `init` emits with `dk_record_add` (a kind that a service owns and that has no builder, such as `lfo_shape`): `kind` is the kind's lower-case name from `sdk/decl` `[records.kinds]` and `id` a local name for the record (the shape of an `lfo_shape`). Its key is `hash24(<module id>:<id>) << 8`: `patchkit gen` writes it to `build/gen/module_ids.h` as `DK_KEY_<ID>`, and `init` writes that constant as the first word of the record body. The packer writes the keys into the header table, so the boot planner refuses a kind no service owns and a key that another module of the selection has before the module loads. Machines and effects are declared in tables, not as `[[record]]`.
 
 An `lfo_shape` record is an LFO waveform: the body is the key (`DK_KEY_<ID>`), a 4-character name (space to tilde; the Digitone II shows the first 3) and 32 samples of `int16` (Q15), 72 bytes after the 8-byte record header (80 bytes). The `lfo` service gives the shape a value of the LFO WAVE parameter from 7 up (kept across boots in the settings key `lfo.shapes`, never 0x80 or more), and the LFO tick reads the samples with linear interpolation, 32-bit phase to Q31. A shape with no negative sample is unipolar. The service refuses a record whose key the module's header table (`[[record]]`) does not list. A sound that holds the number shows ERR and runs like RAND without the service, and runs as the triangle when the module is not loaded. Start from `module:new -- lfo-shape AUTHOR/NAME` (`sdk/templates/lfo-shape`, section 5.10).
 
@@ -458,28 +469,30 @@ module fits.
 
 `src/module.c` is an `[[object]]` with `place = "cf.expansion"`. The SDK sources a module uses are linked by the packer: do not list them.
 
-A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused: parameters and pages are builder calls.
+A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused: parameters and pages are declared in the source.
 
 ### 5.2 Declaring a machine
 
-A machine is declared in `init`. This is `modules/machine/fadedlimes/analog/src/module.c`:
+A machine is declared by constant tables in `src/module.c` (`<dk/platform/declaration.h>`); no code runs. This is
+`modules/machine/fadedlimes/analog/src/module.c`, shortened to one parameter:
 
 ```c
 #include <dk/core/module.h>
-#include "module_ids.h"
+#include <dk/platform/declaration.h>
+#include <dk_glyphs.h>
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
-    dk_page *p = dk_machine_add_page(m, "Analog", "ANALOG");
-    dk_machine_page_add_param(p, "Detune", "DET", 40);
-    dk_machine_page_add_param(p, "Wave", "WAVE", 0);
-    dk_machine_page_add_param(p, "Sub", "SUB", 0);
-    dk_machine_page_add_param(p, "Fold", "FOLD", 0);
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "analog", .label = "Analog", .short_label = "ANA"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def), .id = "det", .unit = "analog", .label = "Detune", .short_label = "DET",
+     .glyph = &dk_glyph_pitch_detune, .max = 127 << 8, .def = 40 << 8},
+};
+const uint32_t dk_module_parameters_count = sizeof dk_module_parameters / sizeof dk_module_parameters[0];
 ```
 
 with this in `module.toml`:
@@ -490,34 +503,60 @@ id = "analog"
 dsp = "va"
 ```
 
-A child is added by its parent: the context adds the machine, the machine adds a page, the page adds a parameter. Each call returns a handle for
-the next level or for a setter. A call never fails on its own. On an error it returns a placeholder, and `init`'s result reports the first
-error when the runtime commits the declaration. Do not check each return value.
+The `[[machine]]` entries and the machine table hold the same ids in the same order. The module also commits `declared_ids.txt` beside
+`module.toml`, which `mise run module:pack -- ID --device dt2 --write-ids` writes: a saved project names a value by its id, so you can add an
+id but not remove, rename or reorder one.
 
-`dk_machine_add(ctx, index, name, short_name)`:
+Give each knob its own id. The device names a knob by the module and the id only, thus an id is used one time in the module, in all its
+machines, effects and settings. The label can be the same on two knobs:
 
-| Argument | Meaning |
+```c
+    {.size = sizeof(dk_parameter_def), .id = "kick-decay",  .unit = "kick",  .label = "Decay", .short_label = "DEC", .max = 127 << 8},
+    {.size = sizeof(dk_parameter_def), .id = "snare-decay", .unit = "snare", .label = "Decay", .short_label = "DEC", .max = 127 << 8},
+```
+
+If two knobs have one id, the packer stops with `"decay" is used by kick and by snare: give each knob its own id; the label may stay the
+same`.
+
+The fields of `dk_machine_def`:
+
+| Field | Meaning |
 | --- | --- |
-| `index` | `DK_MACHINE_ID_<ID>` from `module_ids.h`. |
-| `name` | Display name, 23 characters at most. |
-| `short_name` | Label in the machine list. |
+| `id` | 1 to 31 characters: lower-case letters, digits, `-` and `_`. |
+| `label` | Display name, 23 characters at most. |
+| `short_label` | Label in the machine list and on the tab of the knob page. |
+
+A module source that still calls `dk_machine_add` or `dk_fx_add` no longer builds, and a module packed from one is refused. In place of the
+calls, write `dk_module_machines` (here) or `dk_module_effects` (5.4), with `dk_module_parameters` and `dk_module_pages` (5.5), in the order
+of the old calls; remove them from `init`, then pack with `--write-ids`.
 
 A machine needs DSP routines. A machine with no DSP code (a data-only clone of a stock machine) cannot be declared. The runtime finds the routines
 by name (section 5.1).
 
-`dk_machine_add_page(m, name, short_name)` adds a page after the pages already added. `name` is the title. `short_name` is the tab label on a
-device that keeps knobs in page rows. The first page of a machine is its knob page.
+The first page of a machine is its knob page.
 
-`dk_machine_page_add_param(page, name, short_name, def)` adds a parameter on the next knob of the page:
+The knob page is made from the parameters: its title and tab are the two labels of the machine. To give the page other texts, add an entry
+to `dk_module_pages` with `unit`, `label` and `short_label` and no `draw` and no `input`:
 
-| Argument | Meaning |
+```c
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def), .unit = "pluck", .label = "Pluck", .short_label = "PLUCK"},
+};
+```
+
+Such an entry has no binds, flags or argument. A machine has one at most, and it must have a parameter.
+
+Each `dk_parameter_def` takes the next knob of the page of its machine (`unit`):
+
+| Field | Meaning |
 | --- | --- |
-| `name` | Name shown while the knob turns, 31 characters at most. |
-| `short_name` | Label under the knob, 15 characters at most. |
-| `def` | Default in knob units. |
+| `label` | Name shown while the knob turns, 31 characters at most. |
+| `short_label` | Label under the knob, 15 characters at most. |
+| `min`, `max`, `def` | Knob units times 256. |
 
-The order of the calls is the word number: the first parameter is word 0 of the DSP `params`. Words come in order, without gaps. The range is 0
-to 127 knob units until `dk_machine_param_set_range(param, min, max)` changes it. The stored word is the knob unit times 256, so 127 is the word `0x7f00`. The adapter clamps each word to its range before your code reads it.
+The order of the table is the word number: the first parameter of a machine is word 0 of the DSP `params`. Words come in order, without gaps.
+The other fields are `glyph`, `feel` (the row template, `DK_ROW_*`), `role`, `flags` (`DK_PARAM_LATCHED`, `DK_PARAM_NO_LFO`), `above` with
+`min_gap`, and `on_click` with `arg`. The stored word is the knob unit times 256, so 127 is the word `0x7f00`. The adapter clamps each word to its range before your code reads it.
 The runtime does not check that `def` lies inside the range: keep it true yourself. It refuses a range that does not fit the glyph.
 The kind of a parameter is a convention for the word:
 
@@ -530,14 +569,14 @@ The kind of a parameter is a convention for the word:
 
 For an enum, set the range to 0 .. n-1 (the word is (n-1) x 256). A signed or named display is not available for a machine.
 
-Setters change the parameter that a call returned:
+These fields change how a parameter behaves:
 
-| Call | Effect |
+| Field | Effect |
 | --- | --- |
-| `dk_machine_param_set_range(prm, min, max)` | The range in knob units, within -128 to 127 (the stored word is a signed halfword; a wider range is refused). |
-| `dk_machine_param_set_row(prm, row)` | The look, the value text and the step of the knob (the row template, `DK_ROW_*`). One row template per parameter. The range must fit the template. Default: `DK_ROW_ENCODER`. |
-| `dk_machine_param_set_latched(prm)` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
-| `dk_machine_param_on_click(prm, fn, arg)` | A click on the knob (press and release, no turn between) calls `fn(arg, track)` in the UI task. `fn` may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
+| `min`, `max` | The range in knob units times 256, within 0 to 127 knob units. |
+| `feel` | The look, the value text and the step of the knob (the row template, `DK_ROW_*`). One row template per parameter. The range must fit the template. Default: `DK_ROW_ENCODER`. |
+| `DK_PARAM_LATCHED` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
+| `on_click`, `arg` | A click on the knob (press and release, no turn between) calls `on_click(arg, track, value)`, where `value` is the raw value that the page shows (a lock's value while its step key is held), in the UI task. It may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
 
 The row template constants are in `<dk/page/gen/page_consts.h>`:
 
@@ -580,23 +619,26 @@ Rules that follow:
 
 ### 5.4 Declaring an effect
 
-An effect is declared in `init` too. This is `modules/fx/digikit/freqshift/src/module.c`:
+An effect is declared by tables too. This is `modules/fx/digikit/freqshift/src/module.c`, shortened to one parameter:
 
 ```c
 #include <dk/core/module.h>
+#include <dk/platform/declaration.h>
 #include <dk/page/gen/page_consts.h>
-#include "module_ids.h"
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_FSHIFT, "Freq Shifter", "FSH");
-    dk_fx_set_routes(fx, DK_ROUTE_SEND | DK_ROUTE_MASTER, DK_ROUTE_SEND);
-    dk_page *p = dk_fx_add_page(fx, "Freq Shifter", "FSH");
-    dk_fx_page_add_param(p, "Freq Shift", "SHIFT", DK_BIPOLAR, -64.0f, 63.0f, 0.0f);
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def), .id = "fshift", .label = "Freq Shifter", .short_label = "FSH",
+     .routes = DK_ROUTE_SEND | DK_ROUTE_MASTER, .route_def = DK_ROUTE_SEND},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def), .id = "shift", .unit = "fshift", .label = "Freq Shift", .short_label = "SHIFT",
+     .display = DK_BIPOLAR, .dsp_min = -64.0f, .dsp_max = 63.0f, .dsp_def = 0.0f},
+};
+const uint32_t dk_module_parameters_count = sizeof dk_module_parameters / sizeof dk_module_parameters[0];
 ```
 
 with this in `module.toml`:
@@ -607,25 +649,13 @@ id = "fshift"
 dsp = "fs"
 ```
 
-With the module id, the effect `id` makes the effect ID of saved kits. Never rename either.
+With the module id, the effect `id` makes the effect ID of saved kits. Never rename either. `declared_ids.txt` lists the ids, as for a
+machine (section 5.2).
 
-| Call | Meaning |
-| --- | --- |
-| `dk_fx_add(ctx, index, name, short_name)` | Declares the effect. `index` is `DK_FX_ID_<ID>`. |
-| `dk_fx_set_routes(fx, allowed, def)` | The routes the user may choose in SETTINGS > FX ROUTING (`DK_ROUTE_MASTER`, `DK_ROUTE_SEND`, or-ed) and the route at the start. Without this call: master only. |
-| `dk_fx_set_mix(fx, def)` | The default of the framework's MIX knob, 0 to 127. Default: 127. |
-| `dk_fx_add_page(fx, name, short_name)` | The effect's page. `name` is the title, 1 to 23 characters (mixed case: "Freq Shifter"). `short_name` is the tab label, 1 to 3 characters. An effect with a page has its own page after CHO in FUNC + FX. A send route needs a page. |
-| `dk_fx_page_add_param(page, name, short_name, kind, min, max, def)` | A float parameter on the next knob of the page. |
-
-`dk_fx_page_add_param` arguments:
-
-| Argument | Meaning |
-| --- | --- |
-| `name` | Name shown while the knob turns, 1 to 23 characters. |
-| `short_name` | Label under the knob, 1 to 6 characters. |
-| `kind` | `DK_PERCENT` (0 to 127) or `DK_BIPOLAR` (-64 to +63). The display only. |
-| `min`, `max` | The floats at the bottom and the top of the knob. |
-| `def` | Inside `min` .. `max`. It is also the word's value at load. |
+A declared effect always has a page: its `label` is the title (1 to 23 characters) and its `short_label` the tab (1 to 3). Its `routes` and
+`route_def` are the routes the user may choose and the one at the start (0: master only). `mix_def` with `DK_EFFECT_MIX_SET` in `flags` is
+the default of the MIX knob (without it, 127). A parameter's `label` has 1 to 23 characters, its `short_label` 1 to 6; `display` is
+`DK_PERCENT` or `DK_BIPOLAR`; `dsp_min`, `dsp_max` and `dsp_def` are the floats the routine reads.
 
 An effect may have up to 7 knobs. The parameter order is the word order: the first is word p0. Knob placement is the same on both devices. The
 device profile does not change it. The runtime checks lengths, ranges, routes and the effect id at commit and refuses the module on a failure.
@@ -637,28 +667,27 @@ it, because the build searches `src/` for both (same rules for `#define` as in s
 
 ### 5.5 Canvas pages
 
-A machine page may be drawn by the module instead of the stock knob display. SHOT is the example (`modules/machine/digikit/shot/src/module.c`):
+A machine page may be drawn by the module instead of the stock knob display. SHOT is the example (`modules/machine/digikit/shot/src/module.c`).
+In the tables it is a `dk_page_def` with `draw`, `input`, `flags`, `arg` and `binds`, one bind for each encoder:
 
 ```c
-dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
-dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
-dk_machine_page_bind(controls, pitch, 0);
-dk_machine_page_bind(controls, smp, 3);
-
-dk_page *wave = dk_machine_add_page(m, "SHOT WAVE", "SHT");
-dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_event, 0);
-dk_machine_page_bind(wave, start, 4);
-dk_machine_page_bind_local(wave, 0, 6);
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def), .unit = "shot", .label = "SHOT WAVE", .short_label = "SHT",
+     .flags = DK_PAGE_WIDE_CANVAS, .draw = range_draw, .input = range_input,
+     .binds = {[4] = {DK_BIND_PARAM, AT_START}, [6] = {DK_BIND_LOCAL, 0}, [7] = {DK_BIND_PARAM, AT_END}}},
+};
 ```
 
-SHOT has a knob page with five parameters (and `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click` on them) and two canvas
+`DK_BIND_PARAM` takes the position of the parameter in `dk_module_parameters`. A canvas page has a `draw` and an `input`, both.
+
+SHOT has a knob page with five parameters (with ranges, row templates, a latched one and a click) and two canvas
 pages. A machine has one knob page and may add canvas pages.
 
-| Call | Meaning |
+| Field | Meaning |
 | --- | --- |
-| `dk_machine_page_set_canvas(page, flags, draw, input, arg)` | Makes the page a canvas page. `draw` and `input` run in the UI task with `arg`. `flags`: 0, `DK_PAGE_STOCK_OVERLAY` or `DK_PAGE_WIDE_CANVAS` (in `<dk/page/page.h>`). |
-| `dk_machine_page_bind(page, prm, slot)` | Binds a parameter of the machine to the encoder `slot` (0 to 7). Turns edit the parameter as on a knob page. |
-| `dk_machine_page_bind_local(page, local, slot)` | Binds a control that exists only on this page. Its turns arrive in `input`. |
+| `draw`, `input`, `arg` | Make the page a canvas page. `draw` and `input` run in the UI task with `arg`. |
+| `flags` | 0, `DK_PAGE_STOCK_OVERLAY` or `DK_PAGE_WIDE_CANVAS` (in `<dk/page/page.h>`), and `DK_PAGE_PLAYHEAD`. |
+| `binds[slot]` | What the encoder `slot` (0 to 7) holds: `DK_BIND_PARAM` edits a parameter of the machine as on a knob page; `DK_BIND_LOCAL` is a control that exists only on this page, whose turns arrive in `input`. |
 
 The draw callback is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`. The input callback is `void input(void *arg, const dk_input_event *event, const dk_page_state *state)`: `event` is the one input event of `<dk/platform/input_event.h>` (`DK_INPUT_ENCODER` here, `control` the local control, `delta` the signed detents, `coarse`), `state->track` the track of the turn.
 `canvas` is the one drawing surface of `<dk/platform/canvas.h>` (the same type a tool screen draws on: text, rectangles, inversion, the outline, text in two fonts, their widths and their height (`text_height_in`), `blit` and `glyph`); `state` is the page's own data (track, PARAM values, the parameter snapshot, the level). Both are valid for the call only. Every canvas call takes the canvas as its first argument: `canvas->text(canvas, x, y, "A")`, `canvas->fill_rect(canvas, x0, y0, x1, y1, 1)`. `dk_canvas_sub(canvas, x, y, w, h)` of `<dk/platform/sub_canvas.h>` returns a box value (`dk_sub_canvas box`; draw on `&box.canvas`) with its own coordinates, cut to the box and nestable, so a component can be drawn at any place without an origin of its own. A page that calls `blit` or `glyph`, passes `self` or takes `input` needs machines 0.13.0 (the loader refuses it on an older one).
@@ -668,13 +697,14 @@ The draw callback is `void draw(void *arg, const dk_canvas *canvas, const dk_pag
   fader and the page dots stay.
 - `DK_PAGE_WIDE_CANVAS` (not on the first canvas page, not with the overlay): a canvas of 107 x 53 pixels (global x17..123). The track badge and the page
   dots stay outside it.
+- `DK_PAGE_PLAYHEAD` (with either flag or alone; machines 0.13.3): the page shows where its track's voice is playing. The machines service publishes the track while the page is on screen and redraws it about 20 times a second while the voice sounds, once more after it ends. The draw reads `dk_playhead_position(state->track, &frame, &slot)` (runtime 0.18.3, `<dk/platform/playhead.h>`): 1, the sample frame and the module's slot while a voice sounds, 0 when none does, a negative status when the device or voice has no position (logged once). The slot is the module's own 4-bit value that its voice publishes (SHOT: the pool entry the voice latched at note-on, the nearest published one when the chosen entry is empty); the runtime does not read it. A page that shows one of several samples draws the line only when the slot is the one it shows (SHOT's wave page), so a sample lock on a step does not run the line over the wrong sample.
 - No flag: the 99 x 53 canvas.
 - LEVEL stays the physical control and needs no binding. `frame->level` gives its value for display.
 
 The SDK draws components over the canvas (`<dk/ui/widgets/*.h>`, `<dk/ui/components/*.h>`, `<dk/ui/layout/*.h>` and the measurements in `<dk/ui/metrics/*.h>`, one header each; `<dk/ui/ui.h>` includes them all). They are plain functions with no state of their own: the caller passes the
 canvas as a box and nothing is allocated. Layout makes boxes, components fill the box they are given and take no x or y: split the screen with `dk_layout_strips`, `dk_layout_list_area`, `dk_layout_list_rows`, `dk_layout_grid`, `dk_layout_rows`/`cols` and `dk_layout_inset`, and pass `&box.canvas` to a component. Widgets take a box and a place: `dk_value_glyph_draw(box, DK_PLACE_CENTER, glyph, value, min, max)`. Every component with internal measurements takes a trailing `const dk_<component>_style *` (NULL: the stock style; `dk_<component>_style_stock()` returns it by value to copy and change). The glyph widgets take a glyph of the module's set (`#include <dk_glyphs.h>`, `&dk_glyph_widget_knob`): `dk_value_glyph_draw` (any value glyph), `dk_encoder_draw` (knob, 17 x 17, 0..127), `dk_level_draw` (fader), `dk_tune_draw` (tune ring, signed eighths of a semitone, no number), `dk_slot_draw` (slot icon and number, 22 x 17), `dk_zoom_draw` (zoom icon and "xN"), `dk_choice_icon_draw` (the static icon of the selected option of a list of glyphs) and `dk_indicator_draw` (busy, progress, load, health, LED).
 Drawn components: `dk_title_bar_draw`, `dk_selection_row_draw`, `dk_hint_strip_draw`, `dk_page_dots_draw`, `dk_route_draw`, `dk_value_bar_draw`, `dk_scrollbar_draw`, `dk_param_row_draw`. A box (`dk_canvas_sub`, `<dk/platform/sub_canvas.h>`) is clipped inside its parent. They clear only what their header says
-and never edit a parameter. The parameter page, row and cell (`dk_param_page_draw`, `dk_param_row_draw`, `dk_param_cell_draw`, `dk_param_cell_draw_picture`, `dk_param_text`) are served by the system package as imports: a module that calls one needs the runtime that serves them (patchkit writes it into the module, an older runtime refuses the module at load), and its style structs come from `dk_param_row_style_stock()` and `dk_param_page_style_stock()`, which write the `size` that every call reads (a smaller `size` from an older module keeps working; the fields it lacks are the stock ones). `mise run stories` shows each component in a showcase and its edge cases. `<dk/sample/view.h>` draws a waveform with its handles (`dk_sample_view_rect_q8`).
+and never edit a parameter. The parameter page, row and cell (`dk_param_page_draw`, `dk_param_row_draw`, `dk_param_cell_draw`, `dk_param_cell_draw_picture`, `dk_param_text`) are served by the system package as imports: a module that calls one needs the runtime that serves them (patchkit writes it into the module, an older runtime refuses the module at load), and its style structs come from `dk_param_row_style_stock()` and `dk_param_page_style_stock()`, which write the `size` that every call reads (a smaller `size` from an older module keeps working; the fields it lacks are the stock ones). `mise run stories` shows each component in a showcase and its edge cases. The waveform component (`<dk/ui/components/waveform.h>`, `dk_waveform_draw`) is the composition of three widgets and a status text: `dk_peaks_draw` (min and max columns or the zero line), `dk_range_markers_draw` (START and END lines, flags, off-screen arrows, the rail) and `dk_playhead_draw` (one inverted column at a frame; call it for each voice), over a `dk_frame_window` (`<dk/sample/frame_window.h>`, the one owner of which frames are visible and of the frame-to-column rule) that the page gives (caller-owned data, no service call; the stock Digitakt II look on every device). The zoom and the scroll of the view are `dk_sample_viewport_*` (`<dk/ui/controls/sample_viewport.h>`), whose `window` output is that same type; a page sets the turn scale of its marker knobs from `word_per_column` (`dk_machine_page_set_turn_scale`). `<dk/sample/view.h>` holds only the PLAY mark (`dk_sample_view_play_glyph`).
 Draw order, clipping and explicit opaque rectangles are the contract. Firmware calls and bitmap layout are internal to the adapter. See
 [native machine pages](design/native-machine-pages.md).
 
@@ -683,6 +713,18 @@ Draw order, clipping and explicit opaque rectangles are the contract. Firmware c
 A tool has no `[[machine]]` or `[[fx]]`, no DSP and no declaration. It has `[module]`, `[targets]` and one `[[object]]` with `place =
 "cf.expansion"` and a C source. Its entry point is `dk_module` with `init`, `fini`, `tick` and `menu` (section 7.3). The template is
 `sdk/templates/tool`.
+
+A module with a page of its own declares one row of the DIGIKIT menu (`<dk/platform/menu_row.h>`):
+
+```c
+static void open_page(void *arg);
+
+const dk_menu_row_def dk_module_menu_row = {.size = sizeof(dk_menu_row_def), .open = open_page};
+```
+
+The row is there while the module is loaded. Its text is the `[module] name`, and the menu lists the rows of the modules by name under its own rows. `open(arg)` runs in the UI
+task as the module; it usually opens a view (`dk_ui_view_open`). `patchkit pack` refuses a row with no `open`, a module row with a `text`, and a module with a row and no name. A
+service file is the one file that gives `text` (1 to 19 printable characters), as it has no name in its header. `dk_ui_settings_row` is replaced by this row.
 
 ### 5.7 Persistence and limits
 
@@ -840,6 +882,44 @@ writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`
 (the C structs of the messages, so that a host test of the handlers can include it as the build does) and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
 the `service` and answer it with an error.
 
+### 5.8b The module page
+
+A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open.
+
+`definePage({ id, api: 1, icon, Page })`: `icon` is optional and is the module's drawing in the Workbench sidebar. It is the path data (the `d` attribute) of one drawing on a
+16x16 grid, stroked at width 1.4 with round ends and joins and no fill, like the icons in `apps/desktop/ui/src/icons.tsx`. Keep it between about 1.5 and 14.5 so that it has the
+size of the icons beside it, and check that it reads at 16 pixels. Without `icon`, or with a value that is not a string of 1 to 1024 characters, the sidebar draws the cube that
+stands for a module. For example, a frame with a line:
+
+```tsx
+export default definePage({ id: 'you/name', api: 1, icon: 'M2.5 3H13.5V13H2.5ZM2.5 6H13.5', Page: Panel });
+```
+
+Read with `useQuery` of `@digi/module-ui`:
+
+```tsx
+const tracks = useQuery(() => mantra.getTracks({})); // tracks(): the last answer, undefined before the first
+```
+
+The call is made at once, then repeated while the page is open and the window is shown, one read at a time, and `tracks()` changes only when the answer does. Nothing in the module or
+its page says that something changed, so write no timer, no refresh button and no visibility listener.
+
+- A read must be safe to repeat and cheap: it changes nothing on the device. A method that writes declares `idempotency_level = IDEMPOTENT` (5.8a); after it, every read of the page is
+  asked again at once. Never put such a method in `useQuery`.
+- A reply with `loading` set (the device reads its card for it) is asked again soon until it is finished, and after that only every 5 seconds and when the window gets the focus.
+- When a signal or a prop the call reads changes, the value is forgotten and read again.
+- `useLive(read, ms)` asks at its own rate, for a value that moves while it is watched (a playhead).
+- `useQuery(read, { paused: () => editing() })` does not replace a value the user is editing; the new one comes when the edit ends.
+- A change of a setting is checked against the revision of the value the user saw: keep `read.revision` with the value you show and pass it, `settings.put(id, value, revision)`.
+  Without it the last answer received counts, which may be one the page never showed.
+- A long read of your own (many requests, such as a whole file) goes in `client.live.during(() => …)`: no repeated read is asked meanwhile, and long reads run one at a time.
+  The device may keep only one thing it loaded from its card.
+- `tracks.lost()` is true while the device does not answer (the value stays), `tracks.refresh()` asks at once.
+- Outside a component (a store class), use the same thing as `client.live.add(read, { value })`; stop what it returns when the page closes.
+
+The host stops the reads during an upload or a flash. The contract test `apps/desktop/ui/tests/modules/live-pages.test.ts` finds every page by its folder and runs it against its
+`workbench/preview.ts`: the page keeps asking, shows a changed answer of every read it asks again, and stops when closed. The generic settings form reads the same way.
+
 ### 5.9 Module files and `dk_intro_take`
 
 A module's own files live under `data/<module id>/` in the store, not next to the `.dkm`: the `modules/` list holds at most 32 entries. `dk_data_path` (`<dk/platform/data.h>`)
@@ -866,11 +946,11 @@ A module reads the digikit glyphs as data, and draws one with the canvas call `g
 ### 5.10 An LFO shape module
 
 ```sh
-mise run module:new -- lfo-shape alice/wobble     # modules/lfo-shape/alice/wobble
+mise run module:new -- lfo-shape alice/wobble     # modules/tool/alice/wobble
 mise run module:check -- alice/wobble
 ```
 
-A module of kind `lfo-shape` adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
+An LFO shape pack is a tool (`type = "tool"`, `category = "tools"`); `lfo-shape` is the name of its template only. It adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
 
 Limits:
 
@@ -896,10 +976,11 @@ The generated files are in `sdk/include/dk/shared/`, `sdk/include/dk/<surface>/g
 
 | File | What it holds | Who includes it |
 | --- | --- | --- |
-| `<dk/core/module.h>` | `dk_module_def`, the constant `dk_module`, `dk_module_ctx` and the prototypes of every import, including the builder calls (generated `<dk/shared/imports.h>`). | Every module in C. |
+| `<dk/core/module.h>` | `dk_module_def`, the constant `dk_module`, `dk_module_ctx` and the prototypes of every import (generated `<dk/shared/imports.h>`). | Every module in C. |
 | `<dk/core/bytes.h>` | `dk_bytes_put32`, `dk_bytes_get32`: big-endian 32-bit fields of protocols and files. Header only. | Modules that read or write wire fields. |
-| `<dk/core/text.h>` | Bounded text without a C library: `dk_text_len`, `dk_text_copy`, `dk_text_equal`, `dk_text_append`, `dk_text_cat`, `dk_text_utoa`, `dk_text_itoa`, `dk_text_trunc`, `dk_text_size`, `dk_text_secs`. Every writer takes the buffer size and ends with a NUL. The packer links the source (`sdk/src/core/text.c`) when a module calls one. | Modules that build row text or names. |
-| `<dk/core/path.h>` | `dk_path_join` (refuses over 255 bytes), `dk_path_parent`, `dk_path_leaf`. The packer links `sdk/src/core/path.c`. | Modules that handle file paths. |
+| `<dk/core/text.h>` | Bounded text without a C library: `dk_text_len`, `dk_text_copy`, `dk_text_equal`, `dk_text_append`, `dk_text_cat`, `dk_text_utoa`, `dk_text_itoa`, `dk_text_trunc`, `dk_text_size`, `dk_text_secs`. Every writer takes the buffer size and ends with a NUL. The system package serves them as imports (runtime 0.20.6; the code is `runtime/apps/ui-components/src/text.c`), so a module carries no copy. | Modules that build row text or names. |
+| `<dk/core/path.h>` | `dk_path_join` (refuses over 255 bytes), `dk_path_parent`, `dk_path_leaf` and `dk_path_split` (runtime 0.20.7). The system package serves them as imports (runtime 0.20.6; `runtime/apps/ui-components/src/path.c`). | Modules that handle file paths. |
+| `<dk/chooser/logic.h>` | The rules and texts of the sample chooser: `dk_chooser_row_insert`, `dk_chooser_row_find`, `dk_chooser_dir_gone`; the slot texts `dk_sample_slot_err_info`, `dk_sample_slot_selectable`, `dk_sample_slot_replaceable`, `dk_sample_slot_fail_text`, `dk_sample_slot_cell`; the INFO lines `dk_sample_slot_info_count` and `_line`, `dk_sample_file_info_count` and `_line`. The system package serves them as imports (runtime 0.20.7; `runtime/apps/ui-components/src/row_sort.c` and `sample_text.c`). The structs `dk_sample_slot_info` and `dk_sample_slot_state` start with their `size`: make them with `_init`. | Modules with a sample picker. |
 | `<dk/machines/gen/machine.h>` | `dk_voice_in`, `dk_machine_desc` and the constants. | The machine's DSP data and C helpers. |
 | `<dk/fx/gen/fx.h>` | `dk_fx_in`, `dk_fx_desc` and the constants. | The effect's DSP data and C helpers. |
 | `<dk/platform/input_event.h>` | `dk_input_event`: a key or an encoder turn, the one input event of a tool view (the `input` of its `dk_ui_view_desc`) and of a canvas page. | Modules with a screen that takes keys or encoders. |
@@ -1016,11 +1097,11 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   float. An image without the effect pages (`core/dynfx` and the page hooks of the fx service) refuses a module with a page (`E_NO_REGISTRY`). The Digitone II image needs `core/dynfx` in its module list (it is in its `device` patch set).
 - Text is printable ASCII. Write titles in mixed case. The firmware font draws a capital Q like an O.
 - Routes: a send effect gets the sum of the tracks' send amounts as its input block. Its wet output times MIX is added to the FX return. The
-  user chooses the route in SETTINGS > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
+  user chooses the route in DIGIKIT > FX ROUTING (saved in the open project, else on the device; a pick, or a load of a project with another route, reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
   ignored. Pass `DK_ROUTE_MASTER` only for a gain or limiter or any effect with a dry path of its own, `DK_ROUTE_SEND` only for a pure return such as a reverb, and
   both for the rest. The send amounts live in the settings store and the DSP row, never in your state or in a kit file. FUNC + FX lists DEL, REV,
   CHO, the send effects, then the master effects. A changed route takes effect at once through a reload of the module; while the transport plays, at stop. The runtime refuses an unknown route, empty
-  `allowed` routes, a default route that `allowed` does not list, and any send route without a page (`dk_fx_set_routes`).
+  `allowed` routes, a default route that `allowed` does not list, and any send route without a page (`routes` of the effect).
 - A centred knob: `DK_BIPOLAR`, `min = -64`, `max = 63`, `def = 0`. A mapping with `2^x - 1` and no constant term gives exactly 0.
   A send effect with MIX default 127 changes nothing until a track has a send amount. On the master the same default means fully wet, so say in the
   README what it means there.
@@ -1072,7 +1153,7 @@ The type is `dk_module_def`; the constant keeps the name `dk_module`, which the 
 (`<dk/shared/imports.h>`, generated from `sdk/decl`; the comment of each prototype gives its context and the runtime version that added it):
 
 - Without a handle: `dk_alloc`, `dk_free`, `dk_log`, `dk_log_event`, `dk_time_blocks`, `dk_host_register`, `dk_module_ctx_device`,
-  `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_machine_param_get/set`, `dk_debug_*`.
+  `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_param_*`, `dk_debug_*`.
 - With a handle opened in `init`: `dk_settings_open`, `dk_files_open` (one handle for listing, `dk_files_read` and for `dk_files_create`, `_write`, `_close`, `_abort` and `_delete`), `dk_sample_pool_open`, `dk_ui_open`, `dk_input_open`,
   `dk_usb_bulk_open`, `dk_dsp_link_open`. The service functions take the handle first (`dk_settings_get(s, key, out, cap)`).
 - A service that another module provides (`core/ui`, `core/input`, `core/usb-bulk`, `core/dsp-link`) may be absent. Its `_open` returns
@@ -1083,7 +1164,7 @@ The type is `dk_module_def`; the constant keeps the name `dk_module`, which the 
   (`services <file>: usb_bulk (dk_usb_bulk_open); runtime (...)`). It refuses an object that has no `dk_module`.
 - A `.dkm` that needs another runtime major or minor than the loader's, or a higher patch, is refused with `E_CONTRACT`: build it again against the SDK.
 
-The tool template and `tests/fixtures/modules/entry-demo` show the entry point. The crash record names what the module code was doing (`init`, `tick`, `fini` or a callback) when the CPU faulted: `dklog crash` prints it.
+The tool template and `tests/fixtures/modules/entry-demo` show the entry point. The crash record names what the module code was doing (`init`, `tick`, `fini` or a callback) when the CPU faulted: `mise run dk:log -- --emu crash` prints it.
 
 A stereo or mono sample pool ([design](design/sample-api-1.5.md)) uses `<dk/sample/pool.h>`. The module names its table in the DSP data (`_<id>_sample_rec`, `_<id>_sample_ctl`): 16 `dk_sample_pool_entry` records (512 bytes), one for each
 pool entry, and 16 control sets (256 bytes) in the DSP data (`.PKDATA`, zero, no relocations in them). `pack` writes them as the kind 2 record of
@@ -1214,10 +1295,10 @@ retain their usual declarations and inference.
 | Build | `mise run module:build -- PATH [--check]` | Compiles the sources to objects in `out/cache/dko/<id>/` (`patchkit build`). `PATH` is the module folder or the module id; no path builds every module. An object whose sources did not change is skipped. `--check` fails when the objects are stale; `--force` compiles anyway. `patchkit dko show FILE` prints what an object holds. |
 | Check | `mise run module:check -- ID [--device dt2\|dn2]` | See below. |
 | Memory audit | `mise run module:audit -- NAME [--device dt2\|dn2]` | Packs the module and the run-time modules it requires, loads them on a ColdFire-only emulator, drives the UI and reports ColdFire stores outside the module's blocks (pc, address, the code it belongs to). It runs the Vitest device test `runtime/core/tests/memaudit-module.manual.device.test.ts` through `tools/devtools/module_audit.sh`, which first builds the patchkit CLI and the daemons when they are stale. About 1 to 2 minutes per device. |
-| Pack | `mise run module:pack -- ID --device dt2\|dn2 [-o FILE]` | Builds the objects that are stale and makes the `.dkm` from them in one command (no separate build step). Default: `out/patch/NAME-DEVICE.dkm`. It refuses a module that cannot be packed, for example one with no `dk_module`. |
+| Pack | `mise run module:pack -- ID --device dt2\|dn2 [-o FILE] [--write-ids]` | Builds the objects that are stale and makes the `.dkm` from them in one command (no separate build step). Default: `out/patch/NAME-DEVICE.dkm`. It refuses a module that cannot be packed, for example one with no `dk_module`. `--write-ids` writes `declared_ids.txt` beside `module.toml` anew, from the declaration tables of the module (`<dk/platform/declaration.h>`). |
 | Pack all | the workbench app | Builds and packs the run-time modules of a device in-process when its library is read (the Transfer page, the memory panel, the default modules), into `out/modules/<device>/<id>.dkm`. |
 | Emulator | `mise run workbench` | Starts the emulator. Run it in another shell. |
-| Run | `mise run dk:run -- ID --emu` | Builds, packs, uploads, selects, restarts and follows the log. |
+| Run | `mise run dk:run -- ID --emu` | Builds, installs the module with its services, adds it to the boot selection, restarts, checks that it loaded and shows the log ([DEVELOPMENT.md](DEVELOPMENT.md#run-a-module-wb-run)). |
 | Run on a device | `mise run dk:run -- ID --port Digitakt` | The same on a device that has the digikit runtime. The port is a part of the MIDI port name. |
 | Iterate | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` | Builds, reloads a kept emulator daemon and writes `out/runs/devreload/<dev>/NAME.png` for each `shot:NAME` (`--json` for a text report, `--watch` to rebuild on each save). A changed content module is reloaded by the runtime without a boot; a UI-only change of the runtime swaps in about 4 s; any other change boots (DN2 5 s, DT2 10 s). Iterate on DN2 and check DT2 at the end. It is no proof: finish with `module:check`. See [TESTING.md](TESTING.md). |
 | Log | `mise run dk:log -- --emu follow` | The runtime log. See section 12. |
@@ -1258,7 +1339,7 @@ After the tests pass, `module:check` packs the module for each device. It prints
 | --- | --- | --- |
 | Modules at once | 8 | 8 |
 | Module file | 128 KiB | 128 KiB |
-| ColdFire memory, all modules | 512 KiB | 512 KiB |
+| ColdFire memory, all modules | 2 MiB | 2 MiB |
 | DSP area, all modules | 512 KiB | 320 KiB |
 | Machine types and voice rows | 8 | 8 |
 | Parameter rows | 16 | 16 |
@@ -1338,7 +1419,7 @@ allows a known id. Without `--dir` it uses the first folder of `PATCHKIT_MODULES
 | --- | --- |
 | What a module is, why it is built this way | [MODULES.md](MODULES.md) |
 | Version numbers, imports, log kinds, protocol numbers | `sdk/decl` |
-| Builder calls, headers per layer, tracing | [sdk/README.md](../sdk/README.md), `<dk/shared/imports.h>` |
+| Imports, headers per layer, tracing | [sdk/README.md](../sdk/README.md), `<dk/shared/imports.h>` |
 | Machine, effect and tool contracts | `<dk/machines/gen/machine.h>`, `<dk/fx/gen/fx.h>`, `<dk/page/page.h>`, `<dk/core/module.h>` |
 | What differs between the devices | `devices/digitakt-ii.toml`, `devices/digitone-ii.toml`, `.agents/skills/digikit-module/references/devices.md` |
 | Knob and parameter rules | Sections 5.2, 5.3 and 5.7, `docs/findings/02-machines-and-parameters.md` |

@@ -1,0 +1,23 @@
+---
+// Where the page is, above its title. Search shows the same line with a result.
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+import { crumbs } from '../crumbs';
+
+const { sidebar, entry } = Astro.locals.starlightRoute;
+const trail = crumbs(sidebar) ?? [];
+// the generated header pages carry their include path (content.config.ts)
+const header = 'header' in entry.data ? String(entry.data.header ?? '') : '';
+---
+
+{trail.length > 0 && (
+  <p class="docs-crumbs" data-pagefind-ignore data-pagefind-meta="in">
+    {trail.join(' › ')}
+  </p>
+)}
+<Default />
+{/* the file name, so that a search for it finds this page first */}
+{header && (
+  <span hidden data-pagefind-weight="10">
+    {header.split('/').pop()}
+  </span>
+)}

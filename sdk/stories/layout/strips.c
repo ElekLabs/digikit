@@ -29,7 +29,7 @@ static const dk_story strips_stories[] = {
      DK_STORY_PAGE},
     {"strips-short", strips_short, 0,
      "a box shorter than the two strips: the title keeps its rows, the hint gets what is left, the body has none",
-     DK_STORY_PAGE},
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_layout_strips(unsigned *count)

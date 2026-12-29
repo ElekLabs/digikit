@@ -1,10 +1,10 @@
-//! `State` of the owner: the sticky map and the MISSING machine rows over a reload of the service (layout and checks in `crate::carry`). Absent or refused bytes leave the copy
+//! `State` of the owner: the sticky map and the MISSING machine rows over a reload of the service (layout and checks in `crate::type_numbers::carry`). Absent or refused bytes leave the copy
 //! as a first start makes it.
 use super::Machines;
-use crate::carry::{Carry, BYTES, VERSION};
-use crate::parking::reads_missing;
+use crate::module_records::parking::reads_missing;
+use crate::module_records::unload;
 use crate::registry::{mach_owner, MAX_MACH};
-use crate::{assign, unload};
+use crate::type_numbers::carry::{Carry, BYTES, VERSION};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
 use dkrt_abi::provider::{State, Status};
@@ -33,7 +33,7 @@ impl<C: CoreApi> State<C> for Machines {
                 }
             }
         }
-        Carry::encode(&assign::map_words(), held, out)
+        Carry::encode(&self.numbers.map_words(), held, out)
     }
 
     /// The map waits for the plan of numbers that follows the start; the rows that read MISSING are held again now, before any module is installed, so no load can take their
@@ -42,7 +42,7 @@ impl<C: CoreApi> State<C> for Machines {
         let Some((map, held)) = from.and_then(Carry::decode) else {
             return Ok(());
         };
-        self.carry.keep(map);
+        self.numbers.carry(map);
         // SAFETY: the registry words come from the image through the core
         unsafe {
             let inf = dkrt_svc_rows::rows_info(core);

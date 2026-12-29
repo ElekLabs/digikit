@@ -1,18 +1,14 @@
-/* Read and write a machine parameter from a DK_PARAM_ACTION callback (the imports dk_machine_param_get and dk_machine_param_set; docs/design/ui-rules.md).
-   Both calls work only in the UI task and in the flow of a click: from the callback until the page gets its next key or turn, so a list that
-   the callback opened (the chooser) may call them when the user picks. WORD counts the module's DK_PARAM rows in declaration order. Values are raw
-   (unit * 256, like DK_PARAM min/max/default): a 0..15 parameter is 0..0x0f00. */
+/**
+ * @file dk/platform/param.h
+ *
+ * The errors of `dk_machine_page_set_turn_scale` (<dk/machines/gen/imports.h>).
+ *
+ * To read and set the value of a parameter, use <dk/platform/parameters.h>. */
 #ifndef DK_PARAM_H
 #define DK_PARAM_H
+/* For maintainers: see docs/design/parameter-access.md. */
 
-#define DK_PARAM_E_STATE (-0x10001) /* called outside the flow of a click */
-#define DK_PARAM_E_ARG (-0x10002)   /* a track above 15, or a word the module does not have */
-#define DK_PARAM_E_HELD (-0x10003)  /* a mode key (TRIG, FUNC) is held: nothing was written */
-
-/* dk_machine_param_get returns a halfword (-0x8000 to 0x7fff) or a status below -0x8000. */
-#define DK_PARAM_IS_ERROR(v) ((v) < -0x8000)
-
-/* int32_t dk_machine_param_get(track, word)        the value the page shows for `track`
-   int32_t dk_machine_param_set(track, word, raw)   0 or a status; the stock setter clamps raw to the parameter's range */
+#define DK_PARAM_E_STATE (-0x10001) /**< the machines service is not there */
+#define DK_PARAM_E_ARG (-0x10002)   /**< an encoder above 7, or a scale out of 1 to 256 */
 
 #endif

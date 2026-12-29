@@ -50,8 +50,8 @@ export const TARGET_LEVELS = {
     note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',
   },
   'test-host-c': {
-    level: 'integration',
-    note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): no pack, no toolchain',
+    level: 'test',
+    note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): cc builds the code under test; no pack, no firmware, no built artifact',
   },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
   // Nothing runs test-compile automatically (not the merge gate, not test:full): run it by hand with `pnpm nx:pilot run @digi/web:test-compile`.
@@ -170,8 +170,9 @@ export const PROJECT_TARGET_LEVELS = {
 export const TEST_LIKE = /test|stock|smoke|pins|^card$|fast-roots|dt2-tone|^fx|conform|tier-|^device$/;
 
 /**
- * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached` (core/runtime sets it in project.json):
- * their `rust-tests` read no firmware, generated core, out/ or dist/ data. The other crates' `rust-tests` are `integration`.
+ * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached`: their `rust-tests` read no firmware,
+ * generated core, out/ or dist/ data. core/runtime carries the tag by hand (runtime/core/project.json). The other crates' `rust-tests`
+ * are `integration`.
  */
 export const levelOfRust = (tags = [], target = 'rust-tests') => {
   if (target === 'rust-tests-integration') return { level: 'integration' };
@@ -208,6 +209,7 @@ export const VITEST_PROJECTS = {
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',
   'module-pack-tests': 'test-host-integration',
+  'module-generator-integration': 'test-host-integration',
   'module-host-c': 'test-host-c',
   'sharc-rig-conformance': 'test-dsp-conformance',
   // regression config
@@ -282,3 +284,42 @@ const GATE_CHECK = /^(objects|catalog|repo)-check$/;
 /** Whether a run of `target` is heavy: a device (e2e) target or an integration-level test suite, not a `*-check` gate target. */
 export const isHeavyTarget = (target, tags = [], projects = ['']) =>
   !GATE_CHECK.test(target) && HEAVY_LEVELS.includes(levelOfRun(target, tags, projects));
+
+// The shell commands of an Nx target: its `command`, its `commands` and the script a package.json target runs.
+const commandsOf = (config) =>
+  [
+    config.options?.command,
+    ...(config.options?.commands ?? []).map((c) => (typeof c === 'string' ? c : c.command)),
+    config.metadata?.scriptContent,
+  ].filter((c) => typeof c === 'string');
+
+/**
+ * Whether a shell command runs a test runner: a segment (split at `&&`, `||`, `;`, `|`) holds the program `vitest`, `pytest` or `nextest` as a word of its own
+ * (`pnpm exec vitest`, `python -m pytest`), or `cargo` followed by `test` or `nextest` (toolchain and flags skipped). Words inside a path or a file name
+ * (`check-vitest-host.mjs`, `--target-dir x/test`) do not match. A wrapper script that spawns a runner is not seen.
+ */
+export const runsTests = (command) =>
+  command.split(/&&|\|\||;|\|/).some((segment) => {
+    const words = segment.trim().split(/\s+/);
+    return words.some(
+      (w, i) =>
+        ['vitest', 'pytest', 'nextest', 'cargo-nextest'].includes(w) ||
+        (w === 'cargo' && ['test', 'nextest'].includes(words.slice(i + 1).find((x) => !/^[+-]/.test(x)))),
+    );
+  });
+
+/**
+ * The targets that run tests and have no place in the levels: no level of `levelOfTarget` (or a level `unknown` that names no `gate` reason).
+ * Such a target is in no level run, so a merged change can break it unseen. `projects`: `{ name, tags, config }` of the Nx graph (`config`: target -> its configuration).
+ * Returns `project:target` ids.
+ */
+export const unplacedTestTargets = (projects) =>
+  projects.flatMap((p) =>
+    Object.entries(p.config ?? {})
+      .filter(([target, config]) => {
+        if (!commandsOf(config).some(runsTests)) return false;
+        const placed = levelOfTarget(p.name, target, p.tags ?? []);
+        return !placed || (placed.level === 'unknown' && !placed.gate);
+      })
+      .map(([target]) => `${p.name}:${target}`),
+  );

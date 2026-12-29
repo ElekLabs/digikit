@@ -26,7 +26,9 @@ import {
   type FlashRoute,
   type FlashState,
   type PrepareState,
+  canTakeBack,
 } from './firmware-core.ts';
+import { flashCloseWarning } from './close-warning.ts';
 import { runFlash, runRpcFlash } from './firmware-flow.ts';
 import { createFirmwareOps } from './firmware-ops.ts';
 import { errorText } from '@digi/error-text';
@@ -227,6 +229,13 @@ export function createFirmwareState({
     const rpc = !!emulator || flashRoute === 'rpc';
     const destination = t.kind === 'midi' ? t.port : 'Emulator';
     let final: FlashState = IDLE;
+    // When the page is left while the image is sent (on the site: the browser leaves the page) the flash is cancelled, and the device gets End with
+    // commit 0 and keeps its flash. Besides its Cancel button, an emulator flash is also cancelled when the workspace lets the emulator go
+    // (Change Firmware, Locate Firmware, New from Firmware: session/holds.ts `stopHolds`).
+    const closing = () => {
+      if (canTakeBack(run())) cancelFlash();
+    };
+    const unregister = env.onPageLeave({ left: closing });
     try {
       const flash = async (job: JobHandle, targetJob?: JobHandle): Promise<FlashState> => {
         controller = new AbortController();
@@ -242,7 +251,11 @@ export function createFirmwareState({
         });
         setNotice('');
         defaults.installer.resetPostRun();
+        const warn = (s: FlashState) =>
+          job.warnOnClose?.(flashCloseWarning(s, { emulator: !!emulator, setup: leavesRuntime(p) }));
+        warn(IDLE);
         const report = (s: FlashState): void => {
+          warn(s);
           if (emulator && s.phase === 'rebooting' && !committed) {
             committed = true;
             controller = undefined;
@@ -390,11 +403,11 @@ export function createFirmwareState({
       };
       const label = emulator && p.restore ? 'Restoring stock firmware' : 'Flashing firmware';
       const lockedTarget = (emulatorJob?: JobHandle) =>
-        transfer.jobs.runJob(label, { group: 'target', cancel: cancelFlash }, (job) =>
+        transfer.jobs.runJob(label, { group: 'target', writesFlash: true, cancel: cancelFlash }, (job) =>
           untrack(() => work(emulatorJob ?? job, emulatorJob && job)),
         );
       final = emulator
-        ? await transfer.jobs.runJob(label, { group: 'emulator', cancel: cancelFlash }, lockedTarget)
+        ? await transfer.jobs.runJob(label, { group: 'emulator', writesFlash: true, cancel: cancelFlash }, lockedTarget)
         : await lockedTarget();
     } catch (e) {
       if (e instanceof FlashEnded) final = e.state;
@@ -404,6 +417,8 @@ export function createFirmwareState({
         // refused before it began: `runJob` wrote no line for it
         log({ level: 'error', text: `${what} failed: ${final.message}` });
       } else throw e;
+    } finally {
+      unregister();
     }
     setAck(false);
     // the device is another device now (or the same one, restarted): read it again

@@ -70,9 +70,9 @@ static Reading read_window(void)
     r.epoch = wire->epoch;
     r.beat = wire->heartbeat;
     r.now = dkrt_blocks();
-    r.up = version == PEER_AUDIO_V9 && r.epoch != 0;
+    r.up = version == PEER_AUDIO_V10 && r.epoch != 0;
     link.incompatible =
-        version != PEER_AUDIO_V9 && (version & PEER_AUDIO_MAGIC_MASK) == PEER_AUDIO_MAGIC;
+        version != PEER_AUDIO_V10 && (version & PEER_AUDIO_MAGIC_MASK) == PEER_AUDIO_MAGIC;
     return r;
 }
 
@@ -192,6 +192,13 @@ uint32_t peer_link_epoch(void)
 uint32_t peer_link_ready_epoch(void)
 {
     return link.state == PEER_LINK_RUNNING ? link.epoch : 0;
+}
+
+bool peer_link_beating(uint32_t bound)
+{
+    peer_link_poll();
+    return link.state == PEER_LINK_RUNNING &&
+           !peer_heartbeat_stalled(&link.beat, dkrt_blocks(), bound);
 }
 
 bool peer_link_running(void)

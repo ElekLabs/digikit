@@ -156,7 +156,7 @@ export interface ProfileDeps {
 /** The debug module is not there: no PEEK capability, or PROFILE_STATE is an unknown command of an older debug module. */
 export const isDebugMissing = (e: unknown): boolean => e instanceof DkError && e.status === 'E_PROTO';
 
-const KINDS: Record<LibraryModule['group'], OwnerKind> = {
+const KINDS: Record<NonNullable<LibraryModule['group']>, OwnerKind> = {
   Machines: 'machine',
   Effects: 'effect',
   Filters: 'tool',
@@ -338,11 +338,10 @@ export function createRecorder(deps: ProfileDeps): Recorder {
 
   const moduleRefs = async (s: ProfileSession, port: string): Promise<ModuleRef[]> => {
     const lib = await libraryOf(port);
-    return (await s.modules()).map((m) => ({
-      index: m.index,
-      name: m.name,
-      kind: KINDS[lib.find((l) => l.name === m.name)?.group as LibraryModule['group']] ?? 'other',
-    }));
+    return (await s.modules()).map((m) => {
+      const group = lib.find((l) => l.name === m.name)?.group;
+      return { index: m.index, name: m.name, kind: group ? KINDS[group] : 'other' };
+    });
   };
 
   const call = <T>(method: string, params?: Record<string, unknown>): Promise<T> => {

@@ -42,8 +42,8 @@ pre-commit:
       glob: '*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}'
       run: node tools/nx/staged-run.mjs node_modules/.bin/oxlint -- {staged_files}
     2-arch-rules:
-      # the nx target `arch-rules` over the staged files (tools/lint/arch-rules.mjs)
-      glob: '*.{ts,tsx,js,mjs,rs}'
+      # the nx target `arch-rules` over the staged files (tools/lint/arch-rules.mjs); C headers and sources too (the rule no-fat-inline)
+      glob: '*.{ts,tsx,js,mjs,rs,c,h}'
       run: node tools/nx/staged-run.mjs node tools/lint/arch-rules.mjs --files -- {staged_files}
     2-ast-grep:
       # the nx target `workspace:test-contract`, whose decision (the baseline) is in tools/lint/test-contract.mjs

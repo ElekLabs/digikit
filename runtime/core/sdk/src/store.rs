@@ -329,13 +329,6 @@ pub struct Table {
     pub agree: bool,
 }
 
-unsafe fn header_at(io: &Io, lay: &Layout, rel: u32, scratch: *mut u8) -> Option<Hdr> {
-    if read_sectors(io, lay, rel, 1, scratch, 512) != OK {
-        return None;
-    }
-    parse_header(scratch).filter(|h| plausible(lay, h))
-}
-
 /// Does this header sector carry our magic and the current version?
 unsafe fn ours(p: *const u8) -> bool {
     be32(p) == MAGIC && be32(p.add(4)) == VERSION
@@ -348,7 +341,7 @@ pub unsafe fn old_header(p: *const u8) -> bool {
 }
 
 /// Read both headers (two sectors into `scratch`, 512 bytes, 16-byte aligned). `Err(E_NOT_FOUND)`: no store (neither sector has our magic and version; an older version is no store);
-/// `Err(E_BAD_STORE)`: a header is there but neither copy is usable.
+/// `Err(E_BAD_STORE)`: a header is there but neither copy is usable; `Err(E_READ)`: sector A cannot be read, or sector B cannot be read and A is not usable.
 pub unsafe fn open_headers(
     io: &Io,
     lay: &Layout,
@@ -360,7 +353,15 @@ pub unsafe fn open_headers(
     }
     let a_magic = ours(scratch);
     let a = parse_header(scratch).filter(|h| plausible(lay, h));
-    let b = header_at(io, lay, lay.header_b(), scratch);
+    let r = read_sectors(io, lay, lay.header_b(), 1, scratch, 512);
+    if r != OK && a.is_none() {
+        return Err(r);
+    }
+    let b = if r == OK {
+        parse_header(scratch).filter(|h| plausible(lay, h))
+    } else {
+        None
+    };
     if a.is_none() && b.is_none() {
         return Err(if a_magic { E_BAD_STORE } else { E_NOT_FOUND });
     }

@@ -81,21 +81,23 @@ static void page_2_max(const dk_canvas *c)
 /* The key script: "turn encoder A three steps, turn encoder B one step, tap the page key SRC". It is played through the real behaviours of the parameter page (a CellPage with SRC as its page key,
    dkcontrols, the script format of script.h) at the story's block clock; the steps are the panel's own events, which the device test sends (tests/zero/demo-machine.device.test.ts). The page
    reports what it changed and the taps of its key, and the module (the page code of the fixture, src/module.c) keeps them as its selected cell and its page. */
-enum { SCENARIO_STEPS = 4, SCENARIO_CELLS = 6 };
+enum { SCENARIO_STEPS = 6, SCENARIO_CELLS = 6 };
 static const dk_story_step script_steps[SCENARIO_STEPS] = {
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 3, 0}, 0},
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 1, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 18, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 6, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_SRC, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_SRC, DK_STORY_RELEASE, 0, 0}, 0}};
 
-/* the page one: the cells of the first page as the table declares them, on the digikit detent feel */
+/* the page one: the cells of the first page as the table declares them, on the stepped feel (a resting knob swallows its first event, then 6 counts are a step) */
 static void scenario_script(dk_story_script *script, dk_cell cells[SCENARIO_CELLS])
 {
     demo_view defaults;
     demo_view_defaults(&defaults);
     for (uint32_t i = 0; i < SCENARIO_CELLS; i++) {
         dk_cell cell = {0, demo_params[i].min, demo_params[i].max, defaults.value[i],
-                        DK_FEEL_DETENT};
+                        DK_FEEL_STEPPED};
         cells[i] = cell;
     }
     script->component = DK_SCRIPT_CELLS;
@@ -127,51 +129,46 @@ static void scenario_1(const dk_canvas *c)
 }
 static void scenario_2(const dk_canvas *c)
 {
-    frame(c, 1);
+    frame(c, 2);
 }
 static void scenario_3(const dk_canvas *c)
 {
-    frame(c, 2);
+    frame(c, 4);
 }
 static void scenario_4(const dk_canvas *c)
 {
-    frame(c, 4);
+    frame(c, 6);
 }
 
 static const dk_story demo_machine_stories[] = {
     {"demo-machine-page-1", page_1, 0,
-     "page 1, VOICE: cutoff, decay, pan, fader, tune ring and the sample slot in the 4 x 2 grid, two placeholders",
+     "page 1, VOICE: cutoff, decay, pan, fader, tune ring and sample slot, and two empty places",
      DK_STORY_PAGE},
     {"demo-machine-page-1-selected", page_1_selected, 0,
-     "page 1 with the decay cell selected: inverted, its value in place of the label",
+     "the decay cell is selected and shows its value", DK_STORY_PAGE},
+    {"demo-machine-page-1-min", page_1_min, 0, "page 1 with each value at its minimum",
      DK_STORY_PAGE},
-    {"demo-machine-page-1-min", page_1_min, 0, "page 1 with every value at its minimum",
+    {"demo-machine-page-1-mid", page_1_mid, 0, "page 1 with each value in the middle of its range",
      DK_STORY_PAGE},
-    {"demo-machine-page-1-mid", page_1_mid, 0, "page 1 with every value in the middle of its range",
-     DK_STORY_PAGE},
-    {"demo-machine-page-1-max", page_1_max, 0, "page 1 with every value at its maximum",
+    {"demo-machine-page-1-max", page_1_max, 0, "page 1 with each value at its maximum",
      DK_STORY_PAGE},
     {"demo-machine-page-2", page_2, 0,
-     "page 2, LOCAL: the switch, the shape choice icon and the zoom, at their defaults",
-     DK_STORY_PAGE},
+     "page 2, LOCAL: the switch, the shape icon and the zoom at their defaults", DK_STORY_PAGE},
     {"demo-machine-page-2-selected", page_2_selected, 0,
-     "page 2 with the shape cell selected: its option name in place of the label", DK_STORY_PAGE},
-    {"demo-machine-page-2-min", page_2_min, 0, "page 2 with every value at its minimum",
+     "the shape cell is selected and shows the name of its option", DK_STORY_PAGE},
+    {"demo-machine-page-2-min", page_2_min, 0, "page 2 with each value at its minimum",
      DK_STORY_PAGE},
-    {"demo-machine-page-2-mid", page_2_mid, 0, "page 2 with every value in the middle of its range",
+    {"demo-machine-page-2-mid", page_2_mid, 0, "page 2 with each value in the middle of its range",
      DK_STORY_PAGE},
-    {"demo-machine-page-2-max", page_2_max, 0, "page 2 with every value at its maximum",
+    {"demo-machine-page-2-max", page_2_max, 0, "page 2 with each value at its maximum",
      DK_STORY_PAGE},
-    {"demo-machine-scenario-1-start", scenario_1, 0,
-     "scenario, step 1: page 1 as the machine starts, no key yet", DK_STORY_PAGE},
+    {"demo-machine-scenario-1-start", scenario_1, 0, "step 1, the machine page opens",
+     DK_STORY_PAGE},
     {"demo-machine-scenario-2-enc-a", scenario_2, 0,
-     "scenario, step 2, key ENC A +3: the cutoff turned three steps, its cell selected",
-     DK_STORY_PAGE},
+     "step 2, knob A turns three steps: the cutoff cell is selected", DK_STORY_PAGE},
     {"demo-machine-scenario-3-enc-b", scenario_3, 0,
-     "scenario, step 3, key ENC B +1: the next cell selected by its turn, the decay one step up",
-     DK_STORY_PAGE},
-    {"demo-machine-scenario-4-src", scenario_4, 0,
-     "scenario, step 4, key SRC (press and release): page 2 (LOCAL), where the selected cell is not shown",
+     "step 3, knob B turns one step: the decay cell is selected", DK_STORY_PAGE},
+    {"demo-machine-scenario-4-src", scenario_4, 0, "step 4, the SRC key: page 2 (LOCAL)",
      DK_STORY_PAGE},
 };
 

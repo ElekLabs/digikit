@@ -19,6 +19,7 @@
       "description": "SDK documentation from the public headers: Markdown per header with the story screenshots, llms.txt and llms-full.txt in dist/sdk-docs.",
       "inputs": [
         "{workspaceRoot}/sdk/include/**/*.h",
+        "{workspaceRoot}/sdk/src/**/*.c",
         "{projectRoot}/{src,cli}/**/*",
         "{projectRoot}/package.json",
         "{workspaceRoot}/sdk/stories/golden/**/*",
@@ -47,6 +48,7 @@
       "description": "Public SDK symbols without a doc comment, @param mismatches and parse errors; fails on mismatches and parse errors.",
       "inputs": [
         "{workspaceRoot}/sdk/include/**/*.h",
+        "{workspaceRoot}/sdk/src/**/*.c",
         "{projectRoot}/{src,cli}/**/*",
         "{projectRoot}/package.json",
         {

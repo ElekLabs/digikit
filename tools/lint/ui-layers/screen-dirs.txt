@@ -1,0 +1,4 @@
+# The folders that may hold a screen file (*_screen.c, *_screen.h), one per line; `*` is one folder name. The one list: map.mjs and check.mjs read it, and
+# packages/dkstories/build.rs reads it for what the stories must draw and what a change rebuilds. check.mjs fails a screen file outside it, and an Nx input list that lacks one of the folders.
+runtime/apps/digikit-menu/src
+modules/*/*/*/src/c

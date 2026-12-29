@@ -1,18 +1,13 @@
-import { For, Match, Show, Switch, createSignal, onCleanup } from 'solid-js';
+import { For, Match, Show, Switch, createSignal } from 'solid-js';
 import type { ModuleClient } from '@digi/module-ui';
 import { Button } from '@digi/module-ui/ui';
 import { ProjectManager, type GetSettingsReply } from './gen/project_manager_pb.js';
+import { createPages } from './paged';
 import { queryErrorText, valueView } from './project-text';
 
-/** How long to wait before asking again for a project the device is still reading. */
-export const SETTINGS_RETRY_MS = 200;
-
-type Entries = GetSettingsReply['entries'];
-type State = 'loading' | 'ready' | 'missing' | 'error';
-
-/** The rows of one module's saved settings in a project, to sit under the module's row. The first page is asked for when the rows are created; "More" asks for
- * the reply's `next`. While the device reads the project's file the reply says `loading` and the rows ask again every SETTINGS_RETRY_MS; they stop when they are
- * removed (collapse, other selection, page closed). A project that changed since `version` calls `onChanged`. */
+/** The rows of one module's saved settings in a project, to sit under the module's row. The first page is read when the rows are made;
+ * "More" reads the reply's `next`. While the device reads the project's file the reply says `loading`. A project that changed since
+ * `version` calls `onChanged`. */
 export default function ProjectSettings(props: {
   client: ModuleClient;
   slot: number;
@@ -23,40 +18,38 @@ export default function ProjectSettings(props: {
   // oxlint-disable-next-line solid/reactivity -- the rows are made for one project, module and version and are removed when one changes
   const { client, slot, module, version, onChanged } = props;
   const service = client.service(ProjectManager);
-  const [entries, setEntries] = createSignal<Entries>([]);
-  const [next, setNext] = createSignal(0);
-  const [state, setState] = createSignal<State>('loading');
-  const [error, setError] = createSignal('');
-  let active = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => {
-    active = false;
-    clearTimeout(timer);
-  });
-
-  const ask = async (cursor: number) => {
-    setState('loading');
-    const result = await service.getSettings({ slot, module, version, cursor });
-    if (!active) return;
-    if (!result.ok) {
-      setError(queryErrorText(result.error));
-      return setState('error');
-    }
-    const reply = result.value;
-    if (reply.loading) {
-      timer = setTimeout(() => void ask(cursor), SETTINGS_RETRY_MS);
-      return;
-    }
-    if (reply.changed) return onChanged();
-    if (!reply.found) return setState('missing');
-    setEntries((have) => [...have, ...reply.entries]);
-    setNext(reply.next);
-    setState('ready');
+  const [cursors, setCursors] = createSignal([0]);
+  const pages = createPages<GetSettingsReply>();
+  const entries = () =>
+    cursors().flatMap((cursor) => {
+      const reply = pages.get(cursor)?.reply;
+      return reply && !reply.loading && !reply.changed ? reply.entries : [];
+    });
+  const last = () => pages.get(cursors()[cursors().length - 1]!);
+  const next = () => last()?.reply?.next ?? 0;
+  const state = () => {
+    const page = last();
+    if (page?.failure) return 'error';
+    if (!page?.reply || page.reply.loading || page.reply.changed) return 'loading';
+    return page.reply.found ? 'ready' : 'missing';
   };
-  void ask(0);
 
   return (
     <>
+      <For each={cursors()}>
+        {(cursor) => {
+          pages.usePage(
+            cursor,
+            async () => {
+              const result = await service.getSettings({ slot, module, version, cursor });
+              if (result.ok && result.value.changed) onChanged();
+              return result;
+            },
+            (result) => (result.ok ? '' : queryErrorText(result.error)),
+          );
+          return null;
+        }}
+      </For>
       <For each={entries()}>
         {(entry) => {
           const view = valueView(entry.value, entry.valueLength);
@@ -89,15 +82,15 @@ export default function ProjectSettings(props: {
         </Match>
         <Match when={state() === 'error'}>
           <li class="pm-setting" role="alert">
-            <span class="pm-error">{error()}</span>
-            <Button onClick={() => void ask(next())}>
+            <span class="pm-error">{last()?.failure}</span>
+            <Button onClick={() => last()?.retry()}>
               Try again
             </Button>
           </li>
         </Match>
         <Match when={next() > 0}>
           <li class="pm-setting">
-            <Button class="pm-more" onClick={() => void ask(next())}>
+            <Button class="pm-more" onClick={() => setCursors((now) => [...now, next()])}>
               More
             </Button>
           </li>

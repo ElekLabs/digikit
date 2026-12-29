@@ -2,8 +2,14 @@
 
 #[path = "gen_sdk/shared/api.rs"]
 pub mod api;
+#[path = "gen_sdk/shared/declaration.rs"]
+pub mod declaration;
+#[path = "gen_sdk/ui/focus.rs"]
+pub mod focus;
 #[path = "gen_sdk/shared/keys.rs"]
 pub mod keys;
+#[path = "gen_sdk/ui/knob_box.rs"]
+pub mod knob_box;
 #[path = "gen_sdk/shared/limits.rs"]
 pub mod limits;
 #[path = "gen_sdk/shared/load.rs"]
@@ -12,6 +18,8 @@ pub mod load;
 pub mod input;
 #[path = "gen_sdk/shared/logk.rs"]
 pub mod logk;
+#[path = "gen_sdk/ui/menu_row.rs"]
+pub mod menu_row_consts;
 #[path = "gen_sdk/shared/optional.rs"]
 mod optional;
 #[path = "gen_sdk/shared/proto.rs"]
@@ -24,6 +32,8 @@ pub mod rows;
 mod runtime_version;
 #[path = "gen_sdk/sample/sample_pool.rs"]
 pub mod sample_pool;
+#[path = "gen_sdk/shared/service_versions.rs"]
+pub mod service_versions;
 #[path = "gen_sdk/settings/settings.rs"]
 pub mod settings;
 #[path = "gen_sdk/shortcuts/shortcuts.rs"]

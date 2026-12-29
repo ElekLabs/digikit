@@ -26,8 +26,9 @@ export const moduleManifests = (root) =>
     }),
   );
 // The files that `Library::read_paths` (packages/patchkit-module/src/module.rs) opens besides module.toml and the committed objects, as repository paths: the
-// payload bodies (`[[object]]` with `payload`), the `index_table` of each `[[registry]]` and the `[system_package]` object. Derived from the manifests,
+// payload bodies (`[[object]]` with `payload`), the `index_table` of each `[[registry]]`, the committed id list of its declaration tables and the `[system_package]` object. Derived from the manifests,
 // so a new module or one more such field needs no hand edit here.
+const ID_LIST = 'declared_ids.txt';
 export const loaderFiles = (root) => {
   const files = new Set();
   for (const { root: dir, file } of moduleFiles(root)) {
@@ -36,9 +37,25 @@ export const loaderFiles = (root) => {
     for (const o of m.object ?? []) if (o.payload) add(o.path);
     for (const r of m.registry ?? []) add(r.index_table);
     add(m.system_package?.path);
+    if (existsSync(join(root, dir, ID_LIST))) add(ID_LIST);
   }
   return [...files].toSorted();
 };
+// The ids of the modules whose committed id list has a line of `kind` (`effect`, `machine`): the modules with a table of that kind. The host contract cases find
+// them by the same convention (`dkrt_test_support::declared_modules`), so their packs are made before the cases run.
+export const modulesDeclaring = (root, kind) =>
+  moduleFiles(root)
+    .filter(({ root: dir }) => {
+      const list = join(root, dir, ID_LIST);
+      return (
+        existsSync(list) &&
+        readFileSync(list, 'utf8')
+          .split('\n')
+          .some((l) => l.startsWith(`${kind} `))
+      );
+    })
+    .map(({ file }) => read(root, file).module.id)
+    .toSorted();
 // Whether module `id` has a pack for `dev` (packs follow the module's ports).
 export const packsFor = (manifests, id, dev) =>
   !!manifests.get(id) && packDevices(manifests.get(id).manifest).includes(dev);

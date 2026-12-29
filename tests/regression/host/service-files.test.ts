@@ -97,12 +97,12 @@ test('service symbols come from the address map of the pack: the file loads as p
     file,
     JSON.stringify({
       entries: [
-        { cpu: 'cf', addr: 124, name: 'DKRT_FXS' },
+        { cpu: 'cf', addr: 124, name: 'DKRT_FX_COUNTS' },
         { cpu: 'sharc', addr: 1, name: 'x' },
       ],
     }),
   );
-  expect([...serviceMapEntries('dt2', 'fx')]).toEqual([['DKRT_FXS', 124]]);
+  expect([...serviceMapEntries('dt2', 'fx')]).toEqual([['DKRT_FX_COUNTS', 124]]);
 });
 
 test('a boot that should have the service fails with the service and the reason; noServices is explicit', async () => {

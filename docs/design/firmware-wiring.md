@@ -1,6 +1,6 @@
 # How a service is wired to the firmware
 
-Status: **agreed with Em, 2026-12-21. Not built yet.** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
+Status: **agreed with Em, 2026-12-21. The generated lists and the missing-address rule (sections 2 and 3) are built. The facet (section 4) is built in a smaller form and `call_if_bound` is gone (2026-12-26, [machines by concept](machines-structure.md) section 3).** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
 
 **Goal.** Each hook is written once. A firmware function, hook site or behaviour that a device lacks stops the build, unless the service says that it is meant to be missing.
 
@@ -19,7 +19,7 @@ What a missing part does:
 | a firmware function | its address is 0 on the device; `machines` guards 16 functions with `call_if_bound`, which skips the call and returns a neutral value |
 | a behaviour | only a facet fails the build, and only `sequencer` has one |
 
-**The 16 guarded functions, checked against the three port sets:** 13 exist on all three devices, so their guard can never act. Three are real differences: `current_track_type` exists only on the Digitakt II, `native_sound_index` and `native_library_sound` only on the Digitone II. One firmware value that `machines` reads, `NATIVE_FONT_OPERAND`, is missing on the Syntakt. `fx` and `project` call three firmware functions in all, and all of them exist on every device they target.
+**The 16 guarded functions, checked against the three port sets:** 13 exist on all three devices, so their guard can never act. Three are real differences: `current_track_type` exists only on the Digitakt II, `native_sound_index` and `native_library_sound` only on the Digitone II. `NATIVE_FONT_OPERAND`, a firmware value that `machines` reads, was missing on the Syntakt until its port gained `cf.page.data.native_font_operand`; it needs no declaration now. `fx` and `project` call three firmware functions in all, and all of them exist on every device they target.
 
 ## 2. One list: `module.toml`
 
@@ -60,30 +60,34 @@ service!(Owner, "lfo", &KINDS_LFO, parts = [Records, Query], hooks = gen_hooks::
 The packer knows every firmware name a service file uses and, from the ports, which devices have it. A name that a target device lacks is an error:
 
 ```text
-core/services/machines uses cf.page.fn.native_library_sound, which dt2-1.17 does not have.
-Put the call in the facet of the devices that have it, or name it in [[firmware]] with devices = ["dn2"].
+core/services/machines: firmware name `cf.page.fn.native_library_sound` has no address on the port dt2-1.17: declare it in the module's module.toml, and guard the use on the other devices:
+[[firmware]]
+name = "cf.page.fn.native_library_sound"
+devices = ["dn2"]
 ```
 
-`[[firmware]]` is for a file that serves two devices and has a call that only one may make. It starts with the four names of `machines`, and each goes when its facet is built. The packed file is as before: no change to its format, the loader or the flashed image.
+`[[firmware]]` is for a file that serves several devices and has a call that only some may make. It does not change the packed file, the loader or the flashed image: the name still resolves to 0 on the other devices.
+
+**Built (PR B).** The rule is `port::takes_missing_on_ports` in `patchkit-firmware`, the one place for hooks and for names: `patchkit pack`, `service-check` and `patchkit port build` call it. `build_data` reads the `module.toml` of every service (`patchkit_module::service_takes`) and checks, for each service, the `ports/fw` names that list it in `users`, its `[[firmware]]` entries and its `[[hook]]` entries against the ports of its `[targets]`. A name or hook that a target lacks is an error naming service, name and port, unless it is declared (`devices` here and on a `[[hook]]`) or the hook is `optional`. An entry whose name every other target has too, or that no target has, is an error as well, and so is a name declared twice for a common device, for a device the module does not target, or (a `[[firmware]]` name) for every device of the module. A `[[patch]]` site is checked like a hook. Which step checks what: `patchkit port build` checks the names `ports/fw` lists for each service in `users`, plus the manifest; `service-check` checks the manifest only (hooks, patch sites, `[[firmware]]`); `patchkit pack` checks the manifest and the `cf.*` names the service's object really uses (`pack::firmware_names`), so a service outside `core/services/` (a third-party one, the site) is covered when it is packed, in the browser packer too. The targets of a service are its `[targets]` and its `ports` together, as the build picks devices. A `when` filter is limited to those targets; only a device named in `devices` can be outside them (an error). Packing a service that has a take or uses a firmware name, with no ports data (`PackOptions::ports` is `None`) or with ports that cannot be read, is an error, not an unchecked pack; so is `needs_ports` for a patch-only or a `[[firmware]]`-only service. Only a module with `role = "service"` has takes: an image module that names an address its port lacks fails at link (`unresolved extern symbol`) unless it lists it in `optional`. The check found these existing cases and declares them (`machines`: 27 names, three of the plan's facet functions, the filter functions and sites, the type-reader calls and other machine and page names; `lfo`: the site `cf.lfo.site.wave_name3`). `lfo`'s hook `wave_name3` stays `optional`: `devices` packs a device mask where `optional` packs the optional bit, so its `.dks` would change.
 
 `call_if_bound` is then deleted: the 13 guards that never act go at once, the other three with the facet.
 
 ## 4. The behaviour that differs: a facet
 
-The three functions are parts of one question that `machines` asks: which sound does this page show? That is one facet:
+The three functions are parts of one question that `machines` asks: what machine type does the sound selected on the machine page have? That is one facet:
 
 ```rust
-/// The sound a page of the machine shows.
-pub trait ShownSoundFacet {
-    fn shown_sound(view: PageView) -> ShownSound;
+/// The machine type of the sound selected on the machine page: the browser's sound, or else the track's.
+pub trait MachineTypeFacet {
+    fn machine_type(page: &MachinePage) -> MachineType;
 }
 
-impl ShownSoundFacet for Dt2ShownSound { ... }   // asks for the type of the current track
-impl ShownSoundFacet for Dn2ShownSound { ... }   // the browser's sound, or the track's
-impl ShownSoundFacet for StShownSound  { ... }   // the track's
+impl MachineTypeFacet for Dt2 { ... }   // the firmware's track type function
+impl MachineTypeFacet for Dn2 { ... }   // the browser's or the track's sound, then its type
+impl MachineTypeFacet for St  { ... }   // the track's sound, then its type
 ```
 
-No default methods. `machines` builds one file for the Digitakt II and Digitone II today; with the facet it builds one per device, as `sequencer` does. Names and types are settled when `machines` is restructured (step 3b), after #1220.
+No default methods. **[C] 2026-12-26:** built as two ways of one trait in `machines`, `Asked` and `Read`, picked at run time; the Digitakt II and Digitone II keep one file ([machines by concept](machines-structure.md) sections 3 and 4).
 
 ## 5. Adding a hook or a device
 
@@ -126,8 +130,12 @@ If a step grows a service all the same, it stops and the reason is shown first.
 ## 8. Order
 
 1. The generated lists, one service at a time: `lfo`, `fx` and `project` first, then `samples`, `sequencer` (agreed with its session first) and `machines` (after #1220).
-2. The packer rule, with the four names of `machines` declared.
-3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them.
+2. The rule of the missing address (done, PR B): the port builder, `pack` and `service-check` share it; the names `machines` and `lfo` lack on a device are declared in their `module.toml`.
+3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them (both done).
+
+Status: `lfo`, `fx`, `project`, `machines` and `sequencer` take `hooks = [..gen_hooks::hook_words]` (written by `patchkit gen` from `module.toml`). The `lfo` object is byte-identical to the one with the hand-written list; `fx` and `project` differ in the layout of read-only data and the order of stack temporaries (same bytes of data and same code otherwise); the cause is not found yet (not the function boundary: a generated macro gave the same objects, not the line numbers of `lib.rs`, not the formatting of `gen_exports.rs`). The others keep their lists in `service!`, so `svccheck` still compares `service!` with `module.toml` for them; that comparison goes when the last service moves.
+
+Follow-up for PR 2b-2, which rebuilds every service anyway: evaluate the name hashes at build time (a const table of `(hash, entry)`). A first try made the objects smaller (`.text` -340 bytes `fx`, -118 `lfo`, -188 `project`; `.rodata` -173, -40, -88) but not byte-identical, so it was left out of the generator step.
 
 It starts after the canonical objects and the three restructured services are merged.
 
@@ -141,4 +149,4 @@ It starts after the canonical objects and the three restructured services are me
 1. One list in `module.toml`, with the Rust list generated.
 2. A missing firmware function stops the build, unless it is declared.
 3. `optional` only between firmware versions; a device difference is written as `devices`.
-4. `machines` builds one file per device once it has a facet.
+4. `machines` builds one file per device once it has a facet. **[C] 2026-12-26:** not built.

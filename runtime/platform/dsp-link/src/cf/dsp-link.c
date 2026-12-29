@@ -21,6 +21,7 @@
  *       src/dsp/dsp-link.inc); returns the number of words written (at most n, at most DL_DG_WORDS), -1 when the image has no record
  *       address, -2 when the reply carries no diagnostic block (core/dsp-voice absent from the image, or the DSP halted
  *       before it ran: the heartbeat words of an earlier call stop moving, the block stays in the record copy)
+ *   int dl_playhead(u32 *word);                           header word 2 of the last reply record: the packed playhead of the selected track (sdk/dsp/contract/dk_playhead.inc), -1 without a record address
  *   The one per-block callback of a module is set with dk_dsp_link_set_tick (below): `void cb(const volatile u16 *rec)` (NULL: off), called from dl_tick
  *       with the copy of the previous reply, in the block interrupt. It must be a short C function with no allocation and no logging. Off costs one pointer test.
  *   void dl_tick_cb_drop(u32 lo, u32 hi);   the runtime calls it after a module's fini: clears the callback when it points into [lo, hi)
@@ -232,6 +233,17 @@ int dl_diag(u32 *out, u32 n)
         out[j] = (u32)rec[h] | ((u32)rec[h + 1u] << 16);
     }
     return (int)count;
+}
+
+/* Header word 2 of the last reply record (byte +0x08): the position of the voice of the selected track, packed as in sdk/dsp/contract/dk_playhead.inc (0: nothing published). The word is
+ * read from the copy of the previous reply, in the same way as dl_diag reads the diagnostic words. Returns 0, or -1 when the image has no record address. */
+int dl_playhead(u32 *word)
+{
+    const volatile u16 *rec = (const volatile u16 *)dl_rec_lit;
+    if (!rec || !word)
+        return -1;
+    *word = (u32)rec[4] | ((u32)rec[5] << 16);
+    return 0;
 }
 
 static void finish(DlLink *l, u32 state, u32 err)

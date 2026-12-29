@@ -1,10 +1,12 @@
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { basename, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newTally, overlapOutcome, overlapPlan, runChain, runWithPrebuild, tallyLine } from './gate-overlap.mjs';
+import { parseGraph } from './heavy-tasks.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
+import { readTestFiles, unusedDspLines } from './gate-history/tests.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { gateTestTargets, levelNameOf } from './test-levels.mjs';
@@ -12,6 +14,10 @@ import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
 import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from './selection-record.mjs';
 import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
+import { parseShard } from './shard.mjs';
+import { closingLines, detailsWriter, NARRATION, PASSED_TASK_LINE } from './failures.mjs';
+import { asksExplain, explainOnly, refusalOf, renderCommand, shardCommand } from './gate-command.mjs';
+import { planShard, readDurations } from './shard-plan.mjs';
 
 // The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
 // level and no `gate` reason. (`rust-tests` has no table entry: its level depends on the crate.)
@@ -87,10 +93,11 @@ export const LEVELS = {
     ...TIERS.changed,
     targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
   },
-  // `test:changed`: the `test` level plus the affected host C tests (level integration, but unit-sized: `cc` builds the code under test)
+  // `test:changed` runs the same static checks as `test`, and of the affected quick tests those of the changed folders (local-tests.mjs).
   changed: {
     ...TIERS.changed,
-    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests'), 'test-host-c'],
+    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
+    byFolder: true,
   },
   integration: { targets: OF_LEVEL('integration'), access: 'rw', narrow: false },
   e2e: { targets: E2E_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
@@ -118,7 +125,7 @@ export function pgoRead(device, workspace = () => PgoWorkspace.forHost({ deadlin
 }
 
 // Prints one line per device before the first task; returns the warning lines to repeat at the end.
-export function pgoReport(read = pgoRead, env = process.env) {
+export function pgoReport(read = pgoRead, env = process.env, current = console.log) {
   if (env.DIGI_EMU_PGO === '0') {
     console.log('gate: PGO off (DIGI_EMU_PGO=0); daemons and coupled-run build without PGO');
     return [];
@@ -133,7 +140,7 @@ export function pgoReport(read = pgoRead, env = process.env) {
     }
     const { state, detail } = result;
     const note = detail ? ` (${detail})` : '';
-    if (state === 'ok') console.log(`gate: PGO ${device}: current; daemons and coupled-run use the profile`);
+    if (state === 'ok') current(`gate: PGO ${device}: current; daemons and coupled-run use the profile`);
     else if (state === 'stale') {
       console.log(`gate: PGO ${device}: stale${note}; daemons and coupled-run use the newest profile`);
       warnings.push(
@@ -209,10 +216,12 @@ export function installShutdown({ proc = process, exit = (code) => process.exit(
 // gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
 // `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
 // emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
-export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
+export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks, divert } = {}) {
+  const prefix = tag ? `[${tag}] ` : '';
+  const shown = (l) => !(hideTicks && PASSED_TASK_LINE.test(l)) && !divert?.(prefix + l);
   return new Promise((done, fail) => {
     const child = spawn(file, fileArgs, {
-      stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      stdio: tag || hideTicks ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       env,
       detached: true,
     });
@@ -234,7 +243,7 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
       if (signal.aborted) stopGroup();
       else signal.addEventListener('abort', stopGroup, { once: true });
     }
-    if (tag) {
+    if (tag || hideTicks) {
       for (const [stream, out] of [
         [child.stdout, process.stdout],
         [child.stderr, process.stderr],
@@ -245,12 +254,13 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
           const lines = (rest + chunk).split('\n');
           rest = lines.pop();
           if (onLine) for (const l of lines) onLine(l);
-          if (lines.length) out.write(lines.map((l) => `[${tag}] ${l}\n`).join(''));
+          const kept = lines.filter(shown);
+          if (kept.length) out.write(kept.map((l) => `${prefix}${l}\n`).join(''));
         });
         stream.on('end', () => {
           if (rest) {
             onLine?.(rest);
-            out.write(`[${tag}] ${rest}\n`);
+            if (shown(rest)) out.write(`${prefix}${rest}\n`);
           }
         });
       }
@@ -276,9 +286,31 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       args.splice(i, inline ? 1 : 2);
     } else i++;
   }
+  // `--shard N/M` (or DIGI_GATE_SHARD): run only shard N of M of the selected tasks (tools/nx/shard.mjs; docs/TESTING.md "CI shards").
+  // `--durations FILE` (or DIGI_GATE_DURATIONS): recorded task times to balance by, an nx-profile.json or a JSON object of seconds.
+  const takeFlag = (name) => {
+    const at = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
+    if (at < 0) return undefined;
+    const inline = args[at].startsWith(`${name}=`);
+    const value = inline ? args[at].slice(name.length + 1) : args[at + 1];
+    args.splice(at, inline ? 1 : 2);
+    return value;
+  };
+  const shardText = takeFlag('--shard') ?? process.env.DIGI_GATE_SHARD;
+  const durationsFile = takeFlag('--durations') ?? process.env.DIGI_GATE_DURATIONS;
+  let shard;
+  if (shardText) {
+    try {
+      shard = parseShard(shardText);
+    } catch (error) {
+      console.error(`gate: ${error.message}`);
+      process.exit(2);
+    }
+  }
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
   let tierName;
+  let tierCommand;
   if (tierIndex >= 0 || levelName) {
     let name = levelName;
     if (tierIndex >= 0) {
@@ -306,9 +338,19 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
       : tier.targets.join(',');
-    args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
+    tierCommand = {
+      verb: tier.runMany ? 'run-many' : 'affected',
+      diff: tier.runMany ? [] : baseArgs(),
+      targets: targets.split(','),
+      flags: args,
+    };
   }
-  const explain = args.includes('--explain');
+  const refusal = refusalOf(args, { runMany: Boolean(tier?.runMany) });
+  if (refusal) {
+    console.error(refusal);
+    process.exit(2);
+  }
+  const explain = asksExplain(args);
   // `--reprove-from [commit]` (only with --explain): the head a passed device gate ran on (outcome.json, selection-record.mjs); without a commit
   // the newest passed one that is an ancestor of HEAD. test-subset.mjs reports what main's changes since add to it.
   let reproveFrom;
@@ -338,9 +380,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`gate: re-proving from the passed device gate at ${reproveFrom.slice(0, 12)}`);
   }
   installShutdown();
+  // A tier run prints its results only (not under CI or DIGI_NX_TICKS): the narration goes to the details file.
+  const quiet = Boolean(tier) && !explain && !process.env.CI && !process.env.DIGI_NX_TICKS;
+  const details = quiet
+    ? `out/runs/gate-log/${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.txt`
+    : undefined;
+  const narration = details ? detailsWriter(resolve(details)) : console.log;
+  const divert = (line) =>
+    Boolean(details) && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
+  const note = (line) => divert(line) || console.log(line);
+  const hostTally = newTally();
+  const deviceTally = newTally();
   if (tier?.pgo) {
     try {
-      const warnings = pgoReport();
+      const warnings = pgoReport(pgoRead, process.env, note);
       if (warnings.length) {
         process.on('exit', () => {
           console.log('gate: PGO status again, from the start of the gate:');
@@ -351,6 +404,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       /* The PGO status is advice and never fails the gate. */
     }
   }
+  // Registered after the PGO warnings, so these are the last lines however the gate ends.
+  if (details)
+    process.on('exit', (code) => {
+      for (const line of closingLines(code, [hostTally, deviceTally], details)) console.log(line);
+    });
   // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end.
   // `static-failures-only` prints one line per finished task as it finishes (a tick, `nx run project:target`
   // and the cache status) and the full output of failed tasks. A person can still choose another style
@@ -366,22 +424,72 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     tier && !explain && !noRemote
       ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
       : ['pnpm', ['nx:pilot', ...command]];
-  const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
-  if (tier?.skipCache) commands[0].push(...fullTierFlags(tier).flags);
+  const specs = [
+    tierCommand ? { ...tierCommand, flags: [...tierCommand.flags] } : { verb: 'affected', flags: [...args] },
+  ];
+  if (tier?.skipCache) specs[0].flags.push(...fullTierFlags(tier).flags);
   // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
-  if (process.env.CI && tier?.targets?.includes('rust-clippy')) commands[0].push('--exclude', 'tag:rust-local');
+  if (process.env.CI && tier?.targets?.includes('rust-clippy')) specs[0].flags.push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   // The full gate (`test:all`) records guest coverage in every device test it runs: the per-test map below (docs/TESTING.md "Coverage map").
   if (tierName === 'all' && !explain) process.env.DIGI_GATE_COVERAGE ??= '1';
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
-    commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
+    specs.push({
+      verb: 'affected',
+      diff: baseArgs(),
+      targets: ['rust-tests'],
+      flags: ['--exclude', '!tag:rust-cached'],
+    });
   }
-  console.log(`gate: ${commands[0][0]} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
+  if (shard && (!tier || tier.runMany || tier.ownedDevice)) {
+    console.error('gate: --shard goes with a level that has no device selection (test, changed, integration)');
+    process.exit(2);
+  }
+  if (shard) {
+    // The durations to balance by: only the file asked for. Every shard must read the same inputs or the shards would not partition the
+    // tasks, so nothing is picked up by itself (a gate run that ends between two shards would change the split); without one it hashes.
+    let seconds;
+    if (durationsFile) {
+      try {
+        seconds = readDurations(durationsFile);
+      } catch (error) {
+        // Every shard must split the same way: a file that one shard cannot read must not make that shard split alone.
+        console.error(`gate: durations ${durationsFile} not read (${error.message})`);
+        process.exit(2);
+      }
+    }
+    const sharded = [];
+    for (const spec of specs) {
+      const graphArgs = renderCommand(spec).filter((arg) => !asksExplain([arg]));
+      const graph = spawnSync('node', ['tools/nx/nx.mjs', ...graphArgs, '--graph=stdout'], {
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+      });
+      if (graph.status !== 0) {
+        console.error(`gate: the task graph for the shard failed:\n${(graph.stderr || graph.stdout).slice(-2000)}`);
+        process.exit(graph.status ?? 1);
+      }
+      const plan = planShard(parseGraph(graph.stdout), spec.targets, shard.index, shard.count, seconds);
+      console.log(
+        `gate: shard ${shard.index}/${shard.count} (${plan.how}): ${plan.tasks.length} of ${plan.selected} tasks of \`${spec.verb} -t ${spec.targets.length} targets\``,
+      );
+      if (explain) for (const task of plan.tasks) console.log(`gate: shard task ${task}`);
+      const part = shardCommand(spec, plan.projects);
+      if (part) sharded.push(part);
+    }
+    if (!sharded.length) console.log(`gate: shard ${shard.index}/${shard.count} has no tasks`);
+    specs.splice(0, specs.length, ...(explain ? [] : sharded));
+  }
+  if (tier?.byFolder && !explain && !shard) {
+    const { byFolder } = await import('./local-tests.mjs');
+    specs.splice(0, specs.length, ...byFolder(specs, baseArgs()));
+  }
+  const commands = (explain ? explainOnly(specs) : specs).map(renderCommand);
   // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
   // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
   // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.
-  if (tier && !tier.runMany && tier.targets?.includes('lint'))
+  if (tier && !tier.runMany && tier.targets?.includes('lint') && (!shard || shard.index === 1))
     if (explain) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
     else commands.unshift(WORKSPACE_LINT); // first: it is the quickest and fails before the long tasks
   // The device tests the changed files select by ownership and the basic device check: test-subset.mjs plans the run (it runs it itself, with the
@@ -397,6 +505,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           ...(wide ? ['--wide'] : []),
           ...(allDevices ? ['--all-devices'] : []),
           ...(reproveFrom ? ['--reprove-from', reproveFrom] : []),
+          ...(details ? ['--details', resolve(details)] : []),
           '--level',
           tierName,
           ...(explain ? [] : ['--run']),
@@ -414,10 +523,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         process.env.DIGI_GATE_BASE,
         '--guard',
         ...(wide ? ['--wide'] : []),
+        ...(allDevices ? ['--all-devices'] : []),
+        ...(details ? ['--details', resolve(details)] : []),
       ],
       { stdio: 'inherit' },
     );
     if (guard.status !== 0) process.exit(guard.status ?? 1);
+    process.env.DIGI_DEVICE_CHECKED = String(process.pid); // the guard checked the branch for the whole selection
   }
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = tier && !explain ? objectState('.') : undefined;
@@ -431,19 +543,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const plan = ownedCommand ? overlapPlan(ownedCommand, process.env) : undefined;
   const concurrent = Boolean(ownedCommand) && !explain && !plan.serial;
   const results = [];
-  const hostTally = newTally();
-  const deviceTally = newTally();
   const runCommand = async (command, { signal, host = false } = {}) => {
     const isArea = command === plan?.device || command === plan?.prebuild || command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
     const tag = concurrent ? (isArea && !host ? 'device' : 'host') : '';
-    const say = (text) => console.log(tag ? `[${tag}] ${text}` : text);
+    const say = (text) => note(tag ? `[${tag}] ${text}` : text);
     say(`gate: ${file} ${fileArgs.join(' ')}`);
     const startedAt = Date.now();
     // A tier run keeps its trace in out/runs/gate/<stamp>/: Nx's task profile and the emulator slot waits.
     // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
     let traceDir;
-    const env = { ...process.env };
+    const env = { ...process.env, DIGI_NX_TICKS: '1' };
     if (tier && !explain) {
       traceDir = resolve(
         'out/runs/gate',
@@ -476,7 +586,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
     const tally = isArea && !host ? deviceTally : hostTally;
     const onLine = (line) => tallyLine(tally, line);
-    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine });
+    const hideTicks = !process.env.CI && !process.env.DIGI_NX_TICKS;
+    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks, divert });
     let auditFailed = false;
     if (recording && !signal?.aborted) {
       const mode = readAuditMode(process.env);
@@ -522,7 +633,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const first = Math.min(...results.map((r) => r.startedAt));
     // Nx records the run in its task history when the command ends; the durations come from there.
     try {
-      console.log(`gate: this run, from the Nx task history\n${report(readRuns(first))}`);
+      narration(`gate: this run, from the Nx task history\n${report(readRuns(first))}`);
     } catch (error) {
       console.log(`gate: no task history (${error.message})`);
     }
@@ -533,11 +644,23 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         [retrySummary, 'retry summary'],
       ]) {
         try {
-          console.log((r.tag ? `[${r.tag}] ` : '') + summary(r.traceDir));
+          const text = (r.tag ? `[${r.tag}] ` : '') + summary(r.traceDir);
+          narration(text);
+          if (details && summary === retrySummary && !text.endsWith('retried (0)')) console.log(text);
         } catch (error) {
           console.log(`gate: no ${what} (${error.message})`);
         }
       }
+    }
+  }
+  // Files of this run that had the real DSP and never used it: advice, never a failure.
+  if (results.length && !explain) {
+    try {
+      const since = Math.min(...results.map((r) => r.startedAt));
+      const mine = readTestFiles([resolve('.')], since).filter((r) => r.lane === basename(resolve('.')));
+      for (const line of unusedDspLines(mine)) console.log(line);
+    } catch (error) {
+      console.log(`gate: no report of the unused real DSP (${error.message})`);
     }
   }
   // The coverage map of the device runs of this gate: a step after the run, never a failure of it.

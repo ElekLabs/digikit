@@ -1,6 +1,6 @@
 | machines.dks, the hooks both devices share: the machine page's draw and code entries. Each continues in the stock code through the tail the port file makes
 | (`dk_tail_<hash of the hook>`) and leaves as `rts` through `jmp mf_ret_*` (`dk_ret_<hash>`; the aliases are the `[object.externs]` of module.toml), so the routines hold no
-| firmware bytes and one routine serves both devices. `DKRT_MF_TAB` holds the registry words of the image's `rows_info` (`info.rs`).
+| firmware bytes and one routine serves both devices. `DKRT_MF_TAB` holds the registry words of the image's `rows_info` (`image_table.rs`).
 
     .text
     .balignw 4, 0x4e71
@@ -17,28 +17,6 @@ mf_list_getter:
     jsr     dks_list_getter
     move.l  (%sp)+,%d0
     rts
-
-    .globl mf_draw_hook
-mf_draw_hook:
-    move.l  8(%sp),-(%sp)
-    move.l  8(%sp),-(%sp)
-    jsr     dks_native_draw
-    addq.l  #8,%sp
-    tst.l   %d0
-    beq.s   1f
-    cmpi.l  #2,%d0
-    beq.s   2f
-    jmp     mf_ret_draw
-1:  jmp     dk_tail_04bb3ae8
-2:  move.l  8(%sp),-(%sp)               | original stack: return, view, canvas; each callee sees return, view, canvas
-    move.l  8(%sp),-(%sp)
-    jsr     mf_stock_draw               | the stock function from its first instruction: called, so the stock `rts` returns here
-    addq.l  #8,%sp
-    move.l  8(%sp),-(%sp)
-    move.l  8(%sp),-(%sp)
-    jsr     dks_native_overlay
-    addq.l  #8,%sp
-    jmp     mf_ret_draw
 
     .globl mf_code_hook
 mf_code_hook:

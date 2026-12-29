@@ -1,5 +1,5 @@
 // What the run controls of the title bar say and offer, from the emulator's state: pure, so a test reads the decisions without a DOM.
-// Labels and shortcuts come from the command table (commands/). Reopen last workspace at start and the default modules are on the Settings page. Restore checkpoint stays an app preference until the workspace takes it over.
+// Labels and shortcuts come from the command table (commands/). Start emulator when the app opens and the default modules are on the Settings page. Restore checkpoint is the open workspace's setting.
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
 import type { CommandState } from './command-router';
@@ -23,7 +23,7 @@ export interface ReloadMenuState {
   reload: CommandState;
   coldBoot: CommandState;
   restoreOn: boolean;
-  /** Whether the workspace's restore choice can change now: a hold (an automatic checkpoint) refuses it, and the item says why. */
+  /** Whether the workspace's restore choice can change now: a hold (an automatic checkpoint) or no emulator section refuses it, and the item says why. */
   restore: Explained;
   /** The time of the checkpoint ("14:32"), or undefined when there is none. */
   checkpoint?: string;
@@ -71,7 +71,7 @@ export function reloadMenuItems(s: ReloadMenuState, a: ReloadMenuActions): MenuI
       label: 'Restore checkpoint',
       checked: s.restoreOn,
       detail: s.checkpoint ?? 'none yet',
-      disabled: s.restore.visible && !s.restore.enabled,
+      disabled: !s.restore.enabled,
       title: s.restore.reason,
       toggle: () => a.chooseRestore(!s.restoreOn),
     },

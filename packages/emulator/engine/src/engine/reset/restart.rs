@@ -37,7 +37,7 @@ impl Engine {
             reset.base_bytes,
             &mut report,
             Start::Cold,
-            None,
+            (!reset.initial_buttons.is_empty()).then_some(reset.initial_buttons.as_slice()),
             None,
         ) {
             Ok(Some(ticket)) => {

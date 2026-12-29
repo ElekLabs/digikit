@@ -1,0 +1,9 @@
+id: test-name-no-device
+snapshots:
+  "it('boots', () => {});\n":
+    labels:
+      - source: |
+          it('boots', () => {});
+        style: primary
+        start: 0
+        end: 23

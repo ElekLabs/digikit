@@ -1,6 +1,6 @@
 //! The static of the image: the one ViewPool.
 
-use dkrt_input_keys::UiTask;
+use dkrt_abi::ui_task::UiTask;
 use dkrt_ui_views::ViewPool;
 
 /// The one pool of the image. All zero is its initial state (.bss): no firmware table, every slot free. `ui_views_init` (from `module_views.c`, when the first view is opened) starts it.

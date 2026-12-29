@@ -50,3 +50,26 @@ fn enabled_channels_count_the_bus_clock_and_others_stay_plain() {
     assert_eq!(b.read32(0xfc07_800c), Ok(132_000));
     assert_eq!(b.read32(DTCN0), Ok(0));
 }
+
+#[test]
+fn the_reset_status_register_reads_what_the_host_set_and_a_soft_reset_request_leaves_it() {
+    use machine::board::{RCM_RCR, RCM_RSR, RSR_POWER_ON, RSR_SOFT};
+    let mut b = board();
+    b.map_zeroed_ram_page(0xEC00_0000).unwrap(); // the page the emulator maps for the peripheral window
+    assert_eq!(b.read8(RCM_RSR), Ok(0), "unset: the host did not say");
+    b.set_reset_status(RSR_POWER_ON);
+    assert_eq!(b.read8(RCM_RSR), Ok(RSR_POWER_ON), "a cold start");
+    b.write8(RCM_RCR, 0x80).unwrap();
+    assert!(b.soft_reset_requested());
+    assert_eq!(
+        b.read8(RCM_RSR),
+        Ok(RSR_POWER_ON),
+        "the machine does not reset itself: the next boot is told"
+    );
+    b.set_reset_status(RSR_SOFT);
+    assert_eq!(
+        b.read8(RCM_RSR),
+        Ok(RSR_SOFT),
+        "the boot after a guest reset"
+    );
+}

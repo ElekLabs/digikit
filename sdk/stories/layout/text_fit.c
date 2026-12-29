@@ -10,7 +10,7 @@ static void text_fit_showcase(const dk_canvas *c)
     dk_layout_rows(c, 3, 2, rows);
     for (unsigned i = 0; i < 3; i++) {
         char out[33];
-        unsigned n = dk_text_append(out, 0, 32, "FITTING TEXT", 32);
+        unsigned n = dk_text_fit_append(out, 0, 32, "FITTING TEXT", 32);
         dk_sub_canvas box =
             dk_layout_inset(&rows[i].canvas, 0, 0, (int32_t)rows[i].canvas.width - room[i], 0);
         dk_text_fit(&box.canvas, out, n, room[i]);
@@ -37,8 +37,8 @@ static const dk_story text_fit_stories[] = {
      "one text in boxes of 60, 30 and 0 pixels: whole, cut by whole characters, and nothing",
      DK_STORY_PAGE},
     {"text-fit-screen-edge", text_fit_screen_edge, 0,
-     "a text 0 to 5 rows below its box: in a box inside the screen refused whole, in a box at the screen bottom cut by the bitmap's edge (clips on purpose)",
-     DK_STORY_SCREEN},
+     "a text below its box: not drawn when the box ends inside the screen, cut when the box ends at the bottom of the screen",
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_layout_text_fit(unsigned *count)

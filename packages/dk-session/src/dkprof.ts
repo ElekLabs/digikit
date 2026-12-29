@@ -68,6 +68,22 @@ export interface ProfileReportRequest {
   loads?: LoadTableJson;
   /** Module id to the `dksharc::Analysis` of its DSP code (`moduleAnalyse`): SHARC counters are also added per loop. */
   analyses?: Record<string, unknown>;
+  /**
+   * The texts dkprof reads the stage table from (`stageInputOf`): SHARC series also get `stages`, the counts per part. Without a table the report
+   * has `stages_unavailable`, the reason.
+   */
+  stages?: {
+    /** The device and image, named in a reason. */
+    device: string;
+    /** A reason the texts cannot be had (no such device, no firmware with this hash, a file that did not read). */
+    unavailable?: string;
+    /** `devices/<stem>-chain.toml`, as text. */
+    chain?: string;
+    /** The `dsp/stage` file of the port of the image (or the whole port), as text. */
+    port?: string;
+  };
+  /** A `dk.calibration/1`: the stage rows also get estimated device cycles per block (the factor of the DSP rows). */
+  calibration?: unknown;
   top?: number;
 }
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { supervisor, RpcError } from '@digi/control-client';
-import { fileHashHex, type LogKindName } from '@digi/dk-session';
+import { fileHashHex, type LogCheckSource, type LogKindName } from '@digi/dk-session';
 import { reloadModules } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { Device } from '../firmware-inputs.ts';
 import { emulatorRead } from '../device/boot-window-emulator.ts';
@@ -47,6 +47,8 @@ export interface DevEmu extends StepEmu {
   /** `dev.reload`: apply the objects on disk to the running runtime (a byte swap when only UI modules changed). */
   devReload(): Promise<DevReloadReport>;
   readonly modules: ModuleChannel;
+  /** INFO and the log pages of the runtime: what the log check of a call reads. */
+  readonly log: LogCheckSource;
   /** The headroom of the module and service arena, or null when the runtime does not report it. */
   arena(): Promise<ArenaFigures | null>;
   /** Let go of the daemon and leave it running. */
@@ -92,6 +94,7 @@ export function devEmuOf(session: Session, dsp: DspMode): DevEmu {
     device,
     dsp,
     runDir: session.runDir,
+    log: dk,
     clock: rt.clock,
     ui: rt.ui,
     status: () =>

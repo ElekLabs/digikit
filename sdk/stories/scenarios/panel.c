@@ -1,4 +1,4 @@
-/* Scenario: a list with side panels under key script (script.h). The behaviour is the real SidePanel of dkcontrols (a left and a right panel); the frames draw the side panel component
+/* Scenario: a list with side panels under key script (script.h). The behaviour is the real MODULES browser of the device (its focus holds the list and a left and a right panel as components); the frames draw the side panel component
    (<dk/ui/components/side_panel.h>) over a list, the open panel from what the behaviour reports. Script: LEFT opens the left panel, RIGHT goes back, RIGHT opens the right panel, NO goes back. */
 #include <dk/ui/ui.h>
 #include "../script.h"
@@ -16,10 +16,12 @@ static const dk_story_step panel_steps[PANEL_STEPS] = {
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_NO, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_NO, DK_STORY_RELEASE, 0, 0}, 0}};
 
+static const dk_story_entry panel_entries[] = {{"kick", "KICK"}, {"snare", "SNARE"}};
+
 static const dk_story_script panel_script = {
-    .component = DK_SCRIPT_PANEL,
-    .has_left = 1,
-    .has_right = 1,
+    .component = DK_SCRIPT_LIST,
+    .entries = panel_entries,
+    .entry_count = 2,
     .steps = panel_steps,
     .step_count = PANEL_STEPS,
 };
@@ -81,17 +83,14 @@ static void panel_scenario_5(const dk_canvas *c)
 
 static const dk_story panel_stories[] = {
     {"panel-scenario-1-start", panel_scenario_1, 0,
-     "scenario, step 1: both panels closed: the two edge tabs over the list", DK_STORY_PAGE},
-    {"panel-scenario-2-left", panel_scenario_2, 0,
-     "scenario, step 2, key LEFT: the left panel opens over the list", DK_STORY_PAGE},
-    {"panel-scenario-3-back", panel_scenario_3, 0,
-     "scenario, step 3, key RIGHT: RIGHT returns to the list; the left panel is closed",
+     "step 1, both panels closed: a tab at each edge of the list", DK_STORY_PAGE},
+    {"panel-scenario-2-left", panel_scenario_2, 0, "step 2, LEFT: the left panel opens",
      DK_STORY_PAGE},
-    {"panel-scenario-4-right", panel_scenario_4, 0,
-     "scenario, step 4, key RIGHT: RIGHT opens the right panel", DK_STORY_PAGE},
-    {"panel-scenario-5-no", panel_scenario_5, 0,
-     "scenario, step 5, key NO: NO on its tap panel_steps from the panel back to the list",
+    {"panel-scenario-3-back", panel_scenario_3, 0, "step 3, RIGHT: the left panel closes",
      DK_STORY_PAGE},
+    {"panel-scenario-4-right", panel_scenario_4, 0, "step 4, RIGHT: the right panel opens",
+     DK_STORY_PAGE},
+    {"panel-scenario-5-no", panel_scenario_5, 0, "step 5, NO: back to the list", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_scenarios_panel(unsigned *count)

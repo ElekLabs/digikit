@@ -88,15 +88,7 @@ impl Provider {
         if self.table.is_null() {
             return OK;
         }
-        let r = ((*self.table).put)(
-            id.as_ptr(),
-            id.len() as u32,
-            key.as_ptr(),
-            key.len() as u32,
-            value.as_ptr(),
-            value.len() as u32,
-        );
-        nothing_to_layer(r)
+        nothing_to_layer(self.layer_put(id, key, value))
     }
 
     /// The remove, before the record drops the key: the answers are those of `put` (`E_SET_OFF` is `OK`, another negative is the module's). A key that is not there is `OK`.
@@ -104,9 +96,38 @@ impl Provider {
         if self.table.is_null() {
             return OK;
         }
-        let r =
-            ((*self.table).remove)(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32);
-        nothing_to_layer(r)
+        nothing_to_layer(self.layer_remove(id, key))
+    }
+
+    /// The table's own answer to a write, for a caller that writes the project alone (`Settings` in the project scope): `E_SET_OFF` when no table is set or the provider has
+    /// nothing to layer now.
+    pub unsafe fn layer_put(&self, id: &[u8], key: &[u8], value: &[u8]) -> i32 {
+        if self.table.is_null() {
+            return E_SET_OFF;
+        }
+        ((*self.table).put)(
+            id.as_ptr(),
+            id.len() as u32,
+            key.as_ptr(),
+            key.len() as u32,
+            value.as_ptr(),
+            value.len() as u32,
+        )
+    }
+
+    /// The table's own answer to a remove (as `layer_put`).
+    pub unsafe fn layer_remove(&self, id: &[u8], key: &[u8]) -> i32 {
+        if self.table.is_null() {
+            return E_SET_OFF;
+        }
+        ((*self.table).remove)(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32)
+    }
+
+    /// The user removed the module of the file `path`. No table: nobody keeps a list.
+    pub unsafe fn module_removed(&self, path: &[u8]) {
+        if !self.table.is_null() {
+            ((*self.table).module_removed)(path.as_ptr(), path.len() as u32);
+        }
     }
 }
 
@@ -132,6 +153,7 @@ pub unsafe fn set(table: *const SettingsOverlay) {
         provider_gone();
     } else if !was_loaded && provider().loaded() {
         crate::package::module_ui::scope_changed();
+        crate::package::bindings::project_changed();
     }
 }
 
@@ -146,6 +168,7 @@ pub unsafe fn withdraw(rec: usize) {
 unsafe fn provider_gone() {
     crate::package::settings_reload::forget_all();
     crate::package::module_ui::scope_changed();
+    crate::package::bindings::project_changed();
 }
 
 /// Is a table set?
@@ -163,6 +186,20 @@ pub unsafe fn put(id: &[u8], key: &[u8], value: &[u8]) -> i32 {
 
 pub unsafe fn remove(id: &[u8], key: &[u8]) -> i32 {
     provider().remove(id, key)
+}
+
+/// The table's own answer to a write (`Provider::layer_put`): the project scope of `Settings`.
+pub unsafe fn layer_put(id: &[u8], key: &[u8], value: &[u8]) -> i32 {
+    provider().layer_put(id, key, value)
+}
+
+/// The table's own answer to a remove (`Provider::layer_remove`).
+pub unsafe fn layer_remove(id: &[u8], key: &[u8]) -> i32 {
+    provider().layer_remove(id, key)
+}
+
+pub unsafe fn module_removed(path: &[u8]) {
+    provider().module_removed(path)
 }
 
 #[cfg(test)]

@@ -105,6 +105,10 @@ test('the detail of a CPU crash holds the vector, the registers, the stack and t
   expect(text).toContain('kept on the card as dk/fault (survives power cycles)');
   expect(text).toContain('vector 4 (illegal instruction), format 2, sr 2700');
   expect(text).toContain("in module 'test/crash' (index 0)");
+  const second = ev(3, 'CRASH_MOD', [0x100, 0, 1, 0, 4], 1);
+  expect(faultDetail(crash, [...events.slice(0, 3), second])).toContain(
+    "while module 'test/crash' (index 0) was running; during fini",
+  );
   expect(text).toContain('d0 00000001  d1 00000002  d2 00000003  d3 00000004');
   expect(text).toContain('+000  0000dead 0000beef');
   expect(text).toContain('events before the crash (oldest first):');

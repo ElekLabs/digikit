@@ -130,18 +130,30 @@ extern "C" fn text_height_in(me: *const CCanvas, font: u32) -> i32 {
 
 /// A `dk_clip_count` of sdk/include/dk/platform/sub_canvas.h.
 #[repr(C)]
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct CClipCount {
     pixels: u32,
     chars: u32,
 }
 
+impl CClipCount {
+    /// Everything the story did not draw: lit pixels and characters.
+    pub fn clipped(self) -> u64 {
+        u64::from(self.pixels) + u64::from(self.chars)
+    }
+
+    /// The characters left out of its texts, by a box or by a component.
+    pub fn text(self) -> u64 {
+        u64::from(self.chars)
+    }
+}
+
 /// Runs `story` on `canvas`: `story` is given the C table (as the page) and a record to count into, and draws in a counted box (sdk/stories/run.c, host/contexts.c). Returns what the
-/// boxes cut off: the lit pixels and the characters they did not draw.
+/// boxes cut off (the lit pixels and the characters they did not draw) and what its components left out of a text.
 pub fn run(
     canvas: &mut dyn Target,
     story: impl FnOnce(*const std::ffi::c_void, *mut CClipCount),
-) -> u64 {
+) -> CClipCount {
     let table = CCanvas {
         width: canvas.width(),
         height: canvas.height(),
@@ -162,7 +174,7 @@ pub fn run(
     };
     let mut cut = CClipCount::default();
     story((&table as *const CCanvas).cast(), &mut cut);
-    u64::from(cut.pixels) + u64::from(cut.chars)
+    cut
 }
 
 #[cfg(test)]

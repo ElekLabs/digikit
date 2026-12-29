@@ -12,6 +12,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -297,7 +298,8 @@ def suggest_group_title(group: Row, cpu: str, rows: Sequence[Row]) -> tuple[str,
     """Summarize the recorded class or role distribution and decoder hints."""
     gid = int(group["id"])
     if gid < 0:
-        return "Ungrouped functions", ""
+        # -2: the SHARC catalog's ungrouped functions that are no candidates
+        return "Ungrouped non-candidates" if gid == -2 else "Ungrouped functions", ""
     classes = parse_counts(group["top_classes"])
     if cpu == "cf":
         if classes:
@@ -440,12 +442,27 @@ def build_payload(
             }
         )
         if cpu == "sharc":
+            # A catalog from before this column held only candidates.
+            if r.get("candidate"):
+                out_rows[-1]["cand"] = r["candidate"] == "1"
             out_rows[-1]["dsp"] = {
                 key: r.get(key, "")
                 for key in ("bytes", "callers", "callees", "loops", "do", "prof_insns")
             }
             if r.get("cost"):
                 out_rows[-1]["dsp"]["cost"] = json.loads(r["cost"])
+            if r.get("known_name"):
+                out_rows[-1]["known"] = {
+                    "name": r["known_name"],
+                    "src": r["name_source"],
+                    "ref": r["name_ref"],
+                    "mark": r["name_mark"],
+                    "text": r["name_text"],
+                }
+            if r.get("params"):
+                out_rows[-1]["params"] = r["params"]
+            if r.get("observed"):
+                out_rows[-1]["obs"] = r["observed"].split(" | ")
 
     out_groups: list[dict[str, Any]] = []
     for g in keep_groups:
@@ -596,17 +613,37 @@ def device_title(image: str) -> str:
     return "%s OS %s%s" % (DEVICE_NAMES.get(prefix, prefix), version, core)
 
 
-def subtitle(image: str, other: str) -> str:
+def subtitle(image: str, other: str, cpu: str = "cf") -> str:
+    what = "functions" if cpu == "sharc" else "candidates"
     if not other:
-        return "%s candidates." % device_title(image)
-    return "%s candidates, paired with %s." % (
+        return "%s %s." % (device_title(image), what)
+    return "%s %s, paired with %s." % (
         device_title(image),
+        what,
         device_title(other),
     )
 
 
+# Lines from a `<tag>:begin` to a `<tag>:end` comment of the template: `sharc` blocks are only for SHARC
+# pages, `observed` blocks only for pages whose rows hold observations.
+def _block(tag: str) -> re.Pattern[str]:
+    mark = r"^[ \t]*(?://|<!--) " + tag
+    return re.compile(
+        mark + r":begin(?: -->)?\n(.*?)" + mark + r":end(?: -->)?\n",
+        re.MULTILINE | re.DOTALL,
+    )
+
+
+SHARC_BLOCK = _block("sharc")
+OBSERVED_BLOCK = _block("observed")
+
+
 def render(template: str, payload: Mapping[str, Any], sub: str) -> str:
     data = json.dumps(payload, separators=(",", ":")).replace("<", "\\u003c")
+    keep = r"\1" if payload.get("cpu") == "sharc" else ""
+    rows = [*payload.get("rows", ()), *payload.get("linked_rows", ())]
+    observed = r"\1" if any("obs" in r for r in rows) else ""
+    template = SHARC_BLOCK.sub(keep, OBSERVED_BLOCK.sub(observed, template))
     return template.replace("__SUBTITLE__", html.escape(sub)).replace("__DATA__", data)
 
 
@@ -724,6 +761,23 @@ def add_sharc_costs(artifacts: FirmwareArtifacts, rows: list[Row]) -> None:
             row["cost"] = json.dumps(cost_evidence(cost, follow_calls=False))
 
 
+def add_observations(artifacts: FirmwareArtifacts, rows: list[Row]) -> None:
+    """The observed responses of each function, when the catalog has them."""
+    from tools.sharc_dev import sharc_observations, sharc_working_names
+
+    with closing(open_ro(str(artifacts.database_path()))) as db:
+        found: dict[int, list[str]] = defaultdict(list)
+        for entry, fact in sharc_working_names.beside_the_name(db).items():
+            found[entry].append("%s (%s)" % fact)
+        if _has(db, "observed"):
+            for r in sharc_observations.responses(sharc_observations.load(db)):
+                found[r.function].append("%s (%s)" % sharc_observations.describe(r))
+    for row in rows:
+        lines = found.get(int(row["addr"], 16))
+        if lines:
+            row["observed"] = " | ".join(lines)
+
+
 def export_review(
     image: str | None,
     core: str | None,
@@ -741,6 +795,7 @@ def export_review(
     rows, groups, edges, peer = read_catalog(artifacts)
     if cpu == "sharc":
         add_sharc_costs(artifacts, rows)
+        add_observations(artifacts, rows)
     other = default_peer if peer is None else peer
     if args.other:
         requested = (
@@ -801,7 +856,7 @@ def export_review(
     if addrmap is not None:
         payload["address_map_url"] = quote(addrmap.name)
     template = Path(TEMPLATE).read_text(encoding="utf-8")
-    sub = subtitle(image, other)
+    sub = subtitle(image, other, cpu)
     page = render(template, payload, ("SHARC · " if cpu == "sharc" else "") + sub)
     out.parent.mkdir(parents=True, exist_ok=True)
     page_bytes = page.encode("utf-8")

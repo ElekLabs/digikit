@@ -5,9 +5,17 @@ It keeps the card, firmware choice and a collection of captures or listening fil
 you can still open on its own, with no firmware, card or MIDI connection.
 
 The **Workspace** menu sits in the title bar, left of the target. It shows for
-every target on every page. While a device is the target, or when the workspace has no
-emulator section, the items that only make sense for the emulator (Start Emulator, Revert to
-Checkpoint, Firmware) are hidden; the workspace stays open.
+every target on every page. It has only the items of the workspace. While a device is the
+target, or when the workspace has no emulator section, **Revert to Checkpoint** is hidden.
+
+The items of the emulator are in the **Target** menu. One row shows **Start Emulator** when
+the emulator is stopped, and **Stop Emulator** when it runs. **Firmware** and **Card** are
+below it. While a device is the target, Start Emulator, Firmware and Card are hidden. Stop
+Emulator stays while the emulator runs. One exception: after a failed start that still holds
+the card, Stop Emulator stays enabled while a device is the target.
+
+The Target button is locked only during a target switch. While an install, upload or flash
+runs, the menu opens, and the rows that change the target or the emulator are grey.
 
 ## Targets
 
@@ -28,7 +36,8 @@ mounted card stays mounted.
 - **Quit.** The window's close button (the frame on Windows and Linux, the red button on macOS) and
   Cmd+Q (macOS) go through the page: the app holds the request back and the page asks the question
   above. If the page does not answer within 3 seconds, the app quits and keeps the last document the
-  page sent to its working folder, with the card's overlay.
+  page sent to its working folder, with the card's overlay. That takes at most 15 seconds; a card that
+does not answer in time is left out and the document is kept alone.
 - Save, Close and the native menu wait while the target switches.
 
 ### New Workspace
@@ -64,6 +73,8 @@ The captures recorded in the workspace carry their target (`emulator` or
 **Restore Checkpoint** in the Reload menu is `emulator.restoreCheckpoint` of the open
 workspace; the Reload button's label follows it. **Settings › New workspaces › Restore
 checkpoint** is the default of a new workspace.
+The menu item changes the open workspace only. A workspace with no emulator section has no
+such choice, and the item is grey and says why. Both default to on.
 
 ## How a workspace is saved
 
@@ -137,7 +148,7 @@ folder's; a copy older than the folder is deleted without a question. `recoveryO
 
 ### The window layout
 
-Where the dock and the inspector are (open or closed, sizes, the instruments in each pane, the inspector tab) is saved in `layout.json` in the workspace's location: its saved folder, or the unsaved slot. The file is outside the document. A change of the layout never marks the workspace changed and needs no Save. The page writes it by itself one second after the last change (`workspace_layout_write`: a temp file whose name does not start with `.tmp`, then a rename; the JSON is checked and capped at 64 KiB). `persist` never writes it, and its sweep always keeps it. Save As copies the file to the new folder.
+Where the dock and the inspector are (open or closed, sizes, the tabs and the active instrument of each dock side, the inspector tab) is saved in `layout.json` in the workspace's location: its saved folder, or the unsaved slot. The file is outside the document. A change of the layout never marks the workspace changed and needs no Save. The page writes it by itself one second after the last change (`workspace_layout_write`: a temp file whose name does not start with `.tmp`, then a rename; the JSON is checked and capped at 64 KiB). `persist` never writes it, and its sweep always keeps it. Save As copies the file to the new folder.
 
 When a workspace opens, the page applies its `layout.json`; a workspace without one takes the app default (**View → Use Layout as Default**, kept in the profile storage), else the built-in layout. **View → Reset Layout** goes back to that default. Both commands are in the native View menu on macOS and in **Settings → Layout** on every platform.
 
@@ -147,6 +158,9 @@ When a workspace that saved its running state starts cold, the notice strip says
 for example "Started cold: firmware changed since the checkpoint." (the firmware, the DSP core, the
 card or the checkpoint itself). A start that never had a checkpoint says nothing.
 
+When the workspace has Restore checkpoint off and a saved checkpoint exists, the notice says so and
+offers **Turn on**, which sets it for this workspace, for later starts. A Cold Boot shows none.
+
 ## Start with the card you already have
 
 1. Run `mise run wb`. Open firmware if it does not auto-load.
@@ -155,7 +169,7 @@ card or the checkpoint itself). A start that never had a checkpoint says nothing
 3. Choose **Workspace → Save As…**. The initial name is **Untitled Workspace**.
    The picker suggests a new folder under `~/Music/Digikit Workspaces/` when
    available. You can put the folder elsewhere.
-4. Choose **Start emulator** in the Workspace menu when you want to switch
+4. Choose **Start Emulator** in the Target menu when you want to switch
    from the normal card to the private copy. Saving the copy does not stop
    playback or change the original card. **Not mounted** means the workspace is
    open for inspection, and the currently running emulator, if any, is separate.
@@ -261,9 +275,9 @@ The default modules are installed once on a fresh card, then the card is checkpo
 means the app built the card (`origin` `built` in `workspace.json`) and no checkpoint exists:
 an imported image, folder or command-line card, a used card, and a document from before the
 field get none. The Runtime, DSP and Target choices made while a workspace is open are
-edits of its document; the global preferences are the defaults of a new workspace. With
-Auto-load firmware ticked, the app opens the last workspace again at start (or only selects
-its device when the workspace's target is a device).
+edits of its document; the global preferences are the defaults of a new workspace. The app
+opens the last workspace again at start (or only selects its device when the workspace's target
+is a device); with "Start emulator when the app opens" on, it also starts its emulator.
 
 ## The document, `dk.workspace/3`
 

@@ -10,18 +10,18 @@ and the device profiles (`devices/*.toml`).
 | --- | --- | --- |
 | `decl/` | The contract spec, one TOML file per concern (below): the runtime version, the imports with their `service`, `since` and `context`, machine and effect layouts, log kinds, protocol numbers, limits, settings. | yes |
 | `include/dk/core/` | The module contract: `<dk/core/module.h>` (`dk_module_def`, `dk_module_ctx` and the prototypes of every import), `<dk/core/log.h>`, `<dk/core/mem.h>`, `<dk/core/time.h>` (the runtime services), `<dk/core/trace.h>` (trace marks), `<dk/core/bytes.h>` (big-endian 32-bit access, header only), `<dk/core/text.h>` (bounded text: length, copy, equal, append, concatenate, number text, truncation, size and time text), `<dk/core/path.h>` (join, parent, leaf) and `<dk/core/status.h>` (the `DK_E_*` status codes; generated, do not edit). No device access. | `module.h`, `log.h`, `mem.h`, `time.h`, `trace.h`, `bytes.h`, `text.h`, `path.h` yes; `status.h` no |
-| `include/dk/platform/` | What the device provides, one header per service group: `ui.h` (menus, lists and dialogs on the screen), `param.h` (read and write a machine parameter from a `dk_machine_param_on_click` callback), `settings.h`, `files.h` (file listing and writing), `io.h`, `job.h` (background jobs), `hash32.h`, `usb_bulk.h`, `intro.h`, `data.h`. | yes |
+| `include/dk/platform/` | What the device provides, one header per service group: `ui.h` (menus, lists and dialogs on the screen), `parameters.h` (find, read and set any parameter of a loaded module), `settings.h`, `files.h` (file listing and writing), `io.h`, `job.h` (background jobs), `hash32.h`, `usb_bulk.h`, `intro.h`, `data.h`. | yes |
 | `include/dk/page/` | Pages: `page.h` (the frame and event of a canvas page, the page flags). | yes |
 | `include/dk/ui/` | The design system in tiers: `metrics/`, `widgets/`, `components/`, `layout/`, `screens/`, `stock/`, and `dk/ui/ui.h` including them (docs/design/design-system.md). | yes |
-| `include/dk/chooser/` | The slot list chooser (`chooser.h`) and its pure functions of row sort order and pool row text (`logic.h`). | yes |
+| `include/dk/chooser/` | The slot list chooser (`chooser.h`) and the declarations of its pure functions of row sort order, pool row text and INFO lines (`logic.h`; the code is the system package's, `runtime/apps/ui-components/src/row_sort.c` and `sample_text.c`). | yes |
 | `include/dk/settings/` | `page.h`: a saved settings page from a table of fields (bool, int, enum). | yes |
 | `include/dk/sample/` | Sample components: `pool.h` (per-module stereo sample pool), `view.h` (waveform drawing for native pages) and `picker.h` (on-device sample picker for a 16-entry pool). | yes |
 | `include/dk/<surface>/gen/` | C layouts and constants generated from `sdk/decl`, in the folder of the surface they belong to: the prototypes of a service's imports (`ui/gen/imports.h`), `machines/gen/machine.h`, `fx/gen/fx.h`, `page/gen/page_consts.h`, `sample/gen/sample.h` (the word layout of a sample pool entry). | no |
 | `include/dk/shared/` | What serves no single surface, all generated: `imports.h` (includes every service's prototypes), `handles.h`, `keys.h`, `limits.h`, `records.h`, `log_kinds.h`. | no |
 | `include/dk/runtime/` | The runtime surface: `query.h` (the query table of a workbench page) and `wire.h` (protobuf wire helpers of its codecs), with the generated imports of the runtime in `gen/`. | yes |
-| `src/` | Compiled SDK sources, in the folders of `include/dk/`: `chooser/chooser.c`, `chooser/logic.c`, `core/text.c`, `core/path.c`, `sample/picker.c`, `settings/field.c`, `settings/page.c`. The packer builds them into one SDK library and links the functions a module calls (`--gc-sections` drops the rest); a module does not list them in its `module.toml`. | yes |
+| `src/` | Compiled SDK sources, in the folders of `include/dk/`: `chooser/chooser.c`, `sample/picker.c`, `settings/field.c`, `settings/page.c`. The packer builds them into one SDK library and links the functions a module calls (`--gc-sections` drops the rest); a module does not list them in its `module.toml`. | yes |
 | `dsp/` | SHARC+ code by concept (`osc/`, `filter/`, `dynamics/`, `delay/`, `util/`, `sample/`). See [dsp/README.md](dsp/README.md). `dsp/contract/` is on the SHARC+ include path and holds the call convention (`call.inc`), the includes generated from `sdk/decl` (`dk_fx.inc`, `dk_machine.inc`, `dk_sample_pool.inc`) and the hand-written `dk_trace.inc` (see Tracing). | yes |
-| `templates/` | Module templates for `mise run module:new`: `machine/`, `fx/`, `tool/`. | yes |
+| `templates/` | Module templates for `mise run module:new`: `machine/`, `fx/`, `tool/`, `lfo-shape/`, `service/`. | yes |
 | `tests/` | Host C tests, in the folders of `include/dk/` (`sdk:test-host`). | yes |
 | `../runtime/core/vectors/` | Fit and settings expected results shared by the Rust, Python and web tests. They belong to the runtime, not to the SDK. | no |
 
@@ -84,10 +84,10 @@ git diff --no-index /tmp/base-decl /tmp/new-decl | git apply --directory=sdk/dec
 
 With no arguments it converts `sdk/sdk.toml` in place and removes it.
 
-## Entry point, services and builder calls
+## Entry point and services
 
 A module defines one constant, `dk_module` (`<dk/core/module.h>`), and reaches the device through named imports. The prototypes of the imports,
-including the builder calls that declare machines and effects, are generated into `include/dk/shared/imports.h` from the `[[import]]` entries of
+are generated into `include/dk/shared/imports.h` from the `[[import]]` entries of
 `sdk/decl`. Each import has a `service`, a `since` (the runtime version that added it) and a `context`; the generated header repeats the last two
 in the comment of each prototype.
 
@@ -96,9 +96,9 @@ A service that a service file (`.dks`) provides marks its imports `provided = tr
 (`fw`, `builder`, `glue`) that holds the function written by hand, for a function that converts a callback or a handle. An import without `wrapper` is a pure
 wrapper over the service crate's `build::*` function (the name without `dk_` and a leading `module_ctx_`): `patchkit gen` writes it, with the type check against
 the import's signature and the export list `gen_exports::exports()`, to `services/<service>/dks/src/gen_exports.rs`. A pure wrapper cannot take a
-callback argument. A new builder call is an `[[import]]` and the `build::*` function; the generated file follows.
+callback argument. A new call is an `[[import]]` and the `build::*` function; the generated file follows.
 
-- [docs/MODULES.md](../docs/MODULES.md) says what a module is and why: the entry point, services and optional providers, the builder calls,
+- [docs/MODULES.md](../docs/MODULES.md) says what a module is and why: the entry point, services and optional providers, the declaration tables,
   what `module.toml` fixes, the load path and the versions.
 - [docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md) has the steps and a code sample for a machine, an effect and a tool.
 - The naming rules (`dk_<area>_<verb>`, `ctx` and `arg`, `_fn` callback types) are in [docs/plans/sdk.md](../docs/plans/sdk.md) section 10.
@@ -108,7 +108,7 @@ The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `plat
 (`DK_KEY_TRK`, `DK_KEY_TRIG(n)`, type `dk_key`) are in the generated `gen/keys.h`: `patchkit gen` writes them from `[input.keys]` of the device files.
 
 Actions and their default keys are not calls: a module exports two const tables, and the shortcuts service binds them when the module loads. `platform/actions.h` declares `dk_module_actions`
-(an action: id, label, trigger callbacks `on`/`off` or a value range) and `platform/key_bindings.h` declares `dk_module_key_bindings` (the keys of an action: a hold key and a press key or key group):
+(an action: id, label, trigger callbacks `on`/`off`; a value is a parameter, not an action) and `platform/bindings.h` declares `dk_module_bindings` (what controls an action by default: a source, a key chord with a hold key and a press key or key group, or a MIDI CC, NRPN or note number):
 
 ```c
 static void open_page(void *arg, uint32_t index) { /* ... */ }
@@ -116,12 +116,13 @@ static void open_page(void *arg, uint32_t index) { /* ... */ }
 const dk_action_def dk_module_actions[] = {
     {.size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page", .kind = DK_ACTION_TRIGGER, .on = open_page},
 };
-const uint32_t dk_module_actions_count = 1;
+const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def), .action = "mantra", .hold = DK_KEY_TRK, .press = DK_KEY_PAGE},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def), .target = "mantra", .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
 };
-const uint32_t dk_module_key_bindings_count = 1;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 ```
 
 A shortcut that is for one page names it in `.scope`. Declare the page id once and use it in the view's desc and in the action, so a misspelt scope cannot leave a shortcut that never fires (`patchkit pack` cannot see which ids a module opens):
@@ -233,7 +234,7 @@ See [docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md). The plan for the SD
 
 ## SDK-surface coverage
 
-`patchkit-tools imports` lists the SDK imports each `.dkm` links (its import table; the builder calls of `init`, such as `dk_machine_add_page`, `dk_page_add_param` and `dk_fx_routes`, are imports too, so one table covers them). `patchkit-tools coverage` compares the union over the packed modules with the `[[import]]` list of `sdk/decl`, by service. An import that no packed module links fails the run, unless `sdk/coverage-allow.toml` lists it with a reason; an allow-list entry that a module links, or that is not in `sdk/decl`, fails too. A linked name that sdk/decl does not list is an error, except in a service file (`.dks`) for its own link names (`dkc_*`, `dk_fw_*`, `dk_exit_*`, `dk_tail_*`, `dk_ret_*`, `dk_stock_*`, `dk_provider_declare_row`; `SERVICE_LINK_PREFIXES` in `coverage_cli.rs`). An `[[import]]` marked `internal = true` is called by the runtime, so it needs an allow-list entry. Not observable from a pack: the values a call passes (glyphs, routes, parameter kinds, the constants of `[machine]`, `[fx]` and `[page]`) and whether a linked call runs. The fixture calls that close a gap are compiled and linked, and some never run (the `probe` flag of `test/entry-demo`).
+`patchkit-tools imports` lists the SDK imports each `.dkm` links (its import table; service calls are imports too, so one table covers them). `patchkit-tools coverage` compares the union over the packed modules with the `[[import]]` list of `sdk/decl`, by service. An import that no packed module links fails the run, unless `sdk/coverage-allow.toml` lists it with a reason; an allow-list entry that a module links, or that is not in `sdk/decl`, fails too. A linked name that sdk/decl does not list is an error, except in a service file (`.dks`) for its own link names (`dkc_*`, `dk_fw_*`, `dk_exit_*`, `dk_tail_*`, `dk_ret_*`, `dk_stock_*`, `dk_provider_declare_row`; `SERVICE_LINK_PREFIXES` in `coverage_cli.rs`). An `[[import]]` marked `internal = true` is called by the runtime, so it needs an allow-list entry. Not observable from a pack: the values a call passes (glyphs, routes, parameter kinds, the constants of `[machine]`, `[fx]` and `[page]`) and whether a linked call runs. The fixture calls that close a gap are compiled and linked, and some never run (the `probe` flag of `test/entry-demo`).
 
 ```sh
 pnpm nx:pilot run patchkit:sdk-coverage     # packs every module (cached), then the report; not cached itself

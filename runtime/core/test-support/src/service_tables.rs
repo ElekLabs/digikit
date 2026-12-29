@@ -1,4 +1,4 @@
-//! The service's side of the platform tables in the contract suite (docs/plans/extensibility.md, section 7, rules (b) and (c); case T3): a provider's `start_in` opens its tables as the runtime
+//! The service's side of the platform tables in the contract suite (docs/plans/extensibility.md, section 7, rules (b) and (c); `rows_after_stop`): a provider's `start_in` opens its tables as the runtime
 //! lets it (inside the start, as the package `SERVICE_PACKAGE`), and after the service stops (`remove_owner`, the grace, the sweep) every row of every table of the image holds the vacant value,
 //! none holds a word that points into the owner object, and the package is quiet.
 use crate::contract::Fixture;
@@ -21,14 +21,15 @@ pub fn starting<T>(core: &FakeCore, start: impl FnOnce() -> T) -> T {
     out
 }
 
-/// Case T3 for the provider `R`: start it on the fixture's image, take it down the way the lifecycle does, and check what its rows hold.
-pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
+/// `rows_after_stop` for the provider `R`: start it on the fixture's image, take it down the way the lifecycle does, and check what its rows hold.
+pub fn rows_after_stop<R: Recipe>(f: &Fixture) {
+    let _g = crate::contract::locked();
     let mut core = FakeCore::new();
     core.device = f.device;
     (f.image)(&mut core);
-    let started = R::parts(RowBuilder::<R::P>::new(R::NAME))
+    let started = R::parts(RowBuilder::<R::P>::new(R::name()))
         .start(&core)
-        .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME));
+        .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::name()));
     let at = started.owner_range(&core);
     let placed: u32 = core
         .tables()
@@ -43,11 +44,11 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
             t.vacate(SERVICE_PACKAGE, true),
             placed,
             "{}: rows vacated",
-            R::NAME
+            R::name()
         );
         t.clock().pass(GRACE_PASSES);
         t.sweep();
-        assert_eq!(t.quiet(SERVICE_PACKAGE), Quiet::Yes, "{}", R::NAME);
+        assert_eq!(t.quiet(SERVICE_PACKAGE), Quiet::Yes, "{}", R::name());
     }
     started.stop(&core);
     let t = core.tables();
@@ -57,7 +58,7 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
             assert!(
                 t.writer().is_vacant(&desc, row),
                 "{}: row {row} of table {:#x} is not vacant after the stop",
-                R::NAME,
+                R::name(),
                 table.name
             );
         }
@@ -65,7 +66,7 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
             t.writer().words_in(&desc, at.clone()),
             0,
             "{}: a row of table {:#x} points into the stopped service",
-            R::NAME,
+            R::name(),
             table.name
         );
     }

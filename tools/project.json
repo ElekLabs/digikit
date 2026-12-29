@@ -8,6 +8,7 @@
       "{workspaceRoot}/tests/**/*",
       "{workspaceRoot}/packages/patchkit*/**/*",
       "{workspaceRoot}/packages/dkheader/**/*",
+      "{workspaceRoot}/packages/module-tables/**/*",
       "{workspaceRoot}/packages/emulator/control/**/*",
       "{workspaceRoot}/packages/emulator/engine/**/*",
       "{workspaceRoot}/packages/emulator/plusdrive/**/*",
@@ -143,12 +144,29 @@
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "Unit tests of the pure logic of the wb command line (tools/devtools/wb_*.mjs).",
+      "description": "Unit tests of the pure logic of the wb command line (tools/devtools/wb_*.mjs) and of the agent hooks (tools/devtools/hooks/), and the tests of tools/nx (the selector rules of the merge gate over fixture file lists).",
       "inputs": [
         "{workspaceRoot}/vitest.host/devtools-wb.json",
+        "{workspaceRoot}/vitest.host/nx-selection.json",
+        "{workspaceRoot}/tools/nx/*.{mjs,json}",
+        "{workspaceRoot}/tools/nx/tests/*",
+        "!{workspaceRoot}/tools/nx/tests/*.md",
+        "{workspaceRoot}/tools/nx/tia/*.ts",
+        "{workspaceRoot}/tools/nx/tia-explain.ts",
+        "{workspaceRoot}/tools/nx/status/*.mjs",
+        "{workspaceRoot}/tools/nx/gate-history/*.mjs",
+        "{workspaceRoot}/tools/devtools/emu-slot.mjs",
+        "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/tools/devtools/wb*.mjs",
+        "{workspaceRoot}/tools/devtools/hooks/*.mjs",
         "{workspaceRoot}/tools/devtools/tests/*",
-        "{workspaceRoot}/packages/workbench-core/src/audition/heavy-samples.ts",
+        "{workspaceRoot}/tools/patchkit/browser_build/id-list.mjs",
+        "{workspaceRoot}/packages/workbench-core/src/**/*.ts",
+        "{workspaceRoot}/packages/dk-session/src/**/*.ts",
+        "{workspaceRoot}/packages/error-text/src/**/*.ts",
+        "{workspaceRoot}/packages/control-client/src/**/*.ts",
+        "{workspaceRoot}/packages/devices/src/**/*.ts",
+        "{workspaceRoot}/tests/fixtures/protocol/modules-reply*.json",
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
         {
@@ -160,7 +178,7 @@
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
-        "command": "pnpm exec vitest run --config vitest.host.config.ts --project devtools-wb",
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project devtools-wb --project nx-selection",
         "cwd": "."
       }
     }

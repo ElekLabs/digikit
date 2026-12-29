@@ -36,6 +36,8 @@ export interface TakeoverDeps {
   booted(): void;
   /** The target holds the emulator the launcher loaded: no card. */
   holdLauncher(): void;
+  /** The adopted boot did not run: the emulator it left is stopped and its card let go (`emulator.ts`). */
+  abandon(card: string, cause?: unknown): Promise<void>;
 }
 
 export function createTakeover(deps: TakeoverDeps) {
@@ -73,9 +75,23 @@ export function createTakeover(deps: TakeoverDeps) {
     if (!card) return void deps.holdLauncher();
     const spec = await deps.cardSpec(card);
     await deps.hold(card);
-    const result = await deps.takeOver(spec, 'Took over the boot of', { job: run.job!, signal });
-    if (result.kind === 'cancelled') return { kind: 'cancelled' };
-    if (result.kind === 'refused') throw new StartRefused(result.reason);
+    let result: LoadResult;
+    try {
+      result = await deps.takeOver(spec, 'Took over the boot of', { job: run.job!, signal });
+    } catch (error) {
+      await deps.abandon(card, error);
+      throw error;
+    }
+    // adopt ends holding the card and the emulator, or neither: a stop of the run lets both go, as a first boot's does
+    if (result.kind === 'cancelled') {
+      await deps.abandon(card);
+      return { kind: 'cancelled' };
+    }
+    if (result.kind === 'refused') {
+      const refused = new StartRefused(result.reason);
+      await deps.abandon(card, refused);
+      throw refused;
+    }
     if (result.outcome.kind !== 'resumed') deps.booted();
   }
 

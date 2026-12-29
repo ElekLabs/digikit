@@ -18,9 +18,10 @@ import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
 import type { LogStore } from '@digi/workbench-core/log/log-store.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
+import type { AssetStatus } from '@digi/workbench-core/assets/asset-status.ts';
 import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
 import { modulesTransferLibrary } from '@digi/workbench-core/library/modules-transfer-library.ts';
-import { toolchainInputsId } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
+import { toolchainInputs } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
 import type { CompilerProvider } from '@digi/workbench-core/library/module-compiler.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
@@ -35,10 +36,11 @@ export async function portsOfStatus(
   return cf ? lookup(cf.device, cf.version) : undefined;
 }
 
-/** What the build of imported packages needs from the app: the compiler (given the note that shows a wait) and a store for the build cache. */
+/** What the build of imported packages needs from the app: the compiler and a store for the build cache. */
 export interface ModuleBuildDeps {
-  compiler: (note: (text: string | undefined) => void) => CompilerProvider;
+  compiler: CompilerProvider;
   blobs: BlobStore;
+  assets: AssetStatus;
 }
 
 /**
@@ -97,7 +99,7 @@ export function createDesktopEnv(
     },
     read: async (device, path) => new Uint8Array(await host.library.read(device, path)),
   };
-  let inputsId: Promise<string> | undefined;
+  const inputsId = toolchainInputs(wasm);
   const library = modulesTransferLibrary({
     base: async () => ((await host.edition()).kind === 'developer' ? repo : undefined),
     repoModules: {
@@ -106,31 +108,30 @@ export function createDesktopEnv(
     },
     imported: importedSource(host.imported),
     blobs: modules.blobs,
-    async load(note) {
+    async load() {
       const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
       return {
         dkmod: { read: (bytes) => needs.dkmod(bytes), page: (bytes) => needs.dkmodPage(bytes) },
         headers: needs,
         needsOf: (bytes) => needs.of(bytes),
-        compiler: modules.compiler(note),
+        compiler: modules.compiler,
       };
     },
     pages: windowPageEnv,
     async versions() {
       // the runtime and SDK headers of a build are the ones in the inputs bundle
-      inputsId ??= toolchainInputsId(wasm);
-      const id = await inputsId;
+      const id = await inputsId();
       return { runtimeVersion: id, sdkVersion: id };
     },
     devices: [...runtimeDeviceIds],
     keepMap: (device, id, json) => host.library.storeMap(device, id, json),
-    baseNote: () => 'Reading the library…',
   });
 
   const env: TransferEnv = {
     libraryDevices: [...runtimeDeviceIds],
     library,
     wasm,
+    assets: modules.assets,
     deviceName: async (device) => deviceNameOf(device),
     // the Emulator target has its own bulk link (the daemon's usb.bulk.in/out), so the pill and the transfers there follow the same path as a device
     bulk: {

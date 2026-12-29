@@ -46,6 +46,8 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 - `pre-commit`: the commands CI runs, over the staged files only (`tools/nx/staged-run.mjs` routes the list). Formatters fix and re-stage (`stage_fixed`): prettier, `ruff format`, `tools/nx/rust-fmt.mjs` (rustfmt with the edition and config of the file's crate), `tools/nx/c-format.mjs --write` (clang-format, honouring `.clang-format-ignore`); `mise run fmt` runs the same fixers over the whole tree, one task per language (`fmt:js`, `fmt:py`, `fmt:rust`, `fmt:c`). Linters only check: `ruff check`, `oxlint` and the ast-grep rules judged by `tools/lint/test-contract.mjs --files` (the baseline decision of the `test-contract` target). Files a merge takes unchanged from a parent (`merge-skip.mjs`) and generated Rust (`generated-file.mjs`) are skipped. Whole-tree checks are for CI: no type check, clippy or tests; `mise run test:changed` does those.
 - No `pre-push` hook: developers never publish objects. CI builds and publishes the objects and the objects index of a commit when it merges to `main`; the sidecars are ignored build output, so a branch has none to commit or to conflict on ([objects store](LAYOUT.md#the-objects-store)). A branch that still tracks sidecars runs `tools/devtools/drop-sidecars.sh` after merging main.
 
+The UI layer check runs in `mise run lint`; alone it is `node tools/lint/ui-layers/check.mjs` (it needs `clang`). See [the design system](DESIGN-SYSTEM.md#rules-that-the-checks-enforce).
+
 ## Review DSP reports in Workbench
 
 After preparing the native rig as described in the [DSP quality guide](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks), run this from the checkout root.
@@ -103,7 +105,7 @@ It needs the shared core (`mise run gen:core`). The files go to the `[acceptance
 mise run wb                       # dev loop: tauri dev, Vite on localhost:5174 with hot reload
 mise run wb -- FILE.syx           # arguments go straight to the app: load that firmware at start
 mise run wb:assets                # build the wasm, ports and services the app reads (wb runs it in the background)
-mise run wb:compiler             # the in-app module compiler: gcc-wasm and its SDK inputs (slow when cold)
+mise run wb:compiler             # the in-app module compiler: gcc-wasm and its SDK inputs (downloaded; hours when there is none to download)
 mise run wb:app                   # production mode: the UI is built into the binary (PGO training, timing)
 mise run wasm:dkprof              # only public/dkprof.wasm (`wb` addrmap, module and profile commands load it)
 mise run wb:app -- --cf-only --plus-drive DIR firmware/Digitakt_II_OS1.17.syx   # a +Drive folder (default: plus_drive/<device>/; --samples is the same option)
@@ -126,16 +128,33 @@ a warning; no profile, no DT2 core or a key that cannot be computed print one wa
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
 The window opens with no emulator. The emulator starts when a firmware is loaded, from the file chooser or by the
-"Auto-load firmware" tick with Target = Emulator. At load the app resolves the coupled-audio inputs of the device from
+"Start emulator when the app opens" setting. At load the app resolves the coupled-audio inputs of the device from
 `[acceptance].ready_dir` in `devices/*.toml` (`DIGI_EMU_READY_DIR` or `DIGI_EMU_READY_DIR_<DEV>` override it). A missing or
 mismatched ready set reports `mise run emu:ready -- <dev>` and the load runs ColdFire-only.
 
-The assets (Nx `@digi/desktop:wb-assets`: the patchkit wasm, ports, services and the module toolchain, gcc-wasm) build in the
-background. The marker `out/native/run/wb-assets.pending` exists while they build, and the log is
-`out/native/run/wb-assets.log`. The module compiler is resolved at the first module build, not at startup: while the marker
-exists the build waits for the toolchain (progress text "Waiting for the module compiler to finish building", at most 30
-minutes, `assets_building` in `apps/desktop/src-tauri/src/toolchain.rs`) and then goes on. `--no-assets` skips the build; a
-module build then fails with "run `mise run wb:compiler`".
+The assets build in the background (`tools/nx/wb-assets.mjs`; log: `out/native/run/wb-assets.log`). There are two groups.
+`app` (Nx `@digi/desktop:wb-assets-app`: patchkit wasm, ports, services, runtime package) and `compiler`
+(`@digi/desktop:wb-assets-compiler`: the module toolchain, gcc-wasm). If one group fails, the other group still builds.
+The background build never builds the toolchain from source. When `dist/gcc-wasm/` or the compiler store has it,
+`compiler` goes first and takes seconds. Else the pinned release downloads into the store beside the `app` build (see
+[the toolchain](#the-webassembly-module-toolchain)), and `compiler` goes last. Without a download, a whole older
+`dist/gcc-wasm/` stays in use and the build only writes `dist/gcc-wasm-inputs/inputs.bin` (the SDK) anew from it; with no
+whole `dist/gcc-wasm/`, `compiler` is `missing` and the app serves none of its files. In both cases, run `mise run
+wb:compiler` once.
+A second `mise run wb` does not start a second build. `mise run wb:assets` and `mise run wb:compiler` use the same script,
+so a success removes a failed or missing state.
+
+When you close the app or the terminal, or press Ctrl-C, the background build stops. A stopped toolchain build
+(`gcc_wasm_build.sh`) resumes at the next run: a step that finished stays.
+
+Each group has a state file, `out/native/run/wb-assets-<group>.json`, with `state` (`building`, `failed` or `missing`), `pid` and
+`started` (the start time of the builder). A group with no file is ready. Each group that the run builds is `building` from the start until it is done. A `building` state is valid only while the
+process with this `pid` and start time runs, or the build process that it started (`child`) runs.
+
+While a group builds, the app does not read the files of that group. The status bar shows a small activity meter whose tooltip is "Preparing the module library…" or
+"Building the module compiler…" (a click opens the Log), and the Log has a line when a build starts, when it ends and when it fails; a group that is `missing` stays in the status bar. When `app` is ready, the app reads the library again. A module build waits for `compiler` (at most 30
+minutes). If a group fails, the app shows the log path. When `compiler` is `missing`, a module build fails at once with
+"run `mise run wb:compiler`". `--no-assets` skips the build; a module build without a toolchain then fails the same way.
 
 `mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
 files in `apps/web/public`, the port files in `dist/ports`, every production service in `dist/modules/<device>` (all projects tagged `release-service`, that is every non-fixture manifest with `role = "service"`; a new service needs no list edit) and the
@@ -171,8 +190,8 @@ II with the card (n%)" and "Card ready". The card and its ready state are cached
 the firmware and the samples under `<run dir>/cards/<key>/` (default `out/native/run`), so the
 same folder restores in well under a second. It needs the DT2 ready inputs (`mise run emu:ready --
 dt2` once: the DSP image and `cold-idle.dsp` come from there). The app keeps its card in the workspace
-session (the unsaved one, or a saved one) and opens the last session again at start when Auto-load
-firmware is ticked; the toolbar shows "Samples: NAME (N files)", or "Choose samples to load a
+session (the unsaved one, or a saved one) and opens the last session again at start ("Start emulator
+when the app opens" also starts its emulator); the toolbar shows "Samples: NAME (N files)", or "Choose samples to load a
 folder of WAVs" when nothing is cached. The app holds no generated core: the launcher builds
 the core library of each device into the shared store (first time only, minutes) and passes it as
 `DIGI_SHARC_CORE_LIB_<DEV>` (`uv run python -m tools.devtools.verify_build cores` does the same by hand).
@@ -183,11 +202,23 @@ disabled ("desktop only for now"). Headless: the control socket's `card.load {di
 `card.status`; `uv run python -m tools.emulator.card_check` checks that trigs 1-3 play a 220 Hz sine, an
 880 Hz sine and noise from three generated files.
 
-**Audio analyzer (desktop app).** Select a Target and click **Analyzer** beside **Log** in the status bar. Both panels share the same resizable bottom drawer. The analyzer reads stereo PCM from the emulator or the selected remote USB audio input, at the source sample rate before headphone resampling. Scope shows the waveform with an optional rising trigger. Spectrum shows channel levels by frequency and offers peak hold. Click the plot or use the cursor slider’s arrow keys for a reading. Freeze holds the plot and pitch estimate while the peak and RMS meters continue updating. A dash in the F₀ column means the analyzer has no reliable pitch estimate. Switching targets clears the previous trace. Close the drawer to release the observer.
+**Audio analyzer (desktop app).** Select a Target, open the dock with the Instruments button in the title bar (⌘J) and pick **Scope** or **Spectrum** in a pane. They share the resizable bottom dock with the Log. The analyzer reads stereo PCM from the emulator or the selected remote USB audio input, at the source sample rate before headphone resampling. Scope shows the waveform with an optional rising trigger. Spectrum shows channel levels by frequency and offers peak hold. Click the plot or use the cursor slider’s arrow keys for a reading. Freeze holds the plot and pitch estimate while the peak and RMS meters continue updating. A dash in the F₀ column means the analyzer has no reliable pitch estimate. Switching targets clears the previous trace. Close the drawer to release the observer.
 
-**Log panel (desktop app).** The "Log" button in the status bar, or ⌘J (Ctrl+J on other systems), opens a panel with the events of this window: module reloads and builds, firmware loads, card changes, Transfer runs, emulator resets, and guest faults, stalls and DSP halts. Each entry has a time, a source, one line, and for long output (a compiler log) a ▸ button that shows it in full. The panel has a source filter, "Errors only", "Copy" (the entries shown, with details) and "Clear". It keeps the last 500 entries in memory. It opens by itself for a failed reload or build and for a guest fault, stall or DSP halt; other errors add to the badge on the Log button. The Log is a panel docked along the bottom of the window, full width: the page above it gets smaller, nothing is covered. Drag its top edge to change the height (double click resets it; the height is remembered). Metrics stays a small popover above the status bar. The app polls the controller for stalls and halts once a second, so they can show up to a second late.
+**Log panel (desktop app).** The Instruments button in the title bar, or ⌘J (Ctrl+J on other systems), opens a panel with the events of this window: module reloads and builds, firmware loads, card changes, Transfer runs, emulator resets, and guest faults, stalls and DSP halts. Each entry has a time, a source, one line, and for long output (a compiler log) a ▸ button that shows it in full. The panel has a source filter, a "Show" level filter, "Copy" (the entries shown, with details) and "Clear". It keeps the last 500 entries in memory. It opens by itself for a failed reload or build and for a guest fault, stall or DSP halt; other errors show in the status bar ("2 errors"; a click opens the Log). The Log is a panel docked along the bottom of the window, full width: the page above it gets smaller, nothing is covered. Drag its top edge to change the height (double click resets it; the height is remembered). Metrics stays a small popover above the status bar. The app polls the controller for stalls and halts once a second, so they can show up to a second late.
 
 The Log records boot reports from the selected target while the window is visible, even with Follow off. The Emulator page shows the safe-mode or core-only reason for the running guest. On the DSP page, that reason explains why selected-target audition is unavailable, and the offline rig remains available.
+
+**MIDI Controller (desktop app).** MIDI for the emulated device, without hardware. Open the dock (⌘J) and pick **MIDI**, or choose View › MIDI Controller (macOS). It works while the Emulator is the target and runs; else the panel says why it is off. It never sends to a real device.
+
+- **Channel** (1 to 16) is used by the knobs and pads. With the factory channels a track listens on its own number (DT2 1 to 8, DN2 1 to 16).
+- **Knobs:** drag up or down (Shift: fine), use the wheel or the arrow keys (Page Up and Down: 10), or type a value. Click the number under a knob to give it another CC or NRPN. The defaults are CC 74, 75, 20 to 23 and NRPN 1:20, 1:21. An NRPN value of 0 to 127 is spread over the 14-bit range. A knob shows what the panel last sent, not the device's value; before it has sent anything, and after its number or the channel changed, it shows a dash. The first arrow key, wheel step or drag of such a knob starts in the middle (64); a typed value is always sent.
+- **Pads** send notes 48 to 55 (C3 up, note 60 is C4) at velocity 100, with a note off when you let go or leave the pad.
+- **Input:** "This panel", or a MIDI input port of the computer. Its channel messages and start, continue and stop go to the emulated device, on their own channels; SysEx and clock are not passed. A port of a device the workbench knows (named Digitakt, Digitone or Syntakt) is not offered: Transfer and Remote use it. Other ports, other Elektron devices included, are offered. A chosen port stays forwarded while another instrument shows. While the emulator takes the bytes, newer values of a CC (not data entry or the switch pedals), pitch bend or pressure replace the waiting ones; notes and everything else keep their order. An NRPN that a controller selected is selected again when a knob's NRPN came before its data entry.
+- **Last** shows the last message sent to the emulated device, from the panel or the port.
+
+The channel, the knobs' numbers and the input are kept per workspace (page storage, like the dock layout). The bytes go in through `midi.usb.in` ([CONTROL.md](CONTROL.md)), the firmware's own USB MIDI receive path, which a CC and a note also take from a computer on hardware; `midi.in` (DIN) runs at the wire rate and slows the emulator while bytes are queued. If a message has no effect, check SETTINGS > MIDI CONFIG > PORT CONFIG on the emulated device: INPUT FROM with USB, and RECEIVE NOTES and RECEIVE CC/NRPN on.
+
+To send from a DAW on macOS, turn on the IAC Driver (Audio MIDI Setup › Window › Show MIDI Studio › IAC Driver › "Device is online"), pick it as the DAW's output and as the panel's Input.
 
 ### workbench-core, the two apps and the command line
 
@@ -222,7 +253,7 @@ Tests use `createFakeHost(replies)` from `host/fake-host.ts`: it records `calls`
 
 Run `mise run wb:preview` and open http://127.0.0.1:5199/. Transfer uses simulated content packs with representative sizes and dependencies. The Firmware page uses patchkit Wasm and the checked-in core objects. For executable content packs and their exact sizes, dependencies and resource requirements, run `mise run wb:preview:real` with the m68k toolchain installed. Both hosts start from the desktop’s HTML and Solid entry point. The preview supplies an environment with simulated MIDI devices, an emulator and a module library. The emulator starts with the simulated runtime loaded and Transfer available. Open Performance for live utilization estimates. Enable DSP block capture before starting a recording to inspect spans, the timeline and per-block costs. Use `?boot=empty` to open the preview without firmware. On Run, choose a MIDI target and press a faceplate key or turn an encoder to see its response on the OLED. Install a module in Transfer and inspect it in Files. Each target retains its own simulated card until you reload the browser tab. Appearance preferences survive a reload.
 
-The default simulated card starts with the settings sample loaded. In the sidebar, select **Modules → Boot settings**, enter a boot value and save. The sample reads the saved value when it next starts. Selecting a different simulated target gives it its own settings. Reloading the browser tab starts a fresh simulation.
+The default simulated card starts with the settings sample loaded. In the sidebar, select **Modules → Boot Settings**, enter a boot value and save. The sample reads the saved value when it next starts. Selecting a different simulated target gives it its own settings. Reloading the browser tab starts a fresh simulation.
 
 A module page is `<module dir>/workbench/index.tsx` with `export default definePage({ id, api: 1, Page })` (`@digi/module-ui`; `Page` is a Solid component that takes `{ client }`). It imports only `@digi/module-ui` (and its `@digi/module-ui/ui` components), `solid-js` and files of its own module folder; oxlint refuses any other import. The apps give `createModulePageRegistry` (`workbench-core/src/module-ui/module-page-registry.ts`) lazy loaders from Vite `import.meta.glob`: desktop over `modules/*/*/*/workbench/index.tsx`, the preview also over `tests/fixtures/modules/*/workbench/index.tsx`. A loaded module whose page has its id and `api` gets it under the generic settings form; any other module gets the form alone. A new module folder appears in the dev server after HMR.
 
@@ -240,6 +271,8 @@ The sample declaration and page live in `tests/fixtures/modules/settings-a/workb
 Fixture URLs seed specific states for development and screenshots, including `?page=transfer`, `?mode=samples&folder=empty` and `?page=log&log=crash`. After startup the sidebar and target selector work normally. The Samples, Profile and Calibration fixtures simulate their respective backends, and explicit Memory fixtures supply synthetic resource readings.
 
 Appearance is a theme times a palette. A theme (`packages/workbench-core/ui/styles/themes/digikit.css`, `slate.css`) owns structure: typography, sizes, radii and its distinctive component treatments (Slate scopes them under `:root[data-theme='slate']`). A palette (`ui/styles/palettes/<id>.css`, scoped `:root[data-palette='<id>']`) owns the complete set of colour tokens, including `--mark-*`; `amber.css` is also the default on `:root`, so a page without the attribute still has colours. A theme's colour-only rules use tokens, never hex literals; Slate-only roles (`--chrome-*`, `--status-green`, `--status-gold`) have derived defaults in `slate.css` that a palette may override. The desktop settings page picks both (`apps/desktop/ui/src/appearance.ts`; each theme has a default palette: Digikit with Amber, Slate with Violet). Shared component CSS owns layout and consumes role tokens such as `--action`, `--status-ok` and `--meter-machine`. Physical controls take their colors from the device artwork. The site loads Digikit and Amber through `ui/styles/site.css`; the desktop app also imports Slate and every palette in `mount-workbench.tsx`. The desktop preference lives under `digikit.appearance.theme` and `digikit.appearance.palette`; the old `linear` and `cand-*` theme values migrate on load.
+
+On the Transfer page, a card module is **out of date** when this runtime refuses it as built for another one, or when it differs from the library’s build; the badge shows on both sides, and **Replace** above the device list ticks those library modules and **load at boot**, so that **Install** replaces them. What the last boot said of a file no longer counts once the app has installed it, until the next restart. The preview shows this with `?page=transfer&card=old`.
 
 In the preview’s Transfer page, hover or focus **2 deps** beside **shot** in the destination pane to see the installed machines and samples services. Run `node tools/devtools/ui_shots.mjs modules-emulator-deps modules-device-deps` against the preview to check both targets and capture their tooltips.
 
@@ -287,7 +320,13 @@ Every message reaches the app's Log panel by design; nothing prints.
   - Records of this repository's other crates linked into the app (`digi_control`, `digi_coupled`, `dkmidi` and the rest; `build.rs` reads their names from `Cargo.lock`, every package without a registry source) reach the Log too, as the `emulator` source (the desktop crate's own modules as `app`), at every level. A library's records (`tauri`, `wry`, `tao` and so on) go to stderr only, from `warn` up.
   - The stderr line is `LEVEL target: message` (for example `WARN firmware: the address map was not kept: ...`), the shape of the usual `env_logger` line without the time stamp.
   - Unit tests of the desktop crate call `log_sink::install_for_tests()` where a log record is the only trace of a skip or a number; it installs the same sink once, so the record prints to stderr under `cargo test -- --nocapture`.
-- **UI** (`apps/desktop/ui`, `packages/workbench-core`): write to the injected `logWriter` (`logEvent(source, level, text, detail?)`); a package that cannot see it uses the `JobLogLine` channel (`env.logJob`) or a callback its owner passes. `console.*` is an oxlint error in `src` and `ui`. `app-log.ts` feeds the Rust records to the same writer. In the panel the Show menu (Errors, Warnings, Info, Debug; Info at the start, kept between runs) lists the entries of that level and above, `warn` entries are marked, and the badge counts `error` alone. The card log's own Level menu is a different thing: it sets what the device logs.
+- **UI** (`apps/desktop/ui`, `packages/workbench-core`): write to the injected `logWriter` (`logEvent(source, level, text, detail?)`); a package that cannot see it uses the `JobLogLine` channel (`env.logJob`) or a callback its owner passes. `console.*` is an oxlint error in `src` and `ui`. `app-log.ts` feeds the Rust records to the same writer. In the panel the Show menu (All, Info and above, Warnings and above, Errors only; Info and above at the start, kept between runs) lists the entries of that level and above, `warn` entries are marked, and the status bar's error count counts `error` alone. The card log's own Level menu is a different thing: it sets what the device logs.
+
+## SDK documentation
+
+`mise run sdk:docs` writes the pages from the public headers, `mise run sdk:docs:check` lists what is undocumented, `mise run sdk:docs:view` shows the
+site's Docs section on the dev server and `mise run sdk:docs:preview` shows the built site with search. Details and how to add a hand-written page:
+[packages/sdkdocs/README.md](../packages/sdkdocs/README.md#on-the-site).
 
 ## Web panel
 
@@ -326,7 +365,7 @@ Test runs print compact output by default; read a failed task with `node tools/n
 
 ```sh
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
-mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
+mise run test:changed         # while iterating: the static checks and the changed folders' quick tests, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 node tools/nx/gate.mjs --tier merge --explain --reprove-from GATED_HEAD   # after merging main into a gated branch: per selected task `cache hit`, `reproved by the gate at SHA` or `cache rerun`; the reruns are what to re-prove (docs/TESTING.md "Merge queue" step 4)
 mise run tia:explain -- --base SHA   # test impact analysis in shadow mode: the device runs the coverage map says the change since SHA reaches, with reasons; skips nothing (docs/TESTING.md "Test impact analysis")
 mise run test:fanout           # per file changed in 90 days: device runs a change selects by Nx and by the coverage map, weighted by churn, classed; runs nothing (docs/TESTING.md "Test impact analysis")
@@ -385,7 +424,8 @@ Use [the firmware query CLI](TOOLS.md#firmware-query-cli-and-the-atlas) for both
 The query backends are `tools/coldfire/fw_query.py` and `tools/sharc_dev/fw_query.py`.
 
 The [firmware guide](FIRMWARE.md) covers section extraction, database builds,
-the output layout, and browser review. DSP decoding uses the public manuals
+the output layout, browser review and the [reader views](FIRMWARE.md#reader-views)
+that programs read. DSP decoding uses the public manuals
 in [SHARC sources](sharc/SOURCES.md).
 
 ### Syntakt main OS and DSP
@@ -427,7 +467,10 @@ Usage of the register liveness of stock code at a patch site (`tools/coldfire/li
 Usage of the size gate (`patchkit-tools size`: stored container per device, drop-one per module, runtime object by module, baseline compare): [PATCHING.md](PATCHING.md#size-gate).
 Usage of the port file (`patchkit port build|check`, `patchkit:ports`): [PATCHING.md](PATCHING.md#port-file).
 Services and the port file (no binding step; `patchkit port build|check|stock`): [PATCHING.md](PATCHING.md#services-and-the-port-file). Which services a module needs (`patchkit services`): [PATCHING.md](PATCHING.md#which-services-a-module-needs).
+The log check of `dk:dev` and `wb` commands (every warning and error of the runtime's log, since the last command, the exit code, `--expect-log`): [TESTING.md](TESTING.md#the-log-check-of-a-command).
 Usage of Transfer install, restart and delete with services (`mise run transfer`, `wb transfer install --restart`, `wb transfer delete`): [MODULES.md](MODULES.md#install-with-services-from-the-command-line).
+Flash and set up a device or the emulator in one command (`wb flash`: the patchkit flash, then the services and the default modules, one restart, and the new boot confirmed): [PATCHING.md](PATCHING.md#flash-and-set-up-from-the-command-line-wb-flash).
+
 
 Core library store (`verify_build cores`, `tools/devtools/store.py`, shared with the daemon store): [README](../packages/emulator/README.md#core-library-store).
 Owner hashes of the runtime object (`patchkit owners`, `objdiff --owners`, `runtime/core/owners.toml`): [PATCHING.md](PATCHING.md#owner-hashes-patchkit-owners).
@@ -494,28 +537,131 @@ pnpm dev                                # the gallery at /patch: patch in the br
 
 ## The WebAssembly module toolchain
 
-The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. Nothing is published or downloaded: the toolchain is a cached build target.
+The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. A toolchain is built once per recipe (CI publishes it, below), then copied or downloaded.
 
-- Build: `pnpm nx:pilot run patchkit:gcc-wasm` runs `tools/patchkit/gcc_wasm_build.sh out/gcc-wasm` (pins in `tools/patchkit/gcc-wasm.lock.json`: wasi-sdk per host, gmp, mpfr, mpc, all by sha256; gcc and binutils sources from `tools/patchkit/toolchain/pins.toml`) and `gcc_wasm_pack.sh`, and writes `dist/gcc-wasm/` (the five `.wasm` tools, `include/`, `libgcc-cf54418.a`, `toolchain.json` with the version and hash the compiler keys its build cache on). It needs the native m68k toolchain (`uv run python -m tools.patchkit.pk_toolchains m68k`), because gcc's configure probes its assembler. A cold build takes tens of minutes; the target is cached on the recipe files, the pins and the native toolchain's identity (`tools/patchkit/gcc_wasm_identity.mjs`), so it replays from the local and the shared Nx cache otherwise. The work folder `out/gcc-wasm` keeps finished steps: after a recipe change that must redo a step, delete that step's output there.
+- Build: `pnpm nx:pilot run patchkit:gcc-wasm` runs `node tools/patchkit/compiler-store.mjs ensure out/gcc-wasm dist/gcc-wasm`, which makes `dist/gcc-wasm/` (the five `.wasm` tools, `include/`, `libgcc-cf54418.a`, `toolchain.json` with the version and hash the compiler keys its build cache on, and `recipe.key`) and prints `compiler-store: current`, `restored`, `downloaded` or `built`. Only a build from source needs the native m68k toolchain (`uv run python -m tools.patchkit.pk_toolchains m68k`).
+- Compiler store: `<git common dir>/compiler-store/<recipe key>/`, shared by every worktree. The recipe key (`node tools/patchkit/compiler-store.mjs key`) hashes the recipe files and the pins only, so it is the same on every host and can be computed without the native toolchain; an edit of `nx.json`, `.gitignore` or a `project.json` does not change it. `ensure` keeps `dist/gcc-wasm/` when it has the key, else copies the store entry, else downloads the pinned release into the store, else builds from source (`gcc_wasm_build.sh`, pins in `tools/patchkit/gcc-wasm.lock.json`, then `gcc_wasm_pack.sh`) and publishes the result. It checks a toolchain each time it uses one: the tools against `toolchain.json`, libgcc and the headers against `contents.sha256` (a toolchain packed without that file passes and gets it then). A damaged store entry is deleted and the next source serves. A copy to `dist/gcc-wasm/` replaces the old folder only when it is complete. Delete the folder of a key to free space or to force a source build (also delete `dist/gcc-wasm/`).
+- Source build: it takes an hour or more when cold. The work folder `out/gcc-wasm` keeps finished steps, so a stopped build resumes; a changed recipe key, another host or another native toolchain wipes them. After a change that must redo a step with the same key, delete that step's output there (the dependency libraries: `prefix/deps.done`). One `ensure` builds, packs and publishes in a work folder at a time; a second one that would build fails.
+- Download: `tools/patchkit/gcc-wasm.release.json` pins one release as `{ "recipeKey", "url", "sha256" }` (`{}`: none). It is used only when its `recipeKey` is the current recipe key. A download that fails leaves the store unchanged and says why; `wb:compiler` then builds from source (stop it with Ctrl-C to retry later). A file whose SHA-256 differs from the pin, or that is not a toolchain of the key, is refused and nothing is built. `dist/gcc-wasm/` of an older recipe stays usable until a newer one replaces it.
 - Inputs: `pnpm nx:pilot run patchkit:gcc-wasm-inputs` adds the repository's side of the build (the include folders, `sdk/src`, `sdk/dsp`, the glyph design root `sdk/design`, gcc's headers and libgcc) as `dist/gcc-wasm-inputs/inputs.bin`.
-- Desktop: `mise run wb:compiler` builds both (slow when cold); `@digi/desktop:workbench-inputs`, which `wb:app` runs, depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
+- Desktop: `mise run wb:compiler` builds both (slow when the store has none); `@digi/desktop:workbench-inputs`, which `wb:app` runs, depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
 - Proof: nothing runs it automatically (no gate, no `test:full`); run it by hand with `pnpm nx:pilot run @digi/web:test-compile`. It compiles the `.dkmod` of `test/c-demo` (its `dkmod-export` target) with `WasmModuleCompiler` in the real compile worker on `dist/gcc-wasm` and compares each device's `.dkm` byte for byte with the native `test/c-demo:pack` output (Vitest project `web-compile`, `apps/web/tests/compile/`).
-- Compile: `WasmModuleCompiler` (`packages/workbench-core/src/library/wasm/`) runs the build in a worker of kind `compile` (`compile-worker.ts`) from the files its `WasmSource` names: `gcc-wasm/{cc1,as,ld,nm,objcopy}.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` and `patchkit.wasm`. The site loads the compiler only where those files exist: `pnpm nx:pilot run @digi/web:gcc-wasm-public` copies the toolchain and `inputs.bin` to `apps/web/public/gcc-wasm/` (git-ignored); the Pages workflow runs it before the site build and restores `.nx/cache` for the `gcc-wasm` step, so the toolchain is rebuilt only when its recipe, pins or native toolchain change.
+- Compile: `WasmModuleCompiler` (`packages/workbench-core/src/library/wasm/`) runs the build in a worker of kind `compile` (`compile-worker.ts`) from the files its `WasmSource` names: `gcc-wasm/{cc1,as,ld,nm,objcopy}.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` and `patchkit.wasm`. The site loads the compiler only where those files exist: `pnpm nx:pilot run @digi/web:gcc-wasm-public` copies the toolchain and `inputs.bin` to `apps/web/public/gcc-wasm/` (git-ignored); the Pages workflow runs it before the site build and restores `.nx/cache` for the `gcc-wasm` step, so the toolchain is rebuilt only when its recipe or pins change (the runner's compiler store starts empty).
+
+### Publish the module compiler
+
+`.github/workflows/module-compiler.yml` publishes the Linux-built toolchain to GitHub Releases after a successful Pages run on `main` (a push or a manual run), only when the current recipe key has no release. The release is `module-compiler-<first 12 characters of the key>`, a prerelease that is not "latest": it is a build tool, not a digikit version. It holds the archive and its `.sha256`, the exact GCC, binutils, GMP, MPFR and MPC sources (checked against the pins) and the build scripts, as the GPL asks. It is a draft until every file is up; a later run deletes a leftover draft and starts again.
+
+After a change of the recipe or its pins:
+
+1. Merge it. Wait for the `Module compiler` workflow (manual run of Pages: `gh workflow run pages.yml --ref main`).
+2. Copy the JSON that its `publish` job prints (also in the run summary) into `tools/patchkit/gcc-wasm.release.json`, and commit it in a PR. The pin file is not part of the recipe key. A rerun of the job prints the same entry.
+
+Until the pin is merged, a checkout with no toolchain in its store builds from source.
 
 The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one folder, below the app data folder or one chosen under Settings, "Imported modules" (`apps/desktop/src-tauri/src/imported.rs`). The build feature `repo-modules` (on by default: the developer edition) makes Transfer list the repository's modules besides the imported ones; a packaged app builds with `--no-default-features`. The page asks `app_edition` and never a device.
 
+## The module store on the card
+
+`mise run dk:store` (`wb store`, `tools/devtools/wb_store.mjs`) reads and changes the store of an emulator or a device. Every command needs a
+target: `--emu [--run-dir DIR]` (a running emulator) or `--port NAME` (a part of the MIDI port name).
+
+```sh
+mise run dk:store -- --emu info                         # INFO as `key: value`, then one `capacity` line per pool
+mise run dk:store -- --emu ls [PREFIX]                  # path, size, hash
+mise run dk:store -- --emu modules                      # free space, the loaded modules and services
+mise run dk:store -- --emu put out/patch/x.dkm [PATH]   # PATH: modules/x.dkm; prints `PATH: N bytes in S s (hash checked on the device)`
+mise run dk:store -- --emu mkdir data/x
+mise run dk:store -- --emu mv data/x data/y
+mise run dk:store -- --emu rm data/y
+mise run dk:store -- --emu clear                        # empties the store
+```
+
+The emulator must be running, not paused. On Linux (WSL2 included) upload large files with
+`uv run --with python-rtmidi python -m tools.device.dkupload --port NAME put FILE --chunk 8192`. `settings`, `read`, `remote` and `cmd` are
+still on that Python module.
+
+## The runtime's log from the command line
+
+`mise run dk:log` (`wb log`, `tools/devtools/wb_log_commands.mjs`) reads the log of an emulator or a device. Every command needs a target,
+`--emu [--run-dir DIR]` or `--port NAME`, `card` included. Everything but the kept fault record needs the module `digikit/debug`.
+
+```sh
+mise run dk:log -- --port Digitakt follow [--level L] [--module NAME]   # Ctrl-C ends it
+mise run dk:log -- --emu follow --once [--from SEQ] [--out FILE]        # what the log holds now, then stop
+mise run dk:log -- --emu crash [--image out/patch/X.syx] [--module M.dkm]...
+mise run dk:log -- --emu level [debug] [--module NAME=trace]             # show or set; NAME=default clears one
+mise run dk:log -- --emu peek 0x47e8b000 64
+mise run dk:log -- --emu card [on|off|get [--out DIR]]                   # the log the debug module keeps on the card
+```
+
+- `follow` prints a line per event and appends it to `out/runs/device-logs/<date>.log`, each with the event as one JSON line after it
+  (`grep -v '^#' FILE` is a JSON-lines file). It stops, with exit 1, when the device restarts or stops answering. `--level` and `--module`
+  filter what is shown; errors always pass the level.
+- `crash` prints the newest crash, stopped-DSP or panic record of the log and the fault kept on the card. `--image` is the patched `.syx` that
+  runs (`patchkit patch` wrote its `.addrmap.json` and `.plan.json` beside it); it gives names to code addresses (docs/ADDRMAP.md).
+- `follow` and `crash` have no log check (docs/TESTING.md "The log check of a command"): they print the log themselves. The next command
+  reports from the first warning or error they did not show.
+- `dk:store -- ... info` shows the device's INFO.
+
 ## Module loop
 
-1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
+1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx`, `tool` or `lfo-shape`, the template of an LFO shape pack, which is a tool; the generator is `tools/generators/module`). It writes the template, runs `patchkit gen` and builds. Guide: docs/MODULE-AUTHORING.md.
 2. Build it: `mise run module:build -- AUTHOR/NAME [--check]` (`patchkit build`: ColdFire C, assembly and Rust, and SHARC+ with Selache as a library, all in the `patchkit` binary; an object whose sources did not change is skipped). The objects of a content module are build output in the cache `out/cache/dko/<module id>/` (not committed; `core/*` objects stay in their module); `mise run module:pack` and `dk:run` build what is stale themselves, so a module goes from source to `.dkm` in one command. `patchkit dko show FILE` prints what an object holds. `module:check` fails on a stale object.
-3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests; it prints the packed size by section per device).
-4. Run it in the emulator: `mise run dk:run -- fx/NAME --emu`. An emulator must already run (`mise run workbench` or `mise run emu:serve`). It builds, packs, uploads, selects the module, restarts the guest and follows the log.
-5. Run it on the device: `mise run dk:run -- fx/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it.
+3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests, then its device tests; with 10 or more device runs it is refused at the start unless the branch is ready, [docs/TESTING.md](TESTING.md#a-big-device-run); it prints the packed size by section per device).
+4. Run it in the emulator: `mise run dk:run -- AUTHOR/NAME --emu`. An emulator must already run, not paused (`mise run workbench` or `mise run emu:serve -- --free`). See [Run a module](#run-a-module-wb-run).
+5. Run it on the device: `mise run dk:run -- AUTHOR/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it. On Linux (WSL2 included) `dk:run` uploads through `dkmidi`, which is not verified there: upload with `uv run --with python-rtmidi python -m tools.device.dkupload --port NAME put FILE.dkm --chunk 8192` instead, then tick the module in SETTINGS > DIGIKIT > MODULES and restart.
 
-**A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
-(`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
-id `core/services/NAME`, `src/lib.rs` with the `service!` call; add `src/hooks.rs` for hook assembler and `src/fw.rs` for firmware calls). It prints the steps that complete it
-(no central edit: the workspace takes the folder (`services/*`), and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule and the declarations of its file from the manifest; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit-tools service-check services/NAME`
+### Run a module (`wb run`)
+
+`mise run dk:run -- AUTHOR/NAME (--port SUB | --emu [--run-dir DIR])` (`wb run`, `tools/devtools/wb_run.mjs`):
+
+1. packs the module and `digikit/debug` for the connected device, into a folder of this run (not `out/modules`);
+2. refuses a module that will not fit an empty runtime (`--force` installs it anyway);
+3. installs both with the services they need, as `wb transfer install` does;
+4. adds them to the boot selection; `--only` makes the selection these two;
+5. restarts, waits for the boot and checks that the module loaded (`--no-restart` stops after step 4, exit 0);
+6. shows the log of the new boot for `--seconds N` (default 10, emulated seconds on the emulator; 0: none) and appends it to `--out FILE`
+   (default `out/runs/device-logs/<date>.log`).
+
+It exits 0 when the module loaded. Otherwise it says how the run ended (refused with the runtime's reason, safe mode, or no boot), what is
+on the device and how to get back, and exits 1. The log check of `wb` runs around it: an unexpected error in the log also exits 1.
+From a clean checkout with a running emulator, `mise run dk:run -- digikit/pluck --emu --seconds 5` ends with lines like these:
+
+```text
+selected modules/tool/digikit-debug.dkm, modules/machine/digikit-pluck.dkm (what the next boot loads)
+Restarting the device
+Waiting for the device to boot
+Restarted. Loaded: digikit/debug, digikit/pluck
+loaded digikit/pluck
+# writing .../out/runs/device-logs/2026-12-24.log
+```
+
+Before it restarts, `wb run` waits until the running boot counts as good, about 30 s after its start. The runtime counts a boot that ends
+sooner as failed, and after two of them the device comes up in safe mode (no module loads; one more restart brings the selection back). A
+restart by hand or with `wb transfer` does not wait.
+
+Like every install, it first moves files on the card to their module paths: every file of the old flat layout (`modules/<name>.dkm`), and the
+module and `digikit/debug` wherever they are. An exact second copy is deleted. When the card holds two different files of one of the two modules,
+the run stops before it writes anything and names both: remove one with `mise run dk:store`. The boot selection is read from
+the last boot, so a run after a `--no-restart` run, with no restart between them, leaves out the module that the first one added.
+
+**A service** (`services/NAME`): `mise run module:new -- service NAME` writes `sdk/templates/service`, runs `patchkit gen` and builds its object.
+The result is the neutral crate (`Cargo.toml`, the owner `src/NAME.rs`, the record rule `src/records.rs`, `tests/`) and the service file `dks/` (`module.toml` with id
+`core/services/NAME`, `src/lib.rs` with the `service!` call), for DT2, DN2 and Syntakt. It passes the standard suite as written, and its `README.md` says what to change:
+
+```console
+$ mise run module:new -- service midi
+created services/midi
+next: answer the questions of services/midi/README.md, then
+      mise run module:check -- service/midi
+```
+
+`nx g ./tools/generators/module:module service NAME` is the same generator through Nx, and takes `--dry-run`; a value that looks like a number is refused there.
+
+No file is edited by hand: the workspace takes the folder (`services/*`), Dependabot and the Nx cache rules cover every service, and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule
+and the declarations from the manifest. Commit the generated files with the service ([design](design/service-template.md)). The record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and
+`[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`. `mise run module:check -- service/NAME` runs `patchkit-tools service-check services/NAME`
 (the layout of both crates, the id and the role; the `[[hook]]` entries equal to the `service!` hooks per device; assembler only in `dks/src/hooks.rs`; firmware names only under `dks/`;
 at most one exported symbol, `dk_module`; no row anchor of `ports/fw` (a `[[data]]` found by the words of a table row) that lists another service in `users`; the kinds argument of the `service!` call equal to `KINDS_NAME`, the list `patchkit gen` writes from the `[[service.record]]` entries of the service's `module.toml`), then the crate's
 `rust-tests`. Example, run in the repository root:
@@ -539,10 +685,10 @@ A boot screen is a script `x.mjs` that exports `ticks` and `draw(ctx, t)` and dr
 0. `mise run bootscreen` (no arguments): opens a gallery of `modules/tool/tools/bootscreen/examples/*.mjs` in a browser. Click a tile to zoom it in; Esc closes. Tiles update when any file in the folder changes; `--no-open` skips the browser.
 1. `mise run bootscreen -- dev x.mjs`: packs the script and opens a browser preview that reloads when the file changes.
 2. `mise run bootscreen -- sheet x.mjs`: writes a contact sheet PNG of up to 24 ticks to `out/bootscreens/` (a way to see the result without a browser).
-3. `mise run bootscreen -- put x.mjs [--port Digitakt]`: packs the script and uploads it to `data/tools/bootscreen/x.dkbs` on the device (`wb store put`, verified after the upload).
-4. Install the Boot screen module in Transfer and restart the target to load it. Open **Modules → Boot screen** in the Workbench sidebar to choose or drop `.dkbs` files, preview them, then send or delete them on the selected target. The preview starts with Boot screen loaded on its simulated card.
+3. `mise run bootscreen -- put x.mjs --port Digitakt`: packs the script and uploads it to `data/tools/bootscreen/x.dkbs` on the device (`wb store put`, verified after the upload).
+4. Install the Boot Screen module in Transfer and restart the target to load it. Open **Modules → Boot Screen** in the Workbench sidebar to choose or drop `.dkbs` files, preview them, then send or delete them on the selected target. The preview starts with Boot Screen loaded on its simulated card.
 
-On runtime 0.11.4 with the matching Boot screen module, **Animation** lets you save an uploaded file or restore **Stock**. The choice applies on the next restart. With a project settings overlay active, choose the animation in the device menu.
+On runtime 0.11.4 with the matching Boot Screen module, **Animation** lets you save an uploaded file or restore **Stock**. The choice applies on the next restart. With a project settings overlay active, choose the animation in the device menu.
 
 Use [Retiring idle lane builds](LANES.md#retiring-idle-lane-builds) to see
 which linked worktrees' Cargo output can be discarded without removing the worktrees.
@@ -600,12 +746,11 @@ mise run dk:dev -- emulator --store 'test/ui-demo*' --device dn2 --keys 'tap:NO,
 mise run dk:dev -- emulator --device dn2,dt2 --keys FILE.json   # the workbench's module set of devices/*.toml
 mise run dk:dev -- emulator --store 'test/dyn-demo*,synth:HUGE:8000000'  # a card with these modules (* = selected)
 mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept daemon
-cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
+cargo test --offline -p dkui-host                               # UI logic on the host, about 1 s
+cargo test --offline -p dkmenu-host                             # DIGIKIT menu on the host, about 1 s
 ```
 
-The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
-
-For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
+For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([run a module](#run-a-module-wb-run)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 
 `dk:dev` builds what changed, brings a daemon it keeps per device and request to the new objects, runs the keys from the main screen and writes the frames its `shot` steps name. How it gets there depends on what changed:
 
@@ -631,13 +776,24 @@ Build times: the Rust runtime 2.3 s, a C object under 1 s. `uv run python -m too
 Every Workbench operation is one of two kinds.
 
 - **Target-bound** work depends on the selected target and its connection: the device side of Transfer (reading the device, Install, Delete, Restart, Load, Unload), the emulator and remote view, firmware flashing, and the device queries of module pages. It runs in the `target` job group (one job at a time) and uses the session binding, so it ends when the target changes.
-- **Local** work never depends on the target, its state or a connection: the library side of Transfer (listing, the repository modules from their manifests, Import, remove (the compile is the install)), local samples and files, and Settings. It runs in the `library` job group (`runLibrary`, `packages/workbench-core/src/transfer/run-library.ts`) or as plain local reads (`readLibrary`), and is never refused by, or queued behind, a target job or a device read.
+- **Local** work never depends on the target, its state or a connection: the library side of Transfer (listing, the repository modules from their manifests, Import, remove (the compile is the install)), local samples and files, and Settings. It runs in the `library` job group (`runLibrary`, `packages/workbench-core/src/transfer/run-library.ts`) or as plain local reads (the library reader, `packages/workbench-core/src/library/library-reader.ts`), and is never refused by, or queued behind, a target job or a device read.
 
 A job whose group is busy is never dropped silently: a user action waits with a visible "Waiting for X to finish…" line (`waiting-core.ts`) and starts when the group is free. Fix a local operation that a target job blocks by moving it to the `library` group, not by checking the target.
 
 ## Agent workflow
 
-Project agents are in `.claude/agents/`: `lane-worker` runs an implementation lane in a named worktree; `coder`, `scout` and `reviewer` override the user-level agents of the same name. `reviewer` is limited to read-only Git by `tools/devtools/restrict_readonly_bash.py`. Every agent returns the report contract of AGENTS.md "Sub-agents and reports" (at most 200 words).
+Project agents are in `.claude/agents/`: `lane-worker` runs an implementation lane in a named worktree; `coder`, `scout` and `reviewer` override the user-level agents of the same name. `reviewer` is limited to read-only Git by `tools/devtools/hooks/readonly-bash.mjs`. Every agent returns the report contract of AGENTS.md "Sub-agents and reports" (at most 200 words).
+
+Both Bash hooks are `.mjs` files under `tools/devtools/hooks/` and need only `node`, not `node_modules` or `.venv`. To try one, write the event to its stdin from the repository root:
+
+```sh
+echo '{"tool_name":"Bash","tool_input":{"command":"sleep 600"}}' | node tools/devtools/hooks/agent-guard.mjs
+# agent_guard: sleep 600 is over 60 s: ...   (exit 2; exit 0 and no output when the command may run)
+echo '{"tool_input":{"command":"git status"}}' | node tools/devtools/hooks/readonly-bash.mjs
+# {}   (exit 0; exit 2 and a reason when refused; `--profile architect` adds the firmware queries)
+```
+
+Their tests are `tools/devtools/tests/hook-*.test.mjs` (`pnpm exec vitest run --config vitest.host.config.ts --project devtools-wb hook-`). The hook command of a read-only agent ends in `|| exit 2`, so it also refuses when the hook cannot start.
 
 ## Repository layout
 
@@ -704,14 +860,14 @@ Modules mode also takes `card=orphan|incomplete` (an unused service file; a modu
 
 The title bar, the dock and the screen focus have scenes (`titlebar-*`, `dock-split`, `screen-focus`, `settings-layout`, `workspace-new-dialog`). A scene opens an instrument through the dock's picker (`openInstrument`) and a device through the Target menu (`pickTarget`). The preview's fresh workspace has no emulator section, as in the app, so its Target menu has no Emulator row until the workspace is set up: a scene that picks Emulator in the menu opens with `setup` in its address (the workspace as Set Up Emulator leaves it). The preview's fake host (`ui/preview/workspace-mock.ts`) holds one saved hardware workspace that Open… finds and records every workspace call in `window.__hostCalls`; `window.__emit('workbench-quit-requested')` sends the window's close request.
 
-`mise run test:integration` includes `@digi/desktop:test-host-integration`: `ui/tests/preview/workbench-layout.test.ts` drives the preview in headless Chromium (it starts its own Vite server and Chromium on free ports; it needs `dist/workbench-preview`, built by the target's `preview-assets` dependency, and Chromium at `CHROME` or `/Applications`). It covers the menus' keyboard and focus return, one shortcut press doing one thing, screen focus, the dock's panes and their survival of a reload, and the close question. To run it alone: `pnpm nx:pilot run @digi/desktop:test-host-integration`. `DIGI_PREVIEW_URL=http://127.0.0.1:PORT/ mise run preview-assets` takes the images from a preview that already runs on another port.
+`mise run test:integration` includes `@digi/desktop:test-host-integration`: `ui/tests/preview/workbench-layout.test.ts` drives the preview in headless Chromium (it starts its own Vite server and Chromium on free ports; it needs `dist/workbench-preview`, built by the target's `preview-assets` dependency, and Chromium at `CHROME` or `/Applications`). It covers the menus' keyboard and focus return, one shortcut press doing one thing, screen focus, the dock's two sides and their survival of a reload, and the close question. To run it alone: `pnpm nx:pilot run @digi/desktop:test-host-integration`. `DIGI_PREVIEW_URL=http://127.0.0.1:PORT/ mise run preview-assets` takes the images from a preview that already runs on another port.
 
 `mise run preview-assets` regenerates the preview images (`tools/devtools/preview_assets.mjs`). It starts the workbench preview itself when nothing answers on `http://127.0.0.1:5199/` (or use a running `mise run wb:preview`), runs the `readme-*` and `social-card` scenes of `tools/devtools/ui_shots.mjs`, and writes:
 
 - `docs/images/workbench-*.png` and `-thumb.png`: the workbench screenshots, and the table between the `preview-assets` markers in README.md. The Emulator and Remote shots draw `apps/web/public/images/device-*.png` on the faceplate screen.
 - `apps/web/public/images/social-preview.png` (1280x640, under 1 MB): the social card, which doubles as the README banner. The site uses it as its `og:image` and `twitter:image` (`apps/web/src/layouts/Base.astro`, emitted when `DIGI_SITE_ORIGIN` is set). To use it on GitHub, upload it in the repository's Settings > General > Social preview.
 
-The social card is one deterministic frame: the preview opens with `?about=1&about-still=3.2,0.45` (scene seconds, board-wide pulse phase 0 to 1 or -1 for none; seeded pulses, no ticker, no fade-in), and the scene sets `data-ready` on `.about-canvas` once the frame is drawn. `mise run preview-assets -- --device` first recaptures the device screens from a booted DT2 emulator (`mise run site:shots`, about 2.5 min); the site uses the same images.
+The social card is one deterministic frame: the preview opens with `?about=1&about-still=3.2,0.45` (scene seconds, board-wide pulse phase 0 to 1 or -1 for none; seeded pulses, no ticker, no fade-in), and the scene sets `data-ready` on `.about-canvas` once the frame is drawn. `mise run preview-assets -- --device` first recaptures the device screens from a booted DT2 emulator (`apps/web/scripts/site-shots.mjs`, also `mise run site:shots`, about 2.5 min): the DIGIKIT menu, ABOUT, MEMORY and MODULES as `apps/web/public/images/device-{digikit,about,memory,modules}.png`. The four are one README table, two across; the site uses the MODULES and DIGIKIT images.
 
 The Firmware page (`?page=firmware&fwdev=dt2|dn2&fwstate=stock|runtime|noreply|none`) runs the real patchkit checks (`patchkit.wasm`) over a fake
 device that restarts after the last message. `node tools/devtools/firmware_shots.mjs --app desktop|web [--url URL] [--out DIR] [scene ...]` takes its

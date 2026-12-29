@@ -277,7 +277,7 @@ int main(void)
     cell.min = -10;
     cell.max = 10;
     cell.value = 0;
-    dk_encoder_draw(at(&c, 4, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H), DK_PLACE_CENTER, &g3, 64);
+    dk_encoder_draw(at(&c, 4, 0, DK_KNOB_BOX_W, DK_KNOB_BOX_H), DK_PLACE_CENTER, &g3, 64);
     memcpy(want, px, sizeof want);
     memset(px, 0, sizeof px);
     dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_ROW_H), &cell, &g3, 0);

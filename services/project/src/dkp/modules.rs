@@ -44,8 +44,8 @@ impl<'a> Iterator for Modules<'a> {
     }
 }
 
-/// Replace the module list. An empty list removes the section. `E_SET_FULL` when the image would pass `AREA` (nothing changes), `E_SET_KEY` for an id of 0 or over 255 bytes.
-pub fn set_modules(b: &mut [u8], list: &[(&[u8], u32)]) -> Result<(), i32> {
+/// Replace the module list. An empty list removes the section. `E_SET_FULL` when the image would grow past `room` (nothing changes), `E_SET_KEY` for an id of 0 or over 255 bytes.
+pub fn set_modules(b: &mut [u8], room: Room, list: &[(&[u8], u32)]) -> Result<(), i32> {
     let used = get32(b, FMT.o_used()) as usize;
     let mut body = 0usize;
     for (id, _) in list {
@@ -66,7 +66,7 @@ pub fn set_modules(b: &mut [u8], list: &[(&[u8], u32)]) -> Result<(), i32> {
     }
     let old_len = old.map(|s| s.end - s.at).unwrap_or(0);
     let new_len = if list.is_empty() { 0 } else { 3 + body };
-    if body > 0xffff || used - old_len + new_len > AREA {
+    if body > 0xffff || !room.admits(used, used - old_len + new_len) {
         return Err(E_SET_FULL);
     }
     // the module list goes first: remove the old one, make room at HEADER, write

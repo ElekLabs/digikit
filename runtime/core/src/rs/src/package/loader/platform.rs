@@ -20,6 +20,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.p.table_capacity(name)
     }
 
+    /// The size of the module arena.
+    pub(crate) fn arena_bytes(&self) -> u32 {
+        self.m.arena_bytes()
+    }
+
     /// The DSP instructions per block that the device has to give the machines and effects of the modules.
     pub(crate) fn dsp_headroom(&self) -> u32 {
         self.p.dsp_headroom()

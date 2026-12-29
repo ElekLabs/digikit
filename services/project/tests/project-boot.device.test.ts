@@ -25,7 +25,7 @@ import type { Device } from '@digi/test-support';
  * The `project` service on a device without a SHARC DSP, where the machine fixture of project.device.test.ts cannot load: the service file is admitted by the firmware's port
  * (its five hook sites and the offset of the first listing record, `cf.project.value.rec_base`, resolved from the firmware's own bytes), takes its hooks, and answers a module's
  * project read at the boot, and lists a project saved through the stock panel. What only the firmware shows is that the sites and the listing getter resolve and the hooked code keeps running; the record reading per firmware
- * is a unit test of `ListingLayout` (`services/project/src/engine/listing_layout/tests.rs`) and the stock project menus of the full flow stay on the devices that the other file runs on.
+ * is a unit test of `ListingLayout` (`services/project/src/listing_layout/tests.rs`) and the stock project menus of the full flow stay on the devices that the other file runs on.
  */
 const USER = 'test/project-user';
 const DEBUG = 'digikit/debug';

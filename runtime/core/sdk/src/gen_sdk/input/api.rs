@@ -3,11 +3,11 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_input_open`: Open the panel input service: `*out` is the handle, the result 0. Without core/input the result is DK_E_MISSING and `*out` is untouched.
+/// `dk_input_open`: Gives the input handle. Call it in `init`. See <dk/platform/input.h>.
 pub type DkInputOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
 
-/// `dk_input_key`: Press or release a panel key. See <dk/platform/input.h>.
+/// `dk_input_key`: Presses or releases a key of the device.
 pub type DkInputKeyFn = unsafe extern "C" fn(inp: *mut u8, code: u32, down: u32) -> i32;
 
-/// `dk_input_turn`: Turn an encoder by `delta`.
+/// `dk_input_turn`: Turns an encoder of the device.
 pub type DkInputTurnFn = unsafe extern "C" fn(inp: *mut u8, encoder: u32, delta: i32) -> i32;

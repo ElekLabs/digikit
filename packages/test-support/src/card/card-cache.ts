@@ -6,6 +6,7 @@ import { loadDevices } from '@digi/devices/node';
 import { acceptancePortFiles } from '@digi/devices/ports';
 import { cardCacheRoot } from '../session-policy.ts';
 import { repoRoot, type Device } from '../firmware-inputs.ts';
+import { FileHashes } from './file-hashes.ts';
 import { plusdriveBinary } from './plusdrive-binary.ts';
 import { systemPackageFile } from './system-package.ts';
 
@@ -20,7 +21,7 @@ import { systemPackageFile } from './system-package.ts';
 /** Change it when the way a card is built changes in a way that the other key parts do not show. */
 const FORMAT = 'card-cache-2';
 
-const shaCache = new Map<string, { sig: string; sha: string }>();
+const fileHashes = new FileHashes();
 
 /**
  * The files and directories of a plus_drive folder, sorted by `/` path, files with their sha256 and directories with `dir`: the walk of
@@ -41,23 +42,9 @@ export function folderSha(root: string): { name: string; sha: string }[] {
     .toSorted((a, b) => (a.name < b.name ? -1 : 1));
 }
 
-/** The sha256 (hex) of a file, read once per path, size and mtime. */
+/** The sha256 (hex) of a file, read once per path, size and mtime while the mtime is safely old. */
 export function fileSha(file: string): string {
-  const stat = fs.statSync(file);
-  const sig = `${stat.size}:${stat.mtimeMs}`;
-  const known = shaCache.get(file);
-  if (known?.sig === sig) return known.sha;
-  const hash = createHash('sha256');
-  const fd = fs.openSync(file, 'r');
-  try {
-    const buf = Buffer.alloc(1 << 20);
-    for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) hash.update(buf.subarray(0, n));
-  } finally {
-    fs.closeSync(fd);
-  }
-  const sha = hash.digest('hex');
-  shaCache.set(file, { sig, sha });
-  return sha;
+  return fileHashes.sha(file);
 }
 
 /** JSON with sorted object keys; bytes become their sha256. */

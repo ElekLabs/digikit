@@ -24,6 +24,7 @@ import type {
   LibraryHost,
   LocalListing,
   MidiHost,
+  MidiInputHost,
   ImportedHost,
   ShellHost,
 } from '../host/host.ts';
@@ -327,7 +328,8 @@ function nodeFirmware(root: string, outDir: string | undefined): FirmwareHost {
     patchkitWasm: () => wasm('patchkit.wasm'),
     sampleWasm: () => wasm('dksample.wasm'),
     toolchainFile: unsupported('firmware.toolchainFile'),
-    assetsBuilding: async () => false,
+    // nothing is built in the background here
+    assetStatus: async () => ({ app: { state: 'ready' }, compiler: { state: 'ready' } }),
     dkprofWasm: () => wasm('dkprof.wasm'),
   };
 }
@@ -379,6 +381,14 @@ const nodeImported: ImportedHost = {
   remove: unsupported('imported.remove'),
 };
 
+/** The MIDI Controller is the desktop's: a command line listens to no input port. */
+const nodeMidiIn: MidiInputHost = {
+  list: unsupported('ports.midiIn.list'),
+  listen: unsupported('ports.midiIn.listen'),
+  close: unsupported('ports.midiIn.close'),
+  recv: unsupported('ports.midiIn.recv'),
+};
+
 const nodeShell: ShellHost = {
   openCardFolder: unsupported('shell.openCardFolder'),
   openRunFolder: unsupported('shell.openRunFolder'),
@@ -395,7 +405,7 @@ export function createNodeHost(options: NodeHostOptions): Host & { close(): Prom
     library: nodeLibrary(options.root, options.libraryDir),
     imported: nodeImported,
     edition: async () => ({ kind: 'developer' }),
-    ports: { midi: nodeMidi(options.dkmidiBin), bulk: nodeBulk(options.dkbulkBin) },
+    ports: { midi: nodeMidi(options.dkmidiBin), midiIn: nodeMidiIn, bulk: nodeBulk(options.dkbulkBin) },
     firmware: nodeFirmware(options.root, options.outDir),
     emu: nodeEmu,
     rpc,

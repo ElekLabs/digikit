@@ -32,12 +32,13 @@ export default function TitleBar(props: {
   onError?: (message: string) => void;
   /** The open workspace's side of the Target menu. */
   targetWorkspace?: ComponentProps<typeof TargetMenu>['workspace'];
+  /** The emulator's firmware and card, for the Target menu's submenus. */
+  targetEmulatorFiles?: ComponentProps<typeof TargetMenu>['emulatorFiles'];
 }): JSX.Element {
   const app = useTransferApp();
   const { rescanTargets } = app.target;
   const transferBusy = app.state.busy;
   const jobBusy = app.jobs.busy;
-  const locked = () => jobBusy('target') || app.target.switching();
   let lastFocus: number | undefined;
   const free = () => canAutoRefresh(document.visibilityState === 'visible', transferBusy()) && !jobBusy('target');
   const back = () => {
@@ -76,12 +77,14 @@ export default function TitleBar(props: {
             ▸
           </span>
         </Show>
-        {/* a running install, upload or firmware flash keeps its target: the menu is locked until it ends */}
+        {/* locked during a switch only; during a job on the target the menu opens and greys the rows that wait */}
         <TargetMenu
-          disabled={locked()}
+          disabled={app.target.switching()}
           emulatorDetail={props.emulatorDetail}
           onError={props.onError}
           workspace={props.targetWorkspace}
+          emulatorFiles={props.targetEmulatorFiles}
+          platform={props.platform}
           router={props.router}
         />
         <span class="sp" data-tauri-drag-region={drag()} />

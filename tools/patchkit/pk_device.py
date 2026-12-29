@@ -30,10 +30,16 @@ ROOT = Path(__file__).resolve().parents[2]
 def load_all(root: Path = ROOT) -> dict[str, dict]:
     """short name -> the parsed device file (files without a `[device]` table, the LED maps, are skipped)."""
     out = {}
+    # the effect places of each runtime device, which `patchkit gen` writes from the chain files (their one home)
+    chain = root / "devices" / "chain-numbers.toml"
+    numbers = tomllib.loads(chain.read_text()) if chain.exists() else {}
     for f in sorted((root / "devices").glob("*.toml")):
         d = tomllib.loads(f.read_text())
-        if "device" in d:
-            out[d["device"]["short"]] = d
+        if "device" not in d:
+            continue
+        if "digikit" in d:
+            d.setdefault("limits", {}).update(numbers[f.stem])
+        out[d["device"]["short"]] = d
     return out
 
 

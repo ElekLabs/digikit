@@ -22,14 +22,16 @@ pub const MOD_LOADING: u32 = 1;
 pub const LIVE_LOAD: u32 = 1;
 /// dkrt_live op: unload the loaded content module that came from a store path.
 pub const LIVE_UNLOAD: u32 = 2;
+/// dkrt_live op flag, or-ed into a load or an unload: more jobs of the same change follow, so no service leaves yet.
+pub const LIVE_MORE: u32 = 128;
 /// dkrt_live op: replace the loaded content module that came from a store path by the file now at that path.
 pub const LIVE_RELOAD: u32 = 3;
 /// Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX).
 pub const POOL_MAX: usize = 64;
 /// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin.
 pub const CLAIM_MAX: usize = 256;
-/// The module arena: 512 KiB less the two 16-byte guards, so that the arena with its guards is exactly one 512 KiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
-pub const ARENA_BYTES: usize = 524256;
+/// The module arena: 2 MiB less the two 16-byte guards, so that the arena with its guards is exactly one 2 MiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
+pub const ARENA_BYTES: usize = 2097120;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
 pub const STAGE_BYTES: usize = 131072;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
@@ -144,10 +146,12 @@ pub const SCAN_LOADED: u32 = 4;
 pub const SCAN_LOADING: u32 = 8;
 /// DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it.
 pub const SCAN_TRACE: u32 = 16;
-/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set.
+/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service.
 pub const SCAN_NEED_UNMET: u32 = 32;
 /// Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time).
 pub const SCAN_AUTHOR: usize = 16;
+/// Bytes of DkrtScan.name: the NAME entry's field (MODULE_DISPLAY_NAME_BYTES of dkheader; the runtime checks it at compile time).
+pub const SCAN_NAME: usize = 20;
 /// Bytes of DkrtFitOut.line, with the NUL.
 pub const FIT_LINE: usize = 24;
 /// Bytes of DkrtFitRow.reason, with the NUL.
@@ -182,54 +186,32 @@ pub const HOST_TABLE_BAD: u32 = 3;
 pub const HOST_PACKAGE_LO: u32 = 4;
 /// One past the last byte of that block.
 pub const HOST_PACKAGE_HI: u32 = 5;
-/// DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes).
-pub const HOST_MENU_LOAD: u32 = 6;
-/// DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD.
-pub const HOST_MENU_LOAD_N: u32 = 7;
 /// DK_POPUP of the DIGIKIT menu: the title of the last dialog the menu opened.
 pub const HOST_MENU_POPUP: u32 = 8;
 /// DK_POPUP_TEXT of the DIGIKIT menu: the text of the last dialog the menu opened.
 pub const HOST_MENU_POPUP_TEXT: u32 = 9;
 /// DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened.
 pub const HOST_MENU_POPUPS: u32 = 10;
-/// DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes).
-pub const HOST_MENU_ABOUT: u32 = 11;
-/// DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT.
-pub const HOST_MENU_ABOUT_N: u32 = 12;
-/// DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes).
-pub const HOST_MENU_PANEL: u32 = 13;
-/// DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL.
-pub const HOST_MENU_PANEL_N: u32 = 14;
-/// DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes).
-pub const HOST_MENU_MEM: u32 = 15;
-/// DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM.
-pub const HOST_MENU_MEM_N: u32 = 16;
-/// TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row.
+/// The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows.
 pub const HOST_MENU_TICK: u32 = 17;
-/// DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran.
-pub const HOST_MENU_APPLIES: u32 = 21;
-/// LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads.
+/// What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order.
 pub const HOST_MENU_LOADED: u32 = 24;
-/// DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes).
-pub const HOST_MENU_LINES: u32 = 25;
 /// DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew.
 pub const HOST_MENU_REDRAWS: u32 = 26;
 /// DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime.
 pub const HOST_MENU_POLLS: u32 = 27;
 /// DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read.
 pub const HOST_MENU_HEALTH: u32 = 28;
-/// DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4).
-pub const HOST_MENU_HEALTH_MENU: u32 = 29;
 /// DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them).
 pub const HOST_DSP_RANGES: u32 = 30;
 /// The ids of the host directory this build knows (`[[host_dir]]` of abi.toml).
 pub const HOST_COUNT: usize = 31;
 /// The ids of the host directory the package fills (`owner = "package"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_PACKAGE_OWNED: [u32; 24] = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 24, 25, 26, 27, 28, 29, 30];
+pub const HOST_PACKAGE_OWNED: [u32; 13] = [0, 1, 2, 3, 8, 9, 10, 17, 24, 26, 27, 28, 30];
 /// The ids of the host directory the core fills (`owner = "core"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
 pub const HOST_CORE_OWNED: [u32; 2] = [4, 5];
 /// The ids of the host directory the removed fills (`owner = "removed"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_REMOVED_OWNED: [u32; 5] = [18, 19, 20, 22, 23];
+pub const HOST_REMOVED_OWNED: [u32; 16] = [6, 7, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 25, 29];
 /// Provider slots of the boot plan (`[limits.format] provider_max` of sdk/sdk.toml), separate from the selection.
 pub const PROVIDER_MAX: usize = 12;
 
@@ -752,11 +734,14 @@ const _: () = assert!(offset_of!(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_te
 pub struct DkrtModuleHeader {
     /// the module's version, major << 16 | minor << 8 | patch
     pub version: u32,
+    /// the runtime version the file needs, when this runtime does not load it; 0 else
+    pub needs_runtime: u32,
 }
-const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
+const _: () = assert!(size_of::<DkrtModuleHeader>() == 8, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
+const _: () = assert!(offset_of!(DkrtModuleHeader, needs_runtime) == 4, "DkrtModuleHeader.needs_runtime");
 
-/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set.
+/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtScan {
@@ -789,10 +774,12 @@ pub struct DkrtScan {
     pub category: u8,
     /// the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set
     pub author: [u8; SCAN_AUTHOR],
+    /// the module's name as a person reads it, NUL padded; empty for a file without a NAME entry, valid when SCAN_NEEDS is set
+    pub name: [u8; SCAN_NAME],
     /// 0: the struct is a multiple of 4 bytes
     pub pad: [u8; 2],
 }
-const _: () = assert!(size_of::<DkrtScan>() == 220, "DkrtScan size");
+const _: () = assert!(size_of::<DkrtScan>() == 240, "DkrtScan size");
 const _: () = assert!(offset_of!(DkrtScan, path) == 0, "DkrtScan.path");
 const _: () = assert!(offset_of!(DkrtScan, first) == 64, "DkrtScan.first");
 const _: () = assert!(offset_of!(DkrtScan, size) == 68, "DkrtScan.size");
@@ -808,7 +795,8 @@ const _: () = assert!(offset_of!(DkrtScan, version) == 196, "DkrtScan.version");
 const _: () = assert!(offset_of!(DkrtScan, kind) == 200, "DkrtScan.kind");
 const _: () = assert!(offset_of!(DkrtScan, category) == 201, "DkrtScan.category");
 const _: () = assert!(offset_of!(DkrtScan, author) == 202, "DkrtScan.author");
-const _: () = assert!(offset_of!(DkrtScan, pad) == 218, "DkrtScan.pad");
+const _: () = assert!(offset_of!(DkrtScan, name) == 218, "DkrtScan.name");
+const _: () = assert!(offset_of!(DkrtScan, pad) == 238, "DkrtScan.pad");
 
 /// The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short pool (its owner and name hashes, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text.
 #[repr(C)]
@@ -861,7 +849,7 @@ pub mod sig {
     /// Load the module at store path (NUL-terminated). Only at boot: after it, E_BOOT_ONLY.
     pub type dkrt_load = unsafe extern "C" fn(path: *const u8) -> i32;
 
-    /// Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD, path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded).
+    /// Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD (a load or an unload may carry LIVE_MORE: more jobs of the same change follow; without it, or when it does not end OK, the job ends by taking down the services nothing needs that may leave; so does a later load or unload that is refused here, other than with E_BUSY), path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded).
     pub type dkrt_live = unsafe extern "C" fn(op: u32, path: *const u8) -> i32;
 
     /// Fill out: the phase, result and step of the live job and whether the module was torn down.
@@ -875,6 +863,9 @@ pub mod sig {
 
     /// Resident query v1. UI task only, synchronous. Use the provider's typed wrapper. E_MISSING means the provider or facet is absent, E_CONTRACT an incompatible provider or invalid call, E_CONTEXT outside the UI task, E_BUSY for a nested call.
     pub type dkrt_service_query = unsafe extern "C" fn(provider: u32, minimum: u32, op: u32, request: *const u8, request_size: u32, reply: *mut u8, reply_size: u32) -> i32;
+
+    /// Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged (its E_MISSING is E_NOT_FOUND, as in a query) and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was.
+    pub type dkrt_service_command = unsafe extern "C" fn(provider: u32, minimum: u32, op: u32, request: *const u8, request_size: u32, reply: *mut u8, reply_size: u32) -> i32;
 
     /// CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most.
     pub type dkrt_health = unsafe extern "C" fn(out: *mut DkrtHealth);

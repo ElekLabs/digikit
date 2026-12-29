@@ -57,7 +57,7 @@ Two hard cases [D]:
 
 ### Step 1: declare once, name by level (now; nothing that runs changes)
 
-a) Landed: the suffix is the kind, and `node tools/nx/test-names.mjs` enforces the suffix set, no device id in a name and the owner of a
+a) Landed: the suffix is the kind; the `test-name-*` ast-grep rules hold the suffix set and no device id in a name, `test-names.mjs` the owner of a
 test project ("Test files" and "Test names and locations" in testing). Open: the level of a target is still a hand-kept table,
 `tools/nx/test-levels.mjs` (284 lines). Where a target is made from files (device tests through `tools/nx/plugins/device-targets.mjs`,
 Vitest projects) its level comes from the suffix and its entry goes. Hand-named checks, builds and special runs keep a table entry. We
@@ -77,7 +77,7 @@ Each move is a pure move, merged on static proof: the moved-lines check and the 
 object's bytes do not change, so `objects-check` stays green and nothing is flashed. When an area is laid out as an owner folder with its
 tests (the existing rule "location: the owner of the behaviour"), its `runtime-areas.json` entry is deleted, and folder placement selects
 its tests. Section 4.1 of the extensible architecture plan ("Where something belongs") is about where new code goes; this step only moves
-code that exists.
+code that exists. Sessions place tests as they work in an area (AGENTS.md, "Checks"); the selection rules stay with the plan's owner.
 
 Order, agreed with the Extensible architecture session. That session reviews each area for fit and order, and each move PR updates the
 paths in its plan:
@@ -106,11 +106,29 @@ Open items taken from the 18 December draft, folded in here:
   exists on main; that plan carries their steps and the contract gaps M1 to M7 ([one-to-one declarations](one-to-one-declarations.md)).
 - A content module's test of its own page may press panel keys (open question 3); a test that only needs a state uses setup.
 
+Capacity (2026-12-26): `runtime/core/tests/capacity` lost its ColdFire-only full set and its Digitakt II `MODULES and CAPACITY` boot, with four refusals
+in the arena test. Replacements: the coupled full set and the loader's unit and assembly tests
+([ledger](ledgers/debug-card-safe.md), section "capacity, inferred-needs, fits, menu-open, isolation").
+
+**Pattern (first module: `digikit/remote`).** A module keeps one device test per firmware seam it touches. `remote-input.device.test.ts`
+now holds only the keys test: KEY opens ABOUT and the firmware decoder takes signed TURN deltas (20, -20). Its second test checked the
+module's own command handler (STATE reply, KEY/RELEASE statuses, malformed bodies -50, core/input's refusal passed through, the install
+check -60). No firmware shows any of that, so each assertion moved to the lowest level that sees it, with the same values: STATE, KEY,
+RELEASE, -50 and the passed-through core/input error became a `commands` case in the module's C host test (`tests/remote-pacing.c`,
+run by `pacing.hostc.test.ts` over the same fakes as the pacing case); TURN pacing was already exact there, so the device's loose
+refill window was dropped; "a command nobody registered is E_PROTO (-60)" is the runtime core's own assembly test
+(`runtime/core/src/rs/src/package/module_cmds/tests.rs`). To follow it: list each assertion, name the harness that sees it, move it with
+the value unchanged, break the asserted behaviour once to see the new test fail, then run the one remaining device test.
+
 ### Step 4: delete the old configuration (end)
 
 Delete `runtime-areas.json`, `hostProven`, the `runtimeAcceptance` records and the `gate.json` groups. Delete the code that reads them.
 
 ## 5. Already done on the way
+
+Pilot of the folder rule for host tests, 28 December 2026: the DIGIKIT menu's host tests sit in `runtime/apps/digikit-menu/tests/host` ([testing](../TESTING.md)
+"Test names and locations"). Open: a new test crate still needs a
+`HERMETIC` entry in `tools/nx/cargo.mjs`.
 
 Merged 22 December 2026 (checked with `gh pr view`); interim, they go away with step 4:
 

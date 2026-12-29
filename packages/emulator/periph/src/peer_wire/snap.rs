@@ -1,4 +1,4 @@
-//! The model's run state in a snapshot (section `PEW1`): what a ready state restored later must answer the same way.
+//! The model's run state in a snapshot (section `PEW2`): what a ready state restored later must answer the same way.
 
 use super::model::PeerWireModel;
 use super::pool::State;
@@ -6,7 +6,7 @@ use crate::snap::{Reader, Result, Writer};
 
 impl PeerWireModel {
     pub fn snap_save(&self, w: &mut Writer) {
-        w.tag("PEW1");
+        w.tag("PEW2");
         w.bool(self.booted);
         for t in &self.types {
             w.bool(t.active);
@@ -42,7 +42,7 @@ impl PeerWireModel {
     }
 
     pub fn snap_load(&mut self, r: &mut Reader) -> Result<()> {
-        r.tag("PEW1")?;
+        r.tag("PEW2")?;
         self.booted = r.bool()?;
         for t in &mut self.types {
             t.active = r.bool()?;

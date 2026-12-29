@@ -1,5 +1,6 @@
 //! An unload: no acceptance and no index left behind.
 use super::*;
+use crate::package::reload::Change;
 
 #[test]
 fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_again_at_its_index() {
@@ -11,7 +12,7 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
         // the unload half of a job (no block clock: the drain is over at once), then its end state
         l.p.clock.set(None);
         assert_eq!(l.reload_quiesce(0), OK);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         l.retire_index(0);
         assert_eq!(
             (
@@ -72,7 +73,7 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
                 2
             );
             row_loaded(0);
-            assert_eq!(rt.unload(0), OK);
+            assert_eq!(rt.unload(0), Change::Over(OK));
             l.retire_index(0);
         }
         assert_eq!(

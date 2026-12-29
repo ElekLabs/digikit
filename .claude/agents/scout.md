@@ -1,7 +1,7 @@
 ---
 name: scout
 description: Focused read-only code exploration. Use to locate behavior, trace control flow, identify relevant files, or answer a bounded codebase question before implementation. Do not use for edits, broad audits, or decisions about what the design should become.
-model: claude-sonnet-5-5
+model: sonnet
 effort: medium
 maxTurns: 40
 tools: Read, Grep, Glob

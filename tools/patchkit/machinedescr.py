@@ -103,7 +103,7 @@ FIELD_COUNT = 9
 FIELD_OFFSET = 8
 
 # entry 6 (MANUAL SLICE)'s nine descriptor longs, captured live on 1.15C
-# (tools/patchkit/machinepatch.py's ENTRY6_FIELDS). 1.15C and 1.16 share the same
+# (ENTRY6_FIELDS of machinepatch.py, deleted 2026-12-25). 1.15C and 1.16 share the same
 # dispatch shape (machinepatch.py's Anchors docstring), so this is this
 # tool's cross-check, not an assumption it relies on.
 ENTRY6_FIELDS_115C = (0xF8, 0xF9, 0, 0xFB, 0xFC, 0xFD, 0, 0xFE, 0x0A)
@@ -544,7 +544,7 @@ def main(argv=None):
         "--check-entry6",
         action="store_true",
         help="only run the entry-6 cross-check against "
-        "machinepatch.ENTRY6_FIELDS and exit",
+        "the entry-6 fields of the deleted machinepatch.py and exit",
     )
     args = ap.parse_args(argv)
 
@@ -631,7 +631,7 @@ def main(argv=None):
         for idx, e in enumerate(tdata["entries"]):
             print(format_entry(idx, e))
 
-    print("\n=== entry-6 cross-check (vs machinepatch.ENTRY6_FIELDS, 1.15C) ===")
+    print("\n=== entry-6 cross-check (vs the deleted machinepatch.py, 1.15C) ===")
     print("  expected: %s" % (ENTRY6_FIELDS_115C,))
     print("  got:      %s" % (entry6_got,))
     print("  %s" % ("MATCH" if entry6_ok else "MISMATCH"))

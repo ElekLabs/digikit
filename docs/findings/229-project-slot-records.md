@@ -61,6 +61,8 @@ DT2 1.17 and DN2 1.12 gave the same values in every step.
 | 5 Generator | After each of two starts the state is 0x0daa96f5 and the blank project has the stamp 0x56650daa, on both devices. The first project saved after a start has that stamp, and "save as" repeats it in every slot. |
 | 6 List complete at our first pass | Not run. |
 
+**[D] (measured, DN2 1.12, 2026-12-25) The names around a rename of the current project.** After the menu rename and before a save, the record of the slot holds the new name and its old stamp, and the live mirror's record (0x80) holds the **old** name with the live stamp. After the next save both hold the new name and the live stamp. So a mirror record whose stamp is the live one can still hold an old name. The live project has the new name at once: the name writer (DT2 1.17 `0x40042140`, DN2 1.12 `0x4003e800`, ST 1.42 `0x400188c2`, static) copies 16 bytes to `data + 0xc`, where `data = *(*project_ptr + 0x10)` and the stamp is at `data + 8`. The project service reads slot, stamp and name from there in its save hooks.
+
 **What 5 does and does not show.** The emulator starts from a restored state, so two starts are equal by construction. That two devices with different firmware have the same value says more: the state does not come from an address, a timer or the panel. With the code (no seed, section 2) it makes a repeat on hardware likely. It has not been measured there.
 
 ### How it was run

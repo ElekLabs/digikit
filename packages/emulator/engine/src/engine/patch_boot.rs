@@ -55,6 +55,7 @@ pub struct PatchBooted {
     pub frames: usize,
     pub wall_seconds: f64,
     pub dsp_start_seconds: f64,
+    pub dsp_start_reused: bool,
     /// Seconds this load waited for another process's boot of the same entry; set when it restored that entry instead of booting.
     pub waited_seconds: Option<f64>,
 }
@@ -210,7 +211,7 @@ impl Engine {
                 }
                 info
             }),
-            current: bytes,
+            current: HashedImage::new(bytes),
             card: card.clone(),
             base_analysis: base_analysis.clone(),
             current_analysis: Some(new.clone()),
@@ -283,6 +284,7 @@ impl Engine {
                     "icount": booted.icount, "frames": booted.frames,
                     "wall_seconds": booted.wall_seconds,
                     "dsp_start_seconds": booted.dsp_start_seconds,
+                    "dsp_start_reused": booted.dsp_start_reused,
                 });
                 if let Some(waited) = booted.waited_seconds {
                     // Another process booted this entry; this load restores it, as a cache hit.
@@ -451,6 +453,7 @@ impl ColdBoot {
             frames: report.frames,
             wall_seconds: report.wall_seconds,
             dsp_start_seconds: report.dsp_start_seconds,
+            dsp_start_reused: report.dsp_start_reused,
             waited_seconds: None,
         })
     }
@@ -520,7 +523,15 @@ impl Engine {
             cold_idle,
             cold_state,
             dsp_patch: boot_patch,
+            // DIGI_DSP_INIT_CACHE=0: every boot runs a changed DSP from raw reset (to measure or prove that start)
+            dsp_init: std::env::var_os("DIGI_DSP_INIT_CACHE")
+                .is_none_or(|v| v != "0")
+                .then(|| {
+                    Arc::new(crate::stored_files::StoredFiles::new(self.store.clone()))
+                        as Arc<dyn sharc_peer::dsp_init::DspInitStore>
+                }),
             relax_fs_check: reset_overlay.is_some() || relax_env,
+            after_soft_reset: reset_overlay.is_some(),
             reset_out: Some(reset_out.clone()),
             keep_ram,
         };

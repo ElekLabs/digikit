@@ -5,15 +5,15 @@
 static void track_grid_contract(const dk_canvas *c)
 {
     static const dk_track_cell cells[16] = {
-        {0, DK_TRACK_CELL_UNAVAILABLE}, {0, DK_TRACK_CELL_ON},  {0, DK_TRACK_CELL_OFF},
-        {0, DK_TRACK_CELL_ON},          {0, DK_TRACK_CELL_OFF}, {0, DK_TRACK_CELL_ON},
-        {0, DK_TRACK_CELL_ON},          {0, DK_TRACK_CELL_ON},  {0, DK_TRACK_CELL_ON},
-        {0, DK_TRACK_CELL_ON},          {0, DK_TRACK_CELL_ON},  {0, DK_TRACK_CELL_OFF},
-        {0, DK_TRACK_CELL_ON},          {0, DK_TRACK_CELL_ON},  {0, DK_TRACK_CELL_ON},
-        {0, DK_TRACK_CELL_ON}};
+        {0, DK_TRACK_CELL_UNAVAILABLE, 0}, {0, DK_TRACK_CELL_ON, 0},  {0, DK_TRACK_CELL_OFF, 0},
+        {0, DK_TRACK_CELL_ON, 0},          {0, DK_TRACK_CELL_OFF, 0}, {0, DK_TRACK_CELL_ON, 0},
+        {0, DK_TRACK_CELL_ON, 0},          {0, DK_TRACK_CELL_ON, 0},  {0, DK_TRACK_CELL_ON, 0},
+        {0, DK_TRACK_CELL_ON, 0},          {0, DK_TRACK_CELL_ON, 0},  {0, DK_TRACK_CELL_OFF, 0},
+        {0, DK_TRACK_CELL_ON, 0},          {0, DK_TRACK_CELL_ON, 0},  {0, DK_TRACK_CELL_ON, 0},
+        {0, DK_TRACK_CELL_ON, 0}};
     static const dk_track_span spans[1] = {{0, 1, "IN", 1}};
     static const dk_paging paging = {0, 2};
-    dk_track_grid screen = {"TRACK GRID", "SELECT TRACKS:", cells, 16, spans, 1, &paging};
+    dk_track_grid screen = {"TRACK GRID", "SELECT TRACKS:", cells, 16, spans, 1, &paging, 0};
     dk_track_grid_draw(c, &screen, 0);
 }
 

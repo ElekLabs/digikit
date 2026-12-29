@@ -562,7 +562,7 @@ Rule: every built `.dkm` stays byte-identical. What shipped:
   the vectors in `modules/core/runtime/vectors`. Every include was updated directly; there are no forwarding headers.
 - Names: `chooser` is its own component (`chooser.h`, `logic.h`); `picker_logic` became `chooser/logic`; the `pk_*` helpers became
   `dk_text_*`, `dk_path_*` and `dk_chooser_row*`; "pool" replaces "track" and "strack" for the 16-entry sample store (`dk_sample_pool_*`,
-  `DK_SAMPLE_POOL_*`); the waveform helpers are `dk_sample_view_*`; `dk_picker_*` is `dk_sample_picker_*`. The test-only region wrappers
+  `DK_SAMPLE_POOL_*`); the waveform is the component `dk_waveform_draw` (`<dk/ui/components/waveform.h>`; `dk_sample_view_play_glyph` remains in `<dk/sample/view.h>`); `dk_picker_*` is `dk_sample_picker_*`. The test-only region wrappers
   were deleted and their tests draw through `view.h`.
 - Generated from `sdk.toml`: `core/status.h` (one definition of each `DK_E_*` code; the family error names stay as aliases), `gen/sample.h`
   and `dsp/contract/dk_sample_pool.inc` (the pool entry and control word offsets, `DK_SAMPLE_POOL_*`, `DK_SAMPLE_PEAK_BINS`,
@@ -578,7 +578,7 @@ Rule: every built `.dkm` stays byte-identical. What shipped:
 - `-std=c11` for ColdFire builds. The 2026-11-12 scan found no GNU extension that strict C11 rejects (`__attribute__` and `__asm__` are
   accepted). Fall back to `-std=gnu11` if the compiler disagrees.
 - Helpers into `core/`: `core/bytes.h` (big-endian put and get, replacing about 10 copies of `put32`/`get32`), `core/text.h` and
-  `src/core/text.c` (length, bounded copy, equal, unsigned and signed to text, and the `dk_text_*` functions now in `chooser/logic.c`, all
+  `src/core/text.c` (length, bounded copy, equal, unsigned and signed to text, and the `dk_text_*` functions, today imports of the system package, all
   with `uint32_t` lengths), `core/path.h` and `src/core/path.c` (`dk_path_*`). Text centring stays in `shot` until `platform/draw` offers a
   text-width query.
 - SDK sources are linked automatically: the packer builds the SDK sources a module uses and links them with `--gc-sections`. Modules stop

@@ -47,7 +47,7 @@ describe('read audit comparison', () => {
 
   it('counts a foundation and a proxy only when the key holds the proxy, and lists everything else', () => {
     const audit = {
-      reads: ['dist/bytes/images.sha256', 'dist/session-cache/a/b.json', 'runtime/core/memory.toml'],
+      reads: ['dist/bytes/images-dt2.sha256', 'dist/session-cache/a/b.json', 'runtime/core/memory.toml'],
       modules: ['packages/dk-session/src/bytes.ts', 'packages/dk-session/src/gen_bulk.ts'],
     };
     const held = {
@@ -61,7 +61,7 @@ describe('read audit comparison', () => {
       modules: ['packages/dk-session/src/gen_bulk.ts'],
       excluded: { 'proxy:images': { reads: 1 }, 'run-produced': { reads: 1 }, foundation: { modules: 1 } },
     });
-    expect(uncovered(audit, { files: [], depOutputs: [] }).reads).toContain('dist/bytes/images.sha256');
+    expect(uncovered(audit, { files: [], depOutputs: [] }).reads).toContain('dist/bytes/images-dt2.sha256');
   });
 });
 

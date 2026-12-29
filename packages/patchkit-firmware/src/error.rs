@@ -28,6 +28,11 @@ impl From<dkports::Error> for Error {
         Error(e.0)
     }
 }
+impl From<dkpatchrecord::Error> for Error {
+    fn from(e: dkpatchrecord::Error) -> Self {
+        Error(e.0)
+    }
+}
 impl From<String> for Error {
     fn from(e: String) -> Self {
         Error(e)
@@ -44,25 +49,10 @@ impl From<toml::de::Error> for Error {
     }
 }
 
-pub fn hex(b: &[u8]) -> String {
-    const D: &[u8; 16] = b"0123456789abcdef";
-    let mut s = String::with_capacity(b.len() * 2);
-    for &x in b {
-        s.push(D[(x >> 4) as usize] as char);
-        s.push(D[(x & 15) as usize] as char);
-    }
-    s
-}
+pub use dkpatchrecord::error::hex;
 
 pub fn unhex(s: &str) -> Result<Vec<u8>> {
-    let s = s.trim();
-    if !s.len().is_multiple_of(2) || !s.is_ascii() {
-        return Err(err!("bad hex string of length {}", s.len()));
-    }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|_| err!("bad hex digit near {i}")))
-        .collect()
+    Ok(dkpatchrecord::error::unhex(s)?)
 }
 
 pub fn sha256_hex(b: &[u8]) -> String {

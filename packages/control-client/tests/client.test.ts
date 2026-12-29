@@ -4,6 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { callText } from '../src/client.ts';
 import { connect, RpcError, type EmuEvent } from '../src/index.ts';
 
 type Handler = (method: string, params: unknown, reply: (msg: object) => void) => void;
@@ -74,6 +75,8 @@ test('call returns the result and maps errors', async () => {
     assert.ok(e instanceof RpcError);
     assert.equal(e.code, 6);
     assert.deepEqual(e.data, { pc: 1 });
+    assert.equal(e.message, 'guest fault (code 6)');
+    assert.equal(e.method, 'status');
     return true;
   });
   c.close();
@@ -214,4 +217,10 @@ test('after close, watchStatus and cancelJob reject without opening a connection
   await assert.rejects(c.cancelJob());
   assert.equal(srv.connections.length, 1);
   srv.close();
+});
+
+test('callText: short params are shown whole, long params are cut', () => {
+  assert.equal(callText('status', {}), 'status({})');
+  const cut = callText('write', { data: 'x'.repeat(5000) });
+  assert.ok(cut.length < 230 && cut.endsWith('...)'));
 });

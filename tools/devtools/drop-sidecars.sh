@@ -7,7 +7,7 @@
 #   tools/devtools/drop-sidecars.sh [--dry-run]
 #
 # Safe to repeat: with no tracked sidecar it says so and changes nothing. It never touches the working tree files, other paths or
-# the objects. The fixtures' sidecars under tests/fixtures stay tracked.
+# the objects. Sidecars under tests/fixtures are not its business.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

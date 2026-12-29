@@ -3,9 +3,23 @@
 version = 4
 
 [[package]]
+name = "dkheader"
+version = "0.1.0"
+
+[[package]]
+name = "dkrt-abi"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-sdk",
+ "module-tables",
+]
+
+[[package]]
 name = "dkrt-input"
 version = "0.1.0"
 dependencies = [
+ "dkrt-abi",
  "dkrt-input-keys",
  "dkrt-sdk",
 ]
@@ -14,9 +28,18 @@ dependencies = [
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
+ "dkrt-abi",
  "dkrt-sdk",
 ]
 
 [[package]]
 name = "dkrt-sdk"
 version = "0.1.0"
+
+[[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-sdk",
+]

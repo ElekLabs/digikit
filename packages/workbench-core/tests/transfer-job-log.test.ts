@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { JobLogLine } from '../src/jobs/jobs.ts';
+import { logTransferEvent } from '../src/transfer/event-log.ts';
 import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
 import { runLibrary } from '../src/transfer/run-library.ts';
 import { runTransfer } from '../src/transfer/run-transfer.ts';
@@ -14,18 +15,8 @@ const lines = (): { got: JobLogLine[]; env: Partial<TransferEnv> } => {
 
 test('a library job logs its start, the library notes as they happen and its result lines', async () => {
   const { got, env } = lines();
-  let say!: (t: string | undefined) => void;
-  const app = createFakeTransferApp({
-    env: {
-      ...env,
-      library: {
-        scan: async () => [],
-        read: async () => new Uint8Array(),
-        onNote: (l) => ((say = l), () => {}),
-      },
-    },
-  });
-  await runLibrary(app, 'Importing hello.dkmod', async () => {
+  const app = createFakeTransferApp({ env });
+  await runLibrary(app, 'Importing hello.dkmod', async (say) => {
     say('Compiling hello.dkmod for the device');
     return ['Added hello.dkmod'];
   });
@@ -136,24 +127,25 @@ test('a job handle writes its progress detail once per change', async () => {
   );
 });
 
-test('a note the library repeats (it restores the one before a nested step) is logged once', async () => {
+test("a job's note reaches its own job only", async () => {
   const { got, env } = lines();
-  let say!: (t: string | undefined) => void;
-  const app = createFakeTransferApp({
-    env: {
-      ...env,
-      library: { scan: async () => [], read: async () => new Uint8Array(), onNote: (l) => ((say = l), () => {}) },
-    },
+  const app = createFakeTransferApp({ env });
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const library = runLibrary(app, 'Adding', async (say) => {
+    await held;
+    say('from the library job');
+    assert.equal(app.jobs.jobs().list.find((j) => j.group === 'library')?.detail, 'from the library job');
   });
-  await runLibrary(app, 'Adding', async () => {
-    say('Compiling x.dkmod for a device…');
-    say('Building library…');
-    say('Compiling x.dkmod for a device…'); // the nested step ended: the library says the earlier note again
-    say(undefined);
-  });
+  await app.jobs.runJob('Flashing', { group: 'emulator' }, async (job) => job.note('from the other job'));
+  release();
+  await library;
   assert.deepEqual(
-    got.map((l) => l.text),
-    ['Adding…', 'Compiling x.dkmod for a device…', 'Building library…', 'Adding: done in 0.0 s'],
+    got.filter((l) => l.text.startsWith('from')).map((l) => [l.group, l.text]),
+    [
+      ['emulator', 'from the other job'],
+      ['library', 'from the library job'],
+    ],
   );
 });
 
@@ -209,5 +201,19 @@ test.each([
   assert.deepEqual(
     got.map((l) => l.text),
     ['Uploading…'],
+  );
+});
+
+test('each event of a job with a progress line is one Log entry, and a compile failure stays a warning', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await app.jobs.runJob('Installing', { group: 'target' }, async (job) => {
+    const progress = (text: string) => job.progress(undefined, text);
+    logTransferEvent(app, { event: 'build', id: 'a/pluck' }, progress);
+    logTransferEvent(app, { event: 'compile-failed', id: 'a/pluck', reason: 'no such symbol' }, progress);
+  });
+  assert.deepEqual(
+    got.slice(1, -1).map((l) => l.level),
+    ['info', 'warn'],
   );
 });

@@ -9,6 +9,16 @@ pub struct OwnerId(pub u8);
 pub enum Owner {
     Core,
     Package(OwnerId),
+    /// The service that no package provides with this pool, as the low byte of its name hash ([`Owner::absent`]). Nobody declares such a pool, so a want on it is short with
+    /// nothing free. One byte keeps a pool key as small as a package's (the ledger and the sheet hold hundreds); who reports the refusal reads the whole hash from the claim.
+    Absent(u8),
+}
+
+impl Owner {
+    /// The owner of a pool of the service `service` (a name hash) that no package provides.
+    pub const fn absent(service: u32) -> Owner {
+        Owner::Absent(service as u8)
+    }
 }
 
 /// A pool: its owner and the hash of its name.

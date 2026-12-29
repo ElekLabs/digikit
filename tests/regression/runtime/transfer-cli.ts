@@ -22,7 +22,7 @@ export async function transferCommand(
   session: Session,
   args: string[],
   artifactFile: string,
-  watch: { stalledPolls?: number; intervalMs?: number } = {},
+  watch: { stalledPolls?: number; intervalMs?: number; expectLog?: string[] } = {},
 ): Promise<TransferEvent[]> {
   return timePhase(
     `cli.${args[0] ?? 'command'}`,
@@ -36,6 +36,7 @@ export async function transferCommand(
         '--library',
         // the prepared modules and services of this checkout (`nx run <id>:pack`), the library the other device tests install from
         process.env.DIGI_RUNTIME_MODULES ?? 'dist/modules',
+        ...(watch.expectLog?.length ? ['--expect-log', watch.expectLog.join(',')] : []),
         'transfer',
         ...args,
       ];

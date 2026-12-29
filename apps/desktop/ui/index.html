@@ -7,6 +7,12 @@
     <title>digikit</title>
     <script>
       performance.mark('dk:html');
+      // The app has already started in this window (mount-workbench.tsx): a reload shows a spinner, not the logo.
+      try {
+        if (sessionStorage.getItem('dk.started')) document.documentElement.dataset.restart = '';
+      } catch {
+        // no storage: the first start's screen
+      }
     </script>
     <style>
       /* The first paint, before any script runs: the app's ground, the brand mark and a quiet "Starting…". The same classes are the app's
@@ -52,6 +58,28 @@
         text-transform: uppercase;
         color: var(--boot-ink);
       }
+      [data-restart] .boot-logo {
+        display: none;
+      }
+      [data-restart] .boot-mark {
+        width: 18px;
+        height: 18px;
+        font-size: 0;
+        border: 2px solid var(--boot-ink);
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: boot-spin 0.8s linear infinite;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-restart] .boot-mark {
+          animation: none;
+        }
+      }
       .boot-error {
         margin: 1rem;
         max-width: min(90vw, 80ch);
@@ -80,7 +108,7 @@
   <body>
     <div id="app">
       <div class="boot" data-testid="boot-screen" role="status" aria-label="Starting digikit">
-        <div class="boot-logo" aria-hidden="true"><!--brand-mark--></div>
+        <div class="boot-logo" data-testid="boot-logo" aria-hidden="true"><!--brand-mark--></div>
         <span class="boot-mark">Starting…</span>
       </div>
     </div>
@@ -88,6 +116,10 @@
       // Anything that goes wrong before the app mounts (a module that fails to load or throws at import, a start that rejects) replaces
       // "Starting…" with its message. The app calls window.dkBootDone() once it has mounted: after that its own Log and notices take over.
       (() => {
+        if ('restart' in document.documentElement.dataset) {
+          document.querySelector('.boot').setAttribute('aria-label', 'Loading');
+          document.querySelector('.boot-mark').textContent = '';
+        }
         const show = (event) => {
           const reason = event.reason ?? event.error;
           // a failed <script> load is an error event on the element, with no error object

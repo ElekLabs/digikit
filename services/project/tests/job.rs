@@ -1,7 +1,7 @@
 //! The write job's cell (`StoreJob`): the phase word hands the job's data between the UI task and the I/O task, and the I/O task needs no owner. All-zero bytes are the idle cell.
 mod host;
 use dkrt_sdk::{E_BUSY, E_NOT_FOUND, OK};
-use dkrt_svc_project::engine::{Files, JobPoll, JobSpec, StoreJob, IO_MORE};
+use dkrt_svc_project::{Files, JobPoll, JobSpec, StoreJob, IO_MORE};
 use host::{TestHost, POST_STATUS};
 use std::mem::MaybeUninit;
 
@@ -35,7 +35,7 @@ impl Files for BusyThenOk {
 fn spec(len: u32) -> JobSpec {
     let mut s = JobSpec::new();
     s.write(
-        dkrt_svc_project::name::Path::from_bytes(b"projects/1-A.dkp").unwrap(),
+        dkrt_svc_project::store_name::Path::from_bytes(b"projects/1-A.dkp").unwrap(),
         len,
     );
     s
