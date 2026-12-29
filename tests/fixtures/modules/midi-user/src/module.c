@@ -2,7 +2,7 @@
    runs in the MIDI task, so the command only stores the request and the module's tick makes the call.
 
      0x0e  request: body = op (u8) and its argument. 'a' starts LEARN and 'z' stops it. 'g' only reads: the `dk_midi_learn` of the last UI pass (24 bytes), the result of
-                    `dk_midi_names` for its mapping (BE32) and the names (80 bytes). 's' a `dk_midi_mapping` (16 bytes, big-endian) and a slot (u8, 255 for DK_MIDI_ANY); for a module knob the fixture
+                    `dk_midi_names` for its mapping (BE32) and the names (three pointers). 's' a `dk_midi_mapping` (16 bytes, big-endian) and a slot (u8, 255 for DK_MIDI_ANY); for a module knob the fixture
                     finds the knob `level` of test/sine itself. 'd' a slot (u8). 'l' a slot (u8), to read the first used row from it on. 'q' nothing: only read the
                     answer.
            reply:   done (u8, 1 when the last request is served), its result (BE32), the revision (BE32), the row last listed (20 bytes): 29 bytes. */
