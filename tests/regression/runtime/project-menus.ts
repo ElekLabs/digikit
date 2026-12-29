@@ -6,6 +6,7 @@ import { topChanged } from './ui.ts';
 import { panelTurn } from './panel-ops.ts';
 import { ProjectLog, forSlot } from './project-log.ts';
 import { closeToMain, moveCursor } from './menu-cursor.ts';
+import { projectsListed } from './project-slots.ts';
 
 /**
  * Options of the project flows. `events`: with the project service loaded, the flow waits on its event (PROJECT_SAVED, PROJECT_LOADED) instead of a fixed time. `from`: the slot of the
@@ -203,6 +204,7 @@ export async function loadPanelProject(
 ): Promise<RuntimeEvent | undefined> {
   const { session } = rt;
   const since = await events?.mark();
+  await projectsListed(rt, [0]);
   await openProjectMenu(rt);
   await moveCursor(rt, 0); // LOAD PROJECT; then the list, the project and its confirmation
   await rt.ui.tap('YES', { until: { view: 'project_list' } });
@@ -279,6 +281,7 @@ export async function loadProject(
   if (at < 0 || to < 0)
     throw new Error(`loadProject: slots ${from} and ${slot} must be in the saved list ${rows.join(',')}`);
   const since = await events?.mark();
+  await projectsListed(rt, saved);
   await openProjectItem(rt, 0);
   await slotCursor(rt, to);
   let loaded: RuntimeEvent | undefined;
