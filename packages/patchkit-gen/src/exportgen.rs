@@ -95,7 +95,7 @@ pub fn render(s: &ServiceExports) -> Result<String> {
         .map(|r| {
             let name = &r.name;
             let p = path_of(r);
-            quote!((dkrt_svc_rt::name_hash(#name), #p as *const u8))
+            quote!((const { dkrt_svc_rt::name_hash(#name) }, #p as *const u8))
         })
         .collect();
     let file: TokenStream = quote! {

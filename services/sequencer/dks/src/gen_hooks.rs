@@ -17,11 +17,11 @@ pub extern "C" fn grid_trig_led() {}
 pub fn hook_words() -> [(u32, *const u8); 2] {
     [
         (
-            dkrt_svc_rt::name_hash("cf.sequencer.hook.isr_build_trig_call"),
+            const { dkrt_svc_rt::name_hash("cf.sequencer.hook.isr_build_trig_call") },
             isr_build_trig_call as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.sequencer.hook.grid_trig_led"),
+            const { dkrt_svc_rt::name_hash("cf.sequencer.hook.grid_trig_led") },
             grid_trig_led as *const () as *const u8,
         ),
     ]

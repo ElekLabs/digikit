@@ -17,43 +17,43 @@ const _: api::DkSamplePoolPeaksWindowFn = crate::exports::dk_sample_pool_peaks_w
 pub fn exports() -> [(u32, *const u8); 10] {
     [
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_open"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_open") },
             crate::exports::dk_sample_pool_open as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_add"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_add") },
             crate::exports::dk_sample_pool_add as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_clear"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_clear") },
             crate::exports::dk_sample_pool_clear as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_status"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_status") },
             crate::exports::dk_sample_pool_status as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_info"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_info") },
             crate::exports::dk_sample_pool_info as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_path"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_path") },
             crate::exports::dk_sample_pool_path as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_set"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_set") },
             crate::exports::dk_sample_pool_set as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_free"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_free") },
             crate::exports::dk_sample_pool_free as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_peaks"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_peaks") },
             crate::exports::dk_sample_pool_peaks as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sample_pool_peaks_window"),
+            const { dkrt_svc_rt::name_hash("dk_sample_pool_peaks_window") },
             crate::exports::dk_sample_pool_peaks_window as *const u8,
         ),
     ]
