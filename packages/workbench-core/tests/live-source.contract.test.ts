@@ -52,7 +52,7 @@ function emulatorRig(create: typeof createEmulatorMainSource, core: 'main' | 'pe
 function samplerRig(): Rig {
   const sampler = createFakeSampler();
   return {
-    source: createSamplerSource(samplerClient(sampler.command)),
+    source: createSamplerSource(async () => samplerClient(sampler)),
     run: (address, count, idle) => sampler.run({ samples: [[address, count]], idle }),
     takeOver: async () => sampler.start(1000),
     sampling: () => sampler.rate(),
@@ -62,7 +62,7 @@ function samplerRig(): Rig {
     on: () => (sampler.rate() ? ['sampler'] : []),
     goesOn: false,
     inUse: /^Cost is not measured: the sampler is in use by another tool/,
-    lost: 'the sampler is off on the target',
+    lost: 'the sampler stopped',
     gone: 'the target is gone',
   };
 }

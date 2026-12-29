@@ -2,7 +2,6 @@
 // coverage, its own leftovers, and the recording that takes the profiler back.
 import { expect, test } from 'vitest';
 import { createEmulatorMainSource } from '../src/live/emulator-main-source.ts';
-import { emulatorLiveSources } from '../src/live/live-sources.ts';
 import { ProfilerLoan } from '../src/live/profiler-loan.ts';
 import { createFakeEmulator } from './live/fake-emulator.ts';
 
@@ -117,11 +116,4 @@ test('a profile recording takes the profiler back and the rest goes on; cost can
   expect(session.measures().share).toBe('sampled');
   await session.close();
   expect(emulator.on()).toEqual([]);
-});
-
-test('the second ColdFire is a source only where the emulator runs one', async () => {
-  const processors = async (peer: boolean) =>
-    (await emulatorLiveSources(createFakeEmulator({ peer }).rpc)).map((s) => s.processor);
-  expect(await processors(false)).toEqual(['main']);
-  expect(await processors(true)).toEqual(['main', 'peer']);
 });

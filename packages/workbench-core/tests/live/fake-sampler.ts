@@ -1,11 +1,13 @@
-// The sampler service of a target as the command port answers it (services/sampler, its `Command` part), without a target: it holds a run,
-// and `run` is what the guest did since. The bytes are written here from the service's wire description, not with the client's code.
-import { SAMPLER_OP, SAMPLER_SERVICE, ServiceRefused, type ServiceCommand } from '@digi/dk-session/sampler';
+// The sampler of a debug module as the session's port answers it, without a target: it holds a run, and `run` is what the guest did since. The
+// bytes are written here from the wire description (modules/tool/digikit/debug, "Sampler"), not with the client's code.
+import { DkError } from '@digi/dk-session';
+import { SAMPLER_OP, type SamplerPort } from '@digi/dk-session/sampler';
 
 const OFF = 0;
 const RUNNING = 1;
+const UNAVAILABLE = 4;
 const PAGE_HEADER = 32;
-const PAGE_ROWS = 103;
+const PAGE_ROWS = 105;
 
 export function createFakeSampler() {
   let rate = 0;
@@ -15,6 +17,8 @@ export function createFakeSampler() {
   let closed = live;
   const fake = {
     gone: false,
+    /** `missing`: no debug module with a sampler; `unavailable`: the module says the device has none. */
+    build: 'sampler' as 'sampler' | 'missing' | 'unavailable',
     /** The rate of the run; 0: none. */
     rate: () => (status === RUNNING ? rate : 0),
     /** What a run sees: addresses with their counts, and the samples in the idle loop. */
@@ -28,19 +32,21 @@ export function createFakeSampler() {
       status = RUNNING;
       rate = perSecond;
     },
-    /** The firmware was loaded again: a new service, with no run. */
+    /** The firmware was loaded again: a module with no run. */
     reload() {
       status = OFF;
       window = 0;
       live = closed = { samples: [], idle: 0 };
     },
-    command: (async (service, op, body) => {
+    sampler: (async (command, body) => {
       if (fake.gone) throw new Error('the target is gone');
-      if (service !== SAMPLER_SERVICE) throw new ServiceRefused(service, -73);
+      if (fake.build === 'missing') throw new DkError({ error: 'sampler: E_PROTO', kind: 'device', status: 'E_PROTO' });
       const request = new DataView(body.buffer, body.byteOffset, body.byteLength);
-      if (op === SAMPLER_OP.start) fake.start(request.getUint16(0));
-      if (op === SAMPLER_OP.stop) status = OFF;
-      if (op !== SAMPLER_OP.read) return reply(8);
+      if (command === 'state') {
+        if (body[0] === SAMPLER_OP.start) fake.start(request.getUint16(1));
+        if (body[0] === SAMPLER_OP.stop) status = OFF;
+        return reply(8);
+      }
       const after = request.getUint32(0);
       const first = request.getUint16(4);
       if (first === 0 && window <= after && status === RUNNING) {
@@ -66,13 +72,13 @@ export function createFakeSampler() {
         view.setUint32(PAGE_HEADER + i * 8 + 4, count);
       });
       return out;
-    }) satisfies ServiceCommand,
+    }) satisfies SamplerPort['sampler'],
   };
   function reply(length: number) {
     const out = new Uint8Array(length);
     const view = new DataView(out.buffer);
     out[0] = 1;
-    out[1] = status;
+    out[1] = fake.build === 'unavailable' ? UNAVAILABLE : status;
     view.setUint16(2, status === RUNNING ? rate : 0);
     view.setUint32(4, window);
     return out;

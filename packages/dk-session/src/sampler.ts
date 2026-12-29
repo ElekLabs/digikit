@@ -1,5 +1,5 @@
-// The host side of the `sampler` service (services/sampler): the operations of its Command part and their bytes, and a window as dk.profile rows.
-// How a command reaches the device is the port `ServiceCommand`; nothing here knows the way.
+// The host side of the sampler of the debug module (modules/tool/digikit/debug, "Sampler"): its operations and their bytes, and a window as
+// dk.profile rows. How a command reaches the target is the port `SamplerPort`, which a `DkSession` is.
 import type { Cpu } from './dkprof.ts';
 
 /** A counter of a dk.profile (packages/dkprof `Raw`). */
@@ -10,28 +10,16 @@ export interface ProfileRaw {
   series: string;
 }
 
-/** One command to a service of the target, by its name. Resolves with the reply of the operation; rejects with [`ServiceRefused`]. */
-export type ServiceCommand = (service: string, op: number, body: Uint8Array) => Promise<Uint8Array>;
-
-/** The service, or the runtime for it, answered a negative status. */
-export class ServiceRefused extends Error {
-  readonly status: number;
-  constructor(service: string, status: number) {
-    super(`the ${service} service refused: status ${status}`);
-    this.name = 'ServiceRefused';
-    this.status = status;
-  }
+export interface SamplerPort {
+  /** `state`: PROFILE_STATE with `body`; `read`: PROFILE_READ with `body`. */
+  sampler(command: 'state' | 'read', body: Uint8Array): Promise<Uint8Array>;
 }
 
-/** No such service is loaded (the runtime's DK_E_MISSING). */
-export const E_MISSING = -73;
-
-export const SAMPLER_SERVICE = 'sampler';
-/** The operations: a service's own numbers start at 0x100. */
-export const SAMPLER_OP = { start: 0x100, stop: 0x101, state: 0x102, read: 0x103 } as const;
+/** The operations of PROFILE_STATE. */
+export const SAMPLER_OP = { start: 5, stop: 6, state: 7 } as const;
 export const SAMPLER_RATE = { min: 100, max: 4000, default: 1000 } as const;
 
-const STATUS = ['off', 'running', 'lapsed', 'lost'] as const;
+const STATUS = ['off', 'running', 'lapsed', 'lost', 'unavailable'] as const;
 export type SamplerStatus = (typeof STATUS)[number];
 
 export interface SamplerState {
@@ -88,27 +76,28 @@ function parsePage(bytes: Uint8Array) {
   };
 }
 
-const be = (...words: [value: number, bytes: 2 | 4][]) => {
+const be = (...words: [value: number, bytes: 1 | 2 | 4][]) => {
   const out = new Uint8Array(words.reduce((n, [, bytes]) => n + bytes, 0));
   const view = new DataView(out.buffer);
   let at = 0;
   for (const [value, bytes] of words) {
-    if (bytes === 2) view.setUint16(at, value);
+    if (bytes === 1) view.setUint8(at, value);
+    else if (bytes === 2) view.setUint16(at, value);
     else view.setUint32(at, value);
     at += bytes;
   }
   return out;
 };
 
-export function samplerClient(command: ServiceCommand) {
-  const send = (op: number, body: Uint8Array = new Uint8Array()) => command(SAMPLER_SERVICE, op, body);
+export function samplerClient(port: SamplerPort) {
+  const change = async (...words: Parameters<typeof be>) => parseState(await port.sampler('state', be(...words)));
   return {
-    start: async (rate: number) => parseState(await send(SAMPLER_OP.start, be([rate, 2]))),
-    stop: async () => parseState(await send(SAMPLER_OP.stop)),
-    state: async () => parseState(await send(SAMPLER_OP.state)),
+    start: (rate: number) => change([SAMPLER_OP.start, 1], [rate, 2]),
+    stop: () => change([SAMPLER_OP.stop, 1]),
+    state: () => change([SAMPLER_OP.state, 1]),
     /** The window after `after`: the first page ends the running one, the others are of the same closed window. */
     async read(after: number): Promise<SamplerWindow> {
-      const page = async (first: number) => parsePage(await send(SAMPLER_OP.read, be([after, 4], [first, 2])));
+      const page = async (first: number) => parsePage(await port.sampler('read', be([after, 4], [first, 2])));
       const { total, rows, ...window } = await page(0);
       while (window.status === 'running' && rows.length < total) {
         const next = await page(rows.length);

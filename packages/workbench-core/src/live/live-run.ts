@@ -2,7 +2,14 @@
 // when what it measures goes away (the target stops, reloads or restores, or another one is selected).
 import { errorText } from '@digi/error-text';
 import type { CodeNames } from './code-names.ts';
-import type { CostSetting, LiveProcessor, LiveSession, LiveSource, Measures } from './live-source.ts';
+import {
+  LiveRefusal,
+  type CostSetting,
+  type LiveProcessor,
+  type LiveSession,
+  type LiveSource,
+  type Measures,
+} from './live-source.ts';
 import { summarizeWindow, type LiveWindow } from './live-window.ts';
 import { createTurns } from './turns.ts';
 
@@ -25,7 +32,8 @@ export type LiveRunState =
       cost?: CostSetting;
     }
   | { name: 'stopping' }
-  | { name: 'failed'; reason: string };
+  /** `refused`: the target cannot be measured, as `reason` says; `remedy`: what would let it. */
+  | { name: 'failed'; reason: string; refused?: true; remedy?: LiveRefusal['remedy'] };
 
 /** A measurement is on, or about to be: the target runs with instruments on it. */
 export const isMeasuring = (state: LiveRunState) => state.name === 'starting' || state.name === 'measuring';
@@ -164,7 +172,8 @@ export function createLiveRun(deps: LiveRunDeps) {
           set(measuring());
           arm();
         } catch (error) {
-          await end({ name: 'failed', reason: errorText(error) });
+          const refusal = error instanceof LiveRefusal ? { refused: true as const, remedy: error.remedy } : {};
+          await end({ name: 'failed', reason: errorText(error), ...refusal });
         }
       }),
     stop() {

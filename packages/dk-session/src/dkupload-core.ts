@@ -1766,6 +1766,11 @@ export class DkSession {
     if (b.length < 1) throw new DkError({ error: 'setup: malformed reply', kind: 'protocol' });
     return b[0]!;
   }
+  /** The sampler of the debug module (`@digi/dk-session/sampler`): PROFILE_STATE ops 5 to 7, or PROFILE_READ with a body of 6 bytes. */
+  sampler(command: 'state' | 'read', body: Uint8Array, quick: Quick = false): Promise<Uint8Array> {
+    const cmd = command === 'read' ? SERVICE_CMD.PROFILE_READ : SERVICE_CMD.PROFILE_STATE;
+    return this.ok(cmd, 'sampler', body, quick);
+  }
   /** PROFILE_STATE (debug module): get the state, start spans (with a trace for `startTrace`), stop, or reset. The reply includes the span clock ticks elapsed while running since reset. */
   async profileState(
     op: 'get' | 'start' | 'stop' | 'reset' | 'startTrace',
