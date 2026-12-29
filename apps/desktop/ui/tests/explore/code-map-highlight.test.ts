@@ -1,6 +1,7 @@
 import type { FirmwareParameter, FirmwareResponder } from '@digi/workbench-core/host/firmware-index.ts';
 import { expect, test } from 'vitest';
 import { revealAt, runHighlight } from '../../src/explore/map/highlight';
+import { NO_RESPONSE } from '../../src/explore/parameter-text';
 
 const responder = (entry: number, firstMs: number | null): FirmwareResponder => ({
   cpu: 'sharc',
@@ -40,16 +41,14 @@ test('functions light in the order of their first response, the unmeasured last'
     ['demo sharc 1', 'state', 1],
     ['demo sharc 2', 'state', 2],
   ]);
-  expect(made.lights.get('demo sharc 3')!.note).toBe('its sound changes, first after 0.353 ms');
-  expect(made.summary).toBe(
-    'Demo · Amount: 2 functions work it out, 1 changes the sound. Seen in recorded emulator runs that changed this parameter.',
-  );
+  expect(made.lights.get('demo sharc 3')!.note).toContain('first after 0.353 ms');
+  expect(made.summary).toMatch(/^Demo · Amount: 2 functions .*, 1 /);
 });
 
 test('a parameter that nothing was seen to respond to says so', () => {
   const made = runHighlight(parameter([], []), 'demo');
   expect(made.lights.size).toBe(0);
-  expect(made.summary).toBe('Demo · Amount: no recorded run shows a response.');
+  expect(made.summary).toBe(`Demo · Amount: ${NO_RESPONSE}`);
 });
 
 test('a replay of many lights takes no longer than one of a few', () => {

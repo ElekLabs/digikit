@@ -15,7 +15,7 @@ import { activateSystemPackage } from '../../../../packages/workbench-core/src/r
 /**
  * Core-only boots and their recovery on the firmware (the level ladder, the counter rules and RETRY are host tests of `runtime/core`: `level.rs`, `boot.rs`,
  * `package_counter_tests.rs`). What only the device shows: a boot that finds the counter at the threshold or no package reports core-only (`DkrtBootInfo.core_cause`)
- * and draws the core-only frame in place of the stock intro, the resident store and transport answer in that boot, core-only boots do not count (two in a row leave the
+ * and draws the core-only frame in place of the intro, the resident store and transport answer in that boot, core-only boots do not count (two in a row leave the
  * counter in the selection record where it was), an upload of `digikit/system.dksp` or a RETRY command clears the counter in that record, and the next boot runs the package.
  * The reason and cause codes and the threshold come from the generated ABI (`BOOT_LEVEL`).
  *

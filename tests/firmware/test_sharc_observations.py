@@ -134,7 +134,7 @@ def test_copies_and_silent_cases_are_no_response() -> None:
 
 def test_an_unmeasured_time_is_not_shown_as_zero() -> None:
     (response,) = so.responses([seen("a", "derive", None)])
-    assert so.describe(response)[0] == "responds to Filter Base: derives state"
+    assert so.describe(response)[0] == "Filter Base: calculates"
 
 
 def test_a_case_without_effect_is_a_fact_that_proves_nothing() -> None:
@@ -142,6 +142,6 @@ def test_a_case_without_effect_is_a_fact_that_proves_nothing() -> None:
     assert so.no_effects([row]) == [
         (
             "Delay Time: no effect in this case; not proof that nothing responds to it",
-            "observed, case frame+6=1",
+            "case frame+6=1",
         )
     ]

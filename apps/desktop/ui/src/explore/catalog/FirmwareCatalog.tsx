@@ -73,7 +73,7 @@ export default function FirmwareCatalog(props: {
     if (!Number.isSafeInteger(data.entry) || data.entry < 0 || data.entry > 0xffffffff) return;
     const destination = profiles().find((profile) => profile.device + '-' + profile.firmware === data.release);
     if (!destination?.review?.entries.includes(data.entry)) {
-      setActionError('The paired function is unavailable in the configured catalog.');
+      setActionError('Paired function not in the catalog');
       return;
     }
     props.select({ sha256: destination.sha256, entry: data.entry });
@@ -139,7 +139,7 @@ export default function FirmwareCatalog(props: {
         <p role="status">Loading catalog…</p>
       </Show>
       <Show when={!state.loading && !activeImage.loading && !state.error && !selection()}>
-        <p>No catalog for this firmware. Generate a SHARC review or choose its HTML file in Firmware settings.</p>
+        <p>No catalog. Generate a SHARC review or choose its HTML file in Firmware settings.</p>
       </Show>
       <Show when={!view.error && currentView()} keyed>
         {(current) => <iframe ref={frame} title="SHARC review" sandbox="allow-scripts" src={current.url} />}

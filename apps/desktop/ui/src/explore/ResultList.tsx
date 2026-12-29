@@ -15,9 +15,14 @@ import {
   scrollToShow,
   type Block,
 } from './list-window';
+import { processorName } from './processor-name';
 import { itemKey, rowItem } from './row-items';
 
-const titles: Record<FirmwareSectionId, string> = { parameters: 'Parameters', dsp: 'DSP', main: 'Main processor' };
+const titles: Record<FirmwareSectionId, string> = {
+  parameters: 'Parameters',
+  dsp: processorName.sharc,
+  main: processorName.coldfire,
+};
 
 /** The view's height until it is measured. */
 const VIEWPORT = 600;
@@ -109,7 +114,7 @@ export default function ResultList(props: {
     const asked = head().databases.filter((database) => !props.cpu || database.cpu === props.cpu);
     const ready = asked.filter((database) => database.state === 'ready').length;
     if (!ready || layout().rows) return '';
-    return ready === asked.length ? 'Nothing found.' : 'Nothing found in the databases that are ready.';
+    return ready === asked.length ? 'No results' : 'No results in ready databases';
   };
 
   function Option(option: { index: number; block: Block }): JSX.Element {

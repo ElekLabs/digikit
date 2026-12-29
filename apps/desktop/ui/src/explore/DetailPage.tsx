@@ -31,7 +31,7 @@ export default function DetailPage(props: { exploration: Exploration }): JSX.Ele
         {(found) => <ParameterPage of={found()} open={props.exploration.open} />}
       </Match>
       <Match when={props.exploration.page()}>
-        <p class="explore-note">This database does not have it.</p>
+        <p class="explore-note">Not in this database.</p>
       </Match>
       <Match when={!props.exploration.item()}>
         <p class="explore-note">Select a parameter or a function.</p>

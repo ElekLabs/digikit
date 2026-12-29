@@ -8,6 +8,7 @@ import DetailPage from './DetailPage';
 import RunningSwitches from './live/RunningSwitches';
 import { runningStatus } from './live/running-status';
 import RunningLine from './live/RunningLine';
+import { processorName } from './processor-name';
 import MapPanel from './map/MapPanel';
 import type { CreateCodeMapView } from './map/map-view';
 import ResultList from './ResultList';
@@ -22,8 +23,8 @@ const modes = [
 
 const processors: { cpu?: FirmwareCpu; label: string }[] = [
   { label: 'All' },
-  { cpu: 'sharc', label: 'DSP' },
-  { cpu: 'coldfire', label: 'Main processor' },
+  { cpu: 'sharc', label: processorName.sharc },
+  { cpu: 'coldfire', label: processorName.coldfire },
 ];
 
 export default function ExploreView(props: {
@@ -72,7 +73,7 @@ export default function ExploreView(props: {
           </button>
         </Show>
         <Segmented
-          label="Show as"
+          label="View"
           options={modes}
           value={props.exploration.map.mode()}
           onChange={props.exploration.map.setMode}
@@ -83,7 +84,7 @@ export default function ExploreView(props: {
             ref={field}
             type="search"
             aria-label="Search firmware"
-            placeholder="A parameter, a name or an address"
+            placeholder="Parameter, name or address"
             spellcheck={false}
             autocomplete="off"
             value={props.exploration.text()}
@@ -123,7 +124,7 @@ export default function ExploreView(props: {
           <Show when={rowsFailed()}>
             {(view) => (
               <button type="button" class="explore-chip" onClick={() => view().retry()}>
-                Try again
+                Retry
               </button>
             )}
           </Show>

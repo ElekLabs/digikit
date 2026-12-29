@@ -45,13 +45,13 @@ export function createCallProbe(rpc: EmuRpc) {
       try {
         if (!ours(await report())) {
           watched = undefined;
-          note = 'Calls are not counted: the emulator’s PC probe is in use by another tool.';
+          note = 'Calls not counted: PC probe in use';
           return;
         }
         await set([{ pc: entry, label: LABEL, stack: 1 }]);
         watched = entry;
       } catch (error) {
-        note = `Calls are not counted: ${errorText(error)}`;
+        note = `Calls not counted: ${errorText(error)}`;
       }
     },
     /** The calls since the last read. */
@@ -61,7 +61,7 @@ export function createCallProbe(rpc: EmuRpc) {
       const probe = answer.probes[0];
       if (!probe || !ours(answer) || Number(probe.pc) !== watched) {
         watched = undefined;
-        note = 'Calls are not counted: another tool took over the PC probe.';
+        note = 'Calls not counted: another tool took the PC probe';
         return undefined;
       }
       await rpc.call('pc.probe.clear');
