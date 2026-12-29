@@ -59,6 +59,8 @@ export interface CfPathRow {
 export interface CfView {
   paths: CfPathRow[];
   pcs: Hotspot[];
+  /** The stock hash of the firmware the PCs are in, when it is known. */
+  release?: string;
 }
 
 export const CF_TOP_PCS = 10;
@@ -316,6 +318,8 @@ export function createRecorder(deps: ProfileDeps): Recorder {
     const view = cfView(part);
     const request = namesRequest;
     const inputs = nameInputs(info);
+    const ship = inputs?.maps[0];
+    view.release = deps.names?.imageHash?.() ?? (ship && stockImageHash(ship));
     if (deps.prof && inputs && view.pcs.length > 0) {
       try {
         const prof = await deps.prof();
@@ -326,8 +330,10 @@ export function createRecorder(deps: ProfileDeps): Recorder {
           addrs: view.pcs.map((p) => ({ cpu: 'cf' as const, addr: p.addr })),
         });
         view.pcs.forEach((p, i) => {
-          const t = results[i]?.text;
-          if (t) p.name = t;
+          const hit = results[i];
+          if (!hit?.text) return;
+          p.name = hit.text;
+          if (hit.module) p.owner = hit.module;
         });
       } catch {
         // no names: the rows show the address

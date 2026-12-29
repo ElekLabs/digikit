@@ -2,6 +2,8 @@
 // for the events it has not seen, and the follower says what it found as log entries. The rules and texts are those of `dklog.py follow`
 // (`Follower.poll`); the Source menu, the timers and the sessions are in log-follow.ts. Host tests: apps/desktop/ui/tests/log/log-follow.test.ts.
 import {
+  eventAddresses,
+  faultAddresses,
   faultDetail,
   faultSummary,
   eventDetail,
@@ -11,7 +13,9 @@ import {
   moduleOf,
   runtimeEvent,
   sameFault,
+  savedAddresses,
   type CardLogState,
+  type CodeAddress,
   type DkLogEvent,
   type Fault,
   type LogConfig,
@@ -21,6 +25,7 @@ import {
 import { CAP, LOG_KIND, LOG_LEVELS } from '@digi/dk-session/gen_proto';
 import type { LogInput, Origin } from '@digi/workbench-core/log/log-entry.ts';
 import type { LogNames } from '@digi/dk-session/log-names';
+import { cardRecord, crashedWhileWatched, NOT_WATCHING, observe, watchSubject } from './crash-watch.ts';
 import { hasLogcfg } from './log-level-core.ts';
 import { errorText } from '@digi/error-text';
 
@@ -77,6 +82,8 @@ export interface FollowOptions {
   present?(): Promise<boolean>;
   now(): number;
   out: FollowOut;
+  /** Changes when the Workbench starts the origin again (emulator reload, checkpoint, card); a device has none. */
+  start?(): number;
   /** Names for the addresses of crashes and faults, read through PEEK of the debug module: the same path for the emulator and a device. */
   names?: LogNames;
 }
@@ -146,6 +153,14 @@ export class LogFollower {
   private noCardLog = false;
   private lastConfig = '';
   private lastFault: Fault | null = null;
+  private watch = NOT_WATCHING;
+  private cardFault: Fault | null = null;
+  /** The flashed image of the running boot (INFO). */
+  private imageId: string | null | undefined;
+  /** The card's record was read in this boot: without it a reading of the records is not whole. */
+  private recordKnown = false;
+  /** The boots seen, to tell the events of one from those of the next. */
+  private boots = 0;
   /** The runtime answers but has no debug module: only the fault record is read. */
   private noDebug = false;
   private listed = '';
@@ -189,15 +204,29 @@ export class LogFollower {
     this.lastAnswer = this.o.now();
   }
 
-  private say(text: string, level: 'info' | 'error' = 'info', detail?: string): void {
+  private say(text: string, level: 'info' | 'error' = 'info', detail?: string, addresses?: CodeAddress[]): void {
     this.o.out.push([
-      { source: this.o.origin, level, text, ...(detail ? { detail } : {}), rt: { origin: this.o.origin, module: '' } },
+      {
+        source: this.o.origin,
+        level,
+        text,
+        ...(detail ? { detail } : {}),
+        ...(addresses?.length ? { addresses } : {}),
+        rt: { origin: this.o.origin, module: '' },
+      },
     ]);
+  }
+
+  /** The `addresses` of an entry about this start, in the firmware the origin runs now. */
+  private inRelease(addresses: CodeAddress[]): Pick<LogInput, 'addresses'> {
+    const release = this.o.names?.imageHash?.();
+    return addresses.length ? { addresses: addresses.map((a) => ({ ...a, release })) } : {};
   }
 
   /** INFO decides whether there is a runtime log to follow: it has the LOG capability while the debug module is loaded. */
   private async start(s: FollowSession): Promise<boolean> {
     const info = await s.info(true);
+    this.imageId = info.image_id;
     this.advertisesLogcfg = false;
     if (!hasLog(info.caps)) {
       this.noDebug = hasRuntime(info.caps);
@@ -205,7 +234,11 @@ export class LogFollower {
       this.o.out.logcfg?.(false);
       this.lastAnswer = this.o.now();
       // the fault record is on the card whether or not the module is loaded
-      if (this.noDebug) await this.readFault(s);
+      if (this.noDebug) {
+        const fault = await this.readFault(s);
+        this.observe([]);
+        if (fault) await this.sayFault(s, fault);
+      }
       return false;
     }
     this.noDebug = false;
@@ -263,7 +296,14 @@ export class LogFollower {
       this.seenNewest = 0;
       this.boot = [];
       this.faultDue = this.configDue = this.modulesDue = this.namesDue = true;
+      this.boots++;
+      this.recordKnown = false;
+      // another image may run now
+      this.imageId = (await this.aux(() => s.info(true)))?.image_id;
     }
+    // the card's record before the rows: the watch begins with every record that is there, and only then
+    const fault = this.faultDue ? await this.readFault(s) : null;
+    this.observe(events.filter((e) => e.kind === LOG_KIND.CRASH_FOUND).map((e) => this.eventRecord(e)));
     if (events.length > 0) {
       if (events.some((e) => NAMED_KINDS.has(e.kind))) await this.refreshNames(s);
       if (lost > 0) rows.push(this.note(logGapText(lost, events[0]!.seq)));
@@ -273,7 +313,7 @@ export class LogFollower {
     }
     if (this.modulesDue) await this.readModules(s);
     if (this.configDue) await this.readConfig(s);
-    if (this.faultDue) await this.readFault(s);
+    if (fault) await this.sayFault(s, fault);
     if (this.advertisesLogcfg && !this.noCardLog) await this.readCardLog(s);
   }
 
@@ -304,6 +344,9 @@ export class LogFollower {
       level: d.error ? 'error' : 'info',
       text: eventText(d, this.names, this.o.names?.resolve()),
       detail: eventDetail(d),
+      ...(ev.kind === LOG_KIND.CRASH_FOUND
+        ? this.ofRecord(this.eventRecord(ev), eventAddresses(d, this.o.names?.resolve()))
+        : this.inRelease(eventAddresses(d, this.o.names?.resolve()))),
       rt: {
         origin: this.o.origin,
         module: moduleOf(d.source, this.names),
@@ -364,12 +407,47 @@ export class LogFollower {
     this.say(text);
   }
 
-  private async readFault(s: FollowSession): Promise<void> {
+  /** The card's fault record; null: there is none, or it could not be read (the watch then waits for a whole reading). */
+  private async readFault(s: FollowSession): Promise<Fault | null> {
     this.faultDue = false;
     const f = await this.aux(() => s.fault());
-    if (!f || sameFault(f, this.lastFault)) return;
+    this.recordKnown = f !== undefined;
+    this.cardFault = f ?? this.cardFault;
+    return f ?? null;
+  }
+
+  private async sayFault(s: FollowSession, f: Fault): Promise<void> {
+    if (sameFault(f, this.lastFault)) return;
     this.lastFault = f;
     await this.refreshNames(s);
-    this.say(`fault: ${faultSummary(f)}`, 'error', faultDetail(f, this.boot, this.names, this.o.names?.resolve()));
+    const resolve = this.o.names?.resolve();
+    this.say(
+      `fault: ${faultSummary(f)}`,
+      'error',
+      faultDetail(f, this.boot, this.names, resolve),
+      this.ofRecord(cardRecord(f), faultAddresses(f, this.boot, resolve)).addresses,
+    );
+  }
+
+  private subject(): string | undefined {
+    return watchSubject(this.imageId, this.o.start?.());
+  }
+
+  /** Tell the watch what runs and which crash records are there. */
+  private observe(events: string[]): void {
+    if (!this.recordKnown) return;
+    const card = this.cardFault ? [cardRecord(this.cardFault)] : [];
+    this.watch = observe(this.watch, this.subject(), [...events, ...card]);
+  }
+
+  private eventRecord(e: DkLogEvent): string {
+    return `event ${this.boots} ${e.seq} ${e.args.join(' ')}`;
+  }
+
+  /** The addresses of a crash record: of the running image when it crashed while watched, else raw. */
+  private ofRecord(record: string, addresses: CodeAddress[]): Pick<LogInput, 'addresses'> {
+    const running = crashedWhileWatched(this.watch, this.subject(), record) && !!this.o.names?.imageHash?.();
+    if (!addresses.length) return {};
+    return running ? this.inRelease(addresses) : { addresses: savedAddresses(addresses) };
   }
 }

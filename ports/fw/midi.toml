@@ -52,7 +52,7 @@ mark = "D"
 users = ["core/platform"]
 doc = "The MIDI task's router call for a gathered USB SysEx message (`jsr (A0)`, arguments on the stack); the hook can consume the message and continue after the call."
 
-# Test only (finding 246): the CC handler word of the MIDI task's status table, for the fixture `test/midi-word`. The table has one word per status nibble; entry 11 (status 0xB0,
+# Test only (finding 249): the CC handler word of the MIDI task's status table, for the fixture `test/midi-word`. The table has one word per status nibble; entry 11 (status 0xB0,
 # control change) holds the handler. The MIDI task loads the word and calls it; the fixture swaps the 4 bytes for a leaf that counts and jumps to the handler.
 [[site]]
 name = "cf.midi.site.status_table"

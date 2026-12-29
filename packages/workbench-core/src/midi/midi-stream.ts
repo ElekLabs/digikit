@@ -1,10 +1,10 @@
-// The outgoing MIDI of the desktop's MIDI Controller: one queue, sent in order. All that waits goes out in one call, so a slow receiver
+// The outgoing MIDI of the desktop's MIDI Controller, whatever the target is: one queue, sent in order. All that waits goes out in one call, so a slow receiver
 // makes the calls longer and not more. A continuous value (a knob, a CC, pitch bend, pressure) that still waits is replaced by a newer one
 // of the same kind, number and channel when only other continuous values stand between them; a note, an NRPN part and every other message
 // keep their place. Knob values go out at most every `intervalMs`, the last one always. The bytes of a knob and a pad are dk-session's
 // `MidiOut`, so an NRPN goes out complete. It lives below the app so that the device test drives the same object against the firmware.
 // Host tests: tests/midi-stream.test.ts.
-import { MidiOut, type MidiSink } from '@digi/dk-session';
+import { MidiOut } from '@digi/dk-session';
 import { nrpnValue } from '../calibration/steps.ts';
 import { createParameterSelection } from './parameter-selection.ts';
 
@@ -71,9 +71,14 @@ function queued(event: MidiEvent): Queued {
   return { event, value, barrier: value === undefined };
 }
 
+/** Where the stream's messages go: a connected target (transfer/target-midi.ts). */
+export interface MidiStreamSink {
+  /** Whole messages, in order; ends when they are taken. `false`: the target takes none now, and they are gone. */
+  send(messages: readonly Uint8Array[]): Promise<boolean | void>;
+}
+
 export function createMidiStream(options: {
-  /** One call may hold several whole messages. */
-  sink: MidiSink;
+  sink: MidiStreamSink;
   /** A message the target has taken. */
   sent(bytes: Uint8Array): void;
   failed(error: unknown): void;
@@ -128,10 +133,13 @@ export function createMidiStream(options: {
     if (batch.some((e) => e.kind === 'knob')) knobsSentAt = clock.now();
     const messages = await messagesOf(batch);
     if (messages.length) {
+      const whole = messages.map((m) => Uint8Array.from(m));
       try {
-        await options.sink.send(Uint8Array.from(messages.flat()));
-        messages.forEach((m) => options.sent(Uint8Array.from(m)));
-        options.recovered();
+        if ((await options.sink.send(whole)) === false) selection.forgetSent();
+        else {
+          whole.forEach((m) => options.sent(m));
+          options.recovered();
+        }
       } catch (error) {
         selection.forgetSent();
         options.failed(error);
@@ -168,9 +176,10 @@ export function createMidiStream(options: {
       else queue[at] = next;
       schedule();
     },
-    /** Forget the knob values not sent yet (the target is gone). Notes stay: a note off must go out. */
-    dropKnobs() {
-      queue = queue.filter((q) => q.event.kind !== 'knob');
+    /** Forget what waits (nothing can be sent now; nothing is sent later). The notes that sound are ended by the target's MIDI. */
+    clear() {
+      queue = [];
+      selection.forgetSent();
     },
   };
 }

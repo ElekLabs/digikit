@@ -2,6 +2,7 @@
 //!
 //! The firmware's setter and its parameter object function check no track, so this gate is all that keeps a caller off a track that is not ours to write (the analog
 //! tracks of a device that has them). `StoredValue` takes only an [`AdmittedTrack`], which only this file makes.
+use crate::stored_value::Write;
 use dkrt_abi::parameter::{ParameterInfo, Track, TrackLimits, SCOPE_KIT, SCOPE_TRACK};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_HELD, E_RANGE};
@@ -14,7 +15,7 @@ pub struct Moment<H: Fn() -> bool> {
 }
 
 impl<H: Fn() -> bool> Moment<H> {
-    /// `ui_task`: the call runs in the UI task. `tracks`: the device's (`TrackLimits::of`). `held`: is a mode key held? Asked only for a write that passed every other
+    /// `ui_task`: the call runs in the UI task. `tracks`: the device's (`TrackLimits::of`). `held`: is a mode key held? Asked only for a turn that passed every other
     /// rule, so that a refused track asks the firmware nothing.
     pub fn new(ui_task: bool, tracks: Option<&'static TrackLimits>, held: H) -> Self {
         Moment {
@@ -68,16 +69,17 @@ impl WriteGate {
         }
     }
 
-    /// May the parameter of `info` be read, or with `write` be written, on `track` now? The one decision of a call on a value.
+    /// May the parameter of `info` be read, or be written as `write` says, on `track` now? The one decision of a call on a value. A held mode key refuses only a turn, as
+    /// the stock parameter page tests it before it turns; a set and a received value land, as the value of a stock CC does.
     pub fn judge<H: Fn() -> bool>(
         moment: &Moment<H>,
         info: &ParameterInfo,
         track: Track,
-        write: bool,
+        write: Option<Write>,
     ) -> Result<AdmittedTrack, Status> {
         Self::caller(moment)?;
         let admitted = Self::track(moment, info.scope, track)?;
-        if write && (moment.held)() {
+        if write == Some(Write::Turn) && (moment.held)() {
             return Err(E_HELD);
         }
         Ok(admitted)

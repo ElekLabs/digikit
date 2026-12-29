@@ -19,13 +19,16 @@ const checkTakes = async (checks: readonly object[]) => checks.map(() => ({ pass
 const pcm = () => new Float32Array(48_000 * 2).fill(0.25).buffer;
 
 function link(midi: number[][] = []): PreparedFixtureSession {
-  const session = { info: async () => ({ safe_mode: false }), clock: {} } as unknown as DkSession;
+  const session = {
+    info: async () => ({ safe_mode: false }),
+    clock: {},
+    sendMidi: async (messages: readonly Uint8Array[]) => void midi.push(...messages.map((m) => [...m])),
+  } as unknown as DkSession;
   return {
     session,
     capture: { start: async () => 1, finish: async () => pcm() },
     source: { kind: 'emulator', session: 0 },
     button: async () => {},
-    midi: { send: async (bytes) => void midi.push([...bytes]) },
   };
 }
 

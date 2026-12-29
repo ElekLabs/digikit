@@ -13,6 +13,7 @@
     "./dksample": "./src/dksample.ts",
     "./dkprof": "./src/dkprof.ts",
     "./log-names": "./src/log-names.ts",
+    "./code-address": "./src/code-address.ts",
     "./rpcfiles": "./src/rpcfiles.ts",
     "./rpcdata": "./src/rpcdata.ts",
     "./backup-file": "./src/backup-file.ts",

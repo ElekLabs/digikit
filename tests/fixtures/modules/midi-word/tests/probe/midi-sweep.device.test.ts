@@ -16,7 +16,7 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { soundWord } from '@digi/regression/runtime/machine-list.ts';
 
 /**
- * Probe (finding 246, "Ways to set a stock knob"): the same sweep of one knob (filter frequency of track 1, DT2) by four ways, the live parameter sampled inside the emulator every
+ * Probe (finding 249, "Ways to set a stock knob"): the same sweep of one knob (filter frequency of track 1, DT2) by four ways, the live parameter sampled inside the emulator every
  * 0.5 ms. A: the leaf rewrites the CC and the stock handler does the rest. B: the leaf stores the value, the service's UI tick calls the setter. C: the knob turned on the panel.
  * D: the leaf calls the object's slot 13 in the MIDI task. Then D's call held on the cache's mutex while the service is reloaded, with and without the in-flight count.
  */

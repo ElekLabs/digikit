@@ -8,7 +8,7 @@ midi_word_leaf:
     addq.l  #1,midi_word_count
     jmp     cf.midi.fn.cc_handler
 
-| The rewrite leaf (finding 246 section on rewriting), 12 bytes after midi_word_leaf: the test points the CC word at it. It searches 64 entries for (status, number), and
+| The rewrite leaf (finding 249 section on rewriting), 12 bytes after midi_word_leaf: the test points the CC word at it. It searches 64 entries for (status, number), and
 | hands the stock handler a message of its own with the status of the target track's channel, another number and a scaled value, or rewrites the message in place (mode 1).
 | Entry at SP: return, message pointer, size, flags. Uses d0, d1, a0, a1 only (the C scratch registers); never blocks, calls or pushes; leaves by jmp or rts.
 | midi_rw: +0 address of the track channel words, +4 address of the auto channel word, +8 mapped, +12 unmapped, +16 dropped, +20 the message, +24 mode,

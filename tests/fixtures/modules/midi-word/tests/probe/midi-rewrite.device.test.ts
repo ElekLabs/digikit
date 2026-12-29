@@ -15,14 +15,14 @@ import { stepLocks } from '@digi/regression/runtime/pattern-locks.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 
 /**
- * Probe (finding 246, "Rewriting a message"): the leaf of the fixture rewrites a control change and lets the stock handler do the rest. CC 20 on channel 1 becomes the filter frequency
+ * Probe (finding 249, "Rewriting a message"): the leaf of the fixture rewrites a control change and lets the stock handler do the rest. CC 20 on channel 1 becomes the filter frequency
  * of another track, on that track's channel, with the value in 20..110. Read: the word of the track's sound object, the write of the live parameter cache, the step lock of live
  * recording, and the instructions from the dispatch to the stock handler. The leaf is 12 bytes after the counting leaf; the test points the status table word at it.
  */
 const LEA = { dt2: 0x4011f0f6, dn2: 0x40120a6a, st: 0x40103e72 } as const;
 const LOAD_A = 0x82;
 const CACHE_WRITE = { dt2: 0x400f3888, dn2: 0x400f5264, st: 0x400c03f4 } as const;
-/** The words of SETTINGS > MIDI CONFIG, proven from the menu's code (finding 246): the data block of the settings plus 0x58 (auto channel), 0x5c (track channels), 0xd8 or 0xc8 (receive CC/NRPN). */
+/** The words of SETTINGS > MIDI CONFIG, proven from the menu's code (finding 249): the data block of the settings plus 0x58 (auto channel), 0x5c (track channels), 0xd8 or 0xc8 (receive CC/NRPN). */
 const SETTINGS = {
   dt2: { auto: 0x42936872, channels: 0x42936876, receive: 0x429368f2 },
   dn2: { auto: 0x42432ab9, channels: 0x42432abd, receive: 0x42432b39 },

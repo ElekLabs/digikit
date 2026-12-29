@@ -8,6 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 
 pub(crate) mod catalog;
 mod database;
+pub(crate) mod index;
 
 use catalog::{ReviewIndex, read_review};
 
@@ -23,7 +24,7 @@ pub(crate) enum SourceKind {
     Catalog,
 }
 
-struct PortFingerprint {
+pub(crate) struct PortFingerprint {
     id: &'static str,
     device: &'static str,
     firmware: &'static str,

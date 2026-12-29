@@ -321,6 +321,8 @@ export interface SymbolsHost {
   resetProfile?(sha256: string, kind: ProfileSymbolKind): Promise<void>;
   catalogFrame?(path: string, sha256: string, entry?: number): Promise<string>;
   openReview?(path: string, sha256: string, entry?: number): Promise<void>;
+  /** Search and function pages over the databases' reader views. */
+  explore?: import('./firmware-index.ts').FirmwareExploreHost;
   revision(): number;
 }
 

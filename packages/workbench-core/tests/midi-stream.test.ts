@@ -1,6 +1,5 @@
 // The outgoing MIDI stream (src/midi): merging, rate, order, the outside NRPN selection, waiting for the receiver and what the bytes are.
 import { expect, test } from 'vitest';
-import { createEmuMidiSink, TAKEN_POLLS, TAKEN_POLL_MS } from '../src/midi/emu-midi-sink.ts';
 import { createMidiStream, KNOB_INTERVAL_MS, type MidiEvent } from '../src/midi/midi-stream.ts';
 import { fakeClock, settle } from './fake-clock.ts';
 
@@ -10,9 +9,10 @@ function rig(send: (bytes: number[]) => Promise<void> = async () => {}) {
   const time = fakeClock();
   const stream = createMidiStream({
     sink: {
-      async send(bytes) {
-        await send([...bytes]);
-        sent.push([...bytes]);
+      async send(messages) {
+        const bytes = messages.flatMap((m) => [...m]);
+        await send(bytes);
+        sent.push(bytes);
       },
     },
     sent: () => {},
@@ -78,21 +78,18 @@ test('a send that fails is reported and what follows still goes out', async () =
   expect(sent).toEqual([[0x80, 48, 0]]);
 });
 
-test('dropping the knobs keeps the note offs', async () => {
+test('clearing drops what waits, and nothing of it is sent later', async () => {
   let open = () => {};
   const gate = new Promise<void>((resolve) => (open = resolve));
   const { stream, sent, advance } = rig(() => gate);
   stream.push({ kind: 'note', channel: 1, key: 48, on: true });
   stream.push(cc(0, 5));
   stream.push({ kind: 'note', channel: 1, key: 48, on: false });
-  stream.dropKnobs();
+  stream.clear();
   open();
   await settle();
   await advance(KNOB_INTERVAL_MS);
-  expect(sent).toEqual([
-    [0x90, 48, 100],
-    [0x80, 48, 0],
-  ]);
+  expect(sent).toEqual([[0x90, 48, 100]]);
 });
 
 const raw = (...bytes: number[]): MidiEvent => ({ kind: 'raw', bytes });
@@ -142,30 +139,4 @@ test("a knob's NRPN between an outside selection and its data entry does not tak
   stream.push(raw(0xb1, 6, 1));
   await settle();
   expect(sent.flat()).toEqual([0xb0, 99, 2, 0xb0, 98, 3, 0xb0, 6, 10, 0xb0, 38, 11, 0xb1, 6, 1]);
-});
-
-test('the emulator sink ends a send when the firmware has taken it, and gives up on a queue that does not move', async () => {
-  const time = fakeClock();
-  let left = 2;
-  const calls: string[] = [];
-  const sink = createEmuMidiSink(async <T>(_method: string, params?: Record<string, unknown>) => {
-    const bytes = String(params?.bytes);
-    calls.push(bytes);
-    return { queued: bytes ? 1 : left } as T;
-  }, time.clock);
-  let done = false;
-  void sink.send(Uint8Array.of(0xfa)).then(() => (done = true));
-  await settle();
-  await time.advance(TAKEN_POLL_MS);
-  expect(done).toBe(false);
-  left = 0;
-  await time.advance(TAKEN_POLL_MS);
-  expect(done).toBe(true);
-  expect(calls).toEqual(['fa', '', '', '']);
-  left = 1;
-  done = false;
-  void sink.send(Uint8Array.of(0xfc)).then(() => (done = true));
-  await settle();
-  for (let poll = 0; poll < TAKEN_POLLS; poll++) await time.advance(TAKEN_POLL_MS);
-  expect(done).toBe(true);
 });

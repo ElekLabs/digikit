@@ -107,12 +107,13 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
         })
     }
 
-    fn set_at(
+    fn write_at(
         &self,
         moment: &Moment<impl Fn() -> bool>,
         id: TargetId,
         track: u32,
         value: i32,
+        write: Write,
     ) -> Result<(), i32> {
         self.l.core.within(|| {
             self.parameters.set(
@@ -121,13 +122,13 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
                 id,
                 Track(track),
                 value,
-                Write::Base,
+                write,
             )
         })
     }
 
     fn set(&self, id: TargetId, track: u32, value: i32) -> Result<(), i32> {
-        self.set_at(&self.moment(true, false), id, track, value)
+        self.write_at(&self.moment(true, false), id, track, value, Write::Base)
     }
 
     /// The knobs that the modules in the records `owners` declare, in the order of their records and tables.
@@ -383,10 +384,9 @@ pub fn a_refused_set_writes_nothing<R: Recipe>(run: &ServiceRun) {
         let unknown = TargetId::new(p.id.module.0, !p.id.item.0);
         assert_eq!(s.set(unknown, track, 1), Err(E_NOT_FOUND), "{}", run.f.name);
         assert_eq!(
-            s.set_at(&s.moment(false, false), p.id, track, 1),
+            s.write_at(&s.moment(false, false), p.id, track, 1, Write::Base),
             Err(E_CONTEXT)
         );
-        assert_eq!(s.set_at(&s.moment(true, true), p.id, track, 1), Err(E_HELD));
         match run.absent_track {
             Some(absent) => assert!(
                 s.set(p.id, absent, 1).is_err(),
@@ -407,6 +407,24 @@ pub fn a_refused_set_writes_nothing<R: Recipe>(run: &ServiceRun) {
             &before,
             &s.l.snapshot(),
         );
+    });
+}
+
+/// While a mode key is held a set lands and a turn is refused.
+pub fn a_held_key_refuses_only_a_turn<R: Recipe>(run: &ServiceRun) {
+    with_parameters::<R>(run, |s| {
+        s.declare_ranges();
+        let p = &run.parameters[0];
+        let (track, held) = (s.a_track(p), s.moment(true, true));
+        let value = a_value(p, 0);
+        assert_eq!(
+            s.write_at(&held, p.id, track, value, Write::Turn),
+            Err(E_HELD),
+            "{}",
+            run.f.name
+        );
+        assert_eq!(s.write_at(&held, p.id, track, value, Write::Base), Ok(()));
+        assert_eq!(s.get(p.id, track), Ok(value), "{}", run.f.name);
     });
 }
 

@@ -13,7 +13,7 @@ import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { armTrace, readTrace, type TraceHit } from '@digi/regression/runtime/pc-trace.ts';
 
 /**
- * Probe (finding 246): can the CC handler word of the MIDI task's status table be swapped for a leaf, and put back, with no park gate? The fixture service `midi-word` patches the
+ * Probe (finding 249): can the CC handler word of the MIDI task's status table be swapped for a leaf, and put back, with no park gate? The fixture service `midi-word` patches the
  * word; a control change stream runs on DIN and USB while the service is reloaded and another module is unloaded and loaded. Asserted per cycle: no CC reaches the stock
  * CC handler twice, USB loses none (DIN losses are counted against the control run), the quiet CCs set their values exactly, the word is the stock value or the service's leaf at each dispatch, no swap lands between the MIDI task's load of the word and its call
  * of the stock handler, and the leaf's counter agrees while the service is up. The forced cases stop the MIDI task at each instruction of that window and write the word there.
@@ -173,7 +173,7 @@ cardRigs(
       const ids = ['digikit/debug', ...(withService ? [USER] : []), OTHER];
       rt = await h.load(withService ? 'midi-word' : 'midi-word-control', { modules: [...ids, cardPortTestFile(h.device)], selection: ids.map((id) => moduleStorePath(h.device, id)) });
       expect((await bootInfo(rt.session, h.plan)).results.slice(0, ids.length), 'the debug module, the client and the other module load').toEqual(ids.map(() => 0));
-      // let the boot's own work end: a DIN stream in the first moments after a load loses bytes, with and without the leaf (finding 246)
+      // let the boot's own work end: a DIN stream in the first moments after a load loses bytes, with and without the leaf (finding 249)
       await rt.session.client.step(400_000_000);
       await drained();
     };

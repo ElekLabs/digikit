@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { createEffect, createRoot } from 'solid-js';
+import { describe, expect, it, vi } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { SymbolKind } from '@digi/workbench-core/host/host.ts';
 import { createFirmwareSymbols } from '../../src/firmware/firmware-symbols';
@@ -173,4 +174,43 @@ describe('per-release firmware profiles', () => {
     const restarted = fixtures(storage).symbols;
     expect((await restarted.profiles?.())?.[0]?.sources.sharc).toEqual({ path: main.defaults.sharc, override: false });
   });
+});
+
+it('the explorer asks the databases the profile has: the chosen file, else the default', async () => {
+  const asked = vi.fn(async (_source: unknown) => []);
+  const stock = 'a'.repeat(64);
+  const json = JSON.stringify({ format: 'dk-addrmap', version: 1, kind: 'dev', key: {}, entries: [] });
+  const symbols = createFirmwareSymbols(memoryKeyValue(), {
+    releases: async () => [
+      { device: 'dt2', firmware: '1.17', sha256: stock, defaults: { cf: '/d/cf', sharc: '/d/sharc', catalog: '/d/c' } },
+    ],
+    pick: async () => '/mine/sharc',
+    read: async () => [
+      { device: 'dt2', firmware: '1.17', sha256: stock, json: json.replace('[]', '[{"cpu":"sharc"}]') },
+    ],
+    index: { databases: asked } as never,
+  });
+  await symbols.explore!.databases(stock);
+  await symbols.chooseProfile!(stock, 'sharc');
+  await symbols.explore!.databases(stock);
+  expect(asked.mock.calls.map(([source]) => source)).toEqual([
+    { sha256: stock },
+    { sha256: stock, sharc: '/mine/sharc' },
+  ]);
+});
+
+it('tells who reads its revision when another file is chosen', async () => {
+  const symbols = createFirmwareSymbols(memoryKeyValue(), {
+    pick: async () => '/sample',
+    read: async (kind) => example(kind === 'catalog' ? 'sharc' : kind, 'name'),
+  });
+  const seen: number[] = [];
+  const dispose = createRoot((done) => {
+    createEffect(() => seen.push(symbols.revision()));
+    return done;
+  });
+  await symbols.choose('cf');
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen.at(-1)).toBe(symbols.revision());
+  dispose();
 });

@@ -21,7 +21,7 @@ impl<'a, C: CoreApi, D: Fn(u32) -> bool> HeldKeys<'a, C, D> {
             .any(|id| id != 0 && (self.down)(id))
     }
 
-    /// Any mode key (TRK, FUNC, PAGE) is held: the rule a parameter set of the runtime has too.
+    /// Any mode key (TRK, FUNC, PAGE) is held: the rule a parameter turn of the runtime has too.
     pub fn holds_mode(&self) -> bool {
         dkrt_abi::parameter::mode_key_held(self.core.device_id(), &self.down)
     }

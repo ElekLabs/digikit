@@ -20,7 +20,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
-import { emulatedClock, emuMidiSink, identifyDevice, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
+import { emulatedClock, identifyDevice, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
 import { moduleFilePage, moduleFilePages } from './modules/module-file-pages';
@@ -101,8 +101,12 @@ import DspPage from './dsp/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './log/LogPanel';
+import { AddressLinksContext, type AddressLinks } from './address/address-links';
+import { createFunctionLocator } from './address/function-locator';
+import { createReturnPoint } from './shell/return-point';
 import MidiPanel from './midi/MidiPanel';
-import { createMidiInstrument, midiOffReason } from './midi/midi-instrument';
+import { createMidiInstrument } from './midi/midi-instrument';
+import { createTargetMidi } from '@digi/workbench-core/transfer/target-midi.ts';
 import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
@@ -224,10 +228,6 @@ export default function WorkbenchShell(
   const [page, setPage] = createSignal<Page>(props.initialPage ?? 'run');
   const [moduleId, setModuleId] = createSignal('');
   const [firmwareRequest, setFirmwareRequest] = createSignal<FirmwareRequest>();
-  function openFirmware(request: FirmwareRequest) {
-    setFirmwareRequest(request);
-    setPage('firmware');
-  }
   const filePages = moduleFilePages(app);
   const runtimePage = runtimeModulePages(
     app,
@@ -349,9 +349,36 @@ export default function WorkbenchShell(
       pause: async () => firmware.pause(),
       resume: async () => firmware.resume(),
       reset: () => controls.reset(),
+      hold: () => {
+        if (starting() !== undefined || booting()) return { kind: 'starting' };
+        if (!emulatorLoaded()) return { kind: 'stopped' };
+        return paused() ? { kind: 'paused' } : undefined;
+      },
     }),
   );
   const isEmulator = () => selected().target.kind === 'emulator';
+  // the way back leads to what one target showed since one start of it
+  const originSubject = createMemo(() => ({
+    target: selected(),
+    start: isEmulator() ? emulatorGeneration() : undefined,
+  }));
+  const returnPoint = createReturnPoint({ page, setPage, subject: originSubject });
+  /** `from` is the link or control that asked, for the way back; without it there is none. */
+  function openFirmware(request: FirmwareRequest, from?: HTMLElement) {
+    returnPoint.follow(from, 'firmware');
+    setFirmwareRequest(request);
+    setPage('firmware');
+  }
+  const hostSymbols = untrack(() => props.host.symbols);
+  const functionLocator = createFunctionLocator({
+    locate: hostSymbols?.explore?.locate,
+    revision: hostSymbols?.revision,
+  });
+  const addressLinks: AddressLinks = {
+    resolve: functionLocator.resolve,
+    openFunction: ({ release, function: found }, from) =>
+      openFirmware({ tab: 'explore', sha256: release, cpu: found.cpu, entry: found.entry }, from),
+  };
   // one capture stream and worker for the Scope and the Spectrum; it runs only while a pane shows one of them
   const analyzerFeed =
     props.host.analyzer &&
@@ -373,12 +400,22 @@ export default function WorkbenchShell(
       !flashRunning(flashRun()) &&
       (!isEmulator() || (emulatorLoaded() && !paused() && !emulatorBusy())),
     generation: emulatorGeneration,
+    release: (source) => selectedSymbolImage(props.host, source),
     push: logWriter.logInputs,
     // the card's rows only add the files' runtime versions: without them the line has none
     failures: async (states) => bootFailures(states, await cardRows(app.backend).catch(() => [])),
     shown: windowShown,
   });
   const journal = keyValueJournal(app.storage);
+  // when the selected target takes MIDI: the MIDI Controller plays through it, and an audition holds it while it records
+  const targetMidi = createTargetMidi({
+    target: app.target,
+    jobs: app.jobs,
+    connection: app.connection,
+    hold: () => selected().run.hold?.(),
+    onPageLeave: untrack(() => fw.env.onPageLeave),
+  });
+  const quiet = () => targetMidi.claim('The audition');
   const remoteAudio = untrack(() =>
     props.host.ports.audio ? createRemoteAudio(props.host.ports.audio, () => app.env.targets.ports()) : undefined,
   );
@@ -409,7 +446,7 @@ export default function WorkbenchShell(
           addToBootSelection: (paths) => app.backend.addToBootSelection(paths, () => {}),
         },
         journal,
-        midi: props.host.ports.midi,
+        quiet,
         source: { kind: 'usb', selected: () => remoteAudio.state() },
       };
     }
@@ -448,7 +485,7 @@ export default function WorkbenchShell(
       listScenarios,
       checkTakes,
       journal,
-      midi: emuMidiSink((method, params) => props.host.rpc.call(method, params ?? {}, session)),
+      quiet,
       source: { kind: 'emulator', session },
       playbackClock: (signal) =>
         emulatedClock(async () => {
@@ -583,19 +620,12 @@ export default function WorkbenchShell(
     layout,
     id: () => workspaceDocument.current()?.id,
   });
-  // the controller sends to the emulated device only, and lives here so that a chosen input stays forwarded while another view shows
+  // the MIDI Controller plays the selected target, and lives here so that a chosen input stays forwarded while another view shows
   const midi = createMidiInstrument({
     host: untrack(() => props.host),
     storage: app.storage,
     workspaceId: () => workspaceDocument.current()?.id,
-    off: () =>
-      midiOffReason({
-        emulator: isEmulator(),
-        switching: !!app.target.switching(),
-        booting: !!booting(),
-        loaded: emulatorLoaded(),
-        paused: paused(),
-      }),
+    target: targetMidi,
   });
   const workspaceConfirm = createWorkspaceConfirm();
   const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });
@@ -730,7 +760,8 @@ export default function WorkbenchShell(
   // the Workspace menu shows for every target on every page; it waits while the target switches
   const workspaceMenuVisible = () => !app.target.switching();
   bindAppLog({ host: props.host, writer: logWriter, report: reportError });
-  if (workspace && workspaceHost) bindQuit({ host: workspaceHost, decide: workspace.quit, report: reportError });
+  if (workspace && workspaceHost)
+    bindQuit({ host: workspaceHost, decide: workspace.quit, leaving: targetMidi.leave, report: reportError });
   // The Settings page, scrolled to a section: Default Modules… in the Modules menu, the PGO warning of the status bar
   const showSettings = (section: string) => {
     setPage('settings');
@@ -819,6 +850,7 @@ export default function WorkbenchShell(
       running: () => emulatorFollowable(status(), paused(), !!booting() || starting() !== undefined),
       session: async () => followSession(await emulatorSession()),
       makeNames: () => createEmulatorNames(props.host, dkprof),
+      start: emulatorGeneration,
     },
     device: props.logSources?.device ?? {
       port: lastMidiPort,
@@ -918,7 +950,7 @@ export default function WorkbenchShell(
       });
   });
 
-  return (
+  const shellView = () => (
     <div
       class="console"
       classList={{ 'dock-dragging': dockDrag() }}
@@ -1165,7 +1197,9 @@ export default function WorkbenchShell(
                   imageRevision={isEmulator() ? info() : connectionState()}
                   imageFor={(source) => selectedSymbolImage(props.host, source)}
                   settings={() => setPage('settings')}
-                  backToProfile={() => setPage('run')}
+                  returnTo={returnPoint.label()}
+                  back={returnPoint.back}
+                  databasesChanged={functionLocator.forget}
                 />
                 <SettingsPage
                   shown={page() === 'settings'}
@@ -1207,7 +1241,7 @@ export default function WorkbenchShell(
                   openCatalog={
                     firmwareTabUnavailable(props.host, 'catalog')
                       ? undefined
-                      : (path, sha256, entry) => openFirmware({ path, sha256, entry })
+                      : (path, sha256, entry, from) => openFirmware({ path, sha256, entry }, from)
                   }
                   active={!isEmulator() || emulatorLoaded()}
                   starting={emulatorStarting()}
@@ -1291,4 +1325,6 @@ export default function WorkbenchShell(
       <KeyHints held={keyHints.held} platform={platform} />
     </div>
   );
+  // the view is made inside the provider, so its address links find the context
+  return <AddressLinksContext.Provider value={addressLinks}>{shellView()}</AddressLinksContext.Provider>;
 }

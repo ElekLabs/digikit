@@ -1,4 +1,4 @@
-// The computer's MIDI input that is forwarded to the emulated device. One verb, `reconcile`, brings the open port to what is chosen, listed
+// The computer's MIDI input that is forwarded to the selected target. One verb, `reconcile`, brings the open port to what is chosen, listed
 // and allowed; it is safe to repeat. A port that goes away is shown and waits; a port that failed to open is not tried again until it left
 // the list or the choice changed. Notes the port left held are released when it closes. Host tests: tests/midi/midi-input.test.ts.
 import { createEffect, createSignal, on, onCleanup, untrack, type Accessor } from 'solid-js';
@@ -127,7 +127,7 @@ export function createMidiInput(options: {
     }
   };
   createEffect(
-    on([chosen, () => !!off()], ([name], before) => {
+    on([chosen, () => !!off(), () => refuse(chosen() ?? '')], ([name], before) => {
       poll();
       if (name !== undefined || before?.[0] !== undefined) void reconcile();
     }),

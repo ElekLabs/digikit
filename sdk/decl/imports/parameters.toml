@@ -44,9 +44,9 @@ service = "runtime"
 since = "0.21.4"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"
-doc = "Writes the base value of a parameter, never a step lock. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again."
+doc = "Writes the base value of a parameter, never a step lock, also while a key is held. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again."
 params = { p = "the parameter", track = "the track, from 0. A value of the kit ignores which track it is", value = "the raw value: the knob value times 256" }
-returns = "0, or a negative error. DK_E_HELD: TRK, FUNC or PAGE is held: send the value again when the key is up. DK_E_NOT_FOUND: no loaded module has this parameter, or the track has another machine. DK_E_MISSING: this device cannot. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_RANGE: a track that the device does not have or that is not open to digikit. DK_E_CONTEXT: not the UI task. DK_E_BUSY: its service is busy. Call again. Nothing is written on an error."
+returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter, or the track has another machine. DK_E_MISSING: this device cannot. DK_E_SET_NO_PROJECT: there is no project yet. DK_E_RANGE: a track that the device does not have or that is not open to digikit. DK_E_CONTEXT: not the UI task. DK_E_BUSY: its service is busy. Call again. Nothing is written on an error."
 
 [[import]]
 name = "dk_param_turn"
@@ -55,5 +55,15 @@ since = "0.21.7"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"
 doc = "Sets the value of a parameter as a turn of its knob does. In live recording it locks the step and also changes the value of the track, and it is sent over MIDI. Use it for a value the user chose; use `dk_param_set` for the base value only."
+params = { p = "the parameter", track = "the track, from 0. A value of the kit ignores which track it is", value = "the raw value: the knob value times 256" }
+returns = "0, or a negative error, as `dk_param_set`. DK_E_HELD: TRK, FUNC or PAGE is held: a turn of the knob does nothing then. Nothing is written on an error."
+
+[[import]]
+name = "dk_param_receive"
+service = "runtime"
+since = "0.21.7"
+context = "ui"
+sig = "i32 (dk_param_id p, u32 track, i32 value)"
+doc = "Sets a value that arrived from outside, with the result of a stock MIDI CC: the value changes, in live recording the step is locked, and nothing is sent back over MIDI. A held key does not refuse it."
 params = { p = "the parameter", track = "the track, from 0. A value of the kit ignores which track it is", value = "the raw value: the knob value times 256" }
 returns = "0, or a negative error, as `dk_param_set`. Nothing is written on an error."

@@ -226,7 +226,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 
 **Why this is not a service.** A `parameters` service would have to be imported by `machines` and `fx` when it happens to be there. The loader accepts a service import only with a hard need, a running service is not told when another one starts, and reloading `parameters` would take down `machines`, `fx` and every module they serve [checked]. The system package is always there, so there is no load order to handle. A snapshots module stays up while `machines` reloads, and its values return when their owner does. The cost is a new provider part: every service is rebuilt and older ones are refused, with no flash.
 
-**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter (finding 160 on the closed #1058 branch, to return under a new number), so `set` changes the base value and never writes a lock. It refuses while a mode key (TRK, FUNC, PAGE) is held, as the sample picker does today; with a trig held it still sets the base value (finding 238).
+**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter (finding 160 on the closed #1058 branch, to return under a new number), so `set` changes the base value and never writes a lock. It lands while a mode key (TRK, FUNC, PAGE) is held, as a received value does; only a turn is refused then, as on the stock page. With a trig held it still sets the base value (finding 238).
 
 **How values combine.**
 
@@ -467,7 +467,7 @@ Proof: the fakes answer "not yet" at every step, 0, 1 or 2 times, with a load, u
 1. **A knob's name is unique in its module** (done, #1613). Today the packer refuses a name twice in one machine only. Two machines of one module may both have `decay`; then the second is never found, and `dk_param_next` never ends. No module has it yet. The packer refuses it; the list of knobs ends in every case; a contract case covers it. The gallery takes its ids from the table.
 2. **A saved mapping can name a knob.** The binding row gets the kind of its target (action or knob), the track, and the range that the control covers, while `shortcuts` is its only reader.
 3. **Learn and stock knobs** (design to Em first): a store can say which knob a value belongs to, and can list knobs of its own; version 2 of that part, nothing breaks. Stock knobs are then one more store behind the same `dk_param_*` calls.
-4. **A write while a key is held** (same design): one owner keeps the latest value, not a queue in each caller; whether MIDI writes as a set or as a turn (step locks, MIDI echo).
+4. **A write while a key is held** (done 2026-12-29): only a turn is refused, so no caller keeps a value back. A value from MIDI is neither a set nor a turn but `dk_param_receive`: a step lock in live recording, no MIDI echo.
 5. **Limits between two knobs** (SHOT's start and end) hold for every write, not only for turns.
 6. **"A set never locks a step and sends no MIDI" has a test.**
 
@@ -937,7 +937,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 **Probe 3, on the emulator: can we set a value with no page open?** Before 3e.
 
-**Result (2026-12-24, [finding 238](../findings/238-set-value-without-page.md), [D]): yes**, on DT2, DN2 and the Syntakt's digital tracks: no page needed, also for a track that is not shown and with the sequencer running; the setter limits a value to the row's range on every device. What 3e must do itself: refuse while a mode key (TRK, FUNC, PAGE) is held (the setter does not), and ask for a redraw when the page is open. Still open: kit save and reload, the value in the DSP frame, a trig held on the Syntakt, and a race with the page's own drawing.
+**Result (2026-12-24, [finding 238](../findings/238-set-value-without-page.md), [D]): yes**, on DT2, DN2 and the Syntakt's digital tracks: no page needed, also for a track that is not shown and with the sequencer running; the setter limits a value to the row's range on every device. What 3e must do itself: refuse a turn while a mode key (TRK, FUNC, PAGE) is held (the setter does not; a set and a received value land since 2026-12-29), and ask for a redraw when the page is open. Still open: kit save and reload, the value in the DSP frame, a trig held on the Syntakt, and a race with the page's own drawing.
 
 - Call the stock setter without its p-lock step, with the page closed, another track selected, a trig held and the sequencer running.
 - Run `shot`'s sample picker on it, including its refusal while a key is held.

@@ -1,4 +1,5 @@
 // Keep user-selected paths in preferences. Firmware-derived names live in this app instance only.
+import { createSignal } from 'solid-js';
 import type {
   FirmwareProfile,
   ProfileSymbolKind,
@@ -9,6 +10,7 @@ import type {
   SymbolSource,
   SymbolsHost,
 } from '@digi/workbench-core/host/host.ts';
+import type { FirmwareExploreHost, FirmwareIndexCalls } from '@digi/workbench-core/host/firmware-index.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import type { AddrMapJson, Cpu } from '@digi/dk-session/dkprof';
 import { errorText } from '@digi/error-text';
@@ -19,6 +21,14 @@ interface SymbolFiles {
   releases?(): Promise<SymbolRelease[]>;
   catalogFrame?: SymbolsHost['catalogFrame'];
   openReview?: SymbolsHost['openReview'];
+  index?: FirmwareIndexCalls<IndexSource>;
+}
+
+/** A release and the database files the user chose instead of the default ones. */
+export interface IndexSource {
+  sha256: string;
+  cf?: string;
+  sharc?: string;
 }
 
 type Selection = Pick<SymbolSource, 'kind' | 'path'>;
@@ -73,7 +83,9 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
   let releases: SymbolRelease[] = [];
   let overrides: ProfileOverrides = profileOverrides(storage) ?? {};
   const profiles = new Map<string, ProfileData>();
-  let revision = 0;
+  // reactive: what was answered from the files chosen before is asked again
+  const [revision, setRevision] = createSignal(0);
+  const revised = () => void setRevision((count) => count + 1);
   let queue = Promise.resolve();
 
   async function load(kind: SymbolKind | 'catalog', path: string): Promise<Loaded> {
@@ -109,7 +121,7 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
     profiles.clear();
     migrateLegacySources();
     initialized = true;
-    revision++;
+    revised();
   }
 
   function migrateLegacySources() {
@@ -141,7 +153,7 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
   function save(next: Loaded[]) {
     storage.set(KEY, JSON.stringify(next.map(({ source: { kind, path } }) => ({ kind, path }))));
     loaded = next;
-    revision++;
+    revised();
   }
 
   function run<T>(operation: () => Promise<T> | T): Promise<T> {
@@ -211,10 +223,32 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
     storage.set(PROFILES, JSON.stringify(next));
     overrides = next;
     profiles.delete(sha256);
-    revision++;
+    revised();
+  }
+
+  /** The databases of a release as the profile has them: the user's files where chosen. */
+  function indexSource(sha256: string): Promise<IndexSource> {
+    return run(async () => {
+      await ready();
+      const paths = overrides[sha256];
+      return { sha256, cf: paths?.cf ?? undefined, sharc: paths?.sharc ?? undefined };
+    });
+  }
+
+  function explore(index: FirmwareIndexCalls<IndexSource>): FirmwareExploreHost {
+    return {
+      releases: async () =>
+        ((await files.releases?.()) ?? []).map(({ device, firmware, sha256 }) => ({ device, firmware, sha256 })),
+      databases: async (sha256) => index.databases(await indexSource(sha256)),
+      list: async (sha256, query) => index.list(await indexSource(sha256), query),
+      function: async (sha256, cpu, entry, via) => index.function(await indexSource(sha256), cpu, entry, via),
+      parameter: async (sha256, id) => index.parameter(await indexSource(sha256), id),
+      locate: async (sha256, addresses) => index.locate(await indexSource(sha256), addresses),
+    };
   }
 
   return {
+    explore: files.index && explore(files.index),
     list: () =>
       run(async () => {
         await ready();
@@ -257,7 +291,7 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
         await ready();
         setOverride(sha256, kind);
       }),
-    revision: () => revision,
+    revision,
     catalogFrame: files.catalogFrame,
     openReview: files.openReview,
     maps: (hash) =>

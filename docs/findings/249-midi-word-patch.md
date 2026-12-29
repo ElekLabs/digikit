@@ -1,4 +1,4 @@
-# 246: swapping the MIDI task's CC handler word without a park gate (probe)
+# 249: swapping the MIDI task's CC handler word without a park gate (probe)
 
 Probe for the `midi` service of the design branch `lane/device-model` (`docs/design/midi-mappings.md` section 4): DT2 1.17, DN2 1.12, Syntakt 1.42. Emulator and image
 bytes only, no device. The idea: a service takes the 4-byte word through which the MIDI task calls the control change (CC) handler (a `[[patch]]`, [ports/fw](../../ports/fw/README.md)),

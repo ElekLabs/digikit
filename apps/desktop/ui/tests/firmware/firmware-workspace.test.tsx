@@ -108,7 +108,7 @@ function mount(catalog = true, midi?: MidiDevice) {
   const [request, setRequest] = createSignal<FirmwareRequest>();
   // the shell's pages, as far as the Firmware page goes: it is shown, or the Transfer page (or another) is
   const [open, setOpen] = createSignal<'firmware' | 'transfer' | 'other'>('firmware');
-  const backToProfile = vi.fn(() => void setOpen('other'));
+  const back = vi.fn(() => void setOpen('other'));
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(
@@ -136,7 +136,11 @@ function mount(catalog = true, midi?: MidiDevice) {
               },
               imageFor: () => Promise.resolve(undefined),
               settings: () => void setOpen('other'),
-              backToProfile,
+              get returnTo() {
+                const asked = request();
+                return asked && asked.tab !== 'flash' && asked.entry !== undefined ? 'Profile' : undefined;
+              },
+              back,
             }),
           ];
         },
@@ -178,7 +182,7 @@ function mount(catalog = true, midi?: MidiDevice) {
     get,
     all,
     setRequest,
-    backToProfile,
+    back,
     startFlash,
     send,
     progress,
@@ -265,7 +269,7 @@ test('a function request opens the catalog with the way back to the profile', as
   page.setRequest({ sha256, entry: 4096, path: '/review.html', cpu: 'sharc' });
   expect(page.get('radio', 'Catalog').getAttribute('aria-checked')).toBe('true');
   page.get('button', 'Back to Profile').click();
-  expect(page.backToProfile).toHaveBeenCalledOnce();
+  expect(page.back).toHaveBeenCalledOnce();
 
   page.setRequest({ tab: 'flash' });
   page.open('firmware');

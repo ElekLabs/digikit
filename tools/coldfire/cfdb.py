@@ -589,6 +589,17 @@ def build_fts(db_path, force=False, dump_dir=None):
 
 def _image_names(name):
     """tools/coldfire/cf_names*.py names for an image name like dt2-1.17-emac."""
+    mod = _names_module(name)
+    return dict(mod.NAME_BY_ADDR) if mod else {}
+
+
+def name_marks(name):
+    """The mark of each name of `_image_names`, such as "[V]"."""
+    mod = _names_module(name)
+    return {key: entry[1] for key, entry in mod.ADDRS.items()} if mod else {}
+
+
+def _names_module(name):
     import importlib
 
     short = name[: -len("-emac")] if name.endswith("-emac") else name
@@ -597,11 +608,11 @@ def _image_names(name):
         "dt2-1.17": "tools.coldfire.cf_names_dt2_1_17",
     }.get(short)
     if mod is None:
-        return {}
+        return None
     try:
-        return dict(importlib.import_module(mod).NAME_BY_ADDR)
+        return importlib.import_module(mod)
     except ImportError:
-        return {}
+        return None
 
 
 def cmd_fts(args):

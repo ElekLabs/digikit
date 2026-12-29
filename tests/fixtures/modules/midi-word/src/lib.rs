@@ -1,4 +1,4 @@
-//! Probe fixture (finding 246): a service that replaces the CC handler word of the MIDI task's status table (`cf.midi.hook.cc_word`, 4 bytes) with a leaf that counts and jumps to
+//! Probe fixture (finding 249): a service that replaces the CC handler word of the MIDI task's status table (`cf.midi.hook.cc_word`, 4 bytes) with a leaf that counts and jumps to
 //! the stock handler. The loader writes the word at load and the stock bytes back before `stop`. Test only.
 #![cfg_attr(target_arch = "m68k", no_std)]
 #![cfg_attr(target_arch = "m68k", feature(asm_experimental_arch))]

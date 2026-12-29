@@ -22,7 +22,14 @@ export {
   TABLE_MAGIC,
   TABLE_VERSION,
 } from './gen_proto.ts';
-export { EmuUsbTransport, EMU_RPC_CHUNK, type EmuRpcCall, type EmuUsbOptions } from './emu-usb-transport.ts';
+export {
+  EmuUsbTransport,
+  EMU_RPC_CHUNK,
+  MIDI_TAKEN_POLLS,
+  MIDI_TAKEN_POLL_MS,
+  type EmuRpcCall,
+  type EmuUsbOptions,
+} from './emu-usb-transport.ts';
 export { ProcessTransport } from './process-transport.ts';
 export * from './fault.ts';
 export * from './host-directory.ts';
@@ -33,6 +40,7 @@ export * from './modules-reply.ts';
 export * from './lifecycle-event.ts';
 export * from './peer-event.ts';
 export * from './runtime-log.ts';
+export * from './code-address.ts';
 export * from './crash-record.ts';
 export * from './log-file.ts';
 export * from './log-levels.ts';

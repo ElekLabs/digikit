@@ -55,8 +55,8 @@ A ship map and a module map hold no firmware bytes and no firmware-derived text 
 
 The map next to a SHARC catalog review (`review.addrmap.json`, [SHARC catalog](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex))
 takes its names from the database's `function_names`, as Workbench does. A declared (`dsp.*` anchor) or finding name is
-bare. A name that starts with `~` is less than that: a note of the image, a note carried from 1.16 by relocation hash,
-or the decoder's label (`~FUN_1c1234 (label)`).
+bare when its entry is marked V. A name that starts with `~` is less than that: an entry marked D, an observed
+name, or the decoder's label (`~FUN_1c1234 (label)`). An authoring note names nothing.
 
 ## Peer CPU
 
