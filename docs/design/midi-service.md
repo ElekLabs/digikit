@@ -23,7 +23,7 @@ The probe (finding 246, lane midi-probe) compared four ways to set a stock knob 
 6. **Not mapped:** knobs of the TRIG page and of MIDI tracks, for which the function of stock does nothing. They are refused when a mapping is saved.
 7. **Still to prove in step 1:** D on DN2 and the Syntakt, in live recording and with FUNC held; module knobs by D.
 
-**Steps, each a PR:** (1) the service: table, saved form, CC to stock and module knobs, count, reload; (2) learn, the light of NO, and MIDI MAPPINGS with its list, so that a user can try it; (3) actions and notes; (4) NRPN sources; (5) this project only; (6) the page of one mapping with range and menu. The budget: at most 200 bytes more always loaded, 4 KB code, 1 KB table.
+**Steps, each a PR:** (1) the service: table, saved form, CC to stock and module knobs, count, reload; (2) learn, the light of NO, and MIDI MAPPINGS with its list, so that a user can try it; (3) actions and notes; (4) NRPN sources; (5) this project only; (6) the page of one mapping with range and menu. The budget: at most 200 bytes more always loaded; about 10 KB on demand with learn, the table and what every service carries.
 
 ## 0. The idea: right for CC targets, with limits
 - **How:** the leaf is word 11 of the status table. It rewrites the three message bytes and `jmp`s the stock handler (DT2 0x4011f5c4, DN2 0x40120f38, ST 0x40104258; 246:11-13 F). Stock then does channel to track, look-up, clamp, live-record lock and cache on all three devices (239:51-52, midi-seam.md:102-113 F).
