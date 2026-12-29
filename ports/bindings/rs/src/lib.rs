@@ -719,6 +719,18 @@ pub mod param {
     }
 
     unsafe extern "C" {
+        /// Slot 13 of the FX parameter set, as cf.param.fn.receive_sound (DT2 1.17 0x4003d3fc, DN2 0x40038f78, Syntakt 0x40014176).
+        #[link_name = "cf.param.fn.receive_fx"]
+        pub fn receive_fx(set: *mut u8, code: u32, raw: i32, track: u32, lock: u32);
+    }
+
+    unsafe extern "C" {
+        /// Slot 13 of the Sound parameter set: sets one parameter of a track as a received CC does (DT2 1.17 0x4003d212, DN2 0x40038e88, Syntakt 0x40014086).
+        #[link_name = "cf.param.fn.receive_sound"]
+        pub fn receive_sound(set: *mut u8, code: u32, raw: i32, track: u32, lock: u32);
+    }
+
+    unsafe extern "C" {
         /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it and posts the change event. The last three arguments are: record a step lock during live recording, send MIDI, post the event (finding 238 section 7). obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.
         #[link_name = "cf.param.fn.set_value"]
         pub fn set_value(

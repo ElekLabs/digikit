@@ -250,4 +250,8 @@ order = [
     "dk_focus_list_top",
     "dk_shortcuts_check",
     "dk_param_receive",
+    "dk_midi_list",
+    "dk_midi_save",
+    "dk_midi_delete",
+    "dk_midi_revision",
 ]

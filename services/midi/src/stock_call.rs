@@ -1,0 +1,112 @@
+//! [`StockCall`]: the call into the firmware that sets one knob, as a received CC does, and the count of calls in flight. The function may wait for a lock, so this code
+//! can be on the stack of the MIDI task while the UI task runs: the service refuses to be taken down while the count is not 0.
+use crate::mappings::{Mappings, ANY_MACHINE};
+use crate::route::{route, Action};
+use core::sync::atomic::{AtomicU32, Ordering};
+use dkrt_abi::parameter::TrackLimits;
+use dkrt_abi::provider::Status;
+
+/// The parameter set of a code and track, by the function it sets a knob with.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Set {
+    Sound,
+    Fx,
+}
+
+impl Set {
+    /// Whether `track` of a device is one this set may be called for.
+    pub fn admits(self, limits: &TrackLimits, track: u32) -> bool {
+        match self {
+            Set::Sound => track < limits.sound_tracks,
+            Set::Fx => limits.fx_track == Some(track),
+        }
+    }
+}
+
+/// The firmware's part of the call. Every function may be called from the MIDI task.
+pub trait Firmware {
+    /// The machine type of `track`; negative for none.
+    fn machine_of(&self, track: u32) -> i32;
+    /// The parameter object of `code` on `track` and its set. `E_SET_NO_PROJECT` before there is a project; `E_UNMAPPABLE` when the set is neither (a Trig or MIDI
+    /// knob).
+    fn object_of(&self, code: u32, track: u32) -> Result<(usize, Set), Status>;
+    /// Set the knob, with the lock of the step in live recording; nothing is sent.
+    fn receive(&self, set: Set, object: usize, code: u32, raw: i32, track: u32);
+}
+
+/// The calls in flight.
+#[derive(Default)]
+pub struct StockCall {
+    in_flight: AtomicU32,
+}
+
+impl StockCall {
+    pub const fn new() -> StockCall {
+        StockCall {
+            in_flight: AtomicU32::new(0),
+        }
+    }
+
+    pub fn busy(&self) -> bool {
+        self.in_flight.load(Ordering::Acquire) != 0
+    }
+
+    /// A call begins. There is one writer of the count, the MIDI task, so a load and a store do (the ColdFire has no atomic add).
+    pub fn begin(&self) {
+        let count = self.in_flight.load(Ordering::Relaxed);
+        self.in_flight.store(count + 1, Ordering::SeqCst);
+    }
+
+    /// A call ended.
+    pub fn end(&self) {
+        let count = self.in_flight.load(Ordering::Relaxed);
+        self.in_flight.store(count - 1, Ordering::SeqCst);
+    }
+
+    /// Carry out one control change (status byte, number, value): every live mapping of its channel and number, counted as in flight from before the first call to
+    /// after the last; false when none set a knob. Nothing that may block runs before the count is up or after it is down.
+    #[inline]
+    pub fn run(
+        &self,
+        mappings: &Mappings,
+        message: [u8; 3],
+        firmware: &impl Firmware,
+        limits: &TrackLimits,
+    ) -> bool {
+        let (mut begun, mut taken) = (false, false);
+        for slot in 0..mappings.top() {
+            let Some(action) = route(mappings, slot, message) else {
+                continue;
+            };
+            if !begun {
+                self.begin();
+                begun = true;
+            }
+            taken |= deliver(firmware, limits, &action);
+        }
+        if begun {
+            self.end();
+        }
+        taken
+    }
+}
+
+/// Carry out one action; false when the track has another machine, or the set is not one for the track: then nothing is called that writes.
+pub fn deliver(firmware: &impl Firmware, limits: &TrackLimits, action: &Action) -> bool {
+    if action.machine != ANY_MACHINE
+        && firmware.machine_of(action.track) != i32::from(action.machine)
+    {
+        return false;
+    }
+    let Ok((object, set)) = firmware.object_of(action.code, action.track) else {
+        return false;
+    };
+    if !set.admits(limits, action.track) {
+        return false;
+    }
+    firmware.receive(set, object, action.code, action.raw, action.track);
+    true
+}
+
+#[cfg(test)]
+mod tests;

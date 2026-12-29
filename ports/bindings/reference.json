@@ -9736,7 +9736,7 @@
       },
       "subsystem": "midi",
       "users": [
-        "test/midi-word"
+        "core/services/midi"
       ],
       "was": []
     },
@@ -9832,7 +9832,7 @@
         "dn2",
         "st"
       ],
-      "doc": "Test only: the CC entry (word 11) of the status table. The loader writes the fixture's leaf at load and the stock word at unload.",
+      "doc": "The CC entry (word 11) of the status table. The loader writes the midi service's leaf at load and the stock word at unload.",
       "file": "devices/fw/midi.toml",
       "kind": "hook",
       "mark": "D",
@@ -9846,7 +9846,7 @@
       "site": "cf.midi.site.status_table",
       "subsystem": "midi",
       "users": [
-        "test/midi-word"
+        "core/services/midi"
       ],
       "was": []
     },
@@ -10069,7 +10069,7 @@
       },
       "subsystem": "midi",
       "users": [
-        "test/midi-word"
+        "core/services/midi"
       ],
       "was": []
     },
@@ -12472,7 +12472,140 @@
       "sig": "u8 *(u8 *project, u32 code, u32 track)",
       "subsystem": "param",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40038f78",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40038f78",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003d3fc",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40014176",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_receive_fx",
+        "rust": "dkfw::param::receive_fx"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "Slot 13 of the FX parameter set, as cf.param.fn.receive_sound (DT2 1.17 0x4003d3fc, DN2 0x40038f78, Syntakt 0x40014176).",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.receive_fx",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *set, u32 code, i32 raw, u32 track, u32 lock)",
+      "subsystem": "param",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40038e88",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40038e88",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003d212",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40014086",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_receive_sound",
+        "rust": "dkfw::param::receive_sound"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "Slot 13 of the Sound parameter set: sets one parameter of a track as a received CC does (DT2 1.17 0x4003d212, DN2 0x40038e88, Syntakt 0x40014086).",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.receive_sound",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *set, u32 code, i32 raw, u32 track, u32 lock)",
+      "subsystem": "param",
+      "users": [
+        "core/services/midi"
       ],
       "was": []
     },
@@ -17489,7 +17622,8 @@
       "subsystem": "project",
       "users": [
         "core/runtime",
-        "core/services/sequencer"
+        "core/services/sequencer",
+        "core/services/midi"
       ],
       "was": [
         "cf.project.fn.get",
@@ -32030,7 +32164,7 @@
       "name": "page"
     },
     {
-      "count": 23,
+      "count": 25,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",
