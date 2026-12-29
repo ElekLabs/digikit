@@ -11,7 +11,7 @@ mod row;
 mod run;
 mod wire;
 
-pub(crate) use captured::Captured;
+pub(crate) use captured::{Captured, Noise, excluded, worst};
 pub(crate) use course::{Course, Motion};
 pub(crate) use order::{examples, grouped};
 pub use path::ParameterPath;

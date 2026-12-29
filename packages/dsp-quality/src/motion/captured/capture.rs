@@ -26,9 +26,13 @@ pub(crate) struct Capture {
     pub(crate) positions: Vec<f64>,
     /// The blocks in which a note starts.
     pub(crate) triggers: Vec<usize>,
+    /// Why moving the knob makes new sound by design, so that it does not count towards a limit.
+    #[serde(default)]
+    pub(crate) adds_sound: Option<String>,
 }
 
-/// The channels of a WAV beside the manifest, cut or filled with silence to `blocks`.
+/// The channels of a WAV beside the manifest, cut to `blocks`. A recording may end a little early; it is not filled with silence,
+/// which would be heard as a click.
 pub(super) fn channels(dir: &Path, file: &str, blocks: usize) -> Result<Vec<Vec<f32>>, String> {
     let path = dir.join(file);
     let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -50,7 +54,7 @@ pub(super) fn channels(dir: &Path, file: &str, blocks: usize) -> Result<Vec<Vec<
                 ));
             }
             let mut out: Vec<f32> = channel.into_iter().map(|v| v as f32).collect();
-            out.resize(samples, 0.0);
+            out.truncate(samples);
             Ok(out)
         })
         .collect()

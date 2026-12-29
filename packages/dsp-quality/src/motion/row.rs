@@ -128,17 +128,22 @@ pub(crate) struct Row {
     #[serde(skip)]
     pub(crate) kind: Motion,
     pub(crate) faults: Option<MotionFaults>,
-    /// The exact comparison: how much the motion changes the sound.
-    pub(crate) change_db: f64,
+    /// The exact comparison: how much the motion changes the sound; `None` without a still take.
+    pub(crate) change_db: Option<f64>,
+    /// Why the take proves nothing about this row, whatever its measures say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) refused: Option<&'static str>,
     pub(crate) channel: usize,
 }
 
 impl Row {
     /// Why the measures say nothing, when they do not.
     pub(crate) fn unjudged(&self) -> Option<&'static str> {
-        if self.faults.is_none() {
+        if self.refused.is_some() {
+            self.refused
+        } else if self.faults.is_none() {
             Some("silent at rest")
-        } else if self.change_db < NO_EFFECT_DB {
+        } else if self.change_db.is_some_and(|db| db < NO_EFFECT_DB) {
             Some("no effect on this sound")
         } else {
             None

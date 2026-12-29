@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::example;
 use crate::{
-    motion::{Captured, Row},
+    motion::{Captured, Noise, Row, excluded, worst},
     output::publish,
 };
 
@@ -32,10 +32,14 @@ fn manifests(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
+fn rounded(db: f64) -> f64 {
+    (db * 10.0).round() / 10.0
+}
+
 fn numbers(captured: &Captured, row: &Row) -> Value {
     let capture = &captured.capture;
     let (click_blind, zipper_blind) = row.blind();
-    let rounded = |db: f64| (db * 10.0).round() / 10.0;
+    let adds_sound = capture.adds_sound.as_deref();
     let fault =
         |moving: f64, rest: f64| json!({"moving_db": rounded(moving), "rest_db": rounded(rest)});
     json!({
@@ -45,17 +49,45 @@ fn numbers(captured: &Captured, row: &Row) -> Value {
         "motion": row.motion,
         "pitch": capture.pitch,
         "struck": capture.struck,
-        // false: the rests are placed by the course, not by the value read back
-        "value_read": !capture.positions.is_empty(),
+        // null: no value read back, the rests are placed by the course
+        "reached": captured.reached.map(|(lo, hi)| [rounded(lo), rounded(hi)]),
         "signal_dbfs": rounded(captured.signal_dbfs),
-        "change_db": capture.still.as_ref().map(|_| rounded(row.change_db)),
+        "change_db": row.change_db.map(rounded),
         "unjudged": row.unjudged(),
         "click_blind": click_blind,
         "zipper_blind": zipper_blind,
         "click": row.faults.map(|f| fault(f.click.moving_db, f.click.rest_db)),
         "zipper": row.faults.map(|f| fault(f.zipper.moving_db, f.zipper.rest_db)),
         "dip_db": row.faults.and_then(|f| f.dip_db).map(rounded),
+        "excluded": {
+            "click": excluded(row, adds_sound, Noise::Click),
+            "zipper": excluded(row, adds_sound, Noise::Zipper),
+        },
     })
+}
+
+/// The worst row that counts towards a limit, for each noise.
+fn worst_of(all: &[Captured]) -> Value {
+    let rows: Vec<(&Captured, &Row)> = all
+        .iter()
+        .flat_map(|c| c.rows.iter().map(move |row| (c, row)))
+        .collect();
+    let of = |noise| {
+        let listed = rows
+            .iter()
+            .map(|&(c, row)| (row, c.capture.adds_sound.as_deref()));
+        worst(listed, noise).map(|(index, db)| {
+            let (captured, row) = rows[index];
+            json!({
+                "db": rounded(db),
+                "device": captured.capture.device,
+                "knob": captured.capture.knob,
+                "how": captured.capture.how,
+                "motion": row.motion,
+            })
+        })
+    };
+    json!({"click": of(Noise::Click), "zipper": of(Noise::Zipper)})
 }
 
 /// Judge every capture under `dir` and write `reference.json` and `sections/` into `out`.
@@ -67,10 +99,9 @@ pub fn write_captured(dir: &Path, out: &Path) -> Result<PathBuf, String> {
     let write = |path: &Path, bytes: &[u8]| {
         publish(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     };
-    let mut rows = Vec::new();
+    let mut all = Vec::new();
     for manifest in manifests(dir)? {
         let captured = Captured::read(&manifest)?;
-        rows.extend(captured.rows.iter().map(|row| numbers(&captured, row)));
         let roughest = captured
             .rows
             .iter()
@@ -87,10 +118,17 @@ pub fn write_captured(dir: &Path, out: &Path) -> Result<PathBuf, String> {
                 section.as_bytes(),
             )?;
         }
+        all.push(captured);
     }
+    let rows: Vec<Value> = all
+        .iter()
+        .flat_map(|c| c.rows.iter().map(move |row| numbers(c, row)))
+        .collect();
     let data = json!({
         "method": METHOD,
         "repeat": "docs/INSTRUMENTATION.md, \"Stock reference for knob movements\"",
+        "limit_rule": "worst: the highest click or zipper level that a movement adds (6 dB over rest) among the rows with no entry in excluded",
+        "worst": worst_of(&all),
         "rows": rows,
     });
     let data = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;
