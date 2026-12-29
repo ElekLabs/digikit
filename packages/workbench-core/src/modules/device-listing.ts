@@ -18,6 +18,8 @@ export interface DeviceListing {
   /** CAPACITY as the device gave it (null: none, or not asked yet). */
   capacity: readonly PoolEntry[] | null;
   states: ModuleState[];
+  /** The module files installed since the boot that `states` is of (`installed-since-boot.ts`). */
+  installed?: ReadonlySet<string>;
   coreOnly: boolean;
   /** The header bytes of card files by path: null when the read failed, absent when the file is not read (yet). */
   headers: Record<string, Uint8Array | null>;
@@ -60,7 +62,7 @@ interface Reading {
 
 /** The reader of one app's device listings. It keeps the headers it has read for the current target, shares the read in progress, and holds
  * it back while the card is written. */
-export function createDeviceReader() {
+export function createDeviceReader(installed?: ReadonlySet<string>) {
   const kept = new Map<string, Uint8Array>();
   let keptFor: unknown;
   let reading: (Reading & { done: Promise<DeviceListing | undefined> }) | undefined;
@@ -110,6 +112,7 @@ export function createDeviceReader() {
       loaded: [],
       capacity: null,
       states: [],
+      installed,
       coreOnly: false,
       headers,
     };

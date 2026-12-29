@@ -15,7 +15,15 @@ import { waitingText, type WaitingJob } from './waiting-core.ts';
 import type { LinkState } from './link-core.ts';
 import type { LiveResult } from './live-ops.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
-import { parseMode, type Mode, type Progress, type TransferView, type Verified } from './transfer-core.ts';
+import {
+  parseMode,
+  rowKey,
+  type Mode,
+  type Progress,
+  type TransferRow,
+  type TransferView,
+  type Verified,
+} from './transfer-core.ts';
 
 export interface DeviceInfo {
   name: string;
@@ -95,6 +103,7 @@ export function createTransferState({
   /** The store usage read in the Samples mode (the Modules mode has it in its view). */
   const [sampleUsage, setSampleUsage] = createSignal<StoreUsage | undefined>();
   const forgetDevice = () => {
+    dropReplace();
     if (lastView() && !browsing()) setTicks(new Set<string>());
     dropDevice();
     setBrowsing(true);
@@ -104,7 +113,28 @@ export function createTransferState({
     setDelTicks(new Set<string>());
   };
   /** The library modules ticked for install. */
-  const [ticks, setTicks] = createSignal<Set<string>>(new Set());
+  const [ticks, writeTicks] = createSignal<Set<string>>(new Set());
+  /** The rows Replace ticked, while its "load at boot" holds: until the install ends, the target changes or none of them is ticked. */
+  const [replaced, setReplaced] = createSignal<ReadonlySet<string>>(new Set());
+  const replaceAtBoot = (): boolean => replaced().size > 0;
+  const dropReplace = (): void => {
+    setReplaced(new Set<string>());
+  };
+  const setTicks = (next: Set<string> | ((ticks: Set<string>) => Set<string>)): void => {
+    batch(() => {
+      const now = writeTicks(next);
+      if (![...replaced()].some((k) => now.has(k))) dropReplace();
+    });
+  };
+  /** Replace: tick exactly these library rows, show the test modules among them, and load at boot for this selection. Nothing is installed. */
+  const tickForReplace = (rows: readonly TransferRow[]): void => {
+    const keys = new Set(rows.map(rowKey));
+    batch(() => {
+      writeTicks(keys);
+      setReplaced(keys);
+      if (rows.some((r) => r.test)) setShowTests(true);
+    });
+  };
   /** The store paths ticked in the On device pane (for Delete). */
   const [delTicks, setDelTicks] = createSignal<Set<string>>(new Set());
   const [verified, setVerified] = createSignal<Verified>({});
@@ -174,14 +204,15 @@ export function createTransferState({
     return next;
   };
 
-  /** The running transfer job in the shared store (a write; a read is not a job). */
-  const targetJob = () => jobs.jobs().list.find((j) => j.group === 'target');
+  /** The job of Transfer's last write run (runTransfer gives it); other jobs of the target group (a flash, a calibration) are not Transfer's. */
+  let ownJob: number | undefined;
+  const holdJob = (id: number): void => {
+    ownJob = id;
+  };
 
-  /** Report the progress of the running transfer job to the shared store (no-op with none). A target job that writes a flash is not a
-   * transfer: what the Transfer page still holds of an earlier run does not overwrite it. */
+  /** Report the progress of the running transfer job to the shared store (no-op once it ended). */
   const jobProgress = (fraction?: number, detail?: string): void => {
-    const job = targetJob();
-    if (job && !job.writesFlash) jobs.setJobs((s) => updateJob(s, job.id, { progress: fraction, detail }));
+    if (ownJob !== undefined) jobs.setJobs((s) => updateJob(s, ownJob!, { progress: fraction, detail }));
   };
 
   /** The user asked to stop the running job (its Cancel button): a job that loops over files checks this before the next one. */
@@ -242,6 +273,9 @@ export function createTransferState({
     setSampleUsage,
     ticks,
     setTicks,
+    replaceAtBoot,
+    dropReplace,
+    tickForReplace,
     delTicks,
     setDelTicks,
     verified,
@@ -283,6 +317,7 @@ export function createTransferState({
     banner,
     clearBanner,
     beginStopWindow,
+    holdJob,
     jobProgress,
     askStop,
     stopWasAsked,

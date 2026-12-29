@@ -20,6 +20,7 @@ import {
   type DeviceState,
   type FlashInputs,
   type FlashState,
+  canTakeBack,
 } from '../src/firmware/firmware-core.ts';
 
 const CHECKS = [
@@ -249,4 +250,29 @@ test('the page text for an image without a runtime says so', () => {
   const text = matchView(prepared({ imageId: null, runtime: null }), dev).os;
   assert.match(text ?? '', /installs no digikit runtime/);
   assert.match(matchView(prepared(), dev).os ?? '', /with digikit runtime 0\.5\.2\./);
+});
+
+const sent = (over: Partial<Extract<FlashState, { phase: 'sending' }>>): FlashState => ({
+  phase: 'sending',
+  sent: 10,
+  total: 100,
+  startedMs: 0,
+  nowMs: 0,
+  ...over,
+});
+test.each([
+  ['before the first message', { phase: 'idle' } satisfies FlashState, true],
+  ['while the menu route sends', sent({}), true],
+  ['after its last message', sent({ sent: 100 }), false],
+  ['while the RPC route sends', sent({ unit: 'bytes' }), true],
+  ['while the device checks', sent({ unit: 'bytes', sent: 100, checking: true }), true],
+  ['once committed', sent({ unit: 'bytes', sent: 100, flashing: true }), false],
+  [
+    'while the device restarts',
+    { phase: 'rebooting', stage: 'leaving', sinceMs: 0, nowMs: 0 } satisfies FlashState,
+    false,
+  ],
+  ['when it is done', { phase: 'done', message: '', lines: [] } satisfies FlashState, false],
+])('canTakeBack %s', (_when, state, can) => {
+  assert.equal(canTakeBack(state), can);
 });

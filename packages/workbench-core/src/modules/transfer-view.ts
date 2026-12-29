@@ -26,6 +26,7 @@ import { checkCardFile, serviceRefusalOf, type Compatibility } from '../library/
 import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
 import { headerInfo } from './library-module.ts';
 import { cardHeader, matchCard } from './match-card.ts';
+import { isStale } from './stale-modules.ts';
 import { loadsName } from './loads-name.ts';
 import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from './card-store.ts';
 
@@ -156,6 +157,8 @@ export function mergeView(
   deviceRuntime?: number,
   /** What the loaded modules claim (`loadedClaims`), for the text of a refusal for a full pool. */
   held: readonly Held[] = [],
+  /** The module files installed since the boot of `states`: what it said of them is about the files before. */
+  installed: ReadonlySet<string> = new Set(),
 ): Pick<TransferView, 'modules' | 'card_only'> {
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
   const whyNot = (
@@ -165,14 +168,33 @@ export function mergeView(
     const base = loadsName(path);
     const found = states.find((x) => x.name === base);
     // a module held until a restart is still listed as loaded
-    const f = isLoaded && !(found && needsRestart(found)) ? undefined : found;
+    // a module held until a restart needs one whatever is on the card now
+    const untilRestart = found !== undefined && needsRestart(found);
+    const f = (isLoaded || installed.has(path)) && !untilRestart ? undefined : found;
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
     const text = f && moduleStateText(f, words, poolTitle, (owner, pool) => holdersText(held, owner, pool, cap));
     return f && text
-      ? { not_loaded: text, load_state: f.state, ...(built ? { built_runtime: built.version } : {}) }
+      ? {
+          not_loaded: text,
+          load_state: f.state,
+          ...(built ? { built_runtime: built.version } : {}),
+        }
       : {};
+  };
+  /** The `other_runtime` of the module file at `path`; `note` is its `whyNot`, the verdict of the last boot (none for a file installed since). That
+   * verdict counts also when the header passes: the header says nothing of the services the file was built against (E_SVC_ABI). */
+  const otherRuntime = (path: string, note: { not_loaded?: string }): { other_runtime?: string } => {
+    if (!path.endsWith('.dkm')) return {};
+    const verdict = states.some((x) => x.name === loadsName(path) && isStale(x)) ? note.not_loaded : undefined;
+    const head = headers[path];
+    const header =
+      head && headerInfo(reader, head)
+        ? cardWarnings(checkCardFile(reader, head, deviceRuntime)).warnings?.[0]
+        : undefined;
+    const text = verdict ?? header;
+    return text === undefined ? {} : { other_runtime: text };
   };
   const onCard = new Map(card.map((c) => [c.path, c]));
   const needsByPath = new Map(sv?.card.map((file) => [file.path, file.needs]));
@@ -213,6 +235,9 @@ export function mergeView(
   const modules: TransferRow[] = library.map((m) => {
     const cardPath = found.get(m.id);
     const have = cardPath === undefined ? undefined : onCard.get(cardPath);
+    const note = have ? whyNot(have.path, loaded.includes(m.name)) : {};
+    const header = have && headers[have.path];
+    const cardVersion = header ? headerInfo(reader, header)?.version : undefined;
     const row: TransferRow = {
       id: m.id,
       ...(have ? { card_path: have.path } : {}),
@@ -234,7 +259,14 @@ export function mergeView(
           ? 'yes'
           : 'other version',
       loaded: loaded.includes(m.name),
-      ...(have ? whyNot(have.path, loaded.includes(m.name)) : {}),
+      ...note,
+      ...(have ? otherRuntime(have.path, note) : {}),
+      ...(cardVersion && cardVersion.localeCompare(m.version, undefined, { numeric: true }) > 0
+        ? { card_newer: true }
+        : {}),
+      ...(have && !m.uncompiled && checkCardFile(reader, m.bytes, deviceRuntime).kind === 'refused'
+        ? { library_old: true }
+        : {}),
       ...(have ? cardServices(have.path) : {}),
       ...(m.uncompiled?.requires.length ? { platform_requires: m.uncompiled.requires } : {}),
     };
@@ -262,6 +294,7 @@ export function mergeView(
     // another file is the module, which MODULES reports by name
     const second = match?.kind === 'secondCopy' ? match.module : undefined;
     const isLoaded = !!h && !second && loaded.includes(h.name);
+    const note = whyNot(c.path, isLoaded);
     card_only.push({
       id: null,
       card_path: c.path,
@@ -276,10 +309,11 @@ export function mergeView(
       on_card: 'yes',
       ...(headers[c.path] ? {} : { unread: true }),
       loaded: isLoaded,
-      ...whyNot(c.path, isLoaded),
+      ...note,
       ...cardServices(c.path),
       // a file this runtime refuses: no header table of it, or built for another runtime version
       ...(h ? cardWarnings(checkCardFile(reader, headers[c.path]!, deviceRuntime)) : {}),
+      ...(second ? {} : otherRuntime(c.path, note)),
       ...(sv && isForOtherFirmware(sv, c.path)
         ? { for_firmware: sv.portFw![c.path]! }
         : sv && isProvider(c.path) && sv.provides[c.path] !== undefined

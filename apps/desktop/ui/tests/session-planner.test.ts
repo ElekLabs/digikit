@@ -467,3 +467,46 @@ describe('Quit', () => {
     expect(plan(changed, { kind: 'quit' }, {})).toEqual(leaveQuestion('W', 'quitting'));
   });
 });
+
+describe('quit while a job warns', () => {
+  const quit: Command = { kind: 'quit' };
+  const sending = { message: 'Being sent.', stay: 'Keep Sending', stop: true } as const;
+  const writing = { message: 'Writing.', stay: 'Keep Waiting' };
+  const during = (warning: typeof writing) => ({ ...s.saved(), closeWarning: warning });
+  const question = inquiry('confirm', {
+    message: 'Being sent.',
+    action: 'Quit',
+    stay: 'Keep Sending',
+    warned: 'Being sent.',
+  });
+
+  test('asks, stays on Keep, and stops the job only while it can be stopped', () => {
+    expect(plan(during(sending), quit, {})).toEqual(question);
+    expect(plan(during(sending), quit, { confirm: false })).toEqual(refusal('cancelled'));
+    expect(kindsOf(plan(during(sending), quit, { confirm: true, warned: 'Being sent.' }))).toEqual([
+      'stopWork',
+      'hostQuit',
+    ]);
+    // the job is stopped last: what saves before it runs while it goes on
+    const changed = { ...s.savedEdited(), closeWarning: sending };
+    expect(kindsOf(plan(changed, quit, { leave: 'save', warned: 'Being sent.' }))).toEqual([
+      'persist',
+      'stopWork',
+      'hostQuit',
+      'discardWorking',
+    ]);
+    expect(kindsOf(plan(during(writing), quit, { confirm: true, warned: 'Writing.' }))).toEqual(['hostQuit']);
+  });
+
+  test('asks again when the job moved on while the user decided, and keeps a stay when it ended', () => {
+    expect(plan(during(writing), quit, { confirm: true, warned: 'Being sent.' })).toMatchObject({
+      ask: 'confirm',
+      message: 'Writing.',
+    });
+    expect(plan(s.saved(), quit, { confirm: false, warned: 'Being sent.' })).toEqual(refusal('cancelled'));
+  });
+
+  test('another leave does not ask about the job', () => {
+    expect(plan(during(sending), { kind: 'close' }, {}).kind).not.toBe('inquiry');
+  });
+});

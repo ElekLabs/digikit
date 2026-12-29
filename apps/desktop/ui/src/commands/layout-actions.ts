@@ -15,6 +15,10 @@ export function layoutActions(layout: LayoutOwner) {
     sidebar: toggle(layout.sidebarOpen, layout.toggleSidebar),
     instruments: toggle(layout.open, layout.toggle),
     inspector: toggle(layout.inspectorOpen, layout.toggleInspector),
+    'midi-controller': toggle(
+      () => layout.shows('MIDI'),
+      () => (layout.shows('MIDI') ? layout.setOpen(false) : layout.show('MIDI')),
+    ),
     'use-layout-default': action(layout.saveDefault),
     'reset-layout': action(layout.reset),
   } satisfies Partial<Record<CommandId, ActionOwner>>;

@@ -48,6 +48,11 @@ class FirmwareArtifacts:
         return self.directory / "exports" / "review.tsv"
 
     @property
+    def observed(self) -> Path:
+        """Local emulator observations (tools/sharc_dev/sharc_observations.py)."""
+        return self.directory / "observed"
+
+    @property
     def labels(self) -> Path:
         return self.directory / "labels"
 
