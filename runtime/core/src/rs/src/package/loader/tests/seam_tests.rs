@@ -835,6 +835,46 @@ impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Cancels {
     }
 }
 
+/// A service that counts how often it is asked whether a module may be detached.
+struct Asked;
+static ASKED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Asked {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<Asked>) -> Result<(), i32> {
+        slot.write(Asked);
+        Ok(())
+    }
+    fn can_detach(&self, _: &C) -> Result<(), i32> {
+        ASKED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        Err(E_BUSY)
+    }
+}
+
+/// The one step every way out of a module takes before its rows go: the manager's tests hold that each way reaches it.
+#[test]
+fn the_rows_of_a_module_do_not_go_without_the_services_being_told() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let _ = crate::package::handlers::services();
+        let rec = PROVIDER_BASE + 1;
+        let mut l = loader_of(Init::Ok, module_file());
+        let mut s = shared(&mut l);
+        let (.., mut host) = s.seams();
+        assert_eq!(
+            crate::package::provider_rows::add(rec, Fixture::of::<Asked>("asked").source(), None),
+            OK
+        );
+        host.vacate(id(rec));
+        assert_eq!(
+            ASKED.load(core::sync::atomic::Ordering::Relaxed),
+            0,
+            "a service's rows"
+        );
+        host.vacate(id(0));
+        assert_eq!(ASKED.load(core::sync::atomic::Ordering::Relaxed), 1);
+        crate::package::provider_rows::remove(rec);
+    }
+}
+
 #[test]
 fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_itself() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());

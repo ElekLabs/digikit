@@ -37,7 +37,8 @@ pub trait Provider<C: CoreApi>: Sized {
         true
     }
 
-    /// Whether a module may be detached from this service now: asked before a module's take-down, of every service. The default is `can_stop`. A service
+    /// Whether a module may be detached from this service now: asked before a module's take-down, of every service, and once more right before the module's rows go,
+    /// on every way out. A service that lets another task use those rows drops them here, also when it answers "no". The default is `can_stop`. A service
     /// answers yes while it is busy only when `detach` is safe then and is what ends the work (it cancels a load of the module).
     fn can_detach(&self, core: &C) -> Result<(), Status> {
         self.can_stop(core)

@@ -27,6 +27,8 @@ use dkrt_tables::Quiet;
 ///   every row; it is idempotent.
 /// - `can_stop` of a module asks every row `Provider::can_detach` (a routed effect refuses): the manager asks every package it would take down. It names no
 ///   consumer. `can_stop` of a service asks its own row's `Provider::can_stop` only.
+/// - `vacate` asks every row `Provider::can_detach` once more for a module, right before its rows go; a service must let go of the module's rows there whatever it
+///   answers (`midi`).
 /// - `vacate` and `quiet` are the platform tables' part of a take-down (`crate::package::tables`): the rows the package leased or wrote are vacated before its entries are restored,
 ///   and its memory is freed only when they are idle; `Stuck` rows retain it (`RtPackageMemory::retain`).
 /// - `stop` is `fini` and what undoes the file's registrations (`Loader::package_stop`): `Pending` while a file or I/O step, the DSP or the processor of the record
@@ -163,6 +165,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
     }
 
     fn vacate(&mut self, package: PackageId) {
+        // every way a module's rows go passes here, also the take-downs that ask no `can_stop` first (a failed DSP part): a service that holds something of the rows
+        // for another task lets go when it is asked whether the module may be detached. The answer changes nothing now.
+        if (package.0 as usize) < dkrt_abi::PROVIDER_BASE {
+            // SAFETY: the UI task, the rows of the loaded services
+            let _ = unsafe { services().can_detach() };
+        }
         if let Some(t) = crate::package::tables::get() {
             // a module's rows are free at once, a service's wait out the table's grace (`PlatformTables::remove_owner`)
             t.vacate(package, package.0 as usize >= dkrt_abi::REC_CEIL);
