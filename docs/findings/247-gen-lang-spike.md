@@ -58,7 +58,7 @@ Clock as in finding 246 (264 MHz core, 88 to 176 M instructions/s, not measured 
 | drift pass (339 k each) | 5.4 M | 31 to 62 ms | 0.11 to 0.22 s |
 | average over the 4-pass loop (369 k each) | 5.9 M | 33 to 67 ms | 0.17 to 0.34 s |
 
-A few milliseconds is 0.3 to 0.5 M instructions: the generator as written is 10 to 30 times over. Unmasked the DSP-link handler adds 1.5 to 2 times in the emulator. The per-step logic is at 8 bytecode instructions per step per track; the fix is the same as for Berry (natives for the per-step work, or run off the UI pass), but the interpreter is cheap enough that script logic of a few thousand bytecode instructions per track fits.
+A few milliseconds is 0.3 to 0.5 M instructions: the generator as written is 10 to 30 times over. Unmasked the DSP-link handler adds 1.5 to 2 times in the emulator. The script runs about 64 bytecode instructions per step (163,425 over 20 passes of 128 steps); the fix is the same as for Berry (natives for the per-step work, or run off the UI pass), but the interpreter is cheap enough that script logic of a few thousand bytecode instructions per track fits.
 
 ## 6. Runaways [D]
 
