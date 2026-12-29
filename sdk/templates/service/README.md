@@ -26,7 +26,7 @@ Nothing from the image and no other service.
 
 The service has no SDK function that a module calls: a public SDK call is a promise, so add one when it has a caller. [`samples`](../samples/README.md) is the example.
 
-1. Declare the call in `sdk/decl/imports/__NAME__.toml`: an `[[import]]` with `name`, `service = "__NAME__"`, `provided = true`, `wrapper = "exports"`, `since` (the service's current `MAJOR.MINOR.0`), `context`, `sig` and `doc`.
+1. Declare the call in a file of its own, `sdk/decl/imports/<name of the call>.toml`: an `[[import]]` with `name`, `service = "__NAME__"`, `provided = true`, `wrapper = "exports"`, `since` (the service's current `MAJOR.MINOR.0`), `context`, `sig` and `doc`.
 2. Write the function in `dks/src/exports.rs`. In `dks/src/lib.rs` add `pub mod exports;` and `#[rustfmt::skip] mod gen_exports;`, and pass `exports = gen_exports::exports()` after `fills =`.
 3. Run `patchkit gen`: it writes `dks/src/gen_exports.rs` and the SDK headers. Then run `node tools/nx/service-versions.mjs`, which says whether the version must rise.
 

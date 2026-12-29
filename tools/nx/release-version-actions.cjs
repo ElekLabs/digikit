@@ -123,23 +123,20 @@ class TomlVersionActions extends VersionActions {
       const { surfaceOf, renderSurface, serviceName, readDeclFiles } = await import('./service-surface.mjs');
       const { raiseSince } = await import('./service-versions.mjs');
       const service = serviceName(parse(edited));
-      // The imports of a service are the file sdk/decl/imports/<service>.toml.
-      const importsPath = `sdk/decl/imports/${service}.toml`;
-      const sdk = tree.read(importsPath, 'utf8') ?? ''; // a service with no imports of its own has no file
+      // The imports of a service are in its provider's file, or a call in a file of its own.
       // A bump moves the `since` of the service's imports onto the new MINOR (MAJOR from 1.0): a need is the newest `since` called.
-      const raised = raiseSince(sdk, service, newVersion);
-      if (raised !== sdk) {
-        tree.write(importsPath, raised);
+      const raised = {};
+      for (const name of tree.children('sdk/decl/imports')) {
+        const importsPath = `sdk/decl/imports/${name}`;
+        const sdk = tree.read(importsPath, 'utf8');
+        const text = raiseSince(sdk, service, newVersion);
+        if (text === sdk) continue;
+        raised[`imports/${name}`] = text;
+        tree.write(importsPath, text);
         log.push(`${importsPath}: ${service} import since raised to ${newVersion}'s floor`);
       }
       const path = join(this.projectGraphNode.data.root, this.surfaceFile);
-      tree.write(
-        path,
-        renderSurface(
-          surfaceOf({ ...readDeclFiles(tree.root), [`imports/${service}.toml`]: raised }, edited),
-          newVersion,
-        ),
-      );
+      tree.write(path, renderSurface(surfaceOf({ ...readDeclFiles(tree.root), ...raised }, edited), newVersion));
       log.push(`${path}: surface at ${newVersion}`);
     }
     return log;

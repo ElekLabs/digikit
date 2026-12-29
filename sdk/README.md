@@ -61,6 +61,7 @@ reads it through its language's one reader (TypeScript: `packages/runtime-abi/sr
 | `log.toml` | `[log]`: the flags word of a log event (error and keep bits, level and source shift and mask). The kinds are not here: they are the messages of `sdk/proto/dk/log/*.proto` (below). |
 | `machine.toml`, `fx.toml`, `sample.toml`, `page.toml`, `dsp.toml` | the contract of that surface. |
 | `imports/<provider>.toml` | the `[[import]]` entries of one provider (the `service` of the entry; `helpers.toml` for the compiler helpers). |
+| `imports/<call>.toml` | one `[[import]]`: the form of a new call ([add a call](#add-a-call)). |
 | `imports/handles.toml` | `[handle]`: the handle types, services, contexts and callback typedefs. |
 | `imports/order.toml` | `order = [...]`: the recorded part of the order of the runtime's own import tables. An import that is not listed follows the list, by name. Do not add a new call here: see [Add a call](#add-a-call). |
 | `protocol/<part>.toml` | one part of `[protocol]`: `version`, `limits`, `commands`, `ranges`, `service`, `bulk`, `status`, `caps`. |
@@ -88,7 +89,7 @@ With no arguments it converts `sdk/sdk.toml` in place and removes it.
 
 Edit two places: the declaration of the call, and its function (with its tests). `patchkit gen` writes the rest.
 
-1. Add an `[[import]]` to `sdk/decl/imports/<provider>.toml`. Give `name`, `service`, `since`, `context`, `sig` and `doc`, with `params` and `returns`.
+1. Make the file `sdk/decl/imports/<name of the call>.toml` with one `[[import]]`. Give `name`, `service`, `since`, `context`, `sig` and `doc`, with `params` and `returns`. One file for each new call: two branches that add a line at the end of one file get a conflict.
 2. Write the function and its test.
 3. Run `mise run gen:modules`. It writes the C declaration, the Rust function types, the name tables and, for a call of the runtime, the row of the import table.
 

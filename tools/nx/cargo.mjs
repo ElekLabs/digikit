@@ -426,6 +426,7 @@ const SERVICE_READS = {
   // the surface the host contract stands for: an edit to its declaration runs it
   'dkrt-svc-sequencer': [
     '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
+    '{workspaceRoot}/sdk/decl/imports/dk_sequencer_*.toml',
     '{workspaceRoot}/sdk/decl/services/sequencer.toml',
   ],
   'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
