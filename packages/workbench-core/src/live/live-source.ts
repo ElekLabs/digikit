@@ -18,16 +18,20 @@ export interface Measures {
   calls: boolean;
 }
 
-/** How often the cost of the running code is sampled: every `interval` instructions. */
+/**
+ * How often the cost of the running code is sampled. A source reads the unit it works in: the emulator's outside view every
+ * `interval` instructions, the sampler service `perSecond` samples a second.
+ */
 export interface CostSetting {
   interval: number;
+  perSecond: number;
 }
 
-/** The finer the setting, the slower the emulator runs while it measures (docs/INSTRUMENTATION.md "Running now"). */
+/** The finer the setting, the slower the target runs while it measures (docs/INSTRUMENTATION.md "Running now"). */
 export const COST_SETTINGS = {
-  coarse: { interval: 4096 },
-  normal: { interval: 1024 },
-  fine: { interval: 64 },
+  coarse: { interval: 4096, perSecond: 250 },
+  normal: { interval: 1024, perSecond: 1000 },
+  fine: { interval: 64, perSecond: 4000 },
 } satisfies Record<string, CostSetting>;
 
 /** The calls of the watched function: how many, and the return address of each of the first ones. */

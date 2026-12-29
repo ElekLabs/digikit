@@ -19341,6 +19341,40 @@
       ]
     },
     {
+      "at": {},
+      "bindings": {
+        "c": "dk_fw_rtos_vector_table",
+        "rust": "dkfw::rtos::VECTOR_TABLE"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The firmware's vector table: the value it loads into VBR (DT2 1.17 and DN2 1.12: `move.l #0x40000000,d0; movec d0,vbr` at 0x400019c0, finding 07). The vector word of vector n is at this address + 4n.",
+      "file": "devices/fw/rtos.toml",
+      "kind": "value",
+      "mark": "D",
+      "name": "cf.rtos.value.vector_table",
+      "rule": {
+        "dn2": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 4
+        },
+        "dt2": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 4
+        }
+      },
+      "subsystem": "rtos",
+      "users": [
+        "core/services/sampler"
+      ],
+      "was": []
+    },
+    {
       "at": {
         "dt2-1.17": [
           {
@@ -31885,7 +31919,7 @@
       "name": "project"
     },
     {
-      "count": 22,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/rtos.toml",
       "meaning": "tasks, queues, mutexes, idle, interrupts, the reset and boot path",

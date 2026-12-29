@@ -973,6 +973,12 @@ pub mod rtos {
         pub static RESET_COPY_HELPER: u8;
     }
 
+    unsafe extern "C" {
+        /// The firmware's vector table: the value it loads into VBR (DT2 1.17 and DN2 1.12: `move.l #0x40000000,d0; movec d0,vbr` at 0x400019c0, finding 07). The vector word of vector n is at this address + 4n.
+        #[link_name = "cf.rtos.value.vector_table"]
+        pub static VECTOR_TABLE: u8;
+    }
+
     /// Entry of the main-OS task, before the task builds its singletons; the hook point for boot-time module loading.
     pub type MainOsTaskHook = unsafe extern "C" fn();
 }
