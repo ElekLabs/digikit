@@ -808,6 +808,42 @@ are committed either. Modules hold our code, our objects and SHA-256 of the byte
 only. Modules that need firmware words (oracles) are generated under `out/modules/` and read through `--modules-dir`
 or `PATCHKIT_MODULES`. The web page builds its module data from committed files only.
 
+## Privileged forms
+
+ColdFire code that patchkit builds may hold ISA_A/B/C and EMAC instructions. Of the privileged ones it may hold `cpushl` and the two status
+register moves. patchkit decodes every instruction of an object and refuses every other one (`check_isa`, `PRIVILEGED_OK`).
+
+### `rte`, for one interrupt handler
+
+`rte` returns from an exception frame. In any other place it takes the processor to a wild address, so card code may not hold it, with one
+exception: an interrupt handler. The sampler of `digikit/debug` needs one, because a sample is an interrupt at a level above the audio handler.
+
+A module takes a handler with two declarations. Both are necessary.
+
+1. The lock, `ports/fw/interrupt.toml`: the interrupt source (vector, controller, level, the firmware's stock vector value), the devices that
+   have it and `users`, the module ids that may take it. patchkit embeds this file. A change to it needs the same review as a change to this
+   rule. Today: PIT1, DT2 and DN2, `digikit/debug`.
+2. The module's `module.toml`: `[[interrupt]]` with `source` and `handler` (a global function of the object, with `.type` and `.size`).
+
+The lock compares the module id in `module.toml`. A copied id, or a file made by hand, passes it: the lock stops accidents, not intent.
+
+patchkit then allows one `rte`: the last instruction of that handler. A module has at most one handler. A handler with no size, two `rte`, or
+another way out (`rts`, `jmp`, a branch out of it) is refused. `mise run gen:modules` writes `src/gen_interrupt.h` (the vector word and the
+source) from the declaration and the port files.
+
+Where it is checked:
+
+patchkit decodes the text sections only. Bytes in a data section are not checked.
+
+| Path | Check |
+| --- | --- |
+| `patchkit build` of a ColdFire object (C, assembly or Rust) | the user list, the object's `devices`, the `rte` |
+| `patchkit pack`, the desktop app and the browser packer (all pack through `dkm::pack`) | the user list, the device of the file, the `rte`, also on a finished object older than its `module.toml` |
+| Shared objects of the system package, objects of custom C in the browser | no handler: every `rte` is refused |
+
+The loader on the device does not check this, and the Workbench installs a finished `.dkm` without decoding it again. A file that a person
+makes by hand, without these tools, can hold any privileged instruction; that is the same for every privileged form.
+
 ## Safety and hardware
 
 ### What the emulator has shown

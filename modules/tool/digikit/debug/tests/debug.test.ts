@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { describe, expect, test } from 'vitest';
+import { debugSources } from './debug-host.ts';
 import { DEBUG, ERR, INFO, TRACE, ev, log, logKind, replyBytes, unpack } from './debug-reply.ts';
 
 const MOD = 'modules/tool/digikit/debug';
@@ -12,7 +13,7 @@ const SETUP_DONE = logKind('SETUP_DONE'); // debug.c names it K_SETUP_DONE
 
 const harness = () =>
   buildCHarness({
-    sources: [`${MOD}/tests/debug-host.c`, `${SRC}/heap-monitor.c`, `${SRC}/view-observer.c`, `${SRC}/parameter-observer.c`],
+    sources: debugSources(),
     includes: [SRC, 'sdk/include'],
     warnings: [],
     optimize: '-O1',
@@ -161,7 +162,7 @@ describe('profile', () => {
   }, T);
 
   test('bad op and body', () => {
-    const out = run(['cmd 30 05', 'cmd 30', 'cmd 31 00', 'cmd 31 00000000']);
+    const out = run(['cmd 30 08', 'cmd 30', 'cmd 31 00', 'cmd 31 00000000']);
     expect(codes(out.slice(2))).toEqual(['-60', '-50', '-50', '-50']);
   }, T);
 

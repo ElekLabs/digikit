@@ -16,6 +16,7 @@ export function createRunning(
   run: LiveRun | undefined,
   shown: () => string | undefined,
   watched: () => number | undefined,
+  installDebug?: () => void,
 ) {
   const [state, setState] = createSignal<LiveRunState>(run?.state() ?? { name: 'idle' });
   const [windows, setWindows] = createSignal<LiveWindow[]>([]);
@@ -70,6 +71,12 @@ export function createRunning(
     window: () => counted().at(-1),
     recent,
     highlight,
+    /** The measurement was refused for the debug module, and it can be installed from here. */
+    needsDebug: () => {
+      const now = state();
+      return !!installDebug && now.name === 'failed' && now.remedy === 'install-debug';
+    },
+    installDebug: () => installDebug?.(),
     // a switch asks the run itself where it is, so that two clicks in a row mean on and off
     toggle() {
       const now = run?.state();

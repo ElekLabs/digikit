@@ -1,0 +1,15 @@
+# Interrupt sources that card code may take with `[[interrupt]]` of its module.toml (docs/PATCHING.md "Privileged forms"). This is the lock:
+# `users` names who may take a source, and patchkit refuses every other module or service, whatever it declares. patchkit embeds this file.
+# No entry for the Syntakt: its PIT1 configures the FPGA (findings 70 and 141).
+
+[[interrupt]]
+name = "cf.rtos.interrupt.pit1"
+vector = 206
+controller = 0xfc050000
+source = 14
+level = 6
+stock = "cf.rtos.value.default_vector"
+devices = ["dt2", "dn2"]
+mark = "V"
+users = ["digikit/debug"]
+doc = "PIT1: source 14 of INTC2 (ICR 0xfc05004e, mask 0xfc05000c), vector 206, vector word 0x40000338. The firmware enables no interrupt of it: its only use of the timer is a polled 1 us wait (finding 07). Level 6 is above the audio handler (vector 191, level 5). Checked a second time from the image bytes and the MCF5441x RM rev. 5 (DT2 1.17, DN2 1.12). Not ruled out statically: base plus index accesses."

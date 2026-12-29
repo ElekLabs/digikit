@@ -3970,6 +3970,7 @@ dependencies = [
  "patchkit-contract",
  "patchkit-firmware",
  "patchkit-module",
+ "patchkit-object",
  "prettyplease",
  "proc-macro2",
  "quote",

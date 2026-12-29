@@ -12,6 +12,7 @@ use crate::module_menu_row::{MenuRowDecl, RowFile};
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::packed_declaration::PackedDeclaration;
 use crate::registration_floor::{RegistrationFloor, declaration_needs, needs_large_arena};
+use patchkit_object::interrupt;
 use std::collections::{BTreeMap, BTreeSet};
 
 // The layout numbers are `[format]` of sdk/decl, through `dkheader` (the runtime reads the same constants).
@@ -473,6 +474,9 @@ pub struct Options {
     pub identity: Option<dkheader::Identity>,
     /// The name a person reads (`[module] name`): the `NAME` entry. `None` where `identity` is.
     pub display_name: Option<dkheader::DisplayName>,
+    /// The symbol of the declared interrupt handler of the object (`patchkit_object::interrupt`), when its module may have one. `None`: the
+    /// code holds no `rte`.
+    pub interrupt: Option<String>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -916,6 +920,31 @@ fn pack_inner(
             Some(v) => Err(err!("{n} = {v:#x} is outside the loaded image")),
         }
     };
+    // `rte` is only the end of the declared handler, whatever made the object
+    let handler = match &o.interrupt {
+        None => None,
+        Some(name) => {
+            let symbol = obj.symbols.iter().find(|s| s.name == *name);
+            let (Some(start), Some(symbol)) = (sym(name)?, symbol) else {
+                return Err(err!("interrupt handler {name}: not in the object"));
+            };
+            Some(interrupt::Handler {
+                name,
+                start,
+                size: symbol.size as u32,
+            })
+        }
+    };
+    let code: Vec<(u32, u32)> = obj
+        .sections
+        .iter()
+        .filter(|s| s.kind == "text")
+        .filter_map(|s| {
+            let at = *linked.places.get(&s.name)? as u32;
+            Some((at, at + s.size))
+        })
+        .collect();
+    interrupt::refuse_stray_rte(&image, 0, &code, handler.as_ref())?;
     // the old entry is gone: refuse its symbols with a pointer to the new one (a received source module may still have them)
     for s in &obj.symbols {
         if s.section.is_some()
@@ -1582,6 +1611,28 @@ pub(crate) mod tests {
         o.stamp_isa();
         o
     }
+    /// The one `rte` a file may hold is the end of its declared handler; here `init_fn`, the last instruction of the text.
+    #[test]
+    fn an_rte_is_packed_only_as_the_end_of_the_declared_handler() {
+        let mut o = unstamped();
+        o.sections[0] = sec(
+            ".text",
+            "text",
+            2,
+            &[0x4e, 0xb9, 0, 0, 0, 0, 0x4e, 0xb9, 0, 0, 0, 0, 0x4e, 0x73],
+        );
+        o.symbols[0].size = 2;
+        o.stamp_isa();
+        let e = pack(&o, &opts()).unwrap_err().0;
+        assert!(e.contains(patchkit_object::interrupt::STRAY_RTE), "{e}");
+        let declared = |name: &str| Options {
+            interrupt: Some(name.into()),
+            ..opts()
+        };
+        pack(&o, &declared("init_fn")).unwrap();
+        assert!(pack(&o, &declared("nowhere")).is_err());
+    }
+
     fn unstamped() -> Dko {
         let text = [0x4e, 0xb9, 0, 0, 0, 0, 0x4e, 0xb9, 0, 0, 0, 0, 0x4e, 0x75];
         Dko {
@@ -1623,6 +1674,7 @@ pub(crate) mod tests {
             payloads: vec![],
             identity: None,
             display_name: None,
+            interrupt: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1806,6 +1858,7 @@ pub(crate) mod tests {
         let o = Options {
             identity: Some(id),
             display_name: None,
+            interrupt: None,
             version: 0x0001_0203,
             ..opts()
         };
@@ -2470,9 +2523,15 @@ pub(crate) mod tests {
         assert_eq!(Dkm::parse(&f).unwrap().imports, vec!["dk_settings_open"]);
         // one that links only a service import, or nothing of the SDK, needs no runtime version
         let mut o = entry_object(&[0, 8]);
-        o.symbols.push(sym("dk_machine_page_set_turn_scale", None, 0));
-        o.relocs
-            .push(rel(".text", 0, "cf.32", "dk_machine_page_set_turn_scale", 0));
+        o.symbols
+            .push(sym("dk_machine_page_set_turn_scale", None, 0));
+        o.relocs.push(rel(
+            ".text",
+            0,
+            "cf.32",
+            "dk_machine_page_set_turn_scale",
+            0,
+        ));
         o.stamp_isa();
         assert_eq!(get(&pack(&o, &opts()).unwrap(), H_RUNTIME), 0);
         assert_eq!(get(&pack(&object(), &opts()).unwrap(), H_RUNTIME), 0);
@@ -2841,7 +2900,9 @@ pub(crate) mod tests {
         };
         assert!(with(&|g| put(g, 4, 2)).contains("format 2 is not supported"));
         assert!(with(&|g| g[H_NAME] = b' ').contains("bad module name"));
-        assert!(with(&|g| g[H_NAME..H_NAME + 3].copy_from_slice(b"fx/")).contains("bad module name"));
+        assert!(
+            with(&|g| g[H_NAME..H_NAME + 3].copy_from_slice(b"fx/")).contains("bad module name")
+        );
         assert!(with(&|g| put(g, H_ROLE, 3)).contains("role 3 is not supported"));
         // the first relocation: past the image, an unknown kind, an import that is not in the import table
         let at = get(&f, H_RELOC_OFF) as usize;

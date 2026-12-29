@@ -49,6 +49,8 @@ export interface ExploreDeps {
   imageRevision?: unknown;
   /** The app's live measurement; none where nothing can be measured. */
   liveRun?: LiveRun;
+  /** Put the debug module on the target, which a measurement needs. */
+  installDebug?(): void;
   /** A database was built or chosen. */
   databasesChanged?(): void;
   imageFor(source: TargetBinding): Promise<string | undefined>;
@@ -196,10 +198,15 @@ export function createExploration(deps: ExploreDeps) {
     close,
   });
 
-  const running = createRunning(deps.liveRun, release, () => {
-    const shown = item();
-    return shown?.kind === 'function' && shown.cpu === 'coldfire' ? shown.entry : undefined;
-  });
+  const running = createRunning(
+    deps.liveRun,
+    release,
+    () => {
+      const shown = item();
+      return shown?.kind === 'function' && shown.cpu === 'coldfire' ? shown.entry : undefined;
+    },
+    () => deps.installDebug?.(),
+  );
   const filters = () => ({ text: text(), cpu: cpu(), namedOnly: namedOnly() });
   const ordered = createMemo(() => runningRows(running.recent(), filters(), running.shares()));
   const runningList = createRunningView({
