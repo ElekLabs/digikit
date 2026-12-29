@@ -162,8 +162,12 @@ fn choose(rows: &[Row]) -> Vec<(&Row, bool)> {
             !worst.contains(&(r.module.as_str(), r.knob.as_str()))
                 && r.kind == Motion::Sweep
                 && !r.stepped
-                && r.faults
-                    .is_some_and(|f| f.click.excess_db() < 3.0 && f.zipper.excess_db() < 3.0)
+                && r.faults.is_some_and(|f| {
+                    // a take whose sound hides faults is no example of a clean one
+                    f.click.rest_db < -40.0
+                        && f.click.excess_db() < 3.0
+                        && f.zipper.excess_db() < 3.0
+                })
         })
         .collect();
     // the ones whose knob changes the sound most say most
