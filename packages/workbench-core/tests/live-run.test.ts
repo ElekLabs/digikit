@@ -11,6 +11,7 @@ function harness() {
     refuses: undefined as string | undefined,
     next: { samples: [], ran: [] } as LiveReading | { lost: string } | Error,
     open: 0,
+    table: 'a',
   };
   let due: (() => void) | undefined;
   const source: LiveSource = {
@@ -26,6 +27,7 @@ function harness() {
           if (world.next instanceof Error) throw world.next;
           return world.next;
         },
+        cost: async (setting) => void log.push(`cost ${setting?.interval}`),
         watch: async (entry) => void log.push(`watch ${entry}`),
         async close() {
           log.push('close');
@@ -36,7 +38,7 @@ function harness() {
   };
   const run = createLiveRun({
     sources: async () => [source],
-    names: async () => createCodeNames({}),
+    names: async () => createCodeNames({ ours: async () => ({ table: world.table, resolve: () => [] }) }),
     subject: () => world.subject,
     after: (_ms, work) => {
       due = work;
@@ -196,4 +198,29 @@ test('the watched function is kept for the next measurement', async () => {
   expect(h.run.state()).toMatchObject({ watching: 0x100 });
   await h.run.watch(undefined);
   expect(h.log).toEqual(['open', 'watch 256', 'watch undefined']);
+});
+
+test('cost is turned on and off within a measurement and does not outlive it', async () => {
+  const h = harness();
+  await start(h);
+  await h.run.showCost({ interval: 1024 });
+  expect(h.run.state()).toMatchObject({ cost: { interval: 1024 } });
+  await h.run.showCost(undefined);
+  await h.run.showCost({ interval: 64 });
+  await h.run.stop();
+  await start(h);
+  expect((h.run.state() as { cost?: unknown }).cost).toBeUndefined();
+  expect(h.log).toEqual(['open', 'cost 1024', 'cost undefined', 'cost 64', 'close', 'open']);
+});
+
+test('a window says that modules changed, once', async () => {
+  const h = harness();
+  const changed: (boolean | undefined)[] = [];
+  h.run.subscribe((s) => s.name === 'measuring' && s.window && changed.push(s.window.modulesChanged));
+  await start(h);
+  await h.elapse();
+  h.world.table = 'b';
+  await h.elapse();
+  await h.elapse();
+  expect(changed).toEqual([undefined, true, undefined]);
 });

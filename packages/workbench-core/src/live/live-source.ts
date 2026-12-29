@@ -14,6 +14,18 @@ export interface Measures {
   calls: boolean;
 }
 
+/** How often the cost of the running code is sampled: every `interval` instructions. */
+export interface CostSetting {
+  interval: number;
+}
+
+/** The finer the setting, the slower the emulator runs while it measures (docs/INSTRUMENTATION.md "Running now"). */
+export const COST_SETTINGS = {
+  coarse: { interval: 4096 },
+  normal: { interval: 1024 },
+  fine: { interval: 64 },
+} satisfies Record<string, CostSetting>;
+
 /** The calls of the watched function: how many, and the return address of each of the first ones. */
 export interface CallReading {
   entry: number;
@@ -39,8 +51,13 @@ export interface LiveSession {
   measures(): Measures;
   /** Why something is not measured, in words for the user. */
   notes(): string[];
-  /** The window since the last read; `lost` when the measured firmware is gone. */
+  /** The window since the last read; `lost` when the measured firmware, or what says what runs, is gone. */
   read(): Promise<LiveReading | { lost: string }>;
+  /**
+   * Measure the cost from now on, or stop. A source whose samples are its only measure goes on at the coarsest setting
+   * when stopped. A refusal is a note.
+   */
+  cost(setting: CostSetting | undefined): Promise<void>;
   /** Count the calls of the function at `entry` from now on; undefined: of none. A refusal is a note. */
   watch(entry: number | undefined): Promise<void>;
   /** Turn off what the session turned on. Safe to repeat, and never fails: a target that is gone holds nothing. */
@@ -49,6 +66,9 @@ export interface LiveSession {
 
 export interface LiveSource {
   readonly processor: LiveProcessor;
-  /** Take the instruments that are free. Rejects when nothing can be measured, and then leaves nothing on. */
+  /**
+   * Turn on only what says which code runs; cost and calls are asked for separately. Rejects when that cannot be measured,
+   * and then leaves nothing on.
+   */
   open(): Promise<LiveSession>;
 }

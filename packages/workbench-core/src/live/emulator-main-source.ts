@@ -1,5 +1,5 @@
-// The emulator's main processor as a `LiveSource`: coverage says what ran, `cf.profile` where the time goes, the PC probe who calls one
-// function. Each instrument is taken only when free; the session goes on with those it got.
+// The emulator's main processor as a `LiveSource`: coverage says what ran; `cf.profile` where the time goes and the PC probe who calls one
+// function are turned on only when asked for. Each instrument is left alone while another tool has it.
 import type { EmuRpc } from '../host/host.ts';
 import { createCallProbe } from './call-probe.ts';
 import { createCfProfile } from './cf-profile.ts';
@@ -16,25 +16,27 @@ export function createEmulatorMainSource(rpc: EmuRpc, profiler?: ProfilerLoan): 
       const probe = createCallProbe(rpc);
       await probe.takeBack();
       await coverage.take();
-      // a measurement of ours that left the coverage on left the profile on too
-      await profile.take(coverage.leftover());
-      const notes = () => [coverage.note(), profile.note(), probe.note()].filter((n): n is string => !!n);
-      if (!coverage.held() && !profile.held()) throw new Error(notes().join(' '));
+      if (!coverage.held()) throw new Error(coverage.note());
       return {
-        measures: () => ({ share: profile.held() && 'sampled', ran: coverage.held(), calls: true }),
-        notes,
+        measures: () => ({
+          share: profile.held() !== undefined && 'sampled',
+          ran: coverage.held(),
+          calls: probe.watching(),
+        }),
+        notes: () => [profile.note(), probe.note()].filter((n): n is string => !!n),
         async read() {
           const ran = await coverage.read();
-          if (ran && 'lost' in ran) return ran;
+          if ('lost' in ran) return ran;
           const cf = await profile.read();
           if (cf && 'lost' in cf) return cf;
           return {
             ...cf?.window,
             samples: cf?.window.samples ?? [],
-            ran: ran?.ran ?? [],
+            ran: ran.ran,
             calls: await probe.read(),
           };
         },
+        cost: (setting) => (setting ? profile.take(setting.interval) : profile.release()),
         watch: (entry) => probe.watch(entry),
         async close() {
           await probe.release();

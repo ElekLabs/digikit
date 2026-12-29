@@ -24,8 +24,10 @@ export function createFakeEmulator({ peer = false } = {}) {
   let keep = 8;
   const fake = {
     gone: false,
-    /** A method that answers with an error. */
-    broken: undefined as string | undefined,
+    /** A method that answers with an error while the coverage records. */
+    brokenWhileRecording: undefined as string | undefined,
+    /** The interval of the last start of each core's profile. */
+    interval: {} as Partial<Record<'main' | 'peer', number>>,
     run(work: Did, core: 'main' | 'peer' = 'main') {
       if (cores[core].enabled) {
         did[core].samples.push(...(work.samples ?? []));
@@ -58,7 +60,7 @@ export function createFakeEmulator({ peer = false } = {}) {
     rpc: {
       async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
         if (fake.gone) throw new Error('the emulator is gone');
-        if (fake.broken === method) throw new Error(`${method} failed`);
+        if (ranges.length && fake.brokenWhileRecording === method) throw new Error(`${method} failed`);
         return answer(method, params) as T;
       },
     } satisfies EmuRpc,
@@ -85,6 +87,7 @@ export function createFakeEmulator({ peer = false } = {}) {
         if (params.enable !== undefined) {
           cores[core] = { enabled: params.enable as boolean, restarts: 0 };
           did[core] = { samples: [], idle: 0 };
+          if (params.enable) fake.interval[core] = params.interval as number | undefined;
           return {};
         }
         const { samples, idle } = did[core];

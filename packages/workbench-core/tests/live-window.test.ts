@@ -6,8 +6,11 @@ import { ranIn, summarizeWindow } from '../src/live/live-window.ts';
 // functions of 0x100 bytes at 0x4000_1000, 0x4000_2000, ...; module code at 0x4700_0000; nothing anywhere else
 const sources: CodeNameSources = {
   release: 'rel',
-  ours: async (addresses) =>
-    addresses.map((a) => (a >= 0x4700_0000 ? { module: 'acme/filter', name: 'filter_tick' } : undefined)),
+  ours: async () => ({
+    table: 'one',
+    resolve: (addresses) =>
+      addresses.map((a) => (a >= 0x4700_0000 ? { module: 'acme/filter', name: 'filter_tick' } : undefined)),
+  }),
   functions: async (_release, addresses, ret) =>
     addresses.map((asked) => {
       const a = ret ? asked - 2 : asked;
@@ -26,13 +29,16 @@ const sources: CodeNameSources = {
     }),
 };
 const BOTH: Measures = { share: 'sampled', ran: true, calls: true };
-const summarize = (reading: Partial<LiveReading>, measures: Measures = BOTH) =>
-  summarizeWindow({ samples: [], ran: [], ...reading }, createCodeNames(sources), {
+const summarize = async (reading: Partial<LiveReading>, measures: Measures = BOTH) => {
+  const names = createCodeNames(sources);
+  await names.refresh();
+  return summarizeWindow({ samples: [], ran: [], ...reading }, names, {
     number: 1,
     durationMs: 1000,
     processor: 'main',
     measures,
   });
+};
 const shares = (rows: { share?: number }[]) => rows.map((r) => r.share);
 
 test('samples add up per function, and module code, idle and the rest stand apart', async () => {
@@ -109,4 +115,37 @@ describe('whether a function ran', () => {
 test('the second ColdFire’s addresses are asked of nobody', async () => {
   const units = await createCodeNames(sources).identify('peer', [0x4000_1000]);
   expect(units).toEqual([{ kind: 'unknown', address: 0x4000_1000 }]);
+});
+
+test('after a module load or unload, code that changed is unnamed for the window that saw both', async () => {
+  // a table is a list of [address, module]
+  let table: [number, string][] = [
+    [0x4700_0000, 'kept'],
+    [0x4700_1000, 'old'],
+  ];
+  const names = createCodeNames({
+    ...sources,
+    ours: async () => {
+      const at = new Map(table);
+      return {
+        table: JSON.stringify(table),
+        resolve: (addresses) => addresses.map((a) => (at.has(a) ? { name: at.get(a)! } : undefined)),
+      };
+    },
+  });
+  const named = async () =>
+    (await names.identify('main', [0x4700_0000, 0x4700_1000, 0x4700_2000, 0x4000_1000])).map((u) =>
+      u.kind === 'module' ? u.name : u.kind,
+    );
+  expect(await names.refresh()).toBe(false);
+  expect(await named()).toEqual(['kept', 'old', 'unknown', 'function']);
+  table = [
+    [0x4700_0000, 'kept'],
+    [0x4700_1000, 'new'],
+    [0x4700_2000, 'also new'],
+  ];
+  expect(await names.refresh()).toBe(true);
+  expect(await named()).toEqual(['kept', 'unknown', 'unknown', 'function']);
+  expect(await names.refresh()).toBe(false);
+  expect(await named()).toEqual(['kept', 'new', 'also new', 'function']);
 });

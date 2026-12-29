@@ -384,7 +384,6 @@ export default function WorkbenchShell(
     locator: functionLocator,
     target: selected,
     emulatorStart: () => (emulatorLoaded() ? emulatorGeneration() : undefined),
-    session: () => emulatorSession(),
     prof: () => dkprof(),
   });
   createEffect(() => {

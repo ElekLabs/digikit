@@ -29,6 +29,7 @@ export function createCallProbe(rpc: EmuRpc) {
 
   return {
     note: () => note,
+    watching: () => watched !== undefined,
     /** Remove a probe of ours that a measurement which never ended left set. */
     async takeBack(): Promise<void> {
       try {
@@ -44,7 +45,7 @@ export function createCallProbe(rpc: EmuRpc) {
       try {
         if (!ours(await report())) {
           watched = undefined;
-          note = 'Calls are not counted: another PC probe is set.';
+          note = 'Calls are not counted: the emulator’s PC probe is in use by another tool.';
           return;
         }
         await set([{ pc: entry, label: LABEL, stack: 1 }]);
@@ -60,7 +61,7 @@ export function createCallProbe(rpc: EmuRpc) {
       const probe = answer.probes[0];
       if (!probe || !ours(answer) || Number(probe.pc) !== watched) {
         watched = undefined;
-        note = 'Calls are not counted: the PC probe was changed by another user of the emulator.';
+        note = 'Calls are not counted: another tool took over the PC probe.';
         return undefined;
       }
       await rpc.call('pc.probe.clear');

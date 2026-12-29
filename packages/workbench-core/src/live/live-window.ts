@@ -44,6 +44,8 @@ export interface LiveWindow {
   /** Instructions no sample row holds (the emulator keeps the heaviest rows). */
   unlistedShare?: number;
   calls?: LiveCalls;
+  /** A module was loaded or unloaded in this window: the code that changed is unidentified in it. */
+  modulesChanged?: true;
 }
 
 export type Ran = 'ran' | 'not-run' | 'unknown';

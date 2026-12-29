@@ -6,9 +6,26 @@ import { emulatorLiveSources } from '../src/live/live-sources.ts';
 import { ProfilerLoan } from '../src/live/profiler-loan.ts';
 import { createFakeEmulator } from './live/fake-emulator.ts';
 
+const opened = async (emulator = createFakeEmulator(), profiler?: ProfilerLoan) => ({
+  emulator,
+  session: await createEmulatorMainSource(emulator.rpc, profiler).open(),
+});
+
+test('a session turns on coverage alone; cost and calls come when asked and go again', async () => {
+  const { emulator, session } = await opened();
+  expect(emulator.on()).toEqual(['coverage']);
+  await session.cost({ interval: 1024 });
+  await session.watch(0x4000_0100);
+  expect(emulator.on()).toEqual(['coverage', 'cf.profile main', 'probe live-run']);
+  expect(session.measures()).toEqual({ share: 'sampled', ran: true, calls: true });
+  await session.cost(undefined);
+  await session.watch(undefined);
+  expect(emulator.on()).toEqual(['coverage']);
+  expect(session.measures()).toEqual({ share: false, ran: true, calls: false });
+});
+
 test('a window says what ran and who called the watched function, each window its own', async () => {
-  const emulator = createFakeEmulator();
-  const session = await createEmulatorMainSource(emulator.rpc).open();
+  const { emulator, session } = await opened();
   await session.watch(0x4000_0100);
   emulator.run({ ran: [0x4000_0100, 0x4000_0102], calls: [[0x4000_0100, 0x4000_0204]] });
   expect(await session.read()).toMatchObject({
@@ -18,43 +35,67 @@ test('a window says what ran and who called the watched function, each window it
   expect(await session.read()).toMatchObject({ ran: [], calls: { calls: 0, returns: [] } });
 });
 
-test('another client’s coverage and probe stay as they are, and what is left is measured', async () => {
+test('with another tool’s coverage there is nothing to open, and it stays with its hits', async () => {
   const emulator = createFakeEmulator();
   await emulator.rpc.call('coverage.start', { ranges: [[0, 16]] });
-  await emulator.rpc.call('pc.probe.set', { probes: [{ pc: 4, label: 'theirs' }] });
-  const session = await createEmulatorMainSource(emulator.rpc).open();
-  await session.watch(0x4000_0100);
-  expect(session.measures()).toMatchObject({ share: 'sampled', ran: false });
-  expect(session.notes()).toEqual([
-    'Whether a function ran is not measured: another client records coverage.',
-    'Calls are not counted: another PC probe is set.',
-  ]);
-  await session.close();
-  expect(emulator.on()).toEqual(['coverage', 'probe theirs']);
+  emulator.run({ ran: [4] });
+  await expect(createEmulatorMainSource(emulator.rpc).open()).rejects.toThrow('in use by another tool');
+  expect(await emulator.rpc.call('coverage.dump')).toMatchObject({ hits: [4] });
 });
 
-test('a measurement that never ended is taken back and switched off', async () => {
-  const emulator = createFakeEmulator();
-  const abandoned = await createEmulatorMainSource(emulator.rpc).open();
-  await abandoned.watch(0x4000_0100);
-  const session = await createEmulatorMainSource(emulator.rpc).open();
-  expect(session.measures()).toMatchObject({ share: 'sampled', ran: true });
-  expect(session.notes()).toEqual([]);
+test('a coverage that another takes over ends the measurement without dropping its hits', async () => {
+  const { emulator, session } = await opened();
+  await emulator.rpc.call('coverage.start', { ranges: [[0, 16]] });
+  emulator.run({ ran: [4] });
+  expect(await session.read()).toEqual({ lost: 'another tool took over the coverage recording' });
   await session.close();
+  expect(emulator.on()).toEqual(['coverage']);
+  expect(await emulator.rpc.call('coverage.dump')).toMatchObject({ hits: [4] });
+});
+
+test('a coverage that started but cannot be read is stopped again', async () => {
+  const emulator = createFakeEmulator();
+  emulator.brokenWhileRecording = 'coverage.dump';
+  await expect(createEmulatorMainSource(emulator.rpc).open()).rejects.toThrow('coverage.dump failed');
+  emulator.brokenWhileRecording = undefined;
   expect(emulator.on()).toEqual([]);
 });
 
-test('a profile recording takes the profiler back and the rest goes on', async () => {
+test('another tool’s probe stays, and calls are not counted', async () => {
   const emulator = createFakeEmulator();
+  await emulator.rpc.call('pc.probe.set', { probes: [{ pc: 4, label: 'theirs' }] });
+  const { session } = await opened(emulator);
+  await session.watch(0x4000_0100);
+  expect(session.notes()).toEqual(['Calls are not counted: the emulator’s PC probe is in use by another tool.']);
+  await session.close();
+  expect(emulator.on()).toEqual(['probe theirs']);
+});
+
+test('after a measurement that never ended, ours are taken back and the profile, which nothing shows as ours, is left', async () => {
+  const { emulator, session: abandoned } = await opened();
+  await abandoned.cost({ interval: 64 });
+  await abandoned.watch(0x4000_0100);
+  const { session } = await opened(emulator);
+  await session.cost({ interval: 64 });
+  expect(session.notes()).toEqual(['Cost is not measured: the emulator’s profiler is in use by another tool.']);
+  await session.close();
+  expect(emulator.on()).toEqual(['cf.profile main']);
+});
+
+test('a profile recording takes the profiler back and the rest goes on; cost can be asked for again', async () => {
   const profiler = new ProfilerLoan();
-  const session = await createEmulatorMainSource(emulator.rpc, profiler).open();
+  const { emulator, session } = await opened(createFakeEmulator(), profiler);
+  await session.cost({ interval: 64 });
   await profiler.reclaim();
   await emulator.rpc.call('cf.profile', { enable: true });
   emulator.run({ samples: [[4, 1]], ran: [0x4000_0100] });
   expect(await session.read()).toMatchObject({ samples: [], ran: [0x4000_0100] });
   expect(session.measures().share).toBe(false);
+  await emulator.rpc.call('cf.profile', { enable: false });
+  await session.cost({ interval: 64 });
+  expect(session.measures().share).toBe('sampled');
   await session.close();
-  expect(emulator.on()).toEqual(['cf.profile main']);
+  expect(emulator.on()).toEqual([]);
 });
 
 test('the second ColdFire is a source only where the emulator runs one', async () => {

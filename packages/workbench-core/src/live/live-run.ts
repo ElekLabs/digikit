@@ -2,7 +2,7 @@
 // when what it measures goes away (the emulator stops, reloads or restores, or the target changes).
 import { errorText } from '@digi/error-text';
 import type { CodeNames } from './code-names.ts';
-import type { LiveProcessor, LiveSession, LiveSource, Measures } from './live-source.ts';
+import type { CostSetting, LiveProcessor, LiveSession, LiveSource, Measures } from './live-source.ts';
 import { summarizeWindow, type LiveWindow } from './live-window.ts';
 import { createTurns } from './turns.ts';
 
@@ -19,6 +19,8 @@ export type LiveRunState =
       window?: LiveWindow;
       /** The entry of the function whose calls are counted. */
       watching?: number;
+      /** The cost setting asked for; `measures.share` says whether it is measured. */
+      cost?: CostSetting;
     }
   | { name: 'stopping' }
   | { name: 'failed'; reason: string };
@@ -62,6 +64,7 @@ export function createLiveRun(deps: LiveRunDeps) {
       }
     | undefined;
   let watched: number | undefined;
+  let cost: CostSetting | undefined;
   let cancelTick: (() => void) | undefined;
 
   const set = (next: LiveRunState) => {
@@ -79,7 +82,9 @@ export function createLiveRun(deps: LiveRunDeps) {
     notes: running!.session.notes(),
     window,
     watching: watched,
+    cost,
   });
+  const window = () => (state.name === 'measuring' ? state.window : undefined);
   const arm = () => {
     cancel();
     cancelTick = after(windowMs, () => void tick());
@@ -91,6 +96,8 @@ export function createLiveRun(deps: LiveRunDeps) {
     if (running) {
       const { session } = running;
       running = undefined;
+      // cost slows the emulator: the next measurement starts without it
+      cost = undefined;
       set({ name: 'stopping' });
       await session.close();
     }
@@ -107,7 +114,8 @@ export function createLiveRun(deps: LiveRunDeps) {
         const reading = await run.session.read();
         if ('lost' in reading) return await end({ name: 'idle', ended: `The measurement ended: ${reading.lost}.` });
         const readAt = now();
-        const window = await summarizeWindow(reading, run.names, {
+        const changed = await run.names.refresh();
+        const closed = await summarizeWindow(reading, run.names, {
           number: ++run.windows,
           durationMs: readAt - run.readAt,
           processor: run.processor,
@@ -115,7 +123,7 @@ export function createLiveRun(deps: LiveRunDeps) {
         });
         run.readAt = readAt;
         if (gone()) return await end({ name: 'idle', ended: GONE });
-        set(measuring(window));
+        set(measuring(changed ? { ...closed, modulesChanged: true } : closed));
         arm();
       } catch (error) {
         // a call that fails because the emulator is gone is not a failure of the measurement
@@ -141,9 +149,11 @@ export function createLiveRun(deps: LiveRunDeps) {
           const source = (await deps.sources()).find((s) => s.processor === processor);
           if (!source) throw new Error(`The emulator has no ${processor} processor to measure.`);
           const names = await deps.names();
+          await names.refresh();
           const session = await source.open();
           running = { session, names, subject, processor, readAt: now(), windows: 0 };
           if (deps.subject() !== subject) return await end({ name: 'idle', ended: GONE });
+          if (cost) await session.cost(cost);
           if (watched !== undefined) await session.watch(watched);
           set(measuring());
           arm();
@@ -162,7 +172,19 @@ export function createLiveRun(deps: LiveRunDeps) {
         if (!running) return;
         try {
           await running.session.watch(entry);
-          set(measuring(state.name === 'measuring' ? state.window : undefined));
+          set(measuring(window()));
+        } catch (error) {
+          await end({ name: 'failed', reason: errorText(error) });
+        }
+      }),
+    /** Measure the cost of the running code too, at `setting`; undefined: no longer. It can change while a measurement runs. */
+    showCost: (setting: CostSetting | undefined) =>
+      inTurn(async () => {
+        cost = setting;
+        if (!running) return;
+        try {
+          await running.session.cost(setting);
+          set(measuring(window()));
         } catch (error) {
           await end({ name: 'failed', reason: errorText(error) });
         }

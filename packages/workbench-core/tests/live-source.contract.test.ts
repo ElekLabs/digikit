@@ -23,21 +23,24 @@ describe.each(ADAPTERS)('$name', ({ create, core, goesOn }) => {
     return { emulator, source: create(emulator.rpc) };
   };
 
-  test('a window holds what ran in it and nothing of the window before', async () => {
+  test('a window holds what was sampled in it and nothing of the window before', async () => {
     const { emulator, source } = setup();
     const session = await source.open();
+    await session.cost({ interval: 256 });
     emulator.run({ samples: [[0x4000_0100, 64]], idle: 36 }, core);
     const first = await reading(session);
     expect(first.samples).toEqual([{ addr: 0x4000_0100, weight: 64 }]);
     expect(first.instructions).toBe(100);
     expect(first.idle).toBe(36);
     expect((await reading(session)).samples).toEqual([]);
-    expect(session.measures().share).toBeTruthy();
+    expect(session.measures().share).toBe('sampled');
+    expect(emulator.interval[core]).toBe(256);
   });
 
-  test('close leaves nothing on, also a second time and with a function watched', async () => {
+  test('close leaves nothing on, also a second time, with cost and a function watched', async () => {
     const { emulator, source } = setup();
     const session = await source.open();
+    await session.cost({ interval: 64 });
     await session.watch(0x4000_0100);
     await session.close();
     await session.close();
@@ -49,8 +52,9 @@ describe.each(ADAPTERS)('$name', ({ create, core, goesOn }) => {
     await emulator.rpc.call('cf.profile', { core, enable: true });
     // a source with another instrument goes on with it; one with the profile alone refuses
     const session = await source.open().catch((error: Error) => error);
+    if (!(session instanceof Error)) await session.cost({ interval: 64 });
     const got = session instanceof Error ? session.message : [session.measures().share, ...session.notes()].join(' ');
-    expect(got).toMatch(/^(false )?Shares are not measured: another profile recording/);
+    expect(got).toMatch(/^(false )?Cost is not measured: the emulator’s profiler is in use by another tool/);
     expect(session instanceof Error).toBe(!goesOn);
     if (!(session instanceof Error)) await session.close();
     expect(emulator.on()).toEqual([`cf.profile ${core}`]);
@@ -59,6 +63,7 @@ describe.each(ADAPTERS)('$name', ({ create, core, goesOn }) => {
   test('a firmware load loses the measurement', async () => {
     const { emulator, source } = setup();
     const session = await source.open();
+    await session.cost({ interval: 64 });
     emulator.reload();
     expect(await session.read()).toEqual({ lost: 'the firmware was reloaded' });
     await session.close();

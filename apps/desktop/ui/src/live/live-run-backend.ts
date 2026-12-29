@@ -2,20 +2,15 @@
 // (our modules) and the FunctionLocator (the firmware index). No UI: a view subscribes to the run and asks it to start and stop.
 import type { CodeAddress } from '@digi/dk-session/code-address';
 import type { DkProf } from '@digi/dk-session/dkprof';
-import type { NameSession } from '@digi/dk-session/log-names';
 import type { Host } from '@digi/workbench-core/host/host.ts';
-import {
-  createCodeNames,
-  type CodeNames,
-  type CodeNameSources,
-  type OurCode,
-} from '@digi/workbench-core/live/code-names.ts';
+import { createCodeNames, type CodeNames, type CodeNameSources } from '@digi/workbench-core/live/code-names.ts';
 import { createLiveRun, type LiveRun } from '@digi/workbench-core/live/live-run.ts';
 import { emulatorLiveSources } from '@digi/workbench-core/live/live-sources.ts';
+import { createModuleNames } from '@digi/workbench-core/live/module-names.ts';
 import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { FunctionLocator, Resolution } from '../address/function-locator';
-import { createEmulatorNames, selectedSymbolImage } from '../log/log-names-backend';
+import { selectedSymbolImage } from '../log/log-names-backend';
 
 export interface LiveRunBackendDeps {
   host: Host;
@@ -24,7 +19,6 @@ export interface LiveRunBackendDeps {
   target: () => TargetBinding;
   /** The number of the emulator's current start; undefined while none is loaded. */
   emulatorStart: () => number | undefined;
-  session: () => Promise<NameSession>;
   prof: () => Promise<DkProf>;
 }
 
@@ -47,25 +41,13 @@ function functionsOf(locator: Pick<FunctionLocator, 'resolve'>): CodeNameSources
 
 async function emulatorCodeNames(deps: LiveRunBackendDeps): Promise<CodeNames> {
   const { host } = deps;
-  const release = await selectedSymbolImage(host, deps.target()).catch(() => undefined);
-  const names = createEmulatorNames(host, deps.prof);
-  try {
-    await names.refresh(await deps.session());
-  } catch {
-    // without the debug module the modules are not named; the firmware's functions are
-  }
-  const inputs = names.inputs();
-  const prof = inputs && (await deps.prof());
   return createCodeNames({
-    release: release ?? names.imageHash?.(),
-    ours:
-      prof &&
-      (async (addresses, ret): Promise<(OurCode | undefined)[]> => {
-        const { results } = prof.addrLookup({ ...inputs, ret, addrs: addresses.map((addr) => ({ cpu: 'cf', addr })) });
-        return results.map((hit) =>
-          hit.layer === 'our' && hit.name ? { name: hit.name, module: hit.module ?? undefined } : undefined,
-        );
-      }),
+    release: await selectedSymbolImage(host, deps.target()).catch(() => undefined),
+    ours: createModuleNames({
+      rpc: host.rpc,
+      prof: deps.prof,
+      moduleMaps: async (device) => (await host.library.readMaps(device)).modules.map((m) => m.json),
+    }),
     functions: host.symbols?.explore?.locate && functionsOf(deps.locator),
   });
 }

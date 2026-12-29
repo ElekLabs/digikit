@@ -1,5 +1,5 @@
-// The `cf.profile` of one core as an instrument of a live measurement: taken only when no other has it on, read and cleared once per window,
-// and switched off when released or taken back.
+// The `cf.profile` of one core as an instrument of a live measurement: taken only when no other tool has it on (nothing tells whose a profile
+// is, so one left on is another's), samples only, read and cleared once per window, and switched off when released or taken back.
 import type { EmuRpc } from '../host/host.ts';
 import { cfPart, type CfAnswer } from '../profile/profile-artifact.ts';
 import { errorText } from '@digi/error-text';
@@ -18,59 +18,63 @@ type Answer = CfAnswer & { enabled: boolean };
 
 export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: ProfilerLoan) {
   const inTurn = createTurns();
-  let held = false;
+  /** The interval of the running profile; undefined while it is not ours. */
+  let held: number | undefined;
   let note: string | undefined;
   let endLoan: (() => void) | undefined;
 
   const read = () => rpc.call<Answer>('cf.profile', { core });
-  const set = (enable: boolean) => rpc.call('cf.profile', { core, enable });
+  const start = (interval: number) => rpc.call('cf.profile', { core, enable: true, interval, timing: false });
+  const forget = () => {
+    held = undefined;
+    endLoan?.();
+    endLoan = undefined;
+  };
 
   const drop = async () => {
-    if (!held) return;
-    held = false;
-    endLoan?.();
-    await set(false).catch(() => {});
+    if (held === undefined) return;
+    forget();
+    await rpc.call('cf.profile', { core, enable: false }).catch(() => {});
   };
 
   return {
     held: () => held,
     note: () => note,
-    /** `leftover`: a measurement of ours that never ended left it on, so it is ours to take. */
-    take: (leftover = false) =>
+    /** Sample every `interval` instructions from now on. */
+    take: (interval: number) =>
       inTurn(async () => {
         // lent before the profile is on, so that a recording which starts meanwhile takes it back after this turn
-        endLoan = loan?.lend(() =>
+        endLoan ??= loan?.lend(() =>
           inTurn(async () => {
             await drop();
-            note = 'Shares are not measured: a profile recording took the profiler. Start again after it.';
+            note = 'Cost is not measured: a profile recording took the profiler.';
           }),
         );
         try {
-          if ((await read()).enabled && !leftover) {
-            note = 'Shares are not measured: another profile recording has the emulator’s profiler on.';
+          if (held === undefined && (await read()).enabled) {
+            note = 'Cost is not measured: the emulator’s profiler is in use by another tool.';
           } else {
-            await set(true);
-            held = true;
+            await start(interval);
+            held = interval;
             note = undefined;
           }
         } catch (error) {
-          note = `Shares are not measured: ${errorText(error)}`;
+          note = `Cost is not measured: ${errorText(error)}`;
         }
-        if (!held) endLoan?.();
+        if (held === undefined) forget();
       }),
     /** The window since the last read; undefined when the profile is not held. */
     read: (): Promise<CfRead> =>
       inTurn(async () => {
-        if (!held) return undefined;
+        if (held === undefined) return undefined;
         const answer = await read();
         if (answer.restarts) return { lost: 'the firmware was reloaded' };
         if (!answer.enabled) {
-          held = false;
-          endLoan?.();
-          note = 'Shares are not measured: the profiler was switched off by another user of the emulator.';
+          forget();
+          note = 'Cost is not measured: another tool switched the profiler off.';
           return undefined;
         }
-        await set(true);
+        await start(held);
         const part = cfPart(undefined, answer);
         const of = (path: string) => part.metrics.find((m) => m.name === `path.${path}.instructions`)?.value ?? 0;
         const rows = part.raw as { addr: number; count: number; series: string }[];
@@ -84,6 +88,10 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
           },
         };
       }),
-    release: () => inTurn(drop),
+    release: () =>
+      inTurn(async () => {
+        await drop();
+        note = undefined;
+      }),
   };
 }

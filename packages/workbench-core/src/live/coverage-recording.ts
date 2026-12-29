@@ -9,7 +9,7 @@ export const LIVE_RANGES: [number, number][] = [
   [0x8000_0000, 0x8001_0000],
 ];
 
-export type CoverageRead = { ran: number[] } | { lost: string } | undefined;
+export type CoverageRead = { ran: number[] } | { lost: string };
 
 interface Dump {
   generation: number;
@@ -21,50 +21,56 @@ const same = (ranges: [number, number][]) => JSON.stringify(ranges) === JSON.str
 
 export function createCoverageRecording(rpc: EmuRpc) {
   let held: { generation: number } | undefined;
-  let leftover = false;
   let note: string | undefined;
 
   const dump = (reset = false) => rpc.call<Dump>('coverage.dump', { reset });
+  /** Why a dump is not of our recording; undefined when it is. */
+  const lostBy = (answer: Dump): string | undefined => {
+    if (answer.generation !== held!.generation) return 'the firmware was reloaded';
+    if (!same(answer.ranges)) return 'another tool took over the coverage recording';
+  };
+  const release = async () => {
+    if (!held) return;
+    held = undefined;
+    try {
+      if (same((await dump()).ranges)) await rpc.call('coverage.stop');
+    } catch {
+      // the emulator is gone, and its recording with it
+    }
+  };
 
   return {
     held: () => !!held,
-    /** The last take found the recording of a measurement of ours that never ended. */
-    leftover: () => leftover,
     note: () => note,
     async take(): Promise<void> {
       try {
         const before = await dump();
-        leftover = same(before.ranges);
-        if (before.ranges.length && !leftover) {
-          note = 'Whether a function ran is not measured: another client records coverage.';
+        if (before.ranges.length && !same(before.ranges)) {
+          note = 'What runs cannot be measured: the emulator’s coverage is in use by another tool.';
           return;
         }
         await rpc.call('coverage.start', { ranges: LIVE_RANGES });
-        held = { generation: (await dump()).generation };
+        try {
+          held = { generation: (await dump()).generation };
+        } catch (error) {
+          await rpc.call('coverage.stop').catch(() => {});
+          throw error;
+        }
         note = undefined;
       } catch (error) {
-        note = `Whether a function ran is not measured: ${errorText(error)}`;
+        note = `What runs cannot be measured: ${errorText(error)}`;
       }
     },
+    /** What ran since the last read. A recording that is no longer ours is left as it is. */
     async read(): Promise<CoverageRead> {
-      if (!held) return undefined;
+      if (!held) return { lost: 'the coverage recording is off' };
+      // looked at without a reset first: the hits of another's recording are not ours to drop
+      let lost = lostBy(await dump());
+      if (lost) return { lost };
       const answer = await dump(true);
-      if (answer.generation !== held.generation) return { lost: 'the firmware was reloaded' };
-      if (!same(answer.ranges)) {
-        held = undefined;
-        note = 'Whether a function ran is not measured: the recording was changed by another user of the emulator.';
-        return undefined;
-      }
-      return { ran: answer.hits };
+      lost = lostBy(answer);
+      return lost ? { lost } : { ran: answer.hits };
     },
-    async release(): Promise<void> {
-      if (!held) return;
-      held = undefined;
-      try {
-        if (same((await dump()).ranges)) await rpc.call('coverage.stop');
-      } catch {
-        // the emulator is gone, and its recording with it
-      }
-    },
+    release,
   };
 }
