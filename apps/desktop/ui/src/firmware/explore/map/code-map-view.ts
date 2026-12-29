@@ -31,7 +31,7 @@ const TOKENS = {
   faint: '--ink-3',
   state: '--ok',
   signal: '--file-data',
-  caller: '--amber',
+  caller: '--ink',
   callee: '--teal',
   cursor: '--action',
 } as const;
@@ -62,6 +62,8 @@ const onSurface = (rect: Rect, map: Projection): Rect => ({
   h: rect.h * map.sy,
 });
 
+const near = (now: number, then: number) => now > then * 0.8 && now < then * 1.25;
+
 /** Diagonal lines over the rectangle: a second sign beside the colour. */
 function hatch(into: Graphics, { x, y, w, h }: Rect): void {
   for (let at = 6; at < w + h; at += 6) {
@@ -81,12 +83,15 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
   let tilesStale = true;
   let framesStale = true;
   let labelsStale = true;
-  let drawnAt = '';
+  /** The scale that the tiles' gaps were made for. */
+  let built = { sx: 1, sy: 1 };
+  let wordsAt = '';
 
   const frames = new Graphics();
   const tiles = new ParticleContainer({
     texture: Texture.WHITE,
-    dynamicProperties: { position: true, vertex: true, color: true, rotation: false, uvs: false },
+    // nothing is uploaded again unless `update` says so: a zoom or a pan then costs what moving one thing does
+    dynamicProperties: { position: false, vertex: false, color: false, rotation: false, uvs: false },
   });
   const world = new Container();
   const marks = new Graphics();
@@ -120,14 +125,14 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
     const lights = scene.highlight?.lights;
     const lit = lights?.size ?? 0;
     const since = motion ? time - revealFrom : Infinity;
-    const revealing = motion && lit > 0 && since < revealAt(lit, lit) + PULSE_MS;
+    const revealing = motion && lit > 0 && since < revealAt(lit, lit) + FADE_MS + PULSE_MS;
 
-    const zoomed = `${map.sx.toFixed(4)} ${map.sy.toFixed(4)}`;
-    if (tilesStale || gliding || revealing || zoomed !== drawnAt) {
+    // a zoom moves the tiles that are there; they are made again only when the gaps would show
+    if (tilesStale || gliding || revealing || !near(map.sx, built.sx) || !near(map.sy, built.sy)) {
       drawTiles(picture, map, palette, part, since);
       // after a glide or a reveal, one more time at its end
       tilesStale = gliding || revealing;
-      drawnAt = zoomed;
+      built = map;
     }
     if (framesStale) {
       drawFrames(picture, palette);
@@ -138,10 +143,10 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
     words.visible = !gliding;
     if (!gliding) {
       // placed anew only when something moved them
-      const key = `${zoomed} ${map.x} ${map.y}`;
-      if (labelsStale || revealing || key !== words.label) {
+      const key = `${map.sx} ${map.sy} ${map.x} ${map.y}`;
+      if (labelsStale || revealing || key !== wordsAt) {
         drawLabels(picture, map, palette, since);
-        words.label = key;
+        wordsAt = key;
         labelsStale = revealing;
       }
     }
@@ -222,8 +227,14 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
       const to = onSurface(link.to, map);
       const color = palette[link.kind];
       const [ax, ay, bx, by] = [from.x + from.w / 2, from.y + from.h / 2, to.x + to.w / 2, to.y + to.h / 2];
-      marks.moveTo(ax, ay).quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 - Math.abs(ax - bx) * 0.18, bx, by);
-      marks.stroke({ color, width: 1.5 });
+      // over a rim of the ground, so that it reads on a lit tile too
+      for (const [stroke, width] of [
+        [palette.ground, 4],
+        [color, 1.5],
+      ] as const) {
+        marks.moveTo(ax, ay).quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 - Math.abs(ax - bx) * 0.18, bx, by);
+        marks.stroke({ color: stroke, width });
+      }
       // the dot is at the called end: the direction without the colour
       marks.circle(bx, by, 3.5).fill(color);
       const other = link.kind === 'caller' ? from : to;

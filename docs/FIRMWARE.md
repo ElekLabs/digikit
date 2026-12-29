@@ -239,6 +239,19 @@ function and per parameter, and the profiler's DSP hotspot links. It takes the
 databases that Settings → Symbols names for the release, and shows for a missing, old or stale one the
 command to run.
 
+**List | Map** shows the same release as a map: one area per processor, blocks of functions that belong
+together, one tile per function, with area growing with code size. A click goes into a block, then opens a
+function's page beside the map with lines to its callers and calls; Escape, right click, the ← button and
+the crumbs go out; the arrows and Enter do the same from the keyboard. A parameter lights the functions that
+recorded emulator runs saw respond to it. Search and the chips dim what they leave out. The blocks are made
+from the views alone, the same way every time (`symbols/index/code_map/grouping.rs`): a class of the symbols
+with its private helpers, then the strongest call ties (up to 80 functions), then address neighbourhoods
+(`near <address>`). No AI note names a block.
+
+A processor is on the map when its database is ready. Syntakt's main processor needs only the reader views
+(`add_reader_views` above). Its second ColdFire (stored as `dsp/`) is not on Explore yet: it needs the hash
+of the peer image in the port file, a processor of its own in the index and the app, and its reader views.
+
 ## Query the catalog
 
 ```sh

@@ -16,6 +16,9 @@ const CHARACTER = 6.2;
 const PADDING = 4;
 const MOST = 500;
 
+/** A path of dots says its last part on a tile; the page and the pointer have all of it. */
+export const shortTitle = (title: string) => title.replace(/^(~?)(?:[\w]+\.)+(?=\w+$)/, '$1');
+
 export function fitted(text: string, width: number): string {
   const room = Math.floor((width - 2 * PADDING) / CHARACTER);
   if (text.length <= room) return text;
@@ -43,9 +46,10 @@ export function labelsFor(picture: Picture, map: Projection, surface: Size, unna
     write(rect, `${frame.title}${count}`, frame.target.kind === 'processor' ? 'processor' : 'block');
   }
   for (const [at, tile] of picture.tiles.entries()) {
-    if (!unnamedToo && !tile.of.named) continue;
+    // most tiles are too small to be written on: said first, for a map of thousands
+    if (tile.w * map.sx <= 46 || tile.h * map.sy <= 16 || (!unnamedToo && !tile.of.named)) continue;
     const rect = onScreen(tile);
-    if (rect.w > 46 && rect.h > 16 && seen(rect)) write(rect, tile.of.title, 'tile', at);
+    if (seen(rect)) write(rect, shortTitle(tile.of.title), 'tile', at);
   }
   return labels;
 }
