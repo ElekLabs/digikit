@@ -11,6 +11,7 @@
 #include <dk/ui/metrics/font_boxes.h>
 #include <dk/ui/metrics/browser_list.h>
 #include <dk/ui/metrics/check_list.h>
+#include <dk/ui/metrics/detail_list.h>
 #include <dk/ui/metrics/key_caps.h>
 #include <dk/ui/metrics/list.h>
 #include <dk/ui/metrics/page_dots.h>
