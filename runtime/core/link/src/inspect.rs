@@ -9,6 +9,7 @@ impl<T: Transport> Link<T> {
             .iter()
             .filter(|e| e.used)
             .map(|e| (e.win as u32, e.word, e.value, e.dirty))
+            .chain(self.run_words())
             .collect()
     }
 

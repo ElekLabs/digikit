@@ -4,6 +4,8 @@
 //! Two kinds of writes:
 //! - **Live values** (effect knobs, send amounts): `link_set(slot, value)`. The core keeps the newest value of each slot with a version and a dirty bit and
 //!   sends what is not confirmed. A fast knob turn sends the last value only; a write that failed is sent again.
+//! - **Live runs** (the knob words of an effect row): `link_set_run(slot, words)`. As a live value, for consecutive words that go in one transfer, so the DSP
+//!   reads all of them from before the write or all from after it.
 //! - **Streams** with an owner: `link_submit(owner, stream)` returns a `Ticket`, and `link_result(ticket)` gives the result of that request to its owner
 //!   only. `Bulk` is a run of bytes (a buffer the caller keeps valid until the result, or bytes the queue owns); `Sequence` is a list of word writes in
 //!   order (the type or pc word last), with a rollback on failure.
@@ -16,6 +18,8 @@
 pub const SEQ_MAX: usize = 18;
 /// The most bytes of an `Owned` bulk.
 pub const OWNED_MAX: usize = 28;
+/// The most words of one live run (`link_set_run`): the words 4 to 13 of an effect row. They fit one chunk of `core/dsp-link` (12 payload words on the Digitone II).
+pub const RUN_WORDS: usize = 10;
 /// The first window number no writer may use.
 pub const WIN_RESERVED: u8 = 3;
 /// The stats control window: word `STATS_ON` (0 or 1), word `STATS_CLEAR` (the clear generation; the DSP clears its counters when it changes) and word
