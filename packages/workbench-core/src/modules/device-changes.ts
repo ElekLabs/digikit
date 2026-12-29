@@ -27,8 +27,8 @@ export interface DeviceChangesDeps {
   paused(): boolean;
   clock: LiveClock;
   visibility: LiveVisibility;
-  /** Runs once for each change, before `count` moves: the owner of the device reads drops what it has in flight. */
-  changed(): void;
+  /** Runs once for each change, before `count` moves: the owner of the device reads drops what it has in flight. `booted`: the change is another boot. */
+  changed(booted: boolean): void;
 }
 
 /** What a module page's channel is told (`ModuleChannelEvent` `live`). */
@@ -54,7 +54,7 @@ export function createDeviceChanges(deps: DeviceChangesDeps) {
     if (!before) return;
     const booted = sample.blocks !== 0 && Math.abs(bootedAt - before.bootedAt) > BOOT_MOVED_MS;
     if (sample.modules === before.modules && !booted) return;
-    deps.changed();
+    deps.changed(booted);
     setCount((n) => n + 1);
   }
 

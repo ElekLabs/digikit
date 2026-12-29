@@ -76,10 +76,15 @@ export interface EffectsDeps {
   /** The files a new emulator workspace's card holds before its first boot. */
   prepareCard: PrepareCard;
   announce(text: string): void;
+  /** Cancel the jobs that are to end before the app goes, and wait for them; false: they moved on since `asked` (close-guard.ts). */
+  stopWork(asked: string): Promise<boolean>;
   /** The question UI. */
   ask: {
-    confirm(message: string, action: string, signal: AbortSignal): Promise<boolean>;
-    decide(prompt: { message: string; save: string; discard: string }, signal: AbortSignal): Promise<LeaveChoice>;
+    confirm(message: string, action: string, signal: AbortSignal, stay?: string): Promise<boolean>;
+    decide(
+      prompt: { message: string; save: string; discard: string; stay?: string },
+      signal: AbortSignal,
+    ): Promise<LeaveChoice>;
     pickFirmware(start: string | null): Promise<string | null>;
     /** The New Workspace dialog: open while the question is pending; its answer is the dialog's result, an abort is a Cancel. */
     draft(signal: AbortSignal): Promise<Draft | null>;
@@ -276,6 +281,11 @@ export function createEffects(deps: EffectsDeps) {
         return emulator.preserve();
       case 'stop':
         return emulator.detach();
+      case 'stopWork':
+        if (await deps.stopWork(step.warned)) return;
+        throw new Error(
+          'The running job moved on while the workspace was saved. Quit again to see what quitting does now.',
+        );
       case 'selectTarget': {
         // the target that owns it opens it; a failure is the step's, so nothing after it (the document's target) is written
         const owner = [emulator, device].find((candidate) => candidate.owns(step.target));
@@ -347,13 +357,17 @@ export function createEffects(deps: EffectsDeps) {
         return { cardChange: (await emulator.change()) ?? null };
       case 'leave':
         return {
+          warned: inquiry.warned,
           leave: await deps.ask.decide(
-            { message: inquiry.message, save: inquiry.save, discard: inquiry.discard },
+            { message: inquiry.message, save: inquiry.save, discard: inquiry.discard, stay: inquiry.stay },
             signal,
           ),
         };
       case 'confirm':
-        return { confirm: await deps.ask.confirm(inquiry.message, inquiry.action, signal) };
+        return {
+          ...(inquiry.warned && { warned: inquiry.warned }),
+          confirm: await deps.ask.confirm(inquiry.message, inquiry.action, signal, inquiry.stay),
+        };
       case 'firmware':
         return { firmware: await deps.ask.pickFirmware(inquiry.start) };
       case 'input':

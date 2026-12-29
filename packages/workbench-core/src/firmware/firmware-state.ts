@@ -26,7 +26,9 @@ import {
   type FlashRoute,
   type FlashState,
   type PrepareState,
+  canTakeBack,
 } from './firmware-core.ts';
+import { flashCloseWarning } from './close-warning.ts';
 import { runFlash, runRpcFlash } from './firmware-flow.ts';
 import { createFirmwareOps } from './firmware-ops.ts';
 import { errorText } from '@digi/error-text';
@@ -227,15 +229,13 @@ export function createFirmwareState({
     const rpc = !!emulator || flashRoute === 'rpc';
     const destination = t.kind === 'midi' ? t.port : 'Emulator';
     let final: FlashState = IDLE;
-    // On `pagehide` while the image is sent (on the site: the browser leaves the page) the flash is cancelled, and the device gets End with
+    // When the page is left while the image is sent (on the site: the browser leaves the page) the flash is cancelled, and the device gets End with
     // commit 0 and keeps its flash. Besides its Cancel button, an emulator flash is also cancelled when the workspace lets the emulator go
     // (Change Firmware, Locate Firmware, New from Firmware: session/holds.ts `stopHolds`).
     const closing = () => {
-      const r = run();
-      if (r.phase === 'sending' && !r.flashing) cancelFlash();
+      if (canTakeBack(run())) cancelFlash();
     };
-    const host = typeof window === 'undefined' ? undefined : window;
-    host?.addEventListener('pagehide', closing);
+    const unregister = env.onPageLeave({ left: closing });
     try {
       const flash = async (job: JobHandle, targetJob?: JobHandle): Promise<FlashState> => {
         controller = new AbortController();
@@ -251,7 +251,11 @@ export function createFirmwareState({
         });
         setNotice('');
         defaults.installer.resetPostRun();
+        const warn = (s: FlashState) =>
+          job.warnOnClose?.(flashCloseWarning(s, { emulator: !!emulator, setup: leavesRuntime(p) }));
+        warn(IDLE);
         const report = (s: FlashState): void => {
+          warn(s);
           if (emulator && s.phase === 'rebooting' && !committed) {
             committed = true;
             controller = undefined;
@@ -414,7 +418,7 @@ export function createFirmwareState({
         log({ level: 'error', text: `${what} failed: ${final.message}` });
       } else throw e;
     } finally {
-      host?.removeEventListener('pagehide', closing);
+      unregister();
     }
     setAck(false);
     // the device is another device now (or the same one, restarted): read it again

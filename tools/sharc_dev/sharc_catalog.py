@@ -23,7 +23,7 @@ import re
 import sqlite3
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from pathlib import Path
 from typing import Any, NamedTuple, cast
@@ -48,7 +48,9 @@ from tools.sharc_dev import (
     sharc_flow,
     sharc_jumps,
     sharc_names,
+    sharc_observations,
     sharc_params,
+    sharc_working_names,
 )
 from tools.sharc_dev.fw_query import Sharc, port_anchors
 from tools.sharc_dev.fw_query import anchor_sw as anchor_sw
@@ -454,8 +456,31 @@ def dsp_groups(d: DspImg, candidates: Sequence[int]) -> dict[int, int]:
     return ids
 
 
-def dsp_names(image: str, d: DspImg) -> dict[int, sharc_names.Name]:
-    """The known name of each function of `image` that has one."""
+def observed_rows(
+    image: str,
+    d: DspImg,
+    params: Sequence[sharc_params.Param] | None,
+    report: Callable[[str], None] = print,
+) -> list[sharc_observations.Observation]:
+    """The observations of `image` from its local files; none when it has no files."""
+    directory = FirmwareArtifacts(image, "sharc").observed
+    if not directory.is_dir():
+        return []
+    with closing(Sharc(image)) as src:
+        sha = src.meta.get("image_sha256", "")
+    images = sharc_observations.accepted_images(image, sha)
+    known = None
+    if params is None:
+        report("%s: observed parameter names are not checked: no table" % image)
+    else:
+        known = {"%s:%s" % (p.page, p.parameter) for p in params}
+    return sharc_observations.read(directory, images, sha, set(d.fn), known, report)
+
+
+def dsp_names(
+    image: str, d: DspImg, more: Sequence[dict[int, sharc_names.Name]] = ()
+) -> dict[int, sharc_names.Name]:
+    """The known name of each function of `image` that has one. `more` are candidates of other sources."""
     with closing(Sharc(image)) as src:
         anchors, notes = src.declared_anchors(), src.note_records()
     findings = sharc_names.finding_names(image)
@@ -472,6 +497,7 @@ def dsp_names(image: str, d: DspImg) -> dict[int, sharc_names.Name]:
             findings,
             sharc_names.note_names(notes),
             sharc_names.carried_from(image, d.hs),
+            *more,
             sharc_names.rule_names({f: v[3] for f, v in d.fn.items()}),
         ]
     )
@@ -767,6 +793,11 @@ def catalog(
             return 2
     analyses = {name: analyse(name, report) for name in names}
     images = {name: collect_dsp(name, analyses[name].jumps) for name in names}
+    observed = {
+        name: observed_rows(name, images[name], analyses[name].params, report)
+        for name in names
+    }
+    seen = {name: sharc_working_names.working_names(observed[name]) for name in names}
     for n, d in images.items():
         peer = next((name for name in names if name != n), None)
         o = images[peer] if peer else None
@@ -774,9 +805,15 @@ def catalog(
         path = (profiles or {}).get(n)
         prof = read_profile(path, d) if path else collections.Counter()
         a = analyses[n]
-        known = dsp_names(n, d)
+        paired = sharc_names.observed_on_peer(
+            pair, seen.get(peer or "", {}), peer or ""
+        )
+        known = dsp_names(n, d, [seen[n], paired])
         rows = dsp_rows(n, d, o, pair, old_groups(n), prof, known, a.read_labels())
-        n_groups = publish(n, peer, d, pair, rows, known, a, out_dir)
+        working = {**paired, **seen[n]}
+        n_groups = publish(
+            n, peer, d, pair, rows, known, a, out_dir, observed[n], working
+        )
         counts: dict[str, int] = {}
         for r in rows:
             for t in filter(None, r["tags"].split(",")):
@@ -805,6 +842,8 @@ def publish(
     names: dict[int, sharc_names.Name],
     analysis: Analysis,
     out_dir: str | None,
+    observed: Sequence[sharc_observations.Observation] = (),
+    working: Mapping[int, sharc_names.Name] | None = None,
 ) -> int:
     """Everything of one image in one transaction; the export files move in after it. Returns the group count."""
     final = FirmwareArtifacts(image, "sharc").catalog_exports(out_dir)
@@ -820,6 +859,9 @@ def publish(
             sharc_params.write(
                 db, image, analysis.params, analysis.base, analysis.reads
             )
+            sharc_observations.write(db, observed)
+            sharc_working_names.write(db, image, working or {})
+            sharc_names.write_origins(db, image, names)
             reader_content.publish(db)
         for source, target in zip(staged, final, strict=True):
             os.replace(source, target)

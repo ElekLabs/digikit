@@ -521,6 +521,7 @@ function setupFlash() {
   const packageSource = vi.fn(async () => pkg);
   const fw = createFirmwareApp(
     {
+      onPageLeave: () => () => {},
       systemPackage: packageSource,
       prepare: async () => {
         throw new Error('not used');
