@@ -29,6 +29,7 @@ if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
 | `dk_param_get(p, track, &value)` | the stored value, not what an LFO makes of it |
 | `dk_param_set(p, track, value)` | done, or the reason why not |
 | `dk_param_turn(p, track, value)` | as `set`, but as a turn of the knob: in live recording it locks the step and also changes the track's value, and it is sent over MIDI |
+| `dk_param_receive(p, track, value)` | for a value from outside, with the result of a stock CC: in live recording it locks the step, and nothing is sent back (setter switches 1, 0, 1; [the MIDI seam](midi-seam.md)) |
 
 ## How it fits with `Settings`
 
@@ -48,11 +49,12 @@ A knob does not go through `Settings`: the firmware already stores it with the s
 
 1. `set` writes the base value, never a step lock, also while a step key is held. `turn` is for a value the user chose: in live recording it is recorded as a step lock and it changes the track's value too, as the firmware's setter always does (finding 238 section 7), and it goes out over MIDI. All other rules hold for both.
 2. It goes through the firmware's own setter, which limits the value and marks the kit as changed, so saving works as for a turn.
-3. While TRK, FUNC or PAGE is held it answers "held". A caller such as MIDI keeps its last value and sends it when the key is up.
+3. While TRK, FUNC or PAGE is held, `turn` answers "held", as the stock page refuses its own knob then. `set` and a received value land, as the value of a stock CC does, so no caller keeps a value back (agreed 2026-12-29; corrects the earlier rule, which refused every write).
 4. It runs in the UI task only. Another caller is refused, not queued in secret.
 5. If the page on screen shows the knob, it is drawn again, once per pass however many values changed.
 6. A module that is not loaded, or a track with another machine: refused, nothing written.
-7. **Syntakt: tracks 9 to 12 and the FX track are refused.** Allowing stock parameters there through the firmware's setter is a later step with its own proof and Em's OK.
+7. A knob bound to another (`above`, `min_gap`) is held at the bound only by a turn of the knob on the page. Every `dk_param_*` write passes it, as a step lock, an LFO and a stock CC do, and the module then plays nothing.
+8. **Syntakt: tracks 9 to 12 and the FX track are refused.** Allowing stock parameters there through the firmware's setter is a later step with its own proof and Em's OK.
 
 ## Who does what
 
@@ -70,7 +72,7 @@ module, MIDI, snapshot -> dk_param_* -> Parameters -> Declarations: which parame
 | `Parameters` | carries out one request, start to end | `find`, `next`, `info`, `get`, `set` (the base value, or as a turn) |
 | `Declarations` | what the loaded modules declare with tables (trait; the core's own reads are it) | `parameter`, `module`, `locate` |
 | `Stores` | the running services that own rows | `row_code` |
-| `WriteGate` | the rules of `set`: task, held key, barred track. A pure decision | `judge` |
+| `WriteGate` | the rules of a call: task, barred track, and for a turn a held key. A pure decision | `judge` |
 | `PageRefresh` | one redraw per pass, only for the page on screen | `ask`, `flush` |
 | `StoredValue` | one value in the firmware: the only code that calls its getter and setter | `read`, `write` |
 | `ParameterStore` | what a service with parameters must answer (trait) | `row_code` |

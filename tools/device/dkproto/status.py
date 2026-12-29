@@ -220,6 +220,6 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -99: (
         "E_HELD",
-        "a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up",
+        "a mode key (TRK, FUNC or PAGE) is held, so the knob was not turned; a set or a received value lands",
     ),
 }
