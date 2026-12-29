@@ -197,3 +197,9 @@ B's delay counts from the message whose value was applied; the values in between
   task. It takes a track, not a channel, and skips the channel match and the receive setting. **[D]**
 - The leaf cannot `jmp` to it: it takes four words and the dispatch's caller owns three. It needs a call, with the count of way D. **[D]**
 
+## The counting leaf again, with the new fixture code
+
+The DT2 run of `midi-word.device.test.ts` with the fixture as it is now (a tick and `can_stop` added), 10 cycles: the swap, control, forced and negative cases passed. The
+sequencer timing case failed once with the leaf in place (80 trig calls, then no more; no fault) and passed when run alone (median step 16,456,458 instructions, stock 16,455,910;
+reload while playing refused, -83). The cause of the one failure is not known. **[O]**
+
