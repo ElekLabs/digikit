@@ -27,6 +27,7 @@ pub mod hashcheck;
 pub mod lines;
 pub mod module_files;
 pub mod module_lines;
+mod quiet_panics;
 pub mod object_keys;
 pub mod rust;
 pub mod rustc_wrapper;
