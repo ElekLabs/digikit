@@ -1,6 +1,6 @@
 // A made-up code map small enough to reason about: two DSP blocks and one of the main processor.
 import type { FirmwareCodeMap, FirmwareCpu, FirmwareMapFunction } from '@digi/workbench-core/host/firmware-index.ts';
-import { codeAtlas } from '../../src/firmware/explore/map/code-atlas';
+import { codeAtlas } from '../../src/explore/map/code-atlas';
 
 const found = (entry: number, size: number, name: string | null = null): FirmwareMapFunction => ({
   entry,

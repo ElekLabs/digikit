@@ -7,7 +7,7 @@ import {
   withinAtlas,
   type MapFocus,
   type MapTarget,
-} from '../../src/firmware/explore/map/map-focus';
+} from '../../src/explore/map/map-focus';
 import { atlas, names } from './code-map-fixture';
 
 const known = atlas();

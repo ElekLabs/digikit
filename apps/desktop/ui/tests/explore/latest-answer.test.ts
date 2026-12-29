@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LatestAnswer } from '../../src/firmware/explore/latest-answer';
+import { LatestAnswer } from '../../src/explore/latest-answer';
 
 describe('LatestAnswer', () => {
   // answers to two questions, in the order they arrive: which of them are taken

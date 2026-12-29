@@ -1,11 +1,11 @@
 // What the map draws of a picture and how the pointer and the keys move over it: no canvas needed.
 import { expect, test } from 'vitest';
-import { layoutTiles } from '../../src/firmware/explore/map/layout-tiles';
-import { HOME, panBy, projection, toPicture, zoomAt } from '../../src/firmware/explore/map/map-camera';
-import { cursorItems, neighbour, type Direction } from '../../src/firmware/explore/map/map-cursor';
-import { WHOLE_MAP } from '../../src/firmware/explore/map/map-focus';
-import { fitted, labelsFor, shortTitle } from '../../src/firmware/explore/map/map-labels';
-import { dimmedBy, linksOf, type MapFilters } from '../../src/firmware/explore/map/map-scene';
+import { layoutTiles } from '../../src/explore/map/layout-tiles';
+import { HOME, panBy, projection, toPicture, zoomAt } from '../../src/explore/map/map-camera';
+import { cursorItems, neighbour, type Direction } from '../../src/explore/map/map-cursor';
+import { WHOLE_MAP } from '../../src/explore/map/map-focus';
+import { fitted, labelsFor, shortTitle } from '../../src/explore/map/map-labels';
+import { dimmedBy, linksOf, type MapFilters } from '../../src/explore/map/map-scene';
 import { atlas, names } from './code-map-fixture';
 
 const known = atlas();

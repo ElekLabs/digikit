@@ -4,10 +4,10 @@ import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createFakeExplore } from '@digi/workbench-core/host/fake-firmware-index.ts';
-import ExploreView from '../../src/firmware/explore/ExploreView';
-import { createExploration, type Exploration } from '../../src/firmware/explore/exploration';
-import type { MapViewEvents } from '../../src/firmware/explore/map/map-view';
-import type { MapScene } from '../../src/firmware/explore/map/map-scene';
+import ExploreView from '../../src/explore/ExploreView';
+import { createExploration, type Exploration } from '../../src/explore/exploration';
+import type { MapViewEvents } from '../../src/explore/map/map-view';
+import type { MapScene } from '../../src/explore/map/map-scene';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {

@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { between, startsOf } from '../../src/firmware/explore/map/glide';
-import { hitAt, layoutTiles, type Picture, type Rect } from '../../src/firmware/explore/map/layout-tiles';
-import { WHOLE_MAP, type MapFocus } from '../../src/firmware/explore/map/map-focus';
-import { squarify } from '../../src/firmware/explore/map/squarify';
+import { between, startsOf } from '../../src/explore/map/glide';
+import { hitAt, layoutTiles, type Picture, type Rect } from '../../src/explore/map/layout-tiles';
+import { WHOLE_MAP, type MapFocus } from '../../src/explore/map/map-focus';
+import { squarify } from '../../src/explore/map/squarify';
 import { atlas, names } from './code-map-fixture';
 
 const size = { width: 800, height: 500 };

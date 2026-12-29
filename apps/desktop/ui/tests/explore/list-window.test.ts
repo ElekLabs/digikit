@@ -8,7 +8,7 @@ import {
   rowsPerView,
   rowsToDraw,
   scrollToShow,
-} from '../../src/firmware/explore/list-window';
+} from '../../src/explore/list-window';
 
 const layout = layoutOf([
   { id: 'parameters', count: 3 },

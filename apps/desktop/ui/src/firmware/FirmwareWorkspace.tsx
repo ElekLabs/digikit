@@ -6,10 +6,10 @@ import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
-import ExploreView from './explore/ExploreView';
-import ReleaseBar from './explore/ReleaseBar';
-import { createExploration } from './explore/exploration';
+import FirmwareCatalog, { type CatalogSelection } from '../explore/catalog/FirmwareCatalog';
+import ExploreView from '../explore/ExploreView';
+import ReleaseBar from '../explore/ReleaseBar';
+import { createExploration } from '../explore/exploration';
 
 export type FirmwareTabId = 'flash' | 'catalog' | 'explore';
 

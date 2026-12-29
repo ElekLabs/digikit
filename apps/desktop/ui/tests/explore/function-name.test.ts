@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { FirmwareFunctionRef } from '@digi/workbench-core/host/firmware-index.ts';
-import { functionTitle, sourceText } from '../../src/firmware/explore/function-name';
+import { functionTitle, sourceText } from '../../src/explore/function-name';
 
 const unnamed: FirmwareFunctionRef = {
   cpu: 'sharc',

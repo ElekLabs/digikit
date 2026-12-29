@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { shownPage, shownResults } from '../../src/firmware/explore/shown-answer';
+import { shownPage, shownResults } from '../../src/explore/shown-answer';
 
 const asked = { sha256: 'aa' };
 

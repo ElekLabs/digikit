@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { FirmwarePage } from '@digi/workbench-core/host/firmware-index.ts';
-import { PAGE_ROWS, ResultPages } from '../../src/firmware/explore/result-pages';
+import { PAGE_ROWS, ResultPages } from '../../src/explore/result-pages';
 
 /** A list of `total` parameters; `revision` names the database that answers. */
 function list(total = 1000) {

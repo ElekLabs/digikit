@@ -1,6 +1,6 @@
 import type { FirmwareParameter, FirmwareResponder } from '@digi/workbench-core/host/firmware-index.ts';
 import { expect, test } from 'vitest';
-import { revealAt, runHighlight } from '../../src/firmware/explore/map/highlight';
+import { revealAt, runHighlight } from '../../src/explore/map/highlight';
 
 const responder = (entry: number, firstMs: number | null): FirmwareResponder => ({
   cpu: 'sharc',

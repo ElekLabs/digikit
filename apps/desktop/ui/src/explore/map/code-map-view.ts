@@ -10,7 +10,7 @@ import {
   Texture,
   type Application,
 } from 'pixi.js';
-import { openPixiSurface } from '../../../graphics/pixi-surface';
+import { openPixiSurface } from '../../graphics/pixi-surface';
 import { revealAt } from './highlight';
 import { GLIDE_MS, between, eased, startsOf } from './glide';
 import { HOME, panBy, projection, toPicture, zoomAt, type Camera, type Projection } from './map-camera';

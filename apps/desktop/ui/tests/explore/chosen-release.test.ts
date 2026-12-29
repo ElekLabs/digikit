@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { chosenRelease } from '../../src/firmware/explore/chosen-release';
+import { chosenRelease } from '../../src/explore/chosen-release';
 
 const releases = [{ sha256: 'aa' }, { sha256: 'bb' }];
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parameterGroups } from '../../src/firmware/explore/parameter-groups';
+import { parameterGroups } from '../../src/explore/parameter-groups';
 
 const of = (...pages: string[]) => pages.map((page, index) => ({ page, index }));
 
