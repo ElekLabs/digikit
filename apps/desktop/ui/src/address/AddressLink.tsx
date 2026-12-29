@@ -32,7 +32,7 @@ export default function AddressLink(props: {
   /** Why there is no link, for the title of the text. */
   const why = () => {
     const { state } = resolution();
-    if (state === 'unknown') return ' · no function here';
+    if (state === 'unknown') return ' · no function';
     return state === 'no-database' ? ' · no firmware database' : '';
   };
   const hex = () => hexAddress(props.address);

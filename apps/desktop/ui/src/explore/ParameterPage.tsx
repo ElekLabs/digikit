@@ -1,10 +1,11 @@
-// One parameter: how it reaches the sound, who loads it, who works it out and who changes the sound with it.
+// One parameter: how it reaches the sound, who loads it, who calculates from it and whose signal it changes.
 import { Show, type JSX } from 'solid-js';
 import type { FirmwareFunctionRef, FirmwareParameter } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem } from './exploration';
 import FirstSeen from './FirstSeen';
 import FoldedList from './FoldedList';
 import ParameterPath from './ParameterPath';
+import { NO_LOAD, NO_RESPONSE, RESPONSE } from './parameter-text';
 import { SourceBadge, fullTitle, functionTitle } from './function-name';
 
 export default function ParameterPage(props: { of: FirmwareParameter; open(item: ExploreItem): void }): JSX.Element {
@@ -41,21 +42,15 @@ export default function ParameterPage(props: { of: FirmwareParameter; open(item:
       <dl class="explore-facts">
         <dt>Read by</dt>
         <dd>
-          <Functions found={props.of.readers} none={props.of.readersNote ?? 'No function loads this value directly.'} />
+          <Functions found={props.of.readers} none={props.of.readersNote ?? NO_LOAD} />
         </dd>
-        <dt>Works it out</dt>
+        <dt>{RESPONSE.derives}</dt>
         <dd>
-          <Functions
-            found={props.of.derives}
-            none={props.of.respondsNote ?? 'No recorded run shows a function that works it out.'}
-          />
+          <Functions found={props.of.derives} none={props.of.respondsNote ?? NO_RESPONSE} />
         </dd>
-        <dt>Changes the sound</dt>
+        <dt>{RESPONSE.signal}</dt>
         <dd>
-          <Functions
-            found={props.of.signal}
-            none={props.of.respondsNote ?? 'No recorded run shows a change in the sound.'}
-          />
+          <Functions found={props.of.signal} none={props.of.respondsNote ?? NO_RESPONSE} />
         </dd>
       </dl>
     </>

@@ -38,7 +38,7 @@ export default function DatabaseNotices(props: { all: FirmwareDatabase[]; check(
             </button>
           </div>
           <Show when={database.command}>
-            <p class="explore-muted">Run it in the repository's folder.</p>
+            <p class="explore-muted">Run in the repository folder.</p>
           </Show>
         </section>
       )}

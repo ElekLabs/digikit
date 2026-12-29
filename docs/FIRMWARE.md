@@ -239,7 +239,7 @@ function and per parameter, and the profiler's DSP hotspot links. It takes the
 databases that Settings → Symbols names for the release, and shows for a missing, old or stale one the
 command to run.
 
-**Open the old catalog** on that page shows the SHARC review page of a release inside the app ([address maps](ADDRMAP.md)).
+**Catalog** on that page shows the SHARC review page of a release inside the app ([address maps](ADDRMAP.md)).
 
 **List | Map** shows the same release as a map: one area per processor, blocks of functions that belong
 together, one tile per function, with area growing with code size. A click goes into a block, then opens a
@@ -254,7 +254,7 @@ its address range. No AI note names a block. A name such as `dsp.stage.fn.voice_
 
 **Running now** measures the target while it is on ([what is measured and what it costs](INSTRUMENTATION.md)):
 the map lights the functions of the last seconds, the list holds only those, and a function's page says
-whether it ran and how often it was called, and from where. **Show cost** also samples where the time goes,
+whether it ran and how often it was called, and from where. **Cost** also samples the instructions of each function,
 and slows the target more. Only the main processor is measured, and only an emulator has a source today.
 
 A processor is on the map when its database is ready. Syntakt's main processor needs only the reader views

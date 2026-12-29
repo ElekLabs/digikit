@@ -17,7 +17,7 @@ export type CfRead = { window: CfWindow } | { lost: string } | undefined;
 type Answer = CfAnswer & { enabled: boolean; owner?: string | null };
 
 const OWNER = 'live-run';
-const IN_USE = 'Cost is not measured: the emulator’s profiler is in use by another tool.';
+const IN_USE = 'Cost not measured: profiler in use';
 
 export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: ProfilerLoan) {
   const inTurn = createTurns();
@@ -65,7 +65,7 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
         endLoan ??= loan?.lend(() =>
           inTurn(async () => {
             await drop();
-            note = 'Cost is not measured: a profile recording took the profiler.';
+            note = 'Cost not measured: a profile recording uses the profiler';
           }),
         );
         try {
@@ -79,7 +79,7 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
             note = undefined;
           }
         } catch (error) {
-          note = `Cost is not measured: ${errorText(error)}`;
+          note = `Cost not measured: ${errorText(error)}`;
         }
         if (held === undefined) forget();
       }),
@@ -90,10 +90,10 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
         const answer = await read();
         if (!answer.enabled || answer.owner !== OWNER) {
           forget();
-          note = answer.enabled ? IN_USE : 'Cost is not measured: another tool switched the profiler off.';
+          note = answer.enabled ? IN_USE : 'Cost not measured: another tool stopped the profiler';
           return undefined;
         }
-        if (answer.restarts) return { lost: 'the firmware was reloaded' };
+        if (answer.restarts) return { lost: 'firmware reloaded' };
         await start(held);
         const part = cfPart(undefined, answer);
         const of = (path: string) => part.metrics.find((m) => m.name === `path.${path}.instructions`)?.value ?? 0;

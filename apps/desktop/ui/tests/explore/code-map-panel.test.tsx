@@ -120,9 +120,9 @@ test('a parameter lights what responded to it, and search and chips dim the rest
   picker.value = 'Demo/Amount@1';
   picker.dispatchEvent(new Event('change', { bubbles: true }));
   await vi.waitFor(() => expect(map.scene().highlight?.lights.size).toBe(4));
-  expect(map.root.querySelector('.code-map-footer')!.textContent).toContain('3 functions work it out');
+  expect(map.root.querySelector('.code-map-footer')!.textContent).toContain('3 functions calculate');
   const before = map.scene().replay;
-  map.button('Turn the knob').click();
+  map.button('Replay').click();
   expect(map.scene().replay).toBe(before + 1);
 
   map.button('Named only').click();
@@ -167,6 +167,6 @@ test('a database that is gone takes its map away', async () => {
   const map = await mount(100, { ...fake, databases, list });
   gone = true;
   map.exploration().check();
-  await vi.waitFor(() => expect(map.root.textContent).toContain('No database of this release is ready.'));
+  await vi.waitFor(() => expect(map.root.textContent).toContain('No database ready'));
   expect(map.hasScene()).toBe(false);
 });

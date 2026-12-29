@@ -26,8 +26,8 @@ export function createCoverageRecording(rpc: EmuRpc) {
   const dump = (reset = false) => rpc.call<Dump>('coverage.dump', { reset });
   /** Why a dump is not of our recording; undefined when it is. */
   const lostBy = (answer: Dump): string | undefined => {
-    if (answer.generation !== held!.generation) return 'the firmware was reloaded';
-    if (!same(answer.ranges)) return 'another tool took over the coverage recording';
+    if (answer.generation !== held!.generation) return 'firmware reloaded';
+    if (!same(answer.ranges)) return 'another tool took the coverage recording';
   };
   const release = async () => {
     if (!held) return;
@@ -46,7 +46,7 @@ export function createCoverageRecording(rpc: EmuRpc) {
       try {
         const before = await dump();
         if (before.ranges.length && !same(before.ranges)) {
-          note = 'What runs cannot be measured: the emulator’s coverage is in use by another tool.';
+          note = 'Cannot measure: coverage in use';
           return;
         }
         await rpc.call('coverage.start', { ranges: LIVE_RANGES });
@@ -58,12 +58,12 @@ export function createCoverageRecording(rpc: EmuRpc) {
         }
         note = undefined;
       } catch (error) {
-        note = `What runs cannot be measured: ${errorText(error)}`;
+        note = `Cannot measure: ${errorText(error)}`;
       }
     },
     /** What ran since the last read. A recording that is no longer ours is left as it is. */
     async read(): Promise<CoverageRead> {
-      if (!held) return { lost: 'the coverage recording is off' };
+      if (!held) return { lost: 'coverage recording off' };
       // looked at without a reset first: the hits of another's recording are not ours to drop
       let lost = lostBy(await dump());
       if (lost) return { lost };

@@ -9,7 +9,7 @@ export default function MeasuringStatus(props: { run: LiveRun }): JSX.Element {
   onCleanup(run.subscribe(setState));
   return (
     <Show when={isMeasuring(state()) || state().name === 'stopping'}>
-      <span class="measuring" title="What runs on the target is measured: it runs slower.">
+      <span class="measuring" title="Target runs slower while measuring">
         Measuring
         <button
           type="button"

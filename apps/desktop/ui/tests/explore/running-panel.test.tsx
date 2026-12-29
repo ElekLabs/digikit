@@ -52,20 +52,20 @@ function mount() {
 test('the list shows what ran, the page says it of the open function, and switching off ends the measurement', async () => {
   const page = mount();
   await vi.waitFor(() => expect(page.options().length).toBeGreaterThan(2));
-  expect(page.button('Show cost')).toBeUndefined();
+  expect(page.button('Cost')).toBeUndefined();
 
   page.button('Running now')!.click();
   await vi.waitFor(() => expect(page.live.run.state().name).toBe('measuring'));
   await page.window([SENDER]);
   await vi.waitFor(() => expect(page.options()).toEqual([expect.stringContaining('Demo sender')]));
-  expect(page.text()).toContain('1 function of the main processor ran in the last second.');
+  expect(page.text()).toContain('1 function · last 1 s');
 
   page.root.querySelector<HTMLButtonElement>('[role="option"]')!.click();
   await vi.waitFor(() => expect(page.live.world.watched).toBe(SENDER));
-  page.button('Show cost')!.click();
+  page.button('Cost')!.click();
   await vi.waitFor(() => expect(page.live.world.costs).toBe(true));
   await page.window([SENDER]);
-  await vi.waitFor(() => expect(page.text()).toContain('10.0 % of the instructions'));
+  await vi.waitFor(() => expect(page.text()).toContain('10.0 % of instructions'));
   expect(page.options()).toEqual([expect.stringContaining('10.0 %')]);
   expect(page.text()).toContain('Called 3 times');
   expect(page.text()).toContain('Demo page · 2');
@@ -83,7 +83,7 @@ test('the map lights what ran, and a failure says why', async () => {
 
   page.live.world.refuses = 'The profiler is in use.';
   page.button('Running now')!.click();
-  await vi.waitFor(() => expect(page.text()).toContain('The measurement failed: The profiler is in use.'));
+  await vi.waitFor(() => expect(page.text()).toContain('Measurement failed: The profiler is in use.'));
   expect(page.button('Running now')!.getAttribute('aria-pressed')).toBe('false');
 
   page.live.world.refuses = undefined;
@@ -97,7 +97,7 @@ test('the map lights what ran, and a failure says why', async () => {
   expect(unmeasuredPlaces(page.scene()!.picture, page.scene()!.highlight)).toMatchObject([
     { target: { kind: 'processor', cpu: 'sharc' } },
   ]);
-  expect(page.root.querySelector('.code-map-legend')!.textContent).toContain('not measured');
+  expect(page.root.querySelector('.code-map-legend')!.textContent).toContain('Not measured');
 });
 
 test('the list keeps its order while the pointer is in it', async () => {
@@ -105,7 +105,7 @@ test('the list keeps its order while the pointer is in it', async () => {
   await vi.waitFor(() => expect(page.options().length).toBeGreaterThan(2));
   page.button('Running now')!.click();
   await vi.waitFor(() => expect(page.live.run.state().name).toBe('measuring'));
-  page.button('Show cost')!.click();
+  page.button('Cost')!.click();
   await vi.waitFor(() => expect(page.live.world.costs).toBe(true));
   const costing = async (sender: number, other: number) => {
     page.live.world.ran = [
@@ -136,17 +136,19 @@ test('what runs counts only for its own release: another one keeps its list and 
   page.button('Running now')!.click();
   await vi.waitFor(() => expect(page.live.run.state().name).toBe('measuring'));
   await page.window([SENDER]);
-  await vi.waitFor(() => expect(page.text()).toContain('The target runs another release than the one shown here.'));
+  await vi.waitFor(() => expect(page.text()).toContain('Target runs another release'));
   expect(page.options()).toEqual(own);
 
   [...page.root.querySelectorAll<HTMLButtonElement>('[role="option"]')]
     .find((item) => item.textContent.includes('Demo sender'))!
     .click();
-  await vi.waitFor(() => expect(page.text()).toContain('Not known: the target runs another release.'));
+  await vi.waitFor(() =>
+    expect(page.root.querySelector('article')!.textContent).toContain('Target runs another release'),
+  );
   expect(page.live.world.watched).toBeUndefined();
 
   const offered = [...page.root.querySelectorAll('button')].find((item) => item.textContent.startsWith('Show Dig'))!;
   offered.click();
   await vi.waitFor(() => expect(page.exploration().release()).toBe(FAKE_RELEASES[1].sha256));
-  await vi.waitFor(() => expect(page.text()).toContain('ran in the last second.'));
+  await vi.waitFor(() => expect(page.text()).toContain('1 function · last 1 s'));
 });

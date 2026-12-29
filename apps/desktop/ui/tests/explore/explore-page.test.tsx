@@ -11,6 +11,7 @@ import ExplorePage, { type ExploreRequest } from '../../src/explore/ExplorePage'
 import type { Page } from '../../src/page-core';
 import Navigation from '../../src/shell/Navigation';
 import { createReturnPoint } from '../../src/shell/return-point';
+import { RESPONSE } from '../../src/explore/parameter-text';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -108,7 +109,7 @@ test('without a search the whole list is there, and nothing is open', async () =
   await page.find('heading', 'FUN_a01f30');
 
   // back from the catalog, the list is where it was
-  page.get('button', 'Open the old catalog').click();
+  page.get('button', 'Catalog').click();
   page.get('button', 'Back to Explore').click();
   await page.explore();
   expect(page.details()).toContain('FUN_a01f30');
@@ -136,7 +137,7 @@ test('rows that did not come say why until Try again brings them', async () => {
   page.key(first, 'End');
   await vi.waitFor(() => expect(page.get('alert').textContent).toContain('the database is gone'));
   broken = false;
-  page.get('button', 'Try again').click();
+  page.get('button', 'Retry').click();
   await vi.waitFor(() => expect(page.all('alert')).toHaveLength(0));
   await vi.waitFor(() => expect(page.focused().textContent).toContain('a01f30'));
 });
@@ -180,20 +181,21 @@ test('a function page links onward and counts what is unknown', async () => {
   await page.find('heading', 'Demo cutoff');
   expect(page.details()).toContain('3 calls with unknown target');
   expect(page.details()).toContain('call to 0x100f00, outside known functions');
-  expect(page.details()).toContain('64 instructions per call, in its own code (estimate)');
+  expect(page.details()).toContain('64 (estimate');
   // the AI note is folded away, and says that nothing checked it
   const note = Array.from(document.querySelectorAll<HTMLDetailsElement>('article details')).find((item) =>
-    item.textContent.startsWith('Not checked'),
+    item.textContent.includes('demo mixer'),
   )!;
-  expect([note.open, note.textContent]).toEqual([false, expect.stringContaining('Not checkeddemo mixer')]);
+  expect(note.open).toBe(false);
+  expect(note.querySelector('summary')!.textContent).not.toContain('demo mixer');
 
   page.get('button', 'Demo block').click();
   await page.find('heading', 'Demo block');
-  expect(page.details()).toContain('No caller found.');
+  expect(page.details()).toContain('None found');
 
   (await page.find('option', 'Demo cutoff')).click();
   await page.find('heading', 'Demo cutoff');
-  page.get('button', 'matching function').click();
+  page.get('button', 'Matching function').click();
   await vi.waitFor(() =>
     expect((page.get('combobox', 'Firmware') as HTMLSelectElement).value).toBe(FAKE_RELEASES[1].sha256),
   );
@@ -205,8 +207,8 @@ test('a page of the main processor has no row that it could never fill', async (
   await page.search('sender');
   (await page.find('option', 'Demo sender')).click();
   await page.find('heading', 'Demo sender');
-  expect(page.details()).not.toMatch(/Reads|Responds to|Cost/);
-  expect(page.details()).toContain('Some calls through a register are not in this list.');
+  expect(page.details()).not.toMatch(/Reads|Responds to|Instructions per call/);
+  expect(page.details()).toContain('register calls');
 });
 
 test('a missing database is named with its command, and the other one still answers', async () => {
@@ -231,22 +233,24 @@ test('observed responses stand beside loads, and draw the path to the sound', as
   await page.search('cutoff');
   (await page.find('option', 'Demo cutoff')).click();
   await page.find('heading', 'Demo cutoff');
-  const path = page.get('list', 'Path from the parameter').textContent;
-  expect(path).toMatch(/Demo page.*frame.*this function.*Demo knob value.*2\.4 ms.*Demo filter.*the sound/);
-  expect(page.details()).toContain('seen in one test');
+  const path = page.get('list', 'Parameter path').textContent;
+  expect(path).toMatch(/Demo page.*frame.*this function.*Demo knob value.*2\.4 ms.*Demo filter.*Sound/);
+  expect(page.details()).toContain('1 emulator test');
   // five of the signal parameters show, the rest is folded away
-  expect(page.details()).toContain('changes the signal of');
+  expect(page.details()).toContain(RESPONSE.signal);
   expect(page.details()).toContain('1 more');
 
   // it both reads it and was seen to respond to it
   page.all('button', 'Demo · Amount')[0].click();
   await page.find('heading', 'Demo · Amount');
-  expect(page.details()).toMatch(/Read by.*Demo cutoff.*Works it out.*1\.5 ms.*Demo filter.*Changes the sound/);
+  expect(page.details()).toMatch(
+    new RegExp(`Read by.*Demo cutoff.*${RESPONSE.derives}.*1\\.5 ms.*Demo filter.*${RESPONSE.signal}`),
+  );
   // the parameter has its own path, and a function opened from it draws the same one
-  expect(page.get('list', 'Path from the parameter').textContent).toMatch(/Demo page.*the sound/);
+  expect(page.get('list', 'Parameter path').textContent).toMatch(/Demo page.*Sound/);
   page.all('button', 'Demo filter')[0].click();
   await page.find('heading', 'Demo filter');
-  expect(page.get('list', 'Path from the parameter').textContent).toContain('this function');
+  expect(page.get('list', 'Parameter path').textContent).toContain('this function');
 });
 
 test('results of an earlier query or release open nothing', async () => {
@@ -302,7 +306,7 @@ test('a database that stops being readable while open shows its banner, not an e
   field.dispatchEvent(new InputEvent('input', { bubbles: true }));
   const banner = await page.find('region', 'DSP database');
   expect(banner.textContent).toContain('Check Again');
-  expect(page.get('listbox', 'Results').textContent).not.toContain('Nothing found.');
+  expect(page.get('listbox', 'Results').textContent).toContain('ready databases');
 });
 
 test('the catalog asked for from outside has the way back there, and the one opened here leads to Explore', async () => {
@@ -311,7 +315,7 @@ test('the catalog asked for from outside has the way back there, and the one ope
   page.get('button', 'Back to Profile').click();
   expect(page.back).toHaveBeenCalledOnce();
   page.setRequest({ view: 'function', sha256, cpu: 'sharc', entry: 0x100200 });
-  page.get('button', 'Open the old catalog').click();
+  page.get('button', 'Catalog').click();
   expect(page.all('button', 'Back to Profile')).toHaveLength(0);
   page.get('button', 'Back to Explore').click();
   await page.find('searchbox', 'Search firmware');

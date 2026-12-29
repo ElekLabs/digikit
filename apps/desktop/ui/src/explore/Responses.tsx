@@ -3,6 +3,7 @@ import { Show, type JSX } from 'solid-js';
 import type { FirmwareResponse } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem } from './exploration';
 import ParameterList from './ParameterList';
+import { NO_RESPONSE, RESPONSE } from './parameter-text';
 
 export default function Responses(props: {
   responses: FirmwareResponse[];
@@ -13,13 +14,13 @@ export default function Responses(props: {
   return (
     <>
       <Show when={!props.responses.length}>
-        <span class="explore-muted">{props.note ?? 'No recorded run shows a response of this function.'}</span>
+        <span class="explore-muted">{props.note ?? NO_RESPONSE}</span>
       </Show>
       <Show when={of('derives').length}>
         <ParameterList parameters={of('derives')} open={props.open} />
       </Show>
       <Show when={of('signal').length}>
-        <p class="explore-subhead">changes the signal of</p>
+        <p class="explore-subhead">{RESPONSE.signal}</p>
         <ParameterList parameters={of('signal')} open={props.open} />
       </Show>
     </>
