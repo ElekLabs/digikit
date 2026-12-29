@@ -15,6 +15,7 @@ export function createEmulatorMainSource(rpc: EmuRpc, profiler?: ProfilerLoan): 
       const profile = createCfProfile(rpc, 'main', profiler);
       const probe = createCallProbe(rpc);
       await probe.takeBack();
+      await profile.takeBack();
       await coverage.take();
       if (!coverage.held()) throw new Error(coverage.note());
       return {

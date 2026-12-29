@@ -71,15 +71,36 @@ test('another tool’s probe stays, and calls are not counted', async () => {
   expect(emulator.on()).toEqual(['probe theirs']);
 });
 
-test('after a measurement that never ended, ours are taken back and the profile, which nothing shows as ours, is left', async () => {
+test('after a measurement that never ended, its instruments are known as ours and taken back', async () => {
   const { emulator, session: abandoned } = await opened();
   await abandoned.cost({ interval: 64 });
   await abandoned.watch(0x4000_0100);
   const { session } = await opened(emulator);
+  expect(emulator.on()).toEqual(['coverage']);
   await session.cost({ interval: 64 });
+  expect(session.measures().share).toBe('sampled');
+  await session.close();
+  expect(emulator.on()).toEqual([]);
+});
+
+// a profile recording of another client: it records its own way, or says who it is
+test.each([
+  ['with its own interval', { interval: 64 }],
+  ['with our interval', { interval: 1024 }],
+  ['under its own name', { interval: 1024, owner: 'bench' }],
+])('a profile that another takes over %s is left to it: not read, cleared or switched off', async (_name, theirs) => {
+  const { emulator, session } = await opened();
+  await session.cost({ interval: 1024 });
+  await emulator.rpc.call('cf.profile', { core: 'main', enable: true, ...theirs });
+  emulator.run({ samples: [[4, 8]] });
+  expect(await session.read()).toMatchObject({ samples: [] });
   expect(session.notes()).toEqual(['Cost is not measured: the emulator’s profiler is in use by another tool.']);
+  expect(session.measures().share).toBe(false);
+  await session.cost({ interval: 64 });
+  await session.cost(undefined);
   await session.close();
   expect(emulator.on()).toEqual(['cf.profile main']);
+  expect(await emulator.rpc.call('cf.profile', { core: 'main' })).toMatchObject({ pc_samples: [['0x4', 8]] });
 });
 
 test('a profile recording takes the profiler back and the rest goes on; cost can be asked for again', async () => {

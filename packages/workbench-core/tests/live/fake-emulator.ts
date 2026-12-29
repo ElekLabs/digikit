@@ -15,7 +15,8 @@ export function createFakeEmulator({ peer = false } = {}) {
   let generation = 0;
   let ranges: [number, number][] = [];
   let hits = new Set<number>();
-  const cores = { main: { enabled: false, restarts: 0 }, peer: { enabled: false, restarts: 0 } };
+  const off = () => ({ enabled: false, restarts: 0, owner: null as string | null });
+  const cores = { main: off(), peer: off() };
   const did: Record<'main' | 'peer', Required<Pick<Did, 'samples' | 'idle'>>> = {
     main: { samples: [], idle: 0 },
     peer: { samples: [], idle: 0 },
@@ -85,7 +86,12 @@ export function createFakeEmulator({ peer = false } = {}) {
       case 'cf.profile': {
         const core = (params.core as 'main' | 'peer' | undefined) ?? 'main';
         if (params.enable !== undefined) {
-          cores[core] = { enabled: params.enable as boolean, restarts: 0 };
+          const enabled = params.enable as boolean;
+          cores[core] = {
+            enabled,
+            restarts: 0,
+            owner: enabled ? ((params.owner as string | undefined) ?? null) : null,
+          };
           did[core] = { samples: [], idle: 0 };
           if (params.enable) fake.interval[core] = params.interval as number | undefined;
           return {};

@@ -1,5 +1,5 @@
-// The `cf.profile` of one core as an instrument of a live measurement: taken only when no other tool has it on (nothing tells whose a profile
-// is, so one left on is another's), samples only, read and cleared once per window, and switched off when released or taken back.
+// The `cf.profile` of one core as an instrument of a live measurement: ours while it answers with our owner label, so another tool's is left
+// alone and one that a measurement which never ended left on is taken back. Samples only, read and cleared once per window.
 import type { EmuRpc } from '../host/host.ts';
 import { cfPart, type CfAnswer } from '../profile/profile-artifact.ts';
 import { errorText } from '@digi/error-text';
@@ -14,7 +14,10 @@ export interface CfWindow {
 
 export type CfRead = { window: CfWindow } | { lost: string } | undefined;
 
-type Answer = CfAnswer & { enabled: boolean };
+type Answer = CfAnswer & { enabled: boolean; owner?: string | null };
+
+const OWNER = 'live-run';
+const IN_USE = 'Cost is not measured: the emulator’s profiler is in use by another tool.';
 
 export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: ProfilerLoan) {
   const inTurn = createTurns();
@@ -24,7 +27,9 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
   let endLoan: (() => void) | undefined;
 
   const read = () => rpc.call<Answer>('cf.profile', { core });
-  const start = (interval: number) => rpc.call('cf.profile', { core, enable: true, interval, timing: false });
+  const start = (interval: number) =>
+    rpc.call('cf.profile', { core, enable: true, interval, timing: false, owner: OWNER });
+  const stop = () => rpc.call('cf.profile', { core, enable: false });
   const forget = () => {
     held = undefined;
     endLoan?.();
@@ -34,12 +39,25 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
   const drop = async () => {
     if (held === undefined) return;
     forget();
-    await rpc.call('cf.profile', { core, enable: false }).catch(() => {});
+    try {
+      if ((await read()).owner === OWNER) await stop();
+    } catch {
+      // the emulator is gone, and its profile with it
+    }
   };
 
   return {
     held: () => held,
     note: () => note,
+    /** Switch off a profile of ours that a measurement which never ended left on. */
+    takeBack: () =>
+      inTurn(async () => {
+        try {
+          if (held === undefined && (await read()).owner === OWNER) await stop();
+        } catch {
+          // nothing is loaded that could record one
+        }
+      }),
     /** Sample every `interval` instructions from now on. */
     take: (interval: number) =>
       inTurn(async () => {
@@ -51,8 +69,10 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
           }),
         );
         try {
-          if (held === undefined && (await read()).enabled) {
-            note = 'Cost is not measured: the emulator’s profiler is in use by another tool.';
+          const now = await read();
+          if (now.enabled && now.owner !== OWNER) {
+            held = undefined;
+            note = IN_USE;
           } else {
             await start(interval);
             held = interval;
@@ -68,12 +88,12 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
       inTurn(async () => {
         if (held === undefined) return undefined;
         const answer = await read();
-        if (answer.restarts) return { lost: 'the firmware was reloaded' };
-        if (!answer.enabled) {
+        if (!answer.enabled || answer.owner !== OWNER) {
           forget();
-          note = 'Cost is not measured: another tool switched the profiler off.';
+          note = answer.enabled ? IN_USE : 'Cost is not measured: another tool switched the profiler off.';
           return undefined;
         }
+        if (answer.restarts) return { lost: 'the firmware was reloaded' };
         await start(held);
         const part = cfPart(undefined, answer);
         const of = (path: string) => part.metrics.find((m) => m.name === `path.${path}.instructions`)?.value ?? 0;

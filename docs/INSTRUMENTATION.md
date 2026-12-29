@@ -308,9 +308,8 @@ from a `LiveSource` and ends by itself when the target stops, reloads or restore
 | calls of one chosen function, callers of the first 256 of a window | `watch(entry)` | `pc.probe.set/report` | counted |
 
 The second ColdFire of a two-CPU board has `cf.profile` only, so its samples are also what says which code runs. An instrument that another tool
-has is left alone (`coverage.dump` has `ranges`, `cf.profile` has `enabled`), and a Profile recording takes `cf.profile` back. A `cf.profile` or
-coverage that a measurement left on when the app went away is taken back only where it can be known as ours (coverage and the probe, not
-`cf.profile`). Addresses are named by the image's ship map and its load table (our modules, read with `mem.cf.peek`, again for each window) and by
+has is left alone (`coverage.dump` has `ranges`, `cf.profile` has `owner`), and a Profile recording takes `cf.profile` back. An instrument that
+a measurement left on when the app went away is known as ours by the same and taken back by the next one. Addresses are named by the image's ship map and its load table (our modules, read with `mem.cf.peek`, again for each window) and by
 the firmware index (functions). While it measures, the requests wake a guest that the idle gate holds.
 
 `cf.profile` cost on the emulator, one run (DT2 1.17 with the runtime, DSP `link`, a playing pattern; host instructions retired by the daemon
