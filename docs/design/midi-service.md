@@ -2,6 +2,27 @@
 
 Status: proposed, no code. It replaces sections 1 and 4 to 6 of [the first mappings design](midi-mappings.md); the screens are in the prototype of lane mappings-look. Firmware facts come from findings 239 and 246 and were not read again here; step 0 is a probe for them. Marks: R = read in the code, F = from a finding, I = inferred.
 
+## Decided after the probe (2026-12-30); this wins over the text below
+
+The probe (finding 246, lane midi-probe) compared four ways to set a stock knob from a CC, on DT2 in the emulator, a sweep 0 to 127 in 250 ms:
+
+| Way | Steps | Largest step | Longest delay |
+| --- | --- | --- | --- |
+| A: rewrite the message, stock's CC handler | 127 | 1 | 0.5 ms |
+| B: store the value, the UI tick sets it | 9 | 18 | 18 ms |
+| C: the knob turned on the panel | 7 | 10 | 14 ms |
+| **D: call stock's per-knob function in the MIDI task** | 126 | 2 | 0.4 ms |
+
+**One way for every knob: D.** The service calls the function with which stock itself sets one parameter for a CC (`ParameterSet` slot 13), in the MIDI task, by track and internal code. No list of stock knobs, no CC number, no MIDI channel of the track. So the limits of section 0 fall away: a track without a channel, knobs without a CC, two tracks on one channel, one target for a message.
+
+1. **A mapping names its target** as a stock knob (track, code, and a check of the row behind the code, so that a changed OS is noticed) or as a module knob (track and `TargetId`; its code is looked up when the module is loaded, because the code of a machine type can change), or as an action (`TargetId`, fired in the UI tick).
+2. **Calls in flight are counted.** The function may wait for a lock, so our code can be on the stack. The count goes up before the call and down after it; the service answers "not yet" to `can_stop` while it is not 0, and the take-down frees the memory last (#1614). The probe forced a reload in that moment: it waited; without the count the memory was freed under the call.
+3. **Learn** sees the turned knob in slot 22 of the page views, which gets the turn before the value changes; the hook takes the turn, so nothing has to be put back. A tap of NO comes through the key subscription.
+4. **Syntakt:** tracks 9 to 12 and the FX track are refused by number before any call.
+5. **Still to prove in step 1:** D on DN2 and the Syntakt, in live recording and with FUNC held; module knobs by D.
+
+**Steps, each a PR:** (1) the service: table, saved form, CC to stock and module knobs, count, reload; (2) learn, the light of NO, and MIDI MAPPINGS with its list, so that a user can try it; (3) actions and notes; (4) NRPN sources; (5) this project only; (6) the page of one mapping with range and menu. The budget stays: 0 bytes always loaded, 4 KB code, 1 KB table.
+
 ## 0. The idea: right for CC targets, with limits
 - **How:** the leaf is word 11 of the status table. It rewrites the three message bytes and `jmp`s the stock handler (DT2 0x4011f5c4, DN2 0x40120f38, ST 0x40104258; 246:11-13 F). Stock then does channel to track, look-up, clamp, live-record lock and cache on all three devices (239:51-52, midi-seam.md:102-113 F).
 - **Not deeper:** 0x40121544 takes (track, cc, value, flag) (239:51 F). The dispatch pushed fewer arguments (I), and the leaf may not `jsr` (246 verdict).
