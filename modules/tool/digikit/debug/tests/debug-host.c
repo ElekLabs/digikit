@@ -302,6 +302,8 @@ int32_t dk_host_register(uint32_t first, uint32_t count, dk_host_cmd_fn *h)
     return 0;
 }
 
+int sampler_fake(const char *line); /* sampler-fake.c */
+
 int main(int argc, char **argv)
 {
     char line[4096];
@@ -322,6 +324,8 @@ int main(int argc, char **argv)
     while (fgets(line, sizeof line, stdin)) {
         unsigned a, b, c, d;
         char hex[2048];
+        if (sampler_fake(line))
+            continue;
         if (sscanf(line, "ev %u %x %u", &a, &b, &c) == 3) {
             /* kind, flags, first argument */
             Ev e = {0, clock_blocks, (u16)a, (u16)b, {c, 0, 0, 0, 0}};

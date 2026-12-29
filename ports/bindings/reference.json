@@ -9679,6 +9679,71 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40120c58",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40120f38",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4011f5c4",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40104258",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_midi_cc_handler",
+        "rust": "dkfw::midi::cc_handler"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The control change handler of the MIDI task (DT2 1.17 0x4011f5c4), entry 11 of cf.midi.site.status_table; no direct caller.",
+      "file": "devices/fw/midi.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.midi.fn.cc_handler",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x401231a4",
             "len": 2
           }
@@ -9737,6 +9802,53 @@
       "was": [
         "dkrt.fw.midi_send"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40207bbc"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40208074"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021e6a8"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x402424b8"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The CC entry (word 11) of the status table. The loader writes the midi service's leaf at load and the stock word at unload.",
+      "file": "devices/fw/midi.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.midi.hook.cc_word",
+      "offset": 44,
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.midi.site.status_table",
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -9899,6 +10011,67 @@
       "was": [
         "dkrt.hook.midi_rx"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40207b90",
+            "len": 64
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40208048",
+            "len": 64
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021e67c",
+            "len": 64
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4024248c",
+            "len": 64
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The MIDI task's table of 16 handler words by status nibble (DT2 1.17 0x4021e67c), read at the two dispatch sites of the task; entries 0..7 are an `rts` stub.",
+      "file": "devices/fw/midi.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.midi.site.status_table",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 64,
+          "offset": 104
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 64,
+          "offset": 104
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 64,
+          "offset": 104
+        }
+      },
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -12299,7 +12472,140 @@
       "sig": "u8 *(u8 *project, u32 code, u32 track)",
       "subsystem": "param",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40038f78",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40038f78",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003d3fc",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40014176",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_receive_fx",
+        "rust": "dkfw::param::receive_fx"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "Slot 13 of the FX parameter set, as cf.param.fn.receive_sound (DT2 1.17 0x4003d3fc, DN2 0x40038f78, Syntakt 0x40014176).",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.receive_fx",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *set, u32 code, i32 raw, u32 track, u32 lock)",
+      "subsystem": "param",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40038e88",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40038e88",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003d212",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40014086",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_receive_sound",
+        "rust": "dkfw::param::receive_sound"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "Slot 13 of the Sound parameter set: sets one parameter of a track as a received CC does (DT2 1.17 0x4003d212, DN2 0x40038e88, Syntakt 0x40014086).",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.receive_sound",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *set, u32 code, i32 raw, u32 track, u32 lock)",
+      "subsystem": "param",
+      "users": [
+        "core/services/midi"
       ],
       "was": []
     },
@@ -17316,7 +17622,8 @@
       "subsystem": "project",
       "users": [
         "core/runtime",
-        "core/services/sequencer"
+        "core/services/sequencer",
+        "core/services/midi"
       ],
       "was": [
         "cf.project.fn.get",
@@ -31843,7 +32150,7 @@
       "name": "menu"
     },
     {
-      "count": 5,
+      "count": 8,
       "cpu": "cf",
       "file": "devices/fw/midi.toml",
       "meaning": "MIDI send and receive",
@@ -31857,7 +32164,7 @@
       "name": "page"
     },
     {
-      "count": 23,
+      "count": 25,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",

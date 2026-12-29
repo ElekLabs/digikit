@@ -47,6 +47,7 @@ dependencies = [
  "dkrt-svc-lfo-dks",
  "dkrt-svc-local-count-dks",
  "dkrt-svc-machines-dks",
+ "dkrt-svc-midi-dks",
  "dkrt-svc-project-dks",
  "dkrt-svc-samples-dks",
  "dkrt-svc-sequencer-dks",
@@ -296,6 +297,24 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
+ "dkrt-svc-rt",
+]
+
+[[package]]
+name = "dkrt-svc-midi"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-svc-midi-dks"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+ "dkrt-svc-midi",
+ "dkrt-svc-rows",
  "dkrt-svc-rt",
 ]
 

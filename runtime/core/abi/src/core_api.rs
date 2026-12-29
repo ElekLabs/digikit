@@ -10,6 +10,7 @@
 //! `link_submit` (types in `crate::link`). It never asks whether the link is busy.
 //!
 //! Platform facts: a service reads the few it needs through `CoreApi` (`device_id`, `storage_stat`, `storage_stat_head`, `irq_mask`, `info`). The device profile comes with the device id.
+use crate::binding::TargetId;
 use crate::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use crate::dsp::DspState;
 use crate::link::{LinkResult, Owner as LinkOwner, Sequence, Slot, Stream, Ticket};
@@ -303,6 +304,12 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the sound -------------------------------------------------------------------------------------------------------
     /// The machine type of `track` of the active kit, from the firmware's own accessors (read only); -1 for none: no project, or no such track.
     fn track_type(&self, track: u32) -> i32;
+
+    // ---- parameters ------------------------------------------------------------------------------------------------------
+    /// The firmware's code of the declared parameter `target` on `track`, from the service that owns it (`ParameterStore::row_code`); else a negative status
+    /// (`E_NOT_FOUND`: no loaded module has it, or `track` has not its machine). Only for a service, in the UI task. The code holds until a module is loaded or
+    /// unloaded, and for a machine's knob while `track` has that machine.
+    fn parameter_code(&self, target: TargetId, track: u32) -> i32;
 
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.

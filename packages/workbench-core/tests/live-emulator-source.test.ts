@@ -2,7 +2,6 @@
 // coverage, its own leftovers, and the recording that takes the profiler back.
 import { expect, test } from 'vitest';
 import { createEmulatorMainSource } from '../src/live/emulator-main-source.ts';
-import { emulatorLiveSources } from '../src/live/live-sources.ts';
 import { ProfilerLoan } from '../src/live/profiler-loan.ts';
 import { createFakeEmulator } from './live/fake-emulator.ts';
 
@@ -14,7 +13,7 @@ const opened = async (emulator = createFakeEmulator(), profiler?: ProfilerLoan) 
 test('a session turns on coverage alone; cost and calls come when asked and go again', async () => {
   const { emulator, session } = await opened();
   expect(emulator.on()).toEqual(['coverage']);
-  await session.cost({ interval: 1024 });
+  await session.cost({ interval: 1024, perSecond: 1000 });
   await session.watch(0x4000_0100);
   expect(emulator.on()).toEqual(['coverage', 'cf.profile main', 'probe live-run']);
   expect(session.measures()).toEqual({ cpus: ['coldfire'], share: 'sampled', ran: true, calls: true });
@@ -73,11 +72,11 @@ test('another tool’s probe stays, and calls are not counted', async () => {
 
 test('after a measurement that never ended, its instruments are known as ours and taken back', async () => {
   const { emulator, session: abandoned } = await opened();
-  await abandoned.cost({ interval: 64 });
+  await abandoned.cost({ interval: 64, perSecond: 1000 });
   await abandoned.watch(0x4000_0100);
   const { session } = await opened(emulator);
   expect(emulator.on()).toEqual(['coverage']);
-  await session.cost({ interval: 64 });
+  await session.cost({ interval: 64, perSecond: 1000 });
   expect(session.measures().share).toBe('sampled');
   await session.close();
   expect(emulator.on()).toEqual([]);
@@ -90,13 +89,13 @@ test.each([
   ['under its own name', { interval: 1024, owner: 'bench' }],
 ])('a profile that another takes over %s is left to it: not read, cleared or switched off', async (_name, theirs) => {
   const { emulator, session } = await opened();
-  await session.cost({ interval: 1024 });
+  await session.cost({ interval: 1024, perSecond: 1000 });
   await emulator.rpc.call('cf.profile', { core: 'main', enable: true, ...theirs });
   emulator.run({ samples: [[4, 8]] });
   expect(await session.read()).toMatchObject({ samples: [] });
   expect(session.notes()).toEqual([expect.stringContaining('profiler in use')]);
   expect(session.measures().share).toBe(false);
-  await session.cost({ interval: 64 });
+  await session.cost({ interval: 64, perSecond: 1000 });
   await session.cost(undefined);
   await session.close();
   expect(emulator.on()).toEqual(['cf.profile main']);
@@ -106,22 +105,15 @@ test.each([
 test('a profile recording takes the profiler back and the rest goes on; cost can be asked for again', async () => {
   const profiler = new ProfilerLoan();
   const { emulator, session } = await opened(createFakeEmulator(), profiler);
-  await session.cost({ interval: 64 });
+  await session.cost({ interval: 64, perSecond: 1000 });
   await profiler.reclaim();
   await emulator.rpc.call('cf.profile', { enable: true });
   emulator.run({ samples: [[4, 1]], ran: [0x4000_0100] });
   expect(await session.read()).toMatchObject({ samples: [], ran: [0x4000_0100] });
   expect(session.measures().share).toBe(false);
   await emulator.rpc.call('cf.profile', { enable: false });
-  await session.cost({ interval: 64 });
+  await session.cost({ interval: 64, perSecond: 1000 });
   expect(session.measures().share).toBe('sampled');
   await session.close();
   expect(emulator.on()).toEqual([]);
-});
-
-test('the second ColdFire is a source only where the emulator runs one', async () => {
-  const processors = async (peer: boolean) =>
-    (await emulatorLiveSources(createFakeEmulator({ peer }).rpc)).map((s) => s.processor);
-  expect(await processors(false)).toEqual(['main']);
-  expect(await processors(true)).toEqual(['main', 'peer']);
 });

@@ -6,4 +6,4 @@
 pub(crate) mod calls;
 mod firmware;
 
-pub(crate) use calls::flush;
+pub(crate) use calls::{code_of, flush};

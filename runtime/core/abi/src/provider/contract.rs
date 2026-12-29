@@ -1,4 +1,4 @@
-use super::{Consumer, ConsumerId, Declarations, Status};
+use super::{Consumer, ConsumerId, Declarations, Status, Step};
 use crate::core_api::CoreApi;
 use crate::service::SettleCtx;
 
@@ -37,10 +37,18 @@ pub trait Provider<C: CoreApi>: Sized {
         true
     }
 
-    /// Whether a module may be detached from this service now: asked before a module's take-down, of every service. The default is `can_stop`. A service
-    /// answers yes while it is busy only when `detach` is safe then and is what ends the work (it cancels a load of the module).
+    /// Whether a module may be detached from this service now: a question, asked before a module's take-down of every service, and it changes nothing. The default
+    /// is `can_stop`. A service answers yes while it is busy only when `detach` is safe then and is what ends the work (it cancels a load of the module).
     fn can_detach(&self, core: &C) -> Result<(), Status> {
         self.can_stop(core)
+    }
+
+    /// A module's rows are about to go: stop using what another task could reach them by. Asked of every service on every way out, whatever the others answer, right
+    /// before the rows go (after `detach`) and again on each pass until the module stops. `Step::Pending`: another task is still inside them; the module's code and
+    /// memory stay until `Done`, and a service that stays `Pending` past the take-down's bound leaves the module held until restart. It names no module, and
+    /// repeating it is harmless.
+    fn let_go(&mut self, _core: &C) -> Step {
+        Step::Done
     }
 
     /// The file's `fini`: last call before the core restores entries and frees the package. The instance is dropped where it lives right after (it is not moved).

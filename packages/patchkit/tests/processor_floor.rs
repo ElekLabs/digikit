@@ -30,6 +30,7 @@ fn opts() -> dkm::Options {
         payloads: vec![],
         identity: None,
         display_name: None,
+        interrupt: None,
     }
 }
 
