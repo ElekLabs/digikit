@@ -12,6 +12,7 @@ mod c_imports;
 pub use dkdecl as decl;
 mod gen_sdk;
 mod import_doc;
+mod import_table;
 mod proto;
 pub mod split;
 use proto::proto_consts;
@@ -283,6 +284,9 @@ struct Import {
     requires: Option<String>,
     /// `helper`: a compiler helper or a call declared in another header (no prototype in <dk/shared/imports.h>).
     kind: Option<String>,
+    /// Where the runtime's function of this name is: its module below `package` of the runtime crate (`parameters::calls`), or `resident` for
+    /// a row of the resident table. Every import the runtime's own table holds has one, and no other: `patchkit gen` writes the table from it.
+    at: Option<String>,
     /// With `requires`: the runtime hands out a stub when that module is absent. The stub returns this value (`"0"`, `"-1"`), the status
     /// `DK_E_MISSING` (`"missing"`, for an `i32` result) or nothing (`"void"`).
     absent: Option<String>,
@@ -3858,6 +3862,10 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
     let abi =
         std::fs::read_to_string(&abi_path).map_err(|e| err!("{}: {e}", abi_path.display()))?;
     files.extend(crate::abigen::render(&abi, &abi_inputs(&text)?)?);
+    files.push(import_table::file(&parse(&text)?)?);
+    if let Some(order) = decl.recorded_order()? {
+        files.push((format!("{}/{}", decl::DIR, decl::IMPORT_ORDER), order));
+    }
     let core_tables = core_tables_rs(&parse(&text)?);
     files.push((
         SVC_ABI_OUT.to_string(),

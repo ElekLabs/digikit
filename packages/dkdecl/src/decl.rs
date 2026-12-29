@@ -2,10 +2,10 @@
 //!
 //! The files hold the tables of one contract (`[runtime]`, `[[import]]`, `[protocol.*]`, ...); a table lives in exactly one file, so the files add up to the
 //! document the generator parses. `Decl::text` is that document. The one rule on the order: the `[[import]]` entries of `imports/<provider>.toml` are
-//! interleaved in the order of the runtime's own tables (modules bind imports by name), so `imports/order.toml` (`order = ["name", ...]`) lists every import name once, in table order. Nothing else depends on the
-//! order of files or tables.
+//! interleaved in the order of the runtime's own tables, the order of `ImportOrder`. Nothing else depends on the order of files or tables.
 
-use crate::chunk::chunks;
+use crate::chunk::{Chunk, chunks};
+use crate::import_order::ImportOrder;
 use crate::log_schema::LogSchema;
 use crate::status_codes::StatusCodes;
 use std::collections::BTreeMap;
@@ -135,32 +135,26 @@ impl Decl {
     pub fn text(&self) -> Result<String> {
         let mut out = String::new();
         let mut imports = vec![];
-        for (path, text) in self.files() {
-            if path == IMPORT_ORDER {
-                continue;
-            }
-            for c in chunks(text) {
-                if c.top() == "import" {
-                    imports.push((path, c));
-                } else {
-                    out.push_str(&c.text);
-                }
+        for (path, c) in self.chunks() {
+            if c.top() == "import" {
+                imports.push((path, c));
+            } else {
+                out.push_str(&c.text);
             }
         }
-        let order = self.import_order()?;
-        let mut slots: Vec<Option<&str>> = vec![None; order.len()];
+        let order = self.order_of(&imports)?;
+        let mut slots: Vec<Option<&str>> = vec![None; order.names().len()];
         for (path, c) in &imports {
             let name = c
                 .name()
                 .ok_or_else(|| err!("{DIR}/{path}: an [[import]] has no name"))?;
-            let at = order.iter().position(|n| n == name).ok_or_else(|| {
-                err!("{DIR}/{path}: import {name} is not in {DIR}/{IMPORT_ORDER}")
-            })?;
+            let at = order.names().iter().position(|n| n == name);
+            let at = at.expect("the order holds every declared name");
             if slots[at].replace(&c.text).is_some() {
                 return Err(err!("{DIR}/{path}: import {name} is declared twice"));
             }
         }
-        for (name, slot) in order.iter().zip(&slots) {
+        for (name, slot) in order.names().iter().zip(&slots) {
             match slot {
                 Some(t) => out.push_str(t),
                 None => {
@@ -177,22 +171,30 @@ impl Decl {
         Ok(out)
     }
 
-    /// The names of `imports/order.toml`.
-    fn import_order(&self) -> Result<Vec<String>> {
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Order {
-            order: Vec<String>,
-        }
-        let text = self
-            .file(IMPORT_ORDER)
-            .ok_or_else(|| err!("{DIR}/{IMPORT_ORDER}: missing"))?;
-        let o: Order = toml::from_str(text).map_err(|e| err!("{DIR}/{IMPORT_ORDER}: {e}"))?;
-        for (i, n) in o.order.iter().enumerate() {
-            if o.order[..i].contains(n) {
-                return Err(err!("{DIR}/{IMPORT_ORDER}: {n} is listed twice"));
-            }
-        }
-        Ok(o.order)
+    /// The text of `imports/order.toml` with the optional imports it does not list appended, when there are any: `patchkit gen` writes it, so
+    /// the position of an optional import is recorded and stays.
+    pub fn recorded_order(&self) -> Result<Option<String>> {
+        let imports: Vec<_> = self.chunks().filter(|(_, c)| c.top() == "import").collect();
+        let order = self.order_of(&imports)?;
+        order.recorded(self.order_text()?)
+    }
+
+    /// The tables of every file but the import order, in path order.
+    fn chunks(&self) -> impl Iterator<Item = (&str, Chunk)> {
+        self.files()
+            .filter(|(path, _)| *path != IMPORT_ORDER)
+            .flat_map(|(path, text)| chunks(text).into_iter().map(move |c| (path, c)))
+    }
+
+    fn order_text(&self) -> Result<&str> {
+        self.file(IMPORT_ORDER)
+            .ok_or_else(|| err!("{DIR}/{IMPORT_ORDER}: missing"))
+    }
+
+    fn order_of(&self, imports: &[(&str, Chunk)]) -> Result<ImportOrder> {
+        let declared = imports
+            .iter()
+            .filter_map(|(_, c)| Some((c.name()?, c.string("requires").is_some())));
+        ImportOrder::new(self.order_text()?, declared)
     }
 }

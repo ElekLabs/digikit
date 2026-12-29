@@ -86,7 +86,9 @@ export function readRuntimeInterface(sdkSource: SdkSource, abiToml: string): Run
   const abi = parse(abiToml) as Table;
   const out: Record<string, Entry> = {};
 
-  addTables(out, 'import', tables(sdk.import));
+  // An import's `at` says where the runtime's function is, which no consumer sees. (The `at` of an abi.toml entry is part of it.)
+  const imports = tables(sdk.import).map((t) => Object.fromEntries(Object.entries(t).filter(([k]) => k !== 'at')));
+  addTables(out, 'import', imports);
   addTables(out, 'fn', tables(abi.fn));
   addTables(out, 'const', tables(abi.const));
   addTables(out, 'struct', tables(abi.struct));
