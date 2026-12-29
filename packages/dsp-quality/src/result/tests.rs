@@ -216,6 +216,7 @@ fn the_stock_reference_leaves_out_new_sound_and_what_could_not_be_judged() {
         row("volume", -40.0, false),
         row("volume", -5.0, true),
         row("sample start", -10.0, false),
+        json!({"knob": "pan", "excluded": "new sound", "click": {"moving_db": -8.0, "rest_db": -100.0}}),
     ]}));
     assert_eq!((found.click, found.zipper), (Some(-40.0), None));
 }
