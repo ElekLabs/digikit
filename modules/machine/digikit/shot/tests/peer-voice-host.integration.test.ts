@@ -1,3 +1,4 @@
+import { C_SANITIZE_FLAGS } from "@digi/test-support/c-harness";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ test("the MAIN voice host streams, refuses, binds, retires and shares the mailbo
         "-Wall",
         "-Wextra",
         "-Werror",
+        ...C_SANITIZE_FLAGS,
         "-I",
         join(root, "sdk/include"),
         "-I",
