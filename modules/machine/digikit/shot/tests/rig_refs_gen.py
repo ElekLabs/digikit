@@ -520,7 +520,7 @@ def generate(check: bool) -> None:
         2,
         {"start": t.word_of(120), "end": t.word_of(100)},
         3,
-        {0: (True, 20, n), 2: (True, 100, 120, False, True)},
+        {0: (True, 20, n), 2: (True, 120, 100)},
         ['kind = "voice-ends"\nafter = 0\nwithin = 4'],
     )
     # an END at or before START plays the piece between them (src/shot_piece.h), at least the closest knobs' (2 frames of the 200)
@@ -628,7 +628,7 @@ def generate(check: bool) -> None:
         3,
         {"start": w(60), "end": w(20)},
         3,
-        {0: (False, 0, n), 3: (False, 20, 60, False, True)},
+        {0: (False, 0, n), 3: (False, 20, 60)},
         ['kind = "voice-ends"\nafter = 0\nwithin = 5'],
     )
     live(
@@ -637,7 +637,7 @@ def generate(check: bool) -> None:
         1,
         {"start": w(150), "end": w(100)},
         6,
-        {0: (False, 0, n), 1: (False, 100, 150, False, True)},
+        {0: (False, 0, n), 1: (False, 100, 150)},
         ['kind = "voice-ends"\nafter = 0\nwithin = 6'],
     )
     # in a loop END sweeps down past START and back: the region shrinks to the shortest and grows on the other side
@@ -656,7 +656,7 @@ def generate(check: bool) -> None:
     lefts, rights, expect = [left], [right], {0: (False, 100, 140, True)}
     for k, (end, frames) in enumerate(sweep):
         assert t.region(params["start"], w(end), n) == frames, end
-        expect[3 + 2 * k] = (False, *frames, True, end <= 101)
+        expect[3 + 2 * k] = (False, *frames, True)
         left, right = s.step(2, {"end": w(end)})
         lefts.append(left)
         rights.append(right)
@@ -684,8 +684,8 @@ def generate(check: bool) -> None:
         ],
         right=True,
     )
-    # an LFO on END, a block at a time: the cursor may move only when it wraps, never in every block (a ramp sample shows each move as a jump).
-    # Two octaves down, so that the edge moves much faster than the sound
+    # an LFO on one edge of a loop, a block at a time: the cursor may move only when it wraps, never in every block (a ramp sample shows each move as
+    # a jump). Two octaves down, so that the edge moves much faster than the sound
     frames = 1600
     ramp = np.rint(np.linspace(-16000, 16000, frames)).astype(np.int16)
     ramp_file = out / "ref/gen-ramp-1600.i16"
@@ -694,17 +694,26 @@ def generate(check: bool) -> None:
         assert ramp_file.read_bytes() == ramp_bytes
     else:
         ramp_file.write_bytes(ramp_bytes)
-    start_word = 64 << 8
-    # in reverse, END stays below START here: an END that falls past a reverse cursor while ahead of START restarts it in every block, as it did before
-    for tag, mode, lo, hi, periods in (
-        ("forward loop, END across START", t.FWD_L, 8, 120, (75, 24, 8)),
-        ("reverse loop, END below START", t.REV_L, 8, 62, (75, 24, 8)),
-        ("reverse loop, END across START slowly", t.REV_L, 8, 120, (300,)),
+    # (name, PLAY, the edge the LFO moves, its range, the other edge, the blocks of a cycle)
+    for tag, mode, edge, lo, hi, other, periods in (
+        ("forward loop, END across START", t.FWD_L, "end", 8, 120, 64, (75, 24, 8)),
+        (
+            "forward loop, START rising and falling",
+            t.FWD_L,
+            "start",
+            8,
+            100,
+            127,
+            (75, 24),
+        ),
+        ("reverse loop, END rising and falling", t.REV_L, "end", 16, 120, 8, (75, 24)),
+        ("reverse loop, END across START", t.REV_L, "end", 8, 120, 64, (75, 24, 8)),
     ):
         reverse = mode == t.REV_L
+        fixed = "start" if edge == "end" else "end"
         for period in periods:
             blocks = min(max(2 * period, 96), 300)
-            ends = [
+            words = [
                 int(
                     (lo + hi) / 2 * 256
                     - (hi - lo) / 2 * 256 * np.cos(2 * np.pi * k / period)
@@ -712,13 +721,15 @@ def generate(check: bool) -> None:
                 for k in range(blocks)
             ]
             expect = {}
-            for k, end in enumerate(ends):
-                crossed = (
-                    t.frames_of(end, frames) <= t.frames_of(start_word, frames) + 1
+            for k, word in enumerate(words):
+                region = {edge: word, fixed: other * 256}
+                expect[k] = (
+                    reverse,
+                    *t.region(region["start"], region["end"], frames),
+                    True,
                 )
-                expect[k] = (reverse, *t.region(start_word, end, frames), True, crossed)
             wraps: list[int] = []
-            _, a, b, _, c = expect[0]
+            _, a, b, _ = expect[0]
             y = t.model(
                 ramp,
                 a,
@@ -728,18 +739,18 @@ def generate(check: bool) -> None:
                 blocks,
                 expect,
                 loop=True,
-                crossed=c,
                 moved=wraps,
             )
-            name = f"crossed-lfo-{'rev' if reverse else 'fwd'}-{lo}-{hi}-{period}"
+            name = f"lfo-{'rev' if reverse else 'fwd'}-{edge}-{lo}-{hi}-{period}"
             steps = [
-                f"{{ note = 36, vel = 100, params = {params_text({**DEF, 'start': start_word, 'end': ends[0], 'play': mode})} }}"
+                f"{{ note = 36, vel = 100, params = {params_text({**DEF, edge: words[0], fixed: other * 256, 'play': mode})} }}"
             ] + [
-                f"{{ trigger = false, params = {{ end = {end} }} }}" for end in ends[1:]
+                f"{{ trigger = false, params = {{ {edge} = {word} }} }}"
+                for word in words[1:]
             ]
             pool = pool_text(frames=frames, planes="ref/gen-ramp-1600.i16")
             cases.append(
-                f'[[case]]\nname = "an LFO on END, {tag}: {period} blocks a cycle"\ndevices = ["{PAIRED[0]}"]\ncontext = "friendly"\n'
+                f'[[case]]\nname = "an LFO, {tag}: {period} blocks a cycle"\ndevices = ["{PAIRED[0]}"]\ncontext = "friendly"\n'
                 f'pool_ctl = "_shot_sample_ctl"\nstep = [\n  '
                 + ",\n  ".join(steps)
                 + f",\n]\n\n{pool}\n"

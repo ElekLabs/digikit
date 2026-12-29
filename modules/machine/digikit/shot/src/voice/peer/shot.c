@@ -71,11 +71,11 @@ INLINE uint32_t frame_of(int32_t word, uint32_t frames)
 }
 
 /* The frames a note plays, [start, end) (src/shot_piece.h). */
-INLINE int region_of(const int32_t *params, uint32_t frames, uint32_t *start, uint32_t *end)
+INLINE void region_of(const int32_t *params, uint32_t frames, uint32_t *start, uint32_t *end)
 {
     *start = frame_of(params[SHOT_P_START], frames);
     *end = frame_of(params[SHOT_P_END], frames);
-    return shot_piece(start, end, frames);
+    shot_piece(start, end, frames);
 }
 
 /* The cursor rate magnitude, Q16.16: srcrate / 48000 * 2^x with x in octaves = (semitones * 2048) / 24576. */
@@ -180,7 +180,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     int32_t v[DK_BLOCK];
     uint32_t i, mode, frames, rate, base, gain, step, first, last;
     int32_t lo, hi, idx, end, start;
-    uint32_t frac, forced = 0, done = 0, reverse, loop, crossed;
+    uint32_t frac, forced = 0, done = 0, reverse, loop;
     const int16_t *pcm;
     for (i = 0; i < DK_BLOCK; ++i)
         out[i] = 0, v[i] = 0;
@@ -201,7 +201,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     mode = mode > SHOT_PLAY_FWD ? SHOT_PLAY_FWD : mode;
     reverse = mode <= SHOT_PLAY_REV_LOOP;
     loop = mode == SHOT_PLAY_REV_LOOP || mode == SHOT_PLAY_FWD_LOOP;
-    crossed = region_of(params, frames, &first, &last);
+    region_of(params, frames, &first, &last);
     start = (int32_t)first;
     end = (int32_t)last;
     rate = rate_of(in->pitch, params[SHOT_P_PITCH], rate);
@@ -209,15 +209,15 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     hi = end;
     idx = s->index;
     frac = s->frac;
-    /* A crossed piece (src/voice/shot_voice.h): a cursor behind it plays on into it, so that an edge that moves faster than the sound cannot
-       restart it in every block. Not in a loop whose far edge the block can reach: there the cursor goes into the region, as a wrap does. */
-    if (crossed) {
+    /* In a loop a cursor behind the piece (below it forward, above it in reverse) plays on into it, so that an edge that moves faster than the
+       sound cannot restart it in every block. Not when the block can reach the far end: there the cursor goes into the region, as a wrap does. */
+    if (loop) {
         const int32_t travel =
             (int32_t)(rate >> 11) + 1; /* the frames a block of 32 can move, rounded up */
         if (!reverse) {
-            if (loop && idx < lo && idx + travel < hi)
+            if (idx < lo && idx + travel < hi)
                 lo = idx;
-        } else if (idx >= hi && (!loop || idx - travel >= lo)) {
+        } else if (idx >= hi && idx - travel >= lo) {
             hi = idx + 1;
         }
     }

@@ -245,7 +245,7 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     wave.window = view.window;
     /* The markers frame the piece that plays: an END before START swaps them, and the knob that turns then moves the other line. */
     int crossed = end_frame < start_frame;
-    (void)shot_piece(&start_frame, &end_frame, frames);
+    shot_piece(&start_frame, &end_frame, frames);
     wave.start_frame = start_frame;
     wave.end_frame = end_frame;
     wave.active = (view.end_active != 0) != crossed ? DK_RANGE_END : DK_RANGE_START;

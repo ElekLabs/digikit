@@ -8,9 +8,9 @@
             published one below it, else the nearest above; silent only when none is published. Latched at note-on.
      START, END  frame = round(frames * word / SHOT_WORD_SPAN), at most `frames`. Read every block. An END at or before START gives the piece
             between them, never shorter than the closest knobs (src/shot_piece.h).
-            With such a piece a cursor behind it (below it forward, above it in reverse) plays on into it and is not moved or cut; only one
-            past its far end wraps or ends. A loop whose far end the block can reach (32 frames of travel) wraps early instead.
      PLAY   mode = word >> 8, at most 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD. Read every block; a change flips the direction at the cursor.
+     Loops  a cursor behind [START, END) (below it in FWD.L, above it in REV.L) is not moved: it plays on into the piece. One past the far end
+            wraps into it. When the block (32 frames of travel) can reach the far end, a cursor behind the piece goes into it at once.
      PITCH  SHOT_PITCH_NEUTRAL plays the note unchanged, each unit is 3/8 semitone.
    The cursor rate in frames per output sample, Q16.16, is srcrate / 48000 * 2^((note - 60 + (PITCH - NEUTRAL) * 3 / 2048) / 12), limited to
    1 .. SHOT_RATE_MAX. Every block is scaled by the stock gain; the block in which the voice ends falls by gain / 31 per sample (the end ramp).

@@ -119,14 +119,12 @@ def model(
     blocks,
     schedule=None,
     loop=False,
-    crossed=False,
     moved=None,
 ):
     """The reader's output for one plane: split cursor, linear interpolation in float32, a zero tail after the end.
     Every block is multiplied by the stock gain G; the block in which the cursor passes the end by the running float32 gain G - k * G / 31.
-    `crossed` (or the fifth word of a schedule entry): the piece comes from an END at or before START (`region`). A cursor behind it then plays on
-    into it, unless it loops and the block can reach the far end.
-    `schedule` maps a block index to the (reverse, start, end), with loop and crossed after it, in frames that hold from that block on; the
+    When looping, a cursor behind the region (below it forward, above it in reverse) plays on into it, unless the block can reach the far end.
+    `schedule` maps a block index to the (reverse, start, end), with loop after it, in frames that hold from that block on; the
     cursor continues. The range is [0, end) forward and [start, end) in reverse and when looping. A cursor outside it renders the block over
     the whole sample and ends the voice; when looping it moves into the region (START forward, END - 1 in reverse) instead.
     `moved` (a list) collects the frames of output at which a looping cursor was moved: by the region length, or into the region at a block's start.
@@ -140,17 +138,16 @@ def model(
         if schedule and blk in schedule:
             reverse, start, end, *rest = schedule[blk]
             loop = bool(rest and rest[0])
-            crossed = bool(rest[1:] and rest[1])
         if done:
             continue
         step = -mag if reverse else mag
         lo, hi = (start, end) if reverse or loop else (0, end)
-        if crossed:
+        if loop:
             travel = (mag >> 11) + 1
             index = pos // 65536
-            if not reverse and loop and index < lo and index + travel < hi:
+            if not reverse and index < lo and index + travel < hi:
                 lo = index
-            elif reverse and index >= hi and (not loop or index - travel >= lo):
+            elif reverse and index >= hi and index - travel >= lo:
                 hi = index + 1
         forced = not lo <= pos // 65536 < hi
         if forced and loop and lo < hi:
