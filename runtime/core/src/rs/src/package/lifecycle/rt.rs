@@ -440,7 +440,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// Take module record `rec` down for the live job, called each pass until it is over: its live consumers and the module itself, no service
-    /// (`take_down_closure`). The steps that can answer busy run first, while the module is whole, so that the job can give its tick back.
+    /// (`take_down_closure`). The DSP side is asked first, while the module is whole, so that the job can give its tick back; once the manager has started
+    /// (`Change::Waiting`) the module is leaving and is never given back.
     pub unsafe fn unload(&mut self, rec: usize) -> Change {
         let id = PackageId(rec as u8);
         let Some(m) = self.mgr() else {
@@ -455,11 +456,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         if m.is_leaving(id) {
             return Change::Waiting;
         }
-        if !self
-            .session
-            .loader
-            .as_mut()
-            .is_some_and(|l| l.package_retire_ready(id))
+        // the manager's own refusal comes before a DSP row is cleared
+        if m.restore_pending().is_some()
+            || !self
+                .session
+                .loader
+                .as_mut()
+                .is_some_and(|l| l.package_dsp_ready(id))
         {
             return Change::Unchanged(E_BUSY);
         }
@@ -475,7 +478,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// The end of a live change: take down the services that nothing needs and that may leave (`PackageManager::take_down_unneeded`). `OK`, or `E_BUSY` while the job asks
-    /// again: a service that would leave has work of its own in flight, a file or I/O step of a service still runs, or a service is still leaving.
+    /// again: a service that would leave has work of its own in flight, or a service is still leaving (a file or I/O step of it still runs).
     pub unsafe fn sweep(&mut self) -> i32 {
         let Some(m) = self.mgr() else {
             return OK;
@@ -485,7 +488,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
         let (order, busy) = m.unneeded();
         for &p in order.as_slice() {
-            if !self.loader().package_retire_ready(p) {
+            if !self.loader().package_dsp_ready(p) {
                 return E_BUSY;
             }
         }
@@ -882,7 +885,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 // a take-down that waits for a task to park (`Down::Busy`) keeps the job in `Reclaiming`: the event comes again on a later pass
                 if matches!(quiesced, OK | E_NOT_FOUND)
                     && !crate::package::records::menus_held(rec)
-                    && self.loader().package_retire_ready(id)
+                    && self.loader().package_dsp_ready(id)
                     && matches!(self.take_down_dsp(rec), Down::Done(true))
                 {
                     self.loader().processor_reclaimed(rec);
