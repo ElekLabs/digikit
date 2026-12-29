@@ -66,6 +66,7 @@ impl Controller {
             }
             let mut v = self.engine.cf_profile()?;
             v["core"] = "main".into();
+            v["enabled"] = self.profiling().cf_wanted().into();
             v["controller_cpu_ns"] = elektron_native_boot::thread_cpu_ns().into();
             v["restarts"] = restarts.into();
             Ok(v)
@@ -91,6 +92,7 @@ impl Controller {
             return Ok(json!({"enabled": on, "core": "peer"}));
         }
         let mut v = self.engine.peer_profile()?;
+        v["enabled"] = self.profiling().peer_wanted().into();
         v["restarts"] = restarts.into();
         Ok(v)
     }
