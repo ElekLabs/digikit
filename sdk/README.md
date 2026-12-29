@@ -105,6 +105,8 @@ What the declaration also needs depends on where the function is:
 
 Do not add the name to `imports/order.toml`. A module binds a call by its name, so the place of the name has no effect on a module. Thus two branches that each add a call merge without a conflict. There is one exception: an optional call (`requires`) has a fixed place, because the resident core gives these calls to the system package by position. `patchkit gen` adds it at the end of `order.toml`; commit that line. It also needs its name in the `optional` list of `runtime/core/module.toml`. The check `import-order` (part of `lint`) refuses a change of these places.
 
+Two branches that each add a call can still get a conflict in the generated files, and in the function files when both add at one place. Do not solve a conflict in a generated file by hand: take one side of the file, then run `mise run gen:modules`, which writes it again.
+
 A call with `kind = "helper"` has its C declaration in a header that you write by hand, and no generated function type. Do not use `kind` for a new call unless its prototype needs a C type that `sig` cannot give.
 
 ## Entry point and services
