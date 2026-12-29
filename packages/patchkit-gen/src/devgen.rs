@@ -130,6 +130,9 @@ struct InputDoc {
     /// <dk/shared/key_labels.h>.
     #[serde(default)]
     key_labels: BTreeMap<String, String>,
+    /// `[input.leds]`: LED name = the id the firmware's LED calls take for it (the panel LED's index + 1; finding 250).
+    #[serde(default)]
+    leds: BTreeMap<String, u64>,
     /// `[input.key_flags]`: the bits of the key event's flags word (+0x10), named by meaning.
     #[serde(default)]
     key_flags: Option<KeyFlagsDoc>,
@@ -586,6 +589,8 @@ struct Entry {
     key_labels: BTreeMap<String, String>,
     /// The key id of encoder A's push (`[input.click] first_encoder`); 0: the device names none.
     click_first: u64,
+    /// `[input.leds] NO`; 0: the device names none.
+    no_led: u64,
     fx: FxF,
     rows: RowsF,
     profile: ProfileF,
@@ -1015,6 +1020,12 @@ impl Facts {
             let keys = key_facts(&short, d.input.as_ref().map(|i| &i.keys))?;
             let click_first = click_facts(&short, d.input.as_ref())?;
             let key_labels = key_label_facts(&short, d.input.as_ref())?;
+            let no_led = d
+                .input
+                .as_ref()
+                .and_then(|i| i.leds.get("NO"))
+                .copied()
+                .unwrap_or(0);
             swallowed_release_facts(&short, d.input.as_ref())?;
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.get("fx_slots")?, l.get("send_slots")?)?;
@@ -1089,6 +1100,7 @@ impl Facts {
                         input,
                         keys,
                         click_first,
+                        no_led,
                         key_labels,
                         fx,
                         rows,
@@ -3202,6 +3214,29 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     )
 }
 
+/// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (`[input.leds]`;
+/// 0: none). A device without the two keys has no entry.
+fn rust_midi_panel(module: &str, facts: &Facts, devs: &[&String]) -> String {
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        let no = e.keys.get("NO").copied().unwrap_or(0);
+        if e.click_first == 0 || no == 0 {
+            continue;
+        }
+        let _ = writeln!(
+            body,
+            "    DevicePanel {{\n        device: {},\n        first_push: {},\n        no_key: {no},\n        no_led: {},\n    }},",
+            e.digikit.id, e.click_first, e.no_led
+        );
+        n += 1;
+    }
+    format!(
+        "// {module}: {NOTE}.\n// The facts of each device file that LEARN of the midi service reads.\n\nuse super::DevicePanel;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DevicePanel; {n}] = [\n{body}];\n"
+    )
+}
+
 /// The machines service's turn table: for each device the feel of every role of a module parameter (`[modules.feel.roles]`), in the order of the `DK_ROW_*` values.
 fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let part = |p: patchkit_module::feel_model::FeelPart| {
@@ -3650,6 +3685,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_service_device(module, facts, &devs)));
+            }
+            "rust-midi-panel" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-midi-panel` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_midi_panel(module, facts, &devs)));
             }
             "rust-feel-rows" => {
                 if g.path.contains("{dev}") {

@@ -43,6 +43,16 @@ mark = "V"
 rule = "fw/view:cf_func"
 
 [[anchor]]
+name = "cf.view.fn.led_pulse"
+cpu = "cf"
+kind = "code"
+addr = 0x40113c58
+len = 4
+sha256 = "6240ed2cbe7b6b6b8b2f0e7fd4de1ee3c458134434d8e29ef7acf254b42fcf12"
+mark = "D"
+rule = "fw/view:cf_func"
+
+[[anchor]]
 name = "cf.view.fn.view_controller_push"
 cpu = "cf"
 kind = "data"

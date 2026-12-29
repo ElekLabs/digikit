@@ -104,6 +104,8 @@ void dk_fw_view_brain_push(uint8_t *menu, const shared_ptr *sp) __asm__("cf.view
 uint8_t * dk_fw_view_brain_view_manager(uint8_t *brain) __asm__("cf.view.fn.brain.view_manager");
 /* `View::invalidate(View *)`, DT2 0x4011b126, DN2 0x4011ca9a (34 bytes): when +0x17 is clear sets +0x14 and tail-jumps through the manager (+0x2c) to set the redraw flag VC+0x20. The render draws only when that flag is set, from the topmost opaque view up. */
 void dk_fw_view_invalidate(uint8_t *view) __asm__("cf.view.fn.invalidate");
+/* Show `value` on the panel LED `id` - 1 for `ticks` of about 8 ms, then the firmware's own state shows again (DT2 0x40133e58, DN2 0x40132240, ST 0x40113c58; finding 250). Called from the UI task. On ST it sends to the panel MCU's UART only; nothing of the analog side or the FPGA. */
+void dk_fw_view_led_pulse(uint32_t id, uint32_t ticks, uint32_t value) __asm__("cf.view.fn.led_pulse");
 /* Converting copy `shared_ptr<View>(const shared_ptr<Derived> &)` for a class with its View sub-object at +0x38 (the Menu views): out.ptr = src.ptr + 0x38 (0 stays 0), out.ctl = src.ctl, and the use count of the control block is incremented. It does not make a new control block; a raw pointer cannot be wrapped with it. The caller releases `out` afterwards. */
 void dk_fw_view_shared_ptr_as_view(shared_ptr *out, const shared_ptr *src) __asm__("cf.view.fn.shared_ptr_as_view");
 /* `ViewController::push(mgr, shared_ptr<View> *, exclusive)`. */

@@ -1622,6 +1622,12 @@ pub mod view {
     }
 
     unsafe extern "C" {
+        /// Show `value` on the panel LED `id` - 1 for `ticks` of about 8 ms, then the firmware's own state shows again (DT2 0x40133e58, DN2 0x40132240, ST 0x40113c58; finding 250). Called from the UI task. On ST it sends to the panel MCU's UART only; nothing of the analog side or the FPGA.
+        #[link_name = "cf.view.fn.led_pulse"]
+        pub fn led_pulse(id: u32, ticks: u32, value: u32);
+    }
+
+    unsafe extern "C" {
         /// Converting copy `shared_ptr<View>(const shared_ptr<Derived> &)` for a class with its View sub-object at +0x38 (the Menu views): out.ptr = src.ptr + 0x38 (0 stays 0), out.ctl = src.ctl, and the use count of the control block is incremented. It does not make a new control block; a raw pointer cannot be wrapped with it. The caller releases `out` afterwards.
         #[link_name = "cf.view.fn.shared_ptr_as_view"]
         pub fn shared_ptr_as_view(

@@ -483,6 +483,10 @@ key = "FLTR"
 [input.click]
 first_encoder = 41
 
+# The ids the firmware's LED calls take (the panel LED's index + 1, devices/*-leds.toml). NO: LEARN of the midi service blinks it (finding 250).
+[input.leds]
+NO = 14
+
 [input.key_flags]
 press = 0
 func = 1
