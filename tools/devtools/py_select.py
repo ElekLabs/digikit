@@ -48,6 +48,17 @@ PY_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("mypy", [sys.executable, "-m", "mypy"]),
     # the generated sources match sdk/decl, devices/*.toml and abi.toml (mise run gen:modules)
     ("gen-check", [sys.executable, "-m", "tools.patchkit.patchkit", "gen", "--check"]),
+    # the Workbench's test schema of the reader views is what reader_views writes
+    (
+        "views-schema-check",
+        [
+            sys.executable,
+            "-m",
+            "tools.firmware.reader_views",
+            "--check",
+            "apps/desktop/src-tauri/src/symbols/index/fixtures/schema.sql",
+        ],
+    ),
 )
 PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (

@@ -1,7 +1,7 @@
 // The controls of the MIDI Controller: what each knob has sent and which pads are held. A knob that has sent nothing to what it now points
-// at (channel and number) has no value: the panel cannot read the device's. Every way a pad can be let go ends in `release`; a
+// at (target, channel and number) has no value: the panel cannot read the device's. Every way a pad can be let go ends in `release`; a
 // note off goes to the channel and key its note on used. Host tests: tests/midi/midi-controller.test.ts.
-import { createEffect, createSignal, type Accessor } from 'solid-js';
+import { createEffect, createSignal, on, type Accessor } from 'solid-js';
 import { KNOBS, addressLabel, type MidiSettingsOwner } from './midi-settings';
 import type { MidiStream } from '@digi/workbench-core/midi/midi-stream.ts';
 
@@ -11,16 +11,19 @@ export const FIRST_KEY = 48;
 /** Where a knob without a value starts when it is turned. */
 export const MIDDLE = 64;
 
+/** No knob has sent anything. */
+const unsent = (): undefined[] => Array.from({ length: KNOBS }, () => undefined);
+
 export function createMidiController(options: {
   settings: Pick<MidiSettingsOwner, 'value'>;
   /** Why nothing can be sent; '' when it can. */
   off: Accessor<string>;
-  stream: Pick<MidiStream, 'push' | 'dropKnobs'>;
+  /** The target that is played: another one has none of the knob values. */
+  player: Accessor<string | undefined>;
+  stream: Pick<MidiStream, 'push' | 'clear'>;
 }) {
-  const { settings, off, stream } = options;
-  const [sent, setSent] = createSignal<readonly ({ to: string; value: number } | undefined)[]>(
-    Array(KNOBS).fill(undefined),
-  );
+  const { settings, off, player, stream } = options;
+  const [sent, setSent] = createSignal<readonly ({ to: string; value: number } | undefined)[]>(unsent());
   const [held, setHeld] = createSignal<ReadonlyMap<number, { channel: number; key: number }>>(new Map());
 
   const release = (pad: number) => {
@@ -36,8 +39,9 @@ export function createMidiController(options: {
   createEffect(() => {
     if (!off()) return;
     releaseAll();
-    stream.dropKnobs();
+    stream.clear();
   });
+  createEffect(on(player, () => setSent(unsent()), { defer: true }));
 
   /** What knob `knob` points at. */
   const target = (knob: number) => {

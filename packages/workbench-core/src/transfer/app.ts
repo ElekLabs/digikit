@@ -2,6 +2,7 @@
 // the life of the window, built once from the app's environment and passed down (app-context.ts). There is no module-level state: a test builds
 // an app over fakes (`memoryKeyValue`, a SessionHub that makes fake sessions, a TransferEnv of stubs); the desktop (main.tsx) and the site
 // (web-env.ts, `createWebTransferApp`) each build one at startup.
+import { holdsTarget } from '../jobs/jobs-core.ts';
 import { createJobs, type JobsApp } from '../jobs/jobs.ts';
 import { createLibraryReader, type LibraryReader } from '../library/library-reader.ts';
 import type { KeyValue } from '../storage.ts';
@@ -56,7 +57,14 @@ export function createTransferApp(
 ): TransferApp {
   const { storage, sessions } = deps;
   const inventory = createModuleInventory();
-  const jobs = createJobs((line) => env.logJob(line));
+  const jobs = createJobs(
+    (line) => env.logJob(line),
+    // after a flash, and after work that did not finish, the target may still wait for firmware blocks: it owes an answer before it is trusted
+    ({ group, writesFlash, done }) => {
+      if ((writesFlash || !done) && holdsTarget(group, target.target().kind === 'emulator'))
+        connection.doubt(writesFlash ? 'update' : 'failed');
+    },
+  );
   const state = createTransferState({
     env,
     storage,

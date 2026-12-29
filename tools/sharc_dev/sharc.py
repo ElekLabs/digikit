@@ -1219,7 +1219,7 @@ class Image:
 
     def card(self, fn, listing_n=8, *, caller_limit=None):
         """A deterministic, compact text card for one function: header,
-        roots reaching it, callers/callees (with any note's role/summary),
+        roots reaching it, callers/callees, its AI note,
         literals and datarefs, resolved memory reads/writes grouped by
         known structure (see _describe_address), loops, float-compute
         density, a cross-image match, and a listing (full when short,
@@ -1246,7 +1246,10 @@ class Image:
         own_note = self.notes(entry)
         if own_note:
             n = own_note[0]
-            L.append("note: role=%s  %s" % (n.get("role"), n.get("summary") or ""))
+            L.append(
+                "AI note, not checked: role=%s  %s"
+                % (n.get("role"), n.get("summary") or "")
+            )
 
         root_rows = self.db.execute(
             "SELECT r.kind, MIN(rc.depth) FROM reach rc JOIN roots r "
@@ -1263,14 +1266,6 @@ class Image:
             )
         )
 
-        def _role_suffix(fn_hex):
-            if fn_hex is None:
-                return ""
-            rows = self.notes(int(fn_hex, 16))
-            if not rows or not rows[0].get("summary"):
-                return ""
-            return " -- %s: %s" % (rows[0].get("role") or "?", rows[0]["summary"])
-
         callers = self.callers(entry)
         seen, caller_bits = set(), []
         for c in callers:
@@ -1279,12 +1274,7 @@ class Image:
                 continue
             seen.add(key)
             caller_bits.append(
-                "%s(%s)%s"
-                % (
-                    c["from_function"] or c["from_sw"],
-                    c["kind"],
-                    _role_suffix(c["from_function"]),
-                )
+                "%s(%s)" % (c["from_function"] or c["from_sw"], c["kind"])
             )
         shown_callers = caller_bits[:caller_limit]
         omitted_callers = len(caller_bits) - len(shown_callers)
@@ -1300,7 +1290,7 @@ class Image:
             "callees (%d): %s"
             % (
                 len(callees),
-                "; ".join("%s%s" % (c, _role_suffix(c)) for c in callees) or "none",
+                "; ".join(callees) or "none",
             )
         )
 

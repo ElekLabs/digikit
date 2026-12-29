@@ -47,6 +47,7 @@ from tools.firmware.query_db import (
 )
 from tools.sharc_dev import (
     reader_content,
+    sharc_ai_notes,
     sharc_flow,
     sharc_jumps,
     sharc_names,
@@ -502,7 +503,7 @@ def dsp_names(
 ) -> dict[int, sharc_names.Name]:
     """The known name of each function of `image` that has one. `more` are candidates of other sources."""
     with closing(Sharc(image, database)) as src:
-        anchors, notes = src.declared_anchors(), src.note_records()
+        anchors = src.declared_anchors()
     findings = sharc_names.finding_names(image)
     # The file is written by hand, so a wrong address in it is an error.
     wrong = sorted(set(findings) - set(d.fn))
@@ -515,8 +516,6 @@ def dsp_names(
         [
             sharc_names.port_names(anchors),
             findings,
-            sharc_names.note_names(notes),
-            sharc_names.carried_from(image, d.hs),
             *more,
             sharc_names.rule_names({f: v[3] for f, v in d.fn.items()}),
         ]
@@ -737,6 +736,7 @@ def write_function_index(
             "INSERT INTO function_notes VALUES (?,?,?,?,?,?,?,?,?,?)",
             ((image, *row) for row in notes.values()),
         )
+        sharc_ai_notes.write(db, image, sharc_ai_notes.of_image(image, notes, d.hs))
         db.execute("DROP TABLE IF EXISTS function_index_meta")
         db.execute(
             "CREATE TABLE function_index_meta (key TEXT PRIMARY KEY, value TEXT)"

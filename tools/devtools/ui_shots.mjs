@@ -254,8 +254,49 @@ async function aboutStill(p) {
   await p.wait(300);
 }
 
+/** Search on the Firmware page's Explore tab (the preview's made-up index). */
+const explore = async (p, text) => {
+  await p.click(/^Explore$/);
+  await p.until("document.querySelector('.explore-release .explore-muted')", 'No database date');
+  // the tabs' thumb slides to its place
+  await p.wait(400);
+  if (!text) return;
+  await p.eval(
+    `(() => { const f = document.querySelector('.explore input[type=search]'); f.focus(); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new InputEvent('input', { bubbles: true })); })()`,
+  );
+  await p.until("document.querySelector('.explore-list')", 'No results');
+};
+
 const SCENES = [
   ...analyzerScenes,
+  { name: 'firmware-explore-empty', q: 'page=firmware', size: WIDE, steps: (p) => explore(p) },
+  { name: 'firmware-explore-results', q: 'page=firmware', size: WIDE, steps: (p) => explore(p, 'demo') },
+  {
+    name: 'firmware-explore-function',
+    q: 'page=firmware',
+    size: WIDE,
+    steps: async (p) => {
+      await explore(p, 'cutoff');
+      await p.click(/^Demo cutoff/, '[role=option]');
+      await p.until("document.querySelector('.explore-facts')", 'No function page');
+    },
+  },
+  {
+    name: 'firmware-explore-parameter',
+    q: 'page=firmware',
+    size: WIDE,
+    steps: async (p) => {
+      await explore(p, 'cutoff');
+      await p.click(/^Demo · Amount/, '[role=option]');
+      await p.until("document.querySelector('.explore-page .explore-path')", 'No parameter page');
+    },
+  },
+  {
+    name: 'firmware-explore-missing',
+    q: 'page=firmware&noMainDb',
+    size: WIDE,
+    steps: (p) => explore(p, 'demo'),
+  },
   {
     name: 'performance-emulator',
     q: '',

@@ -42,6 +42,8 @@ function fake(opts: { hangOnPause?: number; fwId?: string | null } = {}) {
       ...(opts.fwId === null ? {} : { fw_id: opts.fwId ?? 'ab12' }),
     }),
     modules: async () => [],
+    sendMidi: async (messages: readonly Uint8Array[]) =>
+      void sent.push(...messages.map((m) => Array.from(m).join(','))),
     // no debug log: the event reader cannot start, the run goes on without it
     logPage: async () => {
       throw new Error('no log');
@@ -60,8 +62,6 @@ function fake(opts: { hangOnPause?: number; fwId?: string | null } = {}) {
     deps: {
       session,
       emulator: true,
-      sink: { send: async (b: Uint8Array) => void sent.push(Array.from(b).join(',')) },
-      call: async <T>() => ({ queued: 0 }) as T,
       files,
     },
     ac,

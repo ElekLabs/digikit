@@ -49,12 +49,15 @@ in the catalog). The first source that has one wins (`tools/sharc_dev/sharc_name
 | --- | --- |
 | `port` | a declared `dsp.*.fn.*` anchor of `ports/` at the entry |
 | `finding` | `tools/sharc_dev/names/<image>.toml`: read by hand, in our words, with the finding |
-| `note` | an authoring note of this image |
-| `carried` | a 1.16 note of the function with the same relocation hash, with high or medium confidence (needs the `dt2-1.16` database) |
 | `observed` | the parameters the function was seen to derive state from in the emulator ([observations](#emulator-observations)) |
 | `observed` | then the observed name of the function of the paired device that matches strictly (needs both releases in one run, `--other-syx` or `fw build --other`) |
-| `carried` | then a 1.16 note with another confidence |
 | `rule` | the decoder's label |
+
+The authoring notes name no function. They were written by AI, and nothing checked them. A function has the note
+of its image, else the note of the 1.16 function with the same relocation hash (needs the `dt2-1.16` database).
+The reader views give it as evidence of the kind `ai_note`, with its release and confidence
+(`tools/sharc_dev/sharc_ai_notes.py`); Workbench shows it folded under **AI note**, and a search finds its text
+last.
 
 The same names go to the table `function_names`, so Workbench and `review.addrmap.json` show them. The column
 `params` names the parameters whose words of the ColdFire-to-DSP frame the function loads at an exact address, so
@@ -189,11 +192,18 @@ the columns and their version. Read `views_version` in `x_meta` first, then chec
 it has no `stale` row: that row means an analysis step changed the database after the views were written
 (run the command below). A part that a database lacks is an empty view with a `missing:` row in `x_meta`.
 
-The views are at version 2. In `x_function`, `name` is bare (no `~`), `mark` (`sure` for a declared or checked
-name, else `guess`) replaces `name_mark`, `label` holds the decoder's guess where there is no name, and
-`carried_from_release` and `carried_from_entry` say where a name was taken from. The new view `x_responds`
-(`entry`, `parameter_id`, `case_id`, `how`, `first_ms`) has one row per case; `how` and `first_ms` are already
-combined over the cases of a function and parameter. The command below lifts a version 1 database.
+The views are at version 3. In `x_function`, `name` is bare (no `~`), `label` holds the decoder's guess where
+there is no name, and `carried_from_release` and `carried_from_entry` say where a name was taken from. `mark` is
+`sure` for a symbol of the image, and for a declared or written down name whose entry is marked V; every other
+name is a `guess`. `x_responds` (`entry`, `parameter_id`, `case_id`, `how`, `first_ms`) has one row per case;
+`how` and `first_ms` are already combined over the cases of a function and parameter.
+
+A version 1 or 2 ColdFire database takes the command below. A DSP database of those versions names functions
+from AI notes, so build it again:
+
+```sh
+uv run python -m tools.coldfire.fw build -i dt2-1.17 --core dsp --other dn2-1.12
+```
 
 A reader's test data takes the schema from the module that writes it:
 
@@ -222,6 +232,12 @@ sqlite3 out/firmware/dt2-1.17/dsp/firmware.sqlite \
 The query and the ranking belong to the reader. `x_search` is a trigram table, so a term of one or two
 characters needs `LIKE`, as `MATCH` cannot find it. Keep a `LIMIT`: a term that nearly every function has, such
 as `FUN_`, is ranked over all of them and takes about 0.5 s on a main OS database.
+
+The Workbench desktop app reads these views on **Firmware → Explore**: one list of everything in a release
+(parameters, DSP functions, main processor functions) that the search and the filters narrow, a page per
+function and per parameter, and the profiler's DSP hotspot links. It takes the
+databases that Settings → Symbols names for the release, and shows for a missing, old or stale one the
+command to run.
 
 ## Query the catalog
 

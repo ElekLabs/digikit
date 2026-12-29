@@ -11,6 +11,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from tools.coldfire import cfdb
 from tools.firmware import reader_views
 from tools.firmware.query_db import (
     ROOT,
@@ -108,6 +109,7 @@ def _functions(
     else:
         content.missing["x_function.role"] = "no atlas: run fw build"
     pairs = _pairs(db, image, content)
+    marks = cfdb.name_marks(image)
 
     # A declared name is an `.fn.` anchor at the entry; every anchor inside a function is evidence of it.
     entries = [f[0] for f in functions]
@@ -145,14 +147,16 @@ def _functions(
             "pair_release": None,
             "pair_entry": None,
         }
-        ref = None
+        ref, mark = None, ""
         if entry in declared:
             a = declared[entry]
             row.update(name=a["name"], name_source="declared")
             row["text"] = a["doc"] or None
+            mark = a.get("mark", "")
         elif entry in found:
             row.update(name=found[entry], name_source="finding")
             ref = "tools/coldfire/cf_names*.py"
+            mark = marks.get(found[entry], "")
         elif entry in carried:
             name, release, at, method = carried[entry]
             row.update(name=name, name_source="carried")
@@ -162,7 +166,7 @@ def _functions(
             # Thousands of these: name_source says all that is known.
             row.update(name=name, name_source="symbol")
         if row["name_source"]:
-            row["mark"] = reader_views.mark_of(row["name_source"])
+            row["mark"] = reader_views.mark_of(row["name_source"], mark)
         if entry in pairs:
             row["pair_release"], row["pair_entry"] = pairs[entry]
         if ref:

@@ -1,6 +1,6 @@
 import type { WorkbenchRecord as DeviceRecord, WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
 import type { CheckTakes } from '../host/target-fixture.ts';
-import { RuntimeEvents, waitClock, type DkSession, type MidiSink } from '@digi/dk-session';
+import { RuntimeEvents, sessionMidiSink, waitClock, type DkSession } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';
 import { sessionSetup } from '../calibration/rigsetup.ts';
 import type { CaptureHost, CaptureSource, EffectTake } from './capture.ts';
@@ -27,8 +27,6 @@ export interface PreparedFixtureSession {
   capture: CaptureHost;
   source: Extract<CaptureSource, { kind: 'emulator' }>;
   button(code: number, down: boolean): Promise<unknown>;
-  /** The target's MIDI input, for a scenario's `[stimulus]`. */
-  midi: MidiSink;
   /** The OLED frame, for a failure diagnostic. */
   framebuffer?(): Promise<Uint8Array | undefined>;
 }
@@ -222,7 +220,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
   let send: EffectTargetTestResult | undefined;
   let scenario: TargetScenario | undefined;
   const stimulusOf = (link: PreparedFixtureSession) =>
-    scenario?.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, link.midi) : undefined;
+    scenario?.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, sessionMidiSink(link.session)) : undefined;
   const diagnose = async (link: PreparedFixtureSession, phase: 'selected' | 'baseline') => {
     try {
       await options.onFailure?.(link, phase);
@@ -305,7 +303,6 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
           devices,
           checkTakes: options.checkTakes,
           controls: () => panel,
-          midi: link.midi,
           signal,
           onStep: ({ step, outcome, error }) =>
             onProgress?.(`${step.action} ${outcome.toUpperCase()}${error ? ' · ' + error : ''}`),

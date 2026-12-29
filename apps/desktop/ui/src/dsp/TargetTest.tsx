@@ -57,7 +57,7 @@ export default function TargetTest(props: {
   source: CaptureSource;
   module: string;
   busy: boolean;
-  beginOperation(): (() => void) | undefined;
+  beginOperation(): ((failed?: boolean) => void) | undefined;
   renderTakes(takes: Takes): JSX.Element;
   /** Transfer's view and install of the connected device; without it the device's setup is not checked. */
   provision?: ProvisionPort;
@@ -218,7 +218,6 @@ export default function TargetTest(props: {
         source: props.source,
         devices: registry,
         checkTakes,
-        midi: props.target.midi,
         publish: props.target.publishRun && { port: props.target.publishRun, onArtifacts: setArtifacts },
         project: {
           plan: { keep: keep(), testSlot: chosen, saveApproved: true, projectCarrier },
@@ -245,7 +244,7 @@ export default function TargetTest(props: {
       batch(() => {
         setRunning(false);
         setNotice(undefined);
-        release();
+        release(!!error());
       });
       void recheckPending();
       void recheckOriginal();
@@ -267,7 +266,7 @@ export default function TargetTest(props: {
     } finally {
       batch(() => {
         setProvisioning(false);
-        release();
+        release(!!error());
       });
       void recheckSetup();
       void recheckPending();
@@ -292,7 +291,7 @@ export default function TargetTest(props: {
       batch(() => {
         setRestoring(false);
         setNotice(undefined);
-        release();
+        release(!!error());
       });
       void recheckPending();
       void recheckOriginal();

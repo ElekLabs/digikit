@@ -59,19 +59,8 @@ export default function CalibrationPanel(props: {
   // the run fails when the selected target changes under it
   const calibrator = createCalibrator({
     session: async () => props.source.session(),
-    get rpc() {
-      return onEmulator() ? props.host?.rpc : undefined;
-    },
-    get midi() {
-      const sink = props.host?.ports.midi;
-      return sink
-        ? {
-            send: async (bytes: Uint8Array) => {
-              props.source.check();
-              await sink.send(bytes);
-            },
-          }
-        : undefined;
+    get emulator() {
+      return onEmulator();
     },
     loadLibrary: app.loadLibrary,
     // Transfer installs on the selected target: only when this pane reads it, and only while it is still the target the run began on
