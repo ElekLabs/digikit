@@ -8,7 +8,7 @@ import { createFirmwareSymbols } from '../firmware/firmware-symbols';
 import type {
   FirmwareDatabase,
   FirmwareFunction,
-  FirmwareLocated,
+  FirmwareLocation,
   FirmwareParameter,
   FirmwarePage,
 } from '@digi/workbench-core/host/firmware-index.ts';
@@ -175,8 +175,7 @@ export function createTauriHost(): Host {
         function: (source, cpu, entry, via) =>
           invoke<FirmwareFunction | null>('firmware_index_function', { source, cpu, entry, via }),
         parameter: (source, id) => invoke<FirmwareParameter | null>('firmware_index_parameter', { source, id }),
-        locate: (source, addresses) =>
-          invoke<(FirmwareLocated | null)[]>('firmware_index_locate', { source, addresses }),
+        locate: (source, addresses) => invoke<FirmwareLocation[]>('firmware_index_locate', { source, addresses }),
       },
     }),
     analyzer: {

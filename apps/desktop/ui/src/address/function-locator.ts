@@ -1,16 +1,36 @@
-// Which function an address of running code is in, and so which page shows it. The firmware index answers; this
-// owns the rules that need no question, asks once for the addresses wanted in one turn, and keeps the answers.
+// Which function an address of running code is in, and so which page shows it. The firmware index answers; the
+// FunctionLocator owns the rules that need no question, asks once for the addresses wanted in one turn, and keeps
+// the answers.
 import type { CodeAddress } from '@digi/dk-session/code-address';
-import type { FirmwareAddress, FirmwareCpu, FirmwareLocated } from '@digi/workbench-core/host/firmware-index.ts';
+import type {
+  FirmwareAddress,
+  FirmwareCpu,
+  FirmwareLocated,
+  FirmwareLocation,
+} from '@digi/workbench-core/host/firmware-index.ts';
 
 export interface FunctionAt {
   release: string;
   function: FirmwareLocated;
 }
 
+/**
+ * Where the resolution of one address stands. `not-asked`: nothing to ask (no firmware index or release, or code
+ * that no database holds), or the question did not get through.
+ */
+export type Resolution =
+  | { state: 'not-asked' }
+  | { state: 'asking' }
+  | { state: 'found'; at: FunctionAt }
+  | { state: 'unknown' }
+  | { state: 'no-database' };
+
+export const NOT_ASKED: Resolution = { state: 'not-asked' };
+const ASKING: Resolution = { state: 'asking' };
+
 export interface LocatorDeps {
   /** The firmware index of the host; none where it has none. */
-  locate?(release: string, addresses: FirmwareAddress[]): Promise<(FirmwareLocated | null)[]>;
+  locate?(release: string, addresses: FirmwareAddress[]): Promise<FirmwareLocation[]>;
   /** Changes when the user chose other database files. */
   revision?(): number;
 }
@@ -19,15 +39,21 @@ export type FunctionLocator = ReturnType<typeof createFunctionLocator>;
 
 interface Question {
   address: FirmwareAddress;
-  answer(found: FirmwareLocated | null): void;
-  fail(): void;
+  settle(answer: Resolution): void;
 }
 
 /** The processors that have a database: the peer's program has none. */
 const DATABASE_CPU: Partial<Record<CodeAddress['cpu'], FirmwareCpu>> = { cf: 'coldfire', sharc: 'sharc' };
 
+function resolution(release: string, answer: FirmwareLocation | undefined): Resolution {
+  if (!answer) return NOT_ASKED;
+  if (answer.state !== 'found') return { state: answer.state };
+  const { state, ...found } = answer;
+  return { state, at: { release, function: found } };
+}
+
 export function createFunctionLocator(deps: LocatorDeps) {
-  const answers = new Map<string, Promise<FunctionAt | undefined>>();
+  const answers = new Map<string, Promise<Resolution>>();
   const waiting = new Map<string, Question[]>();
   let revision = deps.revision?.();
 
@@ -38,46 +64,47 @@ export function createFunctionLocator(deps: LocatorDeps) {
       release,
       questions.map((q) => q.address),
     ).then(
-      (found) => questions.forEach((q, i) => q.answer(found[i] ?? null)),
-      () => questions.forEach((q) => q.fail()),
+      (found) => questions.forEach((q, i) => q.settle(resolution(release, found[i]))),
+      () => questions.forEach((q) => q.settle(NOT_ASKED)),
     );
   }
 
+  function ask(release: string, address: FirmwareAddress): Promise<Resolution> {
+    return new Promise((settle) => {
+      let queue = waiting.get(release);
+      if (!queue) {
+        queue = [];
+        waiting.set(release, queue);
+        queueMicrotask(() => send(release));
+      }
+      queue.push({ address, settle });
+    });
+  }
+
   return {
-    /** The function that holds it, or none: no database has it, or it is code that no database holds. */
-    find(code: CodeAddress): Promise<FunctionAt | undefined> {
+    /** Tells `show` where the resolution of `code` stands: at once, and again when the answer comes. */
+    resolve(code: CodeAddress, show: (resolution: Resolution) => void): void {
       const cpu = DATABASE_CPU[code.cpu];
       const release = code.release;
-      if (!deps.locate || !cpu || !release || code.module) return Promise.resolve(undefined);
+      if (!deps.locate || !cpu || !release || code.module) return show(NOT_ASKED);
       if (revision !== deps.revision?.()) {
         revision = deps.revision?.();
         answers.clear();
       }
       const address = { cpu, address: code.addr, ret: !!code.ret };
       const key = `${release} ${cpu} ${code.addr} ${address.ret}`;
-      const known = answers.get(key);
-      if (known) return known;
-      const answer = new Promise<FunctionAt | undefined>((resolve) => {
-        let queue = waiting.get(release);
-        if (!queue) {
-          queue = [];
-          waiting.set(release, queue);
-          queueMicrotask(() => send(release));
-        }
-        queue.push({
-          address,
-          answer: (found) => resolve(found ? { release, function: found } : undefined),
-          fail: () => {
-            // asked again the next time
-            answers.delete(key);
-            resolve(undefined);
-          },
-        });
-      });
-      answers.set(key, answer);
-      return answer;
+      let answer = answers.get(key);
+      if (!answer) {
+        const asked = ask(release, address);
+        answers.set(key, asked);
+        // a question that did not get through is asked again the next time
+        void asked.then(({ state }) => state === 'not-asked' && answers.get(key) === asked && answers.delete(key));
+        answer = asked;
+      }
+      show(ASKING);
+      void answer.then(show);
     },
-    /** Ask again from now on: a database was built or chosen. */
+    /** Ask again from now on: a database was built. */
     forget: () => answers.clear(),
   };
 }

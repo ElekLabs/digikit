@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use super::{
-    Address, DatabaseStatus, FirmwareIndex, Function, Located, Page, Parameter, Processor, Query,
+    Address, DatabaseStatus, FirmwareIndex, Function, Location, Page, Parameter, Processor, Query,
 };
 use crate::{state_dirs::StateDirs, symbols::unique_port};
 
@@ -72,7 +72,7 @@ pub(crate) async fn firmware_index_locate(
     dirs: tauri::State<'_, StateDirs>,
     source: IndexSource,
     addresses: Vec<Address>,
-) -> Result<Vec<Option<Located>>, String> {
+) -> Result<Vec<Location>, String> {
     ask(dirs, source, move |index| index.locate(&addresses)).await
 }
 

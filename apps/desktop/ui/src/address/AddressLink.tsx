@@ -4,7 +4,7 @@ import { Show, createEffect, createSignal, onCleanup, useContext, type JSX } fro
 import { hexAddress, type CodeAddress } from '@digi/dk-session/code-address';
 import { AddressLinksContext } from './address-links';
 import { addressText } from './address-text';
-import type { FunctionAt } from './function-locator';
+import { NOT_ASKED, type Resolution } from './function-locator';
 import './address-link.css';
 
 export default function AddressLink(props: {
@@ -13,15 +13,28 @@ export default function AddressLink(props: {
   fallback?: { title: string; open(from: HTMLElement): void };
 }): JSX.Element {
   const links = useContext(AddressLinksContext);
-  const [at, setAt] = createSignal<FunctionAt>();
+  const [resolution, setResolution] = createSignal<Resolution>(NOT_ASKED);
   const [copied, setCopied] = createSignal(false);
-  // not a resource: the panel around it must not wait for a name
   createEffect(() => {
+    // an answer about the address shown before is not shown for this one
     let current = true;
     onCleanup(() => (current = false));
-    setAt(undefined);
-    void links?.find(props.address).then((found) => current && setAt(() => found));
+    setCopied(false);
+    setResolution(NOT_ASKED);
+    links?.resolve(props.address, (next) => current && setResolution(next));
   });
+  const at = () => {
+    const now = resolution();
+    return now.state === 'found' ? now.at : undefined;
+  };
+  /** The other view stands in only once it is known that there is no page. */
+  const standIn = () => (resolution().state === 'asking' ? undefined : props.fallback);
+  /** Why there is no link, for the title of the text. */
+  const why = () => {
+    const { state } = resolution();
+    if (state === 'unknown') return ' · no function here';
+    return state === 'no-database' ? ' · no firmware database' : '';
+  };
   const hex = () => hexAddress(props.address);
   const text = () => addressText(props.address, at());
   const key = () => `${props.address.cpu}:${props.address.addr}`;
@@ -42,9 +55,9 @@ export default function AddressLink(props: {
         when={at()}
         fallback={
           <Show
-            when={props.fallback}
+            when={standIn()}
             fallback={
-              <span class="address-text" title={`${text()} · ${hex()}`}>
+              <span class="address-text" title={`${text()} · ${hex()}${why()}`}>
                 {text()}
               </span>
             }

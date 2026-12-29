@@ -25,6 +25,17 @@ pub(crate) struct Located {
     pub(crate) offset: i64,
 }
 
+/// The answer about one address.
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+pub(crate) enum Location {
+    Found(Located),
+    /// No function of the database holds it.
+    Unknown,
+    /// The processor has no database that is ready.
+    NoDatabase,
+}
+
 impl Processor {
     /// The bytes that one step of an address covers.
     fn bytes_per_address(self) -> i64 {
@@ -43,14 +54,15 @@ impl Processor {
 }
 
 impl FirmwareIndex {
-    /// One answer for each address, in their order. None where no function holds it, also where the
-    /// processor has no ready database.
-    pub(crate) fn locate(&self, addresses: &[Address]) -> Result<Vec<Option<Located>>, String> {
+    /// One answer for each address, in their order.
+    pub(crate) fn locate(&self, addresses: &[Address]) -> Result<Vec<Location>, String> {
         addresses
             .iter()
             .map(|asked| match self.database(asked.cpu).ready() {
-                Some(db) => holder(db, asked).map_err(sql_error),
-                None => Ok(None),
+                Some(db) => holder(db, asked)
+                    .map(|found| found.map_or(Location::Unknown, Location::Found))
+                    .map_err(sql_error),
+                None => Ok(Location::NoDatabase),
             })
             .collect()
     }

@@ -10,7 +10,11 @@ fn found(release: &Release, addresses: &[Address]) -> Vec<Option<(i64, i64)>> {
     let located = release.index().locate(addresses).unwrap();
     located
         .into_iter()
-        .map(|one| one.map(|one| (one.function.entry, one.offset)))
+        .map(|one| match one {
+            Location::Found(one) => Some((one.function.entry, one.offset)),
+            Location::Unknown => None,
+            Location::NoDatabase => panic!("the database is there"),
+        })
         .collect()
 }
 
@@ -57,15 +61,19 @@ fn a_return_address_belongs_to_the_function_of_the_call() {
 }
 
 #[test]
-fn a_processor_without_a_database_finds_nothing() {
+fn a_processor_without_a_database_says_so() {
     let release = Release::new();
     std::fs::remove_file(&release.main).unwrap();
-    let answers = found(
-        &release,
-        &[
+    let answers = release
+        .index()
+        .locate(&[
             at(Processor::Coldfire, 0x4000_1000, false),
             at(Processor::Sharc, 0x1000, false),
-        ],
-    );
-    assert_eq!(answers, [None, Some((0x1000, 0))]);
+            at(Processor::Sharc, 0x10, false),
+        ])
+        .unwrap();
+    assert!(matches!(
+        answers[..],
+        [Location::NoDatabase, Location::Found(_), Location::Unknown]
+    ));
 }

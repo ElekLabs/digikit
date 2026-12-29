@@ -103,7 +103,7 @@ import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './log/LogPanel';
 import { AddressLinksContext, type AddressLinks } from './address/address-links';
 import { createFunctionLocator } from './address/function-locator';
-import { createReturnPoint } from './address/return-point';
+import { createReturnPoint } from './shell/return-point';
 import MidiPanel from './midi/MidiPanel';
 import { createMidiInstrument, midiOffReason } from './midi/midi-instrument';
 import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
@@ -230,9 +230,7 @@ export default function WorkbenchShell(
   const returnPoint = createReturnPoint({ page, setPage });
   /** `from` is the link or control that asked, for the way back; without it there is none. */
   function openFirmware(request: FirmwareRequest, from?: HTMLElement) {
-    // from the Firmware page itself there is nothing to go back to
-    if (from && page() !== 'firmware') returnPoint.remember(from);
-    else returnPoint.forget();
+    returnPoint.follow(from, 'firmware');
     setFirmwareRequest(request);
     setPage('firmware');
   }
@@ -242,7 +240,7 @@ export default function WorkbenchShell(
     revision: hostSymbols?.revision,
   });
   const addressLinks: AddressLinks = {
-    find: functionLocator.find,
+    resolve: functionLocator.resolve,
     openFunction: ({ release, function: found }, from) =>
       openFirmware({ tab: 'explore', sha256: release, cpu: found.cpu, entry: found.entry }, from),
   };
