@@ -1,0 +1,36 @@
+# Syntakt 1.42: what the peer voice of SHOT costs, and what the stock code does with the EMAC
+
+Marks: **[D]** measured or read once, **[O]** open. Nothing is **[V]**. Instruction counts are of the emulator's ColdFire core; they are not cycles.
+
+## The budget
+
+- **[D]** The stock frame handler runs about 89,690 instructions a frame with a SHOT track loaded ([finding 197](197-syntakt-peer-voice-pre-amp.md)); the core runs about 126,600 between two frames in the emulator's clock model ([finding 171](171-syntakt-peer-headroom.md)).
+- **[O]** The real clock of the peer is not known, so the free part is not known. `voice_budget = 8000` of `devices/syntakt.toml` is provisional.
+
+## Instructions of one voice for one block of 32 frames
+
+Method: the packed voice and the flashed voice host (`host_body.h`), compiled with the module flags, run on the `coldfire` crate alone (no firmware), one bound track,
+a sample at its own pitch and 7 semitones up, forward, reverse and loop. **[D]**
+
+| Part of the voice | before (C, `-Os`) | after (the SDK verbs) |
+| --- | --- | --- |
+| whole render call | 5,050 to 5,300 | 1,650 to 1,750 |
+| read and interpolation | 1,460 | 630 (690 reverse; 1,360 when the block reaches an edge of a loop) |
+| gain and float output | 2,700 (of it `float_bits` 1,400, the 32 x 32 product 990) | 795 |
+| cursor rate | 630 (about 19 divides) | 80; 640 in the block where the pitch, PITCH or the sample rate changed |
+| clear of the blocks | 190 | 0 |
+| region and pool checks | 120 | 140 |
+
+The flashed host adds 2,320 instructions a block for one voice, before and after. About 900 of them are the float round trip: `q31_of` 650, the level guard 220, the clear of the float block 60.
+
+## What the stock code does (read, no code taken)
+
+- **[D]** The stock sample reader (`FUN_40006764`) loads PCM16 sign-extended (`mvs.w`), interpolates linearly with a 12-bit fraction as two `mac.l` into one accumulator, takes it with `movclr`, and clears the rest of the block at the end of a sample.
+- **[D]** The stages of the audio interrupt set `MACSR` to what they need (`0xa0`: fractions with saturation) and put `0x20` back; one stage saves and restores it. No stage saves an accumulator: each takes its results with `movclr`, so the next one finds them empty. The gain stage `FUN_4000112c` starts with a `mac.l` and relies on that.
+- **[D]** The interrupt saves data and address registers only; no other interrupt of the peer uses the unit (all other vectors are an `rte`, [finding 136](136-syntakt-peer-cpu.md)).
+- Rule for our voice: set the mode, empty accumulator 0 first, restore the mode, and take every result with `movclr`. `<dk/fixed/q31.h>` does this. The flashed voice host does none of it (`runtime/platform/peer-audio/src/peer/entry.s` saves `d0`, `d1`, `a0`, `a1`).
+
+## Open
+
+- **[O]** Not heard and not timed on hardware. The EMAC of the emulator follows the manual; `mac.l` with `movclr` in fractional mode has not been compared with a real peer.
+- **[O]** A store of an accumulator right after a `mac` stalls the unit for 3 cycles (MCF5441x RM figure 5-9), and a write of `MACSR` takes 8. Instruction counts do not show this.
