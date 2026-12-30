@@ -40,7 +40,7 @@ export const SYSTEM_PACKAGE = 'core/runtime:package';
 // Shared device dependencies before splitting by device. A no-SHARC device run substitutes its own daemon.
 const DAEMONS = 'digi-control:daemons';
 export const SHARED_TASKS = ['patchkit:cli', DAEMONS];
-// The daemon of the devices without a SHARC DSP (cargo.mjs `daemon-nodsp`, dist/bin/digi-emud-nodsp).
+// The daemon of the devices without a SHARC DSP (digi-control `daemon-nodsp`, dist/bin/digi-emud-nodsp).
 export const DAEMON_NODSP = 'digi-control:daemon-nodsp';
 const NO_DSP = noDspShorts();
 // Device and conformance tasks run behind this wrapper: it takes one machine-wide emulator slot. It only schedules and is

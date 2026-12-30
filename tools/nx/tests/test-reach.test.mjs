@@ -25,12 +25,10 @@ function tree(files) {
   return root;
 }
 
-const tables = {
-  HERMETIC: { quick: [], host: [] },
-  LIB_TESTS: { lib: {} },
-  ARTIFACT_TESTS: { quick: 'binary(packed)' },
-};
+const known = (name, more) => ({ name, cached: true, hasTests: () => true, artifacts: () => undefined, ...more });
+const tables = [known('quick', { artifacts: () => 'binary(packed)' }), known('host'), known('lib', { lib: true })];
 const crate = (name) => `[package]\nname = "${name}"\n`;
+
 const reached = (files) => testReaches(tree(files), tables).map(entryOf);
 
 describe('test-reach', () => {

@@ -1,0 +1,27 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "plusdrive-format",
+  "targets": {
+    "cli": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "...",
+        "buildSources",
+        "notCompiled"
+      ],
+      "parallelism": true,
+      "outputs": [
+        "{workspaceRoot}/dist/plusdrive/plusdrive"
+      ],
+      "options": {
+        "commands": [
+          "cargo build -p plusdrive-format --bin plusdrive --release --locked --offline --target-dir dist/cargo",
+          "mkdir -p dist/plusdrive && cp dist/cargo/release/plusdrive dist/plusdrive/plusdrive.tmp.$$ && mv -f dist/plusdrive/plusdrive.tmp.$$ dist/plusdrive/plusdrive"
+        ],
+        "parallel": false,
+        "cwd": "."
+      }
+    }
+  }
+}

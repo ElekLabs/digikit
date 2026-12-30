@@ -5,7 +5,9 @@
       "inputs": [
         "default",
         "^production",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project runtime/platform/ui/host" },
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --project runtime/platform/ui/host"
+        },
         "{workspaceRoot}/runtime/platform/ui/src/settings_rows.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/dialog_slot.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/{dialog_windows,dialog_queue,answer_queue,open_refused,refusals}.c",
@@ -31,7 +33,24 @@
         "{workspaceRoot}/sdk/src/sample/picker.c",
         "{workspaceRoot}/sdk/src/chooser/chooser.c",
         "{workspaceRoot}/sdk/src/chooser/screen.{c,h}",
-        "{workspaceRoot}/sdk/src/settings/*.{c,h}", { "externalDependencies": ["smol-toml"] }]
+        "{workspaceRoot}/sdk/src/settings/*.{c,h}",
+        {
+          "externalDependencies": [
+            "smol-toml"
+          ]
+        }
+      ]
     }
+  },
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/sdk/include/**/*",
+      "{workspaceRoot}/sdk/src/**/*",
+      "{workspaceRoot}/runtime/core/include/**/*",
+      "{workspaceRoot}/runtime/platform/ui/{include,src}/**/*",
+      "{workspaceRoot}/ports/bindings/include/**/*",
+      "{workspaceRoot}/sdk/tests/canvas/*",
+      "ccEnv"
+    ]
   }
 }

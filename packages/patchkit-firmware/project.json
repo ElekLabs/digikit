@@ -1,0 +1,46 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "patchkit-firmware",
+  "namedInputs": {
+    "compileSource": [
+      "{workspaceRoot}/sdk/decl/**/*.toml",
+      "{workspaceRoot}/sdk/proto/**/*",
+      "{workspaceRoot}/runtime/core/abi.toml",
+      "{workspaceRoot}/tests/fixtures/ping-vectors.json",
+      "{workspaceRoot}/devices/*.toml",
+      "{workspaceRoot}/devices/*.json",
+      "{workspaceRoot}/ports/fw/interrupt.toml",
+      "{workspaceRoot}/tools/patchkit/toolchain/pins.toml",
+      "{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json",
+      "{workspaceRoot}/tools/patchkit/pk_toolchains.py"
+    ],
+    "reads": [
+      "compileSource",
+      "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
+      "{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*",
+      "{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*",
+      "{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*",
+      "{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*",
+      "{workspaceRoot}/ports/*-*/**/*.toml",
+      "{workspaceRoot}/ports/fw/**/*",
+      "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+      "{workspaceRoot}/config/test-source-patterns.json",
+      "{workspaceRoot}/runtime/core/vectors/workbench-vectors.json"
+    ]
+  },
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "metadata": {
+        "lib": true
+      },
+      "options": {
+        "env": {
+          "DIGI_REQUIRE_TOOLCHAINS": "1"
+        }
+      }
+    }
+  }
+}

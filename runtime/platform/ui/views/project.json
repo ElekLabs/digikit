@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-ui-views",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    }
+  }
+}

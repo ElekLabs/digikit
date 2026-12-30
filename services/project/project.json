@@ -1,0 +1,9 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-svc-project",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/runtime/core/vectors/dkp-vectors.json"
+    ]
+  }
+}
