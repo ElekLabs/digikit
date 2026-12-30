@@ -20,7 +20,7 @@ fn junk(rel: &Path) -> bool {
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
     let name = parts.last().map(String::as_str).unwrap_or("");
-    parts.first().is_some_and(|p| p == "build")
+    parts.first().is_some_and(|p| p == "build" || p == "tests")
         || JUNK_NAMES.contains(&name)
         || name.starts_with("._")
         || name.ends_with(".pyc")
@@ -57,7 +57,7 @@ fn walk(dir: &Path, base: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Result<
     Ok(())
 }
 
-/// The files of a module folder that a package holds: path with `/` to bytes, without `build/`, `package.toml` and junk files.
+/// The files of a module folder that a package holds: path with `/` to bytes, without the module's top-level `build/` and `tests/`, `package.toml` and junk files.
 pub fn module_files(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut out = BTreeMap::new();
     walk(dir, dir, &mut out)?;

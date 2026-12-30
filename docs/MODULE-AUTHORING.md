@@ -408,7 +408,7 @@ the objects in the cache `out/cache/dko/<module id>/<object path>`, keyed by the
 modules commit their objects (`mise run check:layers` fails when a content module has one). The browser has no compilers: the web build runs
 `patchkit build` and puts the objects from the cache into the gallery bundle.
 
-Do not edit anything in `build/gen/`. A `.dkmod` export leaves out `build/` (section 11).
+Do not edit anything in `build/gen/`. A `.dkmod` export leaves out `build/` and `tests/` (section 11).
 
 ## 5. The manifest and the declaration
 
@@ -1387,9 +1387,12 @@ mise run module:export -- AUTHOR/NAME                    # out/patch/AUTHOR-NAME
 mise run module:import -- FILE.dkmod --dir ~/my-modules  # unpack into ~/my-modules
 ```
 
-A `.dkmod` is a deterministic zip. It holds the module folder without `build/` and without OS junk files. Entries are sorted and share one time
+A `.dkmod` is a deterministic zip. It holds the module folder without its `build/` and `tests/` folders and without OS junk files. Entries are sorted and share one time
 stamp. A top-level `package.toml` lists id, version, author, type and the SHA-256 of every file. Two exports of one tree are byte-identical. Packing, unpacking and reading live in patchkit (`patchkit dkmod export|import|read`, `packages/patchkit/src/dkmod/`). A module with a Workbench page (`workbench/index.tsx`) also carries its prebuilt page bundle `page/index.js` (listed in `[files]` and as `[page] sha256`), built by the module's `page-bundle` target; `module:export` runs it first.
 A `.dkmod` holds no SDK code: it builds against the SDK of the machine that imports it (the packer links the SDK components the module calls). Build it again after an SDK update.
+
+An export is no backup: it does not hold the module's tests. Keep the module folder under version control. An imported module builds and packs; `module:check`
+runs its conformance suite and packs it, and has no tests of its own to run. `README.md` and `project.json` can name test files that are not there.
 
 `import` checks every hash. It refuses extra or missing files, the author `core`, the type `framework` and an id that is already known. `--replace`
 allows a known id. Without `--dir` it uses the first folder of `PATCHKIT_MODULES`. After an import, run `module:check` before you trust the code.
