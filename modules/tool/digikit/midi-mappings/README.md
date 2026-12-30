@@ -14,7 +14,7 @@ DIGIKIT > MIDI Mappings opens the list. It shows the mappings by track (FX after
 | FUNC + NO | delete the mapping at the cursor |
 | NO | back or close |
 
-LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track the header of the page shows for a second. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment.
+LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track the header of the page shows for a second. Known gap: after a change of page it does not, so the header of LEARN stays over it. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment.
 
 ## Workbench page
 

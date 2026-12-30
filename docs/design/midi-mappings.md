@@ -1,6 +1,6 @@
 # Mappings: the MIDI service, its screens and learn (design, 2026-12-29)
 
-Status: proposed, no code. Static evidence only. Marks: V = read in the code, D = from a finding, I = inferred. It builds on [the seam](midi-seam.md); the order is in [the plan](../plans/extensible-architecture.md), PR 6c. Text entry is our own component, whose drawing the design system still has to make.
+Status: replaced by [the midi service](midi-service.md), which says what is built; kept for the screens that are not. Static evidence only. Marks: V = read in the code, D = from a finding, I = inferred. It builds on [the seam](midi-seam.md); the order is in [the plan](../plans/extensible-architecture.md), PR 6c. Text entry is our own component, whose drawing the design system still has to make.
 
 ## 1. One screen, one module, one interface through the core
 **Decision:** `digikit/mappings` replaces `digikit/shortcut-manager`. List, marks and learn go through the core: a new optional provider part `InputPart` (`kinds`, `mark`, `learn`, `learned`, `end_learn`), adopted by `shortcuts` and `midi`, served as `dk_bindings_list/learn/learned/learn_end` beside today's `dk_bindings_rebind/reset/stores`. Same pattern as `ParameterStore`.

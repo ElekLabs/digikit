@@ -785,6 +785,7 @@ Each milestone review counts this table again. A new feature that has to add a l
 - **Merged since then:** the third `machines` PR (#1543), page calls through the core (#1548), the service template and its generator (#1523). The [parameter table](../design/parameter-table.md) first PR (#1557: the tables, one reader, the checks of the packer); reading and setting any parameter, shared part (#1560); the crash report names the running module (#1552); the Syntakt kit loader (#1554) and the same rule for pasting (#1564); the send amounts of each kit in the project (#1575); the [parameter table](../design/parameter-table.md), second and third PR in one (#1577): the system reads a module's tables once, all modules are on tables, the builder calls are gone, and a service leaves with its last module.
 - **Done since:** knob tables for every module (#1577); get, set, turn, find and info of every knob, with `machines` and `fx` as parameter stores (3e, [parameter access](../design/parameter-access.md)) and `shortcuts` on the service suite (#1600); shared resources, steps 1 and 2 (#1610); a knob name is unique in its module (#1613); one owner for leaving (#1614).
 - **Left of Phase 3:** the rest of 3c (step 3 of the shared resources: key bindings, actions and track claims; the checks for failing loads); `project` and `machines` able to leave (4.5); the count of 6.2 and the review of the whole architecture.
+- **MIDI (6c, steps 1 and 2 of the [midi service](../design/midi-service.md), 2026-12-30):** the service `midi` with mappings of CC to stock and module knobs, saved for the device; LEARN by the push of a knob; `digikit/midi-mappings` with its list on the device and its Workbench page. **Not built:** 6b; actions, notes, NRPN; a mapping in the project; names; the page of one mapping with its range on the device. **Known gap:** LEARN shows the firmware's header after a change of track, not after a change of page.
 - **Waiting on others:** Phase 5 filters.
 - **`shortcuts` on the service suite** (#1600): the standard folders and the shared suite; its limits as ledger pools are left to 3c.
 - **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
@@ -1110,7 +1111,7 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 
 *Needs:* PR 3d, not 3e.
 
-**PR 6c, the MIDI service**
+**PR 6c, the MIDI service** (partly done, see [where it stands](#where-it-stands-2026-12-29); the order of its steps is in the [midi service](../design/midi-service.md), which wins where the items below differ: LEARN takes a push of the knob, not a turn)
 
 1. Hook the firmware's CC handler the way probe 5 found. USB and DIN both pass through it.
 2. Add `midi`, a small service that reads the bindings of its own kinds (4.4). A note or a CC can fire an action, and a CC or an NRPN can set a parameter. One CC can control several, and it can use a channel no track uses.

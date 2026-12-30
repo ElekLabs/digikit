@@ -1,6 +1,6 @@
 # The midi service (design, 2026-12-30)
 
-Status: proposed, no code. It replaces sections 1 and 4 to 6 of [the first mappings design](midi-mappings.md); the screens are in the prototype of lane mappings-look. Firmware facts come from findings 239 and 246 and were not read again here; step 0 is a probe for them. Marks: R = read in the code, F = from a finding, I = inferred.
+Status: steps 1 and 2 are built (`services/midi`, `digikit/midi-mappings`); steps 3 to 6 are not. Sections 0 and below are the proposal as it was before the probe. It replaces sections 1 and 4 to 6 of [the first mappings design](midi-mappings.md); the screens are in the prototype of lane mappings-look. Firmware facts come from findings 239 and 246 and were not read again here; step 0 is a probe for them. Marks: R = read in the code, F = from a finding, I = inferred.
 
 ## Decided after the probe (2026-12-30); this wins over the text below
 
@@ -153,4 +153,5 @@ Em's yes: show a knob by **pressing** it, not by turning it (finding 250), and a
 - **Owner:** `Learn` in the service: off, waits for a knob, waits for a control. The page of the module and the page in the Workbench only start it, stop it and show its state.
 - **From the knob to its code:** the open page is asked (finding 250), and the same rule as for a save says whether it can be mapped. What cannot be mapped is refused with a short text and LEARN goes on.
 - **Names:** the service gives the name of a knob as the firmware writes it. A knob of a module has its name only while the module is loaded.
-- **Order:** 2a the service (LEARN, names, light), 2b the module `mappings` (screen and Workbench page).
+- **Order:** 2a the service (LEARN, names, light), 2b the module `midi-mappings` (screen and Workbench page).
+- **Known gap:** after a change of track the header of the firmware's page shows for a second, so that the user sees where LEARN is. After a change of page it does not.
