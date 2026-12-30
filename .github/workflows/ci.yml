@@ -511,7 +511,7 @@ jobs:
           CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
         run: |
           crates() {
-            pnpm --silent nx:pilot show projects --affected --base="$BASE" --projects=tag:rust --json "$@" | tr -d '[]"[:space:]'
+            pnpm --silent nx:pilot show projects --projects=tag:rust --json "$@" | tr -d '[]"[:space:]'
           }
           tests="$(crates --with-target rust-tests-integration --exclude=tag:integration-local,tag:rust-local)"
           uncached="$(crates --with-target rust-tests --exclude=tag:integration-local,tag:rust-local,tag:rust-cached)"
