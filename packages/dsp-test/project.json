@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "@digi/dsp-test",
+  "tags": ["integration-local"],
   "implicitDependencies": ["dsp-quality"],
   "targets": {
     "typecheck": {
@@ -16,7 +17,7 @@
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: a test file through dsp-motion on the SHARC rig.",
+      "description": "Level integration: a test file through dsp-motion on the SHARC rig. Not in CI: the rig needs the SHARC generated core.",
       "dependsOn": [{ "projects": ["test/dyn-fx-gain"], "target": "pack" }],
       "inputs": ["hostTests", "{workspaceRoot}/vitest.host/dsp-test-integration.json"],
       "options": {
