@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { parse } from 'smol-toml';
 import { listAtMergeBase, renamedSince } from '../../lint/ratchet.mjs';
-import { crates } from '../crate-config.mjs';
+import { crates as workspaceCrates } from '../crate-config.mjs';
 import { levelOfTarget, targetOfVitestProject } from '../test-levels.mjs';
 import { stripComments } from './comments.mjs';
 import { violation } from './violation.mjs';
@@ -45,7 +45,7 @@ export const ALLOWED = [
 ];
 
 /** The workspace crates, which say which Rust tests are of level `test`. */
-export const CRATES = crates();
+export const CRATES = workspaceCrates();
 
 const SKIP = new Set([
   '.git',
