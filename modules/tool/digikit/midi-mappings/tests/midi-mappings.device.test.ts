@@ -84,7 +84,11 @@ cardRigs(
       await sendCc(rt, 1, CC, 0);
       await rt.ui.wait(until(learnOf(run, rt), 'the control made a mapping', (l) => l.saved && l.number === CC));
       await rt.ui.wait(until(listOf(run, rt), 'the list has the mapping', (m) => m.length === 1 && m[0]!.state === State.WORKS));
-      expect((await listOf(run, rt)())[0], 'the mapping of the pressed knob').toMatchObject({ name: 'FILTER FREQ', track: 0, number: CC, channel: 0, from: 0, to: 127 });
+      expect((await listOf(run, rt)())[0], 'the mapping of the pressed knob').toMatchObject({
+        name: 'FILTER FREQ',
+        // a control change on channel 1 and a stock knob of track 1
+        record: { source: 0x10, number: CC, target: 0x20, from: 0, to: 127 },
+      });
 
       // the knob starts at its top, so the bottom first
       await sendCc(rt, 1, CC, 0);
