@@ -260,6 +260,8 @@ const dspFiles = [
   '{workspaceRoot}/packages/dsp-test/src/**/*',
   '{workspaceRoot}/packages/dsp-test/baseline.dsp.ts',
   { dependentTasksOutputFiles: 'dist/bytes/dsp-motion.sha256' },
+  // the paths of the SHARC core libraries, which hold the key of each core
+  { dependentTasksOutputFiles: 'dist/dsp-motion/cores.json' },
 ];
 
 export const rigTarget = (workspaceRoot, root, moduleInputs, moduleId) => {

@@ -86,8 +86,7 @@ pub(crate) fn run(
             });
             let result = case_result(
                 &case,
-                rig,
-                other,
+                (rig, other),
                 &knobs,
                 effect_budget,
                 &linked,
@@ -140,8 +139,8 @@ fn effect_budget() -> Result<u64, String> {
 
 fn case_result(
     case: &Case,
-    rig: Result<FxRig, String>,
-    other: Option<Result<Trace, String>>,
+    // the run, and the run from the other start of a case that has two
+    (rig, other): (Result<FxRig, String>, Option<Result<Trace, String>>),
     knobs: &[[f32; 2]],
     effect_budget: u64,
     linked: &str,

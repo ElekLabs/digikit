@@ -148,7 +148,7 @@ fn fit(samples: impl Iterator<Item = f32>, freqs: &[f64], blocks: Option<[i64; 2
     let mut rows = vec![vec![0.0; n + 1]; n];
     let mut basis = vec![0.0; n];
     for (i, v) in samples.map(f64::from).enumerate() {
-        for (pair, freq) in basis.chunks_exact_mut(2).zip(freqs) {
+        for (pair, freq) in basis.as_chunks_mut::<2>().0.iter_mut().zip(freqs) {
             let (s, c) = (TAU * freq / FS * (first + i as f64)).sin_cos();
             pair[0] = s;
             pair[1] = c;
@@ -162,8 +162,10 @@ fn fit(samples: impl Iterator<Item = f32>, freqs: &[f64], blocks: Option<[i64; 2
     }
     let solved = solve(rows);
     solved
-        .chunks_exact(2)
-        .map(|pair| pair[0].hypot(pair[1]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[sine, cosine]| sine.hypot(cosine))
         .collect()
 }
 
