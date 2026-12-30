@@ -4,13 +4,14 @@
 //     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [other nx flags]
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CI_CHECKS, ciSplit, stockOwners } from './ci-coverage.mjs';
+import { CI_CHECKS, ciSplit } from './ci-coverage.mjs';
+import { SHARED_GLOBS } from './device-owners.mjs';
 import { ciGap, deviceGate, factsOf } from './device-ready.mjs';
 import { closingLines, detailsWriter, NARRATION, newTally, PASSED_TASK_LINE, tallyLine } from './failures.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
-import { changedFiles, DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
+import { DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
 import { parseGraph } from './heavy-tasks.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
@@ -239,11 +240,6 @@ function leftToCi(commands, { projects, diff, targets }) {
     targets: call.targets,
     flags: call.only ? [...command.flags, '--exclude', call.only.map((n) => `!${n}`).join(',')] : command.flags,
   }));
-  const root = process.cwd();
-  const { files } = changedFiles(root, process.env.DIGI_GATE_BASE, { head: process.env.DIGI_GATE_HEAD });
-  const stock = stockOwners(projects, files, known);
-  if (stock.length)
-    narrowed.push({ verb: 'run-many', targets: ['rust-tests-stock'], flags: command.flags, projects: stock });
   const why = known.integration ? '' : '; a lock or manifest changed, so integration runs here';
   const line = `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left.join(', ')}${why}; (part): see --exclude`;
   return { commands: narrowed, line };
@@ -267,6 +263,7 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }, c
   commands = commands.filter((c) => c.targets.length);
   const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, diff, targets }) : undefined;
   if (split) commands = split.commands;
+  if (ci?.stock.length) commands.push({ verb: 'run-many', targets: ['rust-tests-stock'], flags, projects: ci.stock });
   if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
   let index = 1;
   if (shard) {
@@ -337,6 +334,14 @@ function printSelection({ picked, preflight: check, prebuild, calls }) {
   for (const line of lines) console.log(`gate: ${line}`);
 }
 
+// The crates whose stock tests level `all` runs: CI has no stock image. A change of shared product code (test files included) or
+// of a crate that reads ports or firmware (`shared` in config/gate.json) may change what they see.
+function stockProjects({ projects, picked }) {
+  const shared = (file) => SHARED_GLOBS.some((glob) => matchesGlob(file, glob));
+  if (!picked.basic.length && !picked.changed.some(shared)) return [];
+  return projects.filter((p) => p.targets.includes('rust-tests-stock')).map((p) => p.name);
+}
+
 // Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
 function gapOf({ explain }) {
   if (explain) return undefined;
@@ -359,7 +364,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   Object.assign(process.env, tier.env);
 
   const device = tier.ownedDevice ? devicePart(root, opts) : undefined;
-  const ci = level === 'all' ? { projects: device.projects, gap: gapOf(opts) } : undefined;
+  const ci =
+    level === 'all' ? { projects: device.projects, gap: gapOf(opts), stock: stockProjects(device) } : undefined;
   const host = await hostCommands(opts, ci);
   const runsDevice = Boolean(device?.calls.length);
 

@@ -33,6 +33,12 @@ export function refusal(count, facts, env, now = Date.now() / 1000, checks) {
   const no = (why, next) => `Refused: ${what}, but ${why}.\n${next}, then run this again. ${instead}`;
   try {
     if (facts.dirty()) return no('tracked files have uncommitted changes', 'Commit them, push, wait for CI');
+    const untracked = checks ? facts.untracked() : [];
+    if (untracked.length)
+      return no(
+        `CI never saw these untracked files: ${untracked.join(', ')}`,
+        'Commit or remove them, push, wait for CI',
+      );
     if (facts.onMain()) return undefined;
     const head = facts.head();
     const pr = facts.prs().find((p) => p.headRefOid === head);
@@ -71,6 +77,7 @@ export function factsFrom(run) {
       }
     },
     dirty: () => git('status', '--porcelain', '--untracked-files=no') !== '',
+    untracked: () => git('ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean),
     head: () => git('rev-parse', 'HEAD'),
     prs: () => gh('pr', 'list', '--state', 'open', '--limit', '500', '--json', 'number,headRefOid,baseRefName'),
     oldestMissingFromMain: () => {

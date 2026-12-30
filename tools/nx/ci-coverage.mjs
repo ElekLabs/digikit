@@ -6,14 +6,22 @@
 //   rust-local         CI runs nothing of the crate (it needs the generated core or the desktop libraries); set by tools/nx/cargo.mjs
 //   test-local         CI does not run all of the project's tests (skipped on a runner, or macOS code): all its tests run here
 
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 /** The checks of a pull request that must have passed: the job `test` and both parts of the job `integration`. */
 export const CI_CHECKS = ['test', 'integration (host)', 'integration (rust)'];
 
-// What `integration (host)` runs, and the project it excludes by name.
+// What `integration (host)` runs, and the project it excludes by name (it builds the emulator daemon, slow and of no value on a
+// runner; device tests hash every file of its folder, so a tag there would select device runs). ci.yml takes both from here.
 const HOST_PART = ['workbench-ts-check', 'repo-check', 'catalog-check', 'test-host-integration'];
 const HOST_PART_SKIPS = ['control-client'];
 // Of the level `test`: its Python tests skip on a runner without the native library, firmware or a toolchain.
 const SKIPPING = ['python-tests'];
+
+// `node tools/nx/ci-coverage.mjs`: the arguments of `nx affected` in the job `integration (host)`.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  console.log(`--exclude=tag:integration-local,${HOST_PART_SKIPS.join(',')} -t ${HOST_PART.join(' ')}`);
 
 /**
  * Whether CI runs `target` of the project. `testTargets`: what the level `test` names. `integration` is false when the job
@@ -56,16 +64,3 @@ export function ciSplit(targets, projects, options) {
     calls: groups.map((g) => ({ targets: g.targets, only: g.there.size ? [...g.here].toSorted() : undefined })),
   };
 }
-
-// A crate split off another one sits beside it, its folder name starting with the other's (packages/patchkit-build).
-const ownsFile = (root, file) => [`${root}/`, `${root}-`].some((prefix) => file.startsWith(prefix));
-
-/**
- * The projects whose `rust-tests-stock` level `all` runs: CI runs the rest of their integration tests, and a changed file is in
- * their folder or in the folder of a crate split off them.
- */
-export const stockOwners = (projects, files, options) =>
-  projects
-    .filter((p) => p.targets.includes('rust-tests-stock') && ciRuns(p, 'rust-tests-integration', options))
-    .filter((p) => files.some((file) => ownsFile(p.root, file)))
-    .map((p) => p.name);
