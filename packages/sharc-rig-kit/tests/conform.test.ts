@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { machineCases, type Case, fxCases } from '../src/cases.ts';
 import { descriptionProblems, runFxCase, runMachineCase, runPoly } from '../src/conform.ts';
+import { BLOCKS_BEFORE } from '../src/fx.ts';
 import { DEVICES } from '../src/spec.ts';
 import { STOCK_BP, nw, f2w } from '../src/context.ts';
 import type { CallSpec, Op } from '../src/rig.ts';
@@ -228,9 +229,20 @@ describe('runFxCase, the case with any start state', () => {
     expect(fake.setups).toHaveLength(2);
     expect(calls(fake.batches)).toHaveLength(3 + 1 + 3 + 3);
     const pokes = fake.batches.flatMap((ops) => ops.flatMap((o) => ('poke' in o ? o.poke : [])));
-    // the effect is switched off and on, and counts its blocks from 0 again
     expect(pokes.filter(([a]) => a === nw(0x2009a000) + 3).map(([, w]) => w)).toEqual([0, 1]);
-    expect(pokes).toContainEqual([nw(fxBuilt().data._fx_blk!), 0]);
+  });
+
+  it('starts each rig at a block count that is not 0, and lets it count on over off and on', async () => {
+    const { fake } = await run(() => ({}));
+    const at = nw(fxBuilt().data._fx_blk!);
+    const counts = [...fake.setups.map((s) => s.ops ?? []), ...fake.batches]
+      .flatMap((ops) => ops.flatMap((o) => ('poke' in o ? o.poke : [])))
+      .filter(([a]) => a === at);
+    // one per rig: a device never sets the count back, so an effect cannot see the same first block twice
+    expect(counts).toEqual([
+      [at, BLOCKS_BEFORE],
+      [at, BLOCKS_BEFORE],
+    ]);
   });
 
   it('fails when the output differs after off and on', async () => {

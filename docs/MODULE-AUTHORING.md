@@ -1128,6 +1128,8 @@ A new kit does not start it: it goes on.
 Your effect can start again with old audio, an old index or an old "ready" flag still there. So:
 
 - Keep what must start at zero in the state.
+- `in->block` is not a sign of a start. It counts the blocks of the effect chain and only goes up: a load, or off and on, does not set it
+  to 0. The sign of a start is the zeroed state: keep a "ready" word there, and build or clear what you need while it is 0.
 - Do not play `.PKBSS` or data that this start did not write. A delay counts in its state how much of its line it wrote, and reads
   nothing older. So a tail does not come back after off and on.
 

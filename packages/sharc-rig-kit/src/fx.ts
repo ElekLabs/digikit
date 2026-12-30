@@ -68,6 +68,11 @@ export const ROUTE_SEND = 1;
 const ONE = 0x3f800000; // 1.0f: the default mix of a row
 export const FX_ENTRY_SLOT = 2; // words of core/dsp-link's slot block (DK_SLOT_FX_ENTRY / 4, sdk/dsp/contract/dk_stub.inc)
 export const FX_SEND_SLOT = 3;
+/**
+ * The blocks that the chain counted before the first block of a rig. On a device a load, or off and on, almost never comes at
+ * block 0, and `dk_fx_in.block` only counts up: an effect cannot use it to see a start.
+ */
+export const BLOCKS_BEFORE = 100_000;
 
 /** Registers the stock function expects back (callee-saved, its arguments) and the markers they carry into the hook. */
 const MARKS: Record<string, number> = {};
@@ -210,6 +215,7 @@ export class FxRig {
       for (let k = 0; k < Math.floor(init.bytes.length / 4); k++)
         q.poke(nw(init.address) + k, init.bss ? POISON : view.getUint32(4 * k, true));
     }
+    q.poke(nw(b.data._fx_blk!), BLOCKS_BEFORE);
     this.reserveLargeStates(q);
     // what the fx service installs (R12-8): the stubs of core/fx jump to the dispatch entries through these slots (DK_SLOT_FX_ENTRY, DK_SLOT_FX_SEND)
     for (let k = 0; k < SLOT_WORDS; k++) q.poke(nw(SLOTS) + k, 0);
@@ -287,13 +293,12 @@ export class FxRig {
 
   /**
    * Switch row I off and on again. Returns the block that fades it out. The next block is a start: the adapter clears the
-   * declared state, and the block count starts at 0 again.
+   * declared state. The block count goes on.
    */
   async switchOffAndOn(i: number, master: readonly number[]): Promise<FxBlock> {
     this.setEnabled(i, false);
     const block = await this.block(master);
     this.setEnabled(i, true);
-    this.q.poke(nw(this.built.data._fx_blk!), 0);
     return block;
   }
 
