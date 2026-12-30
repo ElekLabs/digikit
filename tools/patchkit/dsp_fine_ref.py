@@ -32,17 +32,18 @@ def loop_length(cursor: Cursor, last_rate: int) -> int:
     return length if cursor.done & 2 and length >= 2 and fast < length else 0
 
 
-def reads(planes, position, step, count, lo, hi, wrap):
+def reads(planes, position, step, count, lo, hi, wrap, held=0):
     """`count` 6-point reads of both int16 planes as int Q30, from `position` by `step`; `wrap` is the loop length or 0."""
     table = reader_table.rows()
     out = np.zeros((count, 2), np.int64)
     index, fraction = divmod(position, FRAME)
-    after_end = lo if wrap else hi - 1
+    # `held` 1: the frames below lo are held even in a loop; -1: those at and above hi.
+    after_end = lo if wrap and held != -1 else hi - 1
     for n in range(count):
         weights = table[fraction >> 24]
         frame = index - 2
         if frame < lo:
-            frame += wrap
+            frame += 0 if held == 1 else wrap
         for tap in range(reader_table.TAPS):
             if frame >= hi:
                 frame = after_end
@@ -148,6 +149,8 @@ def block(planes, cursor: Cursor, state: State):
         return out, after, state
     if not _plays(cursor):
         return np.zeros((2, 32), np.float32), replace(cursor, done=1), state
+    # In a note's first block nothing lies behind it: the frames behind are held, not looped.
+    held = (1 if rate >= 0 else -1) if state.mode == FRESH else 0
     if state.mode == FRESH:
         # A note that starts fine holds the frame it starts on.
         state.last_rate = rate
@@ -159,7 +162,7 @@ def block(planes, cursor: Cursor, state: State):
     frames = np.concatenate(
         [
             state.history,
-            reads(planes, position, step, 64, cursor.start, cursor.end, wrap),
+            reads(planes, position, step, 64, cursor.start, cursor.end, wrap, held),
         ]
     )
     out = decimate(frames)

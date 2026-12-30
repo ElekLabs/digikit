@@ -17,8 +17,11 @@
 //   the reads run 11 half steps ahead of the cursor. When the rate changes, the half step of that block also carries the
 //   change of the lead, so the path of the reads stays one line.
 // EDGES  A frame outside [start, end) is read as the nearest frame inside, or, in a loop, as the frame the loop plays
-//   there. So the end holds the last frame under the filter and a seam reads the looped signal. No frame outside is read.
-//   A loop shorter than one output step is not wrapped for the reads; it ends the voice, as in the linear reader.
+//        there. So the end holds the last frame under the filter and a seam reads the looped signal; in a note's first
+//        block the frames before start are read as start. No frame outside is read. A caller that moves a loop's start
+//        onto the cursor leaves two frames of room below it (three above in reverse), else the window behind the cursor
+//        reads the loop's far end. A loop shorter than one output step is not wrapped for the reads; it ends the voice,
+//        as in the linear reader.
 // PITCH  Above +12 semitones the source has more than the output can carry and it aliases again, as the firmware's does.
 // The scratch buffers are static and shared by all voices: the reader is not re-entrant.
 //
@@ -221,6 +224,19 @@ _dk_fine_block:
     M2 = 44;
     NOP; NOP; NOP;
     MODIFY(I2, M2) (NW);
+    CALL _dk_fine_seam;
+    R0 = DM(DK_FINE_L_MODE, I5);
+    R0 = PASS R0;
+    IF NE JUMP _dk_fine_block_read;
+    // A note's first block: nothing lies behind it yet, so the frames behind are held, not looped.
+    R0 = DM(DK_FINE_L_RATE, I5);
+    R0 = PASS R0;
+    IF LT JUMP _dk_fine_block_back;
+    R13 = 0;
+    JUMP _dk_fine_block_read;
+_dk_fine_block_back:
+    R11 = R6 - 1;
+_dk_fine_block_read:
     R8 = 64;
     CALL _dk_sinc6_stream;
     I5 = _dk_fine_local;
@@ -456,6 +472,14 @@ _dk_fine_placed:
     I3 = R0;
     RTS;
 
+// The stream's seam from the path: R13 = the loop length behind lo, R11 = what follows hi - 1.
+_dk_fine_seam:
+    R13 = PASS R3;
+    R11 = R6 - 1;
+    R3 = PASS R3;
+    IF NE R11 = PASS R12;
+    RTS;
+
 // The history from nothing: the 22 reads before the first of the next block, at the rate R13.
 _dk_fine_prime:
     DM(DK_FINE_L_LAST_RATE, I5) = R13;
@@ -468,6 +492,7 @@ _dk_fine_prime:
     I2 = DM(DK_FINE_L_STATE, I5);
     M2 = 2;
     R8 = 22;
+    CALL _dk_fine_seam;
     NOP;
     MODIFY(I2, M2) (NW);
     CALL _dk_sinc6_stream;
@@ -495,12 +520,33 @@ _dk_fine_advance:
     R3 = R3 + R2;
     R3 = R3 + R1;
     R0 = R0 AND R11;
-    COMP(R3, R12);
-    IF LT JUMP _dk_fine_walk;
-    COMP(R3, R6);
-    IF GE JUMP _dk_fine_walk;
     R13 = 0;
-    JUMP _dk_fine_advance_store;
+    COMP(R3, R12);
+    IF LT JUMP _dk_fine_advance_left;
+    COMP(R3, R6);
+    IF LT JUMP _dk_fine_advance_store;
+_dk_fine_advance_left:
+    // A loop longer than one step never ends: the position is the end point taken back into the loop, whole lengths at a time.
+    R1 = 2;
+    R4 = R15 AND R1;
+    IF EQ JUMP _dk_fine_walk;
+    R4 = R6 - R12;
+    COMP(R4, R1);
+    IF LT JUMP _dk_fine_walk;
+    R1 = ABS R14;
+    R1 = LSHIFT R1 BY -16;
+    COMP(R1, R4);
+    IF GE JUMP _dk_fine_walk;
+_dk_fine_advance_down:
+    COMP(R3, R6);
+    IF LT JUMP _dk_fine_advance_up;
+    R3 = R3 - R4;
+    JUMP _dk_fine_advance_down;
+_dk_fine_advance_up:
+    COMP(R3, R12);
+    IF GE JUMP _dk_fine_advance_store;
+    R3 = R3 + R4;
+    JUMP _dk_fine_advance_up;
 _dk_fine_walk:
     R10 = ASHIFT R14 BY -16;
     R14 = R14 AND R11;

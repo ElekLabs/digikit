@@ -7,6 +7,8 @@
 //   R12, R6  the piece [lo, hi), frames
 //   R3       0: a frame outside the piece is read as the nearest frame of the piece. Else the piece loops and R3 = hi - lo:
 //            the frame after hi - 1 is lo, the frame before lo is hi - 1, and the position wraps (once per step).
+//   R11      what a frame at or above hi is read as: hi - 1 (held), or lo where it has looped
+//   R13      R3, or 0 to read the frames before lo as lo even in a loop (nothing has been played there yet)
 //   I1, I3   the byte addresses of frame 0 of the planes
 //   I2       the output, 2 R8 words
 // A path whose six-frame windows all lie inside the piece runs without any test (35 instructions a read); any other path
@@ -93,9 +95,6 @@ _dk_sinc6_stream:
 _dk_sinc6_stream_inside_end: DM(I2, M6) = R2;
     RTS;
 _dk_sinc6_stream_edge:
-    R11 = R6 - 1;                         // what follows hi - 1: the frame hi - 1 again,
-    R3 = PASS R3;
-    IF NE R11 = PASS R12;                 // or lo in a loop
     LCNTR = R8, DO _dk_sinc6_stream_held_end UNTIL LCE;
         R0 = LSHIFT R9 BY -21;
         R0 = R0 AND R14, I0 = R15;
@@ -103,7 +102,7 @@ _dk_sinc6_stream_edge:
         R4 = R7 - 1;
         R4 = R4 - 1;                      // frame i-2
         COMP(R4, R12);
-        IF LT R4 = R4 + R3;               // before the piece of a loop: from its end
+        IF LT R4 = R4 + R13;              // before the piece of a loop: from its end (R13 = 0: held at lo)
         MODIFY(I0, M2) (NW);
         R8 = DM(I0, M6);
         DK_SINC6_HELD_FRAME;
