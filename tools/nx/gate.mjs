@@ -243,6 +243,7 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }) {
       targets: ['rust-tests'],
       flags: ['--exclude', '!tag:rust-cached'],
     });
+  commands = commands.filter((c) => c.targets.length);
   if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
   let index = 1;
   if (shard) {
@@ -352,12 +353,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     });
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = objectState('.');
-  const traceDirs = [];
   // The trace of one part (out/runs/gate/<stamp>): Nx's task profile, the emulator slot waits and the reads of the device tests.
   const traceDir = (part) => {
     const dir = resolve('out/runs/gate', stamp() + (runsDevice ? `-${part}` : ''));
     mkdirSync(dir, { recursive: true });
-    traceDirs.push(dir);
     return dir;
   };
 
@@ -396,10 +395,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     say('gate: failed because of the read audit: reads the cache key does not cover (docs/TESTING.md "Read audit")');
     return status === 0 ? 1 : status;
   };
-  // One after the other, up to the first failure.
-  const chain = async (commands, part, dir) => {
+  // One after the other, up to the first failure: the later commands would only add output to a failed run.
+  const chain = async (commands, part) => {
     for (const args of commands) {
-      const status = await run(args, part, dir);
+      const status = await run(args, part);
       if (status) return status;
     }
     return 0;
@@ -424,7 +423,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const deviceRuns = [...whys].map(([id, why]) => ({ id, why }));
     writeFileSync(join(dir, 'selection.json'), `${JSON.stringify({ changed, deviceRuns }, null, 2)}\n`);
     console.log(`gate: selected ${pairs.length} device tasks; list in ${relative(root, dir)}/selection.json`);
-    return chain(device.calls, 'device', dir);
+    // Every call runs and the first failure is the status, so one failure does not hide the others.
+    let status = 0;
+    for (const args of device.calls) {
+      const got = await run(args, 'device', dir);
+      status ||= got;
+    }
+    return status;
   };
 
   // First what the device tasks depend on, then both parts at the same time; a failure in one does not stop the other.
@@ -439,11 +444,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const moved = changedObjects(objectsAtStart, objectState('.'));
   if (moved.length) console.error(objectChangeMessage(moved));
   const code = moved.length ? 1 : ([built, quick, picked].find(Boolean) ?? 0);
-  // The record of how the gate ended; a killed gate writes none.
-  const commit = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], {
-    encoding: 'utf8',
-  }).stdout.trim();
-  for (const dir of traceDirs)
-    writeFileSync(join(dir, 'outcome.json'), `${JSON.stringify({ commit, level, status: code })}\n`);
   process.exit(code);
 }

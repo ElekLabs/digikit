@@ -110,7 +110,6 @@ describe('needsEm', () => {
     'bash -lc "sh -c \'npx nx run-many -t test-device\'"',
     'node tools/nx/gate.mjs --level all \\\n  --wide',
     '(cd lane; node tools/nx/gate.mjs --level all --wide)',
-    'node tools/nx/test-subset.mjs --run --wide --why',
     `pnpm nx:pilot run-many -t 'test-device*' -p ${Array.from({ length: 30 }, (_, i) => `p${i}`).join(',')}`,
     'DIGI_DEVICE_RUN_OK="bisect" pnpm nx:pilot run-many -t test-device -p core/a',
     'DIGI_GUARD=off export DIGI_DEVICE_RUN_OK=why',

@@ -707,7 +707,7 @@
   },
   "DIGI_TRACE_DIR": {
    "owner": "js:tools/nx",
-   "purpose": "The trace dir of a gate run (out/runs/gate/STAMP): the gate sets it for every Nx call and writes selection.json and outcome.json there"
+   "purpose": "The trace dir of a gate run (out/runs/gate/STAMP): the gate sets it for every Nx call and writes selection.json there"
   },
   "DIGI_USB_TRACE": {
    "owner": "rust:packages/emulator",
