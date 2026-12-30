@@ -31,7 +31,7 @@ async function rig() {
     });
   const want = new Map([['services/fx.dks', fx.bytes], ...modules.map((m) => [m.path, m.bytes] as const)]);
   const current = () => [...want].filter(([p, bytes]) => Buffer.from(dev.files.get(p)!).equals(Buffer.from(bytes)));
-  return { dev, session, modules, run, want, current };
+  return { dev, session, fx, modules, run, want, current };
 }
 
 test('a run writes the service and then the modules; the selection and the package are not touched', async () => {
@@ -92,4 +92,26 @@ test('an update and then back: each time every file is the one of the package th
     assert.deepEqual(dev.files.get(path), bytes, path);
   await run(0x300);
   for (const [path, bytes] of newer) assert.deepEqual(dev.files.get(path), bytes, path);
+});
+
+test('the runtime and the service ABI that count are those of the package, not those INFO reports', async () => {
+  const { dev, session, fx } = await rig();
+  // INFO: runtime 0x205 and another service ABI, as the core of a flash answers before its package is written
+  dev.imageId = '0102030405060708';
+  dev.svcAbi = 0xbbbb;
+  const other = needing('ext/other', ['fx']);
+  headers.derive(other, other, { runtime: 0x300 });
+  dev.files.set('modules/machine/ext-other.dkm', other);
+  const r = await updateCardFiles({
+    session,
+    reader: headers,
+    load: async () => ({ library: [], failed: [], deps: depsOf([{ ...fx, abi: 0xaaaa }]) }),
+    brought: { runtime: 0x300, bytes: PACKAGE },
+  });
+  assert.deepEqual(r.written, ['services/fx.dks']);
+  // the other author's module loads on the package: left, not reported. The digikit modules have no build here
+  assert.deepEqual(cardUpdateLines(r), [
+    'Card files updated: 1.',
+    'Not updated: digikit/one (no build for this version), digikit/two (no build for this version).',
+  ]);
 });

@@ -1,8 +1,9 @@
 // The boot selection (packages/workbench-core/src/transfer/boot-selection.ts): the three answers of a read, and the write that adds modules.
 import { DkError, SEL_CEIL, type DkSession, type ModuleState } from '@digi/dk-session';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   notLoadedText,
+  addToSelection,
   planSelectionAdd,
   readBootSelection,
   selectionLostText,
@@ -70,6 +71,21 @@ test('a read answers known, none or unknown, and unknown is never none', async (
     throw new DkError({ error: 'E_PROTO', kind: 'device', status: 'E_PROTO' });
   };
   expect(await readBootSelection(session(false, noPackage))).toMatchObject({ kind: 'unknown' });
+});
+
+test.each([
+  ['in safe mode', session(true, () => []), /safe mode/],
+  [
+    'that does not answer',
+    session(false, () => {
+      throw new DkError({ error: 'no answer', kind: 'timeout' });
+    }),
+    /no answer/,
+  ],
+])('a target %s: nothing is written', async (_what, target, message) => {
+  const select = vi.fn(async () => {});
+  await expect(addToSelection({ ...target, list: async () => [], select }, [path('z')])).rejects.toThrow(message);
+  expect(select).not.toHaveBeenCalled();
 });
 
 test('the entries that are gone at the end are named; nothing known before is nothing to compare', () => {
