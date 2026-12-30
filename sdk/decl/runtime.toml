@@ -177,20 +177,14 @@ UNLOADED = { code = 8, text = "taken down at run time by an unload (it can be lo
 
 # The flash floor (docs/DEVELOPMENT.md "When the flashed part changes"). Written by `patchkit-tools flash-floor declare`; do not edit by hand.
 [flash.dn2]
-floor = "0.21.7"
-offered = "0.21.7"
-table = "5.13"
-hash = "0b0891cd37f6e5be2f00a03e832b857e22ceb4e64edd67b8d6ac97430b13fc9d"
-reason = "The core's version and service ABI moved into one record (DKRT_IDENTITY)."
+revision = 0
+hash = "a69eedf821d6c0b893552f8df9b66170bbfe2ce15f847e779051e7c05e21d40c"
+images = { "dn2-1.11" = "not built for this firmware", "dn2-1.12" = "64ed1469c32d1bb5e71faee10db3522b4a5a94457f07ea6e7980fb50b6826221" }
 [flash.dt2]
-floor = "0.21.7"
-offered = "0.21.7"
-table = "5.13"
-hash = "c3922029b4dd2ba1ed55433ac2a62220ea4410800b73d675e561651861ff3051"
-reason = "The core's version and service ABI moved into one record (DKRT_IDENTITY)."
+revision = 0
+hash = "775ac071f6f2c4139ef3aa2b81ddf0a3b6fb7ae5fde29665bb2985fc5d2c6e0c"
+images = { "dt2-1.17" = "f904581cf0f144a5645f1eab686a968e2d8fb52ded7d1a393f2945cec076d973" }
 [flash.st]
-floor = "0.21.7"
-offered = "0.21.7"
-table = "5.13"
-hash = "d5f5c1bdeb07b0d06746b0449f06efa58b03c473aa92d80237ff45f237cacf9d"
-reason = "The core's version and service ABI moved into one record (DKRT_IDENTITY)."
+revision = 0
+hash = "202c86a751eb293c046bad72afb11b16b2a0f193dc3d0bc99daf44b93395fdee"
+images = { "st-1.42" = "899fa328ad24dd54df3f7c4207de3b3783764437f4c8989d0fb506b2b4124980" }

@@ -13,7 +13,6 @@ type Print = [u8; 32];
 
 /// The one symbol of the resident core that a release changes (`runtime/core/src/rs/src/build_identity.rs`): its bytes are not hashed.
 pub(super) const IDENTITY: &str = "DKRT_IDENTITY";
-
 fn hash(parts: &[&[u8]]) -> Print {
     let mut h = Sha256::new();
     for p in parts {

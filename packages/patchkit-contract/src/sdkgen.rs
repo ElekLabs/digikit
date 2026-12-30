@@ -124,9 +124,9 @@ const TS_WIDTH: usize = 120;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sdk {
-    /// `[flash.DEVICE]` (`crate::flash_floor`): no generator reads it.
-    #[serde(default, rename = "flash")]
-    _flash: crate::flash_floor::FlashFloors,
+    /// `[flash.DEVICE]` (`crate::flash_floor`): the core revision comes from it.
+    #[serde(default)]
+    flash: crate::flash_floor::FlashFloors,
     runtime: Runtime,
     declaration_tables: DeclarationTables,
     keys: KeysToml,

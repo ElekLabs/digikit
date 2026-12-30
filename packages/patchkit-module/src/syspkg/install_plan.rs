@@ -1,5 +1,6 @@
 //! Transport-independent system package installation order.
 
+use super::envelope::PackageFacts;
 use serde::Serialize;
 use std::fmt;
 
@@ -29,7 +30,7 @@ impl fmt::Display for InstallRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::FlashNeeded(need) => {
-                f.write_str(&FlashAdvice::Needed(*need).text().unwrap_or_default())
+                f.write_str(need.text())
             }
             Self::AlreadyHealthy => f.write_str("The target already has module support."),
             Self::RecoveryRequired => {
@@ -69,12 +70,10 @@ pub fn install_plan(
 }
 
 /// What a host does about the flashed core before it installs the package.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlashAdvice {
     /// The package runs on the core: install it.
     Install,
-    /// The package runs on the core, and the flashed part has a change that users benefit from: a flash is offered with this text.
-    Offered(String),
     /// The core cannot run the package.
     Needed(FlashNeed),
 }
@@ -83,108 +82,166 @@ pub enum FlashAdvice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FlashNeed {
-    UnknownCore,
-    OlderThanFloor,
-    NewerCore,
+    /// The package or the core does not say enough.
+    Unknown,
+    /// The flashed part lacks something the package needs.
+    Older,
+    /// The flashed part's resident table has another, newer major.
+    Newer,
 }
 
-impl FlashAdvice {
-    /// The text for the user; none when there is nothing to say.
-    pub fn text(&self) -> Option<String> {
-        let need = match self {
-            Self::Install => return None,
-            Self::Offered(offer) => return Some(format!("A flash is offered. {offer}")),
-            Self::Needed(FlashNeed::UnknownCore) => "The firmware on this device is not known.",
-            Self::Needed(FlashNeed::OlderThanFloor) => {
-                "The flashed part on this device is too old for this update."
+impl FlashNeed {
+    /// The text for the user.
+    pub fn text(&self) -> &'static str {
+        match self {
+            Self::Unknown => {
+                "Flash needed. It is not known if this device can run this update. Flash it from the Firmware page."
             }
-            Self::Needed(FlashNeed::NewerCore) => {
-                "The flashed part on this device is newer than this update."
+            Self::Older => {
+                "Flash needed. The flashed part on this device is too old for this update. Flash it from the Firmware page."
             }
-        };
-        Some(format!("Flash needed. {need} Flash it from the Firmware page."))
-    }
-}
-
-/// What the rule knows of a device's record (`[flash.DEVICE]`), its versions packed.
-pub struct FlashRecord<'a> {
-    pub floor: u32,
-    pub offered: u32,
-    pub offer: Option<&'a str>,
-}
-
-/// The rule, for a core of version `core` (INFO; none when unknown), the package of version `package` and the device's record (none for a device
-/// with no record). Versions are packed, `major << 16 | minor << 8 | patch`. A minor version may break (0.x), so a core of a newer minor than
-/// the package is not known to run it.
-pub fn flash_advice(core: Option<u32>, package: u32, record: Option<FlashRecord>) -> FlashAdvice {
-    let (Some(core), Some(record)) = (core, record) else {
-        return FlashAdvice::Needed(FlashNeed::UnknownCore);
-    };
-    if core < record.floor {
-        FlashAdvice::Needed(FlashNeed::OlderThanFloor)
-    } else if core >> 8 > package >> 8 {
-        FlashAdvice::Needed(FlashNeed::NewerCore)
-    } else {
-        match record.offer {
-            Some(offer) if core < record.offered => FlashAdvice::Offered(offer.to_string()),
-            _ => FlashAdvice::Install,
+            Self::Newer => {
+                "Flash needed. The flashed part on this device is newer than this update. Flash it from the Firmware page."
+            }
         }
     }
 }
 
-/// [`flash_advice`] with the records of this build's contract. `device` is the short name INFO reports, in any case.
-pub fn flash_advice_for(device: &str, core: Option<u32>, package: u32) -> crate::error::Result<FlashAdvice> {
-    let records = patchkit_contract::flash_floor::read(&dkdecl::Decl::embedded())
-        .map_err(|e| crate::error::Error(e.to_string()))?;
-    // INFO's name may carry a suffix (`dt2-...`); the record's key is the device's short name
-    let short = device.split('-').next().unwrap_or_default().to_ascii_lowercase();
-    let record = match records.get(&short) {
-        Some(r) => Some(FlashRecord {
-            floor: crate::dkm::parse_version(&r.floor)?,
-            offered: crate::dkm::parse_version(&r.offered)?,
-            offer: r.offer.as_deref(),
-        }),
-        None => None,
+/// A flashed core as INFO reports it: the packed version (`major << 16 | minor << 8 | patch`) and, from its identity record, the revision
+/// and the resident table version. A core without the record reports neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Core {
+    pub version: u32,
+    pub revision: u32,
+    pub table: Option<(u16, u16)>,
+}
+
+/// The resident table of the released cores that have no identity record and can run a package: the one place where a list is right. A
+/// version that is not here (older, or unknown) needs a flash.
+const RELEASED_TABLES: [(u32, (u16, u16)); 1] = [(0x00_15_07, (5, 13))];
+
+/// The rule, for the core `core` and what the package needs (`facts`), on `device` (the short name). The table version is decided by the
+/// same function as at boot (`dkrt_sdk::table_version::check`); the revision says what the table cannot.
+pub fn flash_advice(core: Option<Core>, facts: Option<&PackageFacts>, device: &str) -> FlashAdvice {
+    let unknown = FlashAdvice::Needed(FlashNeed::Unknown);
+    let (Some(core), Some(facts)) = (core, facts) else {
+        return unknown;
     };
-    Ok(flash_advice(core, package, record))
+    let Some(&revision) = facts.revision.get(device) else {
+        return unknown;
+    };
+    let released = RELEASED_TABLES.iter().find(|(v, _)| *v == core.version);
+    let Some(table) = core.table.or(released.map(|(_, t)| *t)) else {
+        return FlashAdvice::Needed(FlashNeed::Older);
+    };
+    if dkrt_sdk::table_version::check(facts.table, table).is_err() {
+        let newer = table.0 > facts.table.0;
+        FlashAdvice::Needed(if newer {
+            FlashNeed::Newer
+        } else {
+            FlashNeed::Older
+        })
+    } else if core.revision < revision {
+        FlashAdvice::Needed(FlashNeed::Older)
+    } else {
+        FlashAdvice::Install
+    }
+}
+
+/// [`flash_advice`] by the facts in the package's envelope (JSON; none for a package without them). `device` is the name INFO reports.
+pub fn flash_advice_for(
+    facts: Option<&str>,
+    device: &str,
+    core: Option<Core>,
+) -> crate::error::Result<FlashAdvice> {
+    let facts: Option<PackageFacts> = facts
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|e| crate::error::Error(format!("the system package's flash facts: {e}")))?;
+    // INFO's name may carry a suffix (`dt2-...`)
+    let short = device.split('-').next().unwrap_or_default().to_ascii_lowercase();
+    Ok(flash_advice(core, facts.as_ref(), &short))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{InstallAction::*, InstallRefusal::*, install_plan};
-    use super::{FlashAdvice, FlashNeed, FlashRecord, flash_advice};
+    use super::{Core, FlashAdvice, FlashNeed, PackageFacts, flash_advice, flash_advice_for};
+
+    fn facts(table: (u16, u16), revision: u32) -> PackageFacts {
+        PackageFacts {
+            table,
+            revision: [("dt2".to_string(), revision)].into(),
+        }
+    }
+
+    fn core(table: Option<(u16, u16)>, revision: u32) -> Option<Core> {
+        Some(Core {
+            version: 0x1508,
+            revision,
+            table,
+        })
+    }
 
     #[test]
     fn a_flash_is_needed_only_when_the_core_cannot_run_the_package() {
-        let v = |minor: u32, patch: u32| minor << 8 | patch;
-        let record = || {
-            Some(FlashRecord {
-                floor: v(21, 4),
-                offered: v(21, 6),
-                offer: Some("A fix."),
-            })
-        };
-        let package = v(21, 9);
-        for (core, want) in [
-            (None, FlashAdvice::Needed(FlashNeed::UnknownCore)),
-            (Some(v(20, 9)), FlashAdvice::Needed(FlashNeed::OlderThanFloor)),
-            (Some(v(21, 3)), FlashAdvice::Needed(FlashNeed::OlderThanFloor)),
-            (Some(v(21, 4)), FlashAdvice::Offered("A fix.".into())),
-            (Some(v(21, 6)), FlashAdvice::Install),
-            (Some(v(21, 9)), FlashAdvice::Install),
-            (Some(v(21, 12)), FlashAdvice::Install),
-            (Some(v(22, 0)), FlashAdvice::Needed(FlashNeed::NewerCore)),
+        let needs = facts((5, 13), 2);
+        let old = FlashAdvice::Needed(FlashNeed::Older);
+        for (table, revision, want) in [
+            ((5, 13), 2, FlashAdvice::Install),
+            ((5, 14), 3, FlashAdvice::Install),
+            ((5, 12), 2, old),
+            ((4, 13), 2, old),
+            ((5, 13), 1, old),
+            // a newer core of the same minor version with another table major
+            ((6, 0), 2, FlashAdvice::Needed(FlashNeed::Newer)),
         ] {
-            assert_eq!(flash_advice(core, package, record()), want, "core {core:?}");
+            let advice = flash_advice(core(Some(table), revision), Some(&needs), "dt2");
+            assert_eq!(advice, want, "table {table:?} revision {revision}");
         }
+    }
+
+    #[test]
+    fn a_core_without_the_record_is_judged_by_the_list_of_releases() {
+        let released = |version| {
+            let core = Core {
+                version,
+                revision: 0,
+                table: None,
+            };
+            flash_advice(Some(core), Some(&facts((5, 13), 0)), "dt2")
+        };
+        assert_eq!(released(0x1507), FlashAdvice::Install);
+        assert_eq!(released(0x1506), FlashAdvice::Needed(FlashNeed::Older));
+        // and a package that needs a newer revision refuses it
+        let core = Core {
+            version: 0x1507,
+            revision: 0,
+            table: None,
+        };
         assert_eq!(
-            flash_advice(Some(package), package, None),
-            FlashAdvice::Needed(FlashNeed::UnknownCore)
+            flash_advice(Some(core), Some(&facts((5, 13), 1)), "dt2"),
+            FlashAdvice::Needed(FlashNeed::Older)
         );
-        let need = FlashAdvice::Needed(FlashNeed::OlderThanFloor);
+    }
+
+    #[test]
+    fn the_package_decides_by_its_own_facts_and_without_them_needs_a_flash() {
+        let core = core(Some((5, 13)), 0);
+        // facts that this build has never seen
+        let json = r#"{"table":[5,99],"revision":{"dt2":0}}"#;
+        let advice = |facts, device| flash_advice_for(facts, device, core).unwrap();
+        assert_eq!(
+            advice(Some(json), "dt2"),
+            FlashAdvice::Needed(FlashNeed::Older)
+        );
+        let unknown = FlashAdvice::Needed(FlashNeed::Unknown);
+        assert_eq!(advice(None, "dt2"), unknown);
+        assert_eq!(advice(Some(json), "dn2"), unknown);
+        let need = FlashAdvice::Needed(FlashNeed::Older);
         assert_eq!(
             install_plan(need, false, true, false),
-            Err(FlashNeeded(FlashNeed::OlderThanFloor))
+            Err(FlashNeeded(FlashNeed::Older))
         );
     }
 

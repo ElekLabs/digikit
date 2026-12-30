@@ -14,6 +14,7 @@ import {
   type DkInfoFull,
   type ModuleState,
 } from '@digi/dk-session';
+import { deviceRuntime } from '@digi/workbench-core/modules/device-runtime.ts';
 import type { BootFailure } from '@digi/workbench-core/modules/stale-modules.ts';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
@@ -160,7 +161,7 @@ export function createBootMonitor(options: BootMonitorOptions) {
         const text = safe
           ? `${label} boot: ${safe}`
           : failures
-            ? failureLine(failures, failed, states, info.runtime)
+            ? failureLine(failures, failed, states, deviceRuntime(info).version)
             : `${modules(boot!.loaded)} loaded`;
         let detail = reportDetail(boot);
         let addresses: CodeAddress[] | undefined;

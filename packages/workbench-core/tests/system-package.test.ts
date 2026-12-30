@@ -278,7 +278,12 @@ function setupActivation({
   return {
     session,
     check,
-    pkg: { runtime: info.runtime, bytes: build, plan: vi.fn<SystemPackage['plan']>().mockResolvedValue(actions) },
+    pkg: {
+      runtime: info.runtime,
+      bytes: build,
+      facts: '',
+      plan: vi.fn<SystemPackage['plan']>().mockResolvedValue(actions),
+    },
   };
 }
 
@@ -310,7 +315,9 @@ test('core-only activation verifies before restarting and waits for module suppo
     verifiedPackageOnCard: false,
     device: info.port,
     core: info.runtime,
-    runtime: pkg.runtime,
+    revision: 0,
+    table: 0,
+    facts: '',
   });
   expect(session.modules).toHaveBeenCalledTimes(3);
   expect(session.waitForBoot).not.toHaveBeenCalled();

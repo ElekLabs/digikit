@@ -675,6 +675,10 @@ export interface DkInfoFull extends DkInfo {
   image_id: string | null;
   /** The runtime's ABI fingerprint for service files (`CAP_SVC_ABI`; the word a `.dks` carries at header 0x3c), or null when the runtime does not report it. */
   svc_abi: number | null;
+  /** The flashed core's revision and resident table version, `major << 16 | minor` (capability CORE_IDENTITY); 0 or absent for a core
+   * without them. */
+  core_revision?: number;
+  core_table?: number;
   /** The firmware identity of the image as 16 hex digits (`CAP_FW_ID`): the first 8 bytes of the SHA-256 of the stock firmware, the `FW` item of its port file; null when the runtime does not report it. */
   fw_id: string | null;
   /** The boot report when the resident core supplies it. */
@@ -1436,6 +1440,9 @@ export class DkSession {
       caps,
       image_id: imageId,
       svc_abi: svcAbi,
+      ...(caps !== null && ((caps >>> GCAP.CORE_IDENTITY) & 1) !== 0
+        ? { core_revision: u32(b, b.length - 8), core_table: u32(b, b.length - 4) }
+        : { core_revision: 0, core_table: 0 }),
       fw_id: fwId,
       card_sectors: cardSectors,
       card_state: cardState,

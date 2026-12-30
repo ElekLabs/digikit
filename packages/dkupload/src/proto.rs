@@ -2,7 +2,8 @@
 
 use crate::codec::*;
 use crate::gen_proto::{
-    CAP_FW_ID, CAP_LOG, CAP_LOGCFG, CAP_PEEK, CAP_RESTART, CAP_SELECT, CAP_SVC_ABI,
+    CAP_CORE_IDENTITY, CAP_FW_ID, CAP_LOG, CAP_LOGCFG, CAP_PEEK, CAP_RESTART, CAP_SELECT,
+    CAP_SVC_ABI,
 };
 use std::fmt;
 
@@ -176,6 +177,9 @@ pub struct Info {
     pub fw_id: Option<[u8; 8]>,
     /// The resident core's boot report, when the reply carries it (after the card words, as `parseBootReport` in dk-session reads it).
     pub boot: Option<BootReport>,
+    /// The core revision and resident table version (`CAP_CORE_IDENTITY`, the last 8 bytes); 0 and none for a core without them.
+    pub core_revision: u32,
+    pub core_table: Option<(u16, u16)>,
 }
 
 /// The boot record of the running boot as INFO reports it: what tells one boot from the next when no log is readable.
@@ -355,7 +359,16 @@ pub fn parse_info(body: &[u8]) -> Result<Info, Error> {
     } else {
         None
     };
+    let identity = match (caps, body.last_chunk::<8>()) {
+        (Some(c), Some(l)) if c & CAP_CORE_IDENTITY != 0 => Some([
+            u32::from_be_bytes([l[0], l[1], l[2], l[3]]),
+            u32::from_be_bytes([l[4], l[5], l[6], l[7]]),
+        ]),
+        _ => None,
+    };
     Ok(Info {
+        core_revision: identity.map_or(0, |i| i[0]),
+        core_table: identity.map(|i| ((i[1] >> 16) as u16, i[1] as u16)),
         protocol,
         runtime_version,
         port,

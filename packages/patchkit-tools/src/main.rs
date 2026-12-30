@@ -17,7 +17,7 @@ const USAGE: &str = "usage: patchkit-tools [--root DIR] COMMAND ...
                                          drop-one saving per module, the runtime object by crate and module (docs/PATCHING.md \"Size gate\")
   size-budget [--write] [--json]         the size gate: the flashed part per device, the system package and each service file against
                                          config/size-budget.json; growth fails (docs/ENGINEERING.md \"Size budget\")
-  flash-floor check | declare --required | declare --optional REASON
+  flash-floor check | declare needed | declare silent REASON
                                          the flashed part against its record in sdk/decl/runtime.toml (docs/DEVELOPMENT.md)
   uses    set --id MODULE --device SHORT [--dsp-cost-voice N] [--dsp-cost-fx N]   write the measured DSP cost (instructions per block) into
                                          [uses.<device>] of the module's module.toml (only those lines change; comments stay); prints wrote/unchanged PATH

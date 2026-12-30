@@ -222,27 +222,27 @@ fn install<T: PackageTransport>(
             .ok_or_else(|| Error("the target INFO has no stamped image id".into()))?,
         runtime: initial.runtime(),
     };
+    let core = syspkg::Core {
+        version: initial.runtime(),
+        revision: initial.core_revision,
+        table: initial.core_table,
+    };
     let flash = syspkg::flash_advice_for(
+        package.facts(),
         &initial.port,
-        Some(initial.runtime()),
-        package.metadata().runtime_version(),
+        Some(core),
     )?;
     identity.confirm(&initial)?;
     let repair = prepared.is_none();
     let module_support = upload(module_support(&mut session, &initial), "checking MODULES")?;
     // Manual recovery must refuse an already healthy target before reading its card.
-    syspkg::install_plan(flash.clone(), repair, module_support, false).map_err(refusal)?;
+    syspkg::install_plan(flash, repair, module_support, false).map_err(refusal)?;
     writable(&initial)?;
     println!("checking {STORE_PATH} on {}", identity.device);
     let bytes = package.bytes();
     let hash = file_hash(bytes);
     let same = installed_bytes_match(&mut session, bytes.len(), hash, &initial)?;
-    let offered = flash.text();
-    let actions =
-        syspkg::install_plan(flash, repair, module_support, same).map_err(refusal)?;
-    if let Some(text) = offered {
-        println!("{text}");
-    }
+    let actions = syspkg::install_plan(flash, repair, module_support, same).map_err(refusal)?;
     if actions.is_empty() {
         println!("OK: the system package is already verified and active");
         return Ok(());

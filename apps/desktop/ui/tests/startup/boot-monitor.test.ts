@@ -252,6 +252,22 @@ test.each([
   expect(entries[0]?.text).toBe(text);
 });
 
+test('the text on outdated modules names the version of the system package, not of the flashed core', async () => {
+  const old = info({ results: [E_CONTRACT] });
+  const emu = fakeTarget(
+    { kind: 'emulator' },
+    { ...old, runtime: 0x001407, package: { runtime: 0x001408, svcAbi: 1, table: { major: 5, minor: 13 } } },
+  );
+  emu.loadStates.mockResolvedValue([
+    { index: 0, name: 'debug.dkm', state: 'REFUSED' as const, result: E_CONTRACT, detail: [0, 0] as [number, number] },
+  ]);
+  const { entries } = monitor(emu.binding, [
+    { card_path: 'modules/debug.dkm', built_runtime: 0x001100 } as TransferRow,
+  ]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(entries[0]?.text).toContain('this one is 0.20.8');
+});
+
 function faultReply(kind: 'dsp' | 'panic') {
   const encode = new TextEncoder();
   const key = encode.encode('dk/fault');

@@ -28,6 +28,7 @@ patchkit = { path = "../patchkit" }
 patchkit-firmware = { path = "../patchkit-firmware" }
 patchkit-contract = { path = "../patchkit-contract" }
 dkdecl = { path = "../dkdecl" }
+dkpatchrecord = { path = "../dkpatchrecord" }
 dkheader = { path = "../dkheader" }
 dkupload = { path = "../dkupload" }
 serde_json = "1"

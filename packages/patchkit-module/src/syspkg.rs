@@ -17,10 +17,12 @@ use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+mod envelope;
 mod install_plan;
+pub use envelope::{PackageFacts, package_of};
 pub use install_plan::{
-    FlashAdvice, FlashNeed, FlashRecord, InstallAction, InstallRefusal, flash_advice,
-    flash_advice_for, install_plan,
+    Core, FlashAdvice, FlashNeed, InstallAction, InstallRefusal, flash_advice, flash_advice_for,
+    install_plan,
 };
 
 /// The entry function the package exports.
@@ -230,6 +232,7 @@ pub struct Artifact {
     bytes: Vec<u8>,
     header: Header,
     body: BodyHeader,
+    facts: Option<String>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -271,7 +274,13 @@ impl Artifact {
             bytes,
             header,
             body: placed,
+            facts: None,
         })
+    }
+
+    /// The package's flash facts (`envelope`); none for bytes read without their tree.
+    pub fn facts(&self) -> Option<&str> {
+        self.facts.as_deref()
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -309,19 +318,23 @@ pub const PACKAGE_PARTS: [&str; 3] = [
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact> {
     let parts: Vec<PathBuf> = PACKAGE_PARTS.iter().map(|p| root.join(p)).collect();
-    let (bytes, _, _) = build_files(object, parts.iter().map(PathBuf::as_path))?;
-    Artifact::from_bytes(bytes)
+    let (bytes, major, minor) = build_files(object, parts.iter().map(PathBuf::as_path))?;
+    let decl = dkdecl::Decl::read(root).map_err(|e| err!("sdk/decl: {e}"))?;
+    let floors = patchkit_contract::flash_floor::read(&decl).map_err(|e| err!("{e}"))?;
+    let mut artifact = Artifact::from_bytes(bytes)?;
+    artifact.facts = envelope::facts(&floors, (major, minor));
+    Ok(artifact)
 }
 
-/// The checkout's built system package behind its packed runtime version (`dkm::runtime_version`, big endian): the one envelope both the
-/// desktop app and the site hand to the workbench (`readSystemPackage`).
+/// The checkout's built system package in its envelope: what both the desktop app and the site hand to the workbench (`readSystemPackage`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn envelope(root: &Path) -> Result<Vec<u8>> {
     let package = build_from_repo(root)?;
-    let mut out = Vec::with_capacity(4 + package.bytes().len());
-    out.extend_from_slice(&package.metadata().runtime_version().to_be_bytes());
-    out.extend_from_slice(package.bytes());
-    Ok(out)
+    Ok(envelope::seal(
+        package.metadata().runtime_version(),
+        package.facts(),
+        package.bytes(),
+    ))
 }
 
 /// `patchkit syspkg envelope --out FILE`: write [`envelope`] of the repository.

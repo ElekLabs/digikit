@@ -38,11 +38,49 @@ fn canonical(value: &Value, out: &mut String, names: &mut BTreeSet<String>) {
             out.push(']');
         }
         Value::String(s) => {
-            names.insert(s.clone());
+            names.extend(tokens(s));
             out.push_str(&format!("{s:?}"));
         }
         other => out.push_str(&other.to_string()),
     }
+}
+
+/// The firmware names a manifest string can hold: the string itself and every dotted word of an expression (`image.u32(x) - cf.data.y`); a
+/// hook's `tail` and `return` name the hook.
+fn tokens(text: &str) -> Vec<String> {
+    let word = |c: char| c.is_ascii_alphanumeric() || "_.*".contains(c);
+    text.split(|c: char| !word(c))
+        .filter(|w| w.contains('.'))
+        .flat_map(|w| {
+            let site = w.strip_prefix("hook.").and_then(|r| {
+                r.strip_suffix(".tail")
+                    .or_else(|| r.strip_suffix(".return"))
+            });
+            [Some(w), site].into_iter().flatten().map(str::to_string)
+        })
+        .collect()
+}
+
+/// Whether the anchor `name` is one the pattern names (`*` stands for any run of characters).
+fn matches(pattern: &str, name: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let Some(mut rest) = parts.next().and_then(|first| name.strip_prefix(first)) else {
+        return false;
+    };
+    let mut parts = parts.peekable();
+    if parts.peek().is_none() {
+        return rest.is_empty();
+    }
+    while let Some(part) = parts.next() {
+        if parts.peek().is_none() {
+            return rest.ends_with(part);
+        }
+        let Some(at) = rest.find(part) else {
+            return false;
+        };
+        rest = &rest[at + part.len()..];
+    }
+    true
 }
 
 /// The hash of the flashed part of `info`.
@@ -78,13 +116,21 @@ pub(super) fn of(
                 o.symbols
                     .iter()
                     .filter(|s| s.section.is_none())
-                    .map(|s| s.name.clone()),
+                    .flat_map(|s| {
+                        // an extern may carry the anchor's name under another symbol (`[object.externs]`)
+                        tokens(r.externs.get(&s.name).unwrap_or(&s.name))
+                    }),
             );
             identity |= o.symbols.iter().any(|s| s.name == IDENTITY && s.size > 0);
             objects.push(digest(o));
         }
         objects.sort();
         hash.update(objects.concat());
+        // what a manifest reads from files beside it
+        hash.update(format!("{:?}", m.alloc));
+        for p in &m.payloads {
+            hash.update(format!("{p:?}"));
+        }
     }
     // without the record a release would change the hash: a renamed or folded record must not pass unseen
     if !identity {
@@ -94,18 +140,27 @@ pub(super) fn of(
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Every anchor, hook and region of the device's port files that `names` names, one line each.
+/// Every anchor, hook and region of the device's port files that `names` names (patterns expanded), one line each, and each port's limits.
 fn anchors(root: &Path, dev: &str, names: &BTreeSet<String>) -> Result<String> {
     let mut ports = patchkit::port::Registry::from_dir(&root.join("ports"))?.ports;
     ports.sort_by_key(|p| p.id());
     let mut out = String::new();
     for p in ports.iter().filter(|p| p.port.device == dev) {
+        out.push_str(&format!("{} {}\n", p.id(), serde_json::to_string(&p.limits)?));
         for name in names {
-            if let Some(a) = p.anchor(name) {
+            let found: Vec<&patchkit::port::Anchor> = if name.contains('*') {
+                p.anchor.iter().filter(|a| matches(name, &a.name)).collect()
+            } else {
+                p.anchor(name).into_iter().collect()
+            };
+            for a in found {
                 out.push_str(&format!("{} {}\n", p.id(), serde_json::to_string(a)?));
             }
             if let Some(h) = p.hook(name) {
                 out.push_str(&format!("{} {}\n", p.id(), serde_json::to_string(h)?));
+                if let Some(a) = p.anchor(&h.name) {
+                    out.push_str(&format!("{} {}\n", p.id(), serde_json::to_string(a)?));
+                }
             }
             if let Some(r) = p.region(name) {
                 out.push_str(&format!("{} {}\n", p.id(), serde_json::to_string(r)?));
@@ -114,3 +169,6 @@ fn anchors(root: &Path, dev: &str, names: &BTreeSet<String>) -> Result<String> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;

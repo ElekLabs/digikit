@@ -164,15 +164,7 @@ interface Exports {
   pk_check(...a: number[]): number;
   pk_verify(...a: number[]): number;
   pk_prepare(...a: number[]): number;
-  pk_system_package_plan(
-    repair: number,
-    moduleSupport: number,
-    verifiedPackageOnCard: number,
-    device: number,
-    len: number,
-    core: number,
-    runtime: number,
-  ): number;
+  pk_system_package_plan(repair: number, moduleSupport: number, verifiedPackageOnCard: number, ...of: number[]): number;
   pk_sender_new(total: number): number;
   pk_sender_next(handle: number, nowMs: number): number;
   pk_sender_fail(handle: number): void;
@@ -261,24 +253,24 @@ export class PatchKit {
     }
   }
 
+  /** The ranges and words that name a core and a package to the flash rule. */
+  private subject<T>(input: SystemPackagePlanInput, call: (args: number[]) => T): T {
+    const device = this.put(new TextEncoder().encode(input.device));
+    const facts = this.put(new TextEncoder().encode(input.facts));
+    try {
+      return call([...device, ...facts, input.core, input.revision, input.table]);
+    } finally {
+      this.free([device, facts]);
+    }
+  }
+
   /** The same install order and refusals as the native system package installer. */
   systemPackagePlan(input: SystemPackagePlanInput): SystemPackageAction[] {
-    const { repair, moduleSupport, verifiedPackageOnCard, core, runtime } = input;
-    const device = this.put(new TextEncoder().encode(input.device));
-    try {
-      const status = this.x.pk_system_package_plan(
-        +repair,
-        +moduleSupport,
-        +verifiedPackageOnCard,
-        ...device,
-        core,
-        runtime,
-      );
-      if (status !== 0) this.fail();
+    const { repair, moduleSupport, verifiedPackageOnCard } = input;
+    return this.subject(input, (of) => {
+      if (this.x.pk_system_package_plan(+repair, +moduleSupport, +verifiedPackageOnCard, ...of) !== 0) this.fail();
       return JSON.parse(this.plan()) as SystemPackageAction[];
-    } finally {
-      this.free([device]);
-    }
+    });
   }
 
   /** A sender for `total` messages: the Rust `flash::Sender`, so the pacing has one source of truth. Call `free` when done. */

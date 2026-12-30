@@ -130,25 +130,45 @@ pub async fn system_package() -> Result<tauri::ipc::Response, String> {
 
 /// The checkout's built system package without its version prefix: the file a card holds as `digikit/system.dksp`.
 pub(crate) fn package_bytes() -> Result<Vec<u8>, String> {
-    let mut envelope = package_envelope()?;
-    envelope.drain(..4);
-    Ok(envelope)
+    let envelope = package_envelope()?;
+    syspkg::package_of(&envelope)
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| "the system package envelope is truncated".to_string())
 }
 
-/// The package actions for the observed target and card state.
-#[tauri::command]
-pub fn system_package_plan(
+/// The observed target and card state that the package actions are planned from (`SystemPackagePlanInput` of the workbench).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanInput {
     repair: bool,
     module_support: bool,
     verified_package_on_card: bool,
     device: String,
     core: u32,
-    runtime: u32,
-) -> Result<&'static [InstallAction], String> {
+    revision: u32,
+    table: u32,
+    facts: String,
+}
+
+/// The package actions for the observed target and card state.
+#[tauri::command]
+pub fn system_package_plan(input: PlanInput) -> Result<&'static [InstallAction], String> {
+    let core = syspkg::Core {
+        version: input.core,
+        revision: input.revision,
+        // 0: a core that does not report its table
+        table: (input.table != 0).then_some(((input.table >> 16) as u16, input.table as u16)),
+    };
+    let facts = Some(input.facts.as_str()).filter(|f| !f.is_empty());
     let flash =
-        syspkg::flash_advice_for(&device, Some(core), runtime).map_err(|e| e.to_string())?;
-    syspkg::install_plan(flash, repair, module_support, verified_package_on_card)
-        .map_err(|refusal| refusal.to_string())
+        syspkg::flash_advice_for(facts, &input.device, Some(core)).map_err(|e| e.to_string())?;
+    syspkg::install_plan(
+        flash,
+        input.repair,
+        input.module_support,
+        input.verified_package_on_card,
+    )
+    .map_err(|refusal| refusal.to_string())
 }
 
 /// The save dialog for the image in the raw body; `x-name` (percent-encoded) is the suggested file name. The path written, or `None` when the

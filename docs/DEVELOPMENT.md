@@ -554,41 +554,50 @@ pnpm dev                                # the gallery at /patch: patch in the br
 ## When the flashed part changes
 
 An update of digikit needs a flash only when the flashed core on the device cannot run the new system package
-([design](design/update-without-flash.md)). The flashed part is every object of the `device` patch set, what its
-`module.toml` files say about placing and patching it, and the port addresses that those names resolve to. CI checks
-its hash, per device, against `[flash.DEVICE]` in `sdk/decl/runtime.toml`. The one record of the core that says which
-release it is (`DKRT_IDENTITY`: version and service ABI, `runtime/core/src/rs/src/build_identity.rs`) is not part of
-the hash, so a release alone changes nothing.
+([design](design/update-without-flash.md)). The core and the package compare resident table versions, as stage 1 does
+at boot. What the table cannot say (a patched site, a hook, a flashed table) is the **core revision**: a number in
+the core's identity record (`DKRT_IDENTITY`, `runtime/core/src/rs/src/build_identity.rs`) that rises with each such
+change.
+
+Each device has a record, `[flash.DEVICE]` in `sdk/decl/runtime.toml`, with the revision that today's package needs
+and two hashes of the flashed part:
+
+- `hash`, of its inputs: the objects without the identity record, what the `module.toml` files say, and the port
+  anchors that they name. CI checks this one: it has no firmware.
+- `images`, one per port: every site that the `device` patch set writes in the stock firmware. Checked where the stock
+  `.syx` is in `firmware/`.
 
 ```sh
 mise run size:budget                               # builds the objects
 pnpm nx:pilot run workspace:flash-floor            # "flash-floor: the flashed part matches its record"
 ```
 
-When the check fails, say what the change means for a device that has the older core. Nothing is assumed: the build
-stays red until you declare it.
+When the check fails, say what the change means for a device that has the older core. Run this with the stock
+firmware of each recorded port in `firmware/`.
 
 ```sh
 F="dist/patchkit-tools/patchkit-tools --root . flash-floor declare"
-$F needed                  # the new package needs it: the floor becomes this version
-$F offered "TEXT"          # the package runs without it, users benefit: they are offered a flash with this text
-$F silent "REASON"         # the package runs without it and no user notices: nothing is shown
+$F needed                  # the new package needs it: older cores need a flash
+$F silent "REASON"         # the package runs without it: no flash
+mise run gen:modules       # after `needed`: the next core reports the new revision
 ```
 
-Commit the changed `runtime.toml`. The text of `offered` is for users (plain Simplified Technical English); the
-reason of `silent` is for developers. A new resident table version (`RESIDENT_MAJOR`, `RESIDENT_MINOR`) is always
-`needed`. Choose `offered` or `silent` only when today's package and services behave correctly on a core of the floor.
-Prove it on the emulator: an image of the floor version, then today's package and services with `wb store put`.
+Commit the changed files. If a merge changes the records on both sides and one side is `needed`, declare `needed`
+again. A new resident table version needs no declaration of its own for the rule (the versions are compared), but
+the changed core is declared as any other. Declare `silent` only when today's package and services behave correctly on
+an older core: prove it on the emulator, with an image of that core, then today's package and services with
+`wb store put`.
 
-The resident code must read the version and the service ABI from the identity record only. This proof builds the
-runtime as another release and checks the floor again (CI runs it in the object build of a pull request):
+The resident code must read the version, the service ABI, the revision and the table version from the identity record
+only. This proof builds the runtime as another release and checks the records again (CI runs it in the object build of
+a pull request):
 
 ```sh
 pnpm nx:pilot run workspace:flash-floor-proof      # "... only in the identity record"
 ```
 
-The version that a declaration records is the one in `sdk/decl/version.toml` at that moment. The host compares
-versions only, so two cores with one version number and different bytes are not told apart.
+The system package carries what it needs in its envelope, so an older Workbench or command line decides by the
+package. A package without it needs a flash.
 
 ## The WebAssembly module toolchain
 

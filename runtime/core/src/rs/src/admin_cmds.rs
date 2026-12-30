@@ -79,6 +79,7 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
             | CAP_MODULE_SECTIONS
             | CAP_SERVICE_LIST
             | CAP_PAGED_LISTS
+            | CAP_CORE_IDENTITY
             | module_ui_cap
             | fw_cap,
     );
@@ -134,6 +135,10 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
         }
         n += 4 * selected;
     }
+    // the core revision and the resident table version end the reply, after whatever it holds (CAP_CORE_IDENTITY)
+    wr32(rb.add(n), crate::build_identity::revision());
+    wr32(rb.add(n + 4), crate::build_identity::table());
+    n += 8;
     reply(CMD_INFO, seq, OK, n)
 }
 

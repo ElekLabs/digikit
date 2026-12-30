@@ -19,13 +19,19 @@ export interface SystemPackagePlanInput {
   /** INFO's short device name and the flashed core's version: whether the package runs on that core is part of the plan. */
   device: string;
   core: number;
-  /** The package's version. */
-  runtime: number;
+  /** The flashed core's revision and resident table version (`major << 16 | minor`), as its identity record says them; 0 for a core
+   * without one. */
+  revision: number;
+  table: number;
+  /** The package's flash facts from its envelope; empty when it has none. */
+  facts: string;
 }
 
 export interface SystemPackage {
   runtime: number;
   bytes: Uint8Array;
+  /** The package's flash facts; none: a flash is needed. */
+  facts?: string;
   plan(input: SystemPackagePlanInput): Promise<readonly SystemPackageAction[]>;
 }
 
@@ -135,7 +141,9 @@ export async function activateSystemPackage(
       verifiedPackageOnCard,
       device: initial.port,
       core: initial.runtime,
-      runtime: pkg.runtime,
+      revision: initial.core_revision ?? 0,
+      table: initial.core_table ?? 0,
+      facts: pkg.facts ?? '',
     });
     checkTarget();
     return actions;
