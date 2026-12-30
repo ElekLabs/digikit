@@ -1,0 +1,13 @@
+// Built-in arguments are evaluated left to right. Every step plays when draws inside the call
+// match draws before it.
+fn generate(ctx: ctx) -> bools {
+  let a = ctx.random(5);
+  let inside = highest([a.int(9), a.int(9), a.int(9), a.int(9)], ctx.trigs, a.int(3) + 1);
+  let b = ctx.random(5);
+  let scores = [b.int(9), b.int(9), b.int(9), b.int(9)];
+  let count = b.int(3) + 1;
+  let before = highest(scores, ctx.trigs, count);
+  let play = ctx.none();
+  for s in 0..ctx.length { play[s] = inside[s] == before[s]; }
+  return play;
+}

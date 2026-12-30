@@ -1,5 +1,5 @@
-//! A bytecode file: its header read and every instruction checked once, so that running it never reads out of range.
-//! `packages/script-lang/src/file-writer.ts` writes it; its comment gives the layout.
+//! A bytecode file: reads its header and checks each instruction once, so runs stay in range.
+//! `packages/script-lang/src/file-writer.ts` writes it and describes the layout.
 
 mod verify;
 
@@ -35,7 +35,7 @@ impl Layout {
     };
 }
 
-/// A function of a program: its first word, its parameters and the registers it uses.
+/// One function: its first word, parameter count and register count.
 #[derive(Clone, Copy)]
 pub(crate) struct Function {
     pub(crate) start: usize,
@@ -46,20 +46,28 @@ pub(crate) struct Function {
 #[derive(Clone, Copy)]
 pub(crate) struct Program<'a> {
     bytes: &'a [u8],
-    at: Layout,
+    layout: Layout,
+}
+
+/// The `N` bytes at `at`, with zeros past the end. A verified file is never read past its end.
+/// This form adds no panic code.
+fn bytes_at<const N: usize>(b: &[u8], at: usize) -> [u8; N] {
+    b.get(at..)
+        .and_then(|rest| rest.first_chunk())
+        .copied()
+        .unwrap_or([0; N])
 }
 
 fn be16(b: &[u8], at: usize) -> usize {
-    ((b[at] as usize) << 8) | b[at + 1] as usize
+    usize::from(u16::from_be_bytes(bytes_at(b, at)))
 }
 
 impl<'a> Program<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Result<Program<'a>, Error> {
         let header_ok = bytes.len() >= HEADER
             && bytes.len() <= MAX_BYTES
-            && bytes[..2] == MAGIC
-            && bytes[2] == VERSION
-            && bytes[3] == 0;
+            && bytes_at(bytes, 0) == MAGIC
+            && bytes_at(bytes, 2) == [VERSION, 0];
         if !header_ok {
             return Err(Error::BadFile);
         }
@@ -72,7 +80,7 @@ impl<'a> Program<'a> {
         if bytes.len() != names_at + nnames || entry >= nfuncs || nparams > MAX_PARAMS {
             return Err(Error::BadFile);
         }
-        let at = Layout {
+        let layout = Layout {
             nparams,
             nconsts,
             nfuncs,
@@ -82,57 +90,56 @@ impl<'a> Program<'a> {
             const_at,
             code_at,
         };
-        let program = Program { bytes, at };
-        program.verify_params(&bytes[names_at..])?;
+        let program = Program { bytes, layout };
+        program.verify_params(bytes.get(names_at..).ok_or(Error::BadFile)?)?;
         program.verify_code()?;
         Ok(program)
     }
 
-    /// The bytes and layout of a file that `parse` accepted before.
-    pub(crate) fn verified(bytes: &'a [u8], at: Layout) -> Program<'a> {
-        Program { bytes, at }
+    /// A file that `parse` accepted before, with its layout.
+    pub(crate) fn verified(bytes: &'a [u8], layout: Layout) -> Program<'a> {
+        Program { bytes, layout }
     }
 
     pub(crate) fn layout(&self) -> Layout {
-        self.at
+        self.layout
     }
 
     pub(crate) fn nparams(&self) -> usize {
-        self.at.nparams
+        self.layout.nparams
     }
 
     pub(crate) fn entry(&self) -> usize {
-        self.at.entry
+        self.layout.entry
     }
 
     fn word_at(&self, at: usize) -> u32 {
-        // one bounds check for the four bytes: every instruction is fetched through here
-        let word: &[u8; 4] = self.bytes[at..at + 4].try_into().unwrap();
-        u32::from_be_bytes(*word)
+        // 0 is HALT, so a fetch past the end fails the run
+        u32::from_be_bytes(bytes_at(self.bytes, at))
     }
 
     #[inline(always)]
     pub(crate) fn instruction(&self, i: usize) -> Instruction {
-        Instruction(self.word_at(self.at.code_at + 4 * i))
+        Instruction(self.word_at(self.layout.code_at + 4 * i))
     }
 
     pub(crate) fn constant(&self, i: usize) -> i32 {
-        self.word_at(self.at.const_at + 4 * i) as i32
+        self.word_at(self.layout.const_at + 4 * i) as i32
     }
 
     pub(crate) fn function(&self, i: usize) -> Function {
         let at = HEADER + 4 * i;
         Function {
             start: be16(self.bytes, at),
-            nparams: self.bytes[at + 2] as usize,
-            nregs: self.bytes[at + 3] as usize,
+            nparams: usize::from(u8::from_be_bytes(bytes_at(self.bytes, at + 2))),
+            nregs: usize::from(u8::from_be_bytes(bytes_at(self.bytes, at + 3))),
         }
     }
 
     /// The range and default of param `i`.
     pub(crate) fn param(&self, i: usize) -> (i32, i32, i32) {
         let value =
-            |k: usize| be16(self.bytes, self.at.param_at + 6 * i + 2 * k) as u16 as i16 as i32;
+            |k: usize| be16(self.bytes, self.layout.param_at + 6 * i + 2 * k) as u16 as i16 as i32;
         (value(0), value(1), value(2))
     }
 }

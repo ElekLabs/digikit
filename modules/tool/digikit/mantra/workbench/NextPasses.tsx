@@ -3,7 +3,7 @@ import StepCells from './StepCells';
 import type { MantraStore } from './mantra-store';
 import { passName, passText, rowsOf } from './steps';
 
-/** The next passes of the selected track as rows of steps, "Now" first. A pass longer than a bar wraps at each bar so every step stays the same size and the beats line up from pass to pass. */
+/** The next passes of the selected track as rows of steps, "Now" first. A long pass wraps at each bar. */
 export default function NextPasses(props: { store: MantraStore; why: string | undefined }) {
   return (
     <section class="mt-passes" aria-labelledby="mt-passes-title">

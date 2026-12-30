@@ -1,4 +1,4 @@
-/** Every expression a list of statements evaluates, in source order, with the statements' own nesting. */
+/** The child expressions and blocks of expressions and statements, in source order. */
 import type { Expr, Stmt } from '../syntax-tree.ts';
 
 export function childExprs(e: Expr): Expr[] {

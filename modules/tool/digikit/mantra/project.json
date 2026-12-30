@@ -1,7 +1,7 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/mantra",
-  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer"],
+  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer", "script-vm"],
   "targets": {
     "test-host-integration": {
       "executor": "nx:run-commands",
@@ -39,6 +39,13 @@
             "reason": "loaded as the machine host test/sine-blip needs; the machines service is not exercised here"
           }
         ]
+      },
+      {
+        "files": ["tests/wander.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "zero",
+        "modules": ["core/services/shortcuts", "core/services/sequencer"],
+        "firmwareOnly": "the interpreter in mantra's ColdFire object picking from the trigs of the firmware's pattern, following a trig edit made by the panel, and the pass clock giving a script its turns; wander's rules are integration tests on the wasm interpreter, the turns and the out-of-date rule are host tests"
       },
       {
         "files": ["tests/freeze.device.test.ts"],

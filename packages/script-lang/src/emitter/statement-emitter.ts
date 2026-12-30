@@ -53,7 +53,7 @@ export class StatementEmitter {
     }
   }
 
-  /** The register the checker gave the local that `s` declares. */
+  /** The register that the checker gave the local of `s`. */
   #slot(s: Stmt, width: number): number {
     const slot = this.#code.alloc(width);
     if (slot !== this.#checked.declared.get(s)!.slot)
@@ -71,7 +71,7 @@ export class StatementEmitter {
     const next = this.#code.jump('FORNEXT', slot);
     this.#code.land(next, body);
     this.#code.land(check);
-    this.#code.loop(body, next, this.#checked.loopMax.get(s)!);
+    this.#code.recordLoop(body, next, this.#checked.loopMax.get(s)!);
   }
 
   #assign(s: Stmt & { kind: 'assign' }): void {

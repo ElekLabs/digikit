@@ -1,5 +1,5 @@
-// The seam contract of the interpreter (packages/script-vm/tests/script-vm.contract.test.json) on the wasm build. The host build runs the
-// same cases over the same bytes (packages/script-vm/tests/conformance.rs).
+// The interpreter contract (packages/script-vm/tests/script-vm.contract.test.json) on the wasm build.
+// The host build runs the same cases (packages/script-vm/tests/conformance.rs).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -31,7 +31,7 @@ const bytecode = JSON.parse(readFileSync(join(tables, 'script-vm.bytecode.json')
 const checksum = (steps: string) =>
   [...steps].reduce((h, c, s) => (Math.imul(h, 31) + (c === 'x' ? s + 1 : 0)) & 0xffffff, 0);
 
-/** What the interpreter gives for a case, in the shape of the case's expectation. */
+/** The result for a case, in the shape of the expected result. */
 async function outcome(c: Case) {
   const vm = await scriptVm(new Uint8Array(readFileSync(WASM)));
   const refused = vm.load(Buffer.from(bytecode[c.script]!, 'hex'));
@@ -39,7 +39,7 @@ async function outcome(c: Case) {
   const { length, track, params, trigs } = c;
   let previous = c.previous;
   const passes: string[] = [];
-  // a case that expects an error names no passes: one run shows it
+  // an error case has no passes, so one run is enough
   for (let pass = 0; pass < (c.passes?.length ?? c.passCount ?? 1); pass++) {
     const result = vm.run({ pass, length, track, params, trigs, previous });
     if ('error' in result) return result;

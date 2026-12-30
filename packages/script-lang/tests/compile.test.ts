@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { compile, type CompileResult } from '../src/index.ts';
 import { chain, inGenerate, lets } from './source.ts';
 
-const warnings = (source: string, costBudget?: number) => {
-  const result = compile(source, { costBudget }) as Extract<CompileResult, { ok: true }>;
+const warnings = (source: string) => {
+  const result = compile(source) as Extract<CompileResult, { ok: true }>;
   expect(result.ok).toBe(true);
   return result.diagnostics.map((d) => [d.severity, d.kind, d.message]);
 };
@@ -49,12 +49,5 @@ describe('compile: the limits of a run', () => {
         'on a track of any length, a run can need more than 1024 words of lists (up to 2470 at 128 steps): it then stops with no result, and the pass in force stays',
       ],
     ]);
-  });
-
-  it('warns over the instruction budget the caller passes', () => {
-    const source = inGenerate('for i in 0..128 { }');
-    const { cost } = compile(source) as Extract<CompileResult, { ok: true }>;
-    expect(warnings(source, cost)).toEqual([]);
-    expect(warnings(source, cost - 1)).toEqual([['warning', 'cost', expect.any(String)]]);
   });
 });

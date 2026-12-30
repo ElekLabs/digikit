@@ -1,6 +1,10 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "dkrt-svc-fx",
+  "description": "CI does not run its integration tests: its artifact tests read the module packs, which the CI job does not build (docs/TESTING.md \"Integration tests in CI\").",
+  "tags": [
+    "integration-local"
+  ],
   "namedInputs": {
     "reads": [
       "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain/module.toml",
