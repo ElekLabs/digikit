@@ -72,3 +72,26 @@ fn a_dropped_tap_stays_dropped() {
     keys.drop_tap();
     assert_eq!(keys.event(IDS, 12, UP_TAP), Press::Other);
 }
+
+#[test]
+fn a_push_with_another_key_held_is_not_ours() {
+    let func = INPUT_FLAG_FUNC;
+    assert_eq!(
+        after(&[(1, DOWN | func), (41, DOWN | func)]),
+        Press::Other,
+        "FUNC"
+    );
+    assert_eq!(
+        after(&[(41, DOWN | func)]),
+        Press::Other,
+        "FUNC by its flag"
+    );
+    assert_eq!(after(&[(25, DOWN), (41, DOWN)]), Press::Other, "TRIG");
+    assert_eq!(after(&[(12, DOWN), (41, DOWN)]), Press::Other, "NO");
+    assert_eq!(after(&[(42, DOWN), (41, DOWN)]), Press::Other, "a knob");
+    // and plain again after the release
+    assert_eq!(
+        after(&[(25, DOWN), (25, UP_TAP), (41, DOWN)]),
+        Press::Knob(0)
+    );
+}
