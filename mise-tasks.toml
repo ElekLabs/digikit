@@ -314,7 +314,7 @@ description = "Fresh proof: run named device runs (-- PROJECT:TARGET ...) for re
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
-description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
+description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic (which holds gate-smoke) and the emulator suites: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"
@@ -540,7 +540,7 @@ arg "<id>" help="module id (author/name)"
 flag "-o --out <file>" help="where to write the .dkmod (default dist/dkmod/ID-VERSION.dkmod)"
 '''
 run = 'pnpm nx:pilot run "${usage_id}:dkmod-export" --output-style=stream ${usage_out:+"--args=--out=$usage_out"}'
-description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (default dist/dkmod/ID-VERSION.dkmod; no build/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
+description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (default dist/dkmod/ID-VERSION.dkmod; no build/ or tests/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
 
 ["module:import"]
 run = "pnpm nx:pilot run patchkit:cli --output-style=stream && dist/patchkit/patchkit --root . dkmod import"

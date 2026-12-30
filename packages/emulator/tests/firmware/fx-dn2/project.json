@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-fx-dn2",
   "description": "DN2 FX oracles: the Vitest fx-dn2 suite with and without AOT, and the DN2 tier runs.",
   "implicitDependencies": ["digi-coupled"],
@@ -40,7 +40,7 @@
       "{workspaceRoot}/devices/digitone-ii*.toml",
       "{workspaceRoot}/sdk/decl/**/*.toml",
       "{workspaceRoot}/sdk/proto/**/*.proto",
-      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools/gate/fx-dn2" },
+      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/emulator/tests/firmware/fx-dn2" },
       "{workspaceRoot}/tests/regression/scenarios/fx-support.ts",
       "{workspaceRoot}/tests/regression/vitest.config.ts",
       { "runtime": "node tools/nx/include-list.mjs fxDn2" },
