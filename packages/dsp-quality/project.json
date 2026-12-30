@@ -6,7 +6,8 @@
       "{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css",
       "{workspaceRoot}/packages/workbench-core/ui/styles/palettes/lavender.css",
       "{workspaceRoot}/packages/sharc-rig-kit/src/quality-html.css",
-      "{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js"
+      "{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js",
+      "{workspaceRoot}/tests/fixtures/dsp-plan/all.plan.json"
     ]
   }
 }
