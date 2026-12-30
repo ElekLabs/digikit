@@ -1,7 +1,5 @@
 """Assembled planar stereo PCM16 composition against a two-channel oracle."""
 
-from dataclasses import replace
-
 import numpy as np
 import pytest
 from support.paths import REPO_ROOT
@@ -84,42 +82,6 @@ def bits(values):
     return np.asarray(values, dtype=np.float32).view(np.uint32).tolist()
 
 
-def oracle(channels, state):
-    """One arbitrary-precision position drives both channels, no split update; the loop option wraps once per crossing."""
-    st = replace(state)
-    loop = bool(st.done & 2)
-    st.done &= 1
-    length = st.end - st.start
-    position = st.index * 65536 + st.fraction
-    out = np.zeros((2, 32), dtype=np.float32)
-    for n in range(32):
-        index, fraction = divmod(position, 65536)
-        if not st.start <= index < st.end:
-            st.done = 1
-        if st.done:
-            break
-        nxt = min(index + 1, st.end - 1)
-        if loop and st.rate >= 0 and index + 1 >= st.end:
-            nxt = st.start
-        for channel, source in enumerate(channels):
-            a = np.float32(source[index] / 32768)
-            b = np.float32(source[nxt] / 32768)
-            difference = np.float32(b - a)
-            product = np.float32(np.float32(fraction / 65536) * difference)
-            out[channel, n] = np.float32(a + product)
-        position += st.rate
-        if not st.start * 65536 <= position < st.end * 65536:
-            if loop and length >= 2:
-                position += (
-                    -length * 65536 if position >= st.end * 65536 else length * 65536
-                )
-                if st.start * 65536 <= position < st.end * 65536:
-                    continue
-            st.done = 1
-    st.index, st.fraction = divmod(position, 65536)
-    return out, st
-
-
 @pytest.fixture(scope="module")
 def linked():
     if pk_toolchains.selache_dir() is None:
@@ -190,7 +152,7 @@ def setup(st, alias=False, src=SRC, gap=0x10000):
 @pytest.mark.parametrize("alias", [False, True], ids=["stereo", "mono-to-stereo"])
 def test_assembled_stereo_cursor_once_and_call_contract(linked, st, alias):
     channels, _, dm = setup(st, alias)
-    expected, final = oracle(channels, st)
+    expected, final = ref.stereo_linear_block(channels, st)
     immutable = {
         a: w
         for a, w in dm.items()
@@ -263,7 +225,7 @@ def test_nested_frames_with_architectural_stack(linked):
         "_stereo_h", REGS, max_steps=CEILING + 1, read_regs=tuple(REGS)
     )
     assert result["halt"]["reason"] == "breakpoint", result["halt"]
-    expected, final = oracle(channels, st)
+    expected, final = ref.stereo_linear_block(channels, st)
     assert [session.peek(OUT + i) for i in range(32)] == bits(expected[0])
     assert [session.peek(RIGHT + i) for i in range(32)] == bits(expected[1])
     assert [session.peek(STATE + i) for i in range(6)] == words(final)
@@ -285,7 +247,7 @@ def test_right_channel_is_not_silent_under_the_adapter_byte_alias_frame(linked):
     result = session.call("_stereo_h", REGS, max_steps=CEILING + 1)
     assert result["halt"]["reason"] == "breakpoint", result["halt"]
     right = [session.peek(RIGHT + i) for i in range(32)]
-    assert right == bits(oracle(channels, st)[0][1])
+    assert right == bits(ref.stereo_linear_block(channels, st)[0][1])
     assert any(word & 0x7FFFFFFF for word in right), "R must carry the right plane"
 
 
@@ -293,7 +255,7 @@ def test_right_channel_is_not_silent_under_the_adapter_byte_alias_frame(linked):
 def test_planes_in_the_l2_window_read_the_same_samples(linked, st):
     """A plane outside the DDR alias is read at byte 4 * word (the planes of the shot rig live in L2)."""
     channels, _, dm = setup(st, src=SRC_L2, gap=0x800)
-    expected, final = oracle(channels, st)
+    expected, final = ref.stereo_linear_block(channels, st)
     result = pk_sharc.run_call(
         linked,
         "_stereo_h",
@@ -312,7 +274,7 @@ def test_planes_in_the_l2_window_read_the_same_samples(linked, st):
 def test_planes_in_an_l1_window_read_the_same_samples(linked, st):
     """A plane in an L1 normal-word window is read bit-identically to the reference (byte 4 * word)."""
     channels, _, dm = setup(st, src=SRC_L1, gap=0x800)
-    expected, final = oracle(channels, st)
+    expected, final = ref.stereo_linear_block(channels, st)
     result = pk_sharc.run_call(
         linked,
         "_stereo_h",
