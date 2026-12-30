@@ -12,13 +12,18 @@
         "{projectRoot}/Cargo.toml",
         "{projectRoot}/src/**/*",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "outputs": ["{workspaceRoot}/dist/script-vm-wasm/wasm32-unknown-unknown/release/script_vm_wasm.wasm"],
       "options": {
         "command": "node tools/nx/rust-env.mjs -- cargo build -p script-vm-wasm --release --locked --offline --target wasm32-unknown-unknown --target-dir dist/script-vm-wasm",
         "cwd": "."
       }
+    },
+    "rust-clippy": {
+      "cache": false
     }
   }
 }

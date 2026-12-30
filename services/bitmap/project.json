@@ -1,0 +1,9 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-svc-bitmap",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/sdk/tests/glyph/frame-at.golden"
+    ]
+  }
+}

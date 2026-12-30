@@ -1,0 +1,12 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dsp-quality",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css",
+      "{workspaceRoot}/packages/workbench-core/ui/styles/palettes/lavender.css",
+      "{workspaceRoot}/packages/sharc-rig-kit/src/quality-html.css",
+      "{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js"
+    ]
+  }
+}

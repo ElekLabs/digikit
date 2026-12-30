@@ -850,8 +850,8 @@ Without `--project` it runs everything of the level, which takes as long as the 
 it while a gate runs. Output in `out/coverage/` (ignored): `rust.lcov`, `ts.lcov`, `py.lcov` and `summary.md`, which has per
 project one line `NAME: covered/total lines P%` and the ten largest uncovered source files per language, plain text.
 
-- Rust: `cargo llvm-cov nextest --no-report` per crate, then one `cargo llvm-cov report --lcov`. The `test` crates are the `HERMETIC`
-  list of `tools/nx/cargo.mjs` without their `ARTIFACT_TESTS`; `--level integration` runs those artifact tests (other crates by `--project`).
+- Rust: `cargo llvm-cov nextest --no-report` per crate, then one `cargo llvm-cov report --lcov`. The `test` crates are those whose
+  `rust-tests` is cached over the whole crate, without their `tests/artifact_*.rs`; `--level integration` runs those artifact tests (other crates by `--project`).
   The tools are pinned in `mise.toml` (nextest) and on the `coverage` task in `mise-tasks.toml` (`cargo-llvm-cov`, installed only when that task runs; the toolchain has `llvm-tools-preview`: `rustup component add
   llvm-tools-preview`). The summary counts a crate's own files only, not the workspace crates its tests also run.
 - TypeScript: each host project of the level (`vitest.host/*.json`, level of its Nx target in `tools/nx/test-levels.mjs`) with
