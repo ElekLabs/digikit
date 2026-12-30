@@ -44,7 +44,7 @@ import { MachineRig } from './machine.ts';
 import type { RigOpener } from './ops.ts';
 import { linkedSha256 } from './place.ts';
 import { PyRandom } from './prng.ts';
-import { DEVICES, fxSpec, machineSpec, type Device } from './spec.ts';
+import { DEVICES, claimedVoiceCost, fxSpec, machineSpec, type Device } from './spec.ts';
 import { errorText } from '@digi/error-text';
 
 export type Toml = Record<string, unknown>;
@@ -119,6 +119,8 @@ export interface Trace {
   /** per block, an effect's master after the hook (64) */
   master: number[][];
   instructions: number[];
+  /** a machine's voice cost in its module.toml for the device (`machines.voice_cost`), if it claims one */
+  claimedCost?: number;
   /** per block, a machine's voice record word (ACTIVE and mark) */
   active: number[];
   /** the first break of an implicit rule, or null */
@@ -210,6 +212,7 @@ async function runMachine(
   });
   const trace: Trace = {
     kind: 'machine',
+    claimedCost: claimedVoiceCost(module, device),
     out: [],
     right: [],
     cursor: [],
@@ -619,9 +622,12 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       const worst = Math.max(...b);
       observed({ worstBlock: worst, blocks: b.length });
       expected({ of: c.of ?? 'steady' });
-      return worst <= num(c, 'max')
+      // `max = "claim"`: the voice cost that the module's manifest claims for the device
+      const max = c.max === 'claim' ? t.claimedCost : num(c, 'max');
+      if (max === undefined) return 'the module claims no voice cost for this device';
+      return worst <= max
         ? null
-        : `${worst} instructions in a block (${typeof c.of === 'string' ? c.of : 'steady'}), limit ${num(c, 'max')}`;
+        : `${worst} instructions in a block (${typeof c.of === 'string' ? c.of : 'steady'}), limit ${max}`;
     }
     case 'tone': {
       const y = x();
