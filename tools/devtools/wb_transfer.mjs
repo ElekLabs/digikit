@@ -26,11 +26,7 @@ import {
   restartDevice,
 } from '../../packages/workbench-core/src/modules/dktransfer.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
-import {
-  addToBootSelection,
-  currentSelection,
-  mergeSelection,
-} from '../../packages/workbench-core/src/transfer/boot-selection.ts';
+import { addToBootSelection, addToSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { eventText, notInstalled } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 import { targetError } from './wb_target.mjs';
 
@@ -114,7 +110,8 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
   const chosenPaths = chosen.map((id) => modules.find((m) => m.id === id).path);
   // the selection is what the next boot loads: the chosen modules are added to it (`--replace-selection`: it is exactly these), whether they are reloaded now or restarted
   const replace = !!opts['replace-selection'];
-  await session.select(replace ? chosenPaths : mergeSelection(await currentSelection(session), chosenPaths));
+  if (replace) await session.select(chosenPaths);
+  else await addToSelection(session, chosenPaths);
   let toBoot = chosen;
   if (opts.reload) {
     // a module that is loaded and can be reloaded is swapped without a boot. The others go through the restart below, which loads the selection: a module that was refused
