@@ -58,6 +58,12 @@ cardRigs(
       expect([s.stage, s.reason], where).toEqual([KNOB, reason]);
     };
 
+    /** Push a knob that can be mapped: LEARN selects it, with `target` and, for a stock knob, its code. */
+    const selects = async (rt: TestRuntime, name: string, mapping: { target: number; code?: number }, where: string) => {
+      expect(await push(rt, name), where).toMatchObject({ stage: CONTROL, reason: 0, mapping });
+    };
+    const unchanged = async (read: () => Promise<number>, before: number, what: string) => expect(await read(), what).toBe(before);
+
     /** A control change for the selected knob: the mapping is saved and works, and this message sets nothing. */
     const control = async (rt: TestRuntime, cc: number, read: () => Promise<number>) => {
       const before = await read();
@@ -83,9 +89,8 @@ cardRigs(
       await keys.tap(page, 400);
       await start(rt);
       const value = await word();
-      const selected = await push(rt, knob);
-      expect([selected.stage, selected.reason, selected.mapping.target, selected.mapping.code], 'the stock knob of the page').toEqual([CONTROL, 0, TARGET.stock, code]);
-      expect(await word(), 'the push changes no value').toBe(value);
+      await selects(rt, knob, { target: TARGET.stock, code }, 'the stock knob of the page');
+      await unchanged(word, value, 'the push changes no value');
       await control(rt, CC.stock, word);
       await sendCc(rt, 1, CC.stock, 90);
       await becomes(rt, word, 90 << 8, 'the control sets the stock knob');
@@ -95,9 +100,8 @@ cardRigs(
         const slot = () => storedKnobWord(rt, device, 1, position);
         await keys.tap('SRC', 400);
         const before = await slot();
-        const module = await push(rt, 'PUSH B');
-        expect([module.stage, module.reason, module.mapping.target, module.mapping.code], 'the knob of a module').toEqual([CONTROL, 0, TARGET.module, 0]);
-        expect(await slot(), 'the push changes no value').toBe(before);
+        await selects(rt, 'PUSH B', { target: TARGET.module, code: 0 }, 'the knob of a module');
+        await unchanged(slot, before, 'the push changes no value');
         await control(rt, CC.module, slot);
         await sendCc(rt, 1, CC.module, 5);
         await becomes(rt, slot, 5 << 8, 'the control sets the knob of the module');
@@ -126,8 +130,7 @@ cardRigs(
         // the page rule on the Syntakt: each page of a sound track gives its knob
         for (const sound of ['SRC', 'FLTR', 'AMP', 'MOD']) {
           await keys.tap(sound, 400);
-          const s = await push(rt, 'PUSH A');
-          expect([s.stage, s.reason, s.mapping.target], `the ${sound} page`).toEqual([CONTROL, 0, TARGET.stock]);
+          await selects(rt, 'PUSH A', { target: TARGET.stock }, `the ${sound} page`);
         }
         // FX opens the FX track, which cannot be set
         await keys.tap('FX', 400);
