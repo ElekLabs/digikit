@@ -1,7 +1,7 @@
 //! The `midi` service (docs/design/service-standard.md): a control change sets a knob. The neutral crate, loaded as the service file `dks/` makes of it; it reaches the
 //! runtime through `dkrt-abi` (`CoreApi`) and the firmware through [`Host`].
 //!
-//! One file for each concept: [`learn`] (LEARN's lifecycle), [`held_keys`] (the keys that LEARN reads), [`control_word`] (the control that the MIDI task catches), [`panel`] (what LEARN needs of the device's
+//! One file for each concept: [`learn`] (LEARN's lifecycle), [`held_keys`] (the keys that LEARN reads), [`control_word`] (the control that the MIDI task catches), [`source`] (message in, control and value out), [`panel`] (what LEARN needs of the device's
 //! front), [`mappings`] (the saved list), [`route`] (message in, what to do out), [`stock_call`] (the call into the firmware and the count of
 //! calls in flight), [`stock_knob`] (the stock row behind a code) and [`midi`](Midi) (the shell, its tick and the calls for others).
 #![no_std]
@@ -15,6 +15,7 @@ pub mod mappings;
 mod midi;
 pub mod panel;
 pub mod route;
+pub mod source;
 pub mod stock_call;
 mod stock_knob;
 

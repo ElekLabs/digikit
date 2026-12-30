@@ -11,8 +11,10 @@
 #include <dk/shared/handles.h>
 #include <stdint.h>
 
-/** The kind of a source: a control change. The value 2 (NRPN) is reserved. */
+/** The kind of a source: a control change. The numbers 6, 38 and 96 to 99 are parts of an NRPN and are no sources. */
 #define DK_MIDI_CC 1
+/** The kind of a source: an NRPN. `number` is the NRPN number, MSB times 128 plus LSB. */
+#define DK_MIDI_NRPN 2
 /** The kind of a source: a note. Its target is an action. A note with a mapping does not sound. */
 #define DK_MIDI_NOTE 3
 /** The kind of a target: a knob of the firmware, named by `code`. */
@@ -38,7 +40,7 @@
 
 /** One mapping. */
 struct dk_midi_mapping {
-    uint16_t number;   /**< control change number, 0 to 127 */
+    uint16_t number;   /**< control change or note number, 0 to 127, or NRPN number */
     uint8_t source;    /**< the value of `dk_midi_source` */
     uint8_t target;    /**< the value of `dk_midi_target` */
     uint8_t from;      /**< the knob's value at CC value 0 */

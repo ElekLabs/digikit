@@ -1,5 +1,5 @@
 //! The control change as the MIDI task brings it: the leaf of `hooks.s` and the function it calls.
-use crate::firmware::{Fw, CALLS, MAPPINGS, WORD};
+use crate::firmware::{Fw, CALLS, MAPPINGS, SOURCES, WORD};
 use crate::Owner;
 use core::ffi::c_void;
 use dkrt_svc_midi::stock_call::limits;
@@ -38,7 +38,7 @@ pub fn note_off_leaf(_: &Owner) -> u32 {
     DevAddr::of_code(midi_note_off_leaf as *const ()).get()
 }
 
-/// One control change or note in the MIDI task: not 0 when LEARN caught it or a mapping took it.
+/// One control change or note message in the MIDI task: not 0 when LEARN caught it or a mapping took it.
 ///
 /// # Safety
 /// `message` points at the three bytes of the message.
@@ -46,14 +46,17 @@ pub fn note_off_leaf(_: &Owner) -> u32 {
 pub unsafe extern "C" fn midi_take(message: *const [u8; 3]) -> u32 {
     // SAFETY: the dispatch gives the message
     let message = unsafe { *message };
+    let Some(control) = SOURCES.read(message) else {
+        return 0;
+    };
     // the control that LEARN waits for sets nothing
-    if WORD.catch(message) {
+    if WORD.catch(&control) {
         return 1;
     }
     let Some(limits) = limits(ImportCore.device_id()) else {
         return 0;
     };
-    u32::from(CALLS.run(&MAPPINGS, message, &Fw, limits))
+    u32::from(CALLS.run(&MAPPINGS, &control, &Fw, limits))
 }
 
 /// The words of the firmware's `KeyEvent` that the key routine reads: the key's id at +0xc and the flags at +0x10.

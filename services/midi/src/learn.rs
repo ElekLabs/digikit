@@ -139,13 +139,13 @@ impl Learn {
 
     /// The control `number` of `source` (`kind << 4 | channel`) for the selected knob or action. True when [`state`](Learn::state) now has a mapping to save; its result goes to
     /// [`saved`](Learn::saved). LEARN waits for the next knob from here, also if the save is refused.
-    pub fn take(&mut self, source: u8, number: u8, now: u32) -> bool {
+    pub fn take(&mut self, source: u8, number: u16, now: u32) -> bool {
         if self.state.stage != Stage::Control {
             return false;
         }
         self.seen = now;
         self.enter(Stage::Knob);
-        self.state.mapping.number = u16::from(number);
+        self.state.mapping.number = number;
         self.state.mapping.source = source;
         true
     }

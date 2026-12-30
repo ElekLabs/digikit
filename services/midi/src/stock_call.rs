@@ -2,6 +2,7 @@
 //! can be on the stack of the MIDI task while the UI task runs: the service refuses to be taken down while the count is not 0.
 use crate::mappings::{Mappings, ANY_MACHINE};
 use crate::route::{route, Hit, Turn};
+use crate::source::Control;
 use core::sync::atomic::{AtomicU32, Ordering};
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
@@ -73,19 +74,19 @@ impl StockCall {
         self.in_flight.store(count - 1, Ordering::SeqCst);
     }
 
-    /// Carry out one control change or note: every live mapping of its channel and number. The calls into the firmware are counted as in flight from before the first
+    /// Carry out one control: every live mapping of its source and number. The calls into the firmware are counted as in flight from before the first
     /// to after the last. False when no mapping took the message. Nothing that may block runs before the count is up or after it is down.
     #[inline]
     pub fn run(
         &self,
         mappings: &Mappings,
-        message: [u8; 3],
+        control: &Control,
         firmware: &impl Firmware,
         limits: &TrackLimits,
     ) -> bool {
         let (mut from, mut taken, mut calling) = (0, false, false);
         // no mapping: the message leaves at once
-        while let Some((slot, hit)) = route(mappings, from, message) {
+        while let Some((slot, hit)) = route(mappings, from, control) {
             match hit {
                 Hit::Turn(turn) => {
                     if !calling {

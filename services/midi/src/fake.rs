@@ -170,3 +170,10 @@ impl Panel for FakeFirmware {
         self.pulses.borrow_mut().push(ticks);
     }
 }
+
+/// The control of a message that is one by itself.
+pub fn control(message: [u8; 3]) -> crate::source::Control {
+    crate::source::Sources::new()
+        .read(message)
+        .expect("a control")
+}

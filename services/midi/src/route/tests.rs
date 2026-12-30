@@ -1,4 +1,5 @@
 use super::*;
+use crate::fake::control;
 use crate::mappings::{Mapping, ANY_MACHINE, CC, STOCK};
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::profiles;
@@ -57,7 +58,7 @@ fn each_live_mapping_of_the_channel_and_number_answers() {
     let of = |message| -> Vec<(u32, u32, i32)> {
         let mut from = 0;
         std::iter::from_fn(|| {
-            let (slot, a) = route(mappings, from, message)?;
+            let (slot, a) = route(mappings, from, &control(message))?;
             from = slot + 1;
             let Hit::Turn(a) = a else { return None };
             Some((a.code, a.track, a.raw))

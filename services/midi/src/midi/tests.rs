@@ -1,7 +1,7 @@
 use super::calls::{Row, ABSENT, UNKNOWN, WORKS};
 use super::*;
-use crate::fake::FakeFirmware;
-use crate::mappings::{Mapping, ACTION, CC, MODULE, NOTE, STOCK};
+use crate::fake::{control, FakeFirmware};
+use crate::mappings::{Mapping, ACTION, CC, MODULE, NOTE, NRPN, STOCK};
 use crate::route::{route, Hit};
 use crate::stock_call::{limits, Set};
 use dkrt_abi::binding::TargetId;
@@ -25,6 +25,11 @@ fn midi() -> Midi<FakeFirmware> {
     let midi = Midi::new(FakeFirmware::default());
     midi.host.knob(36, 7);
     midi
+}
+
+/// The control change number of the `k`th mapping of a full table, one that is a knob of its own: 40 to 71.
+fn table_number(k: u16) -> u16 {
+    40 + k % 32
 }
 
 /// The row a caller saw in `slot`.
@@ -70,7 +75,7 @@ fn actions(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
     let mappings = midi.host.mappings;
     let mut from = 0;
     std::iter::from_fn(|| {
-        let (slot, a) = route(mappings, from, [0xb0, 20, 1])?;
+        let (slot, a) = route(mappings, from, &control([0xb0, 20, 1]))?;
         from = slot + 1;
         let Hit::Turn(a) = a else { return None };
         Some((a.code, a.machine))
@@ -154,8 +159,9 @@ fn a_mapping_made_for_another_knob_at_the_code_is_refused() {
 #[test]
 fn a_slot_is_changed_in_a_full_table_and_never_to_what_another_holds() {
     let (core, mut midi) = (core(profiles::DT2.id), midi());
-    let at = |number| Mapping {
-        number,
+    let at = |k: u16| Mapping {
+        number: table_number(k),
+        source: CC << 4 | (k / 32) as u8,
         ..mapping(STOCK, 0)
     };
     for k in 0..64 {
@@ -164,7 +170,7 @@ fn a_slot_is_changed_in_a_full_table_and_never_to_what_another_holds() {
     assert_eq!(midi.add(&core, &at(100)), Err(E_TABLE_FULL));
     let five = rows(&core, &mut midi)[5];
     assert_eq!(midi.change(&core, &five, &at(100)), Ok(5), "another source");
-    assert_eq!(rows(&core, &mut midi)[5].mapping.number, 100);
+    assert_eq!(rows(&core, &mut midi)[5].mapping.source, at(100).source);
     // the source and knob of slot 5 for slot 7: nobody saw slot 5, so it stays and nothing is written
     let seven = rows(&core, &mut midi)[7];
     let before = stored(&core);
@@ -180,7 +186,7 @@ fn a_slot_is_changed_in_a_full_table_and_never_to_what_another_holds() {
 fn a_record_that_cannot_be_used_stays_as_it_is_until_it_is_deleted() {
     let (core, mut midi) = (core(profiles::DT2.id), midi());
     let good = mapping(STOCK, 0);
-    // damaged: a value above 127 and a code above 511; of a later version: another target, an NRPN source
+    // damaged: a value above 127 and a code above 511; of a later version: another target, another source
     let unknown = [
         Mapping { from: 200, ..good },
         Mapping { code: 600, ..good },
@@ -189,7 +195,7 @@ fn a_record_that_cannot_be_used_stays_as_it_is_until_it_is_deleted() {
             ..good
         },
         Mapping {
-            source: 2 << 4,
+            source: 5 << 4,
             number: 9000,
             ..good
         },
@@ -233,7 +239,7 @@ fn a_kind_that_is_reserved_is_not_saved() {
     let good = mapping(STOCK, 0);
     for m in [
         Mapping {
-            source: 2 << 4,
+            source: 5 << 4,
             ..good
         },
         Mapping {
@@ -296,9 +302,10 @@ fn a_module_knob_follows_the_machine_of_its_track() {
 fn a_new_machine_is_seen_with_every_slot_on_one_track() {
     let (core, mut midi) = (core(profiles::DT2.id), midi());
     core.track_types.borrow_mut().insert(0, 0);
-    for number in 0..64 {
+    for k in 0..64 {
         let m = Mapping {
-            number,
+            number: table_number(k),
+            source: CC << 4 | (k / 32) as u8,
             ..mapping(MODULE, 0)
         };
         midi.add(&core, &m).unwrap();
@@ -458,7 +465,7 @@ fn send(core: &FakeCore, midi: &Midi<FakeFirmware>, message: [u8; 3]) -> bool {
     let limits = limits(core.device_id()).unwrap();
     midi.host
         .calls
-        .run(midi.host.mappings, message, &midi.host, limits)
+        .run(midi.host.mappings, &control(message), &midi.host, limits)
 }
 
 /// A service with the action of `source` and `number` live.
@@ -578,4 +585,34 @@ fn a_note_sets_no_knob() {
         ..mapping(STOCK, 0)
     };
     assert_eq!(midi.add(&core, &m), Err(E_CONTRACT));
+}
+
+#[test]
+fn an_nrpn_sets_the_knob_with_its_fine_data_and_in_its_range() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    let m = Mapping {
+        number: 1 << 7 | 20,
+        source: NRPN << 4,
+        ..mapping(STOCK, 0)
+    };
+    midi.add(&core, &m).unwrap();
+    midi.refresh(&core);
+    let sources = crate::source::Sources::new();
+    let limits = limits(core.device_id()).unwrap();
+    let set = |message| {
+        let control = sources.read(message)?;
+        let taken = midi
+            .host
+            .calls
+            .run(midi.host.mappings, &control, &midi.host, limits);
+        taken.then(|| midi.host.received.borrow().last().unwrap().2)
+    };
+    assert_eq!((set([0xb0, 99, 1]), set([0xb0, 98, 20])), (None, None));
+    assert_eq!(set([0xb0, 6, 64]), Some(64 << 8));
+    assert_eq!(set([0xb0, 38, 64]), Some((64 << 8) + 128));
+    set([0xb0, 6, 127]);
+    assert_eq!(set([0xb0, 38, 127]), Some(127 << 8), "the top of the range");
+    // another number: the data goes to the firmware
+    set([0xb0, 98, 21]);
+    assert_eq!(set([0xb0, 6, 1]), None);
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::fake::FakeFirmware;
+use crate::fake::{control, FakeFirmware};
 use crate::mappings::{Mapping, CC, STOCK};
 use dkrt_abi::profiles;
 
@@ -47,7 +47,7 @@ fn the_count_is_up_in_each_call_and_down_after_the_message() {
     two_mappings(&firmware);
     let calls = firmware.calls;
     let dt2 = limits(profiles::DT2.id);
-    assert!(calls.run(firmware.mappings, [0xb0, 20, 64], &firmware, dt2));
+    assert!(calls.run(firmware.mappings, &control([0xb0, 20, 64]), &firmware, dt2));
     assert_eq!(*firmware.busy_in_call.borrow(), [true, true]);
     assert!(!calls.busy());
 }
@@ -59,7 +59,7 @@ fn a_message_with_no_mapping_asks_the_firmware_nothing() {
     let dt2 = limits(profiles::DT2.id);
     assert!(!firmware
         .calls
-        .run(firmware.mappings, [0xb0, 21, 64], &firmware, dt2));
+        .run(firmware.mappings, &control([0xb0, 21, 64]), &firmware, dt2));
     assert!(firmware.objects.borrow().is_empty());
 }
 

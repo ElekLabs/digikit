@@ -3,6 +3,7 @@
 //!
 //! Two tasks read it. The MIDI task only reads, and it can preempt the UI task, never the other way round. So every change takes the slot dead with one store (`live`),
 //! writes it, and leaves it dead: the UI tick makes it live again when it has found the knob. The MIDI task sees a whole record or none.
+use crate::source;
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicU16, AtomicU8, Ordering};
 use dkrt_abi::binding::TargetId;
@@ -14,9 +15,10 @@ mod store;
 /// The most mappings.
 pub const SLOTS: usize = 64;
 
-/// The kind of a source, the high nibble of `Mapping::source`: an empty slot, a control change, a note. 2 (NRPN) is reserved.
+/// The kind of a source, the high nibble of `Mapping::source`: an empty slot, a control change, an NRPN, a note.
 pub const EMPTY: u8 = 0;
 pub const CC: u8 = 1;
+pub const NRPN: u8 = 2;
 pub const NOTE: u8 = 3;
 /// The kind of a target, the high 3 bits of `Mapping::target`: a knob of the firmware, a knob of a module, an action of a module.
 pub const STOCK: u8 = 1;
@@ -32,7 +34,7 @@ pub const MAX_CODE: u32 = 0x1ff;
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct Mapping {
-    /// The number of the source: a control change or note number, 0 to 127. Wide enough for an NRPN number.
+    /// The number of the source: a control change or note number, 0 to 127, or an NRPN number (14 bits).
     pub number: u16,
     /// `kind << 4 | channel`.
     pub source: u8,
@@ -92,16 +94,16 @@ impl Mapping {
     pub fn valid(&self, limits: &TrackLimits) -> bool {
         self.kinds_fit()
             && limits.writable(self.track())
-            && self.number <= 127
+            && source::number_fits(self.source_kind(), self.number)
             && (self.from | self.to) <= 127
             && u32::from(self.code) <= MAX_CODE
     }
 
-    /// A control change sets a knob or runs an action; a note runs an action.
+    /// A control change or an NRPN sets a knob or runs an action; a note runs an action.
     #[inline(always)]
     pub fn kinds_fit(&self) -> bool {
         match self.source_kind() {
-            CC => matches!(self.target_kind(), STOCK | MODULE | ACTION),
+            CC | NRPN => matches!(self.target_kind(), STOCK | MODULE | ACTION),
             NOTE => self.target_kind() == ACTION,
             _ => false,
         }
@@ -164,8 +166,7 @@ impl Mappings {
     /// The first slot from `from` on with the source `source` (`kind << 4 | channel`) and `number`, live or dead. One 16-bit compare a slot: every message without a
     /// mapping pays this walk.
     #[inline]
-    pub fn next_of(&self, from: usize, source: u8, number: u8) -> Option<usize> {
-        let number = u16::from(number);
+    pub fn next_of(&self, from: usize, source: u8, number: u16) -> Option<usize> {
         let mut at = self
             .records
             .get()

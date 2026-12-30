@@ -1,6 +1,6 @@
 # midi service
 
-A service of the digikit runtime: a MIDI control change sets a knob. It has no screen: a module makes a mapping, or starts LEARN and the user makes it on the panel.
+A service of the digikit runtime: a MIDI control change or NRPN sets a knob, and a control change, NRPN or note runs an action of a module. It has no screen: a module makes a mapping, or starts LEARN and the user makes it on the panel.
 
 ## Owns
 
@@ -8,18 +8,18 @@ A service of the digikit runtime: a MIDI control change sets a knob. It has no s
 - LEARN: its lifecycle (`Learn`, `src/learn.rs`), the keys that it reads (`HeldKeys`, `src/held_keys.rs`) and the control change that it waits for (`ControlWord`, `src/control_word.rs`).
 - The count of the calls into the firmware that are not yet complete (`StockCall`, `src/stock_call.rs`).
 
-`src/route.rs` decides what a message does. `src/midi.rs` finds the knobs in the UI task and connects the parts of LEARN.
+`src/source.rs` reads a message: which control moved and its value, with one reader for each kind of source (`source/`). `src/route.rs` decides what a control does, and `src/mappings/presses.rs` keeps the state of the source of an action. `src/midi.rs` finds the knobs in the UI task and connects the parts of LEARN.
 
 ## The record
 
 | Bytes | Field | Contents |
 | --- | --- | --- |
-| 0, 1 | `number` | the control change number |
-| 2 | `source` | kind in the high 4 bits (0 empty slot, 1 control change; 2 NRPN and 3 note are reserved), channel in the low 4 bits |
-| 3 | `target` | kind in the high 3 bits (1 stock knob, 2 module knob; 3 action is reserved), track in the low 5 bits |
+| 0, 1 | `number` | the control change or note number, or the NRPN number (MSB times 128 plus LSB) |
+| 2 | `source` | kind in the high 4 bits (0 empty slot, 1 control change, 2 NRPN, 3 note), channel in the low 4 bits |
+| 3 | `target` | kind in the high 3 bits (1 stock knob, 2 module knob, 3 action), track in the low 5 bits (0 for an action) |
 | 4, 5 | `from`, `to` | the value range |
 | 6, 7 | `code` | the firmware code of a stock knob |
-| 8 to 15 | `param` | the knob of a module, or the check of a stock knob |
+| 8 to 15 | `param` | the knob or action of a module, or the check of a stock knob |
 
 The 64 records are one setting of 1,024 bytes, `midi.map`. It has no version byte: a different layout takes another key. A record that is not valid (damaged, or of a later
 version) stays in its slot, does nothing, and can be deleted.
@@ -29,6 +29,14 @@ version) stays in its slot, does nothing, and can be deleted.
 The calls `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision` (`<dk/platform/midi.h>`). The mappings are saved for all projects.
 
 - A mapping sets a stock knob (its code) or the knob of a module (its `dk_param_id`). The range `from` to `to` can be inverted.
+- A mapping can run an action of a module (its `dk_param_id` is the hash of the module id and of the action id). A note on, or a control change or NRPN that goes to
+  the upper half, runs it as a press and a release, in the UI task. More than one hit before the next UI pass runs it once. While the module of the action is not
+  loaded, the message goes to the firmware.
+- A note with a mapping does not sound. Its note off is taken only when its note on was: a note that was down when the mapping came is released by the firmware. A
+  mapping that is changed or deleted while its note is down leaves the note off to the firmware, which then releases a note that it did not start.
+- **NRPN** is read as the firmware reads it: control changes 99 and 98 name the number in any order and clear the data, 6 and 38 give the data and the fine data, a
+  number with 127 in a half is none, and there is no time-out. 99 and 98 always go to the firmware; 6 and 38 are taken only for a mapped number. With the full range
+  the data is the knob's value and the fine data its fraction. Control changes 6, 38 and 96 to 99 are no sources by themselves.
 - More than one mapping can answer one message.
 - A message that sets a knob does not go to the firmware. All other messages go to the firmware with no change.
 - A mapping stays saved while its module is not loaded, or while the track has a different machine. Then it does nothing, and the message goes to the firmware.
@@ -46,7 +54,7 @@ The calls `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and 
 
 `dk_midi_learn_start`, `dk_midi_learn_stop`, `dk_midi_learn_show`, `dk_midi_learn_state` and `dk_midi_names`. While LEARN is on, the light of NO blinks (the Syntakt has no known light of
 NO). The user pushes a data knob, and the firmware does not get the push. A push with FUNC, a TRIG key or any other key held stays the firmware's. Then the next control change of a controller saves the mapping, and LEARN waits for the next
-knob. LEARN does not take CC 6, 38, 96 to 101 and 120 to 127: they carry data entry, NRPN, RPN and the mode messages. A module can still save a mapping with them. A tap of NO stops LEARN, and so do 30 seconds without a push or a control change. LEARN also ends when what shows it has not asked (`dk_midi_learn_show`) for one second: it is gone then, however it went, and LEARN must not take knobs unseen. `dk_midi_learn_state` only reads. Both give a mark of the open parameter page, with which the screen sees a change of page. A push is refused with a reason when no parameter page is open (a menu, a list or
+knob. LEARN takes an NRPN at its data, with the whole number. It does not take CC 100, 101 and 120 to 127 (RPN and the mode messages); a module can still save a mapping with them. `dk_midi_learn_action` starts LEARN for an action: the next control change, NRPN or note is its source. A tap of NO stops LEARN, and so do 30 seconds without a push or a control change. LEARN also ends when what shows it has not asked (`dk_midi_learn_show`) for one second: it is gone then, however it went, and LEARN must not take knobs unseen. `dk_midi_learn_state` only reads. Both give a mark of the open parameter page, with which the screen sees a change of page. A push is refused with a reason when no parameter page is open (a menu, a list or
 a popup is over it), when the track cannot be set, and when the knob cannot be mapped.
 
 ## Limits
