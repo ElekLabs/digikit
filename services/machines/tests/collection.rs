@@ -75,6 +75,7 @@ const FREE: Free = Free {
     machine_rows: 8,
     param_rows: 16,
     page_rows: 8,
+    lists: 4,
 };
 
 fn keys(mk: &[u32], rows: (u32, u32, u32)) -> KeysCopy {
@@ -161,6 +162,7 @@ fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_under
         machine_rows: uses.0,
         param_rows: uses.1,
         page_rows: uses.2,
+        lists: 0,
     };
     assert_eq!(check_paged(&b, &keys(&all, uses), &free), OK);
     // a module whose [uses] say fewer rows than it declares: refused, whichever pool it understates
@@ -247,6 +249,11 @@ fn commit_refuses_more_rows_than_uses_an_unknown_id_and_no_free_row() {
         ),
         E_PAGE_FULL
     );
+    // a list parameter with no room for it: the module is refused, not loaded with a plain knob
+    let mut listed = analog();
+    listed.params[0].offered = 0x21;
+    let free = Free { lists: 0, ..FREE };
+    assert_eq!(check_paged(&listed, &ok, &free), E_PARAM_FULL);
 }
 
 #[test]

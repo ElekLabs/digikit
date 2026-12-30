@@ -35,7 +35,18 @@ impl<R: Relocations> ModuleDeclaration<R> {
         (out.min, out.max, out.def) = (p.min(), p.max(), p.def());
         (out.feel, out.role, out.display) = (p.feel(), p.role(), p.display());
         (out.flags, out.scope) = (p.flags(), p.scope());
-        out.dsp = p.dsp();
+        // a knob of a machine has no DSP range: its words carry the options of a list and the list it depends on
+        out.dsp = match out.unit_kind {
+            unit_kind::MACHINE => {
+                let [offered, retired] = p.options();
+                let depends = match p.depends() {
+                    None => NONE,
+                    Some(list) => self.earlier(i, unit, list)?,
+                };
+                [offered, retired, depends]
+            }
+            _ => p.dsp(),
+        };
         out.min_gap = p.min_gap();
         out.on_click = p.on_click().unwrap_or(0);
         out.arg = p.arg().unwrap_or(0);

@@ -307,3 +307,70 @@ fn an_encoder_outside_the_page_steps_nothing_so_no_turn_escapes_the_bound() {
     assert_eq!(s.turn(0, ENCODERS, 0, (8, false), 0, None), None);
     assert_eq!(s.turn(0, ENCODERS, 0, (1, false), 0, None), None);
 }
+
+/// The list 0, 4, 5, 3 with 1 retired for 4 and 2 for 5, on row 0; rows 1 and 2 depend on it with the defaults 0 and 7 units; row 3 is another parameter.
+fn listed() -> KnobTurns {
+    let mut s = KnobTurns::new();
+    s.set(0, 0, 5 << 8, 1, PLAY).unwrap();
+    for k in 1..4 {
+        s.set(k, 0, 127 << 8, 1, ENCODER).unwrap();
+    }
+    assert!(s.set_list(0, Options::new(0x4651, 0x0650)));
+    s.set_dependent(1, 0, 0);
+    s.set_dependent(2, 0, 7 << 8);
+    s
+}
+
+#[test]
+fn a_list_steps_its_offered_values_and_goes_on_from_a_successor() {
+    // (stored value, direction) -> stored value
+    let table = [
+        (0, 1, 4),
+        (4, 1, 5),
+        (5, 1, 3),
+        (3, 1, 3),
+        (3, -1, 5),
+        (5, -1, 4),
+        (4, -1, 0),
+        (0, -1, 0),
+        (1, 1, 5),
+        (1, -1, 0),
+        (2, 1, 3),
+        (2, -1, 4),
+    ];
+    for (from, direction, to) in table {
+        let mut s = listed();
+        let (from, to) = (from << 8, to << 8);
+        // the dead zone, then the counts of one step
+        assert_eq!(
+            s.turn(0, 0, 0, (8 * direction, false), from, None),
+            Some(from)
+        );
+        let turned = s.turn(0, 0, 0, (6 * direction, false), from, None);
+        assert_eq!(turned, Some(to), "from {from} by {direction}");
+    }
+}
+
+#[test]
+fn a_retired_value_wakes_once_and_an_offered_one_never() {
+    let s = listed();
+    let wake = |listed: i32| {
+        let mut writes = std::vec::Vec::new();
+        s.wake(0, listed << 8, |k, raw| writes.push((k, raw >> 8)));
+        writes
+    };
+    assert_eq!(wake(1), [(1, 0), (2, 7), (0, 4)]);
+    assert_eq!(wake(2), [(1, 0), (2, 7), (0, 5)]);
+    // the successor it wrote is offered: the next turn writes nothing more
+    for offered in [0, 3, 4, 5] {
+        assert!(wake(offered).is_empty(), "{offered}");
+    }
+}
+
+#[test]
+fn a_row_given_back_is_no_list_and_frees_its_room() {
+    let mut s = listed();
+    assert_eq!(s.free_lists(), 3);
+    s.forget(0);
+    assert_eq!(s.free_lists(), 4);
+}

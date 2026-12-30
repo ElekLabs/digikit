@@ -269,6 +269,9 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
             self.stored.set(Some((obj, code, raw, track)));
         }
     }
+    fn store_base(&self, obj: usize, code: u32, raw: i32, track: u32) {
+        self.store(obj, code, raw, track);
+    }
     fn view_track(&self, _: usize) -> u32 {
         self.enter().map_or(99, |()| self.track.get())
     }

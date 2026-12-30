@@ -80,6 +80,12 @@ impl Collection {
                         self.bind_pair(usize::from(lower), p, parameter.min_gap)?;
                     }
                 }
+                // the list it depends on is earlier in the table too (a machine's `dsp` words: offered, retired, depends)
+                if let Some(&list) = at.get(parameter.dsp[2] as usize) {
+                    if list != NONE {
+                        self.params[p].depends = list + 1;
+                    }
+                }
             }
             // the pages of this machine: the canvas pages, and the texts of the knob page (no `draw`). An encoder's parameter is found through `at`
             for i in 0..u32::from(counts.pages) {
@@ -128,6 +134,7 @@ impl Collection {
         q.glyph = parameter.glyph;
         q.click = parameter.on_click;
         q.click_arg = parameter.arg;
+        [q.offered, q.retired] = [parameter.dsp[0], parameter.dsp[1]];
         // the range the load check keeps for every record: said here too, as a knob on the tune slot takes the stock row's range in place of its own
         if [q.min, q.max, q.def]
             .iter()

@@ -19,6 +19,8 @@ pub trait Fw {
     fn object(&self, view: usize, code: u32, track: u32) -> usize;
     /// The stock absolute setter.
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32);
+    /// The same setter for the base value only: no step lock, in live recording too.
+    fn store_base(&self, obj: usize, code: u32, raw: i32, track: u32);
     /// The track the page shows (`track_ref` is the page's track reference word).
     fn view_track(&self, track_ref: usize) -> u32;
     /// The parameter code under encoder `enc` of the page `view` shows (a negative code or 0: none). The page's own `encoder -> code` function.

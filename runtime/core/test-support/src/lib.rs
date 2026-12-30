@@ -1519,6 +1519,9 @@ impl Fw for FakeFw {
             track,
         });
     }
+    fn store_base(&self, obj: usize, code: u32, raw: i32, track: u32) {
+        self.store(obj, code, raw, track);
+    }
     fn view_track(&self, track_ref: usize) -> u32 {
         self.rec(FwCall::ViewTrack { track_ref });
         self.track

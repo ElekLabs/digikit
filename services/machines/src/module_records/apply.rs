@@ -2,7 +2,7 @@
 //! its native pages.
 
 use crate::controls::click_queue::{ClickAction, ClickQueue};
-use crate::controls::knob_turns::KnobTurns;
+use crate::controls::knob_turns::{KnobTurns, Options};
 use crate::declared::ApplyArgs;
 use crate::device::service_device::ServiceDevice;
 use crate::module_records::parking::Parking;
@@ -177,6 +177,21 @@ impl Applied {
             rows[np] = k;
             self.words[np] = NativeSlot::decode(rd32(b.add(8)));
             np += 1;
+        }
+        // the lists among the module's rows and what depends on them (a list is declared before its dependents)
+        if let Some(a) = args {
+            for (i, &k) in rows.iter().take(np).enumerate() {
+                if let Some(&(offered, retired)) = a.options.get(i).filter(|o| o.0 != 0) {
+                    if !steps.set_list(k, Options::new(offered, retired)) {
+                        return E_FORMAT;
+                    }
+                }
+                if let Some(&(list, default)) = a.depends.get(i) {
+                    if let Some(&at) = rows.get(usize::from(list).wrapping_sub(1)) {
+                        steps.set_dependent(k, at, i32::from(default));
+                    }
+                }
+            }
         }
         // the bounds between the module's rows (`above` of a parameter entry): the lower row of each pair carries it
         if let Some(a) = args {

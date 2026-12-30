@@ -36,6 +36,9 @@ mod native {
     pub unsafe fn set_value(obj: *const u8, code: u32, raw: i32, track: u32) {
         dkfw::param::set_value(obj, code, raw, track, 1, 1, 1);
     }
+    pub unsafe fn set_base(obj: *const u8, code: u32, raw: i32, track: u32) {
+        dkfw::param::set_value(obj, code, raw, track, 0, 1, 1);
+    }
     pub unsafe fn view_track(track_ref: *const u8) -> u32 {
         dkfw::page::view_track(track_ref)
     }
@@ -49,6 +52,7 @@ mod native {
         0
     }
     pub unsafe fn set_value(_: *const u8, _: u32, _: i32, _: u32) {}
+    pub unsafe fn set_base(_: *const u8, _: u32, _: i32, _: u32) {}
     pub unsafe fn view_track(_: *const u8) -> u32 {
         0
     }
@@ -96,6 +100,9 @@ impl Fw for DkFw {
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
         unsafe { native::set_value(obj as *const u8, code, raw, track) }
+    }
+    fn store_base(&self, obj: usize, code: u32, raw: i32, track: u32) {
+        unsafe { native::set_base(obj as *const u8, code, raw, track) }
     }
     fn view_track(&self, track_ref: usize) -> u32 {
         unsafe { native::view_track(track_ref as *const u8) }
@@ -202,7 +209,7 @@ pub unsafe fn row_turn<F: Fw>(
             }
             let track = fw.view_track(crate::native::track_ref(view));
             let gate = RowGate::of(&ImportCore, &fw, track);
-            if gate == RowGate::Stock {
+            if gate == RowGate::Stock && fw.mode_key_held() {
                 return None;
             }
             let code = u32::try_from(fw.param_code(view as usize, enc)).ok()?;
@@ -216,9 +223,12 @@ pub unsafe fn row_turn<F: Fw>(
         .step(
             code,
             // a module's row is stepped here; its bound names the row whose stored word the turn is held against
-            |m, code| m.row_partner(&ImportCore, code),
+            |m, code| {
+                m.row_partner(&ImportCore, code)
+                    .map(|partner| (partner, unsafe { m.row_list(&ImportCore, code) }))
+            },
             |decided, out| {
-                let Some(partner) = decided else {
+                let Some((partner, list)) = decided else {
                     return false;
                 };
                 // a module's row on a track that can hold none: consumed, so the stock code does not write it either
@@ -226,6 +236,14 @@ pub unsafe fn row_turn<F: Fw>(
                     return true;
                 }
                 let fw = make(out);
+                // a parameter of a list wakes it before the turn: a retired value gets its successor and its dependents their defaults, in the sound
+                if let Some(list) = list {
+                    wake(&fw, view as usize, list, track);
+                }
+                // the stock page records the turn as a p-lock of the held step
+                if gate == RowGate::Stock {
+                    return false;
+                }
                 let obj = fw.object(view as usize, code, track);
                 if obj == 0 {
                     return false;
@@ -258,6 +276,28 @@ pub unsafe fn row_turn<F: Fw>(
             },
         )
         .unwrap_or(false)
+}
+
+/// `KnobTurns::wake` on the sound of `track`, for the list row of code `list`.
+fn wake<F: Fw>(fw: &F, view: usize, list: u32, track: u32) {
+    let listed = fw.page_value(view, list) as i16 as i32;
+    // collected inside the owner and written outside it, as every firmware call is: a list and its dependents, at most a page of knobs
+    let mut writes = [(0, 0); 8];
+    let mut n = 0;
+    crate::DK_SVC_OWNER.with(|m| unsafe {
+        m.wake(&ImportCore, list, listed, |code, raw| {
+            if let Some(slot) = writes.get_mut(n) {
+                *slot = (code, raw);
+                n += 1;
+            }
+        })
+    });
+    for &(code, raw) in writes.iter().take(n) {
+        let obj = fw.object(view, code, track);
+        if obj != 0 {
+            fw.store_base(obj, code, raw, track);
+        }
+    }
 }
 
 /// The machine list getter (`cf.machine.hook.list.getter`, `mf_list_getter`): the firmware's getter returns a `std::vector<int>` through the pointer it was given (the hidden result of

@@ -162,6 +162,8 @@ pub fn lower(
             Some(r) => r,
             None => return Err(E_FORMAT),
         };
+        // the row of a list holds its option values, 0 to 7: the knob steps the offered ones
+        let gmax = if q.offered != 0 { 7 } else { gmax };
         if !tune && (q.min < gmin * 256 || q.max > gmax * 256) {
             return Err(E_FORMAT); // the range does not fit the row template
         }
