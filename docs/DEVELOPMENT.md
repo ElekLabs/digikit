@@ -556,26 +556,36 @@ pnpm dev                                # the gallery at /patch: patch in the br
 An update of digikit needs a flash only when the flashed core on the device cannot run the new system package
 ([design](design/update-without-flash.md)). The flashed part is every object of the `device` patch set, what its
 `module.toml` files say about placing and patching it, and the port addresses that those names resolve to. CI checks
-its hash, per device, against `[flash.DEVICE]` in `sdk/decl/runtime.toml`. The version number and the service ABI
-word are not part of the hash.
+its hash, per device, against `[flash.DEVICE]` in `sdk/decl/runtime.toml`. The one record of the core that says which
+release it is (`DKRT_IDENTITY`: version and service ABI, `runtime/core/src/rs/src/build_identity.rs`) is not part of
+the hash, so a release alone changes nothing.
 
 ```sh
 mise run size:budget                               # builds the objects
 pnpm nx:pilot run workspace:flash-floor            # "flash-floor: the flashed part matches its record"
 ```
 
-When the check fails, say what the change means for a device that has the older core:
+When the check fails, say what the change means for a device that has the older core. Nothing is assumed: the build
+stays red until you declare it.
 
 ```sh
-# the new package needs it: the floor becomes this version, and every older core needs a flash
-dist/patchkit-tools/patchkit-tools --root . flash-floor declare --required
-# the new package runs without it: the floor stays, and an older core is offered a flash
-dist/patchkit-tools/patchkit-tools --root . flash-floor declare --optional "REASON"
+F="dist/patchkit-tools/patchkit-tools --root . flash-floor declare"
+$F needed                  # the new package needs it: the floor becomes this version
+$F offered "TEXT"          # the package runs without it, users benefit: they are offered a flash with this text
+$F silent "REASON"         # the package runs without it and no user notices: nothing is shown
 ```
 
-Commit the changed `runtime.toml`. A new resident table version (`RESIDENT_MAJOR`, `RESIDENT_MINOR`) cannot be
-optional. Choose `--optional` only when today's package and services behave correctly on a core of the floor. Prove
-it on the emulator: an image of the floor version, then today's package and services with `wb store put`.
+Commit the changed `runtime.toml`. The text of `offered` is for users (plain Simplified Technical English); the
+reason of `silent` is for developers. A new resident table version (`RESIDENT_MAJOR`, `RESIDENT_MINOR`) is always
+`needed`. Choose `offered` or `silent` only when today's package and services behave correctly on a core of the floor.
+Prove it on the emulator: an image of the floor version, then today's package and services with `wb store put`.
+
+The resident code must read the version and the service ABI from the identity record only. This proof builds the
+runtime as another release and checks the floor again (CI runs it in the object build of a pull request):
+
+```sh
+pnpm nx:pilot run workspace:flash-floor-proof      # "... only in the identity record"
+```
 
 The version that a declaration records is the one in `sdk/decl/version.toml` at that moment. The host compares
 versions only, so two cores with one version number and different bytes are not told apart.

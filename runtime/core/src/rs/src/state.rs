@@ -6,14 +6,14 @@ use crate::{arena, dlog};
 use dkrt_abi::module::ModuleEntry;
 use dkrt_sdk::*;
 
+pub use dkrt_abi::runtime_state::{LogEntry, State, LOG_ENTRIES, STATE_MAGIC};
+pub use dkrt_abi::REC_CEIL;
+/// Records of the loader: the module records (`DKRT_INDEX`, `REC_CEIL`) and the records of provider files, after them (`loader/records.rs`).
+pub use dkrt_abi::REC_MAX;
 /// Arena bytes. The block the boot claims from the firmware's heap (`memory`); the claim zeroes it.
 pub use dkrt_sdk::ARENA_BYTES;
 /// Staging buffer for a `.dkm` file (and the store directory): files are at most this size in v0.
 pub use dkrt_sdk::STAGE_BYTES;
-pub use dkrt_abi::REC_CEIL;
-/// Records of the loader: the module records (`DKRT_INDEX`, `REC_CEIL`) and the records of provider files, after them (`loader/records.rs`).
-pub use dkrt_abi::REC_MAX;
-pub use dkrt_abi::runtime_state::{LogEntry, State, LOG_ENTRIES, STATE_MAGIC};
 
 #[repr(C, align(16))]
 pub struct Stage(pub [u8; STAGE_BYTES]);
@@ -60,7 +60,11 @@ pub unsafe fn log(msg: *const u8, value: u32) {
 
 /// `log` at `level` (0 is an error event; above 4 is 4).
 pub unsafe fn log_at(level: u32, msg: *const u8, value: u32) {
-    let level = if level > logk::L_TRACE as u32 { logk::L_TRACE } else { level as u16 };
+    let level = if level > logk::L_TRACE as u32 {
+        logk::L_TRACE
+    } else {
+        level as u16
+    };
     let s = st();
     let e = &mut s.log[(s.log_next as usize) % LOG_ENTRIES];
     let mut i = 0;
@@ -76,8 +80,19 @@ pub unsafe fn log_at(level: u32, msg: *const u8, value: u32) {
     s.log_next = s.log_next.wrapping_add(1);
     dlog::ev(
         logk::MOD_LOG,
-        (level << logk::LEVEL_SHIFT) | if level == logk::L_ERROR { logk::F_ERROR } else { 0 },
-        [dlog::word_of(e.msg.as_ptr(), 0, 24), dlog::word_of(e.msg.as_ptr(), 4, 24), dlog::word_of(e.msg.as_ptr(), 8, 24), dlog::word_of(e.msg.as_ptr(), 12, 24), value],
+        (level << logk::LEVEL_SHIFT)
+            | if level == logk::L_ERROR {
+                logk::F_ERROR
+            } else {
+                0
+            },
+        [
+            dlog::word_of(e.msg.as_ptr(), 0, 24),
+            dlog::word_of(e.msg.as_ptr(), 4, 24),
+            dlog::word_of(e.msg.as_ptr(), 8, 24),
+            dlog::word_of(e.msg.as_ptr(), 12, 24),
+            value,
+        ],
     );
 }
 
@@ -88,7 +103,7 @@ pub unsafe extern "C" fn init_once() {
         return;
     }
     crate::dev::valid(); // checks and keeps the device object's validity (an invalid object has no capability)
-    // the package is attached later, by `boot::run`, once the level of the boot is known: a core-only boot runs none of its code
-    s.runtime = RUNTIME_VERSION;
+                         // the package is attached later, by `boot::run`, once the level of the boot is known: a core-only boot runs none of its code
+    s.runtime = crate::build_identity::version();
     s.magic = STATE_MAGIC;
 }

@@ -367,6 +367,14 @@
       },
       "description": "The flash floor (docs/DEVELOPMENT.md \"When the flashed part changes\"): the built flashed part of each device without its version words against the record in sdk/decl/runtime.toml; another hash fails until `flash-floor declare` says whether an update needs a flash. Reads the built objects, no firmware and no toolchain; CI runs it beside the size budget."
     },
+    "flash-floor-proof": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["patchkit:cli", "patchkit-tools:cli"],
+      "outputs": [],
+      "options": { "command": "tools/ci/flash-floor-proof.sh", "forwardAllArgs": false, "cwd": "." },
+      "description": "Builds the runtime's objects as another release and checks the flash floor again: it fails when a version or service ABI word is in the flashed part outside the core's identity record. Needs the ColdFire toolchain."
+    },
     "port-users": {
       "executor": "nx:run-commands",
       "cache": false,

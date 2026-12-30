@@ -162,7 +162,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/work" -w /work -e GITHUB_TOKEN "$IMAGE" bash -c '
             git config --global --add safe.directory /work
-            bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar'
+            bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar --proof'
       # the test job unpacks the objects and their sidecars into its checkout
       - uses: actions/upload-artifact@v4.6.2
         with:

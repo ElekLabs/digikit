@@ -7,7 +7,8 @@ fn a_written_record_reads_back_and_a_second_write_replaces_it() {
         offered: "0.21.8".into(),
         table: "5.13".into(),
         hash: "ab".into(),
-        reason: Some("a fix on the \"safe\" screen".into()),
+        offer: Some("A fix for the \"safe\" screen.".into()),
+        reason: None,
     };
     let floors = FlashFloors::from([("dt2".to_string(), record)]);
     let base = "[spans]\npolls = 4\n";

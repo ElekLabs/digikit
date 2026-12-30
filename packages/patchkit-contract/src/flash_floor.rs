@@ -18,13 +18,16 @@ const HEADER: &str = "# The flash floor (docs/DEVELOPMENT.md \"When the flashed 
 pub struct FlashFloor {
     /// The oldest core that today's package is known to run on.
     pub floor: String,
-    /// The newest version with a change in the flashed part that the package does not need: an older core is offered a flash.
+    /// The version of the newest change declared `offered`: an older core is offered a flash.
     pub offered: String,
     /// The resident table version of the floor's core, "major.minor".
     pub table: String,
     /// The hash of the flashed part without its version words.
     pub hash: String,
-    /// Why the last change of the flashed part is optional.
+    /// The text of that change, for users.
+    #[serde(default)]
+    pub offer: Option<String>,
+    /// Why the newest `silent` change shows users nothing, for developers.
     #[serde(default)]
     pub reason: Option<String>,
 }
@@ -56,8 +59,10 @@ pub fn rewrite(text: &str, floors: &FlashFloors) -> String {
             "[flash.{device}]\nfloor = {:?}\noffered = {:?}\ntable = {:?}\nhash = {:?}\n",
             f.floor, f.offered, f.table, f.hash
         ));
-        if let Some(reason) = &f.reason {
-            out.push_str(&format!("reason = {}\n", toml::Value::from(reason.as_str())));
+        for (key, value) in [("offer", &f.offer), ("reason", &f.reason)] {
+            if let Some(value) = value {
+                out.push_str(&format!("{key} = {}\n", toml::Value::from(value.as_str())));
+            }
         }
     }
     out

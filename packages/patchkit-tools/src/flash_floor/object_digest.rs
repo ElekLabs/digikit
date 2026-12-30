@@ -1,5 +1,5 @@
 //! `ObjectDigest`: a hash of one object's content that no name, section order or version word changes. A Rust object names its sections by
-//! their content, so a new version number renames them: the digest follows the relocations instead of the names.
+//! their content, so a change of one renames it: the digest follows the relocations instead of the names.
 
 use patchkit::dko::{Dko, DkoSection};
 use sha2::{Digest, Sha256};
@@ -11,32 +11,8 @@ const ROUNDS: usize = 16;
 
 type Print = [u8; 32];
 
-/// The words of a build that say which version it is: each is replaced by zeros wherever it stands at an even offset of a section.
-pub(super) struct VersionWords(Vec<Vec<u8>>);
-
-impl VersionWords {
-    /// `version` as the runtime packs it, and the service ABI fingerprint when known. The code holds a 0.x version as a 16-bit word, too.
-    pub(super) fn new(version: u32, svc_abi: Option<u32>) -> VersionWords {
-        let mut words = vec![version.to_be_bytes().to_vec()];
-        words.extend(svc_abi.map(|a| a.to_be_bytes().to_vec()));
-        if version >> 16 == 0 {
-            words.push((version as u16).to_be_bytes().to_vec());
-        }
-        VersionWords(words)
-    }
-
-    fn mask(&self, bytes: &mut [u8]) {
-        for word in &self.0 {
-            let mut at = 0;
-            while at + word.len() <= bytes.len() {
-                if bytes[at..at + word.len()] == word[..] {
-                    bytes[at..at + word.len()].fill(0);
-                }
-                at += 2;
-            }
-        }
-    }
-}
+/// The one symbol of the resident core that a release changes (`runtime/core/src/rs/src/build_identity.rs`): its bytes are not hashed.
+pub(super) const IDENTITY: &str = "DKRT_IDENTITY";
 
 fn hash(parts: &[&[u8]]) -> Print {
     let mut h = Sha256::new();
@@ -53,11 +29,16 @@ fn kept(name: &str) -> &str {
 }
 
 /// What a section holds by itself.
-fn own(obj: &Dko, s: &DkoSection, words: &VersionWords) -> Print {
+fn own(obj: &Dko, s: &DkoSection) -> Print {
     let mut bytes: Vec<u8> = (0..s.hex.len() / 2)
         .map(|i| u8::from_str_radix(&s.hex[2 * i..2 * i + 2], 16).unwrap_or(0))
         .collect();
-    words.mask(&mut bytes);
+    let identity = obj.symbols.iter().filter(|y| y.name == IDENTITY);
+    for y in identity.filter(|y| y.section.as_deref() == Some(&s.name)) {
+        let at = (y.value as usize).min(bytes.len());
+        let end = (at + y.size as usize).min(bytes.len());
+        bytes[at..end].fill(0);
+    }
     let mut names: Vec<String> = obj
         .symbols
         .iter()
@@ -76,7 +57,7 @@ fn own(obj: &Dko, s: &DkoSection, words: &VersionWords) -> Print {
 }
 
 /// The digest of `obj`.
-pub(super) fn digest(obj: &Dko, words: &VersionWords) -> Print {
+pub(super) fn digest(obj: &Dko) -> Print {
     let index: HashMap<&str, usize> = obj
         .sections
         .iter()
@@ -108,7 +89,7 @@ pub(super) fn digest(obj: &Dko, words: &VersionWords) -> Print {
     for l in &mut links {
         l.sort_by_key(|k| (k.0, k.2));
     }
-    let base: Vec<Print> = obj.sections.iter().map(|s| own(obj, s, words)).collect();
+    let base: Vec<Print> = obj.sections.iter().map(|s| own(obj, s)).collect();
     let mut prints = base.clone();
     for _ in 0..ROUNDS {
         prints = base

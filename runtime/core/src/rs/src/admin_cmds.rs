@@ -10,7 +10,7 @@ use crate::{boot, card, dlog};
 use core::ptr::addr_of_mut;
 use dkrt_abi::platform::Platform;
 use dkrt_sdk::proto::*;
-use dkrt_sdk::{logk, BOOT_ROWS, OK, RUNTIME_VERSION};
+use dkrt_sdk::{logk, BOOT_ROWS, OK};
 
 pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     let st = state(buf);
@@ -21,8 +21,9 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     let rb = (addr_of_mut!(RBODY) as *mut u8).add(1);
     *rb = 0;
     *rb.add(1) = VERSION; // protocol 1
-    *rb.add(2) = (RUNTIME_VERSION >> 8) as u8;
-    *rb.add(3) = RUNTIME_VERSION as u8;
+    let version = crate::build_identity::version();
+    *rb.add(2) = (version >> 8) as u8;
+    *rb.add(3) = version as u8;
     wr32(rb.add(4), crate::platform::device_name()); // the device's short name from its device file
     put32(1 + 8, free);
     put32(1 + 12, MAX_CHUNK);
@@ -41,7 +42,7 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     wr32(rb.add(17), 0);
     wr32(rb.add(21), 0);
     // appended after the log range: the whole packed runtime version (bytes 2-3 keep its low 16 bits) and the capability bits
-    wr32(rb.add(25), RUNTIME_VERSION);
+    wr32(rb.add(25), version);
     // the firmware identity of the image (the key of the port file), when the image has it
     let fw_id = dkrt_abi::fw_id::image_fw_id(&crate::platform::RealPlatform);
     let fw_cap = if fw_id.is_some() { CAP_FW_ID } else { 0 };
@@ -89,7 +90,7 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
         i += 1;
     }
     // appended after the image id: the ABI fingerprint of interfaces B and C (`dkrt_abi::SVC_ABI`, CAP_SVC_ABI), the word a service file carries at header 0x3c
-    wr32(rb.add(41), dkrt_abi::service::SVC_ABI);
+    wr32(rb.add(41), crate::build_identity::svc_abi());
     // appended after the ABI fingerprint, with CAP_FW_ID: the firmware identity (8 bytes), which names the port file of this image
     let mut n = 45;
     if let Some(id) = fw_id {

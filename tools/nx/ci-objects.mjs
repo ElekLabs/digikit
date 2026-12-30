@@ -2,7 +2,9 @@
 // every core object of `runtime/` and `services/` from source and writes a manifest of their hashes. The workflow only calls this
 // script, and `tools/ci/local-objects.sh` runs the same script in a Linux container.
 //
-//   node tools/nx/ci-objects.mjs [--manifest FILE] [--pack FILE] [--skip-toolchains]
+//   node tools/nx/ci-objects.mjs [--manifest FILE] [--pack FILE] [--skip-toolchains] [--proof]
+//
+// --proof runs tools/ci/flash-floor-proof.sh after the build (a pull request or merge group).
 //
 // Env: DIGI_CI_CACHE   directory holding the restorable state: `tools/` (becomes out/tools: the m68k GCC, the pinned nightly's
 //                      codegen-gcc back end and its sources) and `target/` (cargo target of the patchkit binary). Unset: the
@@ -156,6 +158,22 @@ function main() {
   writeFileSync(out, `${JSON.stringify({ commit, keys, objects: files }, null, 2)}\n`);
   const n = Object.keys(files).filter((p) => p.endsWith('.dko.json')).length;
   log(`${n} objects, manifest ${out} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+  // last: it rebuilds the runtime's objects (and restores them), so the manifest and the pack are written before it
+  if (args.includes('--proof')) {
+    timed('patchkit-tools binary', () =>
+      run('cargo', ['build', '-p', 'patchkit-tools', '--release', '--locked', '--target-dir', targetDir]),
+    );
+    timed('flash floor proof', () =>
+      run('tools/ci/flash-floor-proof.sh', [], {
+        env: {
+          ...process.env,
+          DIGI_OBJECT_STORE: 'off',
+          PATCHKIT: pk,
+          PATCHKIT_TOOLS: join(targetDir, 'release', 'patchkit-tools'),
+        },
+      }),
+    );
+  }
 }
 
 main();

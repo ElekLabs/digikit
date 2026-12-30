@@ -1,7 +1,7 @@
-//! The hash of one device's flashed part: the content of its objects ([`object_digest`](super::object_digest)), what the module manifests say
+//! The hash of one device's flashed part: the content of its objects without the core's identity record ([`object_digest`](super::object_digest)), what the module manifests say
 //! about placing and patching them, and the firmware addresses those names resolve to in the port files. No path and no time goes in.
 
-use super::object_digest::{VersionWords, digest};
+use super::object_digest::{IDENTITY, digest};
 use crate::flashed;
 use patchkit::devdata::DeviceInfo;
 use patchkit::error::*;
@@ -51,11 +51,11 @@ pub(super) fn of(
     lib: &Library,
     info: &DeviceInfo,
     roots: &[String],
-    words: &VersionWords,
 ) -> Result<String> {
     let dev = info.short.as_str();
     let mut hash = Sha256::new();
     let mut names = BTreeSet::new();
+    let mut identity = false;
     let mut ids = flashed::ids(lib, info, roots)?;
     ids.sort();
     for id in &ids {
@@ -80,10 +80,15 @@ pub(super) fn of(
                     .filter(|s| s.section.is_none())
                     .map(|s| s.name.clone()),
             );
-            objects.push(digest(o, words));
+            identity |= o.symbols.iter().any(|s| s.name == IDENTITY && s.size > 0);
+            objects.push(digest(o));
         }
         objects.sort();
         hash.update(objects.concat());
+    }
+    // without the record a release would change the hash: a renamed or folded record must not pass unseen
+    if !identity {
+        return Err(err!("{dev}: no flashed object holds {IDENTITY}"));
     }
     hash.update(anchors(root, dev, &names)?);
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())

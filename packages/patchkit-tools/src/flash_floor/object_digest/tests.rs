@@ -1,40 +1,37 @@
 use super::*;
 
-/// A caller of a function the compiler named `callee`, which holds `body`; the caller holds the version number `version`.
-fn object(callee: &str, body: &str, version: &str) -> Dko {
-    serde_json::from_value(serde_json::json!({
+/// The identity record, holding `identity`, and a caller of a function the compiler named `callee`, which holds `body`.
+fn of(callee: &str, body: &str, identity: &str) -> Print {
+    let obj: Dko = serde_json::from_value(serde_json::json!({
         "format": 1,
         "arch": "cf",
         "sections": [
-            { "name": ".text.entry", "kind": "text", "align": 2, "size": 10, "hex": format!("4878{version}4eb900000000") },
+            { "name": ".text.entry", "kind": "text", "align": 2, "size": 6, "hex": "4eb900000000" },
             { "name": callee, "kind": "text", "align": 2, "size": 2, "hex": body },
+            { "name": ".rodata.DKRT_IDENTITY", "kind": "data", "align": 4, "size": 8, "hex": identity },
         ],
-        "symbols": [{ "name": "entry", "section": ".text.entry", "value": 0, "global": true }],
-        "relocs": [{ "section": ".text.entry", "offset": 6, "type": "cf.32", "symbol": callee, "addend": 0 }],
+        "symbols": [
+            { "name": "entry", "section": ".text.entry", "value": 0, "global": true },
+            { "name": IDENTITY, "section": ".rodata.DKRT_IDENTITY", "value": 0, "global": true, "size": 8 },
+        ],
+        "relocs": [{ "section": ".text.entry", "offset": 2, "type": "cf.32", "symbol": callee, "addend": 0 }],
     }))
-    .unwrap()
-}
-
-fn of(callee: &str, body: &str, version: u32) -> Print {
-    let immediate = format!("{:04x}", version as u16);
-    digest(
-        &object(callee, body, &immediate),
-        &VersionWords::new(version, None),
-    )
+    .unwrap();
+    digest(&obj)
 }
 
 #[test]
-fn a_new_version_number_and_the_names_it_moves_leave_the_digest() {
+fn the_identity_record_and_the_names_the_compiler_made_up_leave_the_digest() {
     assert_eq!(
-        of(".text.@0011", "4e75", 0x1507),
-        of(".text.@ffee", "4e75", 0x1508)
+        of(".text.@0011", "4e75", "000015070000aaaa"),
+        of(".text.@ffee", "4e75", "000015080000bbbb")
     );
 }
 
 #[test]
 fn a_change_of_what_is_called_changes_the_digest() {
     assert_ne!(
-        of(".text.@0011", "4e75", 0x1507),
-        of(".text.@0011", "4e71", 0x1507)
+        of(".text.@0011", "4e75", "0000150700000000"),
+        of(".text.@0011", "4e71", "0000150700000000")
     );
 }
