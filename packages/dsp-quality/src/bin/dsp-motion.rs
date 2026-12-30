@@ -111,7 +111,7 @@ fn run() -> Result<(), String> {
         if modules.is_empty() {
             return Err(USAGE.into());
         }
-        let found = dsp_quality::run_tests(&root, &modules, &plans, options.jobs, &control)?;
+        let found = dsp_quality::run_cases(&root, &modules, &plans, options.jobs, &control)?;
         for line in found.lines() {
             println!("{line}");
         }

@@ -6,8 +6,8 @@ mod conformance;
 mod declare;
 mod find;
 mod fixed_play;
+mod module_cases;
 mod module_run;
-mod module_tests;
 mod own_cases;
 mod page;
 mod stamp;
@@ -29,7 +29,7 @@ use crate::{
 pub use captured::write_captured;
 pub use declare::{Declaration, declare, stock};
 pub use find::source_digest;
-pub use module_tests::{ModuleTests, run_tests};
+pub use module_cases::{ModuleCases, run_cases};
 pub use page::report_page;
 
 /// How a run is made.

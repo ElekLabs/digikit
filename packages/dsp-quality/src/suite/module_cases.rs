@@ -15,11 +15,11 @@ use crate::{
 };
 
 /// What a run of module tests found.
-pub struct ModuleTests {
+pub struct ModuleCases {
     results: Vec<(String, TestResult)>,
 }
 
-impl ModuleTests {
+impl ModuleCases {
     /// One line for each case and device, and the notes of a case below it.
     pub fn lines(&self) -> Vec<String> {
         self.results
@@ -55,13 +55,13 @@ impl ModuleTests {
 }
 
 /// Run the plans of `plans` over `ids`. An error when a module has no case of its own: a run of nothing passes nothing.
-pub fn run_tests(
+pub fn run_cases(
     root: &Path,
     ids: &[String],
     plans: &[TestPlan],
     threads: usize,
     control: &Control,
-) -> Result<ModuleTests, String> {
+) -> Result<ModuleCases, String> {
     let mut results = Vec::new();
     for module in find::modules(root, ids)? {
         let id = module.id();
@@ -93,5 +93,5 @@ pub fn run_tests(
             return Err(format!("{id} has no test case of its own."));
         }
     }
-    Ok(ModuleTests { results })
+    Ok(ModuleCases { results })
 }
