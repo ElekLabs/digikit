@@ -6,6 +6,8 @@ use crate::{
     subject::{Drive, Kind, Subject},
 };
 
+/// A sample at or over full scale is clipped.
+const FULL_SCALE: f32 = 1.0;
 /// 1 s.
 const BLOCKS: usize = 1500;
 
@@ -28,9 +30,8 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
                 },
             )?;
             let on = format!("{}, {setting}", stimulus.name());
-            let reading = |check, value: String, rank| {
-                Reading::new(plan, kind, check, on.clone(), value, rank)
-            };
+            let reading =
+                |check, value: String, rank| Reading::new(plan, check, on.clone(), value, rank);
             // a mono output is heard on both sides
             let both = if y.len() == 1 {
                 vec![y[0].clone(), y[0].clone()]
@@ -53,14 +54,8 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
                 .enumerate()
                 .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
                 .map_or(0, |(i, _)| i);
-            out.push(
-                reading(Check::TruePeak, format!("{top:.1} dBTP"), top).likely_when(
-                    top > 0.0,
-                    &y,
-                    at,
-                ),
-            );
-            let clipped = y.iter().flatten().filter(|v| v.abs() >= 1.0).count();
+            out.push(reading(Check::TruePeak, format!("{top:.1} dBTP"), top));
+            let clipped = y.iter().flatten().filter(|v| v.abs() >= FULL_SCALE).count();
             let not_finite = y.iter().flatten().filter(|v| !v.is_finite()).count();
             let value = if not_finite > 0 {
                 format!("{not_finite} not finite")
@@ -68,11 +63,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
                 format!("{clipped} samples")
             };
             out.push(
-                reading(Check::Clipping, value, (clipped + not_finite) as f64).likely_when(
-                    clipped + not_finite > 0,
-                    &y,
-                    at,
-                ),
+                reading(Check::Clipping, value, (clipped + not_finite) as f64).heard_at(&y, at),
             );
             // over the last half, clear of the onset
             let offset = y
@@ -90,8 +81,8 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
             let level = db(offset.0);
             out.push(
                 reading(Check::Dc, format!("{level:.0} dBFS"), level)
-                    // an offset that is a fair part of a signal that can be heard
-                    .likely_when(level > -50.0 && offset.1 > 0.1, &y, y[0].len() - 1),
+                    .share(offset.1)
+                    .heard_at(&y, y[0].len() - 1),
             );
         }
     }

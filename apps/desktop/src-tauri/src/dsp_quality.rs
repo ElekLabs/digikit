@@ -15,6 +15,7 @@ use dsp_fixture::{
 };
 use dsp_quality::Progress as RigProgress;
 
+pub(crate) mod baseline;
 pub(crate) mod target_fixture;
 
 use crate::state_dirs::StateDirs;

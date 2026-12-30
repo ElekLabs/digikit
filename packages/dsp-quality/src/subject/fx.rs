@@ -15,6 +15,10 @@ pub(crate) struct FxSubject {
 }
 
 impl FxSubject {
+    pub(super) fn build_hash(module: &QualityModule, device: &str) -> Result<String, String> {
+        Ok(FxBuild::load(module.root(), device, &module.sources(device)?)?.hash())
+    }
+
     pub(crate) fn load(module: &QualityModule, device: &str) -> Result<Self, String> {
         let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
         let knob = |name: &str, lo: f64, hi: f64, default: f64, stepped: bool| Knob {
