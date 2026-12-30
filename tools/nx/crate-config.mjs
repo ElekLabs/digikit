@@ -1,5 +1,5 @@
 // What each workspace crate says about itself: Cargo.toml (name, path dependencies) and its own project.json (cache, features, files
-// read outside its folder). The one reader for the Nx plugin (tools/nx/plugins/cargo-crates.mjs) and the tools that ask about a crate.
+// read outside its folder). The one reader for the Nx plugin (tools/nx/cargo.mjs) and the tools that ask about a crate.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,16 @@ import { hasRustTests } from './test-source.mjs';
 import { read } from './toml.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
+
+// The nextest filter of the tests that read a built artifact: `tests/artifact_*.rs`, plus an inline case the crate names.
+const artifactFilter = (folder, own) => {
+  const binaries = existsSync(folder)
+    ? readdirSync(folder)
+        .filter((f) => /^artifact_.*\.rs$/.test(f))
+        .toSorted()
+    : [];
+  return [...(own ? [own] : []), ...binaries.map((f) => `binary(${f.slice(0, -3)})`)].join(' | ') || undefined;
+};
 
 const crateAt = (workspaceRoot, dir) => {
   const file = join(workspaceRoot, dir, 'project.json');
@@ -28,37 +38,14 @@ const crateAt = (workspaceRoot, dir) => {
     gen: Boolean(tests.metadata?.gen), // links the generated SHARC core: tools/nx/rust-env.mjs --gen
     features: tests.metadata?.features,
     env: tests.options?.env,
+    packs: tests.metadata?.packs, // the module packs its artifact tests read
+    artifacts: () => artifactFilter(join(workspaceRoot, dir, 'tests'), tests.metadata?.artifactFilter),
   };
 };
 
 export const crates = (workspaceRoot = REPO) =>
   workspaceMembers(workspaceRoot).map((dir) => crateAt(workspaceRoot, dir));
 const byName = (workspaceRoot, name) => crates(workspaceRoot).find((c) => c.name === name);
-
-/** The nextest filter of the tests that read a built artifact: `tests/artifact_*.rs`, plus an inline case the crate names. */
-export const artifactFilter = (workspaceRoot, { dir, config }) => {
-  const folder = join(workspaceRoot, dir, 'tests');
-  const binaries = existsSync(folder)
-    ? readdirSync(folder)
-        .filter((f) => /^artifact_.*\.rs$/.test(f))
-        .toSorted()
-    : [];
-  const own = config.targets?.['rust-tests']?.metadata?.artifactFilter;
-  return [...(own ? [own] : []), ...binaries.map((f) => `binary(${f.slice(0, -3)})`)].join(' | ') || undefined;
-};
-
-/** The cached `rust-tests` by crate: of the whole crate (its reads), of the library only, and the artifact filters. */
-export const crateTables = (workspaceRoot = REPO) => {
-  const tables = { HERMETIC: {}, LIB_TESTS: {}, ARTIFACT_TESTS: {} };
-  for (const c of crates(workspaceRoot)) {
-    if (!c.cached || !c.hasTests()) continue;
-    if (c.lib) tables.LIB_TESTS[c.name] = { features: c.features };
-    else tables.HERMETIC[c.name] = c.config.namedInputs?.reads ?? [];
-    const filter = artifactFilter(workspaceRoot, c);
-    if (filter && !c.lib) tables.ARTIFACT_TESTS[c.name] = filter;
-  }
-  return tables;
-};
 
 export const LINKS_GEN = new Set(
   crates()

@@ -89,7 +89,7 @@ export function judge(gates, covered) {
 
 // The cargo test commands of the generated Rust targets: `crate name -> [command]` and the crate directories.
 async function generatedCommands() {
-  const { createNodesV2 } = await import('./plugins/cargo-crates.mjs');
+  const { createNodesV2 } = await import('./cargo.mjs');
   const [[, { projects }]] = createNodesV2[1](['Cargo.toml'], {}, { workspaceRoot: root });
   const byCrate = new Map();
   for (const p of Object.values(projects)) {

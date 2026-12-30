@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pathDeps, workspaceMembers } from './cargo-members.mjs';
-import { cachedTestArgs, clippyCached, crates, crateTables, declaredReads } from './crate-config.mjs';
+import { cachedTestArgs, clippyCached, crates, declaredReads } from './crate-config.mjs';
 import { ENV_INPUTS } from './rust-inputs.mjs';
 import { targetDir } from './rust-env.mjs';
 import { read } from './toml.mjs';
@@ -192,10 +192,10 @@ export function checkCrate(name, kind, messages) {
 
 // The cached crates of each kind.
 const CACHED = {
-  tests: () => {
-    const { HERMETIC, LIB_TESTS } = crateTables();
-    return [...Object.keys(HERMETIC), ...Object.keys(LIB_TESTS)];
-  },
+  tests: () =>
+    crates()
+      .filter((c) => c.cached && c.hasTests())
+      .map((c) => c.name),
   clippy: () =>
     crates()
       .map((c) => c.name)

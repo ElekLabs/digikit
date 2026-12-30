@@ -1,4 +1,4 @@
-// What a cargo command reads besides the crate's sources: the general input lists of the Rust targets (tools/nx/plugins/cargo-crates.mjs
+// What a cargo command reads besides the crate's sources: the general input lists of the Rust targets (tools/nx/cargo.mjs
 // and tools/nx/modules.mjs), and `rust-tests` of a standalone crate.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';

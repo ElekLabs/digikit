@@ -1357,7 +1357,7 @@ host tests, and the cached Rust crate targets ("Rust crates" below).
 
 #### Rust crates
 
-`tools/nx/plugins/cargo-crates.mjs` makes every Cargo workspace member a project with `rust-clippy`, and `rust-tests` when it has
+`tools/nx/cargo.mjs` makes every Cargo workspace member a project with `rust-clippy`, and `rust-tests` when it has
 tests. A new crate needs no edit in `tools/nx`. What differs is said in the crate's own `project.json`:
 
 | The crate | Says |
@@ -1371,8 +1371,8 @@ tests. A new crate needs no edit in `tools/nx`. What differs is said in the crat
 | must not get `rust-tests` | the tag `no-rust-tests` |
 | has any other target (`cli`, `check-wasm`, daemons) | the target itself |
 
-Today `sharc-fast-cl`, `dkstories` and `dkrt-ui-views` carry `no-rust-tests` although they hold tests; only the canvas conformance
-case of `dkstories` runs (`canvas-contract:test-host-c`). Cached tests run
+Today only `dkstories` carries `no-rust-tests` although it holds tests: two of its player tests fail, and only its canvas
+conformance case runs (`canvas-contract:test-host-c`). Cached tests run
 `rustup run <mise rust> cargo nextest run -p NAME --release --locked --offline --target-dir dist/cargo-tests`.
 patchkit's library tests read the module library, ports, devices and toolchain pins at run time, so those files are inputs, and
 they read no firmware or `out/` data. `patchkit:rust-tests-integration` (cached, `DIGI_REQUIRE_TOOLCHAINS=1`, "Cached integration

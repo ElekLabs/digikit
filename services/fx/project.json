@@ -16,8 +16,7 @@
     "rust-tests": {
       "metadata": {
         "packs": {
-          "kind": "effect",
-          "also": []
+          "kind": "effect"
         }
       }
     }

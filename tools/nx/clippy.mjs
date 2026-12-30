@@ -1,4 +1,4 @@
-// The clippy ratchet: `rust-clippy` of every workspace crate runs `node tools/nx/clippy.mjs CRATE` (tools/nx/plugins/cargo-crates.mjs makes the targets).
+// The clippy ratchet: `rust-clippy` of every workspace crate runs `node tools/nx/clippy.mjs CRATE` (tools/nx/cargo.mjs makes the targets).
 // clippy lints every target of the crate (`--all-targets`, dependencies compile but are not linted) and the diagnostics are counted
 // (a lint seen from the library and from its test build counts once). The committed baseline `clippy-baseline.json` holds, per crate
 // that still has diagnostics, the count of each lint (`{ "crate": { "clippy::too_many_arguments": 3 } }`); a crate that is not in it must

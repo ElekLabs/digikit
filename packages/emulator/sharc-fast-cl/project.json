@@ -6,7 +6,12 @@
       "cache": false
     }
   },
-  "tags": [
-    "no-rust-tests"
-  ]
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/tools/sharc_dev/sharc_core/seed_tables.py",
+      {
+        "env": "SHARC_GEN_DIR"
+      }
+    ]
+  }
 }

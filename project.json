@@ -146,7 +146,7 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/nx/feature-gated-tests.mjs",
-        "{workspaceRoot}/tools/nx/{plugins/cargo-crates,crate-config}.mjs",
+        "{workspaceRoot}/tools/nx/{cargo,crate-config}.mjs",
         "{workspaceRoot}/**/project.json",
         "{workspaceRoot}/**/*.rs",
         "{workspaceRoot}/**/Cargo.toml",

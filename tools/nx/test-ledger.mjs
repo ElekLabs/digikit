@@ -28,7 +28,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { crateTables } from './crate-config.mjs';
+import { crates } from './crate-config.mjs';
 import { applyMap, parseMap } from './test-ledger-map.mjs';
 import { recordDevices } from './device-tests.mjs';
 import { rustTestsOf } from './test-source.mjs';
@@ -37,7 +37,6 @@ import { EXTRA_LEVELS, levelOfTarget, targetOfVitestProject } from './test-level
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VITEST_WORKERS = Math.max(2, Math.min(8, availableParallelism() - 2));
 const LISTING_LIMIT_MS = 10 * 60_000;
-const { ARTIFACT_TESTS } = crateTables();
 const log = (message) => process.stderr.write(`ledger: ${message}\n`);
 
 const run = (command, args, options = {}) =>
@@ -326,7 +325,10 @@ const scanRust = (graph) => {
     const rel = project?.root ? file.slice(project.root.length + 1) : file;
     let target = 'rust-tests';
     // an artifact test of a hermetic crate: `binary(NAME)` is the test file tests/NAME.rs
-    const artifact = ARTIFACT_TESTS[project?.name]?.match(/binary\((\w+)\)/)?.[1];
+    const filter = crates()
+      .find((c) => c.name === project?.name)
+      ?.artifacts();
+    const artifact = filter?.match(/binary\((\w+)\)/)?.[1];
     if (artifact) {
       if (rel === `tests/${artifact}.rs`) target = 'rust-tests-integration';
     } else if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))

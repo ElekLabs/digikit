@@ -5,16 +5,16 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DependencyType } from '@nx/devkit';
-import { CACHED_INTEGRATION, cachedIntegration } from '../cached-integration.mjs';
-import { pathDepNames, pathDeps } from '../cargo-members.mjs';
-import { artifactFilter, crates, testArgs } from '../crate-config.mjs';
-import { deviceImageTargets } from '../device-image-targets.mjs';
-import { graphNodes } from '../graph-build.mjs';
-import { modulesDeclaring } from '../module-manifests.mjs';
-import { buildSourcesInput, NOT_BUILD_INPUTS } from '../not-build-inputs.mjs';
-import { MANIFESTS, ownClippyProjects } from '../own-clippy.mjs';
-import { CC_ENV, lockSlice, rustEnvInputs, rustInputs } from '../rust-inputs.mjs';
-import { read } from '../toml.mjs';
+import { CACHED_INTEGRATION, cachedIntegration } from './cached-integration.mjs';
+import { pathDepNames, pathDeps } from './cargo-members.mjs';
+import { crates, testArgs } from './crate-config.mjs';
+import { deviceImageTargets } from './device-image-targets.mjs';
+import { graphNodes } from './graph-build.mjs';
+import { modulesDeclaring } from './module-manifests.mjs';
+import { buildSourcesInput, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
+import { MANIFESTS, ownClippyProjects } from './own-clippy.mjs';
+import { CC_ENV, lockSlice, rustEnvInputs, rustInputs } from './rust-inputs.mjs';
+import { read } from './toml.mjs';
 
 // Cargo runs no npm package: without an `externalDependencies` entry Nx hashes every external dependency.
 const NO_NPM = { externalDependencies: [] };
@@ -25,7 +25,7 @@ const readdirNames = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 const run = (command, rest) => ({ executor: 'nx:run-commands', ...rest, options: { command, cwd: '.' } });
 
 const targetsOf = (root, rust, crate) => {
-  const { name, dir, config } = crate;
+  const { name, dir, packs } = crate;
   const plain = rustInputs(root, [dir]);
   const hermetic = ['source', '^production', lockSlice(dir), NO_NPM, ...plain.slice(4), ...rustEnvInputs(rust)];
   const cargo = `node tools/nx/rust-env.mjs${crate.gen ? ' --gen' : ''} -- cargo nextest run -p ${name}`;
@@ -52,7 +52,7 @@ const targetsOf = (root, rust, crate) => {
     outputs: [],
   });
   if (!crate.hasTests()) return targets;
-  const artifacts = artifactFilter(root, crate);
+  const artifacts = crate.artifacts();
   const archived = `node tools/nx/junit-archive.mjs ${name}${crate.lib ? '-lib' : ''} target -- rustup run ${rust} cargo nextest run`;
   targets['rust-tests'] = crate.cached
     ? cachedTests(
@@ -76,8 +76,7 @@ const targetsOf = (root, rust, crate) => {
         ? cachedIntegration(name, { rust, cachedTests, inputs: READS, env: crate.env })
         : plainRun;
   } else if (artifacts && !crate.lib) {
-    const packs = config.targets?.['rust-tests']?.metadata?.packs;
-    const projects = packs && [...new Set([...packs.also, ...modulesDeclaring(root, packs.kind)])];
+    const projects = packs && [...new Set([...(packs.also ?? []), ...modulesDeclaring(root, packs.kind)])];
     targets['rust-tests-integration'] = {
       ...uncached(
         `${cargo} --release --locked --offline -E '${artifacts}'`,
@@ -111,6 +110,9 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, { workspaceRoo
     const rust = read(root, 'mise.toml').tools.rust;
     const namedInputs = {
       ...buildSourcesInput.namedInputs,
+      // a crate's project.json replaces these two
+      reads: [],
+      compileSource: [],
       notCompiled: NOT_BUILD_INPUTS,
       rustEnv: rustEnvInputs(rust),
       ccEnv: CC_ENV,

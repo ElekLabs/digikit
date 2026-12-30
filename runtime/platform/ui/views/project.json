@@ -5,8 +5,5 @@
     "rust-clippy": {
       "cache": false
     }
-  },
-  "tags": [
-    "no-rust-tests"
-  ]
+  }
 }

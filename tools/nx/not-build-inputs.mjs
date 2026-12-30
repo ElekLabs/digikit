@@ -54,7 +54,7 @@ export const NOT_SUITE_INPUTS = [...NOT_TEST_NAMES, ...NOT_DOCS_OR_CONFIG];
 
 /** The named input of the files of a project that a build can read: `production` (nx.json: no tests, Markdown or test names) without the
  * Nx project file. A project config cuts the files of a project and of the projects it lists (`{ input, projects }`, `^input`) only
- * through the named input of that project, so every project that a build can reach defines it (tools/nx/modules.mjs, tools/nx/plugins/cargo-crates.mjs). */
+ * through the named input of that project, so every project that a build can reach defines it (tools/nx/modules.mjs, tools/nx/cargo.mjs). */
 export const BUILD_SOURCES = 'buildSources';
 export const buildSourcesInput = { namedInputs: { [BUILD_SOURCES]: ['production', '!{projectRoot}/project.json'] } };
 
