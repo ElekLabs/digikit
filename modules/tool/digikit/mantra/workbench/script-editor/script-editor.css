@@ -17,6 +17,8 @@
 .mt-write,
 .mt-preview {
   display: grid;
+  /* a long line of the script scrolls in the editor and does not widen the column */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
 }

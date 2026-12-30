@@ -22,7 +22,7 @@ export const codeTheme = EditorView.theme(
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.55', minHeight: '22rem', maxHeight: '60vh' },
     '.cm-content': { caretColor: 'var(--ink)', padding: '8px 0' },
     '.cm-cursor': { borderLeftColor: 'var(--ink)' },
-    '.cm-gutters': { background: 'transparent', border: 'none', color: 'var(--ink-3)' },
+    '.cm-gutters': { background: 'var(--panel)', border: 'none', color: 'var(--ink-3)' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection': {
       background: 'color-mix(in srgb, var(--action) 30%, transparent)',
     },
