@@ -1,0 +1,120 @@
+// The oldest core image (docs/DEVELOPMENT.md "The oldest core image"): the stock firmware with the core that the commit `oldest` of the record
+// `[cores.DEVICE]` in sdk/decl/runtime.toml flashed, the oldest core that today's system package is declared to run on. This file is its one
+// owner and recipe.
+//   node tools/nx/oldest-core-image.mjs    each image: from the store out/oldest-core/, built there first when missing, copied to
+//                                          dist/bytes/oldest-core/
+// The inputs of an image are the commit and the stock image's hash. The build runs in a worktree that only this recipe makes and removes. A
+// device with a record and an acceptance stock firmware that cannot be built fails.
+import { spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'smol-toml';
+import { CELLS, syxPath } from './device-inputs.mjs';
+import { sha256File } from './digest.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+/** The patch set that the Firmware page flashes. */
+const PATCH_SET = 'device';
+const FILES = ['syx', 'plan.json', 'addrmap.json'];
+
+/** The images of the record: one per device that has a record and a stock firmware at hand. */
+const wanted = () => {
+  const records = parse(readFileSync(join(root, 'sdk/decl/runtime.toml'), 'utf8')).cores;
+  return CELLS.filter((cell) => records[cell.dev] && existsSync(syxPath(cell))).map((cell) => {
+    const commit = records[cell.dev].oldest;
+    const stock = syxPath(cell);
+    const key = `${commit.slice(0, 12)}-${sha256File(stock).slice(0, 12)}`;
+    return { device: cell.dev, commit, stock, store: join(root, 'out/oldest-core', key) };
+  });
+};
+
+const stored = (image) => FILES.every((ext) => existsSync(join(image.store, `${image.device}.${ext}`)));
+
+const run = (command, args, cwd) => {
+  const done = spawnSync(command, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+  if (done.status !== 0)
+    throw new Error(`oldest core image: ${command} ${args.join(' ')} failed (${done.status ?? done.signal})`);
+};
+
+/** Builds the images of one commit in a throwaway worktree. Each image appears in the store whole. */
+const build = (commit, images) => {
+  const scratch = mkdtempSync(join(tmpdir(), 'digi-oldest-core-'));
+  const tree = join(scratch, 'tree');
+  // the toolchains of this checkout, and the installed packages that the build runs (the glyph renderer has its own)
+  const links = ['out', 'node_modules', 'packages/dkglyph/node_modules'];
+  try {
+    run('git', ['worktree', 'add', '--quiet', '--detach', tree, commit], root);
+    for (const name of links) if (!existsSync(join(tree, name))) symlinkSync(join(root, name), join(tree, name));
+    run('node', ['tools/nx/rust-env.mjs', '--', 'cargo', 'build', '-p', 'patchkit', '--release', '--offline'], tree);
+    const patchkit = join(tree, 'dist/native-target/nogen/release/patchkit');
+    run(patchkit, ['--root', tree, 'build', '--tree', 'runtime'], tree);
+    for (const image of images) {
+      const out = join(scratch, image.device);
+      run(
+        patchkit,
+        [
+          '--root',
+          tree,
+          'apply',
+          '--firmware',
+          image.stock,
+          '--set',
+          PATCH_SET,
+          '-o',
+          `${out}.syx`,
+          '--plan',
+          `${out}.plan.json`,
+          '--addrmap',
+          `${out}.addrmap.json`,
+        ],
+        tree,
+      );
+      mkdirSync(image.store, { recursive: true });
+      for (const ext of FILES) {
+        const to = join(image.store, `${image.device}.${ext}`);
+        copyFileSync(`${out}.${ext}`, `${to}.tmp-${process.pid}`);
+        renameSync(`${to}.tmp-${process.pid}`, to);
+      }
+    }
+  } finally {
+    // the links first: what they point at is not ours
+    for (const name of links) if (existsSync(join(tree, name))) unlinkSync(join(tree, name));
+    if (existsSync(tree)) spawnSync('git', ['worktree', 'remove', '--force', tree], { cwd: root });
+    rmSync(scratch, { recursive: true, force: true });
+  }
+};
+
+const main = () => {
+  // a stopped run still removes its worktree: the child gets the signal, spawnSync returns and `finally` runs
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {});
+  const images = wanted();
+  const missing = Map.groupBy(
+    images.filter((image) => !stored(image)),
+    (image) => image.commit,
+  );
+  for (const [commit, group] of missing) {
+    console.log(`oldest core image: building ${group.map((i) => i.device).join(', ')} at ${commit.slice(0, 12)}`);
+    build(commit, group);
+  }
+  const bytes = join(root, 'dist/bytes/oldest-core');
+  rmSync(bytes, { recursive: true, force: true });
+  mkdirSync(bytes, { recursive: true });
+  for (const image of images)
+    for (const ext of FILES)
+      copyFileSync(join(image.store, `${image.device}.${ext}`), join(bytes, `${image.device}.${ext}`));
+  console.log(`oldest core image: ${images.map((i) => i.device).join(', ')} in dist/bytes/oldest-core/`);
+};
+
+main();
