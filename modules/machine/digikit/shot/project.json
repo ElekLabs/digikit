@@ -34,6 +34,33 @@
         ]
       },
       {
+  "files": [
+    "tests/loop-load.device.test.ts"
+  ],
+  "dsp": "sharc",
+  "devices": [
+    "dt2",
+    "dn2"
+  ],
+  "firmwareOnly": "all 16 voices of SHOT in the fade of a loop render in the running firmware with no fault or stall (and on the Digitone II a stock track beside them sounds as before)",
+  "modules": [
+    "digikit/shot",
+    "core/services/machines",
+    "core/services/samples",
+    "digikit/debug",
+    "test/stock-pool",
+    "test/track-select"
+  ],
+  "plusdrive": true,
+  "dksampleWasm": true,
+  "incidental": [
+    {
+      "module": "digikit/debug",
+      "reason": "reports module load status"
+    }
+  ]
+},
+{
         "files": ["tests/loop-play.device.test.ts"],
         "dsp": "link",
         "devices": ["dt2", "dn2"],
