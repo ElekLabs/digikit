@@ -71,16 +71,20 @@ const targetsOf = (root, rust, crate) => {
         inputs: [...plain, RUST_ENV, ...READS],
       });
   const uncached = (command, more) => run(command, { cache: false, inputs: [...plain, RUST_ENV, ...READS, ...more] });
-  if (crate.lib && readdirNames(join(root, dir, 'tests')).some((f) => f.endsWith('.rs'))) {
+  const testFiles = readdirNames(join(root, dir, 'tests')).filter((f) => f.endsWith('.rs'));
+  if (crate.lib && testFiles.length) {
     // the integration tests scan the module library, the devices and the ports at run time
-    const plainRun = uncached(`${cargo} --bins --test '*' --release --locked --offline`, [
-      '{workspaceRoot}/devices/**/*',
-    ]);
-    plainRun.options.env = crate.env;
-    targets['rust-tests-integration'] =
-      name in CACHED_INTEGRATION
-        ? cachedIntegration(name, { rust, cachedTests, inputs: READS, env: crate.env })
-        : plainRun;
+    const integration = (tests, label) => {
+      if (name in CACHED_INTEGRATION)
+        return cachedIntegration(name, { rust, cachedTests, inputs: READS, env: crate.env, tests, label });
+      const target = uncached(`${cargo} ${tests} --release --locked --offline`, ['{workspaceRoot}/devices/**/*']);
+      target.options.env = crate.env;
+      return target;
+    };
+    targets['rust-tests-integration'] = integration("--bins --test '*'", 'integration');
+    // the tests that need the stock firmware, which CI does not have (docs/TESTING.md "What test:all leaves to CI")
+    if (testFiles.some((f) => f.startsWith('stock_')))
+      targets['rust-tests-stock'] = integration("--test 'stock_*'", 'stock');
   } else if (artifacts && !crate.lib) {
     const projects = packs && [...new Set([...(packs.also ?? []), ...modulesDeclaring(root, packs.kind)])];
     targets['rust-tests-integration'] = {
