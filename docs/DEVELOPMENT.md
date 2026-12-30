@@ -48,33 +48,27 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 
 The UI layer check runs in `mise run lint`; alone it is `node tools/lint/ui-layers/check.mjs` (it needs `clang`). See [the design system](DESIGN-SYSTEM.md#rules-that-the-checks-enforce).
 
-## Review DSP reports in Workbench
+## Check a module's DSP
 
-After preparing the native rig as described in the [DSP quality guide](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks), run this from the checkout root.
+A machine or effect keeps its tests in `tests/dsp/*.dsp.ts` ([DSP test files](INSTRUMENTATION.md#dsp-test-files)).
+Run them with `pnpm nx:pilot run <module id>:test-dsp`.
+[Pins](INSTRUMENTATION.md#pins) are written by `dsp-motion --tests --pin`, and
+[recorded plays](INSTRUMENTATION.md#judge-recorded-plays) are judged by `dsp-motion --judge`.
 
-```sh
-mise run wb:cli -- module quality digikit/freqshift --emit json,html --out out/runs/shift-quality
-```
-
-1. Open the desktop Workbench and choose **DSP → Open report folder**. Select `out/runs/shift-quality`, which contains `quality.json`.
-2. Expand a rig case and check to see its observed and expected values. In **Listening comparisons**, press Play and switch between A and B at the same playback position. The runner exports a repeatable comparison with each report. Use `--comparison PATH/TO/comparison.json` to add a previous comparison. Keep `quality-media/` with the report for WAV playback and the RMS envelope.
-3. For fresh results from a configured checkout, choose a machine or effect in the DSP module picker. **Run baseline (quick)** or **(full)** measures it and runs its [test files](INSTRUMENTATION.md#dsp-test-files). The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) says what the verdict means. For a machine, **Run rig report** also runs its `tests/rig/*.toml` cases. Use **Refresh modules** after adding a module. A result opens even when its checks fail.
-4. To install a built module, choose **Install .dkm in Transfer** and select the package and target in Transfer.
+In the desktop Workbench, choose a machine or effect in the **DSP** tab. **Run baseline (quick)** or
+**(full)** measures it and runs its test files. The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module)
+says what the verdict means.
 
 Choose **Emulator** and click **Run target test** in **Target fixture** to boot a private
 card with the selected module, capture its firmware-routed audio, and audition the resulting
 WAVs. The fixture uses the loaded emulator's device profile or the device you choose in DSP.
 See [target fixtures and USB target tests](MODULE-AUTHORING.md#test-a-module-in-an-emulator-fixture).
 
-Selecting a module opens its newest report under `out/runs` when you have no report open for it. Use **Report** to select an earlier run. **Open report folder** can import a report from anywhere, and a saved session can restore its selected report.
-
-For **ASCEND**, **Run rig report** runs the shared FX baseline, then renders the configured percussion A/B. Open **Listening comparisons** to switch between takes at the same playback position, view the RMS plot, or save either WAV. The rig uses its own device profiles and seeded input. The target picker controls live audition and transfer. [Native rig CLI and preview configuration](INSTRUMENTATION.md#render-a-configured-preview-with-the-native-rig)
-
-During a native run, Workbench shows each phase and fills in case verdicts and nested measurements as they become available. Long cases show block progress. You can browse another module while the run continues and return to its live view. The new report opens for that module after the files are ready.
-
 For a firmware-routed audition, start the desktop with `mise run workbench`. Select a running DSP-enabled emulator or a MIDI device with Remote Control enabled. In a scratch project with the transport stopped and recording off, prepare a sound on Track 1 and configure the loaded effect as a send. Select the effect in **DSP**. For a MIDI target, choose its stereo **USB audio input**. Confirm the scratch setup, set the Track 1 send to zero, and click **Record Dry**. Keep the same sound, set the desired send amount on the target, then return to **DSP** and click **Record Wet**. Use **A · Dry** and **B · Wet** to compare at the same playback position. **Save WAV** exports each take as a stereo 48 kHz float WAV.
 
-To hear and see what a knob movement does to a module's output, [measure clicks and zipper noise](INSTRUMENTATION.md#measure-clicks-and-zipper-noise-while-a-knob-moves). The same baseline runs in the DSP tab (**Run baseline**): verdict per level, failures with plot and sound, and **Export…** to a self-contained HTML page. A module adds its own [DSP test files](INSTRUMENTATION.md#dsp-test-files).
+To hear and see what a knob movement does to a module's output, run the
+[DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module): a verdict for each level, failures with
+plot and sound, and **Export…** to a self-contained HTML page.
 
 ## Extract the firmware
 
@@ -397,7 +391,6 @@ node tools/devtools/link_memory_equiv.mjs -- pnpm nx:pilot run <device test targ
 mise run module:check ID      # one module: conformance and its own tests
 mise run lfo:report -- digikit/lfo_shapes_1   # output report of an LFO shape module on the emulator: fit error per shape against its table, swing, verdict, SVG plots (sdk/templates/lfo-shape/README.md "Output report")
 pnpm nx:pilot run-many -t test-dsp-conformance             # cached machine and effect conformance on the SHARC-only rig
-DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/   # verdict, plot.png and wav files for the pinned cases (packages/sharc-rig-kit/README.md "Classifying a changed pin")
 node tools/devtools/rig_profile.ts digikit/shot --device dn2 --case sample/stereo-fwd-oneshot/note60   # `wb profile report` of one case on the rig: instructions per function and loop (packages/sharc-rig/README.md "SHARC-only rig")
 DIGI_COVERAGE=1 pnpm nx:pilot run <device test target> && node tools/devtools/coverage_report.ts dist/coverage   # which functions of our loaded code each device test runs, per module and per test (docs/TESTING.md "Guest coverage")
 mise run module:cost -- <author/name> [--device ID] [--run-dir DIR]   # what one voice of a module costs: rig instructions per block and sample, hottest functions and loops, and on the emulator of DIR the DSP rows and tiers (INSTRUMENTATION.md "Module cost")
@@ -405,7 +398,6 @@ mise run module:cost -- <author/name> [--device ID] [--run-dir DIR]   # what one
 
 For offline WAV and JSON exports, use `mise run wb:cli -- module render` and
 `mise run wb:cli -- audio compare`. See [Render and compare audio from the CLI](INSTRUMENTATION.md#render-and-compare-audio-from-the-cli).
-Use `mise run wb:cli -- module quality` to [report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks).
 To record the same stock Delay test case on a running emulator or a USB device,
 use [the DT2 stock Delay reference](INSTRUMENTATION.md#replay-the-dt2-stock-delay-reference).
 
