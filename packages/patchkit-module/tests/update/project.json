@@ -7,7 +7,7 @@
     "runtimeAcceptance": [
       {
         "files": ["oldest-core.device.test.ts"],
-        "firmwareOnly": "the flashed core of the oldest listed release boots today's system package, a service and a module from the card: no host or assembly test runs that core. Picked when the list or the install rule changes, which every change of the flashed part does; a change of the package alone does not pick it: there the table check at boot protects (version and group sizes, the resident tests of the runtime)",
+        "firmwareOnly": "the flashed core of the oldest listed release boots today's system package, a service and a module from the card: no host or assembly test runs that core. Picked by folder when the install rule changes; a change of the list alone (sdk/decl/runtime.toml) or of the package does not pick it: there the table check at boot protects (version and group sizes, the resident tests of the runtime)",
         "dsp": "zero",
         "oldestCoreImage": true,
         "patchkitWasm": true,

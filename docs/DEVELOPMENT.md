@@ -569,8 +569,8 @@ mise run cores:declare still-runs "REASON"   # the package runs on the listed co
 mise run cores:declare needs-this-core       # older cores need a flash: the list starts anew (commit the change first)
 ```
 
-Declare `still-runs` only when today's package and services behave correctly on the older cores; the test below proves
-it for the oldest. A merge of two branches builds a third core: declare the merged state again.
+Declare `still-runs` only when today's package and services behave correctly on the older cores; after a declaration run
+`pnpm nx:pilot run patchkit-module-update-tests:test-device`, which proves it for the oldest. A merge of two branches builds a third core: declare the merged state again.
 
 The resident code must read the version, the service ABI and the core's name from the identity record only. This proof
 builds the runtime as another release and checks the records again (CI runs it in the object build of a pull request):
