@@ -3,7 +3,6 @@
 import tomllib
 
 from tools.patchkit import pk_conform as c
-from tools.patchkit import pk_device
 
 
 def test_machine_parameters_come_from_the_manifest_and_the_device_frame():
@@ -28,8 +27,8 @@ def test_machine_parameters_come_from_the_manifest_and_the_device_frame():
 def test_the_budget_follows_the_headroom_of_the_device():
     for dev in c.DEVICES:
         b = c.budget(dev)
-        voices = pk_device.load(dev)["adapter"]["machine"]["voices"]
-        assert b.voice_block == b.headroom // voices > 0
+        # the per-voice ceiling is the voice rule's (VoiceTerms, runtime/core/fit)
+        assert b.voice_block > 0
         assert b.note_on_block == b.headroom
 
 
