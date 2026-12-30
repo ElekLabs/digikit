@@ -16,18 +16,18 @@ picks the entry. The picker adds PCM16 files (mono or stereo) to the pool throug
 
 On the Digitakt II LOOP and XFD are words 29 and 30 of the sound. An LFO that aims at one of them keeps its aim when the track changes to a stock sample machine, where the two words are the sample bank and slot (the screen says `SRC SLOT`), as with any destination after a change of machine. A p-lock on them stays too and does nothing there.
 
-All devices use the same ColdFire part (`src/module.c`, `pages.c`, `sample_view.c`): the same parameters, the same two opt-in pages and the same 16 pool slots, so a saved selection means the same entry everywhere. The voice differs (see Voices). The two opt-in pages (machine contract 1.5). The control page binds TUNE A, PLAY B, SMP D, START E and END H,
+All devices use the same ColdFire part (`src/module.c`, `pages.c`, `sample_view.c`): the same parameters, the same two opt-in pages and the same 16 pool slots, so a saved selection means the same entry everywhere. The voice differs (see Voices). The two opt-in pages (machine contract 1.5). The control page binds TUNE A, PLAY B, SMP D, START E, LOOP F, XFD G and END H,
 with the native left LEV fader. A bounded overlay uses code-native tune/sample boxes and a portable PLAY mark. TUNE displays signed whole
 semitones and an exact fractional row, without changing pitch's 0..127 range or 3/8-semitone scale. An empty selected pool slot is a dotted
-sample box at D; a ready box shows its local index, with compact loading/missing marks. There is no center status text. START is bottom-left E and END
-bottom-right H on both pages. The waveform page has ZOOM at G. One detent is one step; 8 steps double the zoom (ratio 2^(steps/8)), up to one frame per pixel
+sample box at D; a ready box shows its local index, with compact loading/missing marks. There is no center status text. START is bottom-left E LOOP F, XFD G and END
+bottom-right H on both pages. The waveform page has ZOOM at C. One detent is one step; 8 steps double the zoom (ratio 2^(steps/8)), up to one frame per pixel
 (at most 16 doublings); one turn event moves at most 16 steps. The label is `x1.0` to `x9.9` with one decimal, `x10` and up without, `xMAX` above 9999. Zoom is UI-local per track.
-It shows the loaded sample's min/max overview, a permanent zero line and contrasting trim flags. Zoom is anchored on the active marker: START each time page 2 is entered, then the marker turned last on page 2 (START wins when both changed). Its value is underlined. When the zoom
-changes, that marker keeps its screen position, and 1x shows the whole sample. Turning START or END pans the view only when the marker is outside it,
+It shows the loaded sample's min/max overview, a permanent zero line and contrasting trim flags. Zoom is anchored on the active marker (START, LOOP or END): START each time page 2 is entered, then the marker turned last on page 2 (START wins when both changed). Its value is underlined. When the zoom
+changes, that marker keeps its screen position, and 1x shows the whole sample. Turning START, LOOP or END pans the view only when the marker is outside it,
 just far enough to put it 1/8 of the span from the edge it came from. A marker outside the view is drawn as a small solid arrow at that side of the plot
 (at its flag row) instead of a line. The waveform is scaled vertically to the visible peak, up to 8x (display only; silence stays flat). When one pixel covers less than one overview bin, the page asks the runtime for a detail
 window (`sample_pool_peaks_window`, 95 columns of the viewport, computed in the background); until it is ready the previous detail window stays on screen (rescaled) where it covers the viewport, and the overview is drawn stretched elsewhere. The
-ready sample box shows its local slot index; the waveform page keeps its upper area free for the graph. The graph spans global x17..111 and y6..36, centered at x64; START, ZOOM and END are drawn on page 1's label row (canvas y52, x5/58/87, the same pixels as the stock labels), with their values one row above (y46), each centred on its label using a measured font width table. SRC/SYN cycles the two pages.
+ready sample box shows its local slot index; the waveform page keeps its upper area free for the graph. The plot is 95 x 31 pixels from row 9 of the canvas, with the zoom readout above it, under knob C. Under the plot are the names and values of START, LOOP, XFD and END, under knobs E to H; LOOP and XFD are shown only for a loop that uses them, and the value of the knob turned last is underlined. The LOOP marker is drawn when the loop begins after START, and the two pieces of the fade are hatched. SRC/SYN cycles the two pages.
 The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slots do not constrain these custom bindings.
 
 - Pool: click SMP at D (release without a turn) to open entries 00 to 15 with name and state. The current entry is marked with `>` and selected.
@@ -42,8 +42,10 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
   frames per sample. As in the stock one-shot, SMP is read at note-on; START, END, PLAY, PITCH and the note follow every block. A PLAY
   change that flips the direction does so at the current cursor. FWD reads from the cursor to END (a later START has no effect); REV reads
   down to START. An END moved behind the cursor (or START above it in REV) ends the voice in that block with the end ramp.
-  REV.L and FWD.L loop the region [START, END) in the direction of play: the cursor starts at END - 1 (REV.L) or START (FWD.L) and wraps by the
-  region length at the other end, so the loop is seamless. A looping voice never ends by itself (a new trigger restarts it). Loop play modes behave like the stock Digitakt II: the voice keeps looping silently under a released AMP
+  REV.L and FWD.L loop in the direction of play: the cursor starts at END - 1 (REV.L) or START (FWD.L) and wraps by the loop's length at the other
+  end. The loop is [LOOP, END), with the fade of XFD; in the loops of older sounds (stored 1 and 2) it is [START, END) with no fade. One rule gives the
+  frames of the loop and of the fade to the page and to both voices: [`<dk/sample/loop_piece.h>`](../../../../sdk/include/dk/sample/loop_piece.h), tested
+  against one table of cases (`sdk/tests/sample/loop_piece_cases.txt`). A looping voice never ends by itself (a new trigger restarts it). Loop play modes behave like the stock Digitakt II: the voice keeps looping silently under a released AMP
   envelope, and the playhead line keeps moving. (An optimisation that ends the silent voice is parked on the branch `parked/loop-end-amp-fade`.) A sample of fewer than 2 frames does not loop. In a loop mode a cursor outside the region (START or END moved)
   behind it (below it in FWD.L, above it in REV.L) is not moved: it plays on into the region, so an LFO that moves an edge faster than the sound cannot restart the loop in every block. A cursor past the far end goes to START (FWD.L) or END - 1 (REV.L). A rate above the region length in frames per sample ends the voice (one wrap per frame).
 - Peer devices (the Syntakt): the peer voice plays mono: the sample store of the peer folds a stereo sample to (L + R) / 2 when it copies it, and the voice plays that one plane, centred. All parameters work as on the other devices. It computes with the SDK verbs of `<dk/fixed/q31.h>` and `<dk/peer/pcm16_reader.h>` ([finding 254](../../../../docs/findings/254-syntakt-peer-voice-cost.md)).
@@ -85,7 +87,8 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 ## Tests
 
 
-- `tests/pages.test.ts`: C host test of the pages and the pool view (`tests/pages-host.c`). The SDK widget and region tests live in `sdk/tests` (run by `sdk:test-host`).
+- `tests/play.hostc.test.ts`: what each PLAY value plays. `tests/loop-{words,play,load,long}.device.test.ts`: the switch from an old loop, the loops and fades on the emulator, the SHARC load and a long looped note.
+- `tests/pages.hostc.test.ts`: C host test of the pages and the pool view (`tests/pages-host.c`). The SDK widget and region tests live in `sdk/tests` (run by `sdk:test-host`).
 - `tests/rig/shot.toml`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter, against reference tables of a float32 model (SMP picks the record). Where the two voices' readers differ, the peer's table is in `tests/rig/ref/peer/`.
 - the peer voice host test (`tests/voice-*.test.ts`): the same case table on the peer voice, compiled for the host (`tests/voice-host.c` plays a script of pool entries, parameters and notes and prints the blocks). The case planes serve as the mono entry (the left plane; the fold of the store is the store's own test) and the output is compared with the left reference tables (largest difference about 1.3e-7; the allowance is 5e-7, because the peer voice computes in fixed point). Not run on the peer voice: the cursor and instruction checks (SHARC state words and counts), the right channel and the case that closes an entry through the SHARC control words.
 - `tests/shot-user-samples.device.test.ts`, `tests/shot-{pool-planes,stereo-audio,supersede}.device.test.ts`: the pool API, the stereo output and an SMP phase on the emulator.

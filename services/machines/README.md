@@ -96,6 +96,12 @@ answer `E_STATE`, the key hook passes the event and the turn hook consumes nothi
 State carry: over a reload the owner exports the sticky map and the machine rows that read MISSING; the next copy takes the map for its first plan of numbers and holds those rows again in
 `import`. Bytes that do not parse change nothing.
 
+## Retired options
+
+A list parameter can declare the options its knob offers and those that are retired (`offered`, `retired` and `depends` of `dk_parameter_def`).
+`Options` (`controls/knob_turns/options.rs`) owns the rule: a retired value plays and is shown, a step goes on from its successor, and the first turn of a
+parameter that depends on the list gives the list its successor and each dependent its default in the sound.
+
 ## Rows
 
 The service opens the platform tables `machine_param_rows` and `machine_types` in `start_in` (`RowTable::open`) and writes a row only through its table. The table owns the bytes of a row and

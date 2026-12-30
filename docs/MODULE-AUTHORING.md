@@ -511,6 +511,10 @@ A knob's place on the device follows from the knobs before it, so declare a new 
 track's level: it passes that knob by and takes the next free place (on the Digitakt II, a word of the sound). `declared_ids.txt` records the flag, so a build refuses a
 change of it, which would move a value. A build also refuses a knob that has no free place on a device.
 
+A list knob can stop offering an option that saved sounds already hold: `offered` and `retired` (`DK_OFFERED`, `DK_RETIRED`) declare what the knob steps
+through, and `depends` names the knobs that count only under the new options. See `dk_parameter_def` in
+[`<dk/platform/declaration.h>`](../sdk/include/dk/platform/declaration.h); `digikit/shot` is the example.
+
 Give each knob its own id. The device names a knob by the module and the id only, thus an id is used one time in the module, in all its
 machines, effects and settings. The label can be the same on two knobs:
 

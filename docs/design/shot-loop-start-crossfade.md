@@ -1,6 +1,6 @@
 # SHOT: loop start and crossfade
 
-Status: agreed with Em 2026-12-30, being built. Facts from the probes on lane shot-xfade (emulator) and lane fine-reader; the look is decided (lane xfade-look, `look3.html`).
+Status: agreed with Em 2026-12-30, built; proven on the emulator, not measured on hardware yet. Facts from the probes on lane shot-xfade (emulator) and lane fine-reader; the look is decided (lane xfade-look, `look3.html`).
 
 **What the user gets.** START: where the sample begins. LOOP: where the loop begins, 0 or before START means at START. XFD: the length of the fade, 0 to 127 = half of the loop. END: the end of the sample and of the loop. Knobs E, F, G, H on both pages; the zoom of the wave page moves to C.
 
@@ -8,7 +8,7 @@ Status: agreed with Em 2026-12-30, being built. Facts from the probes on lane sh
 
 | | LOOP | XFD | Needs a flash |
 | --- | --- | --- | --- |
-| Digitakt II | word 29, native | word 30, native | no [from the code; the gate as a card hook is not tried yet] |
+| Digitakt II | word 29, native | word 30, native | no ([finding 253](../findings/253-words-29-30-as-track-values.md)) |
 | Digitone II | native, a free position | native, a free position | no |
 | Syntakt | knob position 6, native | knob position 7, native | no |
 
@@ -39,5 +39,3 @@ Back to a stock sample machine on the Digitakt II: step locks on LOOP and XFD st
 | waveform component | three markers, hatched pieces |
 | machines service | places 29 and 30 on the Digitakt II |
 | SHOT | the knobs, PLAY, the switch from an old loop |
-
-**Order.** After the finer reader (lane fine-reader), on top of it: 1 places and knobs without sound, 2 loop start in all voices, 3 the fade, 4 the screens. Plots and sounds go to Em before the merge.

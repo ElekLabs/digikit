@@ -334,7 +334,8 @@ float out); their tables come from `node tools/patchkit/reader-table.mjs` (`--re
 (`util/simd.inc`); `sample/sinc6_window.inc` copies out the frames that lie past a piece's ends, hold and loop applied, so that
 the reads have one loop and the edge rules one place (512 bytes of data).
 A loop's own first frame and fade are in `sample/loop_fade.inc` (which are in force), `loop_reads.inc` with `loop_reads_short.inc`
-and `loop_reads_long.inc` (the reads), `loop_mix.inc` and `loop_curve.inc`.
+and `loop_reads_long.inc` (the reads), `loop_mix.inc` and `loop_curve.inc`. The frames of the loop and of the fade come from
+`sample/loop_piece.inc`, the SHARC form of `<dk/sample/loop_piece.h>`; a peer-CPU voice reads and mixes the fade with `<dk/peer/loop_fade.h>`.
 
 `sample/float.inc` provides numerical playback only: it does not load files, allocate sample memory or define a sample
 resource ABI. Include `dsp/contract/call.inc` first. Pass normal-word DM addresses in R4 (source), R8 (32-float output) and
