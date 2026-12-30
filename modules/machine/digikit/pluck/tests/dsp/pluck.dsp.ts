@@ -64,8 +64,9 @@ export default dspTest('Pluck', ({ module }) => {
         .notRunIf(mono, NO_MODEL),
     ),
     // a word that the knob cannot reach but modulation can
-    string('G9', [127, 64, 0, 64, 0])
-      .force(mono ? {} : { TUNE: 65535 / 256 })
+    play(note('G9', { velocity: 100 }))
+      .set({ DECAY: 64, PICK: 0, BRIGHT: 64, COLOR: 0 })
+      .force({ TUNE: 65535 / 256 })
       .for('8 blocks')
       .expect(model('note127-max-word'))
       .named('the string stays finite and matches the model at the corner note127-max-word')
