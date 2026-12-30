@@ -65,6 +65,7 @@ export function ciGap(facts, env) {
 
 // The facts of the checkout `cwd`, from git and gh. `run(file, args)` returns stdout and throws when the command fails.
 export function factsFrom(run) {
+  let commit; // read once: the commit that was checked is the one a run reports
   const git = (...args) => run('git', args).trim();
   const gh = (...args) => JSON.parse(run('gh', args));
   return {
@@ -78,7 +79,7 @@ export function factsFrom(run) {
     },
     dirty: () => git('status', '--porcelain', '--untracked-files=no') !== '',
     untracked: () => git('ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean),
-    head: () => git('rev-parse', 'HEAD'),
+    head: () => (commit ??= git('rev-parse', 'HEAD')),
     prs: () => gh('pr', 'list', '--state', 'open', '--limit', '500', '--json', 'number,headRefOid,baseRefName'),
     oldestMissingFromMain: () => {
       git('fetch', '--quiet', 'origin', 'main');
@@ -109,7 +110,7 @@ const runIn = (cwd, env) => (file, args) => {
 
 // The one check of a launch: the refusal to print, or undefined. An exception of Em's goes into the run's record; a parent
 // that already checked (DIGI_DEVICE_CHECKED, its pid) covers the launches it starts. With `checks` it always asks (refusal).
-export function deviceGate(count, env = process.env, cwd = process.cwd(), checks) {
+export function deviceGate(count, env = process.env, cwd = process.cwd(), checks, facts = factsOf(cwd, env)) {
   const reason = env.DIGI_DEVICE_RUN_OK?.trim();
   const dir = env.DIGI_TRACE_DIR ?? env.DIGI_RUN_DIR ?? `${cwd}/out/runs/nx/exception-${process.pid}`;
   if (count >= DEVICE_RUN_LIMIT && reason) {
@@ -118,7 +119,7 @@ export function deviceGate(count, env = process.env, cwd = process.cwd(), checks
   }
   const parent = Number(env.DIGI_DEVICE_CHECKED);
   if (!checks && parent > 0 && pidAlive(parent)) return undefined;
-  const refused = refusal(count, factsOf(cwd, env), env, undefined, checks);
+  const refused = refusal(count, facts, env, undefined, checks);
   if (!refused) env.DIGI_DEVICE_CHECKED = String(process.pid);
   return refused;
 }

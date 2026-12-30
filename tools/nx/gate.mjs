@@ -296,7 +296,8 @@ function devicePart(root, { level, wide, allDevices, explain }) {
   }
   const deviceRuns = picked.runs.filter((p) => p.target.startsWith('test-device')).length;
   const checks = level === 'all' ? CI_CHECKS : undefined;
-  const refused = explain ? undefined : deviceGate(deviceRuns, process.env, root, checks);
+  const facts = factsOf(root, process.env);
+  const refused = explain ? undefined : deviceGate(deviceRuns, process.env, root, checks, facts);
   if (refused) fail(refused);
   // The dependencies: every task of the graph of the selection that is not itself selected.
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
@@ -308,6 +309,7 @@ function devicePart(root, { level, wide, allDevices, explain }) {
     .filter((p) => have.get(p.project)?.has(p.target));
   const parallel = `--parallel=${deviceParallel(emulatorBudget(workCores(), process.env.DIGI_BUDGET))}`;
   return {
+    facts,
     projects,
     picked,
     prebuild: invocations(deps, projects),
@@ -343,12 +345,12 @@ function stockProjects({ projects, picked }) {
 }
 
 // Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
-function gapOf({ explain }) {
+function gapOf({ explain }, facts) {
   if (explain) return undefined;
   if (process.env.CI) return 'this is a CI runner';
   if (process.env.DIGI_GATE_BASE !== 'origin/main' || process.env.DIGI_GATE_HEAD)
     return 'DIGI_GATE_BASE or DIGI_GATE_HEAD is set, and CI compared with main';
-  return ciGap(factsOf(), process.env);
+  return ciGap(facts, process.env);
 }
 
 // --- the run ---
@@ -365,7 +367,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
 
   const device = tier.ownedDevice ? devicePart(root, opts) : undefined;
   const ci =
-    level === 'all' ? { projects: device.projects, gap: gapOf(opts), stock: stockProjects(device) } : undefined;
+    level === 'all'
+      ? { projects: device.projects, gap: gapOf(opts, device.facts), stock: stockProjects(device) }
+      : undefined;
   const host = await hostCommands(opts, ci);
   const runsDevice = Boolean(device?.calls.length);
 
@@ -393,9 +397,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const narration = details ? detailsWriter(resolve(details)) : console.log;
   const divert = (line) => quiet && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
   const tallies = { host: newTally(), device: newTally() };
+  // A passed level `all` says what else it rests on: what CI ran, on the commit device-ready.mjs checked, or that CI ran nothing.
+  const proof =
+    ci &&
+    (ci.gap
+      ? `gate: ${host.ciLine}`
+      : `gate: CI ran the rest on ${device.facts.head().slice(0, 10)} (${CI_CHECKS.join(', ')})`);
+  if (!details) process.on('exit', (code) => !code && proof && console.log(proof));
   if (details)
     process.on('exit', (code) => {
-      for (const line of closingLines(code, Object.values(tallies), details)) console.log(line);
+      for (const line of closingLines(code, Object.values(tallies), details, proof)) console.log(line);
     });
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = objectState('.');

@@ -105,11 +105,13 @@ export function tallyLine(tally, line) {
   else if (!tally.failed.includes(m[2])) tally.failed.push(m[2]);
 }
 
-// The last lines of a quiet gate: each failed task with its rerun line, then the outcome and where the rest is.
-export const closingLines = (code, tallies, details) => [
+// The last lines of a quiet gate: each failed task with its rerun line, then `proof` (what else the pass rests on), the outcome
+// and where the rest is.
+export const closingLines = (code, tallies, details, proof) => [
   ...tallies.flatMap((t) =>
     (code ? t.failed : []).flatMap((id) => [`gate: failed: ${id}`, ...[t.rerun?.[id] ?? []].flat()]),
   ),
+  ...(!code && proof ? [proof] : []),
   `gate: ${code ? 'failed' : 'passed'}; details in ${details}`,
 ];
 
