@@ -4,7 +4,7 @@ package mantra;
 
 import "dk/options.proto";
 
-// The Workbench page of digikit/mantra: settings of each voice track, playing steps and preview.
+// The Workbench page of digikit/mantra: settings of each voice track, its steps and the preview.
 // Generators and params come from the module's build (generators/).
 // A value's place is its param's place in the generator declaration, so read the declaration first.
 // Messages hold every declaration in full. Patchkit's limits (generators/limits.rs): 24 bytes of
@@ -38,6 +38,10 @@ service Mantra {
   // A script does not run in this query, so the reply can have fewer passes. Ask again.
   // Before the first pass of a claimed track, entry 0 is all steps, and passes count from 0.
   rpc Preview(PreviewRequest) returns (PreviewReply);
+  // The trigs of each voice track that are not muted, to poll with the state.
+  // A step plays when it has a trig and its bit of the mask is set. It rests when it has a trig and
+  // the bit is clear.
+  rpc GetTrigs(GetTrigsRequest) returns (GetTrigsReply);
 }
 
 message GetGeneratorRequest {
@@ -132,7 +136,7 @@ message Driven {
   // heard is false when no steps are known: the mask is all steps then.
   bool heard = 2;
   uint32 pass = 3;
-  // The steps that play: bit s % 8 of byte s / 8 is step s.
+  // The picked steps: bit s % 8 of byte s / 8 is step s. A picked step plays only with a trig.
   bytes mask = 4 [(dk.max_len) = 16];
   // The track's length (1 to 128); 0 when unknown. The page asks for the preview again when it changes.
   uint32 length = 5;
@@ -144,6 +148,15 @@ message GetStateReply {
   repeated Driven driven = 2 [(dk.max_count) = 16];
   // The tracks that are on but that another module has, bit t for track t.
   uint32 blocked = 3;
+}
+
+message GetTrigsRequest {}
+
+message GetTrigsReply {
+  // Entry t is track t. The trigs that are not muted, in the bit order of Driven.mask.
+  // steps is empty when the trigs are unknown now.
+  // Not in Driven: with 16 tracks that reply would be over the size limit.
+  repeated Mask tracks = 1 [(dk.max_count) = 16];
 }
 
 message PreviewRequest {

@@ -34,7 +34,7 @@ export default function TracksTab(props: ModulePageProps) {
           </Show>
           <Show when={!store.tracks().some((view) => view.on)}>
             <p class="mt-begin" role="status">
-              Nothing is on yet. Switch a track on, then choose how it should play. Mantra then decides which of its steps play.
+              Nothing is on yet. Switch a track on, then choose how it should play. Mantra then decides which of its trigs play.
             </p>
           </Show>
           <Show when={store.track()} fallback={<p class="mt-hint">Choose a track to see its settings.</p>}>

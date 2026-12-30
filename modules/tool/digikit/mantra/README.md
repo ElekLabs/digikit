@@ -40,9 +40,10 @@ track. [TRK] and a trig key select another track.
   The dots at the right edge show the page. With one page, the keys go to the firmware.
 - A turned cell shows its value in place of its label, until the knob is still for 4 s.
 - Knobs have the stock feel (finding 201). A wide range turns like a stock 0 to 127 param.
-- The row of 16 steps is the page on the trig keys. A filled box plays; an outline rests. A bar
-  marks the current step. A track that is off or taken shows every step playing. With no known
-  length (sequencer busy, pattern change) there is no row.
+- The row of 16 steps is the page on the trig keys. A filled box plays: a trig that the generator
+  picks. An outline rests: a trig that it does not pick. A dot has no trig, or a muted one. A bar
+  marks the current step. A track that is off or taken shows every trig playing. With no known
+  length or trigs (sequencer busy, pattern change) there is no row.
 - While the transport is stopped, the row shows the first pass, which the next PLAY plays.
 - [PAGE] goes to the firmware, which moves the trig keys to the next pattern page.
 - [NO] closes the page. [YES] is not used.
@@ -64,13 +65,16 @@ as ordinary trigs, and you can unmute any of them by hand. The firmware has no u
 
 ### The Workbench page
 
-The page (`workbench/`) lists all voice tracks: switch, generator, the playing steps, and "Off",
+The page (`workbench/`) lists all voice tracks: switch, generator, the steps, and "Off",
 "Taken by another module" or "Generator missing". For the selected track it shows the settings and
 the next 8 passes ("Now", +1, +2, ...). Every control comes from the generator declaration that the
-device returns. A pass longer than a bar wraps at each bar.
+device returns. A pass longer than a bar wraps at each bar. A step is filled when it plays, an
+outline when its trig rests, and dark with no trig or a muted one. A track with no trigs to play says so.
 
-- The page asks for the state about four times a second while it is open and visible. It reads the
-  tracks and the preview again when the revision, the pass or the length changes.
+- The page asks for the state and the trigs about four times a second while it is open and visible.
+  It reads the tracks and the preview again when the revision, the pass or the length changes.
+- While the trigs of a track are unknown, the page shows none of its steps and says so. For an
+  older mantra on the device it asks for an update.
 - A preview with no length is not asked again until the track has a length. A failed request is
   asked again after a second.
 - A chosen generator shows no controls until the device returns its stored values.
@@ -198,9 +202,9 @@ The folders of `src/c/`. The includes between them go one way:
 
 `workbench/` (in the module folder) is the Workbench page.
 
-The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState` and `Preview`;
-[`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest replies are 167,
-512, 706, 94, 652 and 654 bytes. `SetTrack` is safe to repeat.
+The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState`, `Preview` and
+`GetTrigs`; [`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest
+replies are 167, 512, 706, 94, 652, 654 and 320 bytes. `SetTrack` is safe to repeat.
 
 ## Tests
 

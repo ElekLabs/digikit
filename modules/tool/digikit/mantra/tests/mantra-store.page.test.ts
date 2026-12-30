@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { LiveQueries } from '@digi/module-ui';
 import { PASSES_SHOWN, POLL_MS, MantraStore } from '../workbench/mantra-store';
-import { FakeClock, FakeDevice, settle, track } from './page-support/fake-device';
+import { FakeClock, FakeDevice, maskOf, settle, track } from './page-support/fake-device';
 
 const eight = () => Array.from({ length: 10 }, (_, n) => track(n));
 
@@ -92,6 +92,14 @@ describe('reading', () => {
     expect(store.tracks()[1]?.mask).toBeUndefined();
   });
 
+  it('keeps asking for the trigs and shows the new ones', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    const { clock, store } = await opened(device);
+    device.trigs.set(0, maskOf(3));
+    await clock.advance(1000);
+    expect(store.tracks()[0]?.trigs).toEqual(maskOf(3));
+  });
+
   it('marks a track another module owns', async () => {
     const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
     device.blocked = 1;
@@ -145,8 +153,8 @@ describe('refetching', () => {
     const before = device.calls.length;
     await clock.advance(10_000);
     expect(device.count('getTracks')).toBe(tracks);
-    // 4 a second for the state, at most 4 for the rest
-    expect(device.calls.length - before).toBeLessThanOrEqual(82);
+    // 4 a second each for the state and the trigs, at most 4 for the rest
+    expect(device.calls.length - before).toBeLessThanOrEqual(122);
   });
 
   it('shows the preview of the device as its pass moves', async () => {
