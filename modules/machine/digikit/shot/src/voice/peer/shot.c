@@ -21,7 +21,8 @@ SHOT_DATA const dk_machine_desc shot_desc = {
     .state_bytes = sizeof(shot_state),
     .state_clear_bytes = offsetof(shot_state, pool),
     .max_call_depth = 0,
-    .stack_bytes = 192,
+    .stack_bytes =
+        204, /* the frame of render and its return address: the packer refuses a voice that uses more */
 };
 
 /* The playhead word sits in the cleared part of the state, so a new note never starts from the old word (<dk/host/playhead.h>). */

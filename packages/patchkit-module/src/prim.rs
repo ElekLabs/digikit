@@ -621,8 +621,8 @@ pub fn collect<'a>(lib: &'a Library, order: &[String], dev: &str) -> Result<Acti
         }
         // a device limit below the framework's maximum (`[limits]` of the device file)
         if let Some(l) = &r.def.limit {
-            let cap = device_limit(dev, l)
-                .map_err(|e| err!("registry {} (limit): {e}", r.def.name))?;
+            let cap =
+                device_limit(dev, l).map_err(|e| err!("registry {} (limit): {e}", r.def.name))?;
             if r.entries.len() as u64 > cap {
                 return Err(err!(
                     "registry {} is full on {dev}: {} entries, the device file's [limits] {l} is {cap}",
