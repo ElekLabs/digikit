@@ -36,6 +36,7 @@ FRAMES = 2401  # odd: the high half of the last word is no frame
 GAP = 0x10000
 SAVED = {f"R{n}": 0x7000 + n for n in (3, 5, 6, 7, 9, 10, 11, 13, 14, 15)}
 SAVED.update({f"I{n}": OUT + 0x600 + 16 * n for n in (0, 1, 2, 3, 5, 8)})
+SAVED.update({f"S{n}": 0x9000 + n for n in range(16)})
 SAVED.update({"M1": 11, "M2": 12, "M3": 13, "B3": OUT + 0x650})
 # MODE1 as the firmware start-up sets it.
 CONSTS = {"M0": 0, "M5": 0, "M6": 1, "M7": 0xFFFFFFFF, "M14": 1, "MODE1": 0x1011800}

@@ -87,7 +87,7 @@ END_LABEL: R2 = PASS R0, R0 = DM(I0, M6), PM(I8, M14) = R2
 .GLOBAL dk_sample_pcm16_stereo_fine.;
 _dk_sample_pcm16_stereo_fine:
 dk_sample_pcm16_stereo_fine.:
-    DK_ENTER(18);
+    DK_ENTER(28);
     DK_SAVE(2, R3);
     DK_SAVE(3, R5);
     DK_SAVE(4, R6);
@@ -114,6 +114,17 @@ dk_sample_pcm16_stereo_fine.:
     DK_SAVE(18, R0);
     R0 = I8;
     DK_SAVE(19, R0);
+    // the S registers that the SIMD parts write (dsp/util/simd.inc)
+    DK_SAVE(20, S0);
+    DK_SAVE(21, S1);
+    DK_SAVE(22, S2);
+    DK_SAVE(23, S3);
+    DK_SAVE(24, S8);
+    DK_SAVE(25, S9);
+    DK_SAVE(26, S10);
+    DK_SAVE(27, S11);
+    DK_SAVE(28, S12);
+    DK_SAVE(29, S13);
     I5 = _dk_fine_local;
     NOP; NOP; NOP;
     DM(DK_FINE_L_CURSOR, I5) = R12;
@@ -345,6 +356,16 @@ _dk_fine_exit:
     DK_RESTORE(R13, 9);
     DK_RESTORE(R14, 10);
     DK_RESTORE(R15, 11);
+    DK_RESTORE(S0, 20);
+    DK_RESTORE(S1, 21);
+    DK_RESTORE(S2, 22);
+    DK_RESTORE(S3, 23);
+    DK_RESTORE(S8, 24);
+    DK_RESTORE(S9, 25);
+    DK_RESTORE(S10, 26);
+    DK_RESTORE(S11, 27);
+    DK_RESTORE(S12, 28);
+    DK_RESTORE(S13, 29);
     DK_LEAVE(I5, 16);
 
 // ---- private parts: I5 = the locals; R3, R5-R7, R9-R15, I0-I4 and M1-M4 are free to use ----
