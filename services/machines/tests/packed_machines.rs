@@ -179,7 +179,7 @@ fn each_knob_has_its_row(device: u32, what: &str) {
         .collect();
     assert_eq!(rows.len(), declared.len(), "{what}: the parameter rows");
 
-    // how many knobs of the machine before this one took a place of the device's list
+    // how many knobs of the machine took a place of the device's list, this one included
     let (mut unit, mut placed) = (0, 0);
     for (i, ((record, knob), row)) in params.iter().zip(&declared).zip(&rows).enumerate() {
         let what = format!("{what}: knob {i}");
@@ -216,15 +216,16 @@ fn each_knob_has_its_row(device: u32, what: &str) {
         };
         // a knob on a word of the sound has no knob position: no knob list names it
         if let Some(native) = NativeSlot::decode(be(record, 8)) {
-            assert_eq!(u32::from(native.unit), u32::from(unit), "{what}");
+            assert_eq!(u32::from(native.unit), unit, "{what}");
             let listed = (0..8).any(|j| be(body, first + 4 * j) == KNOB_PARAM | i as u32);
             assert!(!listed, "{what}: a knob of a word is on no knob position");
             continue;
         }
+        // a knob on the stock TUNE knob keeps its place in the list, as its word does
+        placed += 1;
         let position = if tune {
             0
         } else {
-            placed += 1;
             info(w::P_SLOTS + placed - 1)
         };
         assert_eq!(be(record, 8), info(w::SLOT_BASE) + position, "{what}");
