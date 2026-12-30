@@ -59,8 +59,8 @@ pub struct CParam {
     pub bound_gap: u8,
     /// No LFO may move it (`DK_PARAM_NO_LFO`).
     pub no_lfo: bool,
-    /// A device with no place for it leaves it out (`DK_PARAM_OPTIONAL`).
-    pub optional: bool,
+    /// It never takes the level's knob (`DK_PARAM_KEEPS_LEVEL`).
+    pub keeps_level: bool,
 }
 
 const M0: CMachine = CMachine {
@@ -97,7 +97,7 @@ const P0: CParam = CParam {
     bound: 0,
     bound_gap: 0,
     no_lfo: false,
-    optional: false,
+    keeps_level: false,
 };
 
 /// What a module declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses. They are valid from `OpenCollection::begin` to `OpenCollection::end`, which every end of the load reaches before the loader frees the block.

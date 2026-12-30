@@ -57,11 +57,7 @@ struct Doc {
 #[serde(deny_unknown_fields)]
 struct MachinesDoc {
     /// The words of a track's sound with no knob position that a machine can use (finding 253).
-    #[serde(default)]
     native_words: Vec<u64>,
-    /// The knob position whose word the stock firmware reads as the track's level, on a device whose machine row names no level code (0: none).
-    #[serde(default)]
-    level_knob: u64,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`
 /// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, the words at the end of `rows_info`).
@@ -600,8 +596,6 @@ struct Entry {
     click_first: u64,
     /// `[machines] native_words`.
     native_words: Vec<u64>,
-    /// `[machines] level_knob`; 0: the device names none.
-    level_word_knob: u64,
     fx: FxF,
     rows: RowsF,
     profile: ProfileF,
@@ -1105,7 +1099,6 @@ impl Facts {
                         input,
                         keys,
                         click_first,
-                        level_word_knob: d.machines.as_ref().map_or(0, |m| m.level_knob),
                         native_words: d.machines.map_or_else(Vec::new, |m| m.native_words),
                         key_labels,
                         fx,
@@ -3212,13 +3205,13 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
         }
         let _ = writeln!(
             body,
-            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        native_words: &{:?},\n        level_knob: {},\n    }},",
-            e.digikit.id, e.click_first, e.native_words, e.level_word_knob
+            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        native_words: &{:?},\n    }},",
+            e.digikit.id, e.click_first, e.native_words
         );
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow), the words of a sound with no knob position that a machine can use ([machines] native_words), and the knob position whose word the stock\n// firmware reads as the level where the machine row names no level code ([machines] level_knob).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow), and the words of a sound with no knob position that a machine can use ([machines] native_words).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
     )
 }
 

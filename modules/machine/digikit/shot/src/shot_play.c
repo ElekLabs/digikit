@@ -5,11 +5,6 @@ int shot_play_reverses(unsigned play)
     return play == SHOT_PLAY_REV || play == SHOT_PLAY_REV_LOOP || play == SHOT_PLAY_REV_LOOP_PLUS;
 }
 
-int shot_play_uses_loop_points(unsigned play)
-{
-    return play == SHOT_PLAY_REV_LOOP_PLUS || play == SHOT_PLAY_FWD_LOOP_PLUS;
-}
-
 unsigned shot_play_shown(unsigned play)
 {
     if (play == SHOT_PLAY_REV_LOOP_PLUS)

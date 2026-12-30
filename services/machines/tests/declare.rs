@@ -17,7 +17,6 @@ const DT2: Profile = Profile {
     tune_slot: 0,
     level_code: 0xd1,
     level_knob: 7,
-    level_place: Some(7),
     nslots: 6,
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
     words: &[],

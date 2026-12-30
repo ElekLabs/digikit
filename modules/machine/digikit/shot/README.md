@@ -12,7 +12,7 @@ picks the entry. The picker adds PCM16 files (mono or stereo) to the pool throug
 | 3 | PLAY | B | 0 to 3, default 3 | 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock PLAY modes); .L loops the region START to END |
 | 4 | TUNE | A | 0 to 127, default 64 | 64 is the played note unchanged; each unit is 3/8 semitone, so -24 to +23.6 semitones |
 | 5 | LOOP | F | 0 to 127, default 0 | where the loop begins; 0 or before START means at START. The voices do not use it yet |
-| 6 | XFD | G | 0 to 127, default 0 | length of the fade at the loop; 127 is half of the loop. The voices do not use it yet. Not on the Syntakt |
+| 6 | XFD | G | 0 to 127, default 0 | length of the fade at the loop; 127 is half of the loop. The voices do not use it yet |
 
 On the Digitakt II LOOP and XFD are words 29 and 30 of the sound. An LFO that aims at one of them keeps its aim when the track changes to a stock sample machine, where the two words are the sample bank and slot (the screen says `SRC SLOT`), as with any destination after a change of machine. A p-lock on them stays too and does nothing there.
 

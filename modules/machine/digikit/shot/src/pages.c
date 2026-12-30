@@ -103,9 +103,7 @@ static void region_values(const dk_canvas *c, const dk_page_state *f, int loop, 
     if (loop) {
         value(c, VALUE_LOOP, "LOOP", unit(f->word_values[SHOT_P_LOOP]),
               !fade_turned && active == DK_RANGE_LOOP);
-        /* a device with no place for XFD leaves it out: its word is past the count and reads 0 */
-        if (f->word_count > SHOT_P_XFD)
-            value(c, VALUE_XFD, "XFD", unit(f->word_values[SHOT_P_XFD]), fade_turned);
+        value(c, VALUE_XFD, "XFD", unit(f->word_values[SHOT_P_XFD]), fade_turned);
     }
     value(c, VALUE_END, "END", unit(f->word_values[SHOT_P_END]),
           !fade_turned && active == DK_RANGE_END);
@@ -158,7 +156,7 @@ static void clear_cell(const dk_canvas *grid, const dk_sub_canvas *cell, int x, 
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
 {
-    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_LOOP)
+    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_XFD)
         return;
     tracks[f->track].left = 1;
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
@@ -208,7 +206,7 @@ void shot_range_init(void)
 
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
 {
-    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_LOOP)
+    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_XFD)
         return;
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
@@ -235,14 +233,15 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     unsigned play = unit(f->word_values[SHOT_P_PLAY]);
     int loop = shot_play_uses_loop_points(play);
     unsigned xfd = unit(f->word_values[SHOT_P_XFD]);
-    dk_loop_input input = {
-        .start = start_frame,
-        .end = end_frame,
-        .loop = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_LOOP])),
-        .frames = frames,
-        .least = shot_least(frames),
-        .amount = word_of(f->word_values[SHOT_P_XFD]),
-        .reverse = shot_play_reverses(play)};
+    shot_loop_words words = shot_loop_words_of(play, word_of(f->word_values[SHOT_P_LOOP]),
+                                               word_of(f->word_values[SHOT_P_XFD]));
+    dk_loop_input input = {.start = start_frame,
+                           .end = end_frame,
+                           .loop = dk_frame_window_frame_of_word(frames, words.loop),
+                           .frames = frames,
+                           .least = shot_least(frames),
+                           .amount = words.fade,
+                           .reverse = shot_play_reverses(play)};
     dk_loop_piece piece = dk_loop_piece_of(&input);
     uint32_t loop_frame = loop ? piece.first : start_frame;
     /* the loop start before the other two: a change of START or END in the same draw goes first */

@@ -44,7 +44,6 @@ const DT2: Profile = Profile {
     tune_slot: 0,
     level_code: 0xd1,
     level_knob: 7,
-    level_place: Some(7),
     nslots: 6,
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
     words: &[29, 30],
@@ -61,7 +60,6 @@ const DN2: Profile = Profile {
     tune_slot: 0,
     level_code: 0,
     level_knob: 0,
-    level_place: None,
     nslots: 8,
     slots: [1, 2, 4, 5, 6, 0, 3, 7],
     words: &[],
@@ -593,9 +591,9 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     // the Digitakt has six knob positions for words, the Digitone eight
     assert_eq!(lower_err(&b, &offering(&[]), &k), Err(E_PARAM_FULL));
     assert!(lower_err(&b, &DN2, &k).is_ok());
-    let mut b = analog();
+    let b = &mut *analog();
     b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127
-    assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
+    assert_eq!(lower_err(b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
 }
 
 /// One machine with `n` knobs.
@@ -625,8 +623,9 @@ fn a_machine_that_fits_the_knobs_lowers_to_the_same_bytes_where_there_are_words_
 
 #[test]
 fn a_larger_machine_with_its_own_voice_puts_its_last_parameters_on_the_words() {
-    let (b, k) = (knobs(7), keys(&[KEY], (1, 7, 1)));
-    let (buf, _, _) = lowered(&b, &offering(&[29, 30]), &k, 0);
+    let (b, k) = (&mut *knobs(7), keys(&[KEY], (1, 7, 1)));
+    (b.params[5].keeps_level, b.params[6].keeps_level) = (true, true);
+    let (buf, _, _) = lowered(b, &offering(&[29, 30]), &k, 0);
     let slot = |i: usize| rd(&buf, 16 + i * LEN_PARAM_V2 as usize + 8 + 8);
     let word = |word| NativeSlot { unit: 0, word }.encode();
     assert_eq!(
@@ -640,42 +639,8 @@ fn a_larger_machine_with_its_own_voice_puts_its_last_parameters_on_the_words() {
     assert_eq!(knob(3), 0);
     // a machine with no voice of its own plays the stock sample, whose number stays in the words
     let mut sink = RecordSink::measure();
-    let silent = lower(
-        &b,
-        &DT2,
-        &k,
-        &[false; MAX_M],
-        0,
-        &mut sink,
-        &mut Plan::new(),
-    );
+    let silent = lower(b, &DT2, &k, &[false; MAX_M], 0, &mut sink, &mut Plan::new());
     assert_eq!(silent, Err(E_PARAM_FULL));
-}
-
-#[test]
-fn an_optional_parameter_is_left_out_where_only_the_level_knob_is_free() {
-    // seven knobs, the last one is the level's too, and no words: the Syntakt
-    let seven = Profile {
-        nslots: 7,
-        slots: [1, 2, 3, 4, 5, 6, 7, 0],
-        level_place: Some(7),
-        words: &[],
-        ..DT2
-    };
-    let k = keys(&[KEY], (1, 7, 1));
-    let b = &mut *knobs(7);
-    let params = |b: &Collection| {
-        let mut plan = Plan::new();
-        let mut sink = RecordSink::measure();
-        lower(b, &seven, &k, &[true; MAX_M], 0, &mut sink, &mut plan).map(|()| plan.nfile)
-    };
-    assert_eq!(params(b), Ok(7));
-    b.params[6].optional = true;
-    assert_eq!(params(b), Ok(6));
-    // the words are numbered by parameter: none may follow one that a device leaves out
-    b.params[6].optional = false;
-    b.params[5].optional = true;
-    assert_eq!(params(b), Err(E_FORMAT));
 }
 
 #[test]

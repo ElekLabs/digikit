@@ -51,9 +51,10 @@
 #define DK_PARAM_LATCHED DK_PARAMETER_FLAG_LATCHED
 /** `flags` of a parameter: an LFO cannot move it. */
 #define DK_PARAM_NO_LFO DK_PARAMETER_FLAG_NO_LFO
-/** `flags` of a parameter of a machine: a device with no place for it leaves it out. It has no knob and no bind there, `dk_param_find` does not find it, and its word of the
- * page state is 0 or past `word_count`. Put these parameters after the others of the machine. */
-#define DK_PARAM_OPTIONAL DK_PARAMETER_FLAG_OPTIONAL
+/** `flags` of a parameter of a machine: it never takes the knob that is the track's level. Parameters take the knob places of a device in the order of the table, then the
+ * places with no knob; this one passes the level's knob by. Its place follows from the parameters before it: declare a new parameter last. Do not change the flag of a
+ * parameter that has saved values. */
+#define DK_PARAM_KEEPS_LEVEL DK_PARAMETER_FLAG_KEEPS_LEVEL
 
 /** One machine of a module. */
 typedef struct dk_machine_def {
@@ -95,7 +96,7 @@ typedef struct dk_parameter_def {
     uint16_t feel;         /**< machine: how the knob behaves, DK_ROW_* */
     uint8_t role;          /**< machine: DK_ROLE_NONE or DK_ROLE_TUNE */
     uint8_t display;       /**< effect: DK_PERCENT or DK_BIPOLAR */
-    uint16_t flags;        /**< DK_PARAM_LATCHED, DK_PARAM_NO_LFO, DK_PARAM_OPTIONAL */
+    uint16_t flags;        /**< DK_PARAM_LATCHED, DK_PARAM_NO_LFO, DK_PARAM_KEEPS_LEVEL */
     uint8_t scope;         /**< setting only: DK_SCOPE_TRACK or DK_SCOPE_KIT */
     uint8_t reserved;      /**< 0 */
     float dsp_min;         /**< effect: the value at the lowest knob position */

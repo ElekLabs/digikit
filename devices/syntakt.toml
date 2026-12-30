@@ -319,10 +319,6 @@ param_slots = [1, 2, 3, 4, 5, 6, 7]
 # The stock TUNE row (row 158, table index 18), so a run-time machine shows the TUNE knob at position 0.
 tune = 0x9e
 
-# The stock gain stage reads frame word 9, the word of knob position 7, as the track's level (finding 196): no optional module parameter goes there.
-[machines]
-level_knob = 7
-
 # One stock row (213 Decay, a plain 0 .. 127 word) serves every glyph except TUNE until the Syntakt has rows of its own.
 [modules.templates]
 encoder = 0xd5

@@ -25,8 +25,8 @@ struct Unit {
 pub struct PackedDeclaration {
     machines: Vec<Unit>,
     effects: Vec<Unit>,
-    /// (the unit's id, `-` for a setting of the module; the parameter's id), in table order
-    parameters: Vec<(String, String)>,
+    /// (the unit's id, `-` for a setting of the module; the parameter's id; `DK_PARAM_KEEPS_LEVEL`), in table order
+    parameters: Vec<(String, String, bool)>,
     pages: u32,
     exports: Vec<(u32, u32)>,
 }
@@ -126,7 +126,10 @@ impl PackedDeclaration {
         for i in 0..declaration.count(TableKind::Parameters) {
             let parameter = declaration.parameter(i).map_err(read)?;
             let unit = parameter.unit().map_or_else(|| "-".to_string(), text);
-            out.parameters.push((unit, text(parameter.id())));
+            let keeps_level =
+                u32::from(parameter.flags()) & layout::PARAMETER_FLAG_KEEPS_LEVEL != 0;
+            out.parameters
+                .push((unit, text(parameter.id()), keeps_level));
         }
         Ok(out)
     }

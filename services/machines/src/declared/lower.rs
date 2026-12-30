@@ -1,8 +1,9 @@
 //! Lowering of the collection to records.
 use super::*;
-use crate::native_words::{NativeSlot, Place, Places};
+use crate::native_words::NativeSlot;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::RecordSink;
+use dkrt_sdk::places::{Place, Places};
 use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE, KIND_PARAM_V2,
     LEN_ACTION, LEN_MACHINE, LEN_NATIVE_PAGE, LEN_NATIVE_PAGE_V2, LEN_PAGE, LEN_PARAM_V2,
@@ -113,37 +114,21 @@ pub fn lower(
     let mut m = 0;
     while m < b.nm {
         // a machine whose own voice plays leaves the words of the sample number free; any other plays the stock sample they hold
-        let places = Places {
-            knobs: &p.slots[..p.nslots as usize],
-            level_knob: p.level_place,
-            words: if voice[m] { p.words } else { &[] },
-        };
-        let mut count = 0;
-        for q in &b.params[..b.nparam] {
-            count += usize::from(b.pages[q.page as usize].owner as usize == m);
-        }
+        let mut places = Places::new(
+            &p.slots[..p.nslots as usize],
+            (p.level_code != 0).then_some(p.level_knob),
+            if voice[m] { p.words } else { &[] },
+        );
         let mut word = 0usize;
-        // the words a voice and a page read are numbered by parameter, so those a device may leave out come last
-        let mut optional = false;
         let mut i = 0;
         while i < b.nparam {
             let q = &b.params[i];
             if b.pages[q.page as usize].owner as usize == m {
-                if optional && !q.optional {
-                    return Err(E_FORMAT);
-                }
-                optional = q.optional;
-                // more words than the device has places (`param_slots` and `native_words` of its device file)
-                let place = places.of(count, word, q.optional);
-                if word >= KNOBS || (place.is_none() && !q.optional) {
+                // more parameters than the device has places (`param_slots` and `native_words` of its device file)
+                let place = places.take(q.keeps_level).ok_or(E_PARAM_FULL)?;
+                if word >= KNOBS {
                     return Err(E_PARAM_FULL);
                 }
-                let Some(place) = place else {
-                    // left out on this device: no row, no knob, no bind
-                    word += 1;
-                    i += 1;
-                    continue;
-                };
                 plan.file[i] = plan.nfile as u8;
                 plan.of_file[plan.nfile] = i as u8;
                 plan.nfile += 1;
@@ -342,16 +327,14 @@ pub fn lower(
             while bi < 8 {
                 if bi < g.nbind as usize {
                     let [kind, value, slot] = g.binds[bi];
-                    let (kind, v, slot) = if kind == 1 {
+                    let v = if kind == 1 {
                         let i = value as usize;
-                        match b.params[..b.nparam].get(i) {
-                            Some(_) if plan.file[i] != u8::MAX => (kind, plan.file[i] as u32, slot),
-                            // the bind of a parameter the device leaves out: an empty place
-                            Some(q) if q.optional => (0, 0, 0),
-                            _ => return Err(E_FORMAT),
+                        if i >= b.nparam || plan.file[i] == u8::MAX {
+                            return Err(E_FORMAT);
                         }
+                        plan.file[i] as u32
                     } else {
-                        (kind, value, slot)
+                        value
                     };
                     o.p32(kind);
                     o.p32(v);

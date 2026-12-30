@@ -49,9 +49,8 @@ pub struct DeviceInfo {
     pub dsp_blocks_per_second: Option<u64>,
     /// `[adapter.machine] voices`: voices of the machine adapter.
     pub machine_voices: Option<u64>,
-    /// How many parameters a machine of a module can have: its knobs (the length of `param_slots` of `[adapter.machine]` or `[modules.knobs]`) and the words of the sound
-    /// with no knob (`[machines] native_words`), which a machine with its own voice can use.
-    pub machine_param_places: Option<u64>,
+    /// The places of the parameters of a machine of a module (`dkrt_sdk::places`).
+    pub machine_places: Option<MachinePlaces>,
     /// `[adapter.peer_audio] pool_entries`: sample pool entries of each voice type of a peer device.
     pub peer_pool_entries: Option<u64>,
     /// The peer's program regions that `[adapter.peer_audio]` reserves, as `(name, lo, hi)` of the peer's address space: the renderer slots, the copied receiver and its
@@ -215,10 +214,39 @@ fn one() -> u64 {
     1
 }
 
+/// The knob positions a device gives the parameters of a machine of a module (`param_slots` of `[modules.knobs]` or `[adapter.machine]`), the one that is the level
+/// (`[modules.knobs] level_knob`, where the machine row has a level code), and the words of the sound with no knob (`[machines] native_words`).
+#[derive(Clone, Debug)]
+pub struct MachinePlaces {
+    pub knobs: Vec<u32>,
+    pub level_knob: Option<u32>,
+    pub words: Vec<u8>,
+}
+
+fn machine_places(f: &File) -> Option<MachinePlaces> {
+    let knobs = f.modules.as_ref().and_then(|m| m.knobs.as_ref());
+    let slots = knobs.and_then(|k| k.param_slots.as_ref()).or_else(|| {
+        f.adapter
+            .as_ref()
+            .and_then(|a| a.machine.as_ref())
+            .and_then(|m| m.param_slots.as_ref())
+    })?;
+    Some(MachinePlaces {
+        knobs: slots.iter().map(|&s| s as u32).collect(),
+        level_knob: knobs
+            .filter(|k| k.level.is_some())
+            .and_then(|k| k.level_knob)
+            .map(|k| k as u32),
+        words: f
+            .machines
+            .as_ref()
+            .map_or_else(Vec::new, |m| m.native_words.iter().map(|&w| w as u8).collect()),
+    })
+}
+
 /// `[machines]`: what only the machines service reads of a device.
 #[derive(Deserialize)]
 struct MachinesDoc {
-    #[serde(default)]
     native_words: Vec<u64>,
 }
 
@@ -277,6 +305,8 @@ struct ModulesDoc {
 #[derive(Deserialize)]
 struct KnobsDoc {
     param_slots: Option<Vec<u64>>,
+    level: Option<u64>,
+    level_knob: Option<u64>,
 }
 #[derive(Deserialize)]
 struct SamplePoolDoc {
@@ -509,6 +539,7 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
         };
         ids.push(identity.clone());
         // identity only: nothing to patch
+        let machine_places = machine_places(&f);
         let Some(p) = f.patch else { continue };
         let runtime_target = identity.runtime_target;
         let Some(syx_id) = d.syx_id else {
@@ -583,20 +614,7 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                 .as_ref()
                 .and_then(|a| a.machine.as_ref())
                 .and_then(|m| m.voices),
-            machine_param_places: f
-                .modules
-                .as_ref()
-                .and_then(|m| m.knobs.as_ref())
-                .and_then(|k| k.param_slots.as_ref())
-                .or_else(|| {
-                    f.adapter
-                        .as_ref()
-                        .and_then(|a| a.machine.as_ref())
-                        .and_then(|m| m.param_slots.as_ref())
-                })
-                .map(|slots| {
-                    (slots.len() + f.machines.as_ref().map_or(0, |m| m.native_words.len())) as u64
-                }),
+            machine_places,
             peer_pool_entries: f
                 .adapter
                 .as_ref()

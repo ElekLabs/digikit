@@ -17,8 +17,22 @@ typedef enum shot_play {
 
 /* Does the sample play backwards? */
 int shot_play_reverses(unsigned play);
-/* Does the loop begin at LOOP and fade by XFD? */
-int shot_play_uses_loop_points(unsigned play);
+/* Does the loop begin at LOOP and fade by XFD? Inline, like `shot_loop_words_of`: a voice links no other object of the module. */
+static inline int shot_play_uses_loop_points(unsigned play)
+{
+    return play == SHOT_PLAY_REV_LOOP_PLUS || play == SHOT_PLAY_FWD_LOOP_PLUS;
+}
+
+/* The LOOP and XFD words that count under `play`, both 0 in a mode that ignores them. The pages use it; the voices take LOOP and XFD through it when they are joined. */
+typedef struct shot_loop_words {
+    int loop, fade;
+} shot_loop_words;
+static inline shot_loop_words shot_loop_words_of(unsigned play, int loop, int fade)
+{
+    int uses = shot_play_uses_loop_points(play);
+    shot_loop_words words = {uses ? loop : 0, uses ? fade : 0};
+    return words;
+}
 /* The mode whose name and mark the screen shows for `play`. */
 unsigned shot_play_shown(unsigned play);
 /* The mode after the user turned PLAY to `turned`: a loop is the one that uses LOOP and XFD. */

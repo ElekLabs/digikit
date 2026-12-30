@@ -4,6 +4,7 @@ use super::PackedDeclaration;
 use crate::error::*;
 use crate::module::Module;
 use dkrt_sdk::declaration as layout;
+use dkrt_sdk::places::Places;
 use module_tables::{DeclaredId, IdChange, IdKind, id_change};
 
 /// Where a module commits its ids, from its folder.
@@ -56,14 +57,20 @@ impl PackedDeclaration {
             return Ok(());
         };
         let data = crate::devdata::by_short(device);
-        if let Some(knobs) = data.and_then(|d| d.machine_param_places) {
+        if let Some(places) = data.and_then(|d| d.machine_places.as_ref()) {
             for machine in &self.machines {
-                let parameters = self.parameters.iter().filter(|p| p.0 == machine.id).count();
-                if parameters as u64 > knobs {
-                    return Err(err!(
-                        "the machine {:?} has {parameters} parameters and a machine of {device} has {knobs} at most",
-                        machine.id
-                    ));
+                let mut free = Places::new(&places.knobs, places.level_knob, &places.words);
+                for (_, parameter, keeps_level) in
+                    self.parameters.iter().filter(|p| p.0 == machine.id)
+                {
+                    if free.take(*keeps_level).is_none() {
+                        return Err(err!(
+                            "the machine {:?}: the parameter {parameter:?} has no free place on {device} ({} knobs and {} words for a machine of a module)",
+                            machine.id,
+                            places.knobs.len(),
+                            places.words.len()
+                        ));
+                    }
                 }
             }
         }
@@ -96,7 +103,7 @@ impl PackedDeclaration {
         let of = |units: &[super::Unit]| {
             self.parameters
                 .iter()
-                .filter(|(unit, _)| units.iter().any(|u| u.id == *unit))
+                .filter(|(unit, ..)| units.iter().any(|u| u.id == *unit))
                 .count() as u32
         };
         Rows {
@@ -120,17 +127,23 @@ impl PackedDeclaration {
             kind: IdKind::Machine,
             unit: "",
             id: &u.id,
+            keeps_level: false,
         });
         let effects = self.effects.iter().map(|u| DeclaredId {
             kind: IdKind::Effect,
             unit: "",
             id: &u.id,
+            keeps_level: false,
         });
-        let parameters = self.parameters.iter().map(|(unit, id)| DeclaredId {
-            kind: IdKind::Parameter,
-            unit,
-            id,
-        });
+        let parameters = self
+            .parameters
+            .iter()
+            .map(|(unit, id, keeps_level)| DeclaredId {
+                kind: IdKind::Parameter,
+                unit,
+                id,
+                keeps_level: *keeps_level,
+            });
         machines.chain(effects).chain(parameters).collect()
     }
 
@@ -185,6 +198,7 @@ impl PackedDeclaration {
                 format!("`{}` is renamed to `{}`", line(&id), line(&now))
             }
             Some(IdChange::Reordered(id)) => format!("`{}` is at another place", line(&id)),
+            Some(IdChange::Moved(id)) => format!("`{}` changes `keeps-level`, so its place", line(&id)),
             Some(IdChange::Unlisted(id)) => {
                 return Err(err!(
                     "{ID_LIST} lacks a new id: add the line `{}` after the others of its kind, or run {command}",
@@ -203,6 +217,9 @@ fn line(id: &DeclaredId) -> String {
     match id.kind {
         IdKind::Machine => format!("machine {}", id.id),
         IdKind::Effect => format!("effect {}", id.id),
-        IdKind::Parameter => format!("parameter {} {}", id.unit, id.id),
+        IdKind::Parameter => {
+            let keeps = if id.keeps_level { " keeps-level" } else { "" };
+            format!("parameter {} {}{keeps}", id.unit, id.id)
+        }
     }
 }

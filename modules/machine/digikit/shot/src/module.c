@@ -107,7 +107,9 @@ const dk_parameter_def dk_module_parameters[] = {
      .short_label = "LOOP",
      .glyph = &dk_glyph_play_loop_knob,
      .max = 127 << 8,
-     .def = SHOT_D_LOOP << 8},
+     .def = SHOT_D_LOOP << 8,
+     /* LEV stays the track's level: LOOP and XFD go to words 29 and 30 on the Digitakt II */
+     .flags = DK_PARAM_KEEPS_LEVEL},
     {.size = sizeof(dk_parameter_def),
      .id = "xfd",
      .unit = "shot",
@@ -116,8 +118,7 @@ const dk_parameter_def dk_module_parameters[] = {
      .glyph = &dk_glyph_play_crossfade,
      .max = 127 << 8,
      .def = SHOT_D_XFD << 8,
-     /* the Syntakt has no place for it yet */
-     .flags = DK_PARAM_OPTIONAL},
+     .flags = DK_PARAM_KEEPS_LEVEL},
 };
 const uint32_t dk_module_parameters_count =
     sizeof dk_module_parameters / sizeof dk_module_parameters[0];
