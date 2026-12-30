@@ -784,7 +784,7 @@ fn main() {
         .manage(workspace::Tracked::default())
         .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
-        .manage(dsp_quality::baseline::BaselineJob::default())
+        .manage(::dsp_quality::Jobs::default())
         .manage(pgo_training::Training::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),

@@ -22,9 +22,11 @@ export interface Declaration {
   parameters: Parameter[];
   /** The module's folder in this repository, where its test files are; absent for a module from elsewhere. */
   folder?: string;
+  /** Why the module could not be declared. It then has no parameters, and its own tests cannot be made. */
+  error?: string;
 }
 
-export interface Module extends Omit<Declaration, 'module' | 'folder' | 'parameters'> {
+export interface Module extends Omit<Declaration, 'module' | 'folder' | 'parameters' | 'error'> {
   id: string;
   parameters: Parameter[];
   /** The parameter with this name, as declared or as on the screen; any case. */
@@ -32,7 +34,7 @@ export interface Module extends Omit<Declaration, 'module' | 'folder' | 'paramet
 }
 
 export function moduleOf(declared: Declaration): Module {
-  const { module, folder: _folder, ...rest } = declared;
+  const { module, folder: _folder, error: _error, ...rest } = declared;
   return {
     ...rest,
     id: module,

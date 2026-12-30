@@ -9,6 +9,7 @@ mod fingerprint;
 mod format;
 mod fx;
 mod health;
+mod jobs;
 mod listening;
 mod machine;
 mod measure;
@@ -29,6 +30,7 @@ mod suite;
 mod takes;
 
 pub use control::{CANCELLED, Control, RunProgress};
+pub use jobs::Jobs;
 pub use measure::{
     Difference, FLOOR_DB, Fault, MotionFaults, Moving, db, difference, motion_faults, peak,
     residual, rms, without,

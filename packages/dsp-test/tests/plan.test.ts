@@ -107,6 +107,25 @@ describe('planFor', () => {
       ['Baseline', true],
     ]);
   });
+
+  it('asks a module that could not be declared for no test of its own, and goes on to the next', () => {
+    const own = dspTest('Own', ({ module }) => [
+      play(sine('220 Hz', 0.5)).set(module.parameter('TONE'), 1).for('1 s').expect(noClip()),
+    ]);
+    const failed = { ...declared, parameters: [], folder: 'modules/fx/a/b', error: 'no build' };
+    const plans = plansFor(
+      [failed, declared],
+      false,
+      dspTest('Baseline', () => []),
+      {
+        'modules/fx/a/b/tests/dsp/a.dsp.ts': own,
+      },
+    );
+    expect(plans.map((p) => [p.name, p.baseline])).toEqual([
+      ['Baseline', true],
+      ['Baseline', true],
+    ]);
+  });
 });
 
 describe('a wrong test', () => {

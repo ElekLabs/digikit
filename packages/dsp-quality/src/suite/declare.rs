@@ -5,7 +5,14 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::find;
-use crate::{QualityModule, subject};
+use crate::{
+    QualityModule,
+    control::Control,
+    subject::{self, Subject},
+};
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +26,9 @@ pub struct Declaration {
     /// none.
     #[serde(skip_serializing_if = "Option::is_none")]
     folder: Option<String>,
+    /// Why the module could not be declared: it has no knobs here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -39,21 +49,26 @@ pub(super) fn devices(module: &QualityModule, quick: bool) -> &[String] {
     &all[..if quick { all.len().min(1) } else { all.len() }]
 }
 
-fn declaration(root: &Path, module: &QualityModule, device: &str) -> Declaration {
-    // a module that does not load has no knobs here; the run says why
-    let loaded = subject::load(module, device).ok();
+/// What `loaded` says of a module's knobs; why it says nothing, when it did not load.
+fn described(
+    module: &str,
+    device: &str,
+    machine: bool,
+    folder: Option<String>,
+    loaded: Result<Box<dyn Subject>, String>,
+) -> Declaration {
+    let (subject, error) = match loaded {
+        Ok(subject) => (Some(subject), None),
+        Err(error) => (None, Some(error)),
+    };
     Declaration {
-        module: module.id().into(),
+        module: module.into(),
         device: device.into(),
-        kind: if module.is_machine() {
-            "machine"
-        } else {
-            "effect"
-        },
-        plays_samples: loaded
+        kind: if machine { "machine" } else { "effect" },
+        plays_samples: subject
             .as_ref()
             .is_some_and(|subject| subject.plays_samples()),
-        parameters: loaded
+        parameters: subject
             .iter()
             .flat_map(|subject| subject.knobs())
             .map(|knob| Parameter {
@@ -66,24 +81,42 @@ fn declaration(root: &Path, module: &QualityModule, device: &str) -> Declaration
                 pitch: knob.pitch(),
             })
             .collect(),
-        folder: module.dir().strip_prefix(root).ok().map(|folder| {
-            let parts: Vec<_> = folder.iter().map(|part| part.to_string_lossy()).collect();
-            parts.join("/")
-        }),
+        folder,
+        error,
     }
 }
 
-/// The declarations of the modules of a run over `ids` (all machines and effects when empty).
-pub fn declare(root: &Path, ids: &[String], quick: bool) -> Result<Vec<Declaration>, String> {
-    let found = find::modules(root, ids)?;
-    Ok(found
-        .iter()
-        .flat_map(|module| {
-            devices(module, quick)
-                .iter()
-                .map(|device| declaration(root, module, device))
-        })
-        .collect())
+fn declaration(root: &Path, module: &QualityModule, device: &str) -> Declaration {
+    let folder = module.dir().strip_prefix(root).ok().map(|folder| {
+        let parts: Vec<_> = folder.iter().map(|part| part.to_string_lossy()).collect();
+        parts.join("/")
+    });
+    described(
+        module.id(),
+        device,
+        module.is_machine(),
+        folder,
+        subject::load(module, device),
+    )
+}
+
+/// The declarations of the modules of a run over `ids` (all machines and effects when empty). A module that does not load
+/// is declared with why; only a cancel or a module that is not there is an error.
+pub fn declare(
+    root: &Path,
+    ids: &[String],
+    quick: bool,
+    control: &Control,
+) -> Result<Vec<Declaration>, String> {
+    let mut declared = Vec::new();
+    for module in find::modules(root, ids)? {
+        for device in devices(&module, quick) {
+            control.check()?;
+            declared.push(declaration(root, &module, device));
+        }
+    }
+    control.check()?;
+    Ok(declared)
 }
 
 /// A declaration of no module: one knob that moves and does not step. Its plan holds the course and the bounds that a
@@ -104,5 +137,6 @@ pub fn stock() -> Declaration {
             pitch: false,
         }],
         folder: None,
+        error: None,
     }
 }

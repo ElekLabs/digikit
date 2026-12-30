@@ -53,16 +53,21 @@ export interface DspBaselineHost {
   load(module: string): Promise<string | null>;
   /** The digest that a run of these plans would store now; a result with another one is outdated. */
   digest(module: string, plans: TestPlan[]): Promise<string | null>;
-  /** What the test files may ask about the module, for each device of a run. */
-  declare(module: string, quick: boolean): Promise<Declaration[]>;
-  /** Plays and measures the plans. Rejects with `cancelled` after `cancel`. */
+  /**
+   * What the test files may ask about the module, for each device of a run. With `job`, `cancel(job)` stops it. A module
+   * that does not load is declared with why.
+   */
+  declare(module: string, quick: boolean, job?: string): Promise<Declaration[]>;
+  /** Plays and measures the plans. Rejects with `cancelled` after `cancel(job)`. */
   run(
+    job: string,
     module: string,
     quick: boolean,
     plans: TestPlan[],
     onProgress: (progress: DspBaselineProgress) => void,
   ): Promise<string>;
-  cancel(): Promise<void>;
+  /** Stops the job: a call of it that goes on, and one that comes later. */
+  cancel(job: string): Promise<void>;
   /** A result file the user chooses, with its file name; null when the dialog is cancelled. */
   open(): Promise<{ name: string; json: string } | null>;
   /** Saves a result as a file; the path, or null when the dialog is cancelled. */

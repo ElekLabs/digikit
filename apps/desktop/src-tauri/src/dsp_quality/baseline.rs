@@ -4,12 +4,12 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::Arc,
     thread,
 };
 
 use dsp_quality::{
-    BaselineOptions, Control, Declaration, Format, Look, ReportSet, RunProgress, TestPlan,
+    BaselineOptions, Control, Declaration, Format, Jobs, Look, ReportSet, RunProgress, TestPlan,
 };
 use serde::Serialize;
 use tauri::ipc::Channel;
@@ -20,25 +20,6 @@ use crate::state_dirs::StateDirs;
 
 /// A result file holds its sound: a few MB each.
 const FILE_LIMIT: u64 = 64 * 1024 * 1024;
-
-/// The run that is going on.
-#[derive(Default)]
-pub struct BaselineJob(Mutex<Option<Arc<Control>>>);
-
-impl BaselineJob {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Arc<Control>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn start(&self, control: Arc<Control>) -> Result<(), String> {
-        let mut held = self.lock();
-        if held.is_some() {
-            return Err("A baseline run is in progress.".into());
-        }
-        *held = Some(control);
-        Ok(())
-    }
-}
 
 /// The last result of a module, in the folder of the runs.
 fn stored(runs: &Path, module: &str) -> PathBuf {
@@ -57,18 +38,32 @@ fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-/// What the app's test files may ask about the module; the UI makes the plans from it.
+/// What the app's test files may ask about the module; the UI makes the plans from it. `job` is the job of a run, which a
+/// cancel stops; a comparison with a stored result has none.
 #[tauri::command]
-pub async fn dsp_baseline_declare(module: String, quick: bool) -> Result<Vec<Declaration>, String> {
+pub async fn dsp_baseline_declare(
+    jobs: tauri::State<'_, Jobs>,
+    module: String,
+    quick: bool,
+    job: Option<String>,
+) -> Result<Vec<Declaration>, String> {
     if !valid_module_id(&module) {
         return Err("Choose a lowercase module ID in author/name form.".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    let control = Arc::new(Control::new());
+    if let Some(job) = &job {
+        jobs.enter(job, control.clone())?;
+    }
+    let done = tauri::async_runtime::spawn_blocking(move || {
         let root = digi_control::runtime_patch::find_root(None)?;
-        dsp_quality::declare(&root, &[module], quick)
+        dsp_quality::declare(&root, &[module], quick, &control)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string());
+    if job.is_some() {
+        jobs.leave();
+    }
+    done?
 }
 
 fn run(
@@ -104,7 +99,8 @@ fn run(
 #[tauri::command]
 pub async fn dsp_baseline_run(
     dirs: tauri::State<'_, StateDirs>,
-    job: tauri::State<'_, BaselineJob>,
+    jobs: tauri::State<'_, Jobs>,
+    job: String,
     module: String,
     quick: bool,
     plans: String,
@@ -118,21 +114,19 @@ pub async fn dsp_baseline_run(
         // a closed window hears nothing; the run goes on to its result
         let _ = progress.send(step);
     }));
-    job.start(control.clone())?;
+    jobs.enter(&job, control.clone())?;
     let runs = dirs.runs();
     let done =
         tauri::async_runtime::spawn_blocking(move || run(&runs, &module, quick, &plans, &control))
             .await
             .map_err(|e| e.to_string());
-    *job.lock() = None;
+    jobs.leave();
     done?
 }
 
 #[tauri::command]
-pub fn dsp_baseline_cancel(job: tauri::State<'_, BaselineJob>) {
-    if let Some(control) = job.lock().as_ref() {
-        control.cancel();
-    }
+pub fn dsp_baseline_cancel(jobs: tauri::State<'_, Jobs>, job: String) {
+    jobs.cancel(&job);
 }
 
 /// The stored result of a module, checked.

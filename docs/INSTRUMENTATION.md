@@ -1102,14 +1102,15 @@ paths. Without the built page it writes the json only and says how to build the 
 | Level | Passes when |
 | --- | --- |
 | Safe | The conformance cases pass: hooks, finite output, instruction budget |
-| Clean | No clipping, DC, endless tail, growth, swapped channels, opposite-phase channels or dropout |
+| Clean | No clipping, DC, growth, opposite-phase channels or dropout; on an effect also no endless tail and no swapped channels |
 | Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
 | Specified | Not declared: modules cannot declare values yet |
 
 What is moved, played and expected stands in the baseline test file,
 [`packages/dsp-test/baseline.dsp.ts`](../packages/dsp-test/baseline.dsp.ts), with all limits. See
 [DSP test files](#dsp-test-files).
-A level passes only when every check that applies was judged and passed. A check on a knob is judged
+A level passes only when every check that applies was judged and passed. A bound that nothing was measured for is
+`Not judged`, with the reason (`Stereo: not measured for a machine`). A check on a knob is judged
 when each device of the run judged it with at least one sound. One failure makes the level `FAIL`;
 otherwise a check that was not judged, or a conformance case that did not run, makes it `Not judged`.
 A stepped knob's zipper noise and a pitch knob's click and zipper noise do not apply. A level reached needs every level under it to pass.
@@ -1127,7 +1128,12 @@ it (SDK and effect or machine service included), or the measuring tool (the runt
 included). The app makes its plans from the test files it was built with: build it again after a pull.
 A new SHARC core
 library does not mark it. **Export…** writes it as HTML or JSON; **Open result…** shows a result file
-under its name, and **Close file** returns to the module's own result.
+under its name, and **Close file** returns to the module's own result. When the module cannot be declared any more
+(it does not build), the result opens and the view says that it cannot be compared with the module.
+**Cancel** stops a run at any step; a build that already runs finishes first.
+
+A module that does not load gets a result with `Not run: <why>`; its own tests are not made, and the next module
+runs.
 
 Checks: click, zipper noise and dropout while a knob moves; clipping, DC, tail, stability, stereo;
 for information loudness, true peak, idle noise, THD+N, inharmonic energy, retrigger and voice
@@ -1178,7 +1184,8 @@ no knob. A wrong or incomplete case stops the run with a message.
 
 Each case of a module's own test is **Pass**, **FAIL** or **Not judged** by its own bounds. It never
 changes a level: the levels come from the baseline alone. The result lists the cases under
-**Module tests**.
+**Module tests**. A case passes only when every bound of it was measured and passed: a bound with no
+value (zipper noise of a stepped knob, stereo of a machine) makes the case `Not judged`.
 
 Limits of this version: a module's own tests run once, on the first device. A play with fixed values
 runs on effects only. Test files from other folders are not run. The app has the test files of this

@@ -92,9 +92,10 @@ fn run() -> Result<(), String> {
     if emit.is_some() && out.is_none() {
         return Err(USAGE.into());
     }
-    let declared = dsp_quality::declare(&root, &modules, options.quick)?;
+    let control = Control::new();
+    let declared = dsp_quality::declare(&root, &modules, options.quick, &control)?;
     let plans = plans(&root, &declared, options.quick)?;
-    let reports = dsp_quality::run_baseline(&root, &modules, &plans, options, &Control::new())?;
+    let reports = dsp_quality::run_baseline(&root, &modules, &plans, options, &control)?;
     for report in &reports {
         println!("{}", dsp_quality::text(report));
     }
