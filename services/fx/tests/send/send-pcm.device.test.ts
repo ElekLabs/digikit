@@ -80,7 +80,7 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
 
     const row = (await chain(runtime))[0]!;
     expect(row[18], 'the effect is routed to the send bus').toBe(1);
-    expect(row[12], 'send effect ran').toBe(1);
+    expect(row[23], 'send effect ran').toBe(1);
     expect(row[14], 'send effect remains active').toBe(0);
     expect(row[17], 'send effect has no fault').toBe(0);
     const calls = async () => (await dspWords(session, row[2]!, 1))[0]!;
