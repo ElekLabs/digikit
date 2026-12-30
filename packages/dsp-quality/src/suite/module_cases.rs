@@ -48,8 +48,7 @@ impl ModuleCases {
         self.results.iter().all(|(_, result)| match result.status {
             Status::Pass => true,
             Status::Fail => false,
-            // a `check()` case judges what the baseline measures
-            _ => result.name == "check",
+            _ => result.needs_baseline,
         })
     }
 }

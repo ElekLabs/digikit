@@ -7,6 +7,7 @@ fn of(name: &str, status: Status) -> (String, TestResult) {
         device: "dt2".into(),
         status,
         notes: Vec::new(),
+        needs_baseline: false,
     };
     ("a/b".into(), result)
 }
@@ -14,10 +15,10 @@ fn of(name: &str, status: Status) -> (String, TestResult) {
 #[test]
 fn only_a_check_of_the_baseline_may_stay_unjudged() {
     let passed = |results| ModuleCases { results }.passed();
-    assert!(passed(vec![
-        of("a", Status::Pass),
-        of("check", Status::NotJudged)
-    ]));
+    let mut check = of("check", Status::NotJudged);
+    check.1.needs_baseline = true;
+    assert!(passed(vec![of("a", Status::Pass), check]));
     assert!(!passed(vec![of("a", Status::Pass), of("b", Status::Fail)]));
-    assert!(!passed(vec![of("a table is missing", Status::NotJudged)]));
+    // a play that did not run, whatever its name
+    assert!(!passed(vec![of("check", Status::NotJudged)]));
 }
