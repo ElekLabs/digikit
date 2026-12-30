@@ -36,7 +36,7 @@ const DIRECT_NX = re(
 const DEVICE_WINDOW = 'out/device-window';
 const GUARD_OFF = re(`^${S}*DIGI_GUARD=off${S}`);
 // Commands that start the gate or the test selection; `--wide` lifts their limit of `fanOutLimit` device test files (config/gate.json).
-const RUNNER = re(String.raw`(?:^|\/)gate\.mjs${END}|^test:(?:${WORD}|[:\-])+${END}`);
+const RUNNER = re(String.raw`(?:^|\/)(?:gate|test-subset)\.mjs${END}|^test:(?:${WORD}|[:\-])+${END}`);
 const SHELLS = new Set(['bash', 'sh', 'zsh']);
 const SHELL_COMMAND_FLAG = re(`^-${WORD}*c$`);
 const OPERATOR = /^[;&|()<>]+$/u;
