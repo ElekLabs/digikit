@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { passUpTo, type RunPass } from '../workbench/script-editor/preview-passes';
-import { shownSteps, stepState } from '../workbench/script-editor/shown-steps';
+import { shownSteps } from '../workbench/script-editor/shown-steps';
 
 const inputs = { length: 4, trigs: [true, false, false, false, true], params: [7] };
 
@@ -39,13 +39,4 @@ it('shows a pass as it was made and marks the trigs that changed since', () => {
     { state: 'empty', trig: true, changed: true },
     { state: 'empty', trig: false, changed: false },
   ]);
-});
-
-it.each([
-  [true, true, 'plays'],
-  [true, false, 'rests'],
-  [false, true, 'empty'],
-  [false, false, 'empty'],
-] as const)('gives a step with trig %s that is picked %s the state %s', (trig, picked, state) => {
-  expect(stepState(trig, picked)).toBe(state);
 });

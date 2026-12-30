@@ -85,8 +85,8 @@ The page's second tab (`workbench/script-editor/`). You write a generator in the
 [generator language](../../../../packages/script-lang/README.md) and see which steps play. It
 needs no device.
 
-- The editor, the compiler and the wasm load when the tab first opens (the single-file page bundle
-  holds them from the start).
+- In the desktop Workbench, the editor, the compiler and the wasm load when the tab first opens.
+  The one-file page bundle (the page in a `.dkmod`) holds them from the start.
 - "Example" puts a short script or wander in the editor. It asks first when you changed the text.
 - A script chooses which trigs play. It cannot add notes: the device drops a trig that the script
   leaves out.
@@ -218,7 +218,7 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page on dk_focu
   the wasm interpreter (`generator/generators-as-scripts.integration.test.ts`).
 - Workbench page: `mantra-store.page.test.ts` and `mantra.page.test.ts`.
 - Script tab: `script-completions.test.ts`, `script-diagnostics.test.ts`,
-  `script-preview-passes.test.ts` and `script-playback.test.ts` (unit), `script-editor.page.test.ts`
+  `script-preview-passes.test.ts`, `script-playback.test.ts` and `script-run.test.ts` (unit), `script-editor.page.test.ts`
   (the editor with a fake interpreter), `script-preview.integration.test.ts` (the examples on the
   real wasm).
 - Device: `wander.device.test.ts` (the script and Freeze), `freeze.device.test.ts`, and

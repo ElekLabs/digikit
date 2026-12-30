@@ -11,7 +11,8 @@ const TABS: readonly Tab<'tracks' | 'script'>[] = [
 
 /** The Mantra page: the Tracks tab and the Script tab. The Script tab needs no device. */
 export default function Panel(props: ModulePageProps) {
-  // the editor and the compiler are large, so they load when the tab first opens
+  // The editor and the compiler are large. A code-split build (the desktop app) loads them when the tab first opens.
+  // The one-file page bundle holds them from the start.
   const ScriptTab = lazy(() => import('./script-editor/ScriptTab'));
   const [tab, setTab] = createSignal<'tracks' | 'script'>('tracks');
   // built on the first visit and then kept, so that a tab change keeps the text

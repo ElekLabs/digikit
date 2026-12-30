@@ -14,7 +14,7 @@ export interface ShownStep {
 }
 
 /** A script cannot add a trig, so a picked step without a trig stays silent. */
-export function stepState(trig: boolean, picked: boolean): StepState {
+function stepState(trig: boolean, picked: boolean): StepState {
   if (!trig) return 'empty';
   return picked ? 'plays' : 'rests';
 }

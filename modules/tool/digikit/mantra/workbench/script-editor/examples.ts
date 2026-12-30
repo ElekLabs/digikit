@@ -19,6 +19,6 @@ fn generate(ctx: ctx) -> bools {
 
 /** The scripts that the user can start from. The first one is in the editor when the page opens. */
 export const EXAMPLES = [
-  { name: 'simple', text: SIMPLE },
-  { name: 'wander', text: wander },
+  { name: 'Simple', text: SIMPLE },
+  { name: 'Wander', text: wander },
 ] as const;

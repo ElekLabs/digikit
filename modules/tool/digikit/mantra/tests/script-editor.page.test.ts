@@ -11,19 +11,19 @@ import { allByRole, byRole } from './page-support/page-queries';
 type ScriptVm = Awaited<ReturnType<ComponentProps<typeof ScriptEditor>['interpreter']>>;
 
 /**
- * The picked steps depend on the size of the loaded file and on the pass. A pass from `failFrom` fails. A load after
- * the first `loads` fails.
+ * The picked steps depend on the size of the loaded file, the first param and the pass (`byPass` steps more each pass).
+ * A pass from `failFrom` fails. A load after the first `loads` fails.
  */
 const fakeInterpreter =
-  ({ failFrom = Infinity, loads = Infinity } = {}) =>
+  ({ failFrom = Infinity, loads = Infinity, byPass = 4 } = {}) =>
   async (): Promise<ScriptVm> => {
     let size = 0;
     return {
       load: (bytes) => ((size = bytes.length), loads-- > 0 ? null : 'bad-file'),
-      run: ({ pass, length }) =>
+      run: ({ pass, length, params = [] }) =>
         pass >= failFrom
           ? { error: 'divide-by-zero' }
-          : { steps: Array.from({ length }, (_, s) => (s < (size + 4 * pass) % length ? 'x' : '.')).join('') },
+          : { steps: Array.from({ length }, (_, s) => (s < (size + (params[0] ?? 0) + byPass * pass) % length ? 'x' : '.')).join('') },
     };
   };
 
@@ -153,6 +153,31 @@ describe('the script editor', () => {
     dispose();
   });
 
+  it('uses a changed script and a changed param from the next pass while it plays', async () => {
+    // only a change can change the steps
+    const { clock, host, click, steps, dispose } = await opened({ byPass: 0 });
+    const view = EditorView.findFromDOM(host.querySelector('.cm-editor') as HTMLElement)!;
+    await click(/^Play$/);
+    const first = steps();
+    const text = `param more 0..8 = 0;\n${script('ctx.none()')}`;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    await clock.advance(CHECK_AFTER_MS);
+    await clock.advance(PASS_MS - CHECK_AFTER_MS - 1);
+    expect(steps()).toEqual(first);
+    await clock.advance(1);
+    const second = steps();
+    expect(second).not.toEqual(first);
+
+    const more = byRole(host, 'slider', 'More') as HTMLInputElement;
+    more.value = '3';
+    more.dispatchEvent(new Event('input', { bubbles: true }));
+    await clock.advance(PASS_MS - 1);
+    expect(steps()).toEqual(second);
+    await clock.advance(1);
+    expect(steps()).not.toEqual(second);
+    dispose();
+  });
+
   it('says why a later pass stopped the playback, until a change', async () => {
     const { clock, click, at, pass, failure, dispose } = await opened({ failFrom: 2 });
     await click(/^Play$/);
@@ -177,18 +202,19 @@ describe('the script editor', () => {
   });
 
   it('asks before an example replaces a changed text', async () => {
-    const { clock, host, click, dispose } = await opened();
+    const { clock, host, button, click, dispose } = await opened();
     const view = EditorView.findFromDOM(host.querySelector('.cm-editor') as HTMLElement)!;
     const text = () => view.state.doc.toString();
-    await click(/^wander$/);
+    await click(/^Wander$/);
     expect(text()).toContain('param hits');
     expect(byRole(host, 'alert')).toBeUndefined();
 
     view.dispatch({ changes: { from: 0, insert: '// mine\n' } });
-    await click(/^simple$/);
+    await click(/^Simple$/);
     await click(/^Cancel$/);
+    expect(document.activeElement).toBe(button(/^Simple$/));
     expect(text()).toContain('// mine');
-    await click(/^simple$/);
+    await click(/^Simple$/);
     await click(/^Replace$/);
     expect(text()).toContain('param keep');
     await clock.advance(CHECK_AFTER_MS);

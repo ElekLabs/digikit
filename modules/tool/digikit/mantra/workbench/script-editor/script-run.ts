@@ -16,6 +16,8 @@ export class ScriptRun {
   readonly #position = cell<Position | undefined>(undefined);
   readonly #playback: Playback;
   #source: { run: RunPass; inputs: PassInputs } | undefined;
+  /** the pass that the user asked for; a failure can show an earlier one */
+  #asked = 0;
 
   constructor(clock: Clock, tempo: () => number, interpreter: () => Promise<ScriptVm>) {
     this.#playback = new Playback(
@@ -54,13 +56,15 @@ export class ScriptRun {
       if (vm.load(script.bytes) !== null) return this.#refuse();
       this.#source = { run: (given) => vm.run(given), inputs };
       this.#failure.set(undefined);
-      if (!this.position()) this.#show(this.number());
+      if (!this.position()) this.#show(this.#asked);
     });
   }
 
   /** Shows the pass `by` passes from the one shown. Has no effect while it plays. */
   choose(by: number): void {
-    if (!this.position()) this.#show(Math.max(0, this.number() + by));
+    if (this.position()) return;
+    this.#asked = Math.max(0, this.number() + by);
+    this.#show(this.#asked);
   }
 
   /** Plays from the first pass. */
@@ -102,6 +106,7 @@ export class ScriptRun {
   /** Shows the first pass again. A failure that stopped the sequencer stays. */
   #release(): void {
     const failure = this.failure();
+    this.#asked = 0;
     this.#show(0);
     if (failure) this.#failure.set(failure);
   }
