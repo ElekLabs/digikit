@@ -1,0 +1,68 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "workbench-core-update-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/runtime", "core/runtime-storage"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["update-keeps-modules.device.test.ts"],
+        "devices": ["dn2"],
+        "dsp": "link",
+        "modules": [
+          "digikit/debug",
+          "digikit/remote",
+          "digikit/freqshift",
+          "digikit/ascend",
+          "digikit/pluck",
+          "core/services/fx",
+          "core/services/machines",
+          "core/services/project"
+        ],
+        "plusdrive": true,
+        "sources": [
+          "packages/workbench-core/src/firmware/flash-setup.ts",
+          "packages/workbench-core/src/firmware/card-update.ts",
+          "packages/workbench-core/src/firmware/provisioner.ts",
+          "packages/workbench-core/src/transfer/boot-selection.ts",
+          "packages/workbench-core/src/node/node-host.ts",
+          "runtime/core/tests/refusal/dkm-patch.ts"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "digikit/remote",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "digikit/freqshift",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "digikit/ascend",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "digikit/pluck",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/fx",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/machines",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/project",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          }
+        ]
+      }
+    ]
+  }
+}
