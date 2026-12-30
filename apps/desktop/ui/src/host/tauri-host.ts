@@ -134,7 +134,9 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
         readWorkspaceWritten(await invoke('workspace_persist', { input: { ...input, card: card ?? null } })),
       saveAs: async ({ card, from, ...input }) =>
         readWorkspaceWritten(
-          await invoke('workspace_save_as', { input: { ...input, card: card ?? null, from: from ?? null } }),
+          await invoke('workspace_save_as', {
+            input: { ...input, card: card ?? null, from: from ?? null },
+          }),
         ),
       copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
@@ -202,7 +204,11 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
       checkTakes,
       targetFixture: {
         prepare: (module, device, options) =>
-          invoke('dsp_fixture_prepare', { module, device, projectFlow: options?.projectFlow === true }),
+          invoke('dsp_fixture_prepare', {
+            module,
+            device,
+            projectFlow: options?.projectFlow === true,
+          }),
         open: (run, phase) => invoke('dsp_fixture_open', { run, phase }),
         rpc: (run, method, params = {}) => invoke('dsp_fixture_rpc', { run, method, params }),
         captureStart: (run) => invoke('dsp_fixture_capture_start', { run }),
@@ -213,19 +219,32 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
             headers: { 'x-run': run, 'x-name': name, 'x-rate': '48000' },
           }),
         publishReport: (run, json) =>
-          invoke('dsp_fixture_publish_report', new TextEncoder().encode(json), { headers: { 'x-run': run } }),
+          invoke('dsp_fixture_publish_report', new TextEncoder().encode(json), {
+            headers: { 'x-run': run },
+          }),
         publishScreen: (run) => invoke('dsp_fixture_publish_screen', { run }),
         close: (run) => invoke('dsp_fixture_close', { run }),
         release: (run) => invoke('dsp_fixture_release', { run }),
         checkTakes,
       },
       run: (module, onProgress) =>
-        invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
+        invoke('dsp_quality_run', {
+          module,
+          progress: new Channel<DspQualityProgress>(onProgress),
+        }),
       baseline: {
         load: (module) => invoke('dsp_baseline_load', { module }),
-        run: (module, quick, onProgress) =>
-          invoke('dsp_baseline_run', { module, quick, progress: new Channel<DspBaselineProgress>(onProgress) }),
-        cancel: () => invoke('dsp_baseline_cancel'),
+        digest: (module, plans) => invoke('dsp_baseline_digest', { module, plans: JSON.stringify(plans) }),
+        declare: (module, quick, job) => invoke('dsp_baseline_declare', { module, quick, job }),
+        run: (job, module, quick, plans, onProgress) =>
+          invoke('dsp_baseline_run', {
+            job,
+            module,
+            quick,
+            plans: JSON.stringify(plans),
+            progress: new Channel<DspBaselineProgress>(onProgress),
+          }),
+        cancel: (job) => invoke('dsp_baseline_cancel', { job }),
         open: () => invoke('dsp_baseline_open'),
         export: async (json, format, look, name) => {
           if (format === 'html' && !build.reportPage) throw new Error('This app has no report page.');
@@ -239,7 +258,9 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
       list: (root, rel) => invoke('local_list', { root, rel }),
       read: (root, rel, head) => invoke('local_read', { root, rel, head }),
       saveLog: (bytes, name, kind = 'log') =>
-        invoke('log_save', bytes, { headers: { 'x-name': encodeURIComponent(name), 'x-kind': kind } }),
+        invoke('log_save', bytes, {
+          headers: { 'x-name': encodeURIComponent(name), 'x-kind': kind },
+        }),
       saveFiles: createSaveFiles({
         saveWithDialog: (packed) => invoke<SaveResult>('files_save_with_dialog', packed),
       }),
@@ -304,7 +325,9 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
     },
     firmware: {
       prepare: (stock, { restore, set }) =>
-        invoke('firmware_prepare', stock, { headers: { 'x-restore': restore ? '1' : '0', 'x-set': set } }),
+        invoke('firmware_prepare', stock, {
+          headers: { 'x-restore': restore ? '1' : '0', 'x-set': set },
+        }),
       save: (bytes, name) => invoke('firmware_save', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
       systemPackage: () => invoke('system_package'),
       systemPackagePlan: (input) => invoke('system_package_plan', { input }),

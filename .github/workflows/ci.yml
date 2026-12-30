@@ -12,6 +12,7 @@ on:
     branches: [main]
   # Weekly backstop for under-selection: the whole level `test`, against the repository's root commit and without the Nx cache,
   # so a test that `affected` never selected (an input missing from its project) still runs once a week.
+  # A failed run opens or updates one issue (job `weekly-alarm`, at the end).
   schedule:
     - cron: '0 17 * * 0'
   workflow_dispatch:
@@ -569,3 +570,29 @@ jobs:
             skipped:*:false:*) echo "::error::the integration tests did not run: the toolchain image was not found and this change does not touch its recipe (run the Toolchain image workflow on main, or rerun if the registry failed)"; exit 1 ;;
             *) echo "::error::job integration: $INTEGRATION"; exit 1 ;;
           esac
+
+  # A weekly run that fails opens the issue "Weekly CI run is failing", or comments on the open one; a passing run closes it.
+  weekly-alarm:
+    needs: [objects, test-shard, integration, test]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          TITLE: Weekly CI run is failing
+        run: |
+          failed=$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")' <<< "$NEEDS")
+          issue=$(gh issue list --state open --limit 1000 --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+          body=$(printf 'Run: %s\nCommit: %s\nFailed jobs: %s' "$RUN_URL" "$SHA" "$failed")
+          if [ -z "$failed" ]; then
+            if [ -n "$issue" ]; then gh issue close "$issue" --comment "The weekly run passed again: $RUN_URL"; fi
+          elif [ -n "$issue" ]; then gh issue comment "$issue" --body "$body"
+          else gh issue create --title "$TITLE" --body "$body"
+          fi

@@ -1,6 +1,6 @@
 // The one owner of reading the Nx project graph from inside an Nx task (the checks `runtime-areas`, `device-keys`, `port-users`).
 // A task runs while the outer Nx run holds the workspace-data lock, so it must not compute a graph of its own (`nx graph` waits on that lock):
-// it reads the graph the outer run cached. A standalone tool (test-subset, changed-tests, rig-preflight, test-ledger) runs outside a task and keeps `nx graph`.
+// it reads the graph the outer run cached. A standalone tool (gate, changed-tests, rig-preflight, test-ledger) runs outside a task and keeps `nx graph`.
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 

@@ -2,6 +2,41 @@
 
 This file is the reference for the layers (L0 to L4), what each layer may depend on, the interfaces between the runtime, services and modules, and how a new device or firmware version fits. `tools/nx/layercheck.mjs` enforces the rules it can check today (`mise run check:layers`).
 
+## Style
+
+DIGIKIT is a **small core with loadable modules** (in software architecture: the microkernel or plug-in style). The core does almost nothing by itself. A user uploads modules, each with the services it needs, and loads only what they use. This keeps the memory, the firmware file and the reach of a fault small.
+
+It is not a true microkernel. The hardware we run on gives us no protection between parts: a faulty module can write anywhere. In that it is like an operating system with loadable kernel modules. The rules below take the place of the missing protection.
+
+**Three places for code. Each part must answer the question of its place, or move one place down the table.**
+
+| Place | Question | Examples |
+| --- | --- | --- |
+| Flashed core | Must it work without the card, or repair the card? | protection from boot loops, loading and unloading, crash records, Transfer |
+| System package, always loaded | Does almost every module need it? | the package manager, the settings, the lists of what modules declare |
+| Modules and their services, loaded by choice | (everything else) | machines, effects, tools; samples, MIDI, shortcuts |
+
+**The patterns we use**
+
+| Pattern | Here |
+| --- | --- |
+| Dependencies between modules, as drivers have them | A module names the services it needs. They load before it and leave with the last module that needs them. |
+| Hide, wait for the readers, then free | One owner takes a package out: no new caller can reach it, the last reader leaves, it stops, its memory is freed last. |
+| Declare, do not program | A module lists its machines, knobs, pages and actions. The core and the services do the rest. |
+| Ports and adapters | What differs between devices is data (`devices/`, `ports/`), not a branch in the code. What a device lacks fails when we build or load. |
+| One owner for each resource | A claim names its module and goes back when the module leaves. |
+| Counter, safe mode, repair | A crash loop ends in a mode without modules, and the menu can switch the bad one off. |
+
+**Rules that follow**
+
+1. The core stays small, because a fault there reaches everything. Each place has a size limit that may only go down.
+2. Check early: when we build, pack or load, not while the user plays.
+3. Services do not know each other. They meet in the core, through what modules declare and through its calls.
+4. Memory comes from two blocks that we claim once at the start. In the block for modules, what stays goes to the front and what is short-lived to the back. Nobody claims small pieces from the firmware.
+5. Hold memory while you use it. A buffer for the most there could ever be needs a reason.
+
+**What we leave out on purpose:** messages in place of calls, two versions of a service at the same time, a memory manager in each service, and layers for a future that has no user yet.
+
 ## Layers
 
 The layers as a drawing: [architecture-layers.excalidraw](design/diagrams/architecture-layers.excalidraw) (open it at excalidraw.com or with the VS Code extension).

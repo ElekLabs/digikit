@@ -32,10 +32,7 @@ fn two_mappings(firmware: &FakeFirmware) {
                 ..Mapping::NONE
             };
             let dt2 = limits(profiles::DT2.id);
-            firmware
-                .mappings
-                .save(&core, crate::mappings::SLOTS, &m, dt2)
-                .unwrap();
+            firmware.mappings.add(&core, &m, dt2).unwrap();
             firmware
                 .mappings
                 .set_live(usize::from(track), Mappings::word(36, ANY_MACHINE));

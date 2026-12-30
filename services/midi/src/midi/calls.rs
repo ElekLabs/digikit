@@ -2,7 +2,7 @@
 use super::{Host, Midi};
 use crate::mappings::{Mapping, ANY_MACHINE, CC, MAX_CODE, MODULE, SLOTS, STOCK};
 use crate::stock_call::limits;
-use crate::stock_knob;
+use crate::stock_knob::{self, StockNames, StockRow};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
@@ -13,8 +13,6 @@ use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE, E_UNMAPPABLE};
 pub const WORKS: u8 = 1;
 pub const ABSENT: u8 = 2;
 pub const UNKNOWN: u8 = 3;
-/// The slot of `save` that means: the slot of the same source, track and knob, else any empty one.
-pub const ANY_SLOT: u32 = u32::MAX;
 
 /// One used slot as `list` gives it (`dk_midi_row`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -33,9 +31,40 @@ pub fn on_ui_task<C: CoreApi>(core: &C) -> Result<(), Status> {
     core.actions(0, &mut []).map(|_| ())
 }
 
+/// The row of the stock knob of `m`. `E_UNMAPPABLE`: no knob at its code, or a mapping that was made for another knob at this code.
+fn knob_row<'a, H: Host, C: CoreApi>(
+    host: &'a H,
+    core: &C,
+    m: &Mapping,
+) -> Result<&'a StockRow, Status> {
+    match host.stock_row(core, u32::from(m.code)) {
+        Some(row)
+            if stock_knob::is_knob(row)
+                && (m.param == TargetId::new(0, 0)
+                    || m.param == TargetId::new(stock_knob::check(row), 0)) =>
+        {
+            Ok(row)
+        }
+        _ => Err(E_UNMAPPABLE),
+    }
+}
+
+/// The names of the stock knob of `m`; no service state is read. `E_CONTRACT`: not a stock knob, for which the caller asks `dk_param_info` itself. `E_UNMAPPABLE`
+/// as [`knob_row`].
+pub fn stock_names<H: Host, C: CoreApi>(
+    host: &H,
+    core: &C,
+    m: &Mapping,
+) -> Result<StockNames, Status> {
+    if m.target_kind() != STOCK {
+        return Err(E_CONTRACT);
+    }
+    knob_row(host, core, m).map(stock_knob::names)
+}
+
 impl<H: Host> Midi<H> {
     /// What every call checks first: the UI task, mappings loaded and ours, and a device with known tracks.
-    fn open<C: CoreApi>(&mut self, core: &C) -> Result<&'static TrackLimits, Status> {
+    pub(crate) fn open<C: CoreApi>(&mut self, core: &C) -> Result<&'static TrackLimits, Status> {
         on_ui_task(core)?;
         self.load(core)?;
         limits(core.device_id()).ok_or(E_RANGE)
@@ -84,26 +113,47 @@ impl<H: Host> Midi<H> {
         Ok(count as u32)
     }
 
-    /// Save a mapping in `slot`, or with [`ANY_SLOT`] where it belongs; its slot.
-    pub fn save<C: CoreApi>(
+    /// Add a mapping; its slot, or the slot of the one with its source, track and knob ([`Mappings::add`](crate::mappings::Mappings::add)).
+    pub fn add<C: CoreApi>(&mut self, core: &C, mapping: &Mapping) -> Result<u32, Status> {
+        let (limits, mappings) = (self.open(core)?, self.host.mappings());
+        let mut m = *mapping;
+        self.bind(core, &mut m, limits)?;
+        // SAFETY: the UI task, after `load`
+        let slot = unsafe { mappings.add(core, &m, limits) }?;
+        self.changed();
+        Ok(slot as u32)
+    }
+
+    /// Put `mapping` in the place of the row `seen`; only its `slot` and `mapping` count ([`Mappings::change`](crate::mappings::Mappings::change)).
+    pub fn change<C: CoreApi>(
         &mut self,
         core: &C,
+        seen: &Row,
         mapping: &Mapping,
-        slot: u32,
     ) -> Result<u32, Status> {
         let (limits, mappings) = (self.open(core)?, self.host.mappings());
         let mut m = *mapping;
+        self.bind(core, &mut m, limits)?;
+        let slot = usize::from(seen.slot);
+        // SAFETY: the UI task, after `load`
+        let slot = unsafe { mappings.change(core, slot, &seen.mapping, &m, limits) }?;
+        self.changed();
+        Ok(slot as u32)
+    }
+
+    /// The one rule of what can be mapped, for a save and for a LEARN press. It completes `m` (the check of a stock knob, no code for a module's).
+    pub(crate) fn bind<C: CoreApi>(
+        &self,
+        core: &C,
+        m: &mut Mapping,
+        limits: &TrackLimits,
+    ) -> Result<(), Status> {
         if m.source_kind() != CC || !matches!(m.target_kind(), STOCK | MODULE) {
             return Err(E_CONTRACT);
         }
         if m.target_kind() == MODULE {
             m.code = 0;
         }
-        let at = match slot {
-            ANY_SLOT => SLOTS,
-            slot if (slot as usize) < SLOTS => slot as usize,
-            _ => return Err(E_RANGE),
-        };
         // by number, before any call into the firmware
         if !m.valid(limits) {
             return Err(E_RANGE);
@@ -111,16 +161,8 @@ impl<H: Host> Midi<H> {
         let track = m.track();
         // the code of the knob if it is there now, to see that a mapping of it can act
         let code = if m.target_kind() == STOCK {
-            let row = self.host.stock_row(core, u32::from(m.code));
-            let row = row
-                .filter(|&row| stock_knob::is_knob(row))
-                .ok_or(E_UNMAPPABLE)?;
-            let check = TargetId::new(stock_knob::check(row), 0);
-            // a mapping that was made for another knob at this code is not bound to this one
-            if m.param != TargetId::new(0, 0) && m.param != check {
-                return Err(E_UNMAPPABLE);
-            }
-            m.param = check;
+            let row = knob_row(&self.host, core, m)?;
+            m.param = TargetId::new(stock_knob::check(row), 0);
             i32::from(m.code)
         } else {
             core.parameter_code(m.param, track)
@@ -141,21 +183,15 @@ impl<H: Host> Midi<H> {
             // a module knob that is not there is saved: its module may be away, or the track has another machine
             return Err(code);
         }
-        // SAFETY: the UI task, after `load`
-        let slot = unsafe { mappings.save(core, at, &m, limits) }?;
-        self.changed();
-        Ok(slot as u32)
+        Ok(())
     }
 
-    /// Delete the mapping in `slot`; an empty slot stays as it is.
-    pub fn delete<C: CoreApi>(&mut self, core: &C, slot: u32) -> Result<(), Status> {
+    /// Delete the mapping of the row `seen`; an empty slot stays as it is. Only `slot` and `mapping` of the row count.
+    pub fn delete<C: CoreApi>(&mut self, core: &C, seen: &Row) -> Result<(), Status> {
         self.open(core)?;
         let mappings = self.host.mappings();
-        if slot as usize >= SLOTS {
-            return Err(E_RANGE);
-        }
         // SAFETY: the UI task, after `load`
-        unsafe { mappings.delete(core, slot as usize) }?;
+        unsafe { mappings.delete(core, usize::from(seen.slot), &seen.mapping) }?;
         self.changed();
         Ok(())
     }

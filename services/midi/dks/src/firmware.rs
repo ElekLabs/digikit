@@ -1,16 +1,21 @@
 //! [`Fw`]: the firmware as the file calls it, and the two statics that the MIDI task and the UI task share. The externs are aliases of `[object.externs]` of
 //! `module.toml`; the loader resolves them from the port file.
+use crate::hooks::dk_midi_key;
+use dkrt_svc_midi::control_word::ControlWord;
 use dkrt_svc_midi::mappings::Mappings;
 use dkrt_svc_midi::stock_call::{Firmware, Set, StockCall};
 use dkrt_svc_midi::{Host, StockRow};
-use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::rows_info;
+use dkrt_svc_rows::rows_info::w;
+use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
+use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_rt::dkrt_abi::provider::Status;
 use dkrt_svc_rt::ImportCore;
 
 pub static MAPPINGS: Mappings = Mappings::new();
 pub static CALLS: StockCall = StockCall::new();
+pub static WORD: ControlWord = ControlWord::new();
 
 #[derive(Default)]
 pub struct Fw;
@@ -20,6 +25,7 @@ pub type Owner = dkrt_svc_midi::Midi<Fw>;
 
 #[cfg(target_arch = "m68k")]
 extern "C" {
+    fn dk_param_next(p: *mut TargetId) -> i32;
     fn midi_project() -> u32;
     fn midi_object_of(project: u32, code: u32, track: u32) -> u32;
     fn midi_receive_sound(set: u32, code: u32, raw: i32, track: u32, lock: u32);
@@ -38,7 +44,6 @@ impl Firmware for Fw {
     fn parameter_set(&self, code: u32, track: u32) -> Result<(usize, Set), Status> {
         #[cfg(target_arch = "m68k")]
         {
-            use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
             // SAFETY: the project singleton, a read
             let project = unsafe { midi_project() };
             if project == 0 {
@@ -90,6 +95,27 @@ impl Host for Fw {
 
     fn calls(&self) -> &'static StockCall {
         &CALLS
+    }
+
+    fn word(&self) -> &'static ControlWord {
+        &WORD
+    }
+
+    fn key_routine(&self) -> u32 {
+        DevAddr::of_code(dk_midi_key as *const ()).get()
+    }
+
+    fn next_parameter(&self, p: &mut TargetId) -> bool {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: the UI task
+        unsafe {
+            dk_param_next(p) == 0
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = p;
+            false
+        }
     }
 
     fn stock_row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {

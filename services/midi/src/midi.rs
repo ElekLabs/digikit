@@ -1,20 +1,36 @@
 //! [`Midi`]: the service's shell, its state in the UI task. The tick loads the mappings once and makes their slots live: it looks up the code of each knob and takes it
 //! away again when a module comes or goes or a track's machine changes. The MIDI task never comes here; it reads [`Mappings`] through [`Route`](crate::route::Route).
+use crate::control_word::ControlWord;
+use crate::held_keys::HeldKeys;
+use crate::learn::Learn;
 use crate::mappings::{Mapping, Mappings, ANY_MACHINE, MODULE, SLOTS, STOCK};
+use crate::panel::Panel;
 use crate::stock_call::{limits, Firmware, StockCall};
 use crate::stock_knob::{self, StockRow};
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME};
 
+use core::mem::MaybeUninit;
+use core::ptr::addr_of_mut;
+
 pub(crate) mod calls;
+mod knob;
+mod learn;
 
 /// The service file's part: its two statics, which the MIDI task shares, and the firmware.
-pub trait Host: Firmware + Default {
+pub trait Host: Firmware + Panel + Default {
     fn mappings(&self) -> &'static Mappings;
     fn calls(&self) -> &'static StockCall;
+    /// The word in which the MIDI task gives LEARN the control that came.
+    fn word(&self) -> &'static ControlWord;
+    /// The address of the file's key routine, for the table `key_subscribers`.
+    fn key_routine(&self) -> u32;
+    /// The module parameter after `p` (all zero: the first); false after the last.
+    fn next_parameter(&self, p: &mut TargetId) -> bool;
     /// The stock parameter row of `code`, `None` for no stock row, or an image without the parameter table.
     fn stock_row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow>;
 }
@@ -33,6 +49,8 @@ pub struct Midi<H: Host> {
     serial: u32,
     machines: [u8; TRACKS],
     pub(crate) stale: bool,
+    learn: Learn,
+    keys: HeldKeys,
 }
 
 /// `Midi::stored` before the store has answered.
@@ -47,6 +65,24 @@ impl<H: Host> Midi<H> {
             serial: 0,
             machines: [0; TRACKS],
             stale: true,
+            learn: Learn::new(),
+            keys: HeldKeys::new(),
+        }
+    }
+
+    /// [`new`](Midi::new) where the owner lives: zero bytes, then the values that are not zero there. A whole owner that is written from the stack brings `memcpy` into
+    /// the service file.
+    fn new_in(host: H, slot: &mut MaybeUninit<Midi<H>>) -> &mut Midi<H> {
+        let at = slot.as_mut_ptr();
+        // SAFETY: zero bytes are a value of every field that is not written here (numbers, an empty array, `false`), and the others are
+        // written whole before the owner is read
+        unsafe {
+            at.write_bytes(0, 1);
+            addr_of_mut!((*at).host).write(host);
+            addr_of_mut!((*at).stored).write(NOT_LOADED);
+            addr_of_mut!((*at).stale).write(true);
+            addr_of_mut!((*at).learn).write(Learn::new());
+            slot.assume_init_mut()
         }
     }
 
@@ -148,9 +184,10 @@ impl<H: Host> Midi<H> {
 }
 
 impl<C: CoreApi, H: Host> Provider<C> for Midi<H> {
-    fn start_in(_core: &C, slot: &mut core::mem::MaybeUninit<Midi<H>>) -> Result<(), Status> {
-        slot.write(Midi::new(H::default()));
-        Ok(())
+    /// The row of the key routine is the one thing taken: without it the service does not start.
+    fn start_in(core: &C, slot: &mut MaybeUninit<Midi<H>>) -> Result<(), Status> {
+        let midi = Midi::new_in(H::default(), slot);
+        subscribe(core, midi.host.key_routine())
     }
 
     /// Not while the MIDI task is in the firmware on our stack.
@@ -180,9 +217,27 @@ impl<C: CoreApi, H: Host> Provider<C> for Midi<H> {
 impl<C: CoreApi, H: Host> Ticker<C> for Midi<H> {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::EARLY {
+            self.learn_tick(core);
             self.refresh(core);
         }
     }
+}
+
+/// Takes one row of the platform table `key_subscribers` of `core/input` for the key routine at `routine`; the table clears it when the service stops.
+fn subscribe<C: CoreApi>(core: &C, routine: u32) -> Result<(), Status> {
+    let table = core.table(dkheader::name_hash("key_subscribers"));
+    if table < 0 {
+        return Err(table);
+    }
+    let row = core.table_hold_free(
+        table as u32,
+        dkheader::name_hash("midi"),
+        &routine.to_be_bytes(),
+    );
+    if row < 0 {
+        return Err(row);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

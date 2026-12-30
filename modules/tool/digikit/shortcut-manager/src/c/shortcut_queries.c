@@ -101,7 +101,7 @@ int32_t shortcuts_keys(dk_module_ctx *ctx, const shortcuts_KeysRequest *request,
         k->count = keys[i].count;
         k->hold = keys[i].hold;
         k->press = keys[i].press;
-        line_text name = line_text_make(k->name, sizeof k->name);
+        dk_line_text name = dk_line_text_make(k->name, sizeof k->name);
         key_text_add(&name, device, 0, keys[i].first, keys[i].count);
         k->name_len = name.len;
     }

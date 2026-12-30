@@ -95,6 +95,23 @@ function madeUp(): Report {
       },
     },
     notRun: [],
+    tests: [
+      { test: 'Shift', name: 'a tone moves up by the shift', device: 'dn2', status: 'pass', notes: [] },
+      {
+        test: 'Shift',
+        name: 'move RATE',
+        device: 'dn2',
+        status: 'fail',
+        notes: ['Click: -12 dB, limit -30 dB  [RATE]  (dn2, chord, jump)'],
+      },
+      {
+        test: 'Shift',
+        name: 'move DEPTH',
+        device: 'dn2',
+        status: 'notJudged',
+        notes: ['Click: the sound hides it  [DEPTH]  (dn2, chord, jump)'],
+      },
+    ],
   };
 }
 
@@ -112,7 +129,11 @@ export const dspBaseline = {
   async load(module: string) {
     const json = await file();
     const set = JSON.parse(json) as ReportSet;
-    return set.reports.some((report) => report.module === module) ? { json, outdated: false } : null;
+    return set.reports.some((report) => report.module === module) ? json : null;
+  },
+  /** That of the shown result, so it is current. */
+  async digest() {
+    return (JSON.parse(await file()) as ReportSet).reports[0]!.digest;
   },
   run(module: string, progress: { onmessage(step: unknown): void }) {
     progress.onmessage({ module, device: 'dn2', stage: 'Knobs', done: 7, total: 24 });

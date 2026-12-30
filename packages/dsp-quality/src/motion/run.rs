@@ -12,6 +12,7 @@ use crate::{
     control::Control,
     measure::{FLOOR_DB, difference, rms},
     parallel::in_order,
+    plan::MoveCase,
     subject::{Drive, Stimulus, Subject},
 };
 
@@ -20,8 +21,8 @@ pub(crate) struct Plan<'a> {
     pub(crate) module: &'a str,
     pub(crate) device: &'a str,
     pub(crate) path: ParameterPath,
-    /// One sound and no fast wiggle.
-    pub(crate) quick: bool,
+    /// The movements of the plans: their sounds and courses.
+    pub(crate) moves: &'a [MoveCase],
     pub(crate) threads: usize,
     pub(crate) control: &'a Control,
 }
@@ -33,14 +34,18 @@ pub(crate) struct Take {
     pub(crate) residuals: Vec<Vec<f32>>,
 }
 
+/// How long a held note must last to count as one that keeps sounding: 5.75 s.
+const HELD_BLOCKS: usize = 8625;
+
 /// Whether the sound must be struck again to keep sounding: a held note lasts a whole take when its level at the end of one is
 /// within 20 dB of its level early.
-fn dies(subject: &dyn Subject, stimulus: Stimulus) -> Result<bool, String> {
-    let blocks = Course::continuous(false).blocks();
+fn dies(subject: &dyn Subject, stimulus: Stimulus, settings: &[f64]) -> Result<bool, String> {
+    let blocks = HELD_BLOCKS;
     let out = subject.render(
         stimulus,
         &Drive {
             blocks,
+            settings,
             triggers: &[0],
             ..Drive::default()
         },
@@ -49,31 +54,41 @@ fn dies(subject: &dyn Subject, stimulus: Stimulus) -> Result<bool, String> {
     Ok(at(blocks * BLOCK - 14_400) < 0.1 * at(4800))
 }
 
-/// The render with the knob moving and the one with it left at its start.
-fn render(
-    subject: &dyn Subject,
-    path: ParameterPath,
+/// The knob of the subject that a case moves.
+fn knob_of(subject: &dyn Subject, case: &MoveCase) -> Result<usize, String> {
+    subject
+        .knobs()
+        .iter()
+        .position(|knob| knob.name == case.parameter)
+        .ok_or_else(|| format!("The plan moves {}, which is no knob.", case.parameter))
+}
+
+/// One take: a knob, a sound of its case, and whether the note is struck again.
+#[derive(Clone, Copy)]
+pub(crate) struct Job<'a> {
     knob: usize,
-    stimulus: Stimulus,
+    case: &'a MoveCase,
+    case_index: usize,
+    sound: usize,
     again: bool,
-    wiggle: bool,
-) -> Result<Take, String> {
-    let declared = &subject.knobs()[knob];
-    let course = if declared.stepped {
-        Course::stepped()
-    } else {
-        Course::continuous(wiggle)
-    };
+}
+
+/// The render with the knob moving and the one with it left at its start.
+fn render(subject: &dyn Subject, path: ParameterPath, job: Job) -> Result<Take, String> {
+    let declared = &subject.knobs()[job.knob];
+    let stimulus = Stimulus::from(job.case.play[job.sound]);
+    let course = Course::of(&job.case.course)?;
     let set: Vec<f64> = course.positions.iter().map(|&p| declared.at(p)).collect();
     let values = path.dsp_values(subject.kind(), declared, &set);
     let held = vec![values[0]; values.len()];
-    let triggers = Course::triggers(course.blocks(), again);
+    let triggers = Course::triggers(course.blocks(), job.again.then_some(job.case.retrigger));
     let render = |values: &[f64]| {
         subject.render(
             stimulus,
             &Drive {
                 blocks: course.blocks(),
-                moved: Some((knob, values)),
+                settings: &job.case.values,
+                moved: Some((job.knob, values)),
                 triggers: &triggers,
                 gate: true,
                 ..Drive::default()
@@ -96,29 +111,25 @@ fn render(
     })
 }
 
-pub(super) fn rows_of(
-    subject: &dyn Subject,
-    plan: &Plan,
-    knob: usize,
-    (stimulus_index, stimulus, again): (usize, Stimulus, bool),
-) -> Result<Vec<Row>, String> {
-    let take = render(subject, plan.path, knob, stimulus, again, !plan.quick)?;
-    let knob_declared = &subject.knobs()[knob];
+fn rows_of(subject: &dyn Subject, plan: &Plan, job: Job) -> Result<Vec<Row>, String> {
+    let take = render(subject, plan.path, job)?;
+    let knob_declared = &subject.knobs()[job.knob];
     let mut rows = rows(
         &take,
         plan.device,
         &knob_declared.name,
         &Source {
             module: plan.module,
-            stimulus: stimulus.name(),
+            stimulus: Stimulus::from(job.case.play[job.sound]).name(),
             pitch: knob_declared.pitch(),
-            struck: again,
+            struck: job.again,
         },
     );
     for row in &mut rows {
-        row.knob_index = knob;
+        row.knob_index = job.knob;
+        row.case_index = job.case_index;
         row.stepped = knob_declared.stepped;
-        row.stimulus_index = stimulus_index;
+        row.stimulus_index = job.sound;
     }
     Ok(rows)
 }
@@ -155,6 +166,7 @@ pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Ve
                 device: device.into(),
                 knob: knob.into(),
                 knob_index: 0,
+                case_index: 0,
                 stepped: false,
                 pitch: source.pitch,
                 stimulus: source.stimulus.clone(),
@@ -171,31 +183,54 @@ pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Ve
         .collect()
 }
 
-/// All takes of one module on one device.
+/// All takes of one module on one device: the first sound of every case, then the second.
 pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String> {
     let mut jobs = Vec::new();
-    let sounds = subject.stimuli();
-    // the quick run takes the last sound: the chord of an effect, the higher note or sample of a machine
-    let first = if plan.quick { sounds.len() - 1 } else { 0 };
-    for (index, &stimulus) in sounds.iter().enumerate().skip(first) {
+    let sounds = plan.moves.iter().map(|case| case.play.len()).max();
+    // by sound and fixed values
+    let mut dying: Vec<(String, &[f64], bool)> = Vec::new();
+    for sound in 0..sounds.unwrap_or(0) {
         plan.control.check()?;
-        let again = dies(subject, stimulus)?;
-        jobs.extend((0..subject.knobs().len()).map(|knob| (knob, (index, stimulus, again))));
+        for (case_index, case) in plan.moves.iter().enumerate() {
+            let Some(&played) = case.play.get(sound) else {
+                continue;
+            };
+            let stimulus = Stimulus::from(played);
+            let name = stimulus.name();
+            let known = dying
+                .iter()
+                .find(|(known, values, _)| *known == name && *values == case.values);
+            let again = match known {
+                Some(&(_, _, again)) => again,
+                None => {
+                    let again = dies(subject, stimulus, &case.values)?;
+                    dying.push((name, &case.values, again));
+                    again
+                }
+            };
+            jobs.push(Job {
+                knob: knob_of(subject, case)?,
+                case,
+                case_index,
+                sound,
+                again,
+            });
+        }
     }
     let steps = plan
         .control
         .stage(plan.module, plan.device, "Knobs", jobs.len());
-    let rows = in_order(plan.threads, &jobs, |&(knob, (index, stimulus, again))| {
+    let rows = in_order(plan.threads, &jobs, |&job| {
         steps.check()?;
-        let rows = rows_of(subject, plan, knob, (index, stimulus, again))?;
+        let rows = rows_of(subject, plan, job)?;
         steps.finished_one();
         // a knob that does nothing to a held note may be read when a note starts
-        if !again
+        if !job.again
             && rows
                 .iter()
                 .all(|row| row.change_db.is_some_and(|db| db < NO_EFFECT_DB))
         {
-            return rows_of(subject, plan, knob, (index, stimulus, true));
+            return rows_of(subject, plan, Job { again: true, ..job });
         }
         Ok(rows)
     })?;
@@ -204,13 +239,19 @@ pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String
 
 /// The take of a row again.
 pub(crate) fn take(subject: &dyn Subject, plan: &Plan, row: &Row) -> Result<Take, String> {
-    let stimulus = subject.stimuli()[row.stimulus_index];
+    let case = plan
+        .moves
+        .get(row.case_index)
+        .ok_or("the row has no case")?;
     render(
         subject,
         plan.path,
-        row.knob_index,
-        stimulus,
-        row.struck,
-        !plan.quick,
+        Job {
+            knob: row.knob_index,
+            case,
+            case_index: row.case_index,
+            sound: row.stimulus_index,
+            again: row.struck,
+        },
     )
 }
