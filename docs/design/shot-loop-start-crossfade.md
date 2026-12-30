@@ -18,6 +18,8 @@ Native: saved with the sound, locks, LFO, live recording, copy and paste, by the
 
 Left over: a track that was not a loop and is turned to a loop can show a LOOP value that another machine left (Digitone II, Syntakt). It is seen on the wave at once and nothing old changes its sound.
 
+Back to a stock sample machine on the Digitakt II: step locks on LOOP and XFD stay in the pattern and change nothing. An LFO aimed at LOOP or XFD keeps its aim, shown as SRC SLOT, as stock keeps every aim by position when the machine of a track changes.
+
 **Rejected.** A second machine id for the new SHOT: exact, but it takes one of 8 machine numbers, has to be hidden from the list, and moving a track over resets its knobs. Fixing the values when a project loads: the project file does not say which version of SHOT saved it, and it misses kits and presets on the +Drive.
 
 **Parts**
