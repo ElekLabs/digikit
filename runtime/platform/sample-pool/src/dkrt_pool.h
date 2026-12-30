@@ -90,7 +90,9 @@ int32_t dkpool_peaks(const dkpool_handle *h, uint8_t *out, uint32_t capacity);
    record may ignore it. The step reads at most DKPOOL_WINDOW_CHUNK bytes of PCM from frame *cursor on, folds each frame (all
    channels) into out[column].min/.max, and advances *cursor. The caller zeroes out and sets *cursor = first before the first
    step. out is `columns` pairs {min, max} of int16 (the layout of dkpool_peaks). Returns 1: call again; 0: done
-   (*cursor == first + frames); or a negative DKPOOL_E_*. */
+   (*cursor == first + frames); or a negative DKPOOL_E_*. A null path is a slot the project loaded, as dkpool_describe_slot
+   describes it (h->id the slot, h->token its token): an adapter with dkpool_describe_slot reads that slot's file, and returns
+   DKPOOL_E_LOST when the slot's token changed; one without it returns DKPOOL_E_CONTRACT. */
 #define DKPOOL_WINDOW_CHUNK 65536u
 int32_t dkpool_window_step(const dkpool_handle *h, const uint8_t *path, uint32_t first,
                            uint32_t frames, uint32_t columns, int16_t *out, uint32_t *cursor);
@@ -106,4 +108,14 @@ typedef void (*dkrt_job_done)(uint8_t *ctx, int32_t status);
 int32_t dkrt_job_post(uintptr_t step, uintptr_t done, uint8_t *ctx);
 int32_t dkrt_job_cancel(uint32_t id);
 /* "Backing lost" (the slot pool_lost, void (*)(void)): all handles are invalid (reset). */
+/* Optional (word 11 of sample_pool_info): describe a slot the project itself loaded (DT2: a stock slot id, bank << 7 | index), such as
+   the one a track's sample knob selects, without loading anything. Fills base_l, base_r, frames, rate, channels, id (the slot) and a
+   token that changes when another file takes the slot. 0, DKPOOL_E_NOT_FOUND (no slot), DKPOOL_E_LOST (free or reset) or
+   DKPOOL_E_FORMAT. A device without a project pool does not export it. */
+int32_t dkpool_describe_slot(uint32_t slot, dkpool_handle *out);
+
+/* Optional (word 12): the raw sample-slot word of a track's Sound in the live kit (DT2: Sound word 28), or DKPOOL_E_NOT_FOUND before a kit
+   is loaded. Reads only, in the UI task. */
+int32_t dkpool_track_slot(uint32_t track);
+
 #endif

@@ -56,6 +56,20 @@ pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
 /// neutral answer.
 #[cfg(target_arch = "m68k")]
 mod fwcall {
+    /// `call_if_bound(address, argument, f)`: the `[[firmware]]` declaration resolves a name a device lacks to 0 — call `f` only when the firmware
+    /// address is bound, else answer `None` without touching the firmware. `argument` is the optional word the call would receive.
+    fn call_if_bound<T>(
+        address: usize,
+        _argument: Option<u32>,
+        f: impl FnOnce() -> Option<T>,
+    ) -> Option<T> {
+        if address == 0 {
+            None
+        } else {
+            f()
+        }
+    }
+
     pub unsafe fn machine_type_slotmap(view: *const u8) -> i32 {
         dkfw::machine::current_track_type(view as *mut u8)
     }
@@ -71,6 +85,14 @@ mod fwcall {
     /// The address of the SRC page's key handler (`cf.page.fn.source_key`).
     pub fn source_key() -> usize {
         dkfw::page::source_key as usize
+    }
+    /// The value the stock page shows for `code`: a held trig's lock, else the track's value. `None` when the firmware has no such function or gives no value.
+    pub unsafe fn shown_value(view: *const u8, code: u32) -> Option<i32> {
+        let mut set = 0u8;
+        let v = call_if_bound(dkfw::page::shown_value as usize, None, || {
+            Some(dkfw::page::shown_value(view, code, &mut set))
+        })?;
+        (set == 0 || v != -1).then_some(v)
     }
     pub unsafe fn invalidate(view: *const u8) {
         dkfw::view::invalidate(view as *mut u8)
@@ -158,6 +180,9 @@ mod fwcall {
     }
     pub unsafe fn track_sound(_: *const u8, _: u32) -> *const u8 {
         core::ptr::null()
+    }
+    pub unsafe fn shown_value(_: *const u8, _: u32) -> Option<i32> {
+        None
     }
     pub fn source_key() -> usize {
         0
@@ -268,7 +293,8 @@ impl View for FwView {
         unsafe { self.1.view_track(word(self.0, VIEW_TRACK_REF) as usize) }
     }
     fn value(&self, code: u32) -> i32 {
-        self.1.page_value(self.0 as usize, code)
+        unsafe { fwcall::shown_value(self.0, code) }
+            .unwrap_or_else(|| self.1.page_value(self.0 as usize, code))
     }
     fn invalidate(&self) {
         unsafe { fwcall::invalidate(self.0) }

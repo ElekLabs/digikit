@@ -384,14 +384,24 @@ static void seek_to(u32 *handle, u32 offset)
 }
 
 /* One step of a peak window (dkrt_pool.h), in the worker task: opens the file by `path`, seeks to the PCM at frame *cursor and reads
- * at most DKPOOL_WINDOW_CHUNK bytes in 4 KiB reads. Each read is a whole number of frames, so no partial frame is carried. */
+ * at most DKPOOL_WINDOW_CHUNK bytes in 4 KiB reads. Each read is a whole number of frames, so no partial frame is carried.
+ * A null `path` is a slot the project loaded (dkpool_describe_slot): its PCM is in the DSP, so the file is read from the card by the
+ * id in word 0 of the slot's key (the id directory.metadata gives, finding 93) through a path handle made here, {id, pos, 0 "r", 1 open}
+ * (finding 120: path.read reads at word 1 and advances it). The slot is described again first: a token that changed is DKPOOL_E_LOST. */
 i32 dkpool_window_step(const dkpool_handle *h, const u8 *path, u32 first, u32 frames, u32 columns,
                        int16_t *out, u32 *cursor)
 {
-    u32 file[4], i, at, end, fb, per_read;
-    if (dkpool_check(h) != 0)
+    u32 file[4], i, at, end, fb, per_read, stock = path == 0;
+    if (!h)
+        return DKPOOL_E_CONTRACT;
+    if (stock) {
+        dkpool_handle now;
+        if (h->id >= SP_SLOTS || dkpool_describe_slot(h->id, &now) != 0 || now.token != h->token)
+            return DKPOOL_E_LOST;
+    } else if (dkpool_check(h) != 0) {
         return DKPOOL_E_LOST;
-    if (!path || !out || !cursor || !columns || !frames || (h->channels != 1 && h->channels != 2))
+    }
+    if (!out || !cursor || !columns || !frames || (h->channels != 1 && h->channels != 2))
         return DKPOOL_E_CONTRACT;
     if (first > h->frames || frames > h->frames - first || *cursor < first ||
         *cursor > first + frames)
@@ -404,8 +414,12 @@ i32 dkpool_window_step(const dkpool_handle *h, const u8 *path, u32 first, u32 fr
         end = at + DKPOOL_WINDOW_CHUNK / fb;
     for (i = 0; i < 4; i++)
         ((volatile u32 *)file)[i] = 0;
-    if (dk_fw_storage_path_open(path, (const u8 *)"r", file) != 0)
+    if (stock) {
+        ((volatile u32 *)file)[0] = keys()[h->id * SP_KEY_WORDS];
+        ((volatile u32 *)file)[3] = 1u;
+    } else if (dk_fw_storage_path_open(path, (const u8 *)"r", file) != 0) {
         return DKPOOL_E_READ;
+    }
     seek_to(file, 64u + at * fb);
     while (at < end) {
         u32 n = end - at, bytes;
@@ -413,21 +427,59 @@ i32 dkpool_window_step(const dkpool_handle *h, const u8 *path, u32 first, u32 fr
             n = per_read;
         bytes = n * fb;
         if (dk_fw_storage_path_read(win_read, bytes, file) != (i32)bytes) {
-            dk_fw_storage_path_close(file);
+            if (!stock)
+                dk_fw_storage_path_close(file);
             return DKPOOL_E_READ;
         }
         spp_window_feed(out, columns, first, frames, at, win_read, n, h->channels);
         at += n;
     }
-    dk_fw_storage_path_close(file);
+    if (!stock)
+        dk_fw_storage_path_close(file);
     *cursor = at;
     return at < first + frames ? 1 : 0;
 }
 
-/* The table the samples service reads (src/cf/pool_events.h). */
-const void *const sample_pool_info[11] = {
-    (const void *)SP_INFO_MAGIC,      (const void *)DKPOOL_VERSION,     (const void *)0,
+/* Optional symbol (dkrt_pool.h): a slot the project itself loaded, such as the one a track's knob D selects, described from the stock
+ * tables alone (sp_describe_stock). Reads the tables only; runs in the UI task. */
+i32 dkpool_describe_slot(u32 slot, dkpool_handle *out)
+{
+    const u32 *vec = vector();
+    return sp_describe_stock((u32)&sp_dsp_pool_base, keys(), slot_map(), (const u32 *)vec[0],
+                             (const u32 *)vec[1], stereo_flags(), slot, out);
+}
+
+/* The stock kit layout (device.s, from [fx] of the device file, as the runtime's stock_kit.rs reads it): the address of the live-kit pointer,
+ * the byte offset of Sound 0 in the kit, the stride of a Sound, and a spare word. The Sound words start 0x14 into a Sound (stock_kit.rs). */
+typedef struct KitLayout {
+    u32 kit_ptr, sound_off, sound_stride, tail_off;
+} KitLayout;
+extern const KitLayout sp_kit_layout;
+#define SP_SOUND_WORDS_AT 0x14u
+#define SP_WORD_SAMPLE_SLOT 28u /* [parameter_watches] sampleSlot of devices/digitakt-ii.toml */
+#define SP_TRACKS 16u
+
+/* Optional symbol (dkrt_pool.h): the raw sample-slot word of `track`'s Sound in the live kit (word 28, finding 81), or DKPOOL_E_NOT_FOUND
+ * before a kit is loaded. Reads only; runs in the UI task. */
+i32 dkpool_track_slot(u32 track)
+{
+    u32 kit;
+    if (track >= SP_TRACKS || sp_kit_layout.kit_ptr == 0)
+        return DKPOOL_E_NOT_FOUND;
+    kit = *(const volatile u32 *)sp_kit_layout.kit_ptr;
+    if (kit < 0x40000000u || kit >= 0x48000000u) /* not yet in the cached DDR window */
+        return DKPOOL_E_NOT_FOUND;
+    return (i32)(u32) * (const volatile uint16_t *)(kit + sp_kit_layout.sound_off +
+                                                    sp_kit_layout.sound_stride * track +
+                                                    SP_SOUND_WORDS_AT + 2u * SP_WORD_SAMPLE_SLOT);
+}
+
+/* The table the samples service reads (src/cf/pool_events.h). Word 2 is its length in words (0 in tables of 11 words, before it was
+ * counted); words 11 on are optional and read only when the length covers them. */
+const void *const sample_pool_info[13] = {
+    (const void *)SP_INFO_MAGIC,      (const void *)DKPOOL_VERSION,     (const void *)13,
     (const void *)dkpool_load,        (const void *)dkpool_release,     (const void *)dkpool_check,
     (const void *)dkpool_free_frames, (const void *)dkpool_tick,        (const void *)dkpool_cancel,
-    (const void *)dkpool_peaks,       (const void *)dkpool_window_step,
+    (const void *)dkpool_peaks,       (const void *)dkpool_window_step, (const void *)dkpool_describe_slot,
+    (const void *)dkpool_track_slot,
 };

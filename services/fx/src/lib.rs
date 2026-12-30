@@ -5,11 +5,13 @@
 //! passes a `FakeCore`.
 //! Layout (README.md): `fx` (the owner `Fx` and `fx/provider.rs`, the parts of the contract), `declared/` (a module's effects as the service takes them: the collection, its lowering and commit, the rule for the effect records),
 //! `effects` (`Effects`: who holds each effect row), `dsp_rows` (`DspRows`: the words published to the DSP, and the loader's checks) and `dsp_guard`, `knobs`, `pages` and `sends` (the knobs, the page rows and list, the send cells), `route_choice`, `route`, `route_change` (the pick, its save and the reload it waits for) and `route_view`, `route_menu`
-//! (FX ROUTING: the popups), `image/` (device facts, constants and the statics the hooks read), `records` (the free `validate`, exported here), `text_copy` (`copy_text`, `copy_cstr`), `slots` (docs only: the file fills no pointer slot, see `service-check`);
+//! (FX ROUTING: the popups), `click` (the click of an effect knob: the detector and the click state of `dk_fx_param_set`), `image/` (device facts, constants and the statics the hooks read), `records` (the free `validate`, exported here), `text_copy` (`copy_text`, `copy_cstr`), `slots` (docs only: the file fills no pointer slot, see `service-check`);
 //! `tests/` (host tests over `FakeCore`).
 #![no_std]
 #[cfg(test)]
 extern crate std;
+pub mod click;
+mod click_ids;
 pub mod declared;
 pub mod dsp_guard;
 pub mod dsp_rows;

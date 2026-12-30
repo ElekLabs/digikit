@@ -54,9 +54,21 @@ extern "C" {
 }
 #[cfg(not(target_arch = "m68k"))]
 pub extern "C" fn fxp_master() {}
+#[cfg(target_arch = "m68k")]
+extern "C" {
+    pub fn fx_key_hook();
+}
+#[cfg(not(target_arch = "m68k"))]
+pub extern "C" fn fx_key_hook() {}
+#[cfg(target_arch = "m68k")]
+extern "C" {
+    pub fn fx_turn_hook();
+}
+#[cfg(not(target_arch = "m68k"))]
+pub extern "C" fn fx_turn_hook() {}
 /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
 #[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 9] {
+pub fn hook_words() -> [(u32, *const u8); 11] {
     [
         (
             const { dkrt_svc_rt::name_hash("cf.page.hook.page_desc") },
@@ -93,6 +105,14 @@ pub fn hook_words() -> [(u32, *const u8); 9] {
         (
             const { dkrt_svc_rt::name_hash("cf.page.hook.master_page_draw.default") },
             fxp_master as *const () as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("cf.page.hook.param_key") },
+            fx_key_hook as *const () as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("cf.page.hook.param_turn") },
+            fx_turn_hook as *const () as *const u8,
         ),
     ]
 }

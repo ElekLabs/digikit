@@ -17,12 +17,15 @@ export const DATA_END = 0x20100000;
 
 /** The adapter's sources of a device, assembled as separate objects that see each other's data symbols. */
 const DSP = path.join(ROOT, 'runtime/platform/dsp-voice/src/dsp');
+/** The stock-slot track table, which the device keeps at the end of core/dsp-link's area (core/dyndsp names it). */
+const STOCK_SLOT = path.join(DSP, 'stock-slot-rig.s');
 const WRAPPER: Record<string, string[]> = {
-  dt2: [path.join(DSP, 'dsp-voice.s'), path.join(ROOT, 'services/machines/dks/dsp/dispatch-dt2.s')],
+  dt2: [path.join(DSP, 'dsp-voice.s'), path.join(ROOT, 'services/machines/dks/dsp/dispatch-dt2.s'), STOCK_SLOT],
   dn2: [
     path.join(DSP, 'dsp-voice-dn2.s'),
     path.join(DSP, 'dsp-voice-dn2-stereo.s'),
     path.join(ROOT, 'services/machines/dks/dsp/dispatch-dn2.s'),
+    STOCK_SLOT,
   ],
 };
 const FX_DSP = path.join(ROOT, 'runtime/platform/fx/src/dsp');
@@ -276,6 +279,8 @@ function buildMachineUncached(sp: MachineSpec, withoutSpans: boolean): MachineBu
   };
 }
 
+/** The stand-in of `_dv_frame_hw` (core/dsp-voice), through which an effect reads the song's tempo. */
+const FX_FRAME_HW = path.join(ROOT, 'packages/sharc-rig-kit/standins/frame-hw.s');
 export const FX_AUTO_STATES = 4; // a Row with `state = ""` gets `_fx_auto_state<row>`, this many bytes of poisoned bss each
 export const FX_AUTO_STATE_BYTES = 4096;
 export const FX_MASTER = 0x2009e000; // byte address of the 64 master floats
@@ -317,6 +322,7 @@ function buildFxUncached(sources: readonly string[], device: 'dt2' | 'dn2', with
     fxObject(FX_SEND[device]!),
     fxObject(FX_DISPATCH[device]!, withoutSpans),
     ...sources.map((s) => fxObject(s)),
+    fxObject(FX_FRAME_HW), // last, so the modules' code keeps its place
   ];
   const layout = placeData(objs, DATA_BASE);
   let { end: addr } = layout;
@@ -356,7 +362,7 @@ function buildFxUncached(sources: readonly string[], device: 'dt2' | 'dn2', with
     inits,
     symbols,
     moduleCode: objs
-      .slice(FX_FIXED_OBJECTS)
+      .slice(FX_FIXED_OBJECTS, -1)
       .map((o, i) => [bases[FX_FIXED_OBJECTS + i]!, bases[FX_FIXED_OBJECTS + i]! + o.parcels]),
     moduleData: own.slice(FX_FIXED_OBJECTS).flat(),
   };

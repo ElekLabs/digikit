@@ -1,0 +1,7 @@
+machine freewave
+parameter freewave tables
+parameter freewave position
+parameter freewave warp
+parameter freewave warp-mode
+parameter freewave osc-b
+parameter freewave noise-sub

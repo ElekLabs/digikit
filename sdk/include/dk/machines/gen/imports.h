@@ -24,4 +24,17 @@
  */
 int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step);
 
+/**
+ * The machine plays its track's own sample slot (with dk_sample_stock_open): its page shows the
+ * stock sample slot knob there, as the stock sample machine does (on the Digitakt II knob D,
+ * "A001", banks A on). No module parameter may sit on that knob. Does nothing on a device without
+ * the row.
+ *
+ * @param m the machine
+ * @return nothing; a machine that never calls it shows no stock sample slot knob
+ * @since machines 0.11.1
+ * @note Context: init.
+ */
+void dk_machine_show_sample_slot(dk_machine *m);
+
 #endif /* DK_GEN_IMPORTS_MACHINES_H */

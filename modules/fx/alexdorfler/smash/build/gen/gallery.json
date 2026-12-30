@@ -1,0 +1,73 @@
+{
+  "effects": [
+    {
+      "id": "smash",
+      "knobs": [
+        {
+          "default": 2.5,
+          "display": 0,
+          "max": 21.16666603088379,
+          "min": 0,
+          "name": "Effect 1",
+          "short": "FX1"
+        },
+        {
+          "default": 0.5,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Amount 1",
+          "short": "AMT1"
+        },
+        {
+          "default": 0.5,
+          "display": 0,
+          "max": 21.16666603088379,
+          "min": 0,
+          "name": "Effect 2",
+          "short": "FX2"
+        },
+        {
+          "default": 0.5,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Amount 2",
+          "short": "AMT2"
+        },
+        {
+          "default": 0.5,
+          "display": 0,
+          "max": 21.16666603088379,
+          "min": 0,
+          "name": "Effect 3",
+          "short": "FX3"
+        },
+        {
+          "default": 0.5,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Amount 3",
+          "short": "AMT3"
+        },
+        {
+          "default": 0.5,
+          "display": 0,
+          "max": 3.96875,
+          "min": 0,
+          "name": "Band",
+          "short": "BAND"
+        }
+      ],
+      "mix": 127,
+      "tab": "SMA",
+      "title": "Smash"
+    }
+  ],
+  "machines": [],
+  "module": "alexdorfler/smash",
+  "params": {
+    "dt2": []
+  }
+}

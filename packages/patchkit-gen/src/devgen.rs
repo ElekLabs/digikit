@@ -631,6 +631,8 @@ struct ProfileF {
     tune_slot: u64,
     level_code: u64,
     level_knob: u64,
+    sample_code: u64,
+    sample_knob: u64,
     /// `[modules.frame]` `mirror_base`, `group`, `gap`: the parameter table index of knob position `j` is `mirror_base + j + (j / group) * gap`
     /// (all 0 on a device without a frame).
     mirror: [u64; 3],
@@ -703,6 +705,12 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
             0
         },
         level_knob: kn.level_knob.unwrap_or(0) as u64,
+        sample_code: if to_machine {
+            kn.sample_slot.unwrap_or(0) as u64
+        } else {
+            0
+        },
+        sample_knob: kn.sample_slot_knob.unwrap_or(0) as u64,
         mirror: m.frame.as_ref().map_or([0; 3], |f| {
             [f.mirror_base as u64, f.group as u64, f.gap as u64]
         }),
@@ -2530,6 +2538,16 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "[modules.knobs] level_knob",
         ),
         (
+            "PROFILE_SAMPLE_CODE",
+            pf.sample_code,
+            "[modules.knobs] sample_slot on a machine-row device (0: none)",
+        ),
+        (
+            "PROFILE_SAMPLE_KNOB",
+            pf.sample_knob,
+            "[modules.knobs] sample_slot_knob",
+        ),
+        (
             "PROFILE_MIRROR_BASE",
             pf.mirror[0],
             "[modules.frame] mirror_base (parameter table index of knob position 0)",
@@ -3202,6 +3220,27 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     )
 }
 
+/// The fx service's click table: the click id of encoder A's push for each device (`[input.click] first_encoder`), the service's own `ClickIds`.
+fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        if e.click_first == 0 {
+            continue;
+        }
+        let _ = writeln!(
+            body,
+            "    ClickIds {{\n        device: {},\n        first_encoder: {},\n    }},",
+            e.digikit.id, e.click_first
+        );
+        n += 1;
+    }
+    format!(
+        "// {module}: {NOTE}.\n// The firmware key id of encoder A's push for each device ([input.click] first_encoder of the device files); B to H follow.\n\nuse super::ClickIds;\n\n/// Every device file's click ids.\npub(super) static DEVICES: [ClickIds; {n}] = [\n{body}];\n"
+    )
+}
+
 /// The machines service's turn table: for each device the feel of every role of a module parameter (`[modules.feel.roles]`), in the order of the `DK_ROW_*` values.
 fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let part = |p: patchkit_module::feel_model::FeelPart| {
@@ -3642,6 +3681,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_fx_tables(module, &per_dev)?));
+            }
+            "rust-click-ids" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-click-ids` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_click_ids(module, facts, &devs)));
             }
             "rust-service-device" => {
                 if g.path.contains("{dev}") {

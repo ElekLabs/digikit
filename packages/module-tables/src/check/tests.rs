@@ -99,10 +99,19 @@ fn a_field_that_means_nothing_for_the_kind_is_refused() {
     assert_eq!(machine(Param { role: 1, ..e() }), none("role"));
     assert_eq!(machine(Param { feel: 1, ..e() }), none("feel"));
     assert_eq!(machine(Param { flags: 1, ..e() }), none("DK_PARAM_LATCHED"));
+    // an effect knob may carry a click handler and its argument (the fx service reads both)
+    assert!(problem(&with(vec![Param {
+        on_click: true,
+        arg: 7,
+        ..e()
+    }]))
+    .is_none());
+    // a setting is not a knob: it has no click handler or argument
     assert_eq!(
         machine(Param {
+            unit: None,
             on_click: true,
-            ..e()
+            ..k()
         }),
         none("on_click")
     );

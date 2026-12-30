@@ -88,7 +88,7 @@ dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *desc);
     @param ui the handle from `dk_ui_open`
     @param title the title, cut to 23 characters
     @param items `n` texts, each cut to 79 characters. In "NAME\tREST", the REST parts start at the same column in all items
-    @param n the number of items, 1 to 32
+    @param n the number of items, 1 to 32. The firmware's choice window keeps the y position of every row in an array of 8 words, the title included: above 7 items a longer choice writes past the window's heap block (black box, crash). For more, use a DK_UI_LIST or DK_UI_WIDE menu (<dk/page/preset_list.h> is one for presets).
     @param done called as `done(arg, index)` with the selected item
     @param arg given to `done`
     @return 0 when shown; DK_E_BUSY when another dialog is open; DK_E_NOMEM when memory is full; -1 when `items` is NULL or `n` is out of range. On an error, `done` is not called

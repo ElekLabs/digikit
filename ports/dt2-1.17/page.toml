@@ -132,6 +132,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.shown_value"
+cpu = "cf"
+kind = "code"
+addr = 0x4006aa32
+len = 4
+sha256 = "f467eea18c7c737d4ccb9cf58c66adb26f524f460267d95fe322a0cf1b687ccc"
+mark = "D"
+rule = "fw/page:cf_words"
+
+[[anchor]]
 name = "cf.page.fn.view_page"
 cpu = "cf"
 kind = "code"
@@ -220,6 +230,26 @@ len = 6
 sha256 = "7d57eabb4f6aa50420b12c3e976b978d68840b65c1ed9ffd51222f66e114e88a"
 mark = "D"
 rule = "fw/page:cf_func"
+
+[[anchor]]
+name = "cf.page.site.param_key"
+cpu = "cf"
+kind = "code"
+addr = 0x4006cf20
+len = 8
+sha256 = "f3de9583badfe3696040f52def85b21106c91ea4a2c763bde7204317ef67adbe"
+mark = "D"
+rule = "fw/page:cf_words"
+
+[[anchor]]
+name = "cf.page.site.param_turn"
+cpu = "cf"
+kind = "code"
+addr = 0x4006cb14
+len = 8
+sha256 = "6b5979593d2cdf86959793bf1fa1a0520d01c563ef868a01522106ba1428cf5e"
+mark = "D"
+rule = "fw/page:cf_words"
 
 [[anchor]]
 name = "cf.page.site.sound_load_exit"
@@ -321,6 +351,24 @@ clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 len = 6
 kind = "stock"
 check = "4804747ca9c54fb6"
+
+[[hook]]
+name = "cf.page.hook.param_key"
+site = "cf.page.site.param_key"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 8
+kind = "tail"
+check = "f3de9583badfe369"
+
+[[hook]]
+name = "cf.page.hook.param_turn"
+site = "cf.page.site.param_turn"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 8
+kind = "tail"
+check = "6b5979593d2cdf86"
 
 [[hook]]
 name = "cf.page.hook.sound_load_exit"

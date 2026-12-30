@@ -22,6 +22,7 @@ use crate::pool::entry::Entry;
 use crate::pool::table::{PoolCell, PoolRequest, Snap};
 use crate::pool::Pool;
 use crate::pool_size::{CLIENTS, ENTRIES};
+use crate::stock::StockTracks;
 use crate::writes::Writes;
 use core::mem::MaybeUninit;
 use core::ptr::{addr_of_mut, write_volatile};
@@ -51,6 +52,8 @@ pub(crate) struct Tracks {
     owner: [usize; CLIENTS],
     local: [u32; CLIENTS],
     writes: Writes,
+    /// The stock-slot track table (no client; its writes share `writes`).
+    stock: StockTracks,
     /// Pool losses since the start (wrapping).
     lost: u32,
 }
@@ -64,6 +67,7 @@ impl Tracks {
             owner: [0; CLIENTS],
             local: [0; CLIENTS],
             writes: Writes::new(),
+            stock: StockTracks::new(),
             lost: 0,
         }
     }
@@ -316,6 +320,8 @@ impl Tracks {
             pool,
             writes: &mut self.writes,
         });
+        // SAFETY: the adapter's calls and the image's info table
+        unsafe { self.stock.step(core, pool, &mut self.writes) };
         // SAFETY: as above
         unsafe { self.writes.pump(core) };
     }

@@ -235,6 +235,17 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
         assert!(!HeldKeys::new(&core, |k| k == 0).holds_mode());
         assert!(!HeldKeys::new(&core, |_| false).holds_mode());
 
+        // every trig key counts as a held trig, a mode key does not
+        let p = crate::device::device_profile::profile(&core).unwrap();
+        for k in dkrt_sdk::keys::TRIG1..=dkrt_sdk::keys::TRIG16 {
+            let trig = p.key_code(k);
+            assert!(
+                HeldKeys::new(&core, |id| id == trig).holds_step(),
+                "device {id}: trig {trig}"
+            );
+        }
+        assert!(!HeldKeys::new(&core, |id| modes.contains(&id)).holds_step());
+
         // a mode key pressed between a press and its release cancels the click
         let v = [0u32; 64];
         let v = v.as_ptr() as *const u8;

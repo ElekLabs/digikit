@@ -1,4 +1,5 @@
 //! What a module declared of the effects (`Collection`), laid over the load scratch block: each effect and the knobs of its page.
+use crate::click::Action;
 use crate::image::{KIND_EFFECT, SERVICE_EFFECT};
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::keys::KeysCopy;
@@ -42,6 +43,8 @@ pub struct CParam {
     pub fdef: u32,
     /// the module's `dk_glyph` of the knob (an address in its image, 0: none)
     pub glyph: u32,
+    /// the callback of a click on the knob (`on_click` of the parameter entry) and its argument (`arg`); addresses in the module's image, 0: none
+    pub click: Action,
 }
 
 pub(crate) const F0: CFx = CFx {
@@ -61,6 +64,10 @@ pub(crate) const P0: CParam = CParam {
     fmax: 0,
     fdef: 0,
     glyph: 0,
+    click: Action {
+        callback: 0,
+        arg: 0,
+    },
 };
 
 /// What a module declared of the effects. The arrays are slices of the load scratch block (`CollectionSize::lay`): a module has as many effects as its header table lists keys,
@@ -157,6 +164,31 @@ impl Collection {
                 while i < self.nparam {
                     if usize::from(self.params[i].fx) == f && n < FX_KNOBS {
                         out[index][n] = self.params[i].glyph;
+                        n += 1;
+                    }
+                    i += 1;
+                }
+            }
+            f += 1;
+        }
+        out
+    }
+
+    /// The click action of each knob of each effect, by the effect's index in the module and the knob's place in its page, as [`Collection::glyphs`]: what `apply` registers.
+    pub fn clicks(&self) -> [[Action; FX_KNOBS]; MAX_FX] {
+        let mut out = [[Action {
+            callback: 0,
+            arg: 0,
+        }; FX_KNOBS]; MAX_FX];
+        let mut f = 0;
+        while f < self.nf {
+            let index = self.fxs[f].index as usize;
+            if index < MAX_FX {
+                let mut n = 0;
+                let mut i = 0;
+                while i < self.nparam {
+                    if usize::from(self.params[i].fx) == f && n < FX_KNOBS {
+                        out[index][n] = self.params[i].click;
                         n += 1;
                     }
                     i += 1;

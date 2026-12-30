@@ -4,6 +4,8 @@
 //!
 //! `sample_pool_info` (big-endian words, ColdFire): magic `DKSP`, version, a reserved word, then the addresses of `dkpool_load`, `dkpool_release`, `dkpool_check`,
 //! `dkpool_free_frames`, `dkpool_tick`, `dkpool_window_step` and the optional `dkpool_cancel` and `dkpool_peaks`. A table without `dkpool_window_step` is no backing: every backing has a window step.
+//! Word 2 is the table's length in words (0: 11, a table from before it was counted); the optional `dkpool_describe_slot` (word 11) is read only
+//! when the length covers it, as is the optional `dkpool_track_slot` (word 12).
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sdk::E_CONTRACT;
@@ -17,6 +19,8 @@ pub type CancelFn = unsafe extern "C" fn(u32);
 pub type PeaksFn = unsafe extern "C" fn(*const Handle, *mut u8, u32) -> i32;
 pub type WindowStepFn =
     unsafe extern "C" fn(*const Handle, *const u8, u32, u32, u32, *mut i16, *mut u32) -> i32;
+pub type DescribeSlotFn = unsafe extern "C" fn(u32, *mut Handle) -> i32;
+pub type TrackSlotFn = unsafe extern "C" fn(u32) -> i32;
 
 /// The calls of one adapter.
 #[derive(Clone, Copy)]
@@ -29,6 +33,8 @@ pub struct PoolFns {
     pub cancel: Option<CancelFn>,
     pub peaks: Option<PeaksFn>,
     pub window_step: WindowStepFn,
+    pub describe_slot: Option<DescribeSlotFn>,
+    pub track_slot: Option<TrackSlotFn>,
 }
 
 /// The magic word of `sample_pool_info` (`DKSP`) and the plug-in point version the service speaks.
@@ -97,6 +103,28 @@ impl Pool {
         }
     }
 
+    /// Describe a slot the project loaded (`dkpool_describe_slot`); `E_CONTRACT` when the adapter has no such call.
+    pub(crate) unsafe fn describe_slot(&self, slot: u32, out: *mut Handle) -> i32 {
+        match self.fns.and_then(|f| f.describe_slot) {
+            Some(f) => f(slot, out),
+            None => E_CONTRACT,
+        }
+    }
+
+    /// Can the adapter name and describe the slot of a track (`dkpool_track_slot` and `dkpool_describe_slot`)?
+    pub(crate) fn stock_present(&self) -> bool {
+        self.fns
+            .is_some_and(|f| f.describe_slot.is_some() && f.track_slot.is_some())
+    }
+
+    /// The raw sample-slot word of `track`'s Sound (`dkpool_track_slot`); `E_CONTRACT` when the adapter has no such call.
+    pub(crate) unsafe fn track_slot(&self, track: u32) -> i32 {
+        match self.fns.and_then(|f| f.track_slot) {
+            Some(f) => f(track),
+            None => E_CONTRACT,
+        }
+    }
+
     pub(crate) unsafe fn free_frames(&self) -> u32 {
         match self.fns {
             Some(f) => (f.free_frames)(),
@@ -153,6 +181,8 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
             return None;
         }
         let opt = |v: u32| if v == 0 { None } else { Some(DevAddr::new(v)) };
+        let len = if w(2) == 0 { 11 } else { w(2) as usize };
+        let at = |i: usize| if i < len { w(i) } else { 0 };
         if w(3) == 0 || w(4) == 0 || w(5) == 0 || w(6) == 0 || w(7) == 0 || w(10) == 0 {
             return None;
         }
@@ -165,6 +195,8 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
             cancel: opt(w(8)).map(|a| dkrt_abi::dev_fn!(a.get())),
             peaks: opt(w(9)).map(|a| dkrt_abi::dev_fn!(a.get())),
             window_step: dkrt_abi::dev_fn!(w(10)),
+            describe_slot: opt(at(11)).map(|a| dkrt_abi::dev_fn!(a.get())),
+            track_slot: opt(at(12)).map(|a| dkrt_abi::dev_fn!(a.get())),
         })
     }
 }
@@ -205,5 +237,7 @@ pub fn refusing() -> PoolFns {
         cancel: None,
         peaks: None,
         window_step: refuse_window,
+        describe_slot: None,
+        track_slot: None,
     }
 }

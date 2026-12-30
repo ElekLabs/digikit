@@ -473,8 +473,8 @@ A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused: parameters an
 
 ### 5.2 Declaring a machine
 
-A machine is declared by constant tables in `src/module.c` (`<dk/platform/declaration.h>`); no code runs. This is
-`modules/machine/fadedlimes/analog/src/module.c`, shortened to one parameter:
+A machine is declared by constant tables in `src/module.c` (`<dk/platform/declaration.h>`); no code runs. This is an
+example machine "Analog", shortened to one parameter:
 
 ```c
 #include <dk/core/module.h>

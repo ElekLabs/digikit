@@ -56,6 +56,16 @@ users = ["core/runtime", "core/services/machines"]
 doc = "The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe)."
 
 [[fn]]
+name = "cf.page.fn.shown_value"
+cpu = "cf"
+sig = "i32 (const u8 *view, u32 code, u8 *out_set)"
+devices = ["dt2", "dn2"]
+rule = { kind = "cf_words", as = "code", words = ["*", 0xffd870ff, 0x2f400010, 0x48d70c04, 0x4200266f, 0x0034246f, 0x002c4213, 0x1f40000e, 0x70ff2f40], offset = 2, len = 4 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "The value a parameter page shows for a code: with a trig held it asks the trig keys (view+0x6c) for the step and reads the step's lock through view slot 21 (+0x54) with the step number, else slot 21 with -1 (the track's value). `out_set` is cleared first and set to 1 when slot 36 (+0x90) of the view gave the value. Called by the stock page paint. UI task. DT2 0x4006aa32, DN2 0x4006538e, the same first 34 bytes."
+
+[[fn]]
 name = "cf.page.fn.view_page"
 cpu = "cf"
 sig = "u32 (const u8 *track_ref)"
@@ -425,6 +435,50 @@ mark = "D"
 context = "ui"
 users = ["core/services/fx"]
 doc = "A patch site of four bytes: the knob method of the Fx class, as for the Sound class, for the glyphs of the effect knobs of core/fx."
+
+# ---- the effect pages (FxPageView): the encoder click. FxPageView keeps the key and turn handlers of its base ParameterPageView (vtable slots 2 and 17; the class's
+# typeinfo and vtable come from tools/coldfire/rttiscan.py on the image). Those two functions are shared by every page that does not override them, so a hook there
+# sees the keys and turns of all such pages: the fx service acts only on a parameter code of its own effect rows. The functions lie in the Ghidra database's range, but
+# this checkout has none: each site is a `cf_words` signature of its first words (unique in the image).
+[[site]]
+name = "cf.page.site.param_key"
+cpu = "cf"
+rule.dt2 = { kind = "cf_words", as = "code", words = [0x4e56ffa8, 0x48d73cfc, 0x242e000c, 0x49f94011, 0x4984246e, 0x0008264c, 0x2f024e94, 0x588f7210], offset = 0, len = 8 }
+mark = "D"
+users = ["core/services/fx"]
+doc = "DT2 0x4006cf20: `ParameterPageView::vfunc_2`, the key handler that FxPageView inherits (also the UP/DOWN page keys of finding 50). Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10, as `cf.page.fn.source_key`). Entry: `link.w A6,-0x58; movem.l d2-d7/a2-a5,(sp)`, 8 bytes."
+
+[[site]]
+name = "cf.page.site.param_turn"
+cpu = "cf"
+rule.dt2 = { kind = "cf_words", as = "code", words = [0x4e56ffb0, 0x48d73cfc, 0x282e000c, 0x246e0008, 0x2f044eb9, 0x40111a02, 0x588f4a00, 0x67124878], offset = 0, len = 8 }
+mark = "D"
+users = ["core/services/fx"]
+doc = "DT2 0x4006cb14: `ParameterPageView::vfunc_17`, the encoder turn handler that FxPageView inherits (the stock turn path of the click design, FUN_4006cb14). Stack: 4(sp) = the view, 8(sp) = the event; the encoder is `event[3] - 1`. Entry: `link.w A6,-0x50; movem.l d2-d7/a2-a5,(sp)`, 8 bytes."
+
+[[hook]]
+name = "cf.page.hook.param_key"
+site = "cf.page.site.param_key"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # view at 4(sp), event at 8(sp); the stock handler always runs after the hook
+mark = "D"
+context = "ui"
+users = ["core/services/fx"]
+doc = "Entry of the shared parameter page key handler; the fx service watches the encoder keys of the effect pages and never consumes one."
+
+[[hook]]
+name = "cf.page.hook.param_turn"
+site = "cf.page.site.param_turn"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # view at 4(sp), event at 8(sp); the stock handler always runs after the hook
+mark = "D"
+context = "ui"
+users = ["core/services/fx"]
+doc = "Entry of the shared parameter page turn handler; a turn ends a pending click of the fx service. It never consumes one."
 
 # The pages of the machine's SRC view where the page count is set live (the Syntakt: one view serves every track, so its page vector cannot hold a count per type; finding 220).
 [[site]]

@@ -9,6 +9,7 @@ mod audit;
 mod claim;
 mod firmware_heap;
 mod guarded_block;
+mod heap_scrub;
 mod new_exit;
 mod refusal;
 mod runtime_memory;
@@ -25,6 +26,8 @@ pub(crate) use claim::{claim_for_device, claim_relay_pool};
 pub(crate) use firmware_heap::FirmwareHeap;
 #[cfg(test)]
 pub(crate) use guarded_block::GuardedBlock;
+#[cfg(not(test))]
+pub(crate) use heap_scrub::scrub_firmware_heap;
 pub(crate) use refusal::MemoryRefusal;
 pub use runtime_memory::RuntimeMemory;
 pub(crate) use runtime_memory::{boot_memory, runtime_memory, MemoryState};

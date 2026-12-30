@@ -10,6 +10,7 @@ mod live_kit;
 pub(crate) mod page_sizes;
 pub mod send_layout;
 mod send_table;
+mod word;
 #[rustfmt::skip]
 mod gen_device_facts;
 pub use bound_table::*;
@@ -22,3 +23,4 @@ pub(crate) use live_kit::*;
 pub(crate) use page_sizes::*;
 pub use send_table::slots;
 pub(crate) use send_table::{page_cells, send_info, tracks};
+pub use word::*;

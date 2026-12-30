@@ -4,6 +4,8 @@
 
 #[path = "../dsp_link/api.rs"]
 mod dsp_link;
+#[path = "../fx/api.rs"]
+mod fx;
 #[path = "../input/api.rs"]
 mod input;
 #[path = "../machines/api.rs"]
@@ -28,6 +30,7 @@ mod ui;
 mod usb_bulk;
 
 pub use dsp_link::*;
+pub use fx::*;
 pub use input::*;
 pub use machines::*;
 pub use midi::*;
@@ -46,14 +49,11 @@ pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, stat
 /// The callback type `page_input_fn` of `[handle.callbacks]`.
 pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, state: *const u8);
 
-/// The callback type `param_click_fn` of `[handle.callbacks]`.
-pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i32);
-
 /// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 252] = [
+pub const IMPORT_NAMES: [&str; 258] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -302,10 +302,16 @@ pub const IMPORT_NAMES: [&str; 252] = [
     "dk_focus_list_top",
     "dk_shortcuts_check",
     "dk_param_receive",
+    "dk_fx_param_on_click",
+    "dk_fx_param_set",
+    "dk_machine_show_sample_slot",
     "dk_midi_delete",
     "dk_midi_list",
     "dk_midi_revision",
     "dk_midi_save",
+    "dk_sample_stock_info",
+    "dk_sample_stock_open",
+    "dk_sample_stock_peaks_window",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -472,7 +478,7 @@ pub const BUILTIN_NAMES: [&str; 159] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 45] = [
+pub const PROVIDED: [(&str, &str); 51] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -514,8 +520,14 @@ pub const PROVIDED: [(&str, &str); 45] = [
     ("shortcuts", "dk_shortcuts_capture_result"),
     ("shortcuts", "dk_shortcuts_capture_cancel"),
     ("shortcuts", "dk_shortcuts_check"),
+    ("fx", "dk_fx_param_on_click"),
+    ("fx", "dk_fx_param_set"),
+    ("machines", "dk_machine_show_sample_slot"),
     ("midi", "dk_midi_delete"),
     ("midi", "dk_midi_list"),
     ("midi", "dk_midi_revision"),
     ("midi", "dk_midi_save"),
+    ("samples", "dk_sample_stock_info"),
+    ("samples", "dk_sample_stock_open"),
+    ("samples", "dk_sample_stock_peaks_window"),
 ];

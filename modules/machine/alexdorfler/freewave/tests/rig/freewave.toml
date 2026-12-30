@@ -1,0 +1,758 @@
+# alexdorfler/freewave on the SHARC-only rig: pitch, level and cost. Words are raw << 8: TABL (8 A + B), POS, WARP, MODE, OSCB, N/S (64 is none).
+# VOX and HOLLOW have no pitch case: the check needs a clear fundamental or a simple wave shape. Their frames are whole periods like the others.
+# 12,140 instructions per voice per block is the Digitakt II's share of 16 voices. Digitakt II only.
+
+[[case]]
+name = "BASIC: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { tables = 0, position = 0, warp = 0, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+
+[[case]]
+name = "RESO: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { tables = 2304, position = 0, warp = 0, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+
+[[case]]
+name = "ORGAN: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { tables = 6912, position = 0, warp = 0, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+
+[[case]]
+name = "FM: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { tables = 9216, position = 0, warp = 0, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+
+[[case]]
+name = "FOLD: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { tables = 16128, position = 0, warp = 0, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+
+[[case]]
+name = "BASIC: a low note keeps its pitch"
+devices = ["dt2"]
+[[case.step]]
+note = 36
+vel = 127
+params = { tables = 0, position = 12800, warp = 0, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 256
+[[case.check]]
+kind = "pitch-hz"
+expect = 65.406
+cents = 5.0
+
+[[case]]
+name = "BASIC: a high note keeps its pitch"
+devices = ["dt2"]
+[[case.step]]
+note = 105
+vel = 127
+params = { tables = 0, position = 12800, warp = 0, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 3520
+cents = 5.0
+
+[[case]]
+name = "SYNC, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 0, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI SYNC, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2048, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "BEND+, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 256, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI BEND+, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2304, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "BEND-, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 512, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI BEND-, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2560, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "PWM, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 768, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI PWM, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2816, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "ASYM, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1024, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI ASYM, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3072, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "QUANT, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1280, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI QUANT, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3328, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "FM, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1536, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI FM, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3584, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1792, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI RING, full warp, B and sub on: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3840, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "BASIC at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 0, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "BASIC at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 0, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "BASIC at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 0, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "RESO at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 2304, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "RESO at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 2304, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "RESO at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 2304, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "VOX at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 4608, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "VOX at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 4608, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "VOX at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 4608, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "ORGAN at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 6912, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "ORGAN at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 6912, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "ORGAN at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 6912, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "FM at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 9216, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "FM at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 9216, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "FM at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 9216, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "HOLLOW at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 11520, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "HOLLOW at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 11520, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "HOLLOW at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 11520, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "METAL at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 13824, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "METAL at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 13824, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "METAL at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 13824, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "FOLD at POS 0: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 16128, position = 0, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "FOLD at POS 64: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 16128, position = 16384, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+
+[[case]]
+name = "FOLD at POS 127: sounds and stays inside full scale"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { tables = 16128, position = 32512, warp = 0, warp_mode = 0, osc_b = 5120, noise_sub = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"

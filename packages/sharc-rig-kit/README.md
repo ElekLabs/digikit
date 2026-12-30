@@ -65,7 +65,7 @@ The machine and effect conformance on the rig (about 45 s for all 30 specs with 
 pnpm nx:pilot run-many -t test-dsp-conformance                    # cached contract checks for all modules
 pnpm nx:pilot run digikit/pluck:test-dsp-conformance               # fixed machine cases on both devices
 pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules     # uncached, accepts selectors and report overrides
-DIGI_CONFORM_MODULES=fadedlimes/analog DIGI_CONFORM_DEVICE=dt2 DIGI_JOBS=4 DIGI_CONFORM_REPORTS=/tmp/reports \
+DIGI_CONFORM_MODULES=digikit/pluck DIGI_CONFORM_DEVICE=dt2 DIGI_JOBS=4 DIGI_CONFORM_REPORTS=/tmp/reports \
   pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-conformance conformance/machine.test.ts
 ```
 
@@ -182,7 +182,7 @@ When the hash differs, the failure message adds a one-line verdict from `classif
 The report writes `out/rig/<key>/out.wav`, `ref.wav` (when the cache exists) and `plot.png` (waveform of the output over the reference, the difference, the band spectra of both) for every pinned case and prints one line per case. It runs the cases and changes nothing in the repository:
 
 ```sh
-DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/
+DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/digikit/pluck/tests/
 # DIGI_RIG_REPORT_FILE=PATH appends the lines to PATH (default: the temp directory, rig-report.txt)
 ```
 

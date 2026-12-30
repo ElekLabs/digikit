@@ -29,6 +29,9 @@
 use core::arch::global_asm;
 #[cfg(target_arch = "m68k")]
 use dkfw::view::ParameterPageViewVtable;
+// the click entries of the effect knobs (`click.rs`): the key and turn handlers the parameter pages share
+#[cfg(target_arch = "m68k")]
+global_asm!(include_str!("hooks-click.s"));
 #[cfg(target_arch = "m68k")]
 global_asm!(
     r#"

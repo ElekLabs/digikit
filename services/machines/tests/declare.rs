@@ -17,6 +17,8 @@ const DT2: Profile = Profile {
     tune_slot: 0,
     level_code: 0xd1,
     level_knob: 7,
+    sample_code: 0xcd,
+    sample_knob: 3,
     nslots: 6,
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
     tpl: [0xcc, 0xd1, 0x47, 0x32, 0xca, 0xcb],

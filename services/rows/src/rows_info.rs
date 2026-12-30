@@ -46,6 +46,8 @@ pub mod w {
     pub const KNOBS: usize = 45;
     pub const SLOT_BASE: usize = 46;
     pub const RESERVE_TEMPLATE: usize = 47;
+    pub const P_SAMPLE_CODE: usize = 48; // 0: the device has no stock sample slot row
+    pub const P_SAMPLE_KNOB: usize = 49;
     pub const PG_ROWS: usize = 50; // 0: the device keeps its knobs in the machine row
     pub const PG_ROW_SIZE: usize = 51;
     pub const PG_FIRST: usize = 52;

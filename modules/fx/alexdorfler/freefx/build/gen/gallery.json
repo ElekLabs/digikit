@@ -1,0 +1,41 @@
+{
+  "effects": [
+    {
+      "id": "freefx",
+      "knobs": [
+        {
+          "default": 14,
+          "display": 0,
+          "max": 63.5,
+          "min": 0,
+          "name": "Type",
+          "short": "TYPE"
+        },
+        {
+          "default": 1,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Edit 1",
+          "short": "EDIT1"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Edit 2",
+          "short": "EDIT2"
+        }
+      ],
+      "mix": 127,
+      "tab": "FFX",
+      "title": "Freefx"
+    }
+  ],
+  "machines": [],
+  "module": "alexdorfler/freefx",
+  "params": {
+    "dt2": []
+  }
+}

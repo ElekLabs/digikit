@@ -70,6 +70,16 @@ impl Detector {
         None
     }
 
+    /// Forget the press that is waiting: its release is no click.
+    pub fn drop_press(&mut self) {
+        self.enc = NONE;
+    }
+
+    /// Whether an encoder's press is waiting for its release.
+    pub fn pressed(&self) -> bool {
+        self.enc != NONE
+    }
+
     /// An encoder turn on `view`: the press that is waiting becomes a coarse step.
     pub fn turn(&mut self, view: usize) {
         if self.enc != NONE && self.view == view {

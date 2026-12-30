@@ -6,6 +6,10 @@ version = "0.15.0"
 name = "dk_machine_page_set_turn_scale"
 sig = "i32 (u32, u32)"
 
+[[import]]
+name = "dk_machine_show_sample_slot"
+sig = "void (dk_machine *)"
+
 [[record]]
 name = "action"
 kind = 4

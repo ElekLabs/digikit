@@ -1,0 +1,489 @@
+# alexdorfler/freesynth on the SHARC-only rig: pitch, level and cost of the sixteen oscillator types.
+# Parameter words are raw 0 .. 127 << 8 (TYPE 5 = 0x500, EDIT2 64 = 0x4000 is a bipolar control's 0).
+# Every case runs on the Digitakt II only for now: no Digitone II snapshot was at hand when these were written.
+# 12,140 instructions per voice per block is the Digitakt II's share of 16 voices.
+
+[[case]]
+name = "wave form saw: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 100
+params = { type = 0x0, wave = 0x0, edit_1 = 0x0, edit_2 = 0x4000, glide = 0x0, level = 0x6400 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+note = 69
+cents = 5.0
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.15
+max = 0.4
+[[case.check]]
+kind = "dc"
+blocks = [4, 64]
+max = 0.02
+
+[[case]]
+name = "wave form sine: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 100
+params = { type = 0x0, wave = 0x300, edit_1 = 0x0, edit_2 = 0x4000, glide = 0x0, level = 0x6400 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+note = 69
+cents = 2.0
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.15
+max = 0.3
+
+[[case]]
+name = "wave form pulse at EDIT1 127 is silent, as on the original"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 100
+params = { type = 0x0, wave = 0x100, edit_1 = 0x7f00, edit_2 = 0x4000, glide = 0x0, level = 0x6400 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+max = 0.01
+
+[[case]]
+name = "LEVEL 0 is silent"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 100
+params = { type = 0x0, wave = 0x0, edit_1 = 0x0, edit_2 = 0x4000, glide = 0x0, level = 0x0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+max = 0.0001
+
+[[case]]
+name = "glide on a voice's first note starts at its own pitch"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 100
+params = { type = 0x0, wave = 0x300, edit_1 = 0x0, edit_2 = 0x4000, glide = 0x7f00, level = 0x6400 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+note = 69
+cents = 2.0
+
+[[case]]
+name = "wave form, tri folded, osc 2 an octave up: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x0, wave = 0x200, edit_1 = 0x7f00, edit_2 = 0x6f00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "dual, saw + noise: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x100, wave = 0x400, edit_1 = 0x4000, edit_2 = 0x5000, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "chord, mMaj7 voicing +3, saw: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x200, wave = 0x0, edit_1 = 0x4200, edit_2 = 0x7f00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "unison, 6 squares, full detune: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x300, wave = 0x700, edit_1 = 0x7f00, edit_2 = 0x4000, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "ring mod, square x saw: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x400, wave = 0x500, edit_1 = 0x7f00, edit_2 = 0x6400, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "osc sync, saw, four octaves: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x500, wave = 0x0, edit_1 = 0x0, edit_2 = 0x7f00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "vpm, saw, full depth, harmonic 32: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x600, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x7f00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "ws type 2, full depth: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x700, wave = 0x100, edit_1 = 0x7f00, edit_2 = 0x5a00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "cross mod, saw by square, full depth: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x800, wave = 0x100, edit_1 = 0x7f00, edit_2 = 0x1e00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "additive, square, harmonics 32 and 0.25: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0x900, wave = 0x100, edit_1 = 0x7f00, edit_2 = 0x0, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "formant, full width, offset +63: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0xa00, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x7f00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "comb, noise, full feedback: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0xb00, wave = 0x400, edit_1 = 0x7f00, edit_2 = 0x0, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "comb, saw, full feedback, comb +1 octave: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0xb00, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x1f00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "noise, slow rate, HPF: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0xc00, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x7f00, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "noise, fast rate, LPF: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0xc00, wave = 0x0, edit_1 = 0x0, edit_2 = 0x100, glide = 0x0, level = 0x7f00 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "audio in+comb is silent: a machine has no audio input"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 100
+params = { type = 0xe00, wave = 0x0, edit_1 = 0x4000, edit_2 = 0x4000, glide = 0x0, level = 0x6400 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+max = 0.0001
+
+[[case]]
+name = "pcm+ws, a one-cycle sine in pool entry 0, no shaping: A4 plays at 440 Hz, fits the budget"
+devices = ["dt2"]
+pool_ctl = "_freesynth_sample_ctl"
+[[case.pool]]
+index = 0
+frames = 200
+rate = 52325
+channels = 1
+planes = "ref/pcm-sine.i16"
+[[case.step]]
+note = 69
+vel = 127
+params = { type = 0xf00, wave = 0x0, edit_1 = 0x0, edit_2 = 0x0, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.1
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "pcm+ws, full depth, Type2 character: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+pool_ctl = "_freesynth_sample_ctl"
+[[case.pool]]
+index = 0
+frames = 200
+rate = 52325
+channels = 1
+planes = "ref/pcm-sine.i16"
+[[case.step]]
+note = 69
+vel = 127
+params = { type = 0xf00, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x7f00, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.1
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "pcm+comb, full feedback, comb +1 octave: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+pool_ctl = "_freesynth_sample_ctl"
+[[case.pool]]
+index = 0
+frames = 200
+rate = 52325
+channels = 1
+planes = "ref/pcm-sine.i16"
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0xd00, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x1f00, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "pcm+comb with an empty pool is silent"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { type = 0xd00, wave = 0x0, edit_1 = 0x4000, edit_2 = 0x4000, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+max = 0.0001
+
+[[case]]
+name = "pcm+ws with an empty pool is silent"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { type = 0xf00, wave = 0x0, edit_1 = 0x4000, edit_2 = 0x4000, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+max = 0.0001

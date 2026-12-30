@@ -14,7 +14,7 @@
 |  27 the firmware parameter row size   28 the offset of `template` in a params.rows row   29 an empty string
 |  30 .. 44 the recipe of a parameter row: how each of the 15 words is made (the device file's `[rows] recipe`)
 |  45 knobs of a machine   46 the slot of knob 0   47 the template of a reserved parameter row
-|  48, 49 not used   50 .. 60 the page rows (0 on a device without): pages.rows, row size, pages.first, the first reserved, reserved rows, then the offsets of name, title, c0, machine, s0, and the `machine`
+|  48 the stock sample slot code a machine may ask for (0: none)   49 its knob   50 .. 60 the page rows (0 on a device without): pages.rows, row size, pages.first, the first reserved, reserved rows, then the offsets of name, title, c0, machine, s0, and the `machine`
 |     value of a free page row   61 .. 63 the mirror index of knob 0, the group size, the gap (recipe code 0x109)   64 the page map (mf_pagemap; 0: none)
 |  65 .. 86 the builder profile (the machine facts of the device file)
 |  87 machines.entries   88 mf_slotmap (a table of a device with a slot map)   89 the copy of the type reader (a device with page rows)   90 mf_list_stock (the stock display order)   91 pages.count
@@ -58,8 +58,8 @@ rows_info:
     .long   PROFILE_KNOBS               | 45 knobs per machine (descriptor fields f0 .. f7) or per page
     .long   PROFILE_SLOT_BASE           | 46 slot of knob 0
     .long   ROWS_B1_TEMPLATE            | 47 the template of a free reserved parameter row
-    .long   0                           | 48 (was the machine selection view: it is `machine_view` of core/ui)
-    .long   0                           | 49 (was the function that builds its items)
+    .long   PROFILE_SAMPLE_CODE         | 48 stock sample slot code (0: none; was 0 since the machine selection view moved to core/ui)
+    .long   PROFILE_SAMPLE_KNOB         | 49 its knob position
 .if ROWS_CAP_2
     .long   _rw_pg_rows                 | 50 page rows (pages.rows)
     .long   _rw_pg_row_size             | 51 page row size

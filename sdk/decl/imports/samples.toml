@@ -118,3 +118,39 @@ doc = "Gives the lowest and highest value of `columns` equal parts of a range of
 params = { p = "the pool, from `dk_sample_pool_open`", index = "the entry, 0 to 15", token = "the token from `dk_sample_pool_info`", first = "the first frame of the range", frames = "the number of frames; the range must be inside the sample", columns = "the number of parts, 1 to 128", out = "receives the pairs, on a 2-byte boundary", capacity = "the size of `out` in bytes, at least `columns` * 4" }
 returns = "`columns` when ready, 0 while they are computed, or a negative error"
 
+
+[[import]]
+name = "dk_sample_stock_open"
+service = "samples"
+provided = true
+wrapper = "exports"
+since = "0.8.4"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx)"
+doc = "Declare that the module's DSP reads the stock-slot track table (`_dv_strk_rec`, `_dv_strk_ctl`: per track the sample the track's own sample slot selects, docs/plans/stock-slot-tracks.md), so the samples service loads and keeps it filled."
+params = { ctx = "the context of your module" }
+returns = "0, or DK_E_CONTRACT on a device without a project pool (the table stays closed: the tracks play silence)"
+
+[[import]]
+name = "dk_sample_stock_info"
+service = "samples"
+provided = true
+wrapper = "exports"
+since = "0.8.5"
+context = "ui"
+sig = "i32 (u32 track, void *out)"
+doc = "Copy the 16-byte dk_sample_info (frames, rate, channels, token) of the sample the track's own sample slot selects (knob D of the stock SRC page). DK_E_NOT_FOUND when the slot is empty, before a kit is loaded or after a reset; DK_E_CONTRACT on a device without a project pool."
+params = { track = "the track, 0 to 15", out = "receives a `dk_sample_info`, 16 bytes; not changed on an error" }
+returns = "0, DK_E_NOT_FOUND, DK_E_CONTRACT or another negative error"
+
+[[import]]
+name = "dk_sample_stock_peaks_window"
+service = "samples"
+provided = true
+wrapper = "exports"
+since = "0.8.5"
+context = "ui"
+sig = "i32 (u32 track, u32 token, u32 first, u32 frames, u32 columns, void *out, u32 capacity)"
+doc = "Min/max of `columns` equal parts of the frames [first, first + frames) of the sample the track's own sample slot selects (`token` from dk_sample_stock_info), read from the card in the background. One window for all modules."
+params = { track = "the track, 0 to 15", token = "the token from `dk_sample_stock_info`", first = "the first frame of the range", frames = "the number of frames; the range must be inside the sample", columns = "the number of parts, 1 to 128", out = "receives the pairs, on a 2-byte boundary", capacity = "the size of `out` in bytes, at least `columns` * 4" }
+returns = "`columns` when ready, 0 while they are computed, or a negative error (DK_E_NOT_FOUND when the slot now holds another sample)"

@@ -1,0 +1,46 @@
+[module]
+id = "alexdorfler/tekk"
+version = "0.1.0"
+name = "Tekk"
+category = "machines"
+type = "machine"
+author = "alexdorfler"
+status = "experimental"
+summary = "A kick drum synth: sine body, sub octave, noise punch, drive and a tone lowpass under a decay envelope."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# `patchkit pack alexdorfler/tekk --device dt2|dn2 -o tekk.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
+# publishes the voice row and the machine row.
+# The machine is declared by constant tables in `src/module.c`. The id `tekk` is what the keys hash; the DSP symbols start with `tekk`
+# (`_render`, `_note_on`, `_desc`). `[uses.<device>]` (the rows and `record_bytes`, the payload of the records `init` commits) is written by `mise run module:check`.
+[[machine]]
+id = "tekk"
+
+[uses.dt2]
+"machines.param_rows" = 6
+"machines.page_rows" = 0
+"core.arena" = 604
+"machines.voice_cost" = 3576
+
+[uses.dn2]
+"machines.param_rows" = 6
+"machines.page_rows" = 1
+"core.arena" = 700
+"machines.voice_cost" = 3594
+
+[[object]]
+path = "build/tekk-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/tekk-dsp.dko.json"
+sources = ["src/dsp/tekk.s"]
+place = "dsp.l2"

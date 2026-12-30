@@ -1,0 +1,461 @@
+# alexdorfler/smash on the FX rig, written by tests/gen_ref.py: the routine against the formulas in float64.
+# params_f32 = [FX1, AMT1, FX2, AMT2, FX3, AMT3, BAND]; a type n is n + 0.5 (src/smash.h), an amount 0 .. 1.
+
+[[case]]
+name = "the routine matches the model: off"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [0.5, 0.0, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/off.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: gain-up"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [1.5, 0.7, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/gain-up.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: soft"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [2.5, 0.6, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/soft.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: knob-12"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [1.9999998, 0.6, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/knob-12.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: hard"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [3.5, 0.6, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/hard.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: hard-0"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [3.5, 0.0, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/hard-0.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: fuzz"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [4.5, 0.6, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/fuzz.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: half"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [5.5, 0.6, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/half.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: full"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [6.5, 0.9, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/full.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: phase"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [7.5, 0.3, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/phase.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: phase-1"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [7.5, 1.0, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/phase-1.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: flanger"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [8.5, 0.5, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/flanger.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: flanger-wet"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [9.5, 1.0, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/flanger-wet.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: ring"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [10.5, 0.2, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/ring.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: ring-wet"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [11.5, 0.9, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/ring-wet.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: lpf"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [12.5, 0.55, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lpf.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: lpf-res"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [13.5, 0.55, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lpf-res.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: lpf-peak"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [14.5, 0.4, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lpf-peak.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: bpf"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [15.5, 0.5, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/bpf.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: bpf-res"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [16.5, 0.7, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/bpf-res.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: hpf"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [18.5, 0.4, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/hpf.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: hpf-peak"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [20.5, 1.0, 0.5, 0.0, 0.5, 0.0, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/hpf-peak.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: hard-lpf-soft"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [3.5, 0.5, 13.5, 0.6, 2.5, 0.4, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/hard-lpf-soft.f32"
+channel = "both"
+atol = 1e-4
+
+[[case]]
+name = "the routine matches the model: flangers-in-all-slots"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [9.5, 0.2, 9.5, 0.6, 8.5, 0.9, 0.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/flangers-in-all-slots.f32"
+channel = "both"
+atol = 3e-4
+
+[[case]]
+name = "the routine matches the model: low-hard"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [3.5, 0.8, 0.5, 0.0, 0.5, 0.0, 1.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/low-hard.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: mid-fuzz"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [4.5, 0.8, 0.5, 0.0, 0.5, 0.0, 2.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/mid-fuzz.f32"
+channel = "both"
+atol = 5e-6
+
+[[case]]
+name = "the routine matches the model: high-full"
+
+[case.input]
+kind = "table"
+file = "ref/in.f32"
+
+[[case.step]]
+params_f32 = [6.5, 0.8, 0.5, 0.0, 0.5, 0.0, 3.5]
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/high-full.f32"
+channel = "both"
+atol = 5e-6

@@ -4,6 +4,7 @@
 //! The order of the parameter table is the order of the effect's words, and a saved project keeps a value by that place (`knobs/part_bytes`). A declaration has no page of
 //! its own for an effect: the page takes the effect's label, and its tab the short label.
 use super::*;
+use crate::click::Action;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::declared::{
     unit_kind, DeclaredCounts, DeclaredEffect, DeclaredParameter, EFFECT_SHORT,
@@ -93,6 +94,11 @@ impl Collection {
             fmax,
             fdef,
             glyph: parameter.glyph,
+            // the callback of a click on the knob (`on_click` of the parameter entry) and the pointer handed back to it (`arg`)
+            click: Action {
+                callback: parameter.on_click,
+                arg: parameter.arg,
+            },
             ..P0
         };
         (knob.name, knob.short) = (parameter.label, parameter.short_label);

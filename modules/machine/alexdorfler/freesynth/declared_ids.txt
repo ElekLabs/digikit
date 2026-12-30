@@ -1,0 +1,7 @@
+machine freesynth
+parameter freesynth type
+parameter freesynth wave
+parameter freesynth edit1
+parameter freesynth edit2
+parameter freesynth glide
+parameter freesynth level

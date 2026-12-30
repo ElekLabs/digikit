@@ -1,0 +1,8 @@
+effect smash
+parameter smash fx1
+parameter smash amt1
+parameter smash fx2
+parameter smash amt2
+parameter smash fx3
+parameter smash amt3
+parameter smash band

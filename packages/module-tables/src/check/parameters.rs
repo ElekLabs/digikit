@@ -91,12 +91,15 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
         unused(p.role() != 0, "role")?;
         unused(p.min_gap() != 0, "min_gap")?;
         unused(p.above().is_some(), "above")?;
-        unused(p.on_click().is_some(), "on_click")?;
-        unused(p.arg().is_some(), "arg")?;
         unused(
             u32::from(p.flags()) & layout::PARAMETER_FLAG_LATCHED != 0,
             "DK_PARAM_LATCHED",
         )?;
+    }
+    if kind == Kind::Setting {
+        // a setting is not a knob: no click handler or argument of its own
+        unused(p.on_click().is_some(), "on_click")?;
+        unused(p.arg().is_some(), "arg")?;
     }
     if kind != Kind::Setting {
         unused(p.scope() != 0, "scope")?;

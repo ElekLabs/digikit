@@ -1,0 +1,2234 @@
+# alexdorfler/freefx on the FX rig. params_f32 = [TYPE, EDIT1, EDIT2]; TYPE n.25 is type n (src/freefx.h), the edits are 0 .. 1.
+# The first four blocks of a case are dry (the type changes from none and the delay lines are cleared). Tone amplitudes are read after the smoothing and the filters settled.
+
+[[case]]
+name = "SHORT DELAY with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [2.25, 0.5, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "SHORT DELAY repeats after 1 ms and crosses to the other side"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [2.25, 0.0, 1.0]
+blocks = 23
+
+[[case.check]]
+kind = "peak"
+blocks = [5, 6]
+min = 0.49
+max = 0.51
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [6, 7]
+min = 0.34
+max = 0.36
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [8, 9]
+min = 0.24
+max = 0.25
+channel = "right"
+
+[[case]]
+name = "CHO/FLG moves and stays in range"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [5.25, 0.8, 0.5]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.5
+max = 2.0
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.5
+max = 2.0
+channel = "right"
+
+[[case]]
+name = "PHASER with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [6.25, 0.5, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "PHASER notches and stays in range"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [6.25, 1.0, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.1
+max = 1.5
+channel = "left"
+
+[[case]]
+name = "RING MOD with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [7.25, 0.5, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "RING MOD gives the sum and the difference, not the input"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [7.25, 0.5, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1320.0
+amp = 0.25
+tol = 0.01
+skip_blocks = 100
+channel = "left"
+
+[[case.check]]
+kind = "tone"
+freq = 680.0
+amp = 0.25
+tol = 0.01
+skip_blocks = 100
+channel = "left"
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.0
+tol = 0.01
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "COMPRESSOR with EDIT1 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [10.25, 0.0, 0.2]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.002
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "COMPRESSOR lifts a quiet tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.05
+
+[[case.step]]
+params_f32 = [10.25, 1.0, 0.2]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.25
+max = 0.4
+channel = "left"
+
+[[case]]
+name = "COMPRESSOR holds a loud tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 1.0
+
+[[case.step]]
+params_f32 = [10.25, 1.0, 0.2]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.95
+max = 1.15
+channel = "left"
+
+[[case]]
+name = "DISTORTION squares a tone and stays below full scale"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 200.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [11.25, 1.0, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.95
+max = 1.0
+channel = "left"
+
+[[case.check]]
+kind = "rms"
+blocks = [100, 200]
+min = 0.9
+max = 1.0
+channel = "left"
+
+[[case]]
+name = "DISTORTION with EDIT2 0 is silent"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 200.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [11.25, 1.0, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.0
+max = 0.0
+channel = "left"
+
+[[case]]
+name = "DECIMATOR with both edits 0 is nearly clean"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [12.25, 0.0, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "DECIMATOR at 750 Hz folds a 1 kHz tone to 250 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [12.25, 1.0, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 250.0
+amp = 0.413
+tol = 0.02
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "DECIMATOR with few bits gives no sound for a quiet tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.02
+
+[[case.step]]
+params_f32 = [12.25, 0.0, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.0
+max = 0.0
+channel = "left"
+
+[[case]]
+name = "EQ is flat in the middle"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [13.25, 0.5039370078740157, 0.5039370078740157]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "EQ lifts the low end"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 50.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [13.25, 1.0, 0.5039370078740157]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.45
+max = 0.58
+channel = "left"
+
+[[case]]
+name = "EQ cuts the low end"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 50.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [13.25, 0.0, 0.5039370078740157]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.08
+max = 0.2
+channel = "left"
+
+[[case]]
+name = "EQ lifts the high end"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 15000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [13.25, 0.5039370078740157, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.35
+max = 0.58
+channel = "left"
+
+[[case]]
+name = "LPF fully open passes 1 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [14.25, 1.0, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.47
+max = 0.51
+channel = "left"
+
+[[case]]
+name = "LPF at 1 kHz stops 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [14.25, 0.562, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.0
+max = 0.01
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.0
+max = 0.01
+channel = "right"
+
+[[case]]
+name = "LPF resonance lifts the cutoff"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [14.25, 0.562, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.6
+max = 0.95
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.6
+max = 0.95
+channel = "right"
+
+[[case]]
+name = "HPF fully down passes 1 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [15.25, 0.0, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.48
+max = 0.51
+channel = "left"
+
+[[case]]
+name = "HPF at 1 kHz stops 50 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 50.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [15.25, 0.562, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+min = 0.0
+max = 0.01
+channel = "left"
+
+[[case]]
+name = "a walk through all types stays finite and bounded"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 300.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [2.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [5.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [6.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [7.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [10.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [11.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [12.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [13.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [14.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [15.25, 0.7, 0.9]
+blocks = 6
+
+[[case.step]]
+params_f32 = [2.25, 0.7, 0.9]
+blocks = 6
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "peak"
+max = 7.9
+
+[[case]]
+name = "REVERB with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [0.25, 0.5, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 200
+
+[[case]]
+name = "REVERB rings on both sides after an impulse"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [0.25, 0.8, 1.0]
+blocks = 193
+
+[[case.check]]
+kind = "peak"
+blocks = [63, 193]
+min = 0.005
+max = 0.5
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [63, 193]
+min = 0.005
+max = 0.5
+channel = "right"
+
+[[case]]
+name = "REVERB with a short time is gone after 0.25 s"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [0.25, 0.0, 1.0]
+blocks = 201
+
+[[case.check]]
+kind = "peak"
+blocks = [51, 93]
+min = 0.001
+max = 0.5
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [173, 201]
+min = 0.0
+max = 0.0045
+channel = "left"
+
+[[case]]
+name = "REVERB at the longest time stays bounded on a loud tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 220.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [0.25, 1.0, 1.0]
+blocks = 3000
+
+[[case.check]]
+kind = "peak"
+blocks = [2000, 3000]
+min = 0.5
+max = 6.0
+channel = "left"
+
+[[case]]
+name = "TALKING MOD passes the first formant of a"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 730.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [8.25, 0.0, 0.5039370078740157]
+blocks = 400
+
+[[case.check]]
+kind = "tone"
+freq = 730.0
+amp = 0.5
+tol = 0.06
+skip_blocks = 200
+
+[[case]]
+name = "TALKING MOD stops what is between the formants of i"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 900.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [8.25, 0.5, 0.5039370078740157]
+blocks = 400
+
+[[case.check]]
+kind = "peak"
+blocks = [200, 400]
+min = 0.0
+max = 0.08
+channel = "left"
+
+[[case]]
+name = "PITCH SHIFTER in the middle passes the input"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [9.25, 0.5039370078740157, 1.0]
+blocks = 400
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 200
+
+[[case]]
+name = "PITCH SHIFTER an octave up removes the input tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 500.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [9.25, 0.7519685039370079, 1.0]
+blocks = 600
+
+[[case.check]]
+kind = "rms"
+blocks = [200, 600]
+min = 0.15
+max = 0.4
+channel = "left"
+
+[[case.check]]
+kind = "tone"
+freq = 500.0
+amp = 0.0
+tol = 0.01
+skip_blocks = 200
+
+[[case]]
+name = "the sides of a walk with REVERB, TALKING MOD and PITCH SHIFTER stay finite"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 300.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [0.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [8.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [9.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [0.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [14.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [9.25, 0.7, 0.9]
+blocks = 20
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "peak"
+max = 7.9
+
+[[case]]
+name = "BPM DELAY at 1/16 repeats after 6000 samples and crosses"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [1.25, 0.2047244094488189, 1.0]
+blocks = 403
+
+[[case.check]]
+kind = "peak"
+blocks = [13, 191]
+min = 0
+max = 0
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [191, 195]
+min = 0.17
+max = 0.36
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [13, 378]
+min = 0
+max = 0
+channel = "right"
+
+[[case.check]]
+kind = "peak"
+blocks = [379, 383]
+min = 0.08
+max = 0.25
+channel = "right"
+
+[[case]]
+name = "BPM DELAY at 1/4 runs at half the rate and keeps the time"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [1.25, 0.5826771653543307, 1.0]
+blocks = 803
+
+[[case.check]]
+kind = "peak"
+blocks = [13, 753]
+min = 0
+max = 0
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [753, 758]
+min = 0.08
+max = 0.3
+channel = "left"
+
+[[case]]
+name = "BPM DELAY passes a tone at its level"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 440.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [1.25, 0.2047244094488189, 0.5]
+blocks = 180
+
+[[case.check]]
+kind = "tone"
+freq = 440.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 10
+
+[[case]]
+name = "BPM DELAY at 1/1 stays bounded on a loud tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 220.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [1.25, 1.0, 1.0]
+blocks = 8000
+
+[[case.check]]
+kind = "peak"
+blocks = [6000, 8000]
+min = 0.5
+max = 4.5
+channel = "left"
+
+[[case]]
+name = "MOD DELAY repeats the left input on both sides"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [3.25, 0.2047244094488189, 1.0]
+blocks = 233
+
+[[case.check]]
+kind = "peak"
+blocks = [186, 200]
+min = 0.05
+max = 0.2
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [186, 200]
+min = 0.05
+max = 0.2
+channel = "right"
+
+[[case]]
+name = "GRAIN SHIFTER with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [4.25, 0.5, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+
+[[case]]
+name = "GRAIN SHIFTER repeats the first slice on both sides"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [4.25, 0.8976377952755905, 1.0]
+blocks = 83
+
+[[case.check]]
+kind = "peak"
+blocks = [16, 18]
+min = 0.15
+max = 0.26
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [28, 30]
+min = 0.15
+max = 0.26
+channel = "right"
+
+[[case]]
+name = "a walk through the tempo types stays finite and bounded"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 300.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [1.25, 0.2, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [3.25, 0.9, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [4.25, 0.5, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [1.25, 1.0, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [2.25, 0.4, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [4.25, 1.0, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [3.25, 0.1, 0.9]
+blocks = 60
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "peak"
+max = 7.9
+
+# The second set: types 16 .. 47 (src/freefx.h). The rig plays 120 BPM.
+
+[[case]]
+name = "WET REVERB with EDIT2 1 has no dry part"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [20.25, 0.5, 1.0]
+blocks = 123
+
+[[case.check]]
+kind = "peak"
+blocks = [5, 6]
+channel = "left"
+max = 0.001
+
+[[case.check]]
+kind = "peak"
+blocks = [69, 123]
+channel = "left"
+min = 0.005
+
+[[case]]
+name = "ROOM REVERB with a short time is gone after a tenth of a second"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [19.25, 0.0, 1.0]
+blocks = 201
+
+[[case.check]]
+kind = "peak"
+blocks = [69, 103]
+channel = "left"
+min = 0.005
+
+[[case.check]]
+kind = "peak"
+blocks = [173, 201]
+channel = "left"
+max = 0.004
+
+[[case]]
+name = "LOOPER passes the input until EDIT2 is past the middle"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [21.25, 0.75, 0.4]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "LOOPER holds what it heard"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [21.25, 0.75, 0.0]
+blocks = 500
+
+[[case.step]]
+params_f32 = [21.25, 0.75, 1.0]
+blocks = 400
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.48
+tol = 0.03
+skip_blocks = 600
+channel = "left"
+
+[[case]]
+name = "PITCH LOOPER at 1 plays the loop an octave up"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [22.25, 0.75, 0.0]
+blocks = 500
+
+[[case.step]]
+params_f32 = [22.25, 0.75, 1.0]
+blocks = 400
+
+[[case.check]]
+kind = "tone"
+freq = 2000.0
+amp = 0.46
+tol = 0.04
+skip_blocks = 600
+channel = "left"
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.0
+tol = 0.03
+skip_blocks = 600
+channel = "left"
+
+[[case]]
+name = "LOOPER switched on holding records its loop first"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [21.25, 0.75, 1.0]
+blocks = 900
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.48
+tol = 0.03
+skip_blocks = 600
+channel = "left"
+
+[[case]]
+name = "PITCH LOOPER switched on holding records its loop first"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [22.25, 0.75, 1.0]
+blocks = 900
+
+[[case.check]]
+kind = "tone"
+freq = 2000.0
+amp = 0.46
+tol = 0.04
+skip_blocks = 600
+channel = "left"
+
+[[case]]
+name = "VINYL BREAK at 0.5 falls to half the speed"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [26.25, 0.0, 0.0]
+blocks = 300
+
+[[case.step]]
+params_f32 = [26.25, 0.5, 0.0]
+blocks = 500
+
+[[case.check]]
+kind = "tone"
+freq = 500.0
+amp = 0.48
+tol = 0.03
+skip_blocks = 500
+channel = "left"
+
+[[case]]
+name = "VINYL BREAK at 1 stands still"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [26.25, 0.0, 0.0]
+blocks = 100
+
+[[case.step]]
+params_f32 = [26.25, 1.0, 0.0]
+blocks = 700
+
+[[case.check]]
+kind = "peak"
+blocks = [600, 800]
+channel = "left"
+max = 0.02
+
+[[case]]
+name = "VINYL BREAK released is the input"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [26.25, 1.0, 0.0]
+blocks = 200
+
+[[case.step]]
+params_f32 = [26.25, 0.0, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 300
+channel = "left"
+
+[[case]]
+name = "STEP SHIFTER with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [23.25, 0.5, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "SLICER shuts the second half of every sixteenth"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [24.25, 0.2, 1.0]
+blocks = 373
+
+[[case.check]]
+kind = "peak"
+blocks = [8, 93]
+channel = "left"
+min = 0.49
+
+[[case.check]]
+kind = "peak"
+blocks = [103, 188]
+channel = "left"
+max = 0.02
+
+[[case.check]]
+kind = "peak"
+blocks = [195, 283]
+channel = "left"
+min = 0.49
+
+[[case]]
+name = "AUTO PAN with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [33.25, 0.5, 0.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "LIMITER keeps a driven tone under full scale"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [30.25, 1.0, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [20, 200]
+channel = "left"
+min = 0.95
+max = 1.001
+
+[[case]]
+name = "LIMITER with EDIT1 0 and EDIT2 1 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [30.25, 0.0, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "TUBE EQ in the middle keeps a quiet tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.05
+
+[[case.step]]
+params_f32 = [29.25, 0.5039, 0.5039]
+blocks = 200
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.065
+tol = 0.003
+skip_blocks = 100
+channel = "left"
+
+[[case]]
+name = "TOUCH WAH opens with the level"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [28.25, 0.5, 1.0]
+blocks = 400
+
+[[case.check]]
+kind = "peak"
+blocks = [300, 400]
+channel = "left"
+min = 0.02
+
+[[case]]
+name = "XY PHASER notches a tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [32.25, 0.5, 1.0]
+blocks = 200
+
+[[case.check]]
+kind = "peak"
+blocks = [100, 200]
+channel = "left"
+min = 0.05
+max = 0.75
+
+[[case]]
+name = "LPF MS at 1 kHz passes 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [34.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 100.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "LPF MS at 1 kHz stops 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [34.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "peak"
+blocks = [200, 300]
+channel = "left"
+max = 0.00091
+
+[[case]]
+name = "LPF MG at 1 kHz passes 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [35.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 100.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "LPF MG at 1 kHz stops 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [35.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "peak"
+blocks = [200, 300]
+channel = "left"
+max = 0.00013
+
+[[case]]
+name = "LPF P5 at 1 kHz passes 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [36.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 100.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "LPF P5 at 1 kHz stops 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [36.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "peak"
+blocks = [200, 300]
+channel = "left"
+max = 0.00013
+
+[[case]]
+name = "LPF OB at 1 kHz passes 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [37.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 100.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "LPF OB at 1 kHz stops 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [37.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "peak"
+blocks = [200, 300]
+channel = "left"
+max = 0.00104
+
+[[case]]
+name = "LPF ACID at 1 kHz passes 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [38.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 100.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "LPF ACID at 1 kHz stops 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [38.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "peak"
+blocks = [200, 300]
+channel = "left"
+max = 0.00026
+
+[[case]]
+name = "HPF MS at 1 kHz passes 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [39.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 10000.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "HPF MS at 1 kHz stops 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [39.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.00127
+
+[[case]]
+name = "HPF P5 at 1 kHz passes 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [40.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 10000.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "HPF P5 at 1 kHz stops 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [40.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.00013
+
+[[case]]
+name = "HPF OB at 1 kHz passes 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [41.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 10000.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "HPF OB at 1 kHz stops 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [41.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.0013
+
+[[case]]
+name = "HPF ACID at 1 kHz passes 10 kHz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 10000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [42.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 10000.0
+amp = 0.099
+tol = 0.002
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "HPF ACID at 1 kHz stops 100 Hz"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 100.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [42.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.00013
+
+[[case]]
+name = "BPF passes its centre"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [43.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.1
+tol = 0.003
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "BPF stops what is far below"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 60.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [43.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.025
+
+[[case]]
+name = "BPF MS passes its centre"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [44.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.099
+tol = 0.003
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "BPF MS stops what is far below"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 60.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [44.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.025
+
+[[case]]
+name = "BPF P5 passes its centre"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [45.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.1
+tol = 0.003
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "BPF P5 stops what is far below"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 60.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [45.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.025
+
+[[case]]
+name = "BPF OB passes its centre"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [46.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.1
+tol = 0.003
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "BPF OB stops what is far below"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 60.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [46.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.025
+
+[[case]]
+name = "BPF ACID passes its centre"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [47.25, 0.562, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.07
+tol = 0.003
+skip_blocks = 200
+channel = "left"
+
+[[case]]
+name = "BPF ACID stops what is far below"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 60.0
+amp = 0.1
+
+[[case.step]]
+params_f32 = [47.25, 0.562, 0.0]
+blocks = 600
+
+[[case.check]]
+kind = "peak"
+blocks = [400, 600]
+channel = "left"
+max = 0.025
+
+[[case]]
+name = "every type of the second set stays finite and bounded on a loud tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 300.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [16.25, 0.0, 1.0]
+blocks = 30
+
+[[case.step]]
+params_f32 = [23.25, 0.37, 0.77]
+blocks = 30
+
+[[case.step]]
+params_f32 = [30.25, 0.74, 0.54]
+blocks = 30
+
+[[case.step]]
+params_f32 = [37.25, 0.11, 0.31]
+blocks = 30
+
+[[case.step]]
+params_f32 = [44.25, 0.48, 0.08]
+blocks = 30
+
+[[case.step]]
+params_f32 = [19.25, 0.85, 0.85]
+blocks = 30
+
+[[case.step]]
+params_f32 = [26.25, 0.22, 0.62]
+blocks = 30
+
+[[case.step]]
+params_f32 = [33.25, 0.59, 0.39]
+blocks = 30
+
+[[case.step]]
+params_f32 = [40.25, 0.96, 0.16]
+blocks = 30
+
+[[case.step]]
+params_f32 = [47.25, 0.33, 0.93]
+blocks = 30
+
+[[case.step]]
+params_f32 = [22.25, 0.7, 0.7]
+blocks = 30
+
+[[case.step]]
+params_f32 = [29.25, 0.07, 0.47]
+blocks = 30
+
+[[case.step]]
+params_f32 = [36.25, 0.44, 0.24]
+blocks = 30
+
+[[case.step]]
+params_f32 = [43.25, 0.81, 0.01]
+blocks = 30
+
+[[case.step]]
+params_f32 = [18.25, 0.18, 0.78]
+blocks = 30
+
+[[case.step]]
+params_f32 = [25.25, 0.55, 0.55]
+blocks = 30
+
+[[case.step]]
+params_f32 = [32.25, 0.92, 0.32]
+blocks = 30
+
+[[case.step]]
+params_f32 = [39.25, 0.29, 0.09]
+blocks = 30
+
+[[case.step]]
+params_f32 = [46.25, 0.66, 0.86]
+blocks = 30
+
+[[case.step]]
+params_f32 = [21.25, 0.03, 0.63]
+blocks = 30
+
+[[case.step]]
+params_f32 = [28.25, 0.4, 0.4]
+blocks = 30
+
+[[case.step]]
+params_f32 = [35.25, 0.77, 0.17]
+blocks = 30
+
+[[case.step]]
+params_f32 = [42.25, 0.14, 0.94]
+blocks = 30
+
+[[case.step]]
+params_f32 = [17.25, 0.51, 0.71]
+blocks = 30
+
+[[case.step]]
+params_f32 = [24.25, 0.88, 0.48]
+blocks = 30
+
+[[case.step]]
+params_f32 = [31.25, 0.25, 0.25]
+blocks = 30
+
+[[case.step]]
+params_f32 = [38.25, 0.62, 0.02]
+blocks = 30
+
+[[case.step]]
+params_f32 = [45.25, 0.99, 0.79]
+blocks = 30
+
+[[case.step]]
+params_f32 = [20.25, 0.36, 0.56]
+blocks = 30
+
+[[case.step]]
+params_f32 = [27.25, 0.73, 0.33]
+blocks = 30
+
+[[case.step]]
+params_f32 = [34.25, 0.1, 0.1]
+blocks = 30
+
+[[case.step]]
+params_f32 = [41.25, 0.47, 0.87]
+blocks = 30
+
+[[case.step]]
+params_f32 = [16.25, 0.84, 0.64]
+blocks = 30
+
+[[case.step]]
+params_f32 = [23.25, 0.21, 0.41]
+blocks = 30
+
+[[case.step]]
+params_f32 = [30.25, 0.58, 0.18]
+blocks = 30
+
+[[case.step]]
+params_f32 = [37.25, 0.95, 0.95]
+blocks = 30
+
+[[case.step]]
+params_f32 = [44.25, 0.32, 0.72]
+blocks = 30
+
+[[case.step]]
+params_f32 = [19.25, 0.69, 0.49]
+blocks = 30
+
+[[case.step]]
+params_f32 = [26.25, 0.06, 0.26]
+blocks = 30
+
+[[case.step]]
+params_f32 = [33.25, 0.43, 0.03]
+blocks = 30
+
+[[case.step]]
+params_f32 = [40.25, 0.8, 0.8]
+blocks = 30
+
+[[case.step]]
+params_f32 = [47.25, 0.17, 0.57]
+blocks = 30
+
+[[case.step]]
+params_f32 = [22.25, 0.54, 0.34]
+blocks = 30
+
+[[case.step]]
+params_f32 = [29.25, 0.91, 0.11]
+blocks = 30
+
+[[case.step]]
+params_f32 = [36.25, 0.28, 0.88]
+blocks = 30
+
+[[case.step]]
+params_f32 = [43.25, 0.65, 0.65]
+blocks = 30
+
+[[case.step]]
+params_f32 = [18.25, 0.02, 0.42]
+blocks = 30
+
+[[case.step]]
+params_f32 = [25.25, 0.39, 0.19]
+blocks = 30
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "peak"
+max = 7.91

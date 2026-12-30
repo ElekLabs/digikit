@@ -14,6 +14,7 @@
 //! The job and its data cell are in `peak_job.rs`, what a call asks for in `window_ask.rs` and what the service file gives at its start in `job_link.rs`.
 pub mod job_link;
 mod peak_job;
+pub(crate) mod stock;
 pub mod window_ask;
 
 use crate::pool::answer::Answer;

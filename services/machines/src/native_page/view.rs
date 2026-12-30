@@ -15,7 +15,7 @@ pub trait View {
     fn native_type(&self) -> i32;
     /// The selected track.
     fn track(&self) -> u32;
-    /// A parameter value by code, read with the "current" selector (-1).
+    /// The value the stock page shows for a code: the lock of a held trig, else the track's value.
     fn value(&self, code: u32) -> i32;
     fn invalidate(&self);
 }

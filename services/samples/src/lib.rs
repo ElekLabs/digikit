@@ -30,4 +30,5 @@ pub mod peak_windows;
 pub mod pool;
 mod pool_size;
 pub mod samples;
+mod stock;
 mod writes;

@@ -60,6 +60,12 @@ typedef struct dk_trig_edit dk_trig_edit;
 typedef struct dk_param_id dk_param_id;
 /** The facts of a parameter. <dk/platform/parameters.h> defines the struct. */
 typedef struct dk_param_info_t dk_param_info_t;
+/** One machine of a module, from the machines service: its declaration table is a
+    `dk_machine_def` (<dk/platform/declaration.h>). */
+typedef struct dk_machine dk_machine;
+/** One parameter of a module: a knob of a machine or an effect, from the declaration tables
+    (<dk/platform/declaration.h>). */
+typedef struct dk_param dk_param;
 
 /* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */
 /** Tells the module that a listing (`dk_files_list`) can be ready. It runs later in the UI task.

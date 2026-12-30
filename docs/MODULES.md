@@ -38,7 +38,7 @@ A service is planned, not built (see section 4). It will be a module with a role
 ## 2. Files of a module
 
 ```text
-modules/machine/fadedlimes/analog/
+modules/machine/AUTHOR/analog/
   module.toml          identity, [[machine]] list, [uses.<device>] counts
   src/module.c         the entry point and the declaration tables
   src/dsp/analog.s     SHARC code
@@ -124,7 +124,7 @@ Until the registry exists, the stub and the `init` check above are the only mech
 
 A module declares its content in constant tables of `src/module.c` (`<dk/platform/declaration.h>`): machines, effects, parameters and pages. No code of the module runs for it. The design is in [the parameter table](design/parameter-table.md).
 
-The Analog machine (`modules/machine/fadedlimes/analog/src/module.c`) is the shortest example: one machine and four parameters. The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a knob page, a canvas page over the stock overlay, a wide canvas page, a click handler and a sample pool.
+The Pluck machine (`modules/machine/digikit/pluck/src/module.c`) is the shortest example: one machine and four parameters. The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a knob page, a canvas page over the stock overlay, a wide canvas page, a click handler and a sample pool.
 
 ### The services read the tables; the commit decides
 

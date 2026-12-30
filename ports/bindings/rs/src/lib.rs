@@ -256,6 +256,24 @@ pub mod mem {
         pub static HEAP_DESC_LIT: u8;
     }
 
+    unsafe extern "C" {
+        /// The 4-byte literal at +0x14 of operator new (`lea lock,a2`): the address of the firmware's mutex lock function. core/health calls it to take the heap mutex.
+        #[link_name = "cf.mem.site.heap.lock_lit"]
+        pub static HEAP_LOCK_LIT: u8;
+    }
+
+    unsafe extern "C" {
+        /// `operator new` (the 32 MiB buddy allocator, finding 01), the same code on all four images: its first lines take the heap mutex (`pea mutex; lea lock,a2; jsr (a2)`), test the descriptor (`tst.l desc`) and later release the mutex (`lea unlock,a5`).
+        #[link_name = "cf.mem.site.heap.mutex_lit"]
+        pub static HEAP_MUTEX_LIT: u8;
+    }
+
+    unsafe extern "C" {
+        /// The 4-byte literal at +0x92 of operator new (`lea unlock,a5`): the address of the firmware's mutex unlock function. core/health calls it to release the heap mutex.
+        #[link_name = "cf.mem.site.heap.unlock_lit"]
+        pub static HEAP_UNLOCK_LIT: u8;
+    }
+
     /// Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.
     pub type NewExitHook = unsafe extern "C" fn(block: *mut u8, size: u32);
 }
@@ -662,6 +680,12 @@ pub mod page {
         /// `setPage(view, index)` of `ParameterPageView` (vtable slot 32, `FxPageView` too): clamps the index to the page list, stores it and refreshes the knobs. It reads `begin` and `end` of the list only to count it.
         #[link_name = "cf.page.fn.set_page"]
         pub fn set_page(view: *mut u8, index: u32);
+    }
+
+    unsafe extern "C" {
+        /// The value a parameter page shows for a code: with a trig held it asks the trig keys (view+0x6c) for the step and reads the step's lock through view slot 21 (+0x54) with the step number, else slot 21 with -1 (the track's value). `out_set` is cleared first and set to 1 when slot 36 (+0x90) of the view gave the value. Called by the stock page paint. UI task. DT2 0x4006aa32, DN2 0x4006538e, the same first 34 bytes.
+        #[link_name = "cf.page.fn.shown_value"]
+        pub fn shown_value(view: *const u8, code: u32, out_set: *mut u8) -> i32;
     }
 
     // cf.page.fn.source_code: no sig yet

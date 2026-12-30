@@ -8,6 +8,7 @@
 //! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state, the link's live values of the
 //! row, then the send cell and amounts.
 use super::Fx;
+use crate::click::Action;
 use crate::effects::{Effect, ModuleId, ModuleOwner, RowSet};
 use crate::image;
 use crate::route::routes_of;
@@ -19,8 +20,8 @@ use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY, E_PAGE_FULL, OK};
 
 impl Fx {
     /// Load the effect of the EFFECT record `b` of module `module` into the row the DSP part claimed for it: decide (reads only), take (the knob rows, then the send cell; a refusal of the
-    /// send cell gives the knob rows back), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`glyph` of a parameter entry; 0: stock).
-    /// The status of the first refusal, or `OK`.
+    /// send cell gives the knob rows back), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`glyph` of a parameter entry; 0: stock), `clicks` the
+    /// callbacks a click on its knob runs (`on_click` and `arg` of its parameter entries; none: callback 0). The status of the first refusal, or `OK`.
     ///
     /// # Safety
     /// `b` is a validated EFFECT record; the UI task runs it.
@@ -30,6 +31,7 @@ impl Fx {
         module: ModuleOwner,
         b: *const u8,
         glyphs: &[u32],
+        clicks: &[Action; crate::declared::FX_KNOBS],
     ) -> i32 {
         let inf = image::info(core);
         if inf.is_null() {
@@ -84,6 +86,8 @@ impl Fx {
         self.route_view.publish(core, &self.effects);
         self.knobs
             .register_glyphs(core, k, glyphs, rd32(b.add(8)) as usize);
+        // the callbacks a click on the effect's knobs runs, on the row its page took
+        self.clicks.set_row(k, owner, clicks);
         OK
     }
 

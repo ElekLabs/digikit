@@ -87,6 +87,7 @@ pub const SHORTCUT_NO_ROOM: u16 = 86;
 pub const BINDINGS_DAMAGED: u16 = 87;
 pub const BINDINGS_FORGOTTEN: u16 = 88;
 pub const DECLARATION_REFUSED: u16 = 89;
+pub const POOL_STOCK: u16 = 90;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

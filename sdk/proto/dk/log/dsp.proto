@@ -73,6 +73,15 @@ message PoolInvalid {
   uint32 count = 4;
 }
 
+// The samples service's stock-slot track table (docs/plans/stock-slot-tracks.md), info level, when what a track sees changes: `track` 0..15 (0xff: the table itself, `raw` then 1 bound, 2 no adapter call, 3 no DSP table, `slot` and `result` the DSP addresses of the records and the controls), `raw` the track's Sound word 28 (negative: no kit), `slot` the slot id it names, `result` what describing it gave (0: a sample). A step of a track's publish has `track` | 0x100 | state << 12 (2 queued, 1 closing, 0 done), `raw` the frames and `result` the publish result when done (1 landed, negative: given up).
+message PoolStock {
+  option (dk.log_id) = 90;
+  uint32 track = 1;
+  int32 raw = 2;
+  uint32 slot = 3;
+  int32 result = 4;
+}
+
 // one event of the DSP link queue (info level; an error is at warn level; none is kept in the small ring): `what` 1 submit (owner, id, kind | steps << 8, bytes), 2 start
 // (owner, id), 3 done (owner, id), 4 error (owner, id, link error code, step), 5 resend of a live word (slot, version, attempt), 6 live word taken (slot, version, window, word).
 // The owner is 0 loader, 1 tracks, 2 core, 0xff a live word (its id is 0x8000 | slot).

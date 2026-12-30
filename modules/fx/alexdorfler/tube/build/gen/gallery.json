@@ -1,0 +1,33 @@
+{
+  "effects": [
+    {
+      "id": "tube",
+      "knobs": [
+        {
+          "default": 0.5,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Gain",
+          "short": "GAIN"
+        },
+        {
+          "default": 1,
+          "display": 0,
+          "max": 1.2699999809265137,
+          "min": 0,
+          "name": "Level",
+          "short": "LEV"
+        }
+      ],
+      "mix": 127,
+      "tab": "TUB",
+      "title": "Tube"
+    }
+  ],
+  "machines": [],
+  "module": "alexdorfler/tube",
+  "params": {
+    "dt2": []
+  }
+}

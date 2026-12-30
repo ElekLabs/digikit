@@ -1,6 +1,0 @@
-# The ids of this module's declaration tables. Saved projects name a value by its id: add new ids, never remove, rename or reorder one.
-machine pd
-parameter pd pd
-parameter pd curve
-parameter pd det
-parameter pd fold

@@ -1,7 +1,0 @@
-machine tb303
-parameter tb303 wave
-parameter tb303 accent
-parameter tb303 cutoff
-parameter tb303 resonance
-parameter tb303 env-mod
-parameter tb303 decay

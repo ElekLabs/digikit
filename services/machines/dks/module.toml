@@ -26,6 +26,13 @@ conflicts = []
 name = "cf.machine.fn.list.entry"
 devices = ["dt2", "dn2"]
 
+# The value a parameter page shows for a code: only the Digitakt II and Digitone II have it (the
+# Syntakt rule for the name is not declared yet). The machines file guards the call (call_if_bound
+# in native.rs), so on the Syntakt it reads nothing and the stock path answers.
+[[firmware]]
+name = "cf.page.fn.shown_value"
+devices = ["dn2", "dt2"]
+
 # Only the Syntakt has them.
 [[firmware]]
 name = "cf.page.fn.source_multi_code"

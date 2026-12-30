@@ -19,10 +19,18 @@ use dkrt_sdk::sample_tracks::{Strack, TRACKS};
 
 use crate::pool_size::CLIENTS;
 
+/// The table slots: one per client, and the stock-slot track table (`crate::stock`) last.
+pub(crate) const SLOTS: usize = CLIENTS + 1;
+/// The slot of the stock-slot track table.
+pub(crate) const STOCK: usize = CLIENTS;
+
 const OP_NONE: u8 = 0;
 const OP_CLOSE: u8 = 1;
 const OP_PUBLISH: u8 = 2;
 const OP_FAILED: u8 = 3;
+/// Zero a track's record and control set (a table whose memory starts undefined: the stock-slot table in core/dsp-link's area, which is bss
+/// that nothing zeroes): `ready` first, then the rest of the record, then the control set.
+const OP_CLEAR: u8 = 4;
 /// Refusals of one write before the op is given up.
 const TRIES: u8 = 8;
 
@@ -43,34 +51,34 @@ const OP0: Op = Op {
 
 /// Has the op written everything?
 fn complete(op: &Op) -> bool {
-    (op.kind == OP_CLOSE && op.step >= 2) || (op.kind == OP_PUBLISH && op.step >= 3)
+    (op.kind == OP_CLOSE && op.step >= 2) || ((op.kind == OP_PUBLISH || op.kind == OP_CLEAR) && op.step >= 3)
 }
 
 pub(crate) struct Writes {
-    ops: [[Op; TRACKS]; CLIENTS],
+    ops: [[Op; TRACKS]; SLOTS],
     /// The write in flight: client * TRACKS + track + 1 (0: none), and the id of its request.
     flight: usize,
     flight_id: u16,
     /// Whether the DSP image of each client's module is in (table writes may start).
-    live: [bool; CLIENTS],
+    live: [bool; SLOTS],
     /// The client slot + 1 of a module that is taken down (0: none): nothing reads its tracks any more, so close drains at once and writes are dropped. Other clients are
     /// stepped normally meanwhile.
     force: usize,
     /// The L2 byte addresses of the 16 records and the 16 control sets of each client's table.
-    records: [u32; CLIENTS],
-    control: [u32; CLIENTS],
+    records: [u32; SLOTS],
+    control: [u32; SLOTS],
 }
 
 impl Writes {
     pub(crate) const fn new() -> Writes {
         Writes {
-            ops: [[OP0; TRACKS]; CLIENTS],
+            ops: [[OP0; TRACKS]; SLOTS],
             flight: 0,
             flight_id: 0,
-            live: [false; CLIENTS],
+            live: [false; SLOTS],
             force: 0,
-            records: [0; CLIENTS],
-            control: [0; CLIENTS],
+            records: [0; SLOTS],
+            control: [0; SLOTS],
         }
     }
 
@@ -121,6 +129,13 @@ impl Writes {
         if live {
             op.kind = OP_CLOSE;
         }
+    }
+
+    /// CLEAR the track's record and control set (nothing reads it yet: before the table is announced to any voice). `drained` says when it landed.
+    pub(crate) fn clear(&mut self, client: usize, track: usize) {
+        let op = &mut self.ops[client][track];
+        *op = OP0;
+        op.kind = OP_CLEAR;
     }
 
     /// The close has landed (or the module is taken down).
@@ -175,6 +190,16 @@ impl Writes {
             if op.step == 1 {
                 return Some((rec, w, 1));
             }
+        } else if op.kind == OP_CLEAR {
+            if op.step == 0 {
+                return Some((rec, w, 1));
+            }
+            if op.step == 1 {
+                return Some((rec + 4, w, 7));
+            }
+            if op.step == 2 {
+                return Some((ctl, w, 4));
+            }
         } else if op.kind == OP_PUBLISH {
             if op.step == 0 {
                 let mut i = 0;
@@ -219,11 +244,11 @@ impl Writes {
             }
         }
         let mut c = 0;
-        while c < CLIENTS {
+        while c < SLOTS {
             let mut k = 0;
             while k < TRACKS {
                 let op = &mut self.ops[c][k];
-                if op.kind == OP_CLOSE || op.kind == OP_PUBLISH {
+                if op.kind == OP_CLOSE || op.kind == OP_PUBLISH || op.kind == OP_CLEAR {
                     if op.tries >= TRIES {
                         op.kind = OP_FAILED;
                     } else if complete(op) {
@@ -240,11 +265,11 @@ impl Writes {
             return;
         }
         c = 0;
-        while c < CLIENTS {
+        while c < SLOTS {
             let mut k = 0;
             while k < TRACKS {
                 let op = self.ops[c][k];
-                if (op.kind == OP_CLOSE || op.kind == OP_PUBLISH) && self.live[c] {
+                if (op.kind == OP_CLOSE || op.kind == OP_PUBLISH || op.kind == OP_CLEAR) && self.live[c] {
                     if let Some((dst, words, n)) = self.next_write(c, k, &op) {
                         if let Some(stream) = Stream::owned(0, dst, &words[..n]) {
                             if let Some(t) = api.link_submit(Owner::Tracks, &stream) {

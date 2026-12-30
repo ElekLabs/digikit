@@ -140,4 +140,49 @@ int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t index, uint32_t token, 
  */
 int32_t dk_sample_pool_peaks_window(dk_sample_pool *p, uint32_t index, uint32_t token, uint32_t first, uint32_t frames, uint32_t columns, void *out, uint32_t capacity);
 
+/**
+ * Copy the 16-byte dk_sample_info (frames, rate, channels, token) of the sample the track's own
+ * sample slot selects (knob D of the stock SRC page). DK_E_NOT_FOUND when the slot is empty, before
+ * a kit is loaded or after a reset; DK_E_CONTRACT on a device without a project pool.
+ *
+ * @param track the track, 0 to 15
+ * @param out receives a `dk_sample_info`, 16 bytes; not changed on an error
+ * @return 0, DK_E_NOT_FOUND, DK_E_CONTRACT or another negative error
+ * @since samples 0.8.5
+ * @note Context: ui.
+ */
+int32_t dk_sample_stock_info(uint32_t track, void *out);
+
+/**
+ * Declare that the module's DSP reads the stock-slot track table (`_dv_strk_rec`, `_dv_strk_ctl`:
+ * per track the sample the track's own sample slot selects, docs/plans/stock-slot-tracks.md), so
+ * the samples service loads and keeps it filled.
+ *
+ * @param ctx the context of your module
+ * @return 0, or DK_E_CONTRACT on a device without a project pool (the table stays closed: the
+ * tracks play silence)
+ * @since samples 0.8.4
+ * @note Context: init.
+ */
+int32_t dk_sample_stock_open(dk_module_ctx *ctx);
+
+/**
+ * Min/max of `columns` equal parts of the frames [first, first + frames) of the sample the track's
+ * own sample slot selects (`token` from dk_sample_stock_info), read from the card in the
+ * background. One window for all modules.
+ *
+ * @param track the track, 0 to 15
+ * @param token the token from `dk_sample_stock_info`
+ * @param first the first frame of the range
+ * @param frames the number of frames; the range must be inside the sample
+ * @param columns the number of parts, 1 to 128
+ * @param out receives the pairs, on a 2-byte boundary
+ * @param capacity the size of `out` in bytes, at least `columns` * 4
+ * @return `columns` when ready, 0 while they are computed, or a negative error (DK_E_NOT_FOUND when
+ * the slot now holds another sample)
+ * @since samples 0.8.5
+ * @note Context: ui.
+ */
+int32_t dk_sample_stock_peaks_window(uint32_t track, uint32_t token, uint32_t first, uint32_t frames, uint32_t columns, void *out, uint32_t capacity);
+
 #endif /* DK_GEN_IMPORTS_SAMPLES_H */

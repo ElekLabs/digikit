@@ -1,0 +1,7 @@
+machine nusynth
+parameter nusynth osc
+parameter nusynth pitch
+parameter nusynth edit
+parameter nusynth glide
+parameter nusynth insert-fx
+parameter nusynth insert-edit

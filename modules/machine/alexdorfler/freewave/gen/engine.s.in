@@ -1,0 +1,1030 @@
+// The Freewave engine: a two-oscillator wavetable voice of the SDK contract (<dk/gen/machine.h>).
+//
+// Oscillator A reads a wavetable frame pair at a warped phase (one voice or three, detuned), oscillator B reads its own table unwarped,
+// then a sine sub one octave down and noise. The track's FLTR, AMP and LFO pages run after it, as on a sample.
+// Parameter words (src/freewave.h), all raw 0 .. 127 (<< 8):
+//   0 TABL  8 x table of A + table of B     1 POS   the place in both tables     2 WARP  the amount     3 MODE  see _fw_p_done's cases; bit 3: three voices
+//   4 OSCB  0 off, 1 .. 63 detune up to 50 cents, 64 .. 127 an interval (/ 8)     5 N/S   below 64 noise, above 64 the sub
+//
+// State per voice (words), all cleared at note-on:
+//   0-2 phases of A's voices   3 of B   4 of the sub   5-9 their increments   10 POS and 11 WARP, smoothed   12 set after the first block
+//   13 A's table address   14 B's   15 the place between two frames   16 the length of A's table   17 the DC in the sum   18 noise low-pass
+//   19-22 gains of A, B, sub, noise   23 OSCB 0 .. 127   24 B's last sample   25 warp   26 voices - 1 (0 or 2)   27-29 the warp's numbers   30 the gain
+//   31 the base increment   32 the gain, gliding   33-35 the last sample of A's voices (PD) or their low-pass (FILTER)   36 and 39 the warp's fourth and fifth number   40 1 / the voices   37 the loop   38 the voices
+// In the loop: I0 the output, I1 and I2 the tables (byte addresses), I3 the state, I4 the output again, I5 A's voice in the state, F7 0.0, F8 the place between frames, F9 the gain,
+// F10 and F12 the table lengths, F11 1.0, F13 the sum, F14 A's voices, F15 2.0.
+// The warps' curves are fitted to measurements of input and output; tests/gen_warps.py holds them in float64.
+
+#include "dk_machine.inc"
+#include "dsp/util/recip.inc"
+
+#define FW_STATE_BYTES 164
+
+.SECTION/PM seg_pmco;
+.GLOBAL _freewave_render;
+.GLOBAL _freewave_note_on;
+.EXTERN _dv_exp2;
+
+// One phase step of state word K (increment at K + 5): the new phase 0 .. 1 in F0.
+#define FW_STEP(K, KI) \
+    R0 = DM(K, I3); \
+    R1 = DM(KI, I3); \
+    F0 = F0 + F1; \
+    F1 = F0 - F11; \
+    IF GE F0 = PASS F1; \
+    DM(K, I3) = R0
+
+#define FW_CASE(N, LABEL) \
+    R1 = N; \
+    COMP(R0, R1); \
+    IF EQ JUMP LABEL
+
+// FW_READ(table, length): F4 = the table at phase F0: linear between two samples of two frames, in 16-bit units. Clobbers R1-R6, M4.
+//@read
+        F1 = F0 * @LEN@;
+        R2 = TRUNC F1;
+        F3 = FLOAT R2;
+        F3 = F1 - F3;
+        M4 = R2;
+        R4 = DM(M4, @TAB@) (SWSE);
+        R2 = R2 + 1;
+        M4 = R2;
+        R5 = DM(M4, @TAB@) (SWSE);
+        R1 = @STRIDE1@;
+        R2 = R2 + R1;
+        M4 = R2;
+        R6 = DM(M4, @TAB@) (SWSE);
+        R2 = R2 + 1;
+        M4 = R2;
+        R1 = DM(M4, @TAB@) (SWSE);
+        F4 = FLOAT R4;
+        F5 = FLOAT R5;
+        F6 = FLOAT R6;
+        F1 = FLOAT R1;
+        F5 = F5 - F4;
+        F5 = F5 * F3;
+        F4 = F4 + F5;
+        F1 = F1 - F6;
+        F1 = F1 * F3;
+        F6 = F6 + F1;
+        F6 = F6 - F4;
+        F6 = F6 * F8;
+        F4 = F4 + F6;
+//@end
+
+_freewave_render:
+    I3 = R4;                              // the state
+    I2 = R8;                              // the voice input
+    I1 = R12;                             // the parameter words
+    R11 = @f(1.0);
+    R7 = 0;
+
+    // ---- POS and WARP 0 .. 1, smoothed over a few blocks; at once on the first ----
+    R12 = DM(12, I3);
+    R0 = DM(1, I1);
+    F0 = FLOAT R0;
+    R1 = @f(1/32512);
+    F0 = F0 * F1;
+    F0 = MAX(F0, F7);
+    F0 = MIN(F0, F11);
+    R2 = DM(10, I3);
+    F3 = F0 - F2;
+    R4 = @f(0.3);
+    F3 = F3 * F4;
+    F2 = F2 + F3;
+    R12 = PASS R12;
+    IF EQ R2 = PASS R0;
+    DM(10, I3) = R2;
+    R0 = DM(2, I1);
+    F0 = FLOAT R0;
+    F0 = F0 * F1;
+    F0 = MAX(F0, F7);
+    F0 = MIN(F0, F11);
+    R2 = DM(11, I3);
+    F3 = F0 - F2;
+    F3 = F3 * F4;
+    F2 = F2 + F3;
+    R12 = PASS R12;
+    IF EQ R2 = PASS R0;
+    DM(11, I3) = R2;
+
+    // ---- MODE ----
+    R0 = DM(3, I1);
+    R0 = LSHIFT R0 BY -8;
+    R1 = 47;
+    R0 = MIN(R0, R1);
+    R1 = 7;
+    R2 = R0 AND R1;
+    R1 = LSHIFT R0 BY -4;                 // 16 .. 31 and 32 .. 47: the second and third eight warps
+    R1 = LSHIFT R1 BY 3;
+    R2 = R2 + R1;
+    DM(25, I3) = R2;
+    R1 = 8;
+    R0 = R0 AND R1;
+    R0 = LSHIFT R0 BY -2;
+    DM(26, I3) = R0;
+    R1 = 1;
+    R1 = R0 + R1;
+    DM(38, I3) = R1;
+    F1 = FLOAT R1;
+    R2 = @f(2.0);
+    DK_RECIP(F3, F1, F2, F5);
+    DM(40, I3) = R3;
+
+    // ---- the gain: velocity * 0.5; the loop glides to it from 0 in about 0.5 ms ----
+    R0 = DM(DK_IN_W_VELOCITY, I2);
+    F0 = FLOAT R0;
+    R1 = @f(0.5*100/127/32512/32768);
+    F0 = F0 * F1;
+    DM(30, I3) = R0;
+    R3 = 1;
+    DM(12, I3) = R3;
+
+    // ---- the base increment, one note is 2^(1/12) ----
+    R0 = DM(DK_IN_W_PITCH, I2);
+    F0 = FLOAT R0;
+    R1 = @f(1/3072);
+    F0 = F0 * F1;
+    R1 = @f(10.7);                        // below 0.3 of the sample rate
+    F0 = MIN(F0, F1);
+    F0 = MAX(F0, F7);
+    R13 = DM(4, I1);                      // OSCB and N/S, read before I1 is reused
+    R14 = DM(5, I1);
+    R15 = DM(0, I1);
+    R1 = DM(DK_IN_W_OUT, I2);
+    I0 = R1;
+    CALL _dv_exp2;
+    R1 = @f(440*2**-5.75/48000);
+    F0 = F0 * F1;
+    DM(31, I3) = R0;
+    DM(5, I3) = R0;
+    R1 = @f(1.0072);
+    F1 = F1 * F0;
+    DM(6, I3) = R1;
+    R1 = @f(0.9931);
+    F1 = F1 * F0;
+    DM(7, I3) = R1;
+    R1 = @f(0.5);
+    F1 = F1 * F0;
+    DM(9, I3) = R1;
+
+    // ---- oscillator B: its pitch and gain ----
+    R13 = LSHIFT R13 BY -8;
+    R1 = 127;
+    R13 = MIN(R13, R1);
+    DM(23, I3) = R13;
+    R1 = 64;
+    COMP(R13, R1);
+    IF LT JUMP _fw_b_fine;
+    R13 = R13 - R1;
+    R13 = LSHIFT R13 BY -3;
+    R1 = _fw_intervals;
+    R1 = LSHIFT R1 BY -2;
+    R1 = R1 + R13;
+    I4 = R1;
+    NOP;
+    NOP;
+    R0 = DM(0, I4);
+    JUMP _fw_b_set;
+_fw_b_fine:
+    F0 = FLOAT R13;
+    R1 = @f(50/63/1200);
+    F0 = F0 * F1;
+_fw_b_set:
+    CALL _dv_exp2;
+    R1 = DM(31, I3);
+    F0 = F0 * F1;
+    R1 = @f(0.45);
+    F0 = MIN(F0, F1);
+    DM(8, I3) = R0;
+    R0 = @f(0.6);
+    R1 = @f(0.85);
+    R3 = R7;
+    R2 = DM(23, I3);
+    R2 = PASS R2;
+    IF NE R1 = PASS R0;
+    IF NE R3 = PASS R0;
+    DM(20, I3) = R3;
+    R0 = @f(0.56);                        // three voices of A: each a little over half
+    R2 = DM(26, I3);
+    F3 = F1 * F0;
+    R2 = PASS R2;
+    IF NE R1 = PASS R3;
+    DM(19, I3) = R1;
+
+    // ---- N/S: noise below 64, the sub above ----
+    F0 = FLOAT R14;
+    R1 = @f(1/256);
+    F0 = F0 * F1;
+    R1 = @f(64.0);
+    F0 = F0 - F1;
+    R1 = @f(0.5*32768/63);
+    F1 = F0 * F1;
+    F1 = MAX(F1, F7);
+    DM(21, I3) = R1;
+    F0 = -F0;
+    R1 = @f(0.4*32768/64);
+    F1 = F0 * F1;
+    F1 = MAX(F1, F7);
+    DM(22, I3) = R1;
+
+    // ---- the warp's numbers and its loop (R2); F12 = how much faster the warped phase runs, for the choice of the level ----
+    R4 = DM(11, I3);                      // w
+    F12 = F4 + F11;
+    R0 = DM(25, I3);
+    R9 = @f(2.0);                         // for DK_RECIP; R9 is loaded again below
+    FW_CASE(0, _fw_p_sync);
+    FW_CASE(1, _fw_p_fast);
+    FW_CASE(2, _fw_p_slow);
+    FW_CASE(3, _fw_p_pwm);
+    FW_CASE(4, _fw_p_asymm);
+    FW_CASE(5, _fw_p_quant);
+    FW_CASE(6, _fw_p_fm);
+    FW_CASE(7, _fw_p_rm);
+    FW_CASE(8, _fw_p_asymp);
+    FW_CASE(9, _fw_p_flip);
+    FW_CASE(10, _fw_p_mirror);
+    FW_CASE(11, _fw_p_hard);
+    FW_CASE(12, _fw_p_soft);
+    FW_CASE(13, _fw_p_tube);
+    FW_CASE(14, _fw_p_rect);
+    FW_CASE(16, _fw_p_lpf);
+    FW_CASE(17, _fw_p_hpf);
+    FW_CASE(18, _fw_p_stomp);
+    FW_CASE(19, _fw_p_tape);
+    FW_CASE(20, _fw_p_zsq);
+    FW_CASE(21, _fw_p_diode);
+    FW_CASE(22, _fw_p_lfold);
+    FW_CASE(23, _fw_p_sfold);
+    F0 = F4 * F4;                         // PD: A's last sample moves its phase, 0.6 w^2 periods
+    R1 = @f(0.6/32768);
+    F0 = F0 * F1;
+    DM(27, I3) = R0;
+    R2 = 10;
+    JUMP _fw_p_done;
+_fw_p_sync:                               // 1 + 15 w^3 periods
+    F0 = F4 * F4;
+    F0 = F0 * F4;
+    R1 = @f(15.0);
+    F0 = F0 * F1;
+    F0 = F0 + F11;
+    DM(27, I3) = R0;
+    F12 = PASS F0;
+    R2 = 0;
+    JUMP _fw_p_done;
+_fw_p_slow:                               // BEND+: b = 0.5 - 0.4 w
+    R1 = @f(-0.4);
+    JUMP _fw_p_bend;
+_fw_p_fast:                               // BEND-: b = 0.5 + 0.4 w
+    R1 = @f(0.4);
+_fw_p_bend:
+    F0 = F4 * F1;
+    R1 = @f(0.5);
+    F0 = F0 + F1;
+    DM(27, I3) = R0;
+    F0 = F11 - F0;
+    DM(28, I3) = R0;
+    R2 = 1;
+    JUMP _fw_p_done;
+_fw_p_pwm:                                // the wave in the first 1 - w of the period, then its end
+    F0 = F11 - F4;
+    R1 = @f(1/128);
+    F0 = MAX(F0, F1);
+    R5 = @f(2.0);
+    DK_RECIP(F2, F0, F5, F6);
+    F12 = PASS F2;
+    DM(27, I3) = R0;
+    DM(28, I3) = R2;
+    DM(29, I3) = R7;
+    R0 = R11;
+    R2 = 2;
+    JUMP _fw_p_fourth;
+_fw_p_mirror:                             // the wave forward, then backward; its middle at m = 0.05 + 0.9 w of each way
+    R1 = @f(0.9);
+    F0 = F4 * F1;
+    R1 = @f(0.05);
+    F0 = F0 + F1;
+    F12 = F11 + F11;
+    R13 = 11;
+    JUMP _fw_p_two;
+_fw_p_asymp:                              // ASYM+: the middle of the wave moves to m = 0.5 - 0.4 w
+    R1 = @f(-0.4);
+    JUMP _fw_p_asym;
+_fw_p_asymm:                              // ASYM-: to m = 0.5 + 0.4 w
+    R1 = @f(0.4);
+_fw_p_asym:
+    F0 = F4 * F1;
+    R1 = @f(0.5);
+    F0 = F0 + F1;
+    R13 = 2;
+_fw_p_two:                                // two straight parts: x 0.5 / m, then 0.5 + (x - m) 0.5 / (1 - m)
+    R3 = @f(0.5);
+    R5 = @f(2.0);
+    DM(27, I3) = R0;
+    DK_RECIP(F2, F0, F5, F6);
+    F2 = F2 * F3;
+    DM(28, I3) = R2;
+    F0 = F11 - F0;
+    DK_RECIP(F2, F0, F5, F6);
+    F2 = F2 * F3;
+    DM(29, I3) = R2;
+    R0 = R3;
+    R2 = R13;
+_fw_p_fourth:
+    DM(36, I3) = R0;
+    JUMP _fw_p_done;
+_fw_p_quant:                              // 2048 .. 2 steps a period
+    R12 = R11;
+    R1 = @f(-10.0);
+    F0 = F4 * F1;
+    R1 = @f(11.0);
+    F0 = F0 + F1;
+    CALL _dv_exp2;
+    DM(27, I3) = R0;
+    R5 = @f(2.0);
+    DK_RECIP(F2, F0, F5, F6);
+    DM(28, I3) = R2;
+    R2 = 3;
+    JUMP _fw_p_done;
+_fw_p_fm:                                 // up to one period either way, squared for fine small amounts
+    F0 = F4 * F4;
+    R1 = @f(1.0/32768);
+    F0 = F0 * F1;
+    DM(27, I3) = R0;
+    R2 = 4;
+    JUMP _fw_p_done;
+_fw_p_rm:                                 // the dry share and the depth
+    R12 = R11;
+    F0 = F11 - F4;
+    DM(28, I3) = R0;
+    R1 = @f(1.8/32768);
+    F0 = F4 * F1;
+    DM(27, I3) = R0;
+    R2 = 5;
+    JUMP _fw_p_done;
+_fw_p_flip:                               // the part from 2 w - 1 to 2 w with its sign turned
+    R12 = R11;
+    F0 = F4 + F4;
+    R1 = @f(0.000001);
+    F2 = F0 - F1;
+    DM(28, I3) = R2;
+    F0 = F0 - F11;
+    DM(27, I3) = R0;
+    R2 = 6;
+    JUMP _fw_p_done;
+_fw_p_hard:                               // KNEE: min(g |x|, C + s |x| + q x^2) with x's sign; a gain of 1 + 4 w^3, clipped
+    F0 = F4 * F4;
+    F0 = F0 * F4;
+    R1 = @f(4.0);
+    R2 = 0;
+    JUMP _fw_p_clip;
+_fw_p_rect:                               // 1 + 20 w^2, clipped, both halves below 0
+    F0 = F4 * F4;
+    R1 = @f(20.0);
+    R2 = 1;
+_fw_p_clip:
+    F0 = F0 * F1;
+    F0 = F0 + F11;
+    DM(39, I3) = R2;
+    R1 = @f(32768.0);
+    R2 = R7;
+    R3 = R7;
+    JUMP _fw_p_knee;
+_fw_p_stomp:                              // g = 1 + 7 w up to 0.8, then a straight line to 1
+    R1 = @f(7.0);
+    F0 = F4 * F1;
+    F0 = F0 + F11;
+    R1 = @f(0.8);
+    DK_RECIP(F2, F0, F9, F3);
+    F2 = F2 * F1;                         // T
+    F3 = F11 - F2;
+    DK_RECIP(F5, F3, F9, F6);
+    R3 = @f(0.2);
+    F5 = F5 * F3;                         // s
+    F2 = F2 * F5;
+    F1 = F1 - F2;
+    R2 = @f(32768.0);
+    F1 = F1 * F2;                         // C
+    R2 = R5;
+    R3 = R7;
+    DM(39, I3) = R7;
+    JUMP _fw_p_knee;
+_fw_p_tape:                               // g = 1 + 3 w up to 2/3, then 1 - (1 - x)^2 I, I = 1 / (3 (1 - T)^2)
+    R1 = @f(3.0);
+    F0 = F4 * F1;
+    F0 = F0 + F11;
+    R1 = @f(2.0/3.0);
+    DK_RECIP(F2, F0, F9, F3);
+    F2 = F2 * F1;
+    F3 = F11 - F2;
+    F3 = F3 * F3;
+    R1 = @f(3.0);
+    F3 = F3 * F1;
+    DK_RECIP(F5, F3, F9, F6);            // I
+    F1 = F11 - F5;
+    R2 = @f(32768.0);
+    F1 = F1 * F2;
+    F2 = F5 + F5;
+    R3 = @f(-1.0/32768);
+    F3 = F3 * F5;
+    DM(39, I3) = R7;
+_fw_p_knee:                               // F0 g, F1 C, F2 s, F3 q
+    DM(27, I3) = R0;
+    DM(36, I3) = R1;
+    DM(28, I3) = R2;
+    DM(29, I3) = R3;
+    R2 = 7;
+    JUMP _fw_p_done;
+_fw_p_soft:                               // SOFT: u = min(g |x| + o, top), then u - max(u - a, 0)^2 q; a gain of 1 + 16 w^2
+    F0 = F4 * F4;
+    R1 = @f(16.0);
+    F0 = F0 * F1;
+    F0 = F0 + F11;
+    R1 = @f(1/32768);
+    F0 = F0 * F1;
+    R1 = R7;
+    R2 = @f(1.5);
+    R3 = @f(0.5);
+    R5 = @f(0.5);
+    JUMP _fw_p_sat;
+_fw_p_zsq:                                // zero-square: |x| + 0.98 w into a knee at 0.65 that ends at 0.97
+    R0 = @f(1/32768);
+    R1 = @f(0.98);
+    F1 = F4 * F1;
+    R2 = @f(1.29);
+    R3 = @f(0.65);
+    R5 = @f(1/(4*0.32));
+_fw_p_sat:
+    DM(27, I3) = R0;
+    DM(28, I3) = R1;
+    DM(29, I3) = R2;
+    DM(36, I3) = R3;
+    DM(39, I3) = R5;
+    R2 = 8;
+    JUMP _fw_p_done;
+_fw_p_tube:                               // TUBE: x / (k + (1 - k) |x|), k = 1 - 0.99 w
+    R1 = @f(0.99);
+    F0 = F4 * F1;
+    F2 = F11 - F0;
+    R1 = @f(1/32768);
+    F0 = F0 * F1;
+    JUMP _fw_p_div;
+_fw_p_diode:                              // x / (a + 1.05 |x|), a = 1 / (19 + 45 (w^3 + w^4))
+    F0 = F4 * F4;
+    F0 = F0 * F4;
+    F1 = F0 * F4;
+    F0 = F0 + F1;
+    R1 = @f(45.0);
+    F0 = F0 * F1;
+    R1 = @f(19.0);
+    F0 = F0 + F1;
+    DK_RECIP(F2, F0, F9, F3);
+    R0 = @f(1.05/32768);
+_fw_p_div:
+    DM(27, I3) = R2;
+    DM(28, I3) = R0;
+    R2 = 9;
+    JUMP _fw_p_done;
+_fw_p_lfold:                              // FOLD: z = C ln(1 + g |x| / C), g = 1 + 2130 w^3, into a triangle (C 25.7) or a cosine after 1 (C 9)
+    R1 = @f(25.7);
+    R5 = R7;
+    JUMP _fw_p_fold;
+_fw_p_sfold:
+    R1 = @f(9.0);
+    R5 = R11;
+_fw_p_fold:
+    F0 = F4 * F4;
+    F0 = F0 * F4;
+    R2 = @f(2130.0);
+    F0 = F0 * F2;
+    F0 = F0 + F11;
+    DK_RECIP(F2, F1, F9, F3);
+    F0 = F0 * F2;
+    R2 = @f(1/32768);
+    F0 = F0 * F2;
+    DM(27, I3) = R0;
+    R2 = @f(0.6931471805599453);
+    F1 = F1 * F2;
+    DM(28, I3) = R1;
+    DM(29, I3) = R5;
+    R2 = 12;
+    JUMP _fw_p_done;
+_fw_p_lpf:                                // FILTER: a one-pole low-pass at 2^(5.5515 + 9.857 w) Hz, its input minus it for the high-pass
+    R13 = R7;
+    R14 = R11;
+    JUMP _fw_p_filter;
+_fw_p_hpf:
+    R13 = R11;
+    R14 = @f(-1.0);
+_fw_p_filter:
+    R12 = R11;
+    R1 = @f(9.857);
+    F0 = F4 * F1;
+    R1 = @f(5.5515);
+    F0 = F0 + F1;
+    CALL _dv_exp2;
+    R1 = @f(-6.283185307179586 / 48000 * 1.4426950408889634);
+    F0 = F0 * F1;
+    R1 = @f(-24.0);
+    F0 = MAX(F0, F1);
+    CALL _dv_exp2;
+    F0 = F11 - F0;
+    DM(27, I3) = R0;
+    DM(28, I3) = R13;
+    DM(29, I3) = R14;
+    R2 = 13;
+_fw_p_done:
+    DM(37, I3) = R2;
+
+    // ---- POS: the frame pair and the place between its two frames ----
+    R0 = DM(10, I3);
+    R1 = @f(@SPAN@.0);
+    F0 = F0 * F1;
+    R6 = TRUNC F0;
+    R1 = @LASTFRAME@;
+    R6 = MIN(R6, R1);
+    F1 = FLOAT R6;
+    F0 = F0 - F1;
+    DM(15, I3) = R0;
+    R1 = @FRAMEBYTES@;
+    R6 = R6 * R1 (SSI);
+    R1 = _fw_tables;
+    R6 = R6 + R1;                         // the frame in table 0
+
+    // ---- A's and B's table and level: the level falls one octave of harmonics for each octave of pitch ----
+    R15 = LSHIFT R15 BY -8;
+    R1 = 63;
+    R15 = MIN(R15, R1);
+    R5 = DM(5, I3);
+    F5 = F5 * F12;
+    R0 = LSHIFT R15 BY -3;
+    CALL _fw_level;
+    DM(13, I3) = R0;
+    DM(16, I3) = R1;
+    R5 = DM(8, I3);
+    R1 = 7;
+    R0 = R15 AND R1;
+    CALL _fw_level;
+    I2 = R0;
+    R12 = R1;
+    R0 = DM(13, I3);
+    I1 = R0;
+    R10 = DM(16, I3);
+    R8 = DM(15, I3);
+    R9 = DM(32, I3);
+
+    // ---- the block, one loop for each warp ----
+    R15 = @f(2.0);
+    R0 = I3;
+    I5 = R0;
+    R0 = I0;
+    I4 = R0;
+    R0 = DM(38, I3);
+    R0 = -R0;
+    M2 = R0;
+    R0 = DM(37, I3);
+    FW_CASE(0, _fw_r_0);
+    FW_CASE(1, _fw_r_1);
+    FW_CASE(2, _fw_r_2);
+    FW_CASE(3, _fw_r_3);
+    FW_CASE(4, _fw_r_4);
+    FW_CASE(5, _fw_r_5);
+    FW_CASE(6, _fw_r_6);
+    FW_CASE(7, _fw_r_7);
+    FW_CASE(8, _fw_r_8);
+    FW_CASE(9, _fw_r_9);
+    FW_CASE(10, _fw_r_10);
+    FW_CASE(11, _fw_r_11);
+    FW_CASE(12, _fw_r_12);
+    JUMP _fw_r_13;
+
+// _fw_level: R0 = a table, F5 = the highest rate it is read at, R6 = its frame in table 0: R0 = the byte address of the level, F1 = its length.
+// A table without high harmonics has no levels below its first one (_fw_first). Clobbers R0-R5, R9, I4.
+_fw_level:
+    R1 = _fw_bases;
+    R1 = LSHIFT R1 BY -2;
+    R1 = R1 + R0;
+    I4 = R1;
+    NOP;
+    NOP;
+    R9 = DM(8, I4);                       // _fw_first
+    R0 = DM(0, I4);
+    R0 = R0 + R6;
+    R2 = 0;
+    R3 = @f(@TOPINC@);
+_fw_lv_up:
+    COMP(F5, F3);
+    IF LE JUMP _fw_lv_ok;
+    F3 = F3 + F3;
+    R2 = R2 + 1;
+    R4 = 6;
+    COMP(R2, R4);
+    IF LT JUMP _fw_lv_up;
+_fw_lv_ok:
+    R2 = MAX(R2, R9);
+    R1 = _fw_offs;
+    R1 = LSHIFT R1 BY -2;
+    R1 = R1 + R2;
+    I4 = R1;
+    NOP;
+    NOP;
+    R3 = DM(0, I4);
+    R0 = R0 + R3;
+    R1 = _fw_lens;
+    R1 = LSHIFT R1 BY -2;
+    R1 = R1 + R2;
+    I4 = R1;
+    NOP;
+    NOP;
+    R1 = DM(0, I4);
+    RTS;
+
+// The warps: the phase F0 (0 .. 1) to the warped phase F0 (0 .. 1). Clobbers F1-F3.
+//@warp SYNC
+    R1 = DM(27, I3);
+    F0 = F0 * F1;
+    R1 = TRUNC F0;
+    F1 = FLOAT R1;
+    F0 = F0 - F1;
+//@end
+//@warp BEND
+    R1 = @f(0.5);                         // each half of the period: u -> u b / (u b + (1 - u) (1 - b))
+    F2 = F0 - F1;
+    F3 = ABS F2;
+    F3 = F3 + F3;
+    F4 = F11 - F3;
+    R5 = DM(27, I3);
+    F4 = F4 * F5;
+    R5 = DM(28, I3);
+    F3 = F3 * F5;
+    F3 = F3 + F4;
+    DK_RECIP(F5, F3, F15, F6);
+    F4 = F4 * F5;
+    F4 = F4 * F1;
+    F0 = F11 - F4;
+    F2 = PASS F2;
+    IF LT F0 = PASS F4;
+//@end
+//@warp PIECE
+    R3 = DM(27, I3);
+    R2 = DM(28, I3);
+    F2 = F2 * F0;
+    F4 = F0 - F3;
+    R1 = DM(29, I3);
+    F4 = F4 * F1;
+    R1 = DM(36, I3);
+    F1 = F4 + F1;
+    COMP(F0, F3);
+    IF GE F2 = PASS F1;
+    F0 = MIN(F2, F11);
+    F0 = MAX(F0, F7);
+//@end
+//@warp QUANT
+    R1 = DM(27, I3);
+    F0 = F0 * F1;
+    R1 = TRUNC F0;
+    F0 = FLOAT R1;
+    R1 = @f(0.5);                         // the middle of the step: its start is often a zero crossing
+    F0 = F0 + F1;
+    R1 = DM(28, I3);
+    F0 = F0 * F1;
+//@end
+//@warp FM
+    R1 = DM(27, I3);
+    R2 = DM(24, I3);
+    F1 = F1 * F2;
+    F0 = F0 + F1;
+    R1 = @f(4.0);
+    F0 = F0 + F1;
+    R1 = TRUNC F0;
+    F1 = FLOAT R1;
+    F0 = F0 - F1;
+//@end
+//@warp RM
+//@end
+//@warp FLIP
+//@post
+    R1 = DM(27, I3);
+    R2 = DM(28, I3);
+    F3 = F0 - F1;
+    F5 = F2 - F0;
+    F3 = MIN(F3, F5);
+    F5 = -F4;
+    F3 = PASS F3;
+    IF GE F4 = PASS F5;
+//@end
+//@warp KNEE
+//@post
+    F1 = ABS F4;
+    R2 = DM(27, I3);
+    F2 = F1 * F2;
+    R3 = DM(29, I3);
+    F3 = F3 * F1;
+    R5 = DM(28, I3);
+    F3 = F3 + F5;
+    F3 = F3 * F1;
+    R5 = DM(36, I3);
+    F3 = F3 + F5;
+    F2 = MIN(F2, F3);
+    F1 = -F2;
+    F4 = PASS F4;
+    IF LT F2 = PASS F1;
+    R3 = DM(39, I3);
+    R3 = PASS R3;
+    IF NE F2 = PASS F1;
+    F4 = PASS F2;
+//@end
+//@warp SOFT
+//@post
+    F1 = ABS F4;
+    R2 = DM(27, I3);
+    F1 = F1 * F2;
+    R2 = DM(28, I3);
+    F1 = F1 + F2;
+    R2 = DM(29, I3);
+    F1 = MIN(F1, F2);
+    R3 = DM(36, I3);
+    F2 = F1 - F3;
+    F2 = MAX(F2, F7);
+    F2 = F2 * F2;
+    R3 = DM(39, I3);
+    F2 = F2 * F3;
+    F1 = F1 - F2;
+    R2 = @f(32768.0);
+    F1 = F1 * F2;
+    F2 = -F1;
+    F4 = PASS F4;
+    IF LT F1 = PASS F2;
+    F4 = PASS F1;
+//@end
+//@warp TUBE
+//@post
+    F1 = ABS F4;
+    R2 = DM(28, I3);
+    F1 = F1 * F2;
+    R2 = DM(27, I3);
+    F1 = F1 + F2;
+    DK_RECIP(F2, F1, F15, F3);
+    F4 = F4 * F2;
+//@end
+//@warp PD
+    R1 = DM(27, I3);
+    R2 = DM(32, I5);
+    F1 = F1 * F2;
+    F0 = F0 + F1;
+    F0 = F0 + F11;
+    R1 = TRUNC F0;
+    F1 = FLOAT R1;
+    F0 = F0 - F1;
+//@post
+    DM(32, I5) = R4;
+//@end
+//@warp MIRROR
+    F0 = F0 + F0;                         // up to 1 in the middle of the period and back
+    F1 = F11 + F11;
+    F1 = F1 - F0;
+    F0 = MIN(F0, F1);
+    R3 = DM(27, I3);
+    R2 = DM(28, I3);
+    F2 = F2 * F0;
+    F4 = F0 - F3;
+    R1 = DM(29, I3);
+    F4 = F4 * F1;
+    R1 = DM(36, I3);
+    F1 = F4 + F1;
+    COMP(F0, F3);
+    IF GE F2 = PASS F1;
+    F0 = MIN(F2, F11);
+    F0 = MAX(F0, F7);
+//@end
+//@warp FOLD
+//@after
+    R1 = DM(40, I3);                      // three voices: their mean is folded once
+    F4 = F14 * F1;
+    F1 = ABS F4;
+    R2 = DM(27, I3);
+    F1 = F1 * F2;
+    F1 = F1 + F11;
+    R2 = LSHIFT R1 BY -23;                // log2 of 1 + g |x| / C: the exponent, then the mantissa 1 .. 2 through a polynomial
+    R3 = 127;
+    R2 = R2 - R3;
+    F5 = FLOAT R2;
+    R3 = 0x7fffff;
+    R1 = R1 AND R3;
+    R3 = 0x3f800000;
+    R1 = R1 OR R3;
+    F1 = F1 - F11;
+    R2 = @f(-0.084772);
+    F2 = F2 * F1;
+    R3 = @f(0.325601);
+    F2 = F2 + F3;
+    F2 = F2 * F1;
+    R3 = @f(-0.6799464);
+    F2 = F2 + F3;
+    F2 = F2 * F1;
+    R3 = @f(1.4390149);
+    F2 = F2 + F3;
+    F2 = F2 * F1;
+    F5 = F5 + F2;
+    R2 = DM(28, I3);
+    F5 = F5 * F2;                         // z
+    R1 = DM(29, I3);
+    R1 = PASS R1;
+    IF NE JUMP _fw_sf_@I@;
+    F2 = F5 + F11;                        // the triangle: 1 - 4 |frac((z + 1) / 4) - 0.5|
+    R1 = @f(0.25);
+    F2 = F2 * F1;
+    R1 = TRUNC F2;
+    F1 = FLOAT R1;
+    F2 = F2 - F1;
+    R1 = @f(0.5);
+    F2 = F2 - F1;
+    F2 = ABS F2;
+    R1 = @f(4.0);
+    F2 = F2 * F1;
+    F2 = F11 - F2;
+    JUMP _fw_fd_@I@;
+_fw_sf_@I@:
+    F6 = PASS F5;                         // z up to 1, then cos(pi/2 (z - 1)): the sub's sine at frac((z - 1) / 4 + 0.75)
+    F2 = F5 - F11;
+    R1 = @f(0.25);
+    F2 = F2 * F1;
+    R1 = @f(0.75);
+    F2 = F2 + F1;
+    R1 = TRUNC F2;
+    F1 = FLOAT R1;
+    F2 = F2 - F1;
+    F2 = F2 + F2;
+    F2 = F2 - F11;
+    F1 = ABS F2;
+    F1 = F11 - F1;
+    F2 = F2 * F1;
+    R1 = @f(4.0);
+    F2 = F2 * F1;
+    F1 = ABS F2;
+    R3 = @f(0.225);
+    F1 = F1 * F3;
+    R3 = @f(0.775);
+    F1 = F1 + F3;
+    F2 = F2 * F1;
+    COMP(F6, F11);
+    IF LT F2 = PASS F6;
+_fw_fd_@I@:
+    R1 = @f(32768.0);
+    F2 = F2 * F1;
+    F1 = -F2;
+    F4 = PASS F4;
+    IF LT F2 = PASS F1;
+    R1 = DM(38, I3);
+    F1 = FLOAT R1;
+    F14 = F2 * F1;
+//@end
+//@warp FILTER
+//@post
+    R2 = DM(32, I5);
+    F1 = F4 - F2;
+    R3 = DM(27, I3);
+    F1 = F1 * F3;
+    F2 = F2 + F1;
+    DM(32, I5) = R2;
+    R3 = DM(28, I3);
+    F4 = F4 * F3;
+    R3 = DM(29, I3);
+    F2 = F2 * F3;
+    F4 = F4 + F2;
+//@end
+//@loop
+_fw_r_@I@:
+    LCNTR = DK_BLOCK, DO _fw_l_@I@ UNTIL LCE;
+        FW_STEP(3, 8);
+        FW_READ(I2, F12);
+        DM(24, I3) = R4;
+        R1 = DM(20, I3);
+        F13 = F4 * F1;
+        F14 = PASS F7;
+        R1 = DM(38, I3);
+        LCNTR = R1, DO _fw_v_@I@ UNTIL LCE;
+            R0 = DM(0, I5);               // FW_STEP, on to the next voice
+            R1 = DM(5, I5);
+            F0 = F0 + F1;
+            F1 = F0 - F11;
+            IF GE F0 = PASS F1;
+            DM(I5, M6) = R0;
+@WARP@
+            FW_READ(I1, F10);
+@POST@
+            NOP;
+_fw_v_@I@:  F14 = F14 + F4;
+        MODIFY(I5, M2) (NW);              // back to the first voice
+@AFTER@
+//@if RM
+        R1 = DM(27, I3);
+        R2 = DM(24, I3);
+        F1 = F1 * F2;
+        R2 = DM(28, I3);
+        F1 = F1 + F2;
+        F14 = F14 * F1;
+//@fi
+        R1 = DM(19, I3);
+        F14 = F14 * F1;
+        F13 = F13 + F14;
+        NOP;
+        NOP;
+        NOP;
+        NOP;
+_fw_l_@I@: DM(I0, M6) = R13;
+    JUMP _fw_rest;
+//@endloop
+
+// ---- the rest of the block, the same for each warp: the sub, the noise, the high-pass and the gain ----
+_fw_rest:
+    LCNTR = DK_BLOCK, DO _fw_l_rest UNTIL LCE;
+        R13 = DM(0, I4);
+        FW_STEP(4, 9);
+        F0 = F0 + F0;
+        F0 = F0 - F11;                    // the sub's sine: 4 x (1 - |x|), then one correction
+        F1 = ABS F0;
+        F1 = F11 - F1;
+        F0 = F0 * F1;
+        R1 = @f(4.0);
+        F0 = F0 * F1;
+        F1 = ABS F0;
+        R2 = @f(0.225);
+        F1 = F1 * F2;
+        R2 = @f(0.775);
+        F1 = F1 + F2;
+        F0 = F0 * F1;
+        R1 = DM(21, I3);
+        F0 = F0 * F1;
+        F13 = F13 - F0;
+        R2 = DM(_fw_rng);                 // noise: xorshift32, a gentle low-pass
+        R1 = LSHIFT R2 BY 13;
+        R2 = R2 XOR R1;
+        R3 = -17;
+        R1 = LSHIFT R2 BY R3;
+        R2 = R2 XOR R1;
+        R1 = LSHIFT R2 BY 5;
+        R2 = R2 XOR R1;
+        DM(_fw_rng) = R2;
+        R3 = -31;
+        F2 = FLOAT R2 BY R3;
+        R0 = DM(18, I3);
+        F2 = F2 - F0;
+        R1 = @f(0.6);
+        F2 = F2 * F1;
+        F0 = F0 + F2;
+        DM(18, I3) = R0;
+        R1 = DM(22, I3);
+        F0 = F0 * F1;
+        F13 = F13 + F0;
+        R0 = DM(17, I3);                  // the bent waves carry DC: a high-pass at 11 Hz
+        F13 = F13 - F0;
+        R1 = @f(0.0015);
+        F1 = F13 * F1;
+        F0 = F0 + F1;
+        DM(17, I3) = R0;
+        R0 = DM(30, I3);
+        F0 = F0 - F9;
+        R1 = @f(0.08);
+        F0 = F0 * F1;
+        F9 = F9 + F0;
+        F4 = F13 * F9;
+        NOP;
+        NOP;
+        NOP;
+        NOP;
+_fw_l_rest: DM(I4, M6) = R4;
+    DM(32, I3) = R9;
+    R0 = 0;
+    JUMP (M13, I13);
+
+_freewave_note_on:
+    I3 = R4;
+    R0 = @f(0.31);                        // A's second and third voice start apart, so three voices do not start as one loud wave
+    NOP;
+    NOP;
+    DM(1, I3) = R0;
+    R0 = @f(0.64);
+    DM(2, I3) = R0;
+    R0 = 0;
+    JUMP (M13, I13);
+
+.SECTION/DM seg_dmda;
+// OSCB's intervals in octaves: -24 -12 +5 +7 +12 +19 +24 +36 semitones (src/module.c shows them)
+.VAR _fw_intervals[8] = @f(-2.0), @f(-1.0), @f(5/12), @f(7/12), @f(1.0), @f(19/12), @f(2.0), @f(3.0);
+.VAR _fw_bases[8] = @BASES@;    // each table's place (bytes)
+.VAR _fw_first[8] = @FIRST@;                        // directly behind: each table's first level
+.VAR _fw_offs[7] = @OFFS@;                // each level's place in a frame (bytes)
+.VAR _fw_lens[7] = @LENS@;
+.VAR _fw_rng = 0x2545f491;                // shared by the voices (never 0)
+@TABLES@
+// dk_machine_desc: magic, contract, n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
+.GLOBAL _freewave_desc;
+.VAR _freewave_desc = DK_MAGIC;
+.VAR _freewave_desc1 = DK_MACHINE_V1;
+.VAR _freewave_desc2 = 6;
+.VAR _freewave_desc3 = DK_MAX_VOICES;
+.VAR _freewave_desc4 = FW_STATE_BYTES;
+.VAR _freewave_desc5 = FW_STATE_BYTES;
+.VAR _freewave_desc6 = 3;
+.VAR _freewave_desc7 = 64;

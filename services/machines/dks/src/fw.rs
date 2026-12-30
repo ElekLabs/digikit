@@ -113,12 +113,24 @@ impl Fw for DkFw {
 #[no_mangle]
 pub unsafe extern "C" fn dks_page_key(view: *const u8, ev: *const u8) {
     crate::source_pages::sync(view);
-    page_key(DkFw::new, view, ev);
+    page_key(DkFw::new, trig_held, view, ev);
+}
+
+/// A trig key is held (`cf.input.fn.key_down`).
+fn trig_held() -> bool {
+    HeldKeys::new(&ImportCore, |k| unsafe { native::key_down(k) != 0 }).holds_step()
 }
 
 /// The key hook over any `Fw` made from the token (`DkFw::new` for the firmware; the host test of the file gives a fake that enters the owner, as the page's code hook does).
 /// Decide inside the owner, ask the firmware outside it (the encoder's code and the page's track), act inside again.
-pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8, ev: *const u8) {
+/// `trig_held` is asked while an encoder's press waits: under a held trig the stock page clears the step's lock with it, so the press is dropped and no action runs, whichever
+/// key is let go first.
+pub unsafe fn page_key<F: Fw>(
+    make: impl FnOnce(&Outside) -> F,
+    trig_held: impl FnOnce() -> bool,
+    view: *const u8,
+    ev: *const u8,
+) {
     let asked = crate::DK_SVC_OWNER.step(
         (view, ev),
         |m, (view, ev)| m.clicks().key_click(view, ev),
@@ -132,6 +144,9 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
             })
         },
     );
+    if crate::DK_SVC_OWNER.with(|m| m.clicks().press_waits()) == Some(true) && trig_held() {
+        crate::DK_SVC_OWNER.with(|m| m.clicks().drop_press());
+    }
     if let Some(Some((code, track))) = asked {
         crate::DK_SVC_OWNER.with(|m| m.clicks().queue_click(&ImportCore, view, code, track));
     }
@@ -279,4 +294,16 @@ pub unsafe extern "C" fn dk_machine_page_set_turn_scale(slot: u32, raw_per_step:
     crate::DK_SVC_OWNER
         .with(|m| m.set_page_turn_scale(&ImportCore, slot, raw_per_step))
         .unwrap_or(knob_turns::E_STATE)
+}
+
+/// `dk_machine_show_sample_slot` (an `[[export]]` of the file): the machine shows its track's stock sample slot on the device's sample slot knob, as the stock sampler shows it.
+/// Only the owner is asked (no firmware call); a handle that is not a machine of the open collection does nothing.
+///
+/// # Safety
+/// Called by a module on the UI task.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_machine_show_sample_slot(mach: *mut u8) {
+    crate::DK_SVC_OWNER.with(|m| {
+        m.open_collection().collection().machine_sample_slot(mach)
+    });
 }

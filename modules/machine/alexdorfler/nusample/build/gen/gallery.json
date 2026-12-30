@@ -1,0 +1,120 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "oscillator",
+              "slot": 1
+            },
+            {
+              "param": "pitch",
+              "slot": 2
+            },
+            {
+              "slot": 3,
+              "stock": 205
+            },
+            {
+              "param": "edit",
+              "slot": 4
+            },
+            {
+              "param": "glide",
+              "slot": 5
+            },
+            {
+              "param": "insert_fx",
+              "slot": 6
+            },
+            {
+              "param": "insert_edit",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Nusample",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "NSMP",
+          "type": null
+        }
+      },
+      "id": "nusample",
+      "name": "Nusample",
+      "short": "NSMP"
+    }
+  ],
+  "module": "alexdorfler/nusample",
+  "params": {
+    "dt2": [
+      {
+        "default": 0,
+        "id": "oscillator",
+        "max": 4608,
+        "min": 0,
+        "name": "Oscillator",
+        "short": "OSC",
+        "slot": 1,
+        "template": 209
+      },
+      {
+        "default": 16384,
+        "id": "pitch",
+        "max": 32512,
+        "min": 256,
+        "name": "Pitch",
+        "short": "PTCH",
+        "slot": 2,
+        "template": 209
+      },
+      {
+        "default": 0,
+        "id": "edit",
+        "max": 32512,
+        "min": 0,
+        "name": "Edit",
+        "short": "EDIT",
+        "slot": 4,
+        "template": 209
+      },
+      {
+        "default": 0,
+        "id": "glide",
+        "max": 32512,
+        "min": 0,
+        "name": "Glide",
+        "short": "GLID",
+        "slot": 5,
+        "template": 209
+      },
+      {
+        "default": 0,
+        "id": "insert_fx",
+        "max": 9728,
+        "min": 0,
+        "name": "Insert FX",
+        "short": "IFX",
+        "slot": 6,
+        "template": 209
+      },
+      {
+        "default": 16384,
+        "id": "insert_edit",
+        "max": 32512,
+        "min": 0,
+        "name": "Insert Edit",
+        "short": "IEDT",
+        "slot": 7,
+        "template": 209
+      }
+    ]
+  }
+}

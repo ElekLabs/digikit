@@ -1,0 +1,47 @@
+[module]
+id = "alexdorfler/smash"
+version = "0.1.0"
+name = "Smash"
+category = "fx"
+type = "fx"
+author = "alexdorfler"
+status = "experimental"
+summary = "Three effect slots in a row for the master: clippers, fuzz, rectifiers, sine folding, flanger, ring modulator and filters, on the whole signal or one of three bands."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# `patchkit pack alexdorfler/smash --device dt2 -o smash.dkm` makes the .dkm. The digikit runtime sends the DSP object to the DSP and
+# publishes a free effect row of core/dynfx for the effect.
+# The effect is declared by constant tables in `src/module.c`: its page in the FX view (the title, its knobs and the MIX knob). The id `smash` is what the
+# keys hash; the DSP symbols are _<id>_process and _<id>_desc (`dk_fx_desc`, <dk/gen/fx.h>). `[uses.<device>]` (the rows and `record_bytes`, the payload of the records `init` commits) is written by `mise run module:check`.
+[[fx]]
+id = "smash"
+
+[uses.dt2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 436
+"fx.param_rows" = 8
+"fx.send_rows" = 0
+"fx.cost" = 11147
+
+[uses.dn2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+
+[[object]]
+path = "build/smash-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/smash-dsp.dko.json"
+sources = ["src/dsp/smash.s"]
+place = "dsp.l2"
+devices = ["dt2", "dn2"]

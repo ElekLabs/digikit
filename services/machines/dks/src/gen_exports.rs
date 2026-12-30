@@ -4,12 +4,17 @@
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
 use dkrt_sdk::api;
 const _: api::DkMachinePageSetTurnScaleFn = crate::fw::dk_machine_page_set_turn_scale;
+const _: api::DkMachineShowSampleSlotFn = crate::fw::dk_machine_show_sample_slot;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 1] {
+pub fn exports() -> [(u32, *const u8); 2] {
     [
         (
             const { dkrt_svc_rt::name_hash("dk_machine_page_set_turn_scale") },
             crate::fw::dk_machine_page_set_turn_scale as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_machine_show_sample_slot") },
+            crate::fw::dk_machine_show_sample_slot as *const u8,
         ),
     ]
 }

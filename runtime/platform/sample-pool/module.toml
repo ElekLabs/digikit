@@ -39,6 +39,12 @@ requires = ["core/runtime"]
 kind = "gas-sample-pool"
 path = "build/gen/sample-pool-{dev}.inc"
 
+# The live kit's pointer and the Sound layout (`[fx]` of the device files), for dkpool_track_slot.
+[[gen]]
+kind = "gas"
+path = "build/gen/device-{dev}.inc"
+uses = ["FX_KIT_PTR", "FX_SOUND_OFF", "FX_SOUND_STRIDE"]
+
 # The same range as the DSP receiver sees it (NW32 base and page count); written for devices that own a range only.
 [[gen]]
 kind = "sharc-sample-pool"

@@ -4,6 +4,7 @@
 //! unload and a tick. What something outside the service reads by symbol (the page table, the hooks' tables, `DKRT_FX_COUNTS`) is a static in `image/`, written by the part that owns it
 //! (see README.md).
 //! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `fx/provider.rs` holds the parts.
+use crate::click::Clicks;
 use crate::declared::OpenCollection;
 use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
@@ -33,6 +34,8 @@ pub struct Fx {
     pages: Pages,
     view_pages: ViewPages,
     open_collection: OpenCollection,
+    /// The clicks of the effect knobs (`dk_fx_param_on_click`) and the flow of `dk_fx_param_set`.
+    clicks: Clicks,
     guard: FxGuard,
     route_change: RouteChange,
     route_view: RouteView,
@@ -53,6 +56,7 @@ impl Fx {
         unsafe {
             at.write_bytes(0, 1);
             OpenCollection::make_in(addr_of_mut!((*at).open_collection));
+            addr_of_mut!((*at).clicks).write(Clicks::new());
             addr_of_mut!((*at).route_view).write(RouteView::new());
             (*at).route_view.clear();
             addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewFacts::of_port()));
@@ -76,6 +80,11 @@ impl Fx {
     /// The collection of the module that loads.
     pub fn open_collection(&mut self) -> &mut OpenCollection {
         &mut self.open_collection
+    }
+
+    /// The clicks of the effect knobs: the hooks of the parameter page and `dk_fx_param_set` reach them here.
+    pub fn clicks(&mut self) -> &mut Clicks {
+        &mut self.clicks
     }
 
     /// The route change in progress, and the UI handle the popups are shown with (0: none).

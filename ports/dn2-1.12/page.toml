@@ -152,6 +152,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.shown_value"
+cpu = "cf"
+kind = "code"
+addr = 0x4006538e
+len = 4
+sha256 = "f467eea18c7c737d4ccb9cf58c66adb26f524f460267d95fe322a0cf1b687ccc"
+mark = "D"
+rule = "fw/page:cf_words"
+
+[[anchor]]
 name = "cf.page.fn.view_page"
 cpu = "cf"
 kind = "code"

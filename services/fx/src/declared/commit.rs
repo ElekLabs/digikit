@@ -42,6 +42,7 @@ impl OpenCollection {
             if !b.is_empty() {
                 lower(b, c.keys, sink)?;
                 self.glyphs = b.glyphs();
+                self.clicks = b.clicks();
             }
             return Ok(());
         }

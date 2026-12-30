@@ -22,6 +22,8 @@ extern "C" {
     fn pf_init(handle: u32) -> c_int;
     fn pf_open_pool(current: c_int, with_pick: c_int);
     fn pf_fini();
+    fn pf_arena_full(on: c_int);
+    fn pf_arena_blocks() -> c_int;
     fn pf_init_with(pool: c_int, files: c_int, ui: c_int) -> c_int;
     fn pf_init_stored() -> c_int;
     fn pf_store(key: *const c_char, value: *const c_char);
@@ -514,6 +516,23 @@ fn an_empty_folder_and_a_failed_listing() {
     unsafe { pf_list_result(-13) };
     press_yes(0);
     assert_eq!(rows(), vec![".. /", "LIST ERROR -13"]);
+}
+
+#[test]
+fn the_rows_are_taken_on_the_first_listing_and_given_back_at_fini() {
+    let _g = start();
+    unsafe { pf_arena_full(1) };
+    press_yes(0);
+    assert_eq!(rows(), vec!["..  /", "LIST ERROR -8"], "no room for the rows");
+    press_no();
+    unsafe { pf_arena_full(0) };
+    browse(&[("ok", false, 1024)]);
+    assert_eq!(rows(), vec!["..  /", "  ok 1K"]);
+    press_no();
+    browse(&[("ok", false, 1024)]);
+    assert_eq!(unsafe { pf_arena_blocks() }, 1, "one block for every listing");
+    unsafe { pf_fini() };
+    assert_eq!(unsafe { pf_arena_blocks() }, 0);
 }
 
 #[test]

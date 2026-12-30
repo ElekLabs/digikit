@@ -27,6 +27,30 @@ static struct {
     char last_path[DK_CHOOSER_PATH];
 } sm;
 
+/* The module arena: one block at a time (the browser's rows), which a test can refuse. */
+static dk_chooser_row arena_rows[DK_CHOOSER_ROWS];
+static int arena_full, arena_blocks;
+void *dk_alloc(uint32_t size)
+{
+    if (arena_full || arena_blocks || size > sizeof arena_rows)
+        return 0;
+    arena_blocks++;
+    return arena_rows;
+}
+void dk_free(void *p)
+{
+    if (p == arena_rows)
+        arena_blocks--;
+}
+void pf_arena_full(int on)
+{
+    arena_full = on;
+}
+int pf_arena_blocks(void)
+{
+    return arena_blocks;
+}
+
 /* The fake settings are in settings_store.c. */
 void fs_reset(void);
 void fs_put_result(int rc);
@@ -145,6 +169,8 @@ void pf_reset(void)
 {
     memset(&fl, 0, sizeof fl);
     memset(&sm, 0, sizeof sm);
+    arena_full = arena_blocks = 0;
+    g_rows = 0;
     fs_reset();
     g_settings = 0;
     g_pool = 0;

@@ -1,0 +1,1797 @@
+# alexdorfler/freewave on the SHARC-only rig, written by tests/gen_warps.py: each warp against its formula in float64.
+
+[[case]]
+name = "the warp matches its formula: sync-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/sync-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: sync-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/sync-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: sync-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 0, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/sync-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: bend-minus-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 256, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/bend-minus-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: bend-minus-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 256, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/bend-minus-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: bend-minus-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 256, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/bend-minus-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: bend-plus-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 512, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/bend-plus-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: bend-plus-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 512, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/bend-plus-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: bend-plus-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 512, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/bend-plus-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: pwm-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 768, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/pwm-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: pwm-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 768, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/pwm-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: pwm-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 768, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/pwm-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: asym-minus-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 1024, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/asym-minus-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: asym-minus-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 1024, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/asym-minus-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: asym-minus-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 1024, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/asym-minus-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: asym-plus-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 4096, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/asym-plus-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: asym-plus-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 4096, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/asym-plus-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: asym-plus-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 4096, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/asym-plus-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: flip-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 4352, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/flip-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: flip-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 4352, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/flip-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: flip-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 4352, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/flip-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: mirror-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 4608, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/mirror-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: mirror-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 4608, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/mirror-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: mirror-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 4608, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/mirror-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: hard-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 4864, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/hard-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: hard-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 4864, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/hard-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: hard-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 4864, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/hard-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: soft-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 5120, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/soft-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: soft-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 5120, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/soft-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: soft-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 5120, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/soft-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: tube-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 5376, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/tube-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: tube-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 5376, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/tube-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: tube-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 5376, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/tube-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: rect-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 5632, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/rect-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: rect-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 5632, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/rect-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: rect-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 5632, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/rect-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: self-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 5888, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/self-35.f32"
+atol = 0.005
+
+[[case]]
+name = "the warp matches its formula: self-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 5888, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/self-74.f32"
+atol = 0.005
+
+[[case]]
+name = "the warp matches its formula: self-93"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 24000, warp_mode = 5888, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/self-93.f32"
+atol = 0.005
+
+[[case]]
+name = "the warp matches its formula: lpf-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 8192, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/lpf-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: lpf-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 8192, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/lpf-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: lpf-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 8192, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/lpf-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: hpf-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 8448, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/hpf-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: hpf-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 8448, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/hpf-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: hpf-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 8448, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/hpf-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: stomp-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 8704, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/stomp-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: stomp-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 8704, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/stomp-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: stomp-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 8704, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/stomp-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: tape-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 8960, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/tape-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: tape-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 8960, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/tape-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: tape-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 8960, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/tape-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: zero-square-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 9216, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/zero-square-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: zero-square-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 9216, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/zero-square-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: zero-square-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 9216, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/zero-square-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: diode-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 9472, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/diode-35.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: diode-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 9472, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/diode-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: diode-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 9472, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/diode-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: lin-fold-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 9728, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/lin-fold-35.f32"
+atol = 0.01
+
+[[case]]
+name = "the warp matches its formula: lin-fold-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 9728, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/lin-fold-74.f32"
+atol = 0.01
+
+[[case]]
+name = "the warp matches its formula: lin-fold-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 9728, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/lin-fold-127.f32"
+atol = 0.01
+
+[[case]]
+name = "the warp matches its formula: sine-fold-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 9984, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/sine-fold-35.f32"
+atol = 0.01
+
+[[case]]
+name = "the warp matches its formula: sine-fold-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 9984, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/sine-fold-74.f32"
+atol = 0.01
+
+[[case]]
+name = "the warp matches its formula: sine-fold-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 9984, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/sine-fold-127.f32"
+atol = 0.01
+
+[[case]]
+name = "the warp matches its formula: uni-self-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 7936, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/uni-self-35.f32"
+atol = 0.005
+
+[[case]]
+name = "the warp matches its formula: uni-mirror-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 6656, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/uni-mirror-74.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: uni-tube-127"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 32512, warp_mode = 7424, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/uni-tube-127.f32"
+atol = 0.001
+
+[[case]]
+name = "the warp matches its formula: uni-sine-fold-35"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 9000, warp_mode = 12032, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/uni-sine-fold-35.f32"
+atol = 0.01
+
+[[case]]
+name = "the warp matches its formula: uni-hpf-74"
+devices = ["dt2"]
+[[case.step]]
+note = 45
+vel = 127
+params = { tables = 0, position = 6502, warp = 19000, warp_mode = 10496, osc_b = 0, noise_sub = 16384 }
+blocks = 24
+[[case.check]]
+kind = "matches-table"
+file = "ref/uni-hpf-74.f32"
+atol = 0.001
+
+[[case]]
+name = "sync, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 0, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI sync, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2048, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "bend-minus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 256, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI bend-minus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2304, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "bend-plus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 512, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI bend-plus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2560, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "pwm, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 768, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI pwm, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 2816, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "asym-minus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1024, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI asym-minus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3072, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "quant, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1280, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI quant, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3328, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "fm, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1536, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI fm, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3584, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "ring, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 1792, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI ring, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 3840, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "asym-plus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 4096, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI asym-plus, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 6144, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "flip, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 4352, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI flip, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 6400, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "mirror, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 4608, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI mirror, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 6656, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "hard, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 4864, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI hard, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 6912, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "soft, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 5120, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI soft, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 7168, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "tube, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 5376, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI tube, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 7424, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "rect, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 5632, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI rect, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 7680, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "self, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 5888, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI self, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 7936, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "lpf, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 8192, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI lpf, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 10240, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "hpf, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 8448, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI hpf, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 10496, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "stomp, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 8704, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI stomp, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 10752, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "tape, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 8960, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI tape, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 11008, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "zero-square, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 9216, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI zero-square, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 11264, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "diode, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 9472, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI diode, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 11520, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "lin-fold, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 9728, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI lin-fold, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 11776, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "sine-fold, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 9984, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730
+
+[[case]]
+name = "UNI sine-fold, full warp, all sources: fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { tables = 2304, position = 23040, warp = 32512, warp_mode = 12032, osc_b = 25600, noise_sub = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.05
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10730

@@ -89,6 +89,7 @@ export const LOG_KIND = {
   BINDINGS_DAMAGED: 87,
   BINDINGS_FORGOTTEN: 88,
   DECLARATION_REFUSED: 89,
+  POOL_STOCK: 90,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -180,6 +181,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   87: ['BINDINGS_DAMAGED', ['module', 'scope', 'version', '-', '-']],
   88: ['BINDINGS_FORGOTTEN', ['module', 'action', '-', '-', '-']],
   89: ['DECLARATION_REFUSED', ['module', 'table', 'entry', 'reason', '-']],
+  90: ['POOL_STOCK', ['track', 'raw', 'slot', 'result', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

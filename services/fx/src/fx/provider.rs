@@ -38,7 +38,10 @@ impl<C: CoreApi> Provider<C> for Fx {
         }
         Fx::make_in(slot, route_menu::attach(), tables);
         // SAFETY: `make_in` wrote every field
-        unsafe { slot.assume_init_mut() }.part.note_registered();
+        let fx = unsafe { slot.assume_init_mut() };
+        // the click of an effect knob: the encoder ids of this device (`click_ids`; 0: the device has none, so no click)
+        fx.clicks.bind_device(core);
+        fx.part.note_registered();
         Ok(())
     }
 
@@ -65,6 +68,8 @@ impl<C: CoreApi> Provider<C> for Fx {
     // is a setting keyed by the module id, so the next load of the module gets it back; the knob values and the send amounts stay in the kits (`Kept`).
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         self.open_collection.end();
+        // no callback of the module that goes may run, and its click flow ends
+        self.clicks.forget_owner(consumer.get());
         // the wait of a reload that tore this effect down some other way is over
         self.route_change.effect_gone(core, consumer.get());
         if let Some(module) = ModuleOwner::of_byte(consumer.get()) {
@@ -230,13 +235,13 @@ impl<C: CoreApi> Records<C> for Fx {
             return Err(E_FORMAT);
         }
         // SAFETY: `body` holds the `BODY_LEN` bytes of a record; the pages and send cells are this crate's tables
-        let glyphs = self
-            .open_collection()
-            .glyphs_of(u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize);
+        let index = u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize;
+        let glyphs = self.open_collection().glyphs_of(index);
+        let clicks = self.open_collection().clicks_of(index);
         let Some(module) = ModuleOwner::of_byte(consumer.id().get()) else {
             return Err(E_FORMAT);
         };
-        let r = unsafe { self.load_effect(core, module, body.as_ptr(), &glyphs) };
+        let r = unsafe { self.load_effect(core, module, body.as_ptr(), &glyphs, &clicks) };
         if r == OK {
             Ok(())
         } else {

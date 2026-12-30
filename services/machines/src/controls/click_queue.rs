@@ -172,6 +172,16 @@ impl ClickQueue {
         self.det.key(view as usize, word(ev, 0xc), word(ev, 0x10))
     }
 
+    /// An encoder's press waits for its release (the file asks then whether a trig is held).
+    pub fn press_waits(&self) -> bool {
+        self.det.pressed()
+    }
+
+    /// The press that waits was the stock page's (a lock cleared under a held trig): its release is no click.
+    pub fn drop_press(&mut self) {
+        self.det.drop_press();
+    }
+
     /// The page's track reference of `view`: the argument of the firmware's `view_track`, which the caller calls outside the owner (it is a firmware call).
     pub unsafe fn track_ref(view: *const u8) -> usize {
         word(view, VIEW_TRACK_REF) as usize

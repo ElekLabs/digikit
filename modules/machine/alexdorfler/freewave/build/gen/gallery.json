@@ -1,0 +1,117 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "tables",
+              "slot": 1
+            },
+            {
+              "param": "position",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "warp",
+              "slot": 4
+            },
+            {
+              "param": "warp_mode",
+              "slot": 5
+            },
+            {
+              "param": "osc_b",
+              "slot": 6
+            },
+            {
+              "param": "noise_sub",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Freewave",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "FWAV",
+          "type": null
+        }
+      },
+      "id": "freewave",
+      "name": "Freewave",
+      "short": "FWAV"
+    }
+  ],
+  "module": "alexdorfler/freewave",
+  "params": {
+    "dt2": [
+      {
+        "default": 2304,
+        "id": "tables",
+        "max": 16128,
+        "min": 0,
+        "name": "Tables",
+        "short": "TABL",
+        "slot": 1,
+        "template": 209
+      },
+      {
+        "default": 12288,
+        "id": "position",
+        "max": 32512,
+        "min": 0,
+        "name": "Position",
+        "short": "POS",
+        "slot": 2,
+        "template": 209
+      },
+      {
+        "default": 0,
+        "id": "warp",
+        "max": 32512,
+        "min": 0,
+        "name": "Warp",
+        "short": "WARP",
+        "slot": 4,
+        "template": 209
+      },
+      {
+        "default": 0,
+        "id": "warp_mode",
+        "max": 12032,
+        "min": 0,
+        "name": "Warp Mode",
+        "short": "MODE",
+        "slot": 5,
+        "template": 209
+      },
+      {
+        "default": 3072,
+        "id": "osc_b",
+        "max": 32512,
+        "min": 0,
+        "name": "Osc B",
+        "short": "OSCB",
+        "slot": 6,
+        "template": 209
+      },
+      {
+        "default": 21504,
+        "id": "noise_sub",
+        "max": 32512,
+        "min": 0,
+        "name": "Noise/Sub",
+        "short": "N/S",
+        "slot": 7,
+        "template": 209
+      }
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+[module]
+id = "alexdorfler/freewave"
+version = "0.1.0"
+name = "Freewave"
+category = "machines"
+type = "machine"
+author = "alexdorfler"
+status = "experimental"
+summary = "A two-oscillator wavetable synth: eight tables with morphing, eight phase warps, three-voice unison, sub and noise."
+dynamic = true
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# `patchkit pack alexdorfler/freewave --device dt2 -o freewave.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
+# publishes the voice row and the machine row.
+# The machine is declared by constant tables in `src/module.c`. The id `freewave` is what the keys hash; the DSP symbols start with `freewave`
+# (`_render`, `_note_on`, `_desc`). `[uses.<device>]` (the rows and `record_bytes`, the payload of the records `init` commits) is written by `mise run module:check`.
+[[machine]]
+id = "freewave"
+
+[[object]]
+path = "build/freewave-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/freewave-dsp.dko.json"
+sources = ["src/dsp/freewave.s"]
+place = "dsp.l2"
+
+[uses.dt2]
+"machines.param_rows" = 6
+"machines.page_rows" = 0
+"core.arena" = 764
+"machines.voice_cost" = 10674

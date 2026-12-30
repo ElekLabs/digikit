@@ -20,6 +20,8 @@ pub struct CMachine {
     pub index: u32,
     pub name: [u8; TEXT],
     pub short: [u8; TEXT],
+    /// the machine shows its track's stock sample slot on the device's sample slot knob (`dk_machine_show_sample_slot`)
+    pub sample_slot: bool,
 }
 #[derive(Clone, Copy)]
 pub struct CPage {
@@ -65,6 +67,7 @@ const M0: CMachine = CMachine {
     index: 0,
     name: [0; TEXT],
     short: [0; TEXT],
+    sample_slot: false,
 };
 const G0: CPage = CPage {
     owner: 0,
@@ -152,6 +155,15 @@ impl Collection {
         self.machines[i].index = index;
         self.nm += 1;
         Ok(i)
+    }
+
+    /// `dk_machine_show_sample_slot`: a handle that is not a machine of this build does nothing (a placeholder after an earlier error).
+    pub fn machine_sample_slot(&mut self, m: *mut u8) {
+        for mc in self.machines[..self.nm].iter_mut() {
+            if core::ptr::from_mut(mc).cast::<u8>() == m {
+                mc.sample_slot = true;
+            }
+        }
     }
 
     /// An empty page of the machine at `owner`: its place, or the refusal without room.

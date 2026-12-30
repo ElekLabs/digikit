@@ -1,5 +1,6 @@
 //! The `OpenCollection`: the collection of the module that loads and the record it is open for.
 use super::*;
+use crate::click::Action;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_svc_rows::gate::Gate;
 use dkrt_svc_rows::Carver;
@@ -10,6 +11,8 @@ pub struct OpenCollection {
     pub(crate) gate: Gate,
     /// The glyphs of the knobs of the last commit's effects (`Collection::glyphs`), for `apply`: the collection is closed by then.
     pub(crate) glyphs: [[u32; FX_KNOBS]; MAX_FX],
+    /// The click actions of the knobs of the last commit's effects (`Collection::clicks`), as `glyphs`.
+    pub(crate) clicks: [[Action; FX_KNOBS]; MAX_FX],
 }
 
 impl OpenCollection {
@@ -18,6 +21,10 @@ impl OpenCollection {
             collection: Collection::empty(),
             gate: Gate::new(),
             glyphs: [[0; FX_KNOBS]; MAX_FX],
+            clicks: [[Action {
+                callback: 0,
+                arg: 0,
+            }; FX_KNOBS]; MAX_FX],
         }
     }
 
@@ -30,11 +37,24 @@ impl OpenCollection {
         addr_of_mut!((*at).collection).write(Collection::empty());
         addr_of_mut!((*at).gate).write(Gate::new());
         addr_of_mut!((*at).glyphs).write_bytes(0, 1);
+        // all-zero bytes are the start of an `Action` (no callback, no argument)
+        addr_of_mut!((*at).clicks).write_bytes(0, 1);
     }
 
     /// The glyphs the last commit's effect `index` gave its knobs (0: none).
     pub fn glyphs_of(&self, index: usize) -> [u32; FX_KNOBS] {
         self.glyphs.get(index).copied().unwrap_or([0; FX_KNOBS])
+    }
+
+    /// The click actions the last commit's effect `index` gave its knobs (none: callback 0), as `glyphs_of`.
+    pub fn clicks_of(&self, index: usize) -> [Action; FX_KNOBS] {
+        self.clicks
+            .get(index)
+            .copied()
+            .unwrap_or([Action {
+                callback: 0,
+                arg: 0,
+            }; FX_KNOBS])
     }
 
     /// The collection (host tests read it).

@@ -1,0 +1,97 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "pitch",
+              "slot": 1
+            },
+            {
+              "param": "start",
+              "slot": 2
+            },
+            {
+              "slot": 3,
+              "stock": 205
+            },
+            {
+              "param": "reverse",
+              "slot": 4
+            },
+            {
+              "param": "glide",
+              "slot": 5
+            },
+            null,
+            {
+              "slot": 7,
+              "stock": 209
+            }
+          ],
+          "level": 10,
+          "name": "Freesample",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "FSMP",
+          "type": null
+        }
+      },
+      "id": "freesample",
+      "name": "Freesample",
+      "short": "FSMP"
+    }
+  ],
+  "module": "alexdorfler/freesample",
+  "params": {
+    "dt2": [
+      {
+        "default": 16384,
+        "id": "pitch",
+        "max": 32512,
+        "min": 256,
+        "name": "Pitch",
+        "short": "PTCH",
+        "slot": 1,
+        "template": 209
+      },
+      {
+        "default": 0,
+        "id": "start",
+        "max": 32512,
+        "min": 0,
+        "name": "Start",
+        "short": "STRT",
+        "slot": 2,
+        "template": 209
+      },
+      {
+        "default": 0,
+        "id": "reverse",
+        "max": 256,
+        "min": 0,
+        "name": "Reverse",
+        "short": "REV",
+        "slot": 4,
+        "template": 50
+      },
+      {
+        "default": 0,
+        "id": "glide",
+        "max": 32512,
+        "min": 0,
+        "name": "Glide",
+        "short": "GLID",
+        "slot": 5,
+        "template": 209
+      }
+    ]
+  }
+}
