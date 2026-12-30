@@ -19,6 +19,7 @@ pub(crate) enum Check {
     Idle,
     Stability,
     Stereo,
+    Correlation,
     Thd,
     Aliasing,
     Retrigger,
@@ -39,6 +40,7 @@ impl Check {
             Self::Idle => "Idle noise",
             Self::Stability => "Stability",
             Self::Stereo => "Stereo",
+            Self::Correlation => "Correlation",
             Self::Thd => "THD+N",
             Self::Aliasing => "Inharmonic",
             Self::Retrigger => "Retrigger",
@@ -81,6 +83,8 @@ pub(crate) struct Reading {
     pub(crate) rank: f64,
     /// Whether the check could measure this sound and setting.
     pub(crate) state: State,
+    /// The part of the signal that the value is, where an expectation asks for it.
+    pub(crate) share: Option<f64>,
     /// The sound to show when the reading fails.
     pub(crate) evidence: Option<Evidence>,
 }
@@ -94,8 +98,14 @@ impl Reading {
             value,
             rank,
             state: State::Measured,
+            share: None,
             evidence: None,
         }
+    }
+
+    pub(super) fn share(mut self, share: f64) -> Self {
+        self.share = Some(share);
+        self
     }
 
     pub(super) fn state(mut self, state: State) -> Self {

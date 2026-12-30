@@ -42,7 +42,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         let state = if values.is_empty() && kind == Kind::Effect {
             State::Measured
         } else {
-            State::NotMeasured
+            State::NotApplicable
         };
         out.push(
             Reading::new(

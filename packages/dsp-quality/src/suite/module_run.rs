@@ -2,14 +2,13 @@
 
 use std::time::Instant;
 
-use super::{BaselineOptions, assemble, conformance};
+use super::{BaselineOptions, assemble, conformance, stamp};
 use crate::{
     QualityModule,
     control::Control,
     health, motion,
     result::{
-        Measurement, Report, fault_plot, module_digest, of_conformance, of_reading, of_row,
-        sound_plot,
+        Measurement, Report, fault_plot, of_conformance, of_reading, of_row, sound_plot,
     },
     subject::{self, Subject},
 };
@@ -45,6 +44,8 @@ pub(super) fn run(
 ) -> Result<Report, String> {
     let started = Instant::now();
     let id = module.id().to_string();
+    // before the run: a change while it goes on makes the result outdated
+    let digest = stamp::of(module)?;
     let devices = module.devices();
     let devices = &devices[..if options.quick {
         devices.len().min(1)
@@ -101,7 +102,7 @@ pub(super) fn run(
         module: id.clone(),
         name: module.name().into(),
         version: module.version().into(),
-        digest: module_digest(module.dir())?,
+        digest,
         quick: options.quick,
         path: options.path.label().into(),
         devices: devices.to_vec(),

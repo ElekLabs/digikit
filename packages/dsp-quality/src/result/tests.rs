@@ -26,10 +26,12 @@ fn measurement(check: &str, knob: &str, state: State, value: f64) -> Measurement
         test: Test::KnobMovement,
         check: check.into(),
         knob: Some(knob.into()),
+        device: "dn2".into(),
         state,
         value,
         text: String::new(),
         detail: String::new(),
+        share: None,
     }
 }
 
@@ -61,13 +63,14 @@ fn a_sample_position_knob_is_judged_without_an_elektron_reference() {
 
 #[test]
 fn an_expectation_judges_a_measurement() {
-    use State::{Measured, NotMeasured, Stepped, Unchanged};
+    use State::{Measured, NotApplicable, NotMeasured, Stepped, Unchanged};
     let table = [
         ("Click", "a", Measured, 8.0, Status::Fail, 38.0),
         ("Click", "a", Measured, -30.0, Status::Pass, 0.0),
         ("Click", "a", Unchanged, -10.0, Status::Pass, 0.0),
         ("Click", "a", NotMeasured, 0.0, Status::NotJudged, 0.0),
         ("Click", "a", Stepped, 0.0, Status::Stepped, 0.0),
+        ("Click", "a", NotApplicable, 8.0, Status::Info, 0.0),
         ("Click", "crush", Measured, 8.0, Status::Exempt, 0.0),
         ("Dropout", "a", Measured, -40.0, Status::Fail, 20.0),
         ("Dropout", "a", Measured, -3.0, Status::Pass, 0.0),
@@ -111,7 +114,7 @@ fn a_level_passes_only_with_a_pass_and_no_failure() {
     use Level::{Clean, Safe, Smooth};
     use Status::{Fail, NotDeclared, NotJudged, Pass, Stepped};
     type Case = (&'static [(Level, Status)], bool, [Status; 4], Option<Level>);
-    let table: [Case; 6] = [
+    let table: [Case; 7] = [
         (
             &[],
             true,
@@ -137,10 +140,18 @@ fn a_level_passes_only_with_a_pass_and_no_failure() {
             [Pass, Fail, Pass, NotDeclared],
             Some(Safe),
         ),
+        // one check passes, another of the level was not judged
         (
-            &[(Safe, Fail), (Smooth, Stepped)],
+            &[(Safe, Pass), (Clean, Pass), (Clean, NotJudged)],
             true,
-            [Fail, NotJudged, NotJudged, NotDeclared],
+            [Pass, NotJudged, NotJudged, NotDeclared],
+            Some(Safe),
+        ),
+        // a stepped value does not apply
+        (
+            &[(Safe, Fail), (Smooth, Stepped), (Smooth, Pass)],
+            true,
+            [Fail, NotJudged, Pass, NotDeclared],
             None,
         ),
         // a device did not run
@@ -180,7 +191,11 @@ fn one_outcome_for_each_check_and_knob_with_the_worst_failure_first() {
         ]
         .into_iter()
         .enumerate()
-        .map(|(source, outcome)| Candidate { outcome, source })
+        .map(|(source, outcome)| Candidate {
+            outcome,
+            source,
+            device: "dn2".into(),
+        })
         .collect(),
     );
     let got: Vec<(&str, Status, f64)> = found
@@ -199,6 +214,66 @@ fn one_outcome_for_each_check_and_knob_with_the_worst_failure_first() {
             ("d", Status::Pass, 0.0),
         ]
     );
+}
+
+/// One knob check over devices and sounds, and conformance over devices: what the verdict makes of them.
+#[test]
+fn a_check_passes_when_every_device_judged_it_and_no_judged_sound_failed() {
+    use State::{Measured, NotMeasured, Stepped};
+    use Status::{Fail, NotJudged, Pass};
+    type Row = (&'static str, State, f64);
+    let table: [(&[Row], Status); 6] = [
+        (&[("dn2", NotMeasured, 0.0), ("dn2", Measured, -40.0)], Pass),
+        (
+            &[("dn2", Measured, -40.0), ("dt2", NotMeasured, 0.0)],
+            NotJudged,
+        ),
+        (
+            &[("dn2", Measured, -40.0), ("dt2", NotMeasured, 0.0), ("dt2", Measured, -50.0)],
+            Pass,
+        ),
+        (&[("dn2", NotMeasured, 0.0), ("dt2", Measured, 0.0)], Fail),
+        (&[("dn2", Stepped, 0.0), ("dt2", Measured, -40.0)], Pass),
+        (&[("dn2", NotMeasured, 0.0), ("dn2", NotMeasured, 0.0)], NotJudged),
+    ];
+    for (rows, expected) in table {
+        let measurements: Vec<Measurement> = rows
+            .iter()
+            .map(|&(device, state, value)| Measurement {
+                device: device.into(),
+                ..measurement("Click", "a", state, value)
+            })
+            .collect();
+        let found = collapse(judge("m", &measurements, &expectations()));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].outcome.status, expected, "{rows:?}");
+    }
+}
+
+#[test]
+fn a_conformance_case_that_did_not_run_leaves_safe_not_judged() {
+    let passed = json!({"cases": [{"status": "pass", "checks": [{"kind": "hook health", "ok": true}]}]});
+    let errored = json!({"cases": [
+        {"status": "pass", "checks": [{"kind": "hook health", "ok": true}]},
+        {"status": "error", "message": "stopped", "checks": []},
+    ]});
+    let table = [
+        (vec![("dn2", &passed), ("dt2", &passed)], Status::Pass),
+        (vec![("dn2", &errored)], Status::NotJudged),
+        (vec![("dn2", &passed), ("dt2", &errored)], Status::NotJudged),
+    ];
+    for (devices, expected) in table {
+        let measurements: Vec<Measurement> = devices
+            .iter()
+            .flat_map(|&(device, result)| of_conformance(device, &Ok(result.clone())))
+            .collect();
+        let outcomes: Vec<Outcome> = collapse(judge("m", &measurements, &expectations()))
+            .into_iter()
+            .map(|c| c.outcome)
+            .collect();
+        let verdict = Verdict::of(&outcomes, &expectations(), true);
+        assert_eq!(verdict.levels[0].status, expected, "{devices:?}");
+    }
 }
 
 #[test]
@@ -243,7 +318,7 @@ fn the_stock_reference_is_the_stated_worst_value() {
 #[test]
 fn a_page_holds_the_data_and_only_a_theme_id_goes_into_it() {
     let set = ReportSet::new(Vec::new());
-    let template = "<html data-theme=\"__DSP_THEME__\" data-palette=\"__DSP_PALETTE__\"><script type=\"application/json\">__DSP_REPORT_DATA__</script>";
+    let template = "<html data-theme=\"__DSP_THEME__\" data-palette=\"__DSP_PALETTE__\"><script type=\"application/json\">\n  __DSP_REPORT_DATA__\n</script>";
     let page = emit(&set, Format::Html, Some(template), Look::default()).unwrap();
     assert!(page.contains("data-palette=\"lavender\""));
     let data = emit(&set, Format::Json, None, Look::default()).unwrap();

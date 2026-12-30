@@ -61,7 +61,8 @@ fn page(template: &str, data: &str, look: Look) -> Result<String, String> {
             .then(|| value.to_string())
             .ok_or_else(|| format!("{value} is no theme or palette id."))
     };
-    let slot = ">__DSP_REPORT_DATA__</script>";
+    // the build and the formatter may put space around it, which the JSON allows
+    let slot = "__DSP_REPORT_DATA__";
     if !template.contains(slot) {
         return Err("The report page has no place for the result.".into());
     }
@@ -70,5 +71,5 @@ fn page(template: &str, data: &str, look: Look) -> Result<String, String> {
     Ok(template
         .replacen("__DSP_THEME__", &name(look.theme)?, 1)
         .replacen("__DSP_PALETTE__", &name(look.palette)?, 1)
-        .replacen(slot, &format!(">{data}</script>"), 1))
+        .replacen(slot, &data, 1))
 }

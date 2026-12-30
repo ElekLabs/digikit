@@ -6,6 +6,7 @@ mod conformance;
 mod find;
 mod module_run;
 mod page;
+mod stamp;
 
 use std::{
     fs,

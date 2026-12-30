@@ -27,8 +27,8 @@ pub(crate) struct Verdict {
 }
 
 impl Verdict {
-    /// A level fails with one failure. It passes only with a pass and when every device ran (`complete`): what was not
-    /// judged is never a pass. A level with no expectation and no outcome is not declared.
+    /// A level fails with one failure. It passes only when every check that applies was judged and passed and every device
+    /// ran (`complete`): what was not judged is never a pass. A level with no expectation and no outcome is not declared.
     pub(crate) fn of(outcomes: &[Outcome], expectations: &Expectations, complete: bool) -> Self {
         let levels: Vec<LevelVerdict> = Level::ALL
             .into_iter()
@@ -40,12 +40,14 @@ impl Verdict {
                         .count()
                 };
                 let (failures, passed) = (count(Status::Fail), count(Status::Pass));
+                let not_judged = count(Status::NotJudged);
+                let measured = outcomes.iter().any(|o| o.level == Some(level));
                 let declared = expectations.expectations.iter().any(|e| e.level == level);
                 let status = if failures > 0 {
                     Status::Fail
                 } else if !declared {
                     Status::NotDeclared
-                } else if passed > 0 && complete {
+                } else if measured && not_judged == 0 && complete {
                     Status::Pass
                 } else {
                     Status::NotJudged
@@ -55,7 +57,7 @@ impl Verdict {
                     status,
                     failures,
                     passed,
-                    not_judged: count(Status::NotJudged),
+                    not_judged,
                     provisional: expectations.provisional(level),
                 }
             })

@@ -3,14 +3,11 @@
 use super::{Check, Plan, Reading, settings};
 use crate::{
     measure::{db, dc, loudness, peak, rms, true_peak},
-    result::State,
     subject::{Drive, Kind, Subject},
 };
 
 /// A sample at or over full scale is clipped.
 const FULL_SCALE: f32 = 1.0;
-/// The part of the signal from which an offset counts.
-const DC_SHARE: f64 = 0.1;
 /// 1 s.
 const BLOCKS: usize = 1500;
 
@@ -82,15 +79,9 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
                 .max_by(|a, b| a.0.total_cmp(&b.0))
                 .unwrap_or_default();
             let level = db(offset.0);
-            // an offset is one only when it is a fair part of the signal
-            let state = if offset.1 > DC_SHARE {
-                State::Measured
-            } else {
-                State::Unchanged
-            };
             out.push(
                 reading(Check::Dc, format!("{level:.0} dBFS"), level)
-                    .state(state)
+                    .share(offset.1)
                     .heard_at(&y, y[0].len() - 1),
             );
         }

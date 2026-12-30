@@ -1102,20 +1102,28 @@ paths. Without the built page it writes the json only and says how to build the 
 | Level | Passes when |
 | --- | --- |
 | Safe | The conformance cases pass: hooks, finite output, instruction budget |
-| Clean | No clipping, DC, endless tail, growth, swapped channels or dropout |
+| Clean | No clipping, DC, endless tail, growth, swapped channels, opposite-phase channels or dropout |
 | Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
 | Specified | Not declared: modules cannot declare values yet |
 
 The limits are data: `packages/dsp-quality/expectations.json`, with exceptions and their reasons.
-A level with a check that could not be judged and nothing else is `Not judged`, never `Pass`.
+A level passes only when every check that applies was judged and passed. A check on a knob is judged
+when each device of the run judged it with at least one sound. One failure makes the level `FAIL`;
+otherwise a check that was not judged, or a conformance case that did not run, makes it `Not judged`.
+A stepped knob's zipper noise does not apply. A level reached needs every level under it to pass.
+The measures keep their own definitions (full scale for clipping, the -90 dBFS floor of a tail,
+6 dB over rest for an added click or zipper).
 Sample position knobs (START, END, LOOP) have no Elektron reference: the provisional limit still
 judges them and the result says so. The Elektron worst value on a plot is `worst` of
 `reference/stock-motion.json`.
 
 In the Workbench: DSP tab, choose a module, **Run baseline (quick)** or **(full)**. The run can be
 cancelled between renders. A failure opens in the dock (**Test result**). The last result of each
-module is kept in the runs folder (`dsp-baseline/`) and marked outdated when the module's sources
-changed. **Export…** writes it as HTML or JSON; **Open result…** shows a result file.
+module is kept in the runs folder (`dsp-baseline/`). It is marked outdated when what was measured
+changed: the module's folder, the SHARC code the rig runs for it (SDK and effect or machine service
+included) or the measuring tool (its expectations and the runtime version included). A new SHARC core
+library does not mark it. **Export…** writes it as HTML or JSON; **Open result…** shows a result file
+under its name, and **Close file** returns to the module's own result.
 
 Checks: click, zipper noise and dropout while a knob moves; clipping, DC, tail, stability, stereo;
 for information loudness, true peak, idle noise, THD+N, inharmonic energy, retrigger and voice

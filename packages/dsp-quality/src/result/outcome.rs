@@ -41,9 +41,10 @@ pub(crate) struct Outcome {
     pub(crate) no_reference: bool,
 }
 
-/// An outcome with the index of the measurement that it judges.
+/// An outcome with its device and the index of the measurement that it judges.
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {
     pub(crate) outcome: Outcome,
     pub(crate) source: usize,
+    pub(crate) device: String,
 }

@@ -9,7 +9,15 @@
       "atMost": 0,
       "limit": "0 samples"
     },
-    { "id": "dc", "test": "module-check", "check": "DC", "level": "Clean", "atMost": -50, "limit": "-50 dBFS" },
+    {
+      "id": "dc",
+      "test": "module-check",
+      "check": "DC",
+      "level": "Clean",
+      "atMost": -50,
+      "limit": "-50 dBFS",
+      "minShare": 0.1
+    },
     { "id": "tail", "test": "module-check", "check": "Tail", "level": "Clean", "atMost": 5, "limit": "5 s" },
     {
       "id": "stability",
@@ -24,8 +32,16 @@
       "test": "module-check",
       "check": "Stereo",
       "level": "Clean",
-      "atMost": 0,
-      "limit": "not swapped"
+      "atMost": 3,
+      "limit": "+3 dB crossfeed"
+    },
+    {
+      "id": "correlation",
+      "test": "module-check",
+      "check": "Correlation",
+      "level": "Clean",
+      "atLeast": -0.5,
+      "limit": "-0.50"
     },
     {
       "id": "dropout",
@@ -42,7 +58,8 @@
       "level": "Smooth",
       "atMost": -30,
       "limit": "-30 dB",
-      "provisional": true
+      "provisional": true,
+      "noReference": ["START", "END", "LOOP"]
     },
     {
       "id": "zipper",
@@ -51,7 +68,8 @@
       "level": "Smooth",
       "atMost": -60,
       "limit": "-60 dB",
-      "provisional": true
+      "provisional": true,
+      "noReference": ["START", "END", "LOOP"]
     }
   ]
 }

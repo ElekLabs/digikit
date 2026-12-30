@@ -38,6 +38,9 @@ pub(crate) struct Expectation {
     pub(crate) provisional: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) exempt: Vec<Exempt>,
+    /// A value whose share of the signal is at most this is too small a part of it to count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) min_share: Option<f64>,
     /// Knobs (by name, any case) with no stock measurement to set the bound against: sample positions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) no_reference: Vec<String>,
@@ -54,6 +57,10 @@ impl Expectation {
     /// The bound as a number, for a limit line.
     pub(crate) fn bound(&self) -> f64 {
         self.at_most.or(self.at_least).unwrap_or(0.0)
+    }
+
+    pub(crate) fn too_small(&self, share: Option<f64>) -> bool {
+        matches!((self.min_share, share), (Some(min), Some(share)) if share <= min)
     }
 
     pub(crate) fn unreferenced(&self, knob: Option<&str>) -> bool {

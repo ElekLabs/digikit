@@ -25,6 +25,8 @@ pub(crate) enum State {
     /// The movement adds nothing over what the sound holds at rest.
     Unchanged,
     NotMeasured,
+    /// A value that is reported and not judged: the check has nothing to say about this case.
+    NotApplicable,
     /// Zipper noise of a knob that moves in steps.
     Stepped,
 }
@@ -35,12 +37,16 @@ pub(crate) struct Measurement {
     pub(crate) test: Test,
     pub(crate) check: String,
     pub(crate) knob: Option<String>,
+    pub(crate) device: String,
     pub(crate) state: State,
     pub(crate) value: f64,
     /// The value with its unit; for one that was not measured, the reason.
     pub(crate) text: String,
     /// Device, sound and motion.
     pub(crate) detail: String,
+    /// The part of the signal that the value is, for a measure that has one (the DC offset).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) share: Option<f64>,
 }
 
 /// The dropout, click and zipper values of one knob row.
@@ -55,10 +61,12 @@ pub(crate) fn of_row(row: &Row) -> [Measurement; 3] {
             test: Test::KnobMovement,
             check: check.name().into(),
             knob: Some(row.knob.clone()),
+            device: row.device.clone(),
             state,
             value,
             text,
             detail: format!("{}, {}, {}", row.device, row.stimulus, row.motion),
+            share: None,
         }
     };
     // a pitch knob asks for what click and zipper see; noise in the rests hides an added one
@@ -99,10 +107,12 @@ pub(crate) fn of_reading(reading: &Reading) -> Measurement {
         test: Test::ModuleCheck,
         check: reading.check.name().into(),
         knob: None,
+        device: reading.device.clone(),
         state: reading.state,
         value: reading.rank,
         text: reading.value.clone(),
         detail: format!("{}, {}", reading.device, reading.on),
+        share: reading.share,
     }
 }
 
@@ -112,10 +122,12 @@ pub(crate) fn of_conformance(device: &str, result: &Result<Value, String>) -> Ve
         test: Test::Conformance,
         check: check.into(),
         knob: None,
+        device: device.into(),
         state,
         value,
         text,
         detail: device.into(),
+        share: None,
     };
     let not_run =
         |message: &str| measurement("Conformance", State::NotMeasured, 0.0, message.into());

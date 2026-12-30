@@ -17,7 +17,7 @@ pub struct Report {
     pub(crate) module: String,
     pub(crate) name: String,
     pub(crate) version: String,
-    /// Of the module's sources: another digest now says that the result is outdated.
+    /// Of what was measured (`suite::stamp`): another digest now says that the result is outdated.
     pub(crate) digest: String,
     pub(crate) date_ms: u64,
     pub(crate) quick: bool,
