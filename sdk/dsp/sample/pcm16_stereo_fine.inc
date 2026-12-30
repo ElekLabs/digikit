@@ -26,8 +26,8 @@
 // The scratch buffers are static and shared by all voices: the reader is not re-entrant.
 //
 // Needs "dsp/contract/call.inc", "dsp/sample/pcm16.inc" and "dsp/sample/pcm16_stereo.inc" before it.
-// Cost in instructions with the DK_CALL, stereo (mono is the same): 3,750 a block in range; 6,000 near an end or a seam; 5,000 for
-// the block that fades; worst measured 6,600 (a 2-frame loop, note start). The linear reader: 747 in range, 4,336 worst.
+// Cost in instructions with the DK_CALL, stereo (mono is the same): 3,760 a block in range; 5,960 worst measured (a block at an
+// end or a seam); 5,020 for the block that fades. The linear reader: 747 in range, 4,336 worst.
 
 #include "dsp/filter/halfband_pair.inc"
 #include "dsp/sample/sinc6_stream.inc"
