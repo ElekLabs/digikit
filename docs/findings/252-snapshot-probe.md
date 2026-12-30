@@ -48,3 +48,45 @@ On every sound track (DT2 and DN2 1 to 16, Syntakt 1 to 8), for every knob of se
 
 - The values that did not take: the DT2 sample bank (no bank to set) and an LFO `Destination` given 256 on an otherwise valid track (DT2, DN2, Syntakt); the setter's acceptance check refused it, and the stored value stayed.
 - So a recall must compare or accept that a refused value leaves the knob as it was.
+
+## 8. The setter's clamp on the Syntakt's analog tracks **[D]** (read only, not run)
+
+- `set_value` (Syntakt `0x40012b6e`) reads the range with `FUN_400a6340(code)`: the minimum, maximum and default of the code's row (table stride 0x34). The track is **not** an argument, so an analog track is limited by the row of the code, as a digital track is.
+- It then asks vtable slot 0x24 (`0x40014ad8`), which refuses a value only for codes of two value classes (bits 16 and 17 of the class word: a list check), and writes through slot 0x78 (`0x40013304`): mirror index of the code, refused silently above 0x46, `sound + 0x14 + 2 * index`. Nothing there reads which track it is.
+- So a caller must pick the codes of the track's own groups. The Filter and Amp rows of owners 53 and 54 differ from the digital owners 47 and 45 (54 has `DRIVE`); that they are the analog tracks' rows is an inference **[O]**. With a digital code on an analog track the digital range would apply.
+- A knob turn does not call `set_value` for a sound knob: the encoder step goes through `ParameterSet` vfunc 11 and then a clamp against the same row range ([149](149-lfo-waveforms.md)). Whether the page adds a limit of its own for an analog track was not read **[O]**.
+
+## 4. Time of a recall while a pattern plays **[D]**
+
+All 16 trigs on every sound track, sequencer running, the calls made by the module's `tick`. A "call" is `object_of` plus `set_value`, the value changed each time. Emulated time.
+
+| Calls, one UI pass | DT2 | DN2 | Syntakt |
+| --- | --- | --- | --- |
+| 60 (Syntakt 49, one track) | 3.4 ms | 4.0 ms | 2.0 ms |
+| one track, all knobs (DT2 62, DN2 93) | 3.4 ms | 6.5 ms | (49) |
+| 60 knobs x 16 tracks = 960 (Syntakt 49 x 8 = 392) | 53 ms | 62 ms | 19 ms |
+| all knobs x 16 tracks (DT2 992, DN2 1488) | 54 ms | 98 ms | (392) |
+| per call | 55 µs | 65 µs | 40 to 48 µs |
+| the same 960 or 392, one track for each UI pass | 16 passes, 273 ms | 16 passes, 256 ms | 9 passes, 183 ms |
+
+- **Sequencer steps.** DT2 and DN2: step intervals in every run are the baseline's (124.66 to 125.34 ms). Syntakt: baseline 159.2 to 160.2 ms; with 392 calls in one pass some steps were late, up to 6.7 ms (166.9 ms); with 49 calls none (161.3 ms maximum in 40 rounds). The cause is not isolated **[O]**.
+- **Audio blocks** keep running during the pass (the block clock advances 1500 a second: 79 blocks in 53 ms). The frame for the DSP is built in the audio interrupt, so one UI pass is **not** one instant for the sound: a 53 ms recall spans about 80 blocks, and a trig inside it can play a mixture.
+- The UI task does nothing else during the pass: no redraw and no key handling for its length.
+- Spread over passes, one track is one pass of about 3 to 4 ms; a UI pass comes about every 17 ms, so 16 tracks take a quarter of a second and are heard track by track.
+
+## 5. Heard at once, or at the next trig **[D]** (DN2 only, PCM)
+
+DN2 1.12, DSP mode `sharc`, track 1 (FM TONE): a trig key held, the value set 0.4 s into the note, then the key released and struck again. PCM level and brightness of the held note and of the second note, against runs with no set.
+
+| Knob set during the note | Held note | Next note |
+| --- | --- | --- |
+| source: `RTOC` (ratio C) | changes at once | changed |
+| filter: `FREQ` | at once | changed |
+| filter: `BASE` | at once | changed |
+| amp: `VOL` | at once | changed |
+| track FX: `OVER` (overdrive) | at once | changed |
+| amp envelope: `ATK` | no change | changed |
+
+- `HARM`, `MIX`, `ALGO`, `RESO` and `FDBK` set on this default sound gave no measurable difference in either note, so they say nothing.
+- Envelope times act at the next trig. Sends, LFO, portamento and envelope shapes of the filter were not measured **[O]**. DT2 and Syntakt were not measured **[O]** (the Syntakt's peer voice takes its frame at the next trig for AMP and FLTR, [197](197-syntakt-peer-voice-pre-amp.md)).
+- So a recall during a sounding note is heard in that note, and a one-pass recall is heard as the values arrive (section 4).
