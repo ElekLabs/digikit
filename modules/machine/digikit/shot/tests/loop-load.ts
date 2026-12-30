@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Sample, prepareUpload } from '@digi/dk-session/dksample';
+import { openSamples } from '@digi/dk-session/samples';
 import { peakBetween } from '@digi/signal';
 import { knobIndex, soundObjectAddress } from '@digi/regression/runtime/machine-list.ts';
 import { repoRoot } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { expect } from 'vitest';
-import { AUDIBLE, RATE, allFinite, captureNote, until } from './shot-support.ts';
+import { AUDIBLE, RATE, allFinite, captureNote, trackApi, until } from './shot-support.ts';
 
 /** PLAY FWD.L with LOOP, then the raw PLAY, LOOP (the middle) and XFD (all of it): after the first pass every block of a note is in the fade. */
 export const LOOP_WORDS = { play: 0x0700, loop: 0x4000, xfd: 0x7f00 } as const;
@@ -56,4 +58,21 @@ export async function loopLoad(rt: TestRuntime, device: string) {
       expect([st.heartbeat.stall_count, st.cf.error ?? null, st.audio?.halted ?? null], `${name}: no stall, error or halt`).toEqual([stalls, null, null]);
     },
   };
+}
+
+/** The stock track is heard, and at the same level beside the SHOT tracks as before them. */
+export function expectSameStock(before: number, beside: number) {
+  expect(before, 'the stock track is audible').toBeGreaterThan(AUDIBLE);
+  expect(Math.abs(beside / before - 1), 'the stock track sounds as before beside the SHOT tracks').toBeLessThan(0.02);
+}
+
+/** On a device whose samples are the stock +Drive: puts `wav` there and into entry 0 of the stock pool, which SHOT's SMP plays. */
+export async function loadStockSample(rt: TestRuntime, wav: Uint8Array) {
+  const sample = await Sample.create(Uint8Array.from(fs.readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
+  const backend = openSamples('stock-rpc', { session: rt.dk, hashOf: (data) => sample.hash(data) });
+  await backend.mkdir('loopload');
+  const { select, settle } = trackApi(rt);
+  await backend.put('loopload', prepareUpload(sample, 'a.wav', wav));
+  expect(await select('/loopload/a', 0)).toBe(0);
+  expect((await settle(0)).state).toBe(3);
 }

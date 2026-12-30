@@ -1,8 +1,5 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import { trackSetup } from '@digi/dk-session';
-import { Sample, prepareUpload } from '@digi/dk-session/dksample';
-import { openSamples } from '@digi/dk-session/samples';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -12,10 +9,9 @@ import { knobIndex } from '@digi/regression/runtime/machine-list.ts';
 import { seedSettingsCard } from '@digi/regression/runtime/settings-record.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { repoRoot, resolveInputs } from '@digi/test-support';
+import { resolveInputs } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
-import { loopLoad, writeLoop } from './loop-load.ts';
-import { AUDIBLE, trackApi } from './shot-support.ts';
+import { expectSameStock, loadStockSample, loopLoad, writeLoop } from './loop-load.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { toneWav } from './wave-playhead.ts';
 
@@ -23,7 +19,6 @@ import { toneWav } from './wave-playhead.ts';
 
 const shot = 'digikit/shot';
 const TRACKS = 16;
-const FOLDER = 'loopload';
 for (const device of ['dt2', 'dn2'] as const)
   describeOn(device, `SHOT on every track in the loop fade on the ${device}`, () => {
     let dir: string | undefined;
@@ -64,15 +59,7 @@ for (const device of ['dt2', 'dn2'] as const)
       const events = await rt.listen({ fromBoot: true });
       const assigned = await events.until('MACHINE_TYPE_ASSIGNED', (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'), { withinMs: 1000 });
       const setup = trackSetup(dk, events, { ready: { clock: rt.clock, withinMs: 30_000 }, runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() } });
-      if (stock) {
-        const sample = await Sample.create(Uint8Array.from(fs.readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
-        const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
-        await backend.mkdir(FOLDER);
-        const { select, settle } = trackApi(rt);
-        await backend.put(FOLDER, prepareUpload(sample, 'a.wav', toneWav(1)));
-        expect(await select(`/${FOLDER}/a`, 0)).toBe(0);
-        expect((await settle(0)).state).toBe(3);
-      }
+      if (stock) await loadStockSample(rt, toneWav(1));
       /** Gives SHOT to a track and writes its loop into the sound. */
       const loops = async (track: number) => {
         await setup.setMachine(track - 1, assigned.args[1]!);
@@ -86,10 +73,7 @@ for (const device of ['dt2', 'dn2'] as const)
       await load.together('fifteen', TRACKS - 1);
       await loops(TRACKS);
       await load.together('sixteen', TRACKS);
-      if (stockBefore !== undefined && stockBeside !== undefined) {
-        expect(stockBefore, 'the stock track is audible').toBeGreaterThan(AUDIBLE);
-        expect(Math.abs(stockBeside / stockBefore - 1), 'the stock track sounds as before beside 15 SHOT tracks').toBeLessThan(0.02);
-      }
+      if (stockBefore !== undefined && stockBeside !== undefined) expectSameStock(stockBefore, stockBeside);
       for (const m of await dk.modules()) expect(m.faults, `${m.name} has no fault`).toBe(0);
     });
   });

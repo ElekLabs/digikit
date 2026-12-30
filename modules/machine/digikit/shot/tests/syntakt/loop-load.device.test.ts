@@ -11,8 +11,7 @@ import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { afterAll, expect, test } from 'vitest';
-import { loopLoad, writeLoop } from '../loop-load.ts';
-import { AUDIBLE } from '../shot-support.ts';
+import { expectSameStock, loopLoad, writeLoop } from '../loop-load.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 import { toneWav } from '../wave-playhead.ts';
 
@@ -86,8 +85,7 @@ describeOn('st', 'SHOT on every digital track in the loop fade on the Syntakt', 
     // one load capture only: here a looped note rings on after its key, and a capture starts from silence
     await loops(STOCK);
     await load.together('eight', TRACKS);
-    expect(stockBefore, 'the stock track is audible').toBeGreaterThan(AUDIBLE);
-    expect(Math.abs(stockBeside / stockBefore - 1), 'the stock track sounds as before beside 7 SHOT tracks').toBeLessThan(0.02);
+    expectSameStock(stockBefore, stockBeside);
     for (const m of await dk.modules()) expect(m.faults, `${m.name} has no fault`).toBe(0);
   });
 });
