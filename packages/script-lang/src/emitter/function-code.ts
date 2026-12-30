@@ -1,4 +1,4 @@
-/** The words of one function as they are written: the registers in use, the jumps still to land and the constants. */
+/** The words of one function: registers in use, open jumps and constants. */
 import { ScriptError, type Span } from '../diagnostic.ts';
 import { OP_CODE, OPS, type OpName } from '../gen/isa.ts';
 import type { CompiledFn } from './compiled.ts';
@@ -13,7 +13,7 @@ const word = (op: OpName, a: number, b: number, c: number) =>
 const wordSbx = (op: OpName, a: number, sbx: number) =>
   ((OP_CODE[op] << 24) | ((a & 255) << 16) | (sbx & 0xffff)) >>> 0;
 
-/** Where the constants of every function go; a value is stored once. */
+/** The constants of all functions, each value once. */
 export class Constants {
   readonly values: number[] = [];
 
@@ -30,12 +30,14 @@ export class FunctionCode {
   readonly #lists: CompiledFn['lists'] = [];
   readonly #constants: Constants;
   readonly #at: Span;
+  readonly #args: number;
   #top: number;
   #high: number;
 
   constructor(constants: Constants, args: number, at: Span) {
     this.#constants = constants;
     this.#at = at;
+    this.#args = args;
     this.#top = args;
     this.#high = args;
   }
@@ -90,7 +92,7 @@ export class FunctionCode {
     return this.#top;
   }
 
-  /** Registers allocated inside `body` are free again after it. */
+  /** Registers allocated in `body` are free after it. */
   temps<T>(body: () => T): T {
     const top = this.#top;
     const result = body();
@@ -98,7 +100,7 @@ export class FunctionCode {
     return result;
   }
 
-  loop(start: number, end: number, turns: number): void {
+  recordLoop(start: number, end: number, turns: number): void {
     this.#loops.push({ start, end, turns });
   }
 
@@ -108,12 +110,12 @@ export class FunctionCode {
   }
 
   /** The next word makes a list of at most `items` items. */
-  list(items: number): void {
+  recordList(items: number): void {
     this.#lists.push({ at: this.#words.length, items });
   }
 
-  finish(nparams: number): CompiledFn {
+  finish(): CompiledFn {
     const [loops, calls, lists] = [this.#loops, this.#calls, this.#lists];
-    return { nparams, nregs: this.#high + 1, code: this.#words, loops, calls, lists };
+    return { nparams: this.#args, nregs: this.#high + 1, code: this.#words, loops, calls, lists };
   }
 }

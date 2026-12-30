@@ -1,7 +1,7 @@
-// The preview's answers to the Mantra queries, with no device: sixteen fake tracks that show every state the page has (on with each generator, off, taken by another
-// module, a generator this build no longer has) and tracks of several lengths. A pass advances every few state requests. The masks are made here, not by the device's
-// generators (the page shows what the device says), but they behave like the real ones: gravity plays as many steps as its density, always the same, and spiral plays
-// that many too and moves one of them each pass. The generators' declarations are the module's own (`gen/generators.ts`).
+// Fake answers to the Mantra queries, for a preview with no device.
+// 16 tracks show each page state, with several lengths. A pass advances every few state requests.
+// The steps only look like the device's: gravity and spiral play `density` steps.
+// Wander shows gravity's steps, as its choice needs a script. Declarations are in `gen/generators.ts`.
 import { memoryQueryService, type MemoryQueryService } from '@digi/module-ui';
 import { generators } from './gen/generators';
 import { Mantra } from './gen/mantra_pb.js';
@@ -9,9 +9,9 @@ import { Mantra } from './gen/mantra_pb.js';
 export const schema = { module: 'digikit/mantra', name: 'Mantra', version: 1, settings: [] } as const;
 
 const TRACKS_PER_PAGE = 8;
-/** State requests per pass: the page asks about four times a second, so this is a pass every two seconds. */
+/** State requests per pass: the page asks about 4 times a second. */
 const POLLS_PER_PASS = 8;
-/** Steps of a bar: the places gravity weighs. */
+/** The steps of a bar. */
 const BAR = 16;
 /** The longest a track can be. */
 const MAX_STEPS = 128;
@@ -23,11 +23,11 @@ interface FakeTrack {
   /** The chosen generator's name; undefined when the stored one is not in this build. */
   generator: string | undefined;
   length: number;
-  /** Another module owns the track. */
+  /** Another module has the track. */
   blocked?: boolean;
   /** The values each generator holds for the track, by generator name. */
   saved: Record<string, number[]>;
-  /** Moves whenever the track's stored value does (the revision of this track). */
+  /** The revision of the track. */
   revision: number;
 }
 
@@ -43,7 +43,7 @@ const fakeTrack = (generator: string | undefined, length: number, on: boolean, d
   saved: generator && density !== undefined ? { [generator]: defaults(generator).map((d, i) => (i === 0 ? density : d)) } : {},
 });
 
-const [first, second = first] = generators.map((g) => g.name);
+const [first, second = first, third = second] = generators.map((g) => g.name);
 
 /** Sixteen tracks: every state, and lengths from 8 to 128 steps. */
 function makeTracks(): FakeTrack[] {
@@ -58,7 +58,7 @@ function makeTracks(): FakeTrack[] {
     fakeTrack(undefined, 16, true),
     fakeTrack(first, 16, true, 3),
     fakeTrack(second, 64, false),
-    fakeTrack(second, 16, true, 7),
+    fakeTrack(third, 16, true, 7),
     fakeTrack(first, 8, true, 2),
     fakeTrack(first, 24, true, 9),
     fakeTrack(second, 16, false),
@@ -69,7 +69,7 @@ function makeTracks(): FakeTrack[] {
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-/** The places of a bar from the heaviest: the downbeat, the other quarters, the offbeats of the eighths, then the sixteenths. */
+/** The places of a bar from the heaviest: downbeat, quarters, eighth offbeats, sixteenths. */
 const BAR_ORDER = [0, 8, 4, 12, 2, 6, 10, 14, 1, 3, 5, 7, 9, 11, 13, 15];
 
 /** Gravity: the heaviest places of each bar first, the same every pass. */
@@ -84,7 +84,7 @@ function gravitySteps(density: number, length: number): number[] {
   return steps.slice(0, density);
 }
 
-/** Spiral: a window of `density` golden-ratio points that slides one point each pass, so a pass is the last with one hit moved. */
+/** Spiral: `density` golden-ratio points that move one point each pass. */
 function spiralSteps(density: number, offset: number, pass: number, length: number): number[] {
   const taken = new Set<number>();
   for (let i = 0; i < density; i++) {
@@ -96,7 +96,7 @@ function spiralSteps(density: number, offset: number, pass: number, length: numb
   return [...taken];
 }
 
-/** The mask of `pass` for a track's settings: every step when its generator is gone, and the steps past the track's length play as programmed. */
+/** The steps of `pass`: all when the generator is missing, and all past the track's length. */
 function fakeMask(pass: number, t: FakeTrack): Uint8Array {
   const mask = new Uint8Array(16);
   const values = t.generator ? (t.saved[t.generator] ?? defaults(t.generator)) : [];

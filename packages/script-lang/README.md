@@ -1,21 +1,34 @@
 # script-lang: the generator language's compiler
 
-Source text in, a bytecode file or diagnostics out (`compile` of `src/index.ts`). The plan and the language rules are in
-[docs/plans/generator-language.md](../../docs/plans/generator-language.md); the interpreter of the bytes is
-[packages/script-vm](../script-vm/README.md). No mantra, patchkit or editor code uses it yet.
+The compiler turns source text into a bytecode file or diagnostics (`compile` in `src/index.ts`).
+The language rules are in [docs/plans/generator-language.md](../../docs/plans/generator-language.md).
+[packages/script-vm](../script-vm/README.md) runs the bytes. Mantra ships the first script
+([mantra](../../modules/tool/digikit/mantra/README.md)). No editor uses the compiler yet.
 
-| Owner | File | Does |
+| Stage | File | What it does |
 | --- | --- | --- |
-| `parse` | `src/parser.ts`, `src/grammar.ohm` | text to tree with source spans; the only file that imports `ohm-js` |
-| `check` | `src/checker/` | names to slots, types, argument counts, params, no recursion, no write to the inputs, a known maximum for every loop and new list |
+| `parse` | `src/parser.ts`, `src/grammar.ohm` | text to a tree with source spans; only this file imports `ohm-js` |
+| `check` | `src/checker/` | resolves names; checks types, arguments, params, recursion, writes to inputs and loop bounds |
 | `emit` | `src/emitter/` | checked tree to instructions |
-| `worstCase` | `src/worst-case.ts` | the most a run can use: instructions, loop turns and calls, call depth, registers, list words |
-| `runLimits` | `src/run-limits.ts` | too deep or too many registers is an error; too many turns or list words is a warning with the track length |
+| `worstCase` | `src/worst-case.ts` | the most a run can use: instructions, loop turns and calls, depth, registers, list words |
+| `runLimits` | `src/run-limits.ts` | too deep or too many registers is an error; too many turns or list words is a warning |
 | `writeFile` | `src/file-writer.ts` | the file format |
 | `scriptVm` | `src/script-vm.ts` | the JavaScript side of the interpreter's wasm build |
 
-The instruction set, limits and error codes are `decl/isa.toml`, the built-in names `decl/builtins.toml`. `src/` imports nothing of node, so
-that it runs in a browser (oxlint `no-restricted-imports`); the grammar reaches it as the generated `src/gen/grammar.ts`.
+The language adds two things to section 2 of the plan:
+
+- `param NAME MIN..length = DEFAULT;`: the largest value is the length of the track. `MIN` is 0 or 1.
+  The checker uses 128 for loop bounds.
+- `highest(scores: ints, among: bools, count: int) -> bools`: a new list with the `count` items of
+  `among` that have the highest scores. Equal scores: the lower step wins. `scores` is at least as
+  long as `among`. It costs one budget unit for each item of `among`.
+
+`scripts/generate.ts` also compiles the module scripts (`modules/*/*/*/generators/*/generate.gen`) to
+a `generate.compiled.json` beside each. A module build reads that file and runs no JavaScript.
+
+`decl/isa.toml` has the instructions, limits and error codes. `decl/builtins.toml` has the built-in
+names. `src/` imports nothing from Node, so it runs in a browser (oxlint `no-restricted-imports`).
+The grammar reaches it as the generated `src/gen/grammar.ts`.
 
 ## Tests
 
@@ -29,14 +42,14 @@ The last command is the Nx target `@digi/script-lang:check-generated`, part of `
 
 After a change to `src/grammar.ohm`, `decl/` or a contract case, run `node packages/script-lang/scripts/generate.ts`.
 
-## Adding a built-in
+## Add a built-in
 
-1. A `[[builtin]]` in `decl/builtins.toml` (`owner`, `args`, `result`, `op`, `layout`, one line of `help`).
-2. If no instruction does it: an `[[op]]` in `decl/isa.toml` (at the end of its group is fine while no file is stored anywhere), its arm in
-   `packages/script-vm/src/interpreter.rs` and in `program/verify.rs`.
-3. If a loop may be bounded by its result: its range in `src/checker/bounds.ts`. If it makes a list: its capacity there and its words in
-   `src/worst-case.ts`.
-4. `node packages/script-lang/scripts/generate.ts`, expected: the files of `src/gen/` (and `isa.rs` for a new instruction) are written.
-5. A case in `packages/script-vm/tests` for a new instruction.
+1. Add a `[[builtin]]` to `decl/builtins.toml`: `owner`, `args`, `result`, `op`, `layout` and one line of `help`.
+2. If no instruction does it, add an `[[op]]` to `decl/isa.toml`. Put it at the end of its group while no file is stored anywhere.
+   Add its arm in `packages/script-vm/src/interpreter.rs` and in `program/verify.rs`.
+3. If its result can bound a loop, add its range in `src/checker/bounds.ts`. If it makes a list, add its capacity there and its
+   words in `src/worst-case.ts`.
+4. Run `node packages/script-lang/scripts/generate.ts`. It writes the files of `src/gen/` (and `isa.rs` for a new instruction).
+5. For a new instruction, add a case in `packages/script-vm/tests`.
 
-A change to the instructions or the layout of the file raises `[format] version` once files are stored anywhere.
+A change to the instructions or the file layout raises `[format] version` once files are stored anywhere.

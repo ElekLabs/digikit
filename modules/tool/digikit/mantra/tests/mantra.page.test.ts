@@ -182,7 +182,7 @@ describe('a control the user holds', () => {
     await vi.waitFor(() => expect(byRole(host, 'slider', 'Amount')).toBeDefined());
     const amount = byRole(host, 'slider', 'Amount') as HTMLInputElement;
     amount.dispatchEvent(pointer('pointerdown'));
-    // another generator is chosen (by the keyboard, say) while the pointer is down: the slider is gone, and with it the hold
+    // another generator is selected during a drag: the slider goes away and releases its hold
     const choose = byRole(host, 'combobox', 'Generator') as HTMLSelectElement;
     choose.value = 'beta';
     choose.dispatchEvent(new Event('change', { bubbles: true }));
@@ -241,7 +241,7 @@ describe('a number that follows the length of the track', () => {
     await vi.waitFor(() => expect((byRole(host, 'slider', 'Hits') as HTMLInputElement | undefined)?.max).toBe('16'));
     const hits = byRole(host, 'slider', 'Hits') as HTMLInputElement;
     expect(hits.min).toBe('0');
-    expect(hits.value).toBe('16'); // what plays: the stored 100 held to the length
+    expect(hits.value).toBe('16'); // plays 16: the stored 100 is limited to the length
     expect(device.tracks[0]?.values).toEqual([100]);
     // a longer track gets the stored value back
     device.previewLength = 128;

@@ -3,8 +3,8 @@ name = "script-vm"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.98"
-license.workspace = true
-repository.workspace = true
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ElekLabs/digikit"
 publish = false
 description = "The interpreter and verifier of the generator language's bytecode (no_std, no alloc, no u128)"
 

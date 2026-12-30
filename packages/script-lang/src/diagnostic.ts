@@ -1,4 +1,4 @@
-/** What is wrong, by kind, so that a caller or a test need not read the words. `turns`, `memory` and `cost` are warnings. */
+/** The kind of a problem, so callers need not parse the message. `turns` and `memory` are warnings. */
 export type DiagnosticKind =
   | 'syntax'
   | 'quoted-text'
@@ -15,8 +15,7 @@ export type DiagnosticKind =
   | 'read-only'
   | 'limit'
   | 'turns'
-  | 'memory'
-  | 'cost';
+  | 'memory';
 
 export interface Span {
   start: number;
@@ -32,7 +31,7 @@ export interface Diagnostic extends Span {
   column: number;
 }
 
-/** The one error a stage throws: what is wrong and where in the source. */
+/** The error that a compile stage throws: the problem and its place in the source. */
 export class ScriptError extends Error {
   readonly kind: DiagnosticKind;
   readonly span: Span;

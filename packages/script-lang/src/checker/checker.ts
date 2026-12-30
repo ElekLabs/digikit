@@ -1,6 +1,6 @@
 /**
- * Resolves the names of a tree to slots and checks types, calls, recursion, writes to the inputs and loop bounds. Throws a ScriptError at
- * the first fault.
+ * Resolves names to slots. Checks types, calls, recursion, writes to inputs and loop bounds.
+ * Throws a ScriptError at the first fault.
  */
 import { ScriptError } from '../diagnostic.ts';
 import { MAX_LIST } from '../gen/limits.ts';
@@ -14,7 +14,7 @@ import { ReadOnly } from './read-only.ts';
 import { Scope } from './scope.ts';
 import { alwaysReturns, StatementCheck } from './statement-check.ts';
 
-/** `longest` is the longest track the loop maxima and list capacities are to hold for. */
+/** `longest` is the longest track for loop maxima and list capacities. */
 export function check(program: Program, longest: number = MAX_LIST): Checked {
   const declarations = new Declarations(program);
   const entry = declarations.entry();

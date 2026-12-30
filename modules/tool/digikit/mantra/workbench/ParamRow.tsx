@@ -3,10 +3,10 @@ import { ErrorLine, Select, SettingRow, Slider } from '@digi/module-ui/ui';
 import type { Param } from './gen/mantra_pb.js';
 import type { MantraStore, Notice } from './mantra-store';
 
-/** One parameter of the track's generator, built from its declaration: a number within its range (a kind 2 number up to the length of this track), or a choice. */
+/** One param of the generator: a slider or a choice. A kind 2 number ends at the track's length. */
 export default function ParamRow(props: { store: MantraStore; track: number; index: number; param: Param; value: number; notice: Notice | undefined }) {
-  // The pointer is down on the slider: the device's values do not replace the edit until it lets go. The hold is this row's and never outlives it: it is given back when the pointer ends or is cancelled, when
-  // the slider loses focus, when the row shows another track and when the row goes away (another generator, another page).
+  // A held slider keeps its value against device reads. Release the hold when the pointer ends,
+  // the slider loses focus, the row shows another track, or the row goes away.
   let heldTrack: number | undefined;
   const grab = () => {
     if (heldTrack !== undefined) return;
@@ -29,7 +29,7 @@ export default function ParamRow(props: { store: MantraStore; track: number; ind
     ),
   );
   onCleanup(drop);
-  // the generator holds a value to the track's length; the stored value is kept as written, so a longer track gets it back
+  // the track's length limits the played value; the stored value stays for a longer track
   const max = () => (props.param.kind === 2 ? Math.min(props.param.max, props.store.length(props.track)) : props.param.max);
   const note = () => (props.notice?.field === props.index ? props.notice : undefined);
   return (

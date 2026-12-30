@@ -80,7 +80,7 @@ describe('reading', () => {
     expect(store.status()).toBe('ready');
   });
 
-  it('asks for the state about four times a second and shows what the device drives', async () => {
+  it('asks for the state about four times a second and shows what mantra controls', async () => {
     const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
     const { clock, store } = await opened(device);
     const before = device.count('getState');
@@ -199,7 +199,7 @@ describe('refetching', () => {
     expect(store.passes()?.length).toBe(16);
   });
 
-  it('gives each driven track the length the state names, to draw its steps', async () => {
+  it('gives each active track the length the state names, to draw its steps', async () => {
     const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
     device.stateLength = 12;
     const { store } = await opened(device);
@@ -235,7 +235,7 @@ describe('editing', () => {
     store.setGenerator(0, 'beta');
     await settle();
     expect(store.tracks()[0]?.valuesKnown).toBe(false);
-    // a touch in that moment is not taken: the values the user never saw are not sent
+    // a touch now does nothing: the user did not see these values
     store.setValue(0, 0, 5);
     release();
     await settle();
@@ -263,7 +263,7 @@ describe('editing', () => {
 
   it('writes a track with its own revision, so a change of another track does not turn the edit away', async () => {
     const { device, store } = await opened();
-    // track 5 changes on the device before the page has looked: the revision of all the settings has moved, that of track 3 has not
+    // track 5 changes first: the revision of all settings moves, that of track 3 does not
     device.changeOnDevice(5, { on: true });
     store.setValue(3, 0, 9);
     await settle();

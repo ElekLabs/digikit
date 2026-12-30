@@ -4,7 +4,10 @@ import StepCells from './StepCells';
 import type { MantraStore, TrackView } from './mantra-store';
 import { stripSteps, stripText } from './steps';
 
-/** Every voice track as a row: its number, the switch, its generator and the steps that play now. The row's button selects the track. */
+/**
+ * One row for each voice track: number, switch, generator and playing steps.
+ * The row's button selects it.
+ */
 export default function TrackList(props: { store: MantraStore }) {
   // oxlint-disable-next-line solid/reactivity -- the store belongs to the page and does not change while it is open
   const store = props.store;
