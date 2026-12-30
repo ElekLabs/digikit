@@ -159,7 +159,7 @@ export function checkCrate(name, kind, messages) {
     .map((u) => ({ ...u, files: u.files.filter((f, i) => !(i === 0 && /(^|\/)clippy\.toml$/.test(f))) }));
   if (!mine.length) return [...bad, `${name}: no ${kind} dep-info: nothing proves what the run read`];
 
-  const crates = closure(name);
+  const inClosure = closure(name);
   const reads = declaredReads(root, crateRoot);
   const extras = reads.filter((e) => typeof e === 'string' && !e.startsWith('!')).map((e) => e.replace(WS, ''));
   const declared = new Set([...ENV_INPUTS, ...reads.flatMap((e) => e.env ?? [])]);
@@ -170,7 +170,7 @@ export function checkCrate(name, kind, messages) {
       // build script output (OUT_DIR): on CI the target dir is not under dist/
       under(path, join(rel(profileDir), 'build')),
       ['Cargo.toml', 'Cargo.lock'].includes(path),
-      crates.some((c) => under(path, byName.get(c))),
+      inClosure.some((c) => under(path, byName.get(c))),
       extras.some((e) => matchesGlob(path, e)),
     ].some(Boolean);
 
@@ -219,7 +219,7 @@ const checkDaemon = (bad) => {
     bad.push(`digi-emud: no dep-info at ${relative(root, depFile)} (run digi-control:daemon-nodsp)`);
     return 0;
   }
-  const crates = closure('digi-control');
+  const inClosure = closure('digi-control');
   const control = crates().find((c) => c.name === 'digi-control');
   const extras = control.config.namedInputs.nodspExtra.map((e) => e.replace(WS, ''));
   let count = 0;
@@ -228,7 +228,7 @@ const checkDaemon = (bad) => {
     if (path.startsWith('..') || under(path, 'dist') || under(path, 'out')) continue;
     count++;
     const ok =
-      crates.some((c) => under(path, byName.get(c))) ||
+      inClosure.some((c) => under(path, byName.get(c))) ||
       extras.some((e) => matchesGlob(path, e) || matchesGlob(`${path}/x`, e));
     if (!ok) bad.push(`digi-emud: ${path}`);
   }
