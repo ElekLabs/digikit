@@ -125,13 +125,14 @@ fn a_module_that_lists_a_machine_and_declares_no_table_for_it_is_refused_as_buil
 
 #[test]
 fn a_machine_with_more_parameters_than_the_device_has_knobs_is_refused() {
-    let mut seven = declared();
-    seven.parameters = (0..7).map(|n| ("pluck".into(), format!("p{n}"))).collect();
-    let why = seven
+    // the Digitakt: six knobs and two words of the sound with no knob
+    let mut nine = declared();
+    nine.parameters = (0..9).map(|n| ("pluck".into(), format!("p{n}"))).collect();
+    let why = nine
         .agrees_with(&module(DN2, None), Some("dt2"), true)
         .unwrap_err()
         .0;
-    assert!(why.contains("has 6 at most"), "{why}");
+    assert!(why.contains("has 8 at most"), "{why}");
 }
 
 #[test]
