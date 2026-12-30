@@ -9,6 +9,7 @@
  * Call `dk_sample_viewport_zoom` when the user turns the zoom knob. Make a marker frame from a stored START or END word with `dk_frame_window_frame_of_word`.
  *
  * The zoom goes from the whole sample to one frame for each column, and 8 steps double it. The view follows the active marker: START after `dk_sample_viewport_enter`, then the marker that changed last.
+ * A plot with a loop start gives it with `dk_sample_viewport_loop` before the other calls of a draw.
  * A new sample length or plot width shows the whole sample again.
  *
  * Each call returns 0, or a negative `DK_SAMPLE_VIEWPORT_E_*` code. The calls allocate no memory.
@@ -50,7 +51,8 @@ _Static_assert(sizeof(dk_sample_viewport_in) == 16, "dk_sample_viewport_in layou
 typedef struct dk_sample_viewport_out {
     dk_frame_window
         window; /**< the visible frames and the plot columns: `first` to `first + span` in `columns` columns */
-    uint32_t end_active; /**< 1 when END is the active marker, 0 for START */
+    uint32_t
+        end_active; /**< the active marker, a `dk_range_mark`: 0 for START, 1 for END, 2 for the loop start of `dk_sample_viewport_loop` */
     uint32_t
         ratio_q8; /**< the zoom: sample length divided by view length, times 256; 256 is no zoom */
     uint32_t

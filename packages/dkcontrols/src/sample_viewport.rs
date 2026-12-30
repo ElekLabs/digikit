@@ -3,7 +3,7 @@ use crate::{FrameWindow, ViewportFault, ViewportReading};
 /// The size of the state in bytes, the first u16 of its header.
 pub const STATE_SIZE: u16 = 32;
 /// The layout version, the second u16 of the header. A state of a newer version is refused (`ViewportFault::NewerVersion`).
-pub const STATE_VERSION: u16 = 1;
+pub const STATE_VERSION: u16 = 2;
 
 /// The raw word of the last position: START and END words run from 0 to this.
 pub const WORD_FULL: u32 = 0x7f00;
@@ -14,16 +14,24 @@ const STEPS_MAX: u32 = 128;
 /// Q8 ratio of the eight steps of a doubling: 256 * 2^(i/8).
 const EIGHTH: [u16; 8] = [256, 279, 304, 332, 362, 395, 431, 470];
 
-/// The zoom and scroll of a sample view: which part of a sample of `frames` frames a plot of `width` columns shows, and which of the two markers (START, END) the zoom and the scroll
-/// follow. Owns the first visible frame, the zoom step and the active marker. The caller owns the value (32 bytes, all zero is a valid, empty one) and passes the sample length, the plot
-/// width and the two markers (frames) at each call. Integer arithmetic only; it knows no service, device or parameter.
+/// The active marker: the value the C calls give (`dk_range_mark`).
+const START: u32 = 0;
+const END: u32 = 1;
+const LOOP: u32 = 2;
+/// No third marker was ever given.
+const NO_LOOP: u32 = u32::MAX;
+
+/// The zoom and scroll of a sample view: which part of a sample of `frames` frames a plot of `width` columns shows, and which of the markers (START, END and a third one, the loop
+/// start) the zoom and the scroll follow. Owns the first visible frame, the zoom step and the active marker. The caller owns the value (32 bytes, all zero is a valid, empty one)
+/// and passes the sample length, the plot width and the two markers (frames) at each call, and the third one by its own call. Integer arithmetic only; it knows no service, device or parameter.
 ///
 /// The state starts with a header, `size` and `version` (each u16), that `new` writes (the C call `dk_sample_viewport_init`); every C call checks it, so a state that was never
 /// initialised, or was written by a newer layout, is refused at once and not read as a view. There are no reserved words: a new field is a new version and a new size.
 ///
 /// - Zoom step `z` is the ratio 2^(z/8): step 0 shows the whole sample, the last step one frame per column. The zoom keeps the active marker at its place in the plot; a marker outside
 ///   the view is brought to the centre.
-/// - The active marker is START when the page is entered, then the marker that was changed last (START when both changed at once).
+/// - The active marker is START when the page is entered, then the marker that was changed last (START when START and END changed at once, and either of them before the third).
+/// - The first third marker ever given is only taken; a later one that differs becomes the active marker. A reset keeps the last one given.
 /// - When the active marker leaves the view the view follows by the distance it moved past the edge, so the marker stays at the edge. A move larger than the view centres the marker.
 /// - A new sample length or plot width resets the view to the whole sample and START.
 ///
@@ -34,12 +42,13 @@ pub struct SampleViewport {
     size: u16,
     version: u16,
     frames: u32,
-    width: u32,
+    width: u16,
+    step: u16,
     first: u32,
-    step: u32,
     start: u32,
     end: u32,
-    end_active: u32,
+    third: u32,
+    active: u32,
 }
 
 impl Default for SampleViewport {
@@ -56,18 +65,19 @@ impl SampleViewport {
             version: STATE_VERSION,
             frames: 0,
             width: 0,
-            first: 0,
             step: 0,
+            first: 0,
             start: 0,
             end: 0,
-            end_active: 0,
+            third: NO_LOOP,
+            active: START,
         }
     }
 
     /// Is the header of this state one this layout can use? The version is read first, since a newer layout has a size of its own: version 0 (a state of all zeros, never initialised) is
-    /// `Uninitialised`, a newer version is `NewerVersion`, and a state of this or an older version that is smaller than this layout is `Uninitialised` too.
+    /// `Uninitialised`, a newer version is `NewerVersion`, and a state of an older version or smaller than this layout is `Uninitialised` too.
     pub fn check(&self) -> Result<(), ViewportFault> {
-        if self.version == 0 {
+        if self.version < STATE_VERSION {
             Err(ViewportFault::Uninitialised)
         } else if self.version > STATE_VERSION {
             Err(ViewportFault::NewerVersion)
@@ -96,8 +106,20 @@ impl SampleViewport {
         self.reading()
     }
 
+    /// Takes the third marker: one that differs from the last one becomes the active marker and the view follows it. Call it before `sync` or `enter` of the same draw.
+    /// Before the first of those it does nothing.
+    pub fn mark_loop(&mut self, frame: u32) {
+        let before = core::mem::replace(&mut self.third, frame);
+        if self.frames == 0 || before == NO_LOOP || before == frame {
+            return;
+        }
+        self.active = LOOP;
+        self.follow(frame, before, self.span());
+    }
+
     /// `enter` (when `entering`) or `sync` without the reading: the one copy of the logic of both, which the C calls reach.
     pub(crate) fn take(&mut self, entering: bool, frames: u32, width: u32, start: u32, end: u32) {
+        let width = width.min(u32::from(u16::MAX)) as u16;
         // A new sample or width resets to the whole sample at START and takes the markers.
         if frames != self.frames || width != self.width {
             *self = SampleViewport {
@@ -105,21 +127,22 @@ impl SampleViewport {
                 width,
                 start,
                 end,
+                third: self.third,
                 ..SampleViewport::new()
             };
             return;
         }
         let (marker, before) = if entering || start != self.start {
-            (Some(0), self.start)
+            (Some(START), self.start)
         } else if end != self.end {
-            (Some(1), self.end)
+            (Some(END), self.end)
         } else {
             (None, 0)
         };
         self.start = start;
         self.end = end;
-        let Some(end_active) = marker else { return };
-        self.end_active = end_active;
+        let Some(active) = marker else { return };
+        self.active = active;
         let (at, span) = (self.marker(), self.span());
         if entering {
             self.bring_in(at, span);
@@ -135,7 +158,9 @@ impl SampleViewport {
             return;
         }
         let (first, span) = (self.first, self.span());
-        self.step = self.step.saturating_add_signed(delta).min(self.last_step());
+        self.step = u32::from(self.step)
+            .saturating_add_signed(delta)
+            .min(self.last_step()) as u16;
         let new_span = self.span();
         let at = self.marker();
         let offset = if at >= first && at - first <= span {
@@ -153,9 +178,9 @@ impl SampleViewport {
             window: FrameWindow {
                 first: self.first,
                 span,
-                columns: self.width,
+                columns: u32::from(self.width),
             },
-            end_active: self.end_active,
+            end_active: self.active,
             ratio_q8: if span == 0 {
                 256
             } else {
@@ -164,23 +189,23 @@ impl SampleViewport {
             word_per_column: if span == 0 || self.width == 0 {
                 1
             } else {
-                (fraction(WORD_FULL, span, self.frames) / self.width).max(1)
+                (fraction(WORD_FULL, span, self.frames) / u32::from(self.width)).max(1)
             },
         }
     }
 
     /// The frame of the active marker.
     fn marker(&self) -> u32 {
-        if self.end_active == 1 {
-            self.end
-        } else {
-            self.start
+        match self.active {
+            END => self.end,
+            LOOP => self.third,
+            _ => self.start,
         }
     }
 
     /// The visible frames at the zoom step: the sample over the ratio, never fewer than one frame per column.
     fn span(&self) -> u32 {
-        self.span_at(self.step).max(self.least())
+        self.span_at(u32::from(self.step)).max(self.least())
     }
 
     /// The visible frames at zoom step `z` before the one-frame-per-column floor.
@@ -191,7 +216,7 @@ impl SampleViewport {
 
     /// The fewest frames the view shows: one for each column (one at all while the width is 0).
     fn least(&self) -> u32 {
-        self.frames.min(self.width.max(1))
+        self.frames.min(u32::from(self.width.max(1)))
     }
 
     /// The step at which the view shows one frame per column.

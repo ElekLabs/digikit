@@ -48,8 +48,16 @@ struct Doc {
     panel: Option<PanelDoc>,
     fx: Option<FxDoc>,
     rows: Option<RowsDoc>,
+    machines: Option<MachinesDoc>,
     #[serde(default)]
     patch_sets: BTreeMap<String, Vec<String>>,
+}
+/// `[machines]`: facts of the device that only the machines service reads.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MachinesDoc {
+    /// The words of a track's sound with no knob position that a machine can use (finding 253).
+    native_words: Vec<u64>,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`
 /// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, the words at the end of `rows_info`).
@@ -593,6 +601,8 @@ struct Entry {
     lit_keys: Vec<String>,
     /// The id the firmware's LED calls take for NO, from the same table; 0: it has none.
     no_led: u64,
+    /// `[machines] native_words`.
+    native_words: Vec<u64>,
     fx: FxF,
     rows: RowsF,
     profile: ProfileF,
@@ -1098,6 +1108,7 @@ impl Facts {
                         click_first,
                         no_led: 0,
                         lit_keys: Vec::new(),
+                        native_words: d.machines.map_or_else(Vec::new, |m| m.native_words),
                         key_labels,
                         panel_codes: BTreeMap::new(),
                         fx,
@@ -3261,13 +3272,13 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
         }
         let _ = writeln!(
             body,
-            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n    }},",
-            e.digikit.id, e.click_first
+            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        native_words: &{:?},\n    }},",
+            e.digikit.id, e.click_first, e.native_words
         );
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow), and the words of a sound with no knob position that a machine can use ([machines] native_words).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
     )
 }
 

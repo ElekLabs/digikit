@@ -245,6 +245,26 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
+name = "cf.machine.site.sample_join"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e96e
+len = 6
+sha256 = "73a2496206beadd2c862fa2dad8c3f04fc40eef2e3435f25468013f37907b0b3"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.sample_split"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e8d8
+len = 6
+sha256 = "3bee22e6b0a540675777cc055546764f18b5a004796f38ee61b317335d0fca64"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.site.sound_load_type_bound"
 cpu = "cf"
 kind = "code"
@@ -273,6 +293,17 @@ len = 2
 sha256 = "ad69657fa5f7a9f4c954e7ae1292191b9767d30b44940e0b7233310460419328"
 mark = "D"
 rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.value.frame_kit"
+cpu = "cf"
+kind = "value"
+addr = 0x80004704
+src = 0x4002d7f0
+len = 4
+sha256 = "b218f484cc22848056a4e0b3ac959fba8649501f36734e4daacbffd24e2c5987"
+mark = "D"
+rule = "fw/machine:cf_sram_literal"
 
 [[hook]]
 name = "cf.machine.hook.clone.5"
@@ -306,6 +337,24 @@ clobbers = ["d0", "ccr"]
 len = 8
 kind = "tail"
 check = "619ff3d560aa3491"
+
+[[hook]]
+name = "cf.machine.hook.sample_join"
+site = "cf.machine.site.sample_join"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "73a2496206beadd2"
+
+[[hook]]
+name = "cf.machine.hook.sample_split"
+site = "cf.machine.site.sample_split"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "3bee22e6b0a54067"
 
 [[hook]]
 name = "cf.machine.hook.srcpage"

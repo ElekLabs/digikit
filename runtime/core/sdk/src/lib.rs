@@ -38,6 +38,8 @@ pub mod time;
 pub use gen_sdk::api::HostCmdFn;
 mod canvas_page_slot;
 mod param_id;
+/// Where each parameter of a machine is on a device.
+pub mod places;
 mod row_range;
 pub use canvas_page_slot::canvas_page_slot;
 pub use gen_sdk::declaration;

@@ -4,10 +4,12 @@
 use crate::controls::click_queue::{ClickAction, ClickQueue};
 use crate::controls::knob_turns::KnobTurns;
 use crate::declared::ApplyArgs;
+use crate::device::service_device::ServiceDevice;
 use crate::module_records::parking::Parking;
 use crate::module_records::row_lowering;
 use crate::native_page::record;
 use crate::native_page::PageTable;
+use crate::native_words::{NativeSlot, NativeWords, WORDS};
 use crate::registry::Glyphs;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
@@ -41,6 +43,8 @@ pub(crate) struct Owners<'a> {
 /// registry applies one module at a time, in the UI task). It belongs to the owner.
 pub struct Applied {
     codes: [u32; MAX_PARAM],
+    /// the word of the sound of each parameter that has no knob position
+    words: [Option<NativeSlot>; MAX_PARAM],
     np: usize,
     ni: usize,
 }
@@ -55,6 +59,7 @@ impl Applied {
     pub const fn new() -> Applied {
         Applied {
             codes: [0; MAX_PARAM],
+            words: [None; MAX_PARAM],
             np: 0,
             ni: 0,
         }
@@ -170,6 +175,7 @@ impl Applied {
             }
             codes[np] = code;
             rows[np] = k;
+            self.words[np] = NativeSlot::decode(rd32(b.add(8)));
             np += 1;
         }
         // the bounds between the module's rows (`above` of a parameter entry): the lower row of each pair carries it
@@ -277,6 +283,22 @@ impl Applied {
             if let Err(e) = s.types.add_at(core, t, owner, t, &row) {
                 return e;
             }
+            // the codes of its parameters on the words of the sound (the load check admits only words the device offers)
+            let first = ServiceDevice::native_words(iw(inf, w::DEVICE))
+                .first()
+                .copied()
+                .unwrap_or(0);
+            let mut native = [0; WORDS];
+            let mut i = 0;
+            while i < np {
+                if let Some(slot) = self.words[i] {
+                    if usize::from(slot.unit) == unit {
+                        native[usize::from(slot.word.wrapping_sub(first)) % WORDS] = codes[i];
+                    }
+                }
+                i += 1;
+            }
+            NativeWords::bound().take(iw(inf, w::M_DYN0), k, u32::from(first), native);
             voices.publish(core, &s.types);
             parking.row_filled(k);
         }
@@ -306,6 +328,9 @@ impl Applied {
         // Snapshot only this machine's existing parameters, independently of
         // its page2 encoder bindings. Registry order is declaration order.
         let machine = rd32(b.add(4));
+        let unit = consumer
+            .records(SERVICE_MACHINE, KIND_MACHINE)
+            .position(|body| rd32(body.as_ptr()) == machine);
         let mut words = [0u32; 8];
         let mut count = 0;
         for (index, code) in codes[..np].iter().enumerate() {
@@ -325,6 +350,8 @@ impl Applied {
                     }
                 }
             }
+            owned |=
+                matches!(self.words.get(index), Some(Some(s)) if unit == Some(usize::from(s.unit)));
             if owned {
                 if count == words.len() {
                     rc = E_FORMAT;

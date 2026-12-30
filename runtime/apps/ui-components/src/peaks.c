@@ -52,6 +52,21 @@ static int column_peak(const dk_peaks_view *v, int use_exact, uint32_t bin_width
     return 1;
 }
 
+/* Darkens every other pixel of column x, between `top` and `bottom`, inside the triangle over the part `h`: the right angle is on the last row of the box at its full side. */
+static void hatch(const dk_canvas *c, const dk_frame_window *w, const dk_peaks_hatch *h, int32_t x,
+                  int32_t top, int32_t bottom)
+{
+    int32_t a = dk_frame_window_place(w, h->first), b = dk_frame_window_place(w, h->end);
+    int32_t last = (int32_t)c->height - 1;
+    if (b <= a || x < a || x > b)
+        return;
+    int32_t near = h->side == DK_PEAKS_SIDE_FIRST ? b - x : x - a; /* 0 at the thin end */
+    int32_t edge = last - near * last / (b - a);
+    for (int32_t y = edge > top ? edge : top; y <= bottom; y++)
+        if ((x + y) & 1)
+            c->fill_rect(c, x, y, x, y, 0);
+}
+
 void dk_peaks_draw(const dk_canvas *c, const dk_peaks_view *given, const dk_peaks_style *style)
 {
     dk_peaks_view own = dk_peaks_view_make();
@@ -112,7 +127,9 @@ void dk_peaks_draw(const dk_canvas *c, const dk_peaks_view *given, const dk_peak
         max = (int32_t)(((int64_t)max * (int32_t)gain) >> 8);
         min = min < -32768 ? -32768 : min;
         max = max > 32767 ? 32767 : max;
-        c->fill_rect(c, (int32_t)x, mid - max * radius / 32768, (int32_t)x,
-                     mid - min * radius / 32768, 1);
+        int32_t top = mid - max * radius / 32768, bottom = mid - min * radius / 32768;
+        c->fill_rect(c, (int32_t)x, top, (int32_t)x, bottom, 1);
+        for (uint32_t i = 0; view->hatches && i < view->hatch_count; i++)
+            hatch(c, &view->window, &view->hatches[i], (int32_t)x, top, bottom);
     }
 }

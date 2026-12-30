@@ -35,7 +35,7 @@ const TRACK = 1;
 const PAGE_KEY = 'SRC';
 const START_ENC = 'ENC E';
 const END_ENC = 'ENC H';
-const ZOOM_ENC = 'ENC G';
+const ZOOM_ENC = 'ENC C';
 const STEP = 4;
 /** The word of the destination of LFO 1 in the sound array (finding 149, "The knob words"). */
 const LFO_DEST = 4;

@@ -89,8 +89,9 @@ pub fn image(core: &mut FakeCore) {
     t[w::P_LEVEL] = 10;
     t[w::P_OWN] = dn2 as u32;
     t[w::P_TUNE] = if dn2 { 0 } else { 0xca };
-    t[w::P_LEVEL_CODE] = if dn2 { 0 } else { 0xd1 };
-    t[w::P_LEVEL_KNOB] = if dn2 { 0 } else { 7 };
+    // only the Digitakt's machine row carries a level code: the Syntakt's knobs are all free for a module
+    t[w::P_LEVEL_CODE] = if dn2 || st { 0 } else { 0xd1 };
+    t[w::P_LEVEL_KNOB] = if dn2 || st { 0 } else { 7 };
     t[w::P_NSLOTS] = match (dn2, st) {
         (true, _) => 8,
         (_, true) => 7,

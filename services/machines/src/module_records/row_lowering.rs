@@ -1,12 +1,36 @@
 //! A record and the device's `rows_info` words to the row the firmware holds: parameter rows, page rows and the knob words of a machine. Nothing is written here: the firmware's
 //! words are only read (the template rows), and `apply` publishes what comes out.
 use crate::module_records::record_rules::PARAM_ROLE_AT;
+use crate::native_words::NativeSlot;
 use crate::registry::{KNOBS, KNOB_PARAM};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_sdk::rows::ROW_SLOT;
-use dkrt_svc_rows::rows_info::w;
+use dkrt_svc_rows::rows_info::{w, PARAM_RECIPE_WORDS};
 use dkrt_svc_rows::{PageRow, ParamRow};
+
+/// Put a parameter row on the word `word` of the sound, which is no knob's: its index in the sound, and no CC and no NRPN (stock numbers its knobs, not this word). The
+/// image's recipe says which words of a row follow from the knob (`SPEC`).
+///
+/// # Safety
+/// `inf` is the words of `rows_info`.
+#[inline(always)]
+unsafe fn on_word(inf: *const u32, row: &mut ParamRow, word: u8) {
+    // the recipe's codes of the index, the CC and the NRPN of a knob
+    const INDEX: u32 = 0x105;
+    const CC: u32 = 0x106;
+    const NRPN: u32 = 0x107;
+    let mut i = 0;
+    while i < PARAM_RECIPE_WORDS.min((iw(inf, w::PF_SIZE) / 4) as usize) {
+        let spec = iw(inf, w::SPEC + i);
+        if spec == INDEX {
+            row.set(i, u32::from(word));
+        } else if spec == CC || spec == NRPN {
+            row.set(i, u32::MAX);
+        }
+        i += 1;
+    }
+}
 
 /// The role whose feel the turn of a parameter record follows: stored after the texts (`KIND_PARAM_V2`); a record written before it names none, and its role is the first
 /// role that copies the stock row. `body` is the record's body.
@@ -45,17 +69,27 @@ pub unsafe fn param_row<C: CoreApi>(
     lfo: bool,
 ) -> ParamRow {
     let b = body.as_ptr();
+    let slot = rd32(b.add(8));
+    let native = NativeSlot::decode(slot);
     let mut row = dkrt_svc_rows::lower_param_row(
         core,
         inf,
         rd32(b.add(4)),
-        rd32(b.add(8)),
+        // the row of a parameter on a word of the sound is built as for the first knob, and its words that follow from the knob are replaced below
+        if native.is_some() {
+            iw(inf, w::SLOT_BASE)
+        } else {
+            slot
+        },
         rd32(b.add(12)),
         rd32(b.add(16)),
         rd32(b.add(20)),
         name,
         short,
     );
+    if let Some(native) = native {
+        on_word(inf, &mut row, native.word);
+    }
     lfo_destination(core, inf, &mut row, lfo);
     row
 }

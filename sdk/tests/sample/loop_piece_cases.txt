@@ -1,0 +1,29 @@
+# The cases of <dk/sample/loop_piece.h>. Every implementation of the rule is tested against this table: one case a line, the input then the answer.
+# start end loop frames least amount reverse | first end fade in_first out_first
+# LOOP 0, before START and at START: the loop begins at START
+100 900 0 1000 2 0 0          100 900 0 100 900
+100 900 50 1000 2 0 0         100 900 0 100 900
+100 900 100 1000 2 0 0        100 900 0 100 900
+# LOOP inside the piece
+100 900 500 1000 2 0 0        500 900 0 500 900
+# LOOP at or behind END: the loop begins at START
+100 900 900 1000 2 32512 0    100 900 100 0 800
+100 900 950 1000 2 0 0        100 900 0 100 900
+# LOOP closer to END than the shortest loop
+100 900 899 1000 24 0 0       876 900 0 876 900
+# a piece shorter than the shortest loop: the whole piece
+100 110 105 1000 24 0 0       100 110 0 100 110
+# the fade: half of the loop at the largest amount, about a quarter at the middle of the knob; a larger word counts as the largest
+100 900 500 1000 2 32512 0    500 900 200 300 700
+100 900 500 1000 2 16384 0    500 900 100 400 800
+100 900 500 1000 2 65535 0    500 900 200 300 700
+# cut short by the sample before the loop
+30 900 0 1000 2 32512 0       30 900 30 0 870
+0 900 0 1000 2 32512 0        0 900 0 0 900
+# backwards: the piece that comes in is behind the loop, the one that goes out is its first part
+100 900 500 2000 2 32512 1    500 900 200 900 500
+100 900 500 950 2 32512 1     500 900 50 900 500
+100 900 500 900 2 32512 1     500 900 0 900 500
+# a long sample: no product passes 32 bits
+0 100000000 2 100000000 2 32512 1   2 100000000 0 100000000 2
+0 100000000 50000000 100000000 2 32512 0   50000000 100000000 25000000 25000000 75000000

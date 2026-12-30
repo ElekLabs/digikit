@@ -10,6 +10,7 @@ const INIT: u32 = 1;
 const ENTER: u32 = 2;
 const SYNC: u32 = 3;
 const ZOOM: u32 = 4;
+const LOOP: u32 = 5;
 
 /// The causes said so far (the UI task is the only caller).
 static SAID: UiTask<Cell<ViewportFaults>> = UiTask::new(Cell::new(ViewportFaults::new()));
@@ -54,6 +55,14 @@ pub unsafe extern "C" fn dk_sample_viewport_init(vp: *mut u8) -> i32 {
 /// As `viewport_abi::enter`.
 pub unsafe extern "C" fn dk_sample_viewport_enter(vp: *mut u8, input: *const u8) -> i32 {
     reported(viewport_abi::enter(vp, input), ENTER)
+}
+
+/// `dk_sample_viewport_loop`.
+///
+/// # Safety
+/// As `viewport_abi::mark_loop`.
+pub unsafe extern "C" fn dk_sample_viewport_loop(vp: *mut u8, frame: u32) -> i32 {
+    reported(viewport_abi::mark_loop(vp, frame), LOOP)
 }
 
 /// `dk_sample_viewport_sync`.

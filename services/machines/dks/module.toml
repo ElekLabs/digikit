@@ -45,6 +45,19 @@ devices = ["dt2", "st"]
 name = "cf.machine.site.clone.5.alt"
 devices = ["dt2"]
 
+# Only the Digitakt II has it (the words of a sound that the frame builder splits the sample number into).
+[[firmware]]
+name = "cf.machine.value.frame_kit"
+devices = ["dt2"]
+
+[[firmware]]
+name = "cf.machine.site.sample_split"
+devices = ["dt2"]
+
+[[firmware]]
+name = "cf.machine.site.sample_join"
+devices = ["dt2"]
+
 # Only the Digitone II has them.
 [[firmware]]
 name = "cf.machine.site.group.alt"
@@ -232,6 +245,18 @@ name = "cf.machine.hook.frametype"
 entry = "mf_frametype"
 devices = ["dn2"]
 
+# Words 29 and 30 of a track (Digitakt II): the frame builder splits the sample number into them and rebuilds it from them. Both sites ask first whether the track's
+# machine has parameters there (`NativeWords`).
+[[hook]]
+name = "cf.machine.hook.sample_split"
+entry = "mf_sample_split"
+devices = ["dt2"]
+
+[[hook]]
+name = "cf.machine.hook.sample_join"
+entry = "mf_sample_join"
+devices = ["dt2"]
+
 # The machine list getter (both devices): the whole function is replaced by the service's, which builds the list from the stock order and the rows, leaving out the reserved machine rows that
 # no module has filled, in a buffer of the firmware's allocator (`cf.mem.fn.new`).
 [[hook]]
@@ -339,6 +364,9 @@ mf_ret_turn = "hook.cf.page.hook.source_turn.ret"
 mf_x_c5_ne = "hook.cf.machine.hook.clone.5.exit.1"
 mf_x_c5_eq = "hook.cf.machine.hook.clone.5.exit.2"
 mf_x_typearg = "hook.cf.machine.hook.param_code.args.exit.1"
+mf_x_split = "hook.cf.machine.hook.sample_split.exit"
+mf_x_join = "hook.cf.machine.hook.sample_join.exit"
+mf_frame_kit = "cf.machine.value.frame_kit"
 mf_x_sp_stock = "hook.cf.machine.hook.srcpage.exit.1"
 mf_x_sp_alt = "hook.cf.machine.hook.srcpage.exit.2"
 mf_spt = "cf.machine.fn.current_track_type"

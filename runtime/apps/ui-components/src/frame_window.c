@@ -1,4 +1,5 @@
 /* core/ui-components: the frames and columns of a frame window (<dk/sample/frame_window.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
+#include "ui_components.h"
 #include <dk/sample/frame_window.h>
 
 /* Private: floor(value * n / d), exact, in 32 bits, for d >= 1 and any n (the result is taken modulo 2^32; the callers keep it within a frame count or a column count). The quotient
@@ -34,6 +35,13 @@ int32_t dk_frame_window_column(const dk_frame_window *w, uint32_t frame)
     if (frame - w->first > span)
         return (int32_t)w->columns - 1;
     return (int32_t)scale(frame - w->first, w->columns - 1, span);
+}
+
+int32_t dk_frame_window_place(const dk_frame_window *w, uint32_t frame)
+{
+    uint32_t away = frame < w->first ? w->first - frame : frame - w->first;
+    int32_t columns = (int32_t)scale(away, w->columns - 1, w->span ? w->span : 1);
+    return frame < w->first ? -columns : columns;
 }
 
 uint32_t dk_frame_window_frame(const dk_frame_window *w, uint32_t column)

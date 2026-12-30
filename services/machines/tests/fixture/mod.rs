@@ -33,7 +33,7 @@ dkrt_service_suite::service_file!();
 pub struct MachinesFixture;
 
 /// The hooks of `dks/module.toml`.
-const HOOKS: [&str; 16] = [
+const HOOKS: [&str; 18] = [
     "cf.machine.hook.clone.5",
     "cf.machine.hook.param_code.args",
     "cf.machine.hook.srcpage",
@@ -44,6 +44,8 @@ const HOOKS: [&str; 16] = [
     "cf.machine.hook.type_reader.load",
     "cf.machine.hook.owner_type_load",
     "cf.machine.hook.frametype",
+    "cf.machine.hook.sample_split",
+    "cf.machine.hook.sample_join",
     "cf.machine.hook.list.getter",
     "cf.page.hook.source_draw",
     "cf.page.hook.source_code",

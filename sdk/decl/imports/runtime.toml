@@ -1050,6 +1050,17 @@ params = { vp = "an initialised `dk_sample_viewport`", input = "a `dk_sample_vie
 returns = "0, or a negative error that changes nothing: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT (-2, no `dk_sample_viewport_init`) or E_VERSION (-3, a newer layout). The runtime logs each one time"
 
 [[import]]
+name = "dk_sample_viewport_loop"
+service = "runtime"
+at = "viewport"
+since = "0.21.8"
+context = "any"
+sig = "i32 (void *vp, u32 frame)"
+doc = "Gives the loop start marker, the third one, when your plot has one. Call it before `dk_sample_viewport_sync` or `dk_sample_viewport_enter` of the same draw. A frame that differs from the last one becomes the active marker and the view follows it; the first one is only taken. A change of START or END in the same draw goes first."
+params = { vp = "an initialised `dk_sample_viewport`", frame = "the frame of the loop start marker" }
+returns = "0, or a negative error that changes nothing: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT (-2) or E_VERSION (-3)"
+
+[[import]]
 name = "dk_sample_viewport_zoom"
 service = "runtime"
 at = "viewport"

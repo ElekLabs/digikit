@@ -4,6 +4,8 @@
  *
  * Use it for a plot of your own; `dk_waveform_draw` also draws it. Give `dk_peaks_draw` the box and the peak arrays that you have. Clear the box before the call. With no peaks, it draws the zero line.
  *
+ * It can hatch parts of the wave (`dk_peaks_hatch`): in a triangle over a part, every other pixel of the wave is dark. The hatch is ours, not stock.
+ *
  * Limits: the window must have at least 2 columns, and the box must be at least 8 rows high.
  */
 #ifndef DK_UI_WIDGETS_PEAKS_H
@@ -15,6 +17,20 @@
 #include <dk/sample/pool.h>
 #include <dk/ui/metrics/peaks.h>
 #include <stddef.h>
+
+/** The end of a hatched part where the triangle is at its full height. */
+typedef enum dk_peaks_side {
+    DK_PEAKS_SIDE_END = 0,  /**< at `end`: the slanted edge goes up from `first` */
+    DK_PEAKS_SIDE_FIRST = 1 /**< at `first`: the slanted edge goes up from `end` */
+} dk_peaks_side;
+
+/** A hatched part of the wave, in frames. A part that is narrower than one column draws nothing. */
+typedef struct dk_peaks_hatch {
+    uint32_t first; /**< the first frame */
+    uint32_t end;   /**< the frame after the last one */
+    int32_t side;   /**< a `dk_peaks_side` */
+} dk_peaks_hatch;
+_Static_assert(sizeof(dk_peaks_hatch) == 12, "dk_peaks_hatch layout");
 
 /** What the peaks show. Make it with `dk_peaks_view_make`. You own all arrays, and they must stay valid during the draw call. For each column the call uses `exact`, else `held`, else `overview`. */
 typedef struct dk_peaks_view {
@@ -34,6 +50,9 @@ typedef struct dk_peaks_view {
     uint32_t held_first; /**< the first frame of the `held` peaks */
     uint32_t held_span;  /**< the number of frames of the `held` peaks */
     uint32_t held_cols;  /**< the number of `held` peaks */
+    const dk_peaks_hatch *
+        hatches; /**< the parts to hatch, `hatch_count` of them; NULL for none. @since runtime 0.21.8 */
+    uint32_t hatch_count; /**< the number of `hatches`. @since runtime 0.21.8 */
 } dk_peaks_view;
 
 /** The smallest `size` that a `dk_peaks_view` and a `dk_peaks_style` can have. They never change. */

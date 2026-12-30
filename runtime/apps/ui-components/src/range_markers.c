@@ -1,4 +1,4 @@
-/* core/ui-components: the START and END markers of the waveform (<dk/ui/widgets/range_markers.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
+/* core/ui-components: the START, END and loop start markers of the waveform (<dk/ui/widgets/range_markers.h>). Linked into the system package and compiled by the host stories and tests; see param_row.c. */
 #include "ui_components.h"
 #include <dk/ui/widgets/range_markers.h>
 
@@ -17,19 +17,24 @@ static void fill(const dk_canvas *c, int32_t x0, int32_t y0, int32_t x1, int32_t
         c->fill_rect(c, x0, y0, x1, y1, color);
 }
 
-/* Private: a flag with its halo. The box is `flag_w` wide with the line's column at its `line` end; the window holds an arrow pointing right (`right`) or left. */
-static void flag(const dk_canvas *c, const dk_range_markers_style *s, int32_t x, int32_t y,
-                 int hang_left, int right)
+/* Private: the triangle of a marker, `arrow_w` x `arrow_h`, its base on the line's column, pointing right or left; our own shape, not stock's. With `clear`, the clear pixels
+   around it, drawn first so that it reads on a loud wave. */
+static void triangle(const dk_canvas *c, const dk_range_markers_style *s, int32_t x, int32_t y,
+                     int right, int clear)
 {
-    int32_t x0 = hang_left ? x - s->flag_w + 1 : x, x1 = x0 + s->flag_w - 1;
-    int32_t wx = hang_left ? x0 + 1 : x0 + s->flag_w - s->window_w - 1;
-    int32_t wy = y + (s->flag_h - s->window_h) / 2, mid = wy + s->window_h / 2;
-    int32_t back = wx + (right ? 1 : 2);
-    fill(c, x0 - s->halo, y - s->halo, x1 + s->halo, y + s->flag_h - 1 + s->halo, 0);
-    fill(c, x0, y, x1, y + s->flag_h - 1, 1);
-    fill(c, wx, wy, wx + s->window_w - 1, wy + s->window_h - 1, 0);
-    fill(c, back, mid - 1, back, mid + 1, 1);
-    fill(c, back + (right ? 1 : -1), mid, back + (right ? 1 : -1), mid, 1);
+    int32_t half = s->arrow_h / 2, pad = clear ? s->halo : 0;
+    for (int32_t i = -pad; i < s->arrow_h + pad; i++) {
+        /* the reach of row i: 1 at the ends, arrow_w at the middle; a cleared row takes the longest of the rows `pad` away */
+        int32_t d = (i < half ? half - i : i - half) - pad;
+        int32_t reach = s->arrow_w - (d > 0 ? d : 0);
+        reach = (reach > 0 ? reach : 0) + pad;
+        if (reach < 1)
+            continue;
+        if (right)
+            fill(c, x - pad, y + i, x + reach - 1, y + i, !clear);
+        else
+            fill(c, x - reach + 1, y + i, x + pad, y + i, !clear);
+    }
 }
 
 /* Private: the arrow of a marker outside the window at the box edge `left` or right, its first row `y`, pointing outwards, with its halo. */
@@ -53,8 +58,6 @@ void dk_range_markers_draw(const dk_canvas *c, const dk_range_markers_view *give
     dk_range_markers_view own = dk_range_markers_view_make();
     const dk_range_markers_view *view = &own;
     dk_range_markers_style stock;
-    int32_t h, ax, bx, ytop, ybot;
-    int a_in, b_in, a_active;
     if (!c || !given || !c->fill_rect)
         return;
     if (!dk_ui_style_load(&own, sizeof own, given, DK_RANGE_MARKERS_VIEW_SIZE_V1,
@@ -65,44 +68,51 @@ void dk_range_markers_draw(const dk_canvas *c, const dk_range_markers_view *give
                                    "range_markers_style"))
         return;
     style = &stock;
-    h = (int32_t)c->height;
+    int32_t h = (int32_t)c->height, cols = (int32_t)view->window.columns, ybot = h - 1;
     if (view->window.columns < 2 || h < 8)
         return;
-    ytop = 0;
-    ybot = h - 1;
-    ax = dk_frame_window_column(&view->window, view->start_frame);
-    bx = dk_frame_window_column(&view->window, view->end_frame);
-    a_in = dk_frame_window_contains(&view->window, view->start_frame);
-    b_in = dk_frame_window_contains(&view->window, view->end_frame);
-    a_active = view->active != DK_RANGE_END;
-    for (
-        int pass = 0; pass < 2;
-        pass++) { /* lines: the markers in view, the active one drawn last, solid; the other dotted */
-        int is_a = pass == 0 ? !a_active : a_active;
-        int in = is_a ? a_in : b_in, active = is_a == a_active;
-        int32_t x = is_a ? ax : bx;
-        if (!in)
+    int has_loop = view->loop_frame != 0;
+    /* in the order of dk_range_mark; without a loop start its entry stands on START and is never drawn */
+    uint32_t frame[3] = {view->start_frame, view->end_frame,
+                         has_loop ? *view->loop_frame : view->start_frame};
+    int32_t x[3];
+    int in[3], shown[3] = {1, 1, has_loop};
+    for (int m = 0; m < 3; m++) {
+        x[m] = dk_frame_window_column(&view->window, frame[m]);
+        in[m] = shown[m] && dk_frame_window_contains(&view->window, frame[m]);
+    }
+    int active = view->active == DK_RANGE_END                ? DK_RANGE_END
+                 : view->active == DK_RANGE_LOOP && has_loop ? DK_RANGE_LOOP
+                                                             : DK_RANGE_START;
+    /* the lines: the active one last, solid; the others dotted */
+    for (int pass = 0; pass < 4; pass++) {
+        int m = pass < 3 ? pass : active;
+        if (!in[m] || (pass < 3 && m == active))
             continue;
-        fill(c, x - style->halo, ytop, x + style->halo, ybot, 0);
-        if (active) {
-            fill(c, x, ytop, x, ybot, 1);
-        } else {
-            for (int32_t y = ytop; y <= ybot; y += style->dot_pitch)
-                fill(c, x, y, x, y, 1);
-        }
+        fill(c, x[m] - style->halo, 0, x[m] + style->halo, ybot, 0);
+        for (int32_t y = 0; y <= ybot; y += pass == 3 ? 1 : style->dot_pitch)
+            fill(c, x[m], y, x[m], y, 1);
     }
-    if (view->end_frame >= view->start_frame)
-        fill(c, ax, ybot, bx, ybot, 1); /* the rail: the selection */
-    if (a_in) {
-        int hang_left = ax - style->flag_w + 1 >= 0;
-        flag(c, style, ax, ytop, hang_left, 1);
-    } else {
-        arrow(c, style, view->start_frame < view->window.first, ytop);
+    /* a triangle points into the part; the two at the foot turn outwards when they would merge, and any turns at an edge where it would not fit */
+    int crossed = view->end_frame < view->start_frame;
+    int near = has_loop && x[DK_RANGE_END] - x[DK_RANGE_LOOP] < 2 * style->arrow_w;
+    int want[3] = {!crossed, has_loop ? near : crossed, !near};
+    int right[3];
+    /* the two at the foot stand one row above the rail, so they keep their shape */
+    int32_t top[3] = {0, ybot - style->arrow_h, ybot - style->arrow_h};
+    for (int m = 0; m < 3; m++) {
+        right[m] = want[m] ? x[m] + style->arrow_w <= cols : x[m] - style->arrow_w + 1 < 0;
+        if (in[m]) /* the clear pixels first: the rail goes over them */
+            triangle(c, style, x[m], top[m], right[m], 1);
     }
-    if (b_in) {
-        int hang_right = bx + style->flag_w - 1 <= (int32_t)view->window.columns - 1;
-        flag(c, style, bx, ybot - style->flag_h + 1, !hang_right, 0);
-    } else {
-        arrow(c, style, view->end_frame < view->window.first, ybot - style->arrow_h + 1);
+    int from = has_loop ? DK_RANGE_LOOP : DK_RANGE_START;
+    if (view->end_frame >= frame[from])
+        fill(c, x[from], ybot, x[DK_RANGE_END], ybot, 1); /* the rail: the selection, or the loop */
+    for (int m = 0; m < 3; m++) {
+        if (in[m])
+            triangle(c, style, x[m], top[m], right[m], 0);
+        else if (shown[m])
+            arrow(c, style, frame[m] < view->window.first,
+                  m == DK_RANGE_START ? 0 : ybot - style->arrow_h + 1);
     }
 }
