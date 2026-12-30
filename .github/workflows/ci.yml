@@ -440,7 +440,8 @@ jobs:
   # builds need the ColdFire compilers), in two parts side by side so that neither is the longest job. Affected against the same base
   # as the shards. A test that needs the stock image says so in its name (`*.stock.test.ts`, `tests/stock_*.rs`) and is left out. A
   # project whose integration tests cannot run on a runner for another reason has the tag `integration-local` and says why in its
-  # project.json. control-client (it builds the emulator daemon, slow and of no value on a runner) is named here instead: device
+  # project.json. tools/nx/ci-coverage.mjs names what this workflow runs, and `mise run test:all` does not run that again:
+  # change both together. control-client (it builds the emulator daemon, slow and of no value on a runner) is named here instead: device
   # tests hash every file of its folder, so a tag there would select device runs. No cache: the repository's cache limit is already
   # full with the shards' builds.
   integration:

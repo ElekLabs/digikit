@@ -21,11 +21,16 @@ export function namedDeviceRuns(targets, projects) {
   return count;
 }
 
-// Why `count` device tests may not start, or undefined. `facts` are read only as far as the first unmet condition.
-export function refusal(count, facts, env, now = Date.now() / 1000) {
-  if (count < DEVICE_RUN_LIMIT || env.DIGI_DEVICE_RUN_OK?.trim()) return undefined;
-  const no = (why, next) =>
-    `Refused: a run of many device tests, but ${why}.\n${next}, then run this again. To test your change now, name up to ${DEVICE_RUN_LIMIT - 1} tests.`;
+// Why `count` device tests may not start, or undefined. `facts` are read only as far as the first unmet condition. With `checks`
+// (level `all`, which leaves to CI what CI runs) the branch must be ready whatever the count, and each of those checks passed.
+export function refusal(count, facts, env, now = Date.now() / 1000, checks) {
+  if (env.DIGI_DEVICE_RUN_OK?.trim() || (!checks && count < DEVICE_RUN_LIMIT)) return undefined;
+  const named = `up to ${DEVICE_RUN_LIMIT - 1}`;
+  const what = checks ? 'test:all does not repeat what CI ran' : 'a run of many device tests';
+  const instead = checks
+    ? `Without it: \`mise run test\` for the quick checks, \`mise run test:integration\` for the integration tests, and ${named} named device tests.`
+    : `To test your change now, name ${named} tests.`;
+  const no = (why, next) => `Refused: ${what}, but ${why}.\n${next}, then run this again. ${instead}`;
   try {
     if (facts.dirty()) return no('tracked files have uncommitted changes', 'Commit them, push, wait for CI');
     if (facts.onMain()) return undefined;
@@ -35,12 +40,21 @@ export function refusal(count, facts, env, now = Date.now() / 1000) {
     const missing = facts.oldestMissingFromMain();
     if (missing !== undefined && now - missing > MAIN_MAY_BE_MISSING_S)
       return no('the branch misses commits of origin/main over 24 hours old', 'Merge origin/main, push, wait for CI');
-    const failed = facts.checksNotPassed(pr.number);
+    const failed = facts.checksNotPassed(pr.number, checks);
     if (failed.length) return no(`CI isn't green on this commit yet (${failed.join(', ')})`, 'Push, wait for CI');
     return undefined;
   } catch (error) {
     return no(`GitHub can't be reached (${error.message.trim().split('\n')[0]})`, 'Wait until it can');
   }
+}
+
+// Why a passed CI of HEAD says nothing about this run, or undefined. Asked after `refusal` allowed it.
+export function ciGap(facts, env) {
+  if (env.DIGI_DEVICE_RUN_OK?.trim()) return 'DIGI_DEVICE_RUN_OK is set, so CI was not asked';
+  if (facts.onMain()) return undefined;
+  const head = facts.head();
+  const pr = facts.prs().find((p) => p.headRefOid === head);
+  return pr?.baseRefName === 'main' ? undefined : "the PR's base is not main, so CI compared with another branch";
 }
 
 // The facts of the checkout `cwd`, from git and gh. `run(file, args)` returns stdout and throws when the command fails.
@@ -58,16 +72,18 @@ export function factsFrom(run) {
     },
     dirty: () => git('status', '--porcelain', '--untracked-files=no') !== '',
     head: () => git('rev-parse', 'HEAD'),
-    prs: () => gh('pr', 'list', '--state', 'open', '--limit', '500', '--json', 'number,headRefOid'),
+    prs: () => gh('pr', 'list', '--state', 'open', '--limit', '500', '--json', 'number,headRefOid,baseRefName'),
     oldestMissingFromMain: () => {
       git('fetch', '--quiet', 'origin', 'main');
       const times = git('log', '--first-parent', '--format=%ct', 'HEAD..origin/main').split('\n').filter(Boolean);
       return times.length ? Math.min(...times.map(Number)) : undefined;
     },
-    checksNotPassed: (number) => {
-      const required = gh('api', 'repos/{owner}/{repo}/rules/branches/main')
-        .filter((rule) => rule.type === 'required_status_checks')
-        .flatMap((rule) => rule.parameters.required_status_checks.map((check) => check.context));
+    checksNotPassed: (number, names) => {
+      const required =
+        names ??
+        gh('api', 'repos/{owner}/{repo}/rules/branches/main')
+          .filter((rule) => rule.type === 'required_status_checks')
+          .flatMap((rule) => rule.parameters.required_status_checks.map((check) => check.context));
       if (!required.length) return ['no required check found'];
       const checks = gh('pr', 'checks', String(number), '--json', 'name,bucket');
       return required.filter((name) => !checks.some((c) => c.name === name && c.bucket === 'pass'));
@@ -85,8 +101,8 @@ const runIn = (cwd, env) => (file, args) => {
 };
 
 // The one check of a launch: the refusal to print, or undefined. An exception of Em's goes into the run's record; a parent
-// that already checked (DIGI_DEVICE_CHECKED, its pid) covers the launches it starts.
-export function deviceGate(count, env = process.env, cwd = process.cwd()) {
+// that already checked (DIGI_DEVICE_CHECKED, its pid) covers the launches it starts. With `checks` it always asks (refusal).
+export function deviceGate(count, env = process.env, cwd = process.cwd(), checks) {
   const reason = env.DIGI_DEVICE_RUN_OK?.trim();
   const dir = env.DIGI_TRACE_DIR ?? env.DIGI_RUN_DIR ?? `${cwd}/out/runs/nx/exception-${process.pid}`;
   if (count >= DEVICE_RUN_LIMIT && reason) {
@@ -94,11 +110,14 @@ export function deviceGate(count, env = process.env, cwd = process.cwd()) {
     writeFileSync(`${dir}/device-run-ok.json`, `${JSON.stringify({ reason })}\n`);
   }
   const parent = Number(env.DIGI_DEVICE_CHECKED);
-  if (parent > 0 && pidAlive(parent)) return undefined;
-  const refused = refusal(count, factsFrom(runIn(cwd, env)), env);
+  if (!checks && parent > 0 && pidAlive(parent)) return undefined;
+  const refused = refusal(count, factsOf(cwd, env), env, undefined, checks);
   if (!refused) env.DIGI_DEVICE_CHECKED = String(process.pid);
   return refused;
 }
+
+/** The facts of the checkout `cwd` as they are now. */
+export const factsOf = (cwd = process.cwd(), env = process.env) => factsFrom(runIn(cwd, env));
 
 // `node tools/nx/device-ready.mjs TARGETS [PROJECTS]`: the check of a launch of those, for a task that must be refused before
 // it starts other work (module:check). Starts nothing.

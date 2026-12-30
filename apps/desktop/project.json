@@ -1,7 +1,8 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "@digi/desktop",
-  "tags": ["integration-local"],
+  "tags": ["integration-local", "test-local"],
+  "description": "integration-local: its preview needs a browser. test-local: CI is Linux and the app has macOS code; tests/preview/titlebar-clicks skips a control it does not find.",
   "implicitDependencies": ["@digi/workbench-core", "@digi/dk-session", "digiemu-desktop", "dkui-host", "dkprof"],
   "namedInputs": {
     "desktopPackages": [
