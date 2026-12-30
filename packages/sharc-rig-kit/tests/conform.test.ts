@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { machineCases, type Case, fxCases } from '../src/cases.ts';
+import { machineCases, type Case, fxCases, BLOCKS_BEFORE } from '../src/cases.ts';
 import { descriptionProblems, runFxCase, runMachineCase, runPoly } from '../src/conform.ts';
 import { DEVICES } from '../src/spec.ts';
 import { STOCK_BP, nw, f2w } from '../src/context.ts';
@@ -10,7 +10,10 @@ const bud = { voiceBlock: 1000, noteOnBlock: 5000, headroom: 5000 };
 const calls = (batches: Op[][]) =>
   batches.flat().filter((o): o is { call: CallSpec } => 'call' in o && o.call.pc !== BLOCK_HOOK_PC);
 const reads = (n: number, word: number) => Array<number>(n).fill(word);
-const ok = (instructions: number) => ({ instructions, reads: [reads(32, f2w(0.5)), reads(32, 0), [0]] });
+const ok = (instructions: number, level = 0.5) => ({
+  instructions,
+  reads: [reads(32, f2w(level)), reads(32, 0), [0]],
+});
 const oneCase = (over: Partial<Case>): Case => ({
   group: 'g',
   name: 'n',
@@ -63,6 +66,21 @@ describe('runMachineCase', () => {
       ops.some((o) => 'poke' in o && o.poke.some(([a, w]) => a === nw(0x20093000 + 0x1b8) && w === 1)),
     );
     expect(trigWrites).toEqual([true, false, false, true, false, false]);
+  });
+
+  it('plays a case marked for it again over other words in the reserved memory, and fails on another output', async () => {
+    const run = async (over: number) => {
+      const fake = fakeRig('dt2', () => ok(100, fake.setups.length === 2 ? over : 0.5));
+      const c = oneCase({ anyStart: true });
+      const r = await runMachineCase(spec('dt2'), c, bud, 1, { open: fake.open, built: built() });
+      return { r, fake };
+    };
+    const same = await run(0.5);
+    expect(same.r.failure).toBeNull();
+    expect(same.fake.setups).toHaveLength(2);
+    expect((await run(0.25)).r.failure).toContain(
+      'the output depends on what .PKBSS held: block 0 sample 0 is 0.5 on the first play and 0.25 over other words',
+    );
   });
 
   it('publishes the sample for the "sample-pool" setup before the first block, the ready word last', async () => {
@@ -192,6 +210,77 @@ describe('runFxCase', () => {
         .map(([, w]) => w),
     );
     expect(enabled).toEqual([[], [0], [1], [0]]);
+  });
+});
+
+describe('runFxCase, the case with any start state', () => {
+  const desc = [0x444b4658, 1, 2, 8, 0, 64];
+  const sp = {
+    module: 'test/fxx',
+    moddir: '/x',
+    sources: [],
+    devices: [...DEVICES],
+    process: '_te_half',
+    desc: '_te_desc',
+    state: '_te_state_a',
+    knobs: [] as [number, number][],
+  };
+  const start = { ...fxCases(2)[0]!, blocks: 3, anyStart: true as const };
+  // The first rig plays the case, the block that switches off (call 3), and the case again; the second rig plays it once.
+  const run = async (over: (rig: number, call: number) => { level?: number; instructions?: number }) => {
+    const fake = fakeRig('dt2', (k) => {
+      const { level = 0.5, instructions = 300 } = over(fake.setups.length, k);
+      return {
+        final_pc: STOCK_BP,
+        instructions,
+        reads: [reads(64, f2w(level)), [0], [0], [0], [0], reads(64, 0)],
+      };
+    });
+    const result = await runFxCase(sp, start, 1000, desc, 1, { open: fake.open, built: fxBuilt() });
+    return { result, fake };
+  };
+
+  it('plays the case, switches off and on, plays it again, and plays it over a filled memory', async () => {
+    const { result, fake } = await run(() => ({}));
+    expect(result.failure).toBeNull();
+    expect(fake.setups).toHaveLength(2);
+    expect(calls(fake.batches)).toHaveLength(3 + 1 + 3 + 3);
+    const pokes = fake.batches.flatMap((ops) => ops.flatMap((o) => ('poke' in o ? o.poke : [])));
+    expect(pokes.filter(([a]) => a === nw(0x2009a000) + 3).map(([, w]) => w)).toEqual([0, 1]);
+  });
+
+  it('starts each rig of the case at a block count that is not 0, and lets it count on over off and on', async () => {
+    const { fake } = await run(() => ({}));
+    const at = nw(fxBuilt().data._fx_blk!);
+    const counts = [...fake.setups.map((s) => s.ops ?? []), ...fake.batches]
+      .flatMap((ops) => ops.flatMap((o) => ('poke' in o ? o.poke : [])))
+      .filter(([a]) => a === at);
+    // one per rig: a device never sets the count back, so an effect cannot see the same first block twice
+    expect(counts).toEqual([
+      [at, BLOCKS_BEFORE],
+      [at, BLOCKS_BEFORE],
+    ]);
+  });
+
+  it('fails when the output differs after off and on', async () => {
+    const { result } = await run((rig, call) => (rig === 1 && call === 5 ? { level: 0.25 } : {}));
+    expect(result.failure).toContain(
+      'the output depends on what the memory held: block 1 sample 0 is 0.5 on the first start and 0.25 after off and on',
+    );
+  });
+
+  it('fails when the output differs over the words of an earlier module', async () => {
+    const { result } = await run((rig, call) => (rig === 2 && call === 2 ? { level: 0.25 } : {}));
+    expect(result.failure).toContain('0.25 over the words of an earlier module');
+  });
+
+  it('holds a later start to every rule of the first', async () => {
+    const { result } = await run((rig, call) => (rig === 2 && call === 1 ? { instructions: 2000 } : {}));
+    expect(result.failure).toContain('over the words of an earlier module');
+    expect(result.failure).toContain('2000 instructions in a block');
+    const off = await run((rig, call) => (rig === 1 && call === 3 ? { instructions: 2000 } : {}));
+    expect(off.result.failure).toContain('2000 instructions in a block');
+    expect(calls(off.fake.batches)).toHaveLength(3 + 1);
   });
 });
 

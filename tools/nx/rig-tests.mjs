@@ -255,18 +255,35 @@ const rawRigInputs = (workspaceRoot, root) => [
     : []),
 ];
 
+// A module with test files of the DSP (tests/dsp/*.dsp.ts) runs them through dsp-motion.
+const dspFiles = [
+  '{workspaceRoot}/packages/dsp-test/src/**/*',
+  '{workspaceRoot}/packages/dsp-test/baseline.dsp.ts',
+  { dependentTasksOutputFiles: 'dist/bytes/dsp-motion.sha256' },
+  // the paths of the SHARC core libraries, which hold the key of each core
+  { dependentTasksOutputFiles: 'dist/dsp-motion/cores.json' },
+];
+
 export const rigTarget = (workspaceRoot, root, moduleInputs, moduleId) => {
   const fingerprint = moduleInputs && moduleId && !rawRigProject(root) ? [moduleId] : null;
+  const testFiles = globSync(`${root}/tests/dsp/*.dsp.ts`, { cwd: workspaceRoot }).length > 0;
   return {
     executor: 'nx:run-commands',
     cache: true,
-    dependsOn: ['patchkit:cli', 'sharc-rig:build', factsTask, ...(fingerprint ? [fingerprintTask] : [])],
+    dependsOn: [
+      'patchkit:cli',
+      'sharc-rig:build',
+      factsTask,
+      ...(fingerprint ? [fingerprintTask] : []),
+      ...(testFiles ? ['dsp-quality:build'] : []),
+    ],
     inputs: [
       'jsToolchain',
       ...(moduleInputs ?? ['{projectRoot}/**/*']),
       ...NOT_PROJECT_DOCS_OR_CONFIG,
       '{projectRoot}/tests/**/*',
       'dspTestTooling',
+      ...(testFiles ? dspFiles : []),
       '{workspaceRoot}/packages/sharc-rig-kit/package.json',
       '{workspaceRoot}/vitest.host.config.ts',
       '{workspaceRoot}/vitest.host/module-rig.json',

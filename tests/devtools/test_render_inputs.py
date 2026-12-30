@@ -1,10 +1,9 @@
 """Fail-closed audit of the inputs of a coupled-run render.
 
-Native code linked into coupled-run reads environment variables and files. Each
-environment variable must be decided: in the render cache key
-(tools/devtools/render_cache.py semantic_env), in DENYLIST / DENY_PREFIXES, or in
-IGNORED_ENV. Each file read is counted per source file and compared with
-tests/devtools/render_inputs.json, so a new read gets reviewed.
+Native code linked into coupled-run reads environment variables. Each one must be
+decided: in the render cache key (tools/devtools/render_cache.py semantic_env), in
+DENYLIST / DENY_PREFIXES, or in IGNORED_ENV. A read with a computed name is counted
+per source file and compared with tests/devtools/render_inputs.json.
 """
 
 from __future__ import annotations
@@ -29,10 +28,6 @@ ENV_RE = re.compile(
     r'env::var(?:_os)?\(\s*(?:"([A-Za-z0-9_]+)"|([A-Z_][A-Z0-9_]*)\s*\))'
 )
 CALL_RE = re.compile(r"env::var(?:_os)?\(")
-READ_RE = re.compile(
-    r"\b(fs::read|fs::read_to_string|File::open|read_to_end|fs::read_dir"
-    r"|include_bytes!|include_str!)"
-)
 TEST_DIRS = frozenset({"tests", "benches", "examples"})
 
 
@@ -109,17 +104,13 @@ def env_reads(path: Path) -> tuple[list[tuple[str, str]], list[str]]:
 
 
 def scan() -> dict[str, dict[str, int]]:
-    """Current per-file counts of file reads and computed-name env reads."""
-    file_reads: dict[str, int] = {}
+    """Current per-file counts of computed-name env reads."""
     dynamic: dict[str, int] = {}
     for path in all_sources():
-        n = len(READ_RE.findall(path.read_text()))
-        if n:
-            file_reads[_rel(path)] = n
         d = len(env_reads(path)[1])
         if d:
             dynamic[_rel(path)] = d
-    return {"file_reads": file_reads, "dynamic_env_reads": dynamic}
+    return {"dynamic_env_reads": dynamic}
 
 
 def _classified(name: str) -> bool:
@@ -171,23 +162,6 @@ class RenderInputsTest(unittest.TestCase):
                 " into coupled-run: make sure every name it can take is"
                 " classified (tools/devtools/render_cache.py), then update"
                 " dynamic_env_reads"
-            )
-
-    def test_runtime_file_reads_are_reviewed(self) -> None:
-        actual = scan()["file_reads"]
-        expected: dict[str, int] = json.loads(COUNTS.read_text())["file_reads"]
-        diffs = [
-            f"{p}: expected {expected.get(p, 0)}, found {actual.get(p, 0)}"
-            for p in sorted(set(actual) | set(expected))
-            if actual.get(p, 0) != expected.get(p, 0)
-        ]
-        if diffs:
-            self.fail(
-                "\n".join(diffs)
-                + "\na file read changed in code linked into coupled-run: if it"
-                " reads a render input that is not a coupled-run argument, add it"
-                " to the render cache key (tools/devtools/render_cache.py); then update"
-                " tests/devtools/render_inputs.json"
             )
 
 

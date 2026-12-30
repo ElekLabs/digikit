@@ -23,6 +23,7 @@ mod progress;
 mod py_random;
 mod report;
 mod result;
+mod rule;
 mod source;
 mod spectrum;
 mod subject;
@@ -43,7 +44,7 @@ pub use report::{Attachments, Format, QualityRun, run_checks, write_report};
 pub use result::{Look, Report, ReportSet, emit, read_set, text};
 pub use source::QualityModule;
 pub use suite::{
-    BaselineOptions, Declaration, declare, report_page, run_baseline, source_digest, stock,
-    write_baseline, write_captured,
+    BaselineOptions, Declaration, ModuleCases, declare, report_page, run_baseline, run_cases,
+    source_digest, stock, write_baseline, write_captured,
 };
 pub use takes::{CheckResult, TAKE_RATE, Take, check_takes};

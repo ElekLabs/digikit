@@ -17,6 +17,7 @@ pub(super) struct Matrix {
     modulation: Modulation,
     switching: Vec<Switching>,
     long: SignalRun,
+    start: SignalRun,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +65,8 @@ pub(super) struct Case {
     pub(super) blocks: usize,
     pub(super) words: Words,
     pub(super) toggle: Option<NonZeroU32>,
+    /// Run twice from two different starts: the outputs must be the same.
+    pub(super) any_start: bool,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -108,6 +111,7 @@ impl Matrix {
                 blocks: blocks.get() as usize,
                 words,
                 toggle,
+                any_start: false,
             });
         };
         for &signal in &self.signals.inputs {
@@ -178,6 +182,18 @@ impl Matrix {
             Words::All(PARAM_MID),
             None,
         );
+        let signal = self.start.input;
+        add(
+            "start",
+            format!("any-start-state/{}", signal.name()),
+            signal,
+            self.start.blocks,
+            Words::All(PARAM_MID),
+            None,
+        );
+        if let Some(last) = cases.last_mut() {
+            last.any_start = true;
+        }
         Ok(cases)
     }
 }

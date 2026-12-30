@@ -1050,7 +1050,7 @@ mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality
 
 The shared workloads are declared in
 `packages/sharc-rig-kit/src/fx-baseline.toml` and `packages/sharc-rig-kit/src/machine-baseline.toml`.
-Each module adds its authored cases under `tests/rig/*.toml`. Case reports identify the input,
+A machine adds its authored cases under `tests/rig/*.toml`; an effect's tests are [test files](#dsp-test-files). Case reports identify the input,
 steps, output tap, measurements, expected values, instruction counts and linked DSP hash. The
 machine baseline covers every device profile the module supports. Machine runs need the core
 for each profile. FX covers its master and send hooks on the selected rig profile.
@@ -1101,10 +1101,23 @@ paths. Without the built page it writes the json only and says how to build the 
 
 | Level | Passes when |
 | --- | --- |
-| Safe | The conformance cases pass: hooks, finite output, instruction budget |
+| Safe | The conformance cases pass (rules below) |
 | Clean | No clipping, DC, growth, opposite-phase channels or dropout; on an effect also no endless tail and no swapped channels |
 | Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
 | Specified | Not declared: modules cannot declare values yet |
+
+The conformance cases hold every block to these rules of **Safe**. A play stops at the first block that breaks a rule. A rule that
+did not see every block of a case, and broke none, is `Not judged` in that case, with the reason:
+
+- The call returns, and the registers come back.
+- The guard does not act: the output is finite and at most 8.0 in magnitude.
+- The module writes only its own memory: its output, the state it declares, its stack and its own data and `.PKBSS`.
+- The call costs at most the instruction budget.
+- The output does not depend on memory that the device does not clear: an effect gives the same output after a load, after off and
+  on, and over the words of an earlier module; a machine gives the same output over two contents of its `.PKBSS` memory, in one case
+  (the long note, or the first sample case).
+
+[Memory of an effect](MODULE-AUTHORING.md#memory-of-an-effect) says what a device clears, and why.
 
 What is moved, played and expected stands in the baseline test file,
 [`packages/dsp-test/baseline.dsp.ts`](../packages/dsp-test/baseline.dsp.ts), with all limits. See
@@ -1166,31 +1179,65 @@ and measures the plan. The builders are [`@digi/dsp-test`](../packages/dsp-test/
 | `sdk/templates/NAME/tests/dsp/*.dsp.ts`, `tests/fixtures/modules/NAME/tests/dsp/*.dsp.ts` | That template or fixture module |
 
 ```ts
-export default dspTest('Shift', ({ module }) => [
+export default dspTest('Shift', () => [
   play(sine('440 Hz', 0.5))
-    .set(module.parameter('SHIFT'), 40)
+    .set({ SHIFT: 40 })
     .for('1 s')
-    .expect(noClip(), peak({ min: 0.45, max: 0.55 }).from('200 ms'))
+    .expect(peak({ min: 0.45, max: 0.55 }).from('200 ms'))
     .named('a sine moves up'),
 ]);
 ```
 
-`play(...).move(parameter, ...movements)` moves a knob while each sound plays. The movements are
-`sweep`, `jump` and `wiggle`; the rests and settle times around them are the same for every test
-(`src/movement.ts`, `TIMING`). `play(...).set(parameter, value)` holds a knob at a value, also while
-another moves. `play(...).set(...).for('1 s').expect(...)` plays one sine with fixed values and
-checks the output: `tone`, `noClip`, `peak`. `check(module).expect(...)` bounds the checks that move
-no knob. A wrong or incomplete case stops the run with a message.
+`check(module).expect(...)` bounds the checks that move no knob. `play(...).move(parameter,
+...movements)` moves a knob while each sound plays. The movements are `sweep`, `jump` and `wiggle`;
+the rests and settle times around them are the same for every test (`src/movement.ts`, `TIMING`).
+A wrong or incomplete case stops the run with a message.
+
+#### A play with fixed values
+
+`play(input)` with a length plays one input through an effect and checks the output. The input is
+`sine`, `recording` (float32 words in a file beside the test file, 32 left then 32 right for each
+block), `squareAndNoise` or `unrepeating` (no two blocks are equal). A time is `'1 s'`, `'200 ms'`
+or `'40 blocks'` (1500 blocks in a second).
+
+| Word | Meaning |
+| --- | --- |
+| `.set({ NAME: value })` | Values by parameter name. They hold until they are set again. |
+| `.force({ NAME: value })` | A value outside the knob's range, as modulation can send it. |
+| `.for(time)` | The length of a step. |
+| `.next()` | The next step. |
+| `.eachBlock(name, values)` | One value for each block; the step is as long as the list. |
+| `.mix(amount)` | The dry/wet mix, 0 to 1. The checks then look at the output after the mix. |
+
+| Check | Meaning |
+| --- | --- |
+| `matches(file, { within })` | The output is the table. Without `within` it is equal bit for bit. |
+| `inputTimes(gain, { within })` | The output is the input times `gain`. `within` is a share of the peak (default 2^-20). |
+| `peak({ min, max })`, `silence()` | The level of the output. |
+| `tone(frequency, { level, tolerance })` | The fitted amplitude of a sine; level 0: no tone. |
+| `.imageBelow(frequency, level)` | The mirror image of the tone, fitted together with it. |
+| `.steady({ level, phase })` | The tone keeps its level and phase over the whole play, which is 800 blocks or longer. |
+| `sameChannels()` | Left and right are equal. |
+| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block (2 blocks or longer). |
+
+A check looks at the whole play and holds on every channel. `.from(time)`, `.until(time)` and
+`.on('left')` narrow it; `steady` and `instructions` are of the whole play. Each case also asks, with no word, that the call returns, the registers
+come back, the module writes only its own memory (its state as far as it declares it), the output
+is finite and the guard does not act.
 
 Each case of a module's own test is **Pass**, **FAIL** or **Not judged** by its own bounds. It never
 changes a level: the levels come from the baseline alone. The result lists the cases under
 **Module tests**. A case passes only when every bound of it was measured and passed: a bound with no
 value (zipper noise of a stepped knob, stereo of a machine) makes the case `Not judged`.
 
-Limits of this version: a module's own tests run once, on the first device. A play with fixed values
-runs on effects only. Test files from other folders are not run. The app has the test files of this
-repository built in, so a run needs no Node; `dsp-motion` reads them from disk with `node`.
-The TOML cases in `tests/rig` still run as before.
+`<module id>:test-dsp` runs the module's test files on each of its devices, without the baseline
+(`dsp-motion --tests MODULE`); a `check()` case then stays `Not judged`. It needs
+`pnpm nx:pilot run dsp-quality:build`, which Nx does by itself.
+
+Limits of this version: in a baseline run a module's own tests run once, on the first device. A play
+with fixed values runs on effects only. Test files from other folders are not run. The app has the
+test files of this repository built in, so a run needs no Node; `dsp-motion` reads them from disk
+with `node`. Machines keep TOML cases in `tests/rig`.
 
 ```sh
 pnpm nx:pilot run @digi/dsp-test:test-host               # builders and plans
