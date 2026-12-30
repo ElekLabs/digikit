@@ -2,9 +2,21 @@
 
 use std::path::{Path, PathBuf};
 
-use patchkit_module::module::{LibrarySource, library_with};
+use patchkit_module::module::{Library, LibrarySource, library_with};
 
+use super::stamp;
 use crate::QualityModule;
+
+/// Why the rig cannot load `id`.
+fn refusal(library: &Library, id: &str) -> String {
+    match library.get(id) {
+        None => format!("{id} is not in the module library. Add its folder to PATCHKIT_MODULES."),
+        Some(module) => format!(
+            "The rig loads machines and effects. {id} is a {:?} module without one.",
+            module.manifest.module.kind
+        ),
+    }
+}
 
 /// The modules named, or every machine and effect under `modules/` and in `PATCHKIT_MODULES`.
 pub(super) fn modules(root: &Path, ids: &[String]) -> Result<Vec<QualityModule>, String> {
@@ -27,9 +39,16 @@ pub(super) fn modules(root: &Path, ids: &[String]) -> Result<Vec<QualityModule>,
     for id in if named { ids.to_vec() } else { all } {
         match QualityModule::find(root, &id)? {
             Some(module) => out.push(module),
-            None if named => return Err(format!("{id} has no machine or effect for the rig.")),
+            None if named => return Err(refusal(&library, &id)),
             None => {}
         }
     }
     Ok(out)
+}
+
+/// The stamp of `id` now; a result with another one is outdated. `None` without the module.
+pub fn source_digest(root: &Path, id: &str) -> Result<Option<String>, String> {
+    QualityModule::find(root, id)?
+        .map(|module| stamp::of(&module))
+        .transpose()
 }

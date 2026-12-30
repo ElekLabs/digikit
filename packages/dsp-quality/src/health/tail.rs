@@ -3,12 +3,15 @@
 use super::{Check, Plan, Reading, settings};
 use crate::{
     measure::tail_end,
+    result::State,
     subject::{Drive, Kind, Stimulus, Subject},
 };
 
 const END: usize = 1500;
 const BLOCKS: usize = 9000;
 const FLOOR_DBFS: f64 = -90.0;
+/// The value of an output that never ends.
+const ENDLESS: f64 = 1e9;
 
 pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, String> {
     let kind = subject.kind();
@@ -35,21 +38,22 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         let longest = after.iter().try_fold(0, |top, end| end.map(|e| top.max(e)));
         let seconds = longest.map(|n| n as f64 / 48_000.0);
         let value = seconds.map_or_else(|| "over 5 s".into(), |s| format!("{s:.2} s"));
+        // a long tail may be what every knob at its maximum asks for; a machine is closed by the stock amp envelope
+        let state = if values.is_empty() && kind == Kind::Effect {
+            State::Measured
+        } else {
+            State::NotApplicable
+        };
         out.push(
             Reading::new(
                 plan,
-                kind,
                 Check::Tail,
                 format!("{}, {setting}", stimulus.name()),
                 value,
-                seconds.unwrap_or(f64::MAX),
+                seconds.unwrap_or(ENDLESS),
             )
-            // a long tail may be what every knob at its maximum asks for; a machine is closed by the stock amp envelope
-            .likely_when(
-                seconds.is_none() && values.is_empty() && kind == Kind::Effect,
-                &y,
-                END * 32,
-            ),
+            .state(state)
+            .heard_at(&y, END * 32),
         );
     }
     Ok(out)
