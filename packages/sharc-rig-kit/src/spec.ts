@@ -423,12 +423,12 @@ function deviceBudgets(): NonNullable<typeof budgets> {
 }
 
 /**
- * The instruction budget of a voice-block and of a note-on block (the headroom) of a device. `voices`: the voices a machine declares, when fewer
+ * The instruction budget of a voice-block and of a note-on block (the headroom) of a device. `declared`: the voices a machine declares, when fewer
  * than the device has; the voice rule gives the ceiling for each number (`patchkit budget`).
  */
-export function budget(device: Device, voices = 0): Budget {
+export function budget(device: Device, declared = 0): Budget {
   const d = deviceBudgets().devices[device]!;
-  const voiceBlock = d.voice_blocks[voices - 1] ?? d.voice_blocks.at(-1)!;
+  const voiceBlock = d.voice_blocks[declared - 1] ?? d.voice_blocks.at(-1)!;
   return { voiceBlock, noteOnBlock: d.note_on_block, headroom: d.headroom };
 }
 
