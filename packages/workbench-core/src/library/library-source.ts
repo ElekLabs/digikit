@@ -17,7 +17,7 @@ export interface LibrarySource {
    * modules are listed from these and compiled on install from `package`; its `scan` then lists the services and port files only.
    */
   manifests?(): Promise<ModuleManifest[]>;
-  /** The module folder `id` of `manifests` as the bytes of a `.dkmod` (packed in memory, without `build/`). */
+  /** The module folder `id` of `manifests` as the bytes of a `.dkmod` (packed in memory, without `build/` and `tests/`). */
   package?(id: string): Promise<Uint8Array>;
   /** The bytes of one file of `scan`. */
   read(device: string, path: string): Promise<Uint8Array>;
