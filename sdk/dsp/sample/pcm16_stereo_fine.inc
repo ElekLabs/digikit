@@ -33,8 +33,11 @@
 #include "dsp/filter/halfband_pair.inc"
 #include "dsp/sample/sinc6_stream.inc"
 
-// Words of the reader's state behind the cursor: mode, the last rate, and 22 frames [left, right] of history.
+// Words of the reader's state behind the cursor: 22 frames [left, right] of history, then the mode and the last rate.
 #define DK_SAMPLE_FINE_STATE_WORDS 46
+// The history lies first: _dk_sinc6_stream writes one word behind its output, which falls on the mode here.
+#define DK_FINE_S_MODE 44
+#define DK_FINE_S_RATE 45
 // The frames around the cursor that a read's six-frame window takes: a caller that moves a piece's edge onto the cursor
 // leaves this room (see EDGES above).
 #define DK_SAMPLE_FINE_FRAMES_BEHIND 2
@@ -87,7 +90,7 @@ END_LABEL: R2 = PASS R0, R0 = DM(I0, M6), PM(I8, M14) = R2
 .GLOBAL dk_sample_pcm16_stereo_fine.;
 _dk_sample_pcm16_stereo_fine:
 dk_sample_pcm16_stereo_fine.:
-    DK_ENTER(28);
+    DK_ENTER(30);
     DK_SAVE(2, R3);
     DK_SAVE(3, R5);
     DK_SAVE(4, R6);
@@ -119,12 +122,14 @@ dk_sample_pcm16_stereo_fine.:
     DK_SAVE(21, S1);
     DK_SAVE(22, S2);
     DK_SAVE(23, S3);
-    DK_SAVE(24, S8);
-    DK_SAVE(25, S9);
-    DK_SAVE(26, S10);
-    DK_SAVE(27, S11);
-    DK_SAVE(28, S12);
-    DK_SAVE(29, S13);
+    DK_SAVE(24, S4);
+    DK_SAVE(25, S7);
+    DK_SAVE(26, S8);
+    DK_SAVE(27, S9);
+    DK_SAVE(28, S10);
+    DK_SAVE(29, S11);
+    DK_SAVE(30, S12);
+    DK_SAVE(31, S13);
     I5 = _dk_fine_local;
     NOP; NOP; NOP;
     DM(DK_FINE_L_CURSOR, I5) = R12;
@@ -139,8 +144,8 @@ dk_sample_pcm16_stereo_fine.:
     DM(DK_FINE_L_RATE, I5) = R14;
     R0 = DM(5, I1);
     DM(DK_FINE_L_DONE, I5) = R0;
-    R15 = DM(0, I0);                      // mode
-    R13 = DM(1, I0);                      // the last block's rate
+    R15 = DM(DK_FINE_S_MODE, I0);
+    R13 = DM(DK_FINE_S_RATE, I0);         // the last block's rate
     DM(DK_FINE_L_MODE, I5) = R15;
     DM(DK_FINE_L_LAST_RATE, I5) = R13;
     // Exact: rate 1 or -1 (Q16.16) on a whole frame.
@@ -153,8 +158,8 @@ dk_sample_pcm16_stereo_fine.:
     R1 = DK_FINE_DIRECT;
     COMP(R15, R1);
     IF GT JUMP _dk_fine_pitched;          // once fine, the note stays fine
-    DM(0, I0) = R1;
-    DM(1, I0) = R14;
+    DM(DK_FINE_S_MODE, I0) = R1;
+    DM(DK_FINE_S_RATE, I0) = R14;
     DK_FINE_LINEAR(DM(DK_FINE_L_OUTPUTS, I5), DM(DK_FINE_L_CURSOR, I5), _dk_fine_direct_done);
     JUMP _dk_fine_exit;
 _dk_fine_pitched:
@@ -172,8 +177,8 @@ _dk_fine_pitched:
     R0 = DK_FINE_WARMED;
     R1 = DM(DK_FINE_L_RATE, I5);
     NOP; NOP;
-    DM(0, I0) = R0;
-    DM(1, I0) = R1;
+    DM(DK_FINE_S_MODE, I0) = R0;
+    DM(DK_FINE_S_RATE, I0) = R1;
     JUMP _dk_fine_exit;
 _dk_fine_sound:
     CALL _dk_fine_valid;
@@ -238,9 +243,7 @@ _dk_fine_block:
     // history, then the 64 new frames behind it
     I0 = DM(DK_FINE_L_STATE, I5);
     I8 = _dk_fine_work;
-    M2 = 2;
-    NOP;
-    MODIFY(I0, M2) (NW);
+    NOP; NOP; NOP;
     DK_FINE_COPY(44, _dk_fine_recall_end);
     I2 = _dk_fine_work;
     M2 = 44;
@@ -279,9 +282,7 @@ _dk_fine_block_count:
     M2 = 128;                             // behind the 64 new frames: the last 22
     I4 = DM(DK_FINE_L_STATE, I5);
     MODIFY(I0, M2) (NW);
-    M2 = 2;
     NOP; NOP;
-    MODIFY(I4, M2) (NW);
     R0 = I4;
     I8 = R0;
     DK_FINE_COPY(44, _dk_fine_keep_end);
@@ -328,8 +329,8 @@ _dk_fine_mixed:
     R0 = DK_FINE_ON;
     R1 = DM(DK_FINE_L_RATE, I5);
     NOP; NOP;
-    DM(0, I0) = R0;
-    DM(1, I0) = R1;
+    DM(DK_FINE_S_MODE, I0) = R0;
+    DM(DK_FINE_S_RATE, I0) = R1;
 _dk_fine_exit:
     DK_RETADDR;
     DK_RESTORE(R0, 12);
@@ -360,12 +361,14 @@ _dk_fine_exit:
     DK_RESTORE(S1, 21);
     DK_RESTORE(S2, 22);
     DK_RESTORE(S3, 23);
-    DK_RESTORE(S8, 24);
-    DK_RESTORE(S9, 25);
-    DK_RESTORE(S10, 26);
-    DK_RESTORE(S11, 27);
-    DK_RESTORE(S12, 28);
-    DK_RESTORE(S13, 29);
+    DK_RESTORE(S4, 24);
+    DK_RESTORE(S7, 25);
+    DK_RESTORE(S8, 26);
+    DK_RESTORE(S9, 27);
+    DK_RESTORE(S10, 28);
+    DK_RESTORE(S11, 29);
+    DK_RESTORE(S12, 30);
+    DK_RESTORE(S13, 31);
     DK_LEAVE(I5, 16);
 
 // ---- private parts: I5 = the locals; R3, R5-R7, R9-R15, I0-I4 and M1-M4 are free to use ----
@@ -456,13 +459,11 @@ _dk_fine_hold:
     CALL _dk_fine_path;
     M4 = R7;
     I2 = DM(DK_FINE_L_STATE, I5);
-    M2 = 2;
-    NOP;
+    NOP; NOP;
     R1 = DM(M4, I1) (SWSE);
     R2 = DM(M4, I3) (SWSE);
     R1 = LSHIFT R1 BY 15;
     R2 = LSHIFT R2 BY 15;
-    MODIFY(I2, M2) (NW);
     LCNTR = 22, DO _dk_fine_hold_end UNTIL LCE;
         DM(I2, M6) = R1;
 _dk_fine_hold_end: DM(I2, M6) = R2;
@@ -528,11 +529,8 @@ _dk_fine_prime:
     R1 = LSHIFT R13 BY 6;
     CALL _dk_fine_path;
     I2 = DM(DK_FINE_L_STATE, I5);
-    M2 = 2;
     R8 = 22;
     CALL _dk_fine_seam;
-    NOP;
-    MODIFY(I2, M2) (NW);
     CALL _dk_sinc6_stream;
     I5 = _dk_fine_local;
     RTS;

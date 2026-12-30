@@ -18,12 +18,7 @@
 // Returns R7, R9 advanced. Clobbers R0-R2, R4, R8, R14, R15, I0, I1, I3, I4, I5, M2, M4, MRF, MRB.
 
 #include "dsp/sample/sinc6_table.inc"
-
-#define DK_SINC6_TAP \
-    R1 = DM(I4, M6) (SWSE); \
-    R2 = DM(I5, M6) (SWSE); \
-    MRB = MRB + R2 * R8 (SSI); \
-    MRF = MRF + R1 * R8 (SSI), R8 = DM(I0, M6)
+#include "dsp/util/simd.inc"
 
 // R4 = the frame of this tap, not yet held inside the piece; R11 = what follows hi - 1.
 #define DK_SINC6_HELD_FRAME \
@@ -67,18 +62,32 @@
     MRB = MRB + R2 * R8 (SSI); \
     MRF = MRF + R1 * R8 (SSI), R8 = DM(I0, M6)
 
-// The weights of one read, both planes: I4 and I5 are on frame i-2, I0 at the row, R8 loads the first weight.
-#define DK_SINC6_SIX \
-    R8 = DM(I0, M6); \
-    R1 = DM(I4, M6) (SWSE); \
-    R2 = DM(I5, M6) (SWSE); \
-    MRB = R2 * R8 (SSI); \
-    MRF = R1 * R8 (SSI), R8 = DM(I0, M6); \
-    DK_SINC6_TAP; \
-    DK_SINC6_TAP; \
-    DK_SINC6_TAP; \
-    DK_SINC6_TAP; \
-    DK_SINC6_TAP
+// Under SIMD (dsp/util/simd.inc) one load brings two neighbouring frames of a plane and one two weights of a row: PEx takes
+// frames i-2, i, i+2 and PEy frames i-1, i+1, i+3, into MRF and MSF for the left plane, MRB and MSB for the right.
+// I4, I5 on frame i-2, I0 on the row, M4 = 2 (two frames; two words).
+#define DK_SINC6_PAIR_LOADS \
+    R1 = DM(I4, M4) (SWSE); \
+    R2 = DM(I5, M4) (SWSE)
+
+#define DK_SINC6_SIX_PAIRS \
+    R8 = DM(I0, M4); \
+    DK_SINC6_PAIR_LOADS; \
+    MRF = R1 * R8 (SSI); \
+    MRB = R2 * R8 (SSI), R8 = DM(I0, M4); \
+    DK_SINC6_PAIR_LOADS; \
+    MRF = MRF + R1 * R8 (SSI); \
+    MRB = MRB + R2 * R8 (SSI), R8 = DM(I0, M4); \
+    DK_SINC6_PAIR_LOADS; \
+    MRF = MRF + R1 * R8 (SSI); \
+    MRB = MRB + R2 * R8 (SSI)
+
+// The two elements' sums of a read added in both, then stored: the left sum to the word of the read and to the one behind
+// it, which the right sum then takes, so one word behind the last read is written too.
+#define DK_SINC6_STORE_PAIRS \
+    R1 = MR0F; \
+    R2 = MR0B, R0 = S1; \
+    R1 = R1 + R0, R4 = S2; \
+    R2 = R2 + R4, DM(I2, M6) = R1
 
 #define DK_SINC6_STORE \
     R1 = MR0F; \
@@ -140,6 +149,8 @@ _dk_sinc6_inside:
 
 _dk_sinc6_fast:
     // Every window inside: the pointers are made two frames early, so the frame index alone picks frame i-2.
+    M4 = 2;
+    DK_SIMD_ON;
     R0 = I1;
     R1 = 4;
     R0 = R0 - R1;
@@ -150,13 +161,13 @@ _dk_sinc6_fast:
     LCNTR = R8, DO _dk_sinc6_stream_inside_end UNTIL LCE;
         R0 = LSHIFT R9 BY -24;            // phase
         R0 = R0 * R14 (UUI), I0 = R15;    // 6 words a row
-        R9 = R9 + R5, M2 = R0;            // fraction step (sets the carry)
-        R7 = R7 + R10 + CI, M4 = R7;
-        MODIFY(I0, M2) (NW);              // the table may be a byte or a normal-word address
-        I4 = MODIFY(I1, M4) (SW);
-        I5 = MODIFY(I3, M4) (SW);
-        DK_SINC6_SIX;
-        DK_SINC6_STORE;
+        R9 = R9 + R5, M1 = R0;            // fraction step (sets the carry)
+        R7 = R7 + R10 + CI, M2 = R7;
+        MODIFY(I0, M1) (NW);              // the table may be a byte or a normal-word address
+        I4 = MODIFY(I1, M2) (SW);
+        I5 = MODIFY(I3, M2) (SW);
+        DK_SINC6_SIX_PAIRS;
+        DK_SINC6_STORE_PAIRS;
 _dk_sinc6_stream_inside_end: DM(I2, M6) = R2;
     R0 = I1;                              // frame 0 again, for the next reads
     R1 = 4;
@@ -164,6 +175,7 @@ _dk_sinc6_stream_inside_end: DM(I2, M6) = R2;
     I1 = R0;
     R0 = I3;
     R0 = R0 + R1;
+    DK_SIMD_OFF;
     I3 = R0;
     RTS;
 _dk_sinc6_held:
