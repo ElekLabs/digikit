@@ -49,8 +49,8 @@ afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
 const isRight = (c: Check) => c.channel === 'right';
 /** The linear reader's table of the same name, where the SHARC voice's finer reader makes the two differ. */
 const peerTable = (k: Check): Check => {
-  if (k.file === undefined) return k;
-  const linear = `ref/peer/${path.basename(String(k.file))}`;
+  if (typeof k.file !== 'string') return k;
+  const linear = `ref/peer/${path.basename(k.file)}`;
   return fs.existsSync(path.join(rigDir, linear)) ? { ...k, file: linear } : k;
 };
 const checksOf = (c: RigCase): Check[] => (c.check ?? []).filter((k) => !SHARC_ONLY_CHECKS.has(k.kind) && !isRight(k)).map(peerTable);
