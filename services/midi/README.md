@@ -44,9 +44,9 @@ The calls `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and 
 
 ## LEARN
 
-`dk_midi_learn_start`, `dk_midi_learn_stop`, `dk_midi_learn_state` and `dk_midi_names`. While LEARN is on, the light of NO blinks (the Syntakt has no known light of
+`dk_midi_learn_start`, `dk_midi_learn_stop`, `dk_midi_learn_show`, `dk_midi_learn_state` and `dk_midi_names`. While LEARN is on, the light of NO blinks (the Syntakt has no known light of
 NO). The user pushes a data knob, and the firmware does not get the push. A push with FUNC, a TRIG key or any other key held stays the firmware's. Then the next control change of a controller saves the mapping, and LEARN waits for the next
-knob. LEARN does not take CC 6, 38, 96 to 101 and 120 to 127: they carry data entry, NRPN, RPN and the mode messages. A module can still save a mapping with them. A tap of NO stops LEARN, and so do 30 seconds without a push or a control change. LEARN also ends when nobody has asked for its state (`dk_midi_learn_state`) for one second: what shows it is gone then, however it went, and LEARN must not take knobs unseen. A push is refused with a reason when no parameter page is open (a menu, a list or
+knob. LEARN does not take CC 6, 38, 96 to 101 and 120 to 127: they carry data entry, NRPN, RPN and the mode messages. A module can still save a mapping with them. A tap of NO stops LEARN, and so do 30 seconds without a push or a control change. LEARN also ends when what shows it has not asked (`dk_midi_learn_show`) for one second: it is gone then, however it went, and LEARN must not take knobs unseen. `dk_midi_learn_state` only reads. Both give a mark of the open parameter page, with which the screen sees a change of page. A push is refused with a reason when no parameter page is open (a menu, a list or
 a popup is over it), when the track cannot be set, and when the knob cannot be mapped.
 
 ## Limits

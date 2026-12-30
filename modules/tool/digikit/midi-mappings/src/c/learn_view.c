@@ -28,7 +28,8 @@ static struct {
 static void read_state(void)
 {
     dk_midi_learn state;
-    if (dk_midi_learn_state(&state) == 0)
+    /* the header is what shows LEARN: this asking keeps it on */
+    if (dk_midi_learn_show(&state) == 0)
         g.shows = learn_steps_show(&g.steps, &state, dk_time_blocks(), dk_selected_track(),
                                    dk_key_has_light(g.device, DK_KEY_NO), &g.screen);
 }

@@ -35,6 +35,7 @@ pub struct FakeFirmware {
     /// Whether a parameter page is open, its track and the code of each knob.
     pub page_open: Cell<bool>,
     pub track: Cell<u32>,
+    pub number: Cell<u32>,
     pub codes: RefCell<[u32; 8]>,
     /// The module parameters in their order.
     pub parameters: RefCell<Vec<TargetId>>,
@@ -58,6 +59,7 @@ impl Default for FakeFirmware {
             now: Cell::new(1000),
             page_open: Cell::new(true),
             track: Cell::new(0),
+            number: Cell::new(0),
             codes: Default::default(),
             parameters: Default::default(),
             pulses: Default::default(),
@@ -154,6 +156,10 @@ impl Panel for FakeFirmware {
 
     fn page_track(&self, _: usize) -> u32 {
         self.track.get()
+    }
+
+    fn page_number(&self, _: usize) -> u32 {
+        self.number.get()
     }
 
     fn page_code(&self, _: usize, knob: u32) -> u32 {

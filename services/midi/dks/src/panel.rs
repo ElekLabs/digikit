@@ -47,6 +47,7 @@ impl Panel for Fw {
         })
     }
 
+    #[inline(never)]
     fn open_page<C: CoreApi>(&self, core: &C) -> Option<usize> {
         #[cfg(target_arch = "m68k")]
         {
@@ -78,6 +79,22 @@ impl Panel for Fw {
             midi_view_track(core::ptr::read_volatile(
                 (page + core::mem::offset_of!(ParameterPageView, track_ref)) as *const u32,
             ))
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = page;
+            0
+        }
+    }
+
+    fn page_number(&self, page: usize) -> u32 {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: as above; the view's vector of page numbers holds its index
+        unsafe {
+            let at = |off: usize| core::ptr::read_volatile((page + off) as *const u32);
+            let numbers = at(core::mem::offset_of!(ParameterPageView, pages_begin)) as *const u32;
+            let index = at(core::mem::offset_of!(ParameterPageView, page_index));
+            core::ptr::read_volatile(numbers.add(index as usize))
         }
         #[cfg(not(target_arch = "m68k"))]
         {

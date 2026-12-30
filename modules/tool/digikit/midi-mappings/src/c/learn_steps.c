@@ -10,7 +10,7 @@
 /* 2 s for the result of a press or a control; 3 s without a change is "a moment without input" */
 #define RESULT_BLOCKS (2u * 1500u)
 #define IDLE_BLOCKS (3u * 1500u)
-/* 1 s of the header of the firmware after a change of the track */
+/* 1 s of the header of the firmware after a change of the track or of the page */
 #define PAGE_BLOCKS 1500u
 
 void learn_steps_reset(learn_steps *s)
@@ -19,6 +19,7 @@ void learn_steps_reset(learn_steps *s)
     s->seen = 0;
     s->since = 0;
     s->track = 0;
+    s->mark = 0;
     s->moved = 0;
     s->page = 0;
 }
@@ -43,11 +44,15 @@ learn_shows learn_steps_show(learn_steps *s, const dk_midi_learn *state, uint32_
 {
     if (state->stage == DK_MIDI_LEARN_OFF)
         return LEARN_SHOWS_NOTHING;
-    if (s->seen && track != s->track) {
+    /* a menu over the page has no mark: the page that was under it is not a change */
+    const int turned = state->page != 0 && s->mark != 0 && state->page != s->mark;
+    if (s->seen && (track != s->track || turned)) {
         s->moved = now;
         s->page = 1;
     }
     s->track = track;
+    if (state->page != 0)
+        s->mark = state->page;
     if (s->page && now - s->moved >= PAGE_BLOCKS)
         s->page = 0;
     if (!s->seen || state->serial != s->serial) {

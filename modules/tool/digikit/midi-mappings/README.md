@@ -1,6 +1,6 @@
 # digikit/midi-mappings
 
-The MIDI mappings in the DIGIKIT menu, and LEARN. It runs on the Digitakt II, the Digitone II and the Syntakt. A run-time module (`.dkm`); it needs `core/ui` and `core/services/midi`. It is not loaded by default: mappings work without it, because the service owns them.
+The MIDI mappings in the DIGIKIT menu, and LEARN. It runs on the Digitakt II, the Digitone II and the Syntakt. A run-time module (`.dkm`); it needs `core/ui` and `core/services/midi`. It is not loaded by default. The service owns the mappings, but the loader loads a service only while a module needs it: without a module that calls it, no mapping works.
 
 ## On the device
 
@@ -14,7 +14,7 @@ DIGIKIT > MIDI Mappings opens the list. It shows the mappings by track (FX after
 | FUNC + NO | delete the mapping at the cursor |
 | NO | back or close |
 
-LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track the header of the page shows for a second. Known gap: after a change of page it does not, so the header of LEARN stays over it. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment. LEARN does not stay on unseen: when the header cannot open, or the module is unloaded, LEARN ends; and the service ends it one second after the header (or the Workbench page) stops asking for its state. A start while the header is closing is refused (`TRY AGAIN`).
+LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track or of page the header of the firmware shows for a second. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment. LEARN does not stay on unseen: when the header cannot open, or the module is unloaded, LEARN ends; and the service ends it one second after the header stops asking (`dk_midi_learn_show`). The Workbench page only reads the state, which does not keep LEARN on. A start while the header is closing is refused (`TRY AGAIN`).
 
 ## Workbench page
 

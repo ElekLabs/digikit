@@ -1,4 +1,4 @@
-/* learn_steps: what the header over the page says for the state of LEARN, and for how long. After a change of the track it gives way to the header of the firmware for a
+/* learn_steps: what the header over the page says for the state of LEARN, and for how long. After a change of the track or of the page it gives way to the header of the firmware for a
  * moment, so that the user reads where they are. It keeps only the times of the last changes. No firmware call: the state, the time and the track are what the caller
  * passes in. */
 #ifndef MIDI_LEARN_STEPS_H
@@ -9,7 +9,7 @@
 
 typedef enum learn_shows {
     LEARN_SHOWS_NOTHING = 0, /* LEARN is off */
-    LEARN_SHOWS_PAGE,        /* the header of the firmware: the track just changed */
+    LEARN_SHOWS_PAGE,        /* the header of the firmware: the track or page just changed */
     LEARN_SHOWS_HEADER
 } learn_shows;
 
@@ -18,7 +18,8 @@ typedef struct learn_steps {
     uint8_t seen;    /* a state was given */
     uint32_t since;  /* the block clock when the serial changed */
     int32_t track;   /* of the last call */
-    uint32_t moved;  /* the block clock when the track changed */
+    uint32_t mark;   /* the last parameter page that was open */
+    uint32_t moved;  /* the block clock when the track or the page changed */
     uint8_t page;    /* the header of the firmware shows */
 } learn_steps;
 

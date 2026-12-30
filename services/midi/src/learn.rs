@@ -39,9 +39,11 @@ pub struct LearnState {
     pub reason: Status,
     /// The selected knob, or the mapping of the last control; without a source until a control came.
     pub mapping: Mapping,
+    /// The open parameter page while LEARN is on: its number plus 1; 0 for none. Not LEARN's state: the reader of the state fills it in.
+    pub page: u32,
 }
 
-const _: () = assert!(core::mem::size_of::<LearnState>() == 24);
+const _: () = assert!(core::mem::size_of::<LearnState>() == 28);
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Learn {
@@ -69,6 +71,7 @@ impl Learn {
                 serial: 0,
                 reason: 0,
                 mapping: Mapping::NONE,
+                page: 0,
             },
             seen: 0,
             pulsed: 0,
@@ -102,7 +105,7 @@ impl Learn {
         true
     }
 
-    /// Somebody asked for the state.
+    /// What shows LEARN asked for the state.
     pub fn heard(&mut self) {
         self.unheard = 0;
     }

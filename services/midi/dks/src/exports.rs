@@ -100,22 +100,37 @@ pub extern "C" fn dk_midi_learn_stop() -> i32 {
         .map_or_else(|status| status, |()| 0)
 }
 
+/// `dk_midi_learn_show`.
+///
+/// # Safety
+/// `out` is NULL or a `dk_midi_learn`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_midi_learn_show(out: *mut u8) -> i32 {
+    // SAFETY: the caller's struct
+    unsafe { give(out, true) }
+}
+
 /// `dk_midi_learn_state`.
 ///
 /// # Safety
 /// `out` is NULL or a `dk_midi_learn`.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_midi_learn_state(out: *mut u8) -> i32 {
-    if out.is_null() {
+    // SAFETY: the caller's struct
+    unsafe { give(out, false) }
+}
+
+/// The state into the caller's struct.
+///
+/// # Safety
+/// `out` is NULL or a `dk_midi_learn`.
+unsafe fn give(out: *mut u8, shown: bool) -> i32 {
+    // SAFETY: the caller's struct
+    let Some(out) = (unsafe { out.cast::<LearnState>().as_mut() }) else {
         return E_RANGE;
-    }
+    };
     DK_SVC_OWNER
-        .with(|s| {
-            let state = s.learn_state(&ImportCore)?;
-            // SAFETY: the caller's struct
-            unsafe { out.cast::<LearnState>().write(*state) };
-            Ok(())
-        })
+        .with(|s| s.learn_read(&ImportCore, shown, out))
         .unwrap_or(Err(E_BUSY))
         .map_or_else(|status| status, |()| 0)
 }

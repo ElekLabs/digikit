@@ -8,4 +8,4 @@ pub const LFO: u32 = 0x000900;
 pub const SHORTCUTS: u32 = 0x000d04;
 pub const PROJECT: u32 = 0x000d08;
 pub const SEQUENCER: u32 = 0x001005;
-pub const MIDI: u32 = 0x000200;
+pub const MIDI: u32 = 0x000300;

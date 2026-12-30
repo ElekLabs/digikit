@@ -19,7 +19,7 @@
  * cannot be mapped, or `param` of a stock knob names another knob. DK_E_CONTRACT: the kind of the
  * source or of the target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI
  * task. DK_E_BUSY: the service is busy. An error changes nothing.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_add(const dk_midi_mapping *mapping);
@@ -38,7 +38,7 @@ int32_t dk_midi_add(const dk_midi_mapping *mapping);
  * `param` of a stock knob names another knob. DK_E_CONTRACT: the kind of the source or of the
  * target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI task. DK_E_BUSY:
  * the service is busy. An error changes nothing.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_change(const dk_midi_row *seen, const dk_midi_mapping *mapping);
@@ -50,32 +50,43 @@ int32_t dk_midi_change(const dk_midi_row *seen, const dk_midi_mapping *mapping);
  * @return 0, or a negative error. DK_E_CHANGED: the slot holds another mapping now; nothing is
  * written. DK_E_RANGE: `seen` is NULL, or there is no such slot. DK_E_RUNTIME, DK_E_CONTEXT and
  * DK_E_BUSY as `dk_midi_change`.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_delete(const dk_midi_row *seen);
 
 /**
+ * `dk_midi_learn_state` for the screen that shows LEARN: the call also keeps LEARN on. That screen
+ * calls it in each pass. LEARN ends when nobody does for a second.
+ *
+ * @param out receives a `dk_midi_learn` (\<dk/platform/midi.h\>)
+ * @return 0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT and DK_E_BUSY: as
+ * `dk_midi_learn_start`.
+ * @since midi 0.3.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_learn_show(void *out);
+
+/**
  * Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the
  * mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control.
- * LEARN also ends when nobody calls `dk_midi_learn_state` for a second, so call it while you show
+ * LEARN also ends when nobody calls `dk_midi_learn_show` for a second, so call it while you show
  * LEARN. While LEARN is on, this call changes nothing.
  *
  * @return 0, or a negative error. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so
  * call again. DK_E_RUNTIME: the card has mappings of a newer digikit.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_learn_start(void);
 
 /**
- * Gives the state of LEARN and the result of the last press or control. A screen that shows LEARN
- * calls it in each pass: LEARN ends when nobody does for a second.
+ * Gives the state of LEARN and the result of the last press or control. It only reads.
  *
  * @param out receives a `dk_midi_learn` (\<dk/platform/midi.h\>)
  * @return 0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT and DK_E_BUSY: as
  * `dk_midi_learn_start`.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_learn_state(void *out);
@@ -84,7 +95,7 @@ int32_t dk_midi_learn_state(void *out);
  * Stops LEARN. While LEARN is off, this call changes nothing.
  *
  * @return 0, or a negative error: DK_E_CONTEXT or DK_E_BUSY, as `dk_midi_learn_start`.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_learn_stop(void);
@@ -99,7 +110,7 @@ int32_t dk_midi_learn_stop(void);
  * @return the number of rows written (0 when no used slot is left), or a negative error.
  * DK_E_RANGE: `out` is NULL. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so call
  * again. DK_E_RUNTIME: the card has mappings of a newer digikit.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
@@ -113,7 +124,7 @@ int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
  * @return 0, or a negative error. DK_E_CONTRACT: the target is not a knob of the firmware.
  * DK_E_UNMAPPABLE: there is no such knob, or `param` names another knob. DK_E_RANGE: a pointer is
  * NULL. DK_E_CONTEXT: not the UI task.
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 int32_t dk_midi_names(const void *mapping, void *out);
@@ -123,7 +134,7 @@ int32_t dk_midi_names(const void *mapping, void *out);
  *
  * @return the number; 0 before the first read, from a task that is not the UI task and while the
  * service is busy
- * @since midi 0.2.0
+ * @since midi 0.3.0
  * @note Context: ui.
  */
 uint32_t dk_midi_revision(void);

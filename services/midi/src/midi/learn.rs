@@ -27,11 +27,26 @@ impl<H: Host> Midi<H> {
         Ok(())
     }
 
-    /// The state for a screen that shows it. The asking is what keeps LEARN on ([`UNHEARD`](crate::learn::UNHEARD)).
-    pub fn learn_state<C: CoreApi>(&mut self, core: &C) -> Result<&LearnState, Status> {
+    /// Put the state into `out`. `shown`: the asker shows LEARN, and its asking is what keeps LEARN on ([`UNHEARD`](crate::learn::UNHEARD)); another reader changes
+    /// nothing.
+    #[inline(never)]
+    pub fn learn_read<C: CoreApi>(
+        &mut self,
+        core: &C,
+        shown: bool,
+        out: &mut LearnState,
+    ) -> Result<(), Status> {
         on_ui_task(core)?;
-        self.learn.heard();
-        Ok(self.learn.state())
+        if shown {
+            self.learn.heard();
+        }
+        *out = *self.learn.state();
+        if out.stage != Stage::Off {
+            if let Some(page) = self.host.open_page(core) {
+                out.page = self.host.page_number(page) + 1;
+            }
+        }
+        Ok(())
     }
 
     /// One key event of the panel, in the UI task. True to take it: a new press of a data knob while LEARN is on.

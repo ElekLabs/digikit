@@ -1,7 +1,7 @@
 /* test/midi-user: makes the calls of the midi service (<dk/platform/midi.h>) when a test asks, for the service's device test. The calls are for the UI task and a SysEx command
    runs in the MIDI task, so the command only stores the request and the module's tick makes the call.
 
-     0x0e  request: body = op (u8) and its argument. 'a' starts LEARN and 'z' stops it. 'g' only reads: the `dk_midi_learn` of the last UI pass (24 bytes), the result of
+     0x0e  request: body = op (u8) and its argument. 'a' starts LEARN and 'z' stops it. 'g' only reads: the `dk_midi_learn` of the last UI pass (28 bytes), the result of
                     `dk_midi_names` for its mapping (BE32) and the names (three pointers). 's' a `dk_midi_mapping` (16 bytes, big-endian), added; for a module knob the fixture
                     finds the knob `level` of test/sine itself. 'd' nothing: deletes the row last listed. 'l' a slot (u8), to read the first used row from it on. 'q' nothing: only read the
                     answer.
@@ -33,7 +33,7 @@ static void tick(dk_module_ctx *ctx)
 {
     (void)ctx;
     revision = dk_midi_revision();
-    if (dk_midi_learn_state(&learn) == DK_OK)
+    if (dk_midi_learn_show(&learn) == DK_OK)
         named = dk_midi_names(&learn.mapping, &names);
     uint32_t n = asked;
     if (n == served)

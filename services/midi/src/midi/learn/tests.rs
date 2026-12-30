@@ -1,7 +1,7 @@
 //! The wiring of LEARN: the keys, the control word, the save and the light.
 use super::*;
 use crate::fake::{FakeFirmware, KEYS};
-use crate::learn::{NO_SLOT, TIMEOUT, UNHEARD};
+use crate::learn::{Learn, LearnState, NO_SLOT, TIMEOUT, UNHEARD};
 use crate::mappings::{CC, SLOTS, STOCK};
 use crate::stock_call::Set;
 use dkrt_abi::binding::TargetId;
@@ -24,6 +24,17 @@ fn push(core: &FakeCore, midi: &mut Midi<FakeFirmware>, knob: u32) -> bool {
     midi.learn_key(core, KEYS.first_push + knob, INPUT_FLAG_DOWN)
 }
 
+/// The state as a reader or (`shown`) what shows LEARN gets it.
+fn ask(core: &FakeCore, midi: &mut Midi<FakeFirmware>, shown: bool) -> LearnState {
+    let mut state = *Learn::new().state();
+    midi.learn_read(core, shown, &mut state).expect("state");
+    state
+}
+
+fn read(core: &FakeCore, midi: &mut Midi<FakeFirmware>) -> LearnState {
+    ask(core, midi, false)
+}
+
 /// The stage without asking the service, which would count as showing LEARN.
 fn stage(midi: &Midi<FakeFirmware>) -> Stage {
     midi.learn.stage()
@@ -37,7 +48,7 @@ fn a_press_and_a_control_save_the_mapping_by_the_save_that_exists() {
     assert!(push(&core, &mut midi, 0));
     assert!(midi.host.word.catch([0xb2, 20, 1]));
     midi.learn_tick(&core);
-    let state = *midi.learn_state(&core).expect("state");
+    let state = read(&core, &mut midi);
     assert_eq!((state.stage, state.reason), (Stage::Knob, 0));
     let mapping = *midi.host.mappings.record(usize::from(state.slot));
     assert_eq!(
@@ -56,7 +67,7 @@ fn a_press_takes_the_key_and_tells_a_refusal_and_waits_for_no_control() {
     midi.learn_start(&core).expect("start");
     midi.host.page_open.set(false);
     assert!(push(&core, &mut midi, 0));
-    let state = *midi.learn_state(&core).expect("state");
+    let state = read(&core, &mut midi);
     assert_eq!(
         (state.stage, state.reason, state.slot),
         (Stage::Knob, E_STATE, NO_SLOT)
@@ -122,7 +133,7 @@ fn a_push_of_another_knob_drops_the_control_that_came_for_the_one_before() {
     assert!(midi.host.word.catch([0xb0, 20, 1]), "caught for knob A");
     tap_knob(&core, &mut midi, 1);
     midi.learn_tick(&core);
-    let state = *midi.learn_state(&core).expect("state");
+    let state = read(&core, &mut midi);
     assert_eq!(
         (state.stage, state.slot, state.mapping.code),
         (Stage::Control, NO_SLOT, 37)
@@ -153,7 +164,7 @@ fn a_module_that_goes_between_the_push_and_the_control_keeps_the_mapping_dead() 
     core.parameter_codes.borrow_mut().clear();
     assert!(midi.host.word.catch([0xb0, 20, 1]));
     midi.learn_tick(&core);
-    let state = *midi.learn_state(&core).expect("state");
+    let state = read(&core, &mut midi);
     assert_eq!((state.stage, state.reason), (Stage::Knob, 0));
     assert_eq!(
         midi.host.mappings.record(usize::from(state.slot)).param,
@@ -168,7 +179,7 @@ fn a_full_table_is_told_and_learn_goes_on() {
     let (core, mut midi) = setup();
     midi.learn_start(&core).expect("start");
     tap_knob(&core, &mut midi, 0);
-    let mut mapping = midi.learn_state(&core).expect("state").mapping;
+    let mut mapping = read(&core, &mut midi).mapping;
     mapping.source = CC << 4;
     for number in 0..SLOTS as u16 {
         mapping.number = number;
@@ -176,26 +187,24 @@ fn a_full_table_is_told_and_learn_goes_on() {
     }
     assert!(midi.host.word.catch([0xb1, 20, 1]));
     midi.learn_tick(&core);
-    let state = *midi.learn_state(&core).expect("state");
+    let state = read(&core, &mut midi);
     assert_eq!(
         (state.stage, state.reason, state.slot),
         (Stage::Knob, E_TABLE_FULL, NO_SLOT)
     );
 }
 
-/// UI passes of 20 ms for `blocks`, the header asking in each one or not.
+/// UI passes of 20 ms for `blocks`, what shows LEARN asking in each one, or only a reader.
 fn run(core: &FakeCore, midi: &mut Midi<FakeFirmware>, blocks: u32, asked: bool) {
     for _ in 0..blocks / 30 {
         midi.host.now.set(midi.host.now.get() + 30);
         midi.learn_tick(core);
-        if asked {
-            midi.learn_state(core).expect("state");
-        }
+        ask(core, midi, asked);
     }
 }
 
 #[test]
-fn learn_ends_when_nobody_asks_for_its_state_for_a_second() {
+fn learn_ends_when_what_shows_it_stops_asking_also_while_others_read_it() {
     let (core, mut midi) = setup();
     midi.learn_start(&core).expect("start");
     push(&core, &mut midi, 0);
@@ -206,6 +215,17 @@ fn learn_ends_when_nobody_asks_for_its_state_for_a_second() {
     run(&core, &mut midi, 90, false);
     assert_eq!(stage(&midi), Stage::Off);
     assert!(!midi.host.word.catch([0xb0, 20, 1]));
+}
+
+#[test]
+fn the_state_marks_the_open_page_while_learn_is_on() {
+    let (core, mut midi) = setup();
+    assert_eq!(read(&core, &mut midi).page, 0, "off");
+    midi.learn_start(&core).expect("start");
+    midi.host.number.set(4);
+    assert_eq!(ask(&core, &mut midi, true).page, 5);
+    midi.host.page_open.set(false);
+    assert_eq!(read(&core, &mut midi).page, 0, "none open");
 }
 
 #[test]
@@ -226,7 +246,7 @@ fn a_pair_that_is_learned_again_keeps_the_range_it_has() {
         assert!(midi.host.word.catch([0xb0, 20, 1]));
         midi.learn_tick(&core);
         midi.learn_key(&core, KEYS.first_push, INPUT_FLAG_TAP);
-        *midi.learn_state(&core).expect("state")
+        read(&core, midi)
     };
     let slot = usize::from(learn(&mut midi).slot);
     let mut row = [crate::midi::calls::Row {

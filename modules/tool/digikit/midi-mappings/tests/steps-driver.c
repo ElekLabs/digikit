@@ -76,6 +76,18 @@ int main(void)
     change(DK_MIDI_LEARN_CONTROL, 0, DK_MIDI_NO_SLOT);
     shows(53 * SECOND + 1, 1, "MOVE A CONTROL", &dk_screen_icon_move, 2);
 
+    /* another page shows its header too; a menu over the page, which has no mark, does not */
+    change(DK_MIDI_LEARN_KNOB, 0, DK_MIDI_NO_SLOT);
+    state.page = 3;
+    shows(55 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
+    state.page = 0;
+    shows(56 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
+    state.page = 3;
+    shows(57 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
+    state.page = 4;
+    assert(learn_steps_show(&steps, &state, 58 * SECOND, track, 1, &header) == LEARN_SHOWS_PAGE);
+    shows(59 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
+
     /* a project that went away: the save is refused and LEARN waits for the next knob */
     change(DK_MIDI_LEARN_KNOB, DK_E_SET_NO_PROJECT, DK_MIDI_NO_SLOT);
     shows(60 * SECOND, 1, "NO PROJECT", &dk_screen_icon_warn, 0);

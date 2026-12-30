@@ -86,6 +86,11 @@ int32_t dk_midi_learn_state(void *out)
     return 0;
 }
 
+int32_t dk_midi_learn_show(void *out)
+{
+    return dk_midi_learn_state(out);
+}
+
 int32_t dk_midi_names(const void *mapping, void *out)
 {
     const dk_midi_mapping *m = mapping;

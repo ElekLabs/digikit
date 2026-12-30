@@ -4,7 +4,7 @@
 /**
  * @file
  * The MIDI mappings of the `midi` service: a control change sets a knob. The calls are `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision`.
- * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_stop` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob of the firmware.
+ * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_stop`, `dk_midi_learn_show` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob of the firmware.
  */
 
 #include <dk/platform/parameters.h>
@@ -52,7 +52,7 @@ struct dk_midi_row {
     uint16_t reserved; /**< 0 */
 };
 
-/** The state of LEARN, as `dk_midi_learn_state` gives it. */
+/** The state of LEARN, as `dk_midi_learn_show` and `dk_midi_learn_state` give it. */
 typedef struct dk_midi_learn {
     uint8_t stage;   /**< DK_MIDI_LEARN_OFF, DK_MIDI_LEARN_KNOB or DK_MIDI_LEARN_CONTROL */
     uint8_t slot;    /**< the slot of the last save, or DK_MIDI_NO_SLOT */
@@ -62,6 +62,8 @@ typedef struct dk_midi_learn {
     int32_t reason;
     dk_midi_mapping
         mapping; /**< the selected knob, or the mapping of the last control. Its `source` is 0 when there is no knob. */
+    uint32_t
+        page; /**< while LEARN is on: a mark of the open parameter page, which changes with the page; 0 with no page open */
 } dk_midi_learn;
 
 /** The names of one knob of the firmware, as `dk_midi_names` gives them: the firmware's own texts, which stay in memory. Each ends with NUL. */
@@ -71,7 +73,7 @@ typedef struct dk_midi_knob_names {
     const char *short_name; /**< the short name of the knob */
 } dk_midi_knob_names;
 
-_Static_assert(sizeof(dk_midi_learn) == 24, "dk_midi_learn layout");
+_Static_assert(sizeof(dk_midi_learn) == 28, "dk_midi_learn layout");
 _Static_assert(sizeof(dk_midi_knob_names) == 3 * sizeof(char *), "dk_midi_knob_names layout");
 _Static_assert(sizeof(dk_midi_mapping) == 16, "dk_midi_mapping layout");
 _Static_assert(sizeof(dk_midi_row) == 20, "dk_midi_row layout");
