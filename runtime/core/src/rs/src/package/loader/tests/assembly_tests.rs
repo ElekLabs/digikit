@@ -4783,12 +4783,11 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
                 let consumer = OwnerId(0);
                 let what = format!("{}: {}.{:#x}", dev.name, s.leaf, d.name());
                 // a pool with a limit of its own takes that many units; a pool with none draws from the core's DSP time: the effects add up to the headroom, and the largest
-                // machine counts for every voice with the device's voice terms, so one voice may take their ceiling
+                // machine counts for every voice, so one voice may take the headroom divided by the voices
                 let top = if d.limit() != u32::MAX {
                     d.limit()
                 } else if d.name() == name_hash("voice_cost") {
-                    dkrt_fit::VoiceTerms::of_profile(profiles::limits(dev.profile.id))
-                        .ceiling(dev.profile.dsp_voices, headroom)
+                    headroom / dev.profile.dsp_voices
                 } else {
                     headroom
                 };

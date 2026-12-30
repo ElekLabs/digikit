@@ -32,21 +32,17 @@ fn the_selection_rule_over_a_table() {
 }
 
 #[test]
-fn the_ceiling_is_the_dearest_voice_that_still_fits() {
+fn the_ceiling_is_the_dearest_machine_that_still_fits() {
     for (voices, headroom, terms) in [DN2, DT2, (16, 1000, VoiceTerms::NONE)] {
         let top = terms.ceiling(voices, headroom);
-        assert!(terms.load(voices, top) <= headroom);
-        assert!(terms.load(voices, top + 1) > headroom);
+        assert!(terms.claim(top) * voices <= headroom);
+        assert!(terms.claim(top + 1) * voices > headroom);
     }
 }
 
 #[test]
 fn the_terms_are_read_from_the_profile_values() {
-    let mut limits = [
-        (dkheader::name_hash(ADAPTER_KEY), 7),
-        (dkheader::name_hash(REPLACED_KEY), 9),
-    ];
-    limits.sort();
+    let limits = [(ADAPTER_KEY, 7), (REPLACED_KEY, 9)];
     assert_eq!(VoiceTerms::of_profile(&limits), VoiceTerms::new(7, 9));
     assert_eq!(VoiceTerms::of_profile(&[]), VoiceTerms::NONE);
 }

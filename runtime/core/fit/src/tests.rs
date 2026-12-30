@@ -35,7 +35,6 @@ fn n_hash(s: &str) -> u32 {
 /// (a sum), the last two drawing from the DSP load of 1000.
 fn pools() -> Vec<Pool> {
     let dsp = Shape {
-        voice: VoiceTerms::NONE,
         scale: 0,
         parent_owner: CORE,
         parent_name: core(CORE_POOL_DSP_COST),

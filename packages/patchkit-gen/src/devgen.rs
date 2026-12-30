@@ -3130,7 +3130,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
                 .iter()
                 .zip(e.voice_terms)
                 .filter(|&(_, v)| v != 0)
-                .map(|(k, v)| (dkheader::name_hash(k), v)),
+                .map(|(k, v)| (*k, v)),
         );
         items.sort();
         let up = dev.to_uppercase();

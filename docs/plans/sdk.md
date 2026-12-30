@@ -475,9 +475,10 @@ These come from the profiling work and land after the steps in section 12 that t
   `voices * max(0, max(machine costs) + adapter - replaced) + sum(effect costs) <= headroom`, with no voice load when no machine is selected. Every voice
   may run any selected machine, so the largest per-voice cost counts for all voices; the effects add up. A voice of ours also runs the machine adapter
   (`adapter`), and takes the place of a stock voice that the headroom already counts as busy (`replaced`). `VoiceTerms` (runtime/core/fit/src/voice.rs) owns
-  both terms and the arithmetic; the runtime's resource ledger, the DIGIKIT menu (`fit_set`), `patchkit fit` (and `patchkit.wasm`, so the Transfer tab)
-  and `module:check` (through `patchkit budget`) use it. A module that takes the load over the headroom is refused with `E_PLAN_FIT`; the menu shows
-  `DSP LOAD need > free FREE` (instructions per block).
+  both terms and the arithmetic. They are applied to the claim on `machines.voice_cost` where it is read from a file (`max(0, cost + adapter - replaced)`,
+  0 stays 0): by the resource ledger's sheet (`pool_sheet.rs`), the DIGIKIT menu's scan (`scan.rs`) and `patchkit fit` (so `patchkit.wasm` and the Transfer
+  tab); `module:check` takes the matching ceiling from `patchkit budget`. The pools themselves add as before, and CAPACITY reports the claimed units. A
+  module that takes the load over the headroom is refused with `E_PLAN_FIT`; the menu shows `DSP LOAD need > free FREE` (instructions per block).
   The rule runs only in the system package on the card: the flashed core gives the headroom and the voices. A device with an older flashed core gets
   the rule with a new system package; an older package keeps `max * voices` and no adapter. Module files do not change: they claim the machine alone.
 - **The voice terms (devices/cycle-factors.json).** `voice_adapter`: the adapter around one voice, block hook included, measured on the rig

@@ -6,8 +6,8 @@
 //! DSP_ALIGN?, claims?: [{owner, pool, units}]}], empty?: bool}`. A pool is a CAPACITY entry (hashes as numbers) with its shape from the generated catalogue: `scale` is the
 //! factor of a pool that counts its largest claim for every unit (the DSP voices; none: a sum) and `parentOwner`, `parentName` the pool it draws from. `title` is what a person
 //! calls it. A pool with `notOffered` stands for a resource that its loaded service does not have: no claim on it fits. A claim names a pool by owner and name hashes (the `USES` of a header, as `pk_needs` reports them). With `empty` the pools first become those of a runtime that has
-//! loaded nothing (the next boot). A pool the request lacks is not judged. The voices' pool (`machines.voice_cost`) takes its scale and voice terms
-//! from the device whose DSP headroom is the limit of `core.dsp_cost` ([`apply_device`]); a request does not carry them.
+//! loaded nothing (the next boot). A pool the request lacks is not judged. The scale of the voices' pool (`machines.voice_cost`) and the voice terms
+//! of its claims come from the device whose DSP headroom is the limit of `core.dsp_cost` ([`device_limits`]); a request does not carry them.
 //!
 //! Response: `{each, set, line}`.
 //! - `each`: per need, null or the short pool when that need alone does not fit.
@@ -21,7 +21,7 @@
 use crate::Result;
 use dkrt_abi::profiles;
 use dkrt_fit::{
-    LINE_MAX, Needs, Pool, Shape, Short, VoiceTerms, empty, empty_claimed, fits_now, fits_set,
+    LINE_MAX, Needs, Pool, Shape, Short, claimed, empty, empty_claimed, fits_now, fits_set,
     load_line, short_text, take,
 };
 use dkrt_sdk::DkrtPool;
@@ -79,7 +79,6 @@ fn pools_of(v: &Value) -> Result<Vec<Titled>> {
                     scale: u32_of(&p["scale"], "scale")?,
                     parent_owner: u32_of(&p["parentOwner"], "parentOwner")?,
                     parent_name: u32_of(&p["parentName"], "parentName")?,
-                    voice: VoiceTerms::NONE,
                 },
             },
             title: p["title"].as_str().unwrap_or("").to_string(),
@@ -89,31 +88,28 @@ fn pools_of(v: &Value) -> Result<Vec<Titled>> {
     Ok(out)
 }
 
-/// The voices' pool (`machines.voice_cost`) takes its scale and voice terms from the device, which CAPACITY does not name: the profile whose DSP headroom is the
-/// limit of `core.dsp_cost`. With no such profile the pool stays as the request gives it.
-fn apply_device(pools: &mut [Titled]) {
-    let Some(headroom) = pools
+/// The profile values of the device of this request, and the scale of the voices' pool (`machines.voice_cost`). CAPACITY does not name the device: it is
+/// the profile whose DSP headroom is the limit of `core.dsp_cost`. With no such profile the pool and the claims stay as the request gives them.
+fn device_limits(pools: &mut [Titled]) -> &'static [(u32, u32)] {
+    let headroom = pools
         .iter()
         .find(|t| t.pool.row.owner == CORE && t.pool.row.name == CORE_POOLS[CORE_POOL_DSP_COST].0)
-        .map(|t| t.pool.row.limit)
-    else {
-        return;
-    };
+        .map_or(0, |t| t.pool.row.limit);
     let Some(device) = profiles::ALL
         .iter()
         .find(|p| headroom != 0 && p.dsp_headroom == headroom)
     else {
-        return;
+        return &[];
     };
     for t in pools {
         if (t.pool.row.owner, t.pool.row.name) == dkheader::POOL_DSP_COST_VOICE {
             t.pool.shape.scale = device.dsp_voices;
-            t.pool.shape.voice = VoiceTerms::of_profile(profiles::limits(device.id));
         }
     }
+    profiles::limits(device.id)
 }
 
-fn needs_of(v: &Value) -> Result<Needs> {
+fn needs_of(v: &Value, limits: &[(u32, u32)]) -> Result<Needs> {
     let g = |k: &str| u32_of(&v[k], k);
     let mut n = Needs::default();
     n.file_size = g("file_size")?;
@@ -123,12 +119,10 @@ fn needs_of(v: &Value) -> Result<Needs> {
     n.dsp_align = g("DSP_ALIGN")?;
     if let Some(claims) = v["claims"].as_array() {
         for c in claims {
-            n.claim(
-                u32_of(&c["owner"], "owner")?,
-                u32_of(&c["pool"], "pool")?,
-                u32_of(&c["units"], "units")?,
-            )
-            .map_err(|_| err!("fit: a need lists more claims than a header can"))?;
+            let (owner, pool) = (u32_of(&c["owner"], "owner")?, u32_of(&c["pool"], "pool")?);
+            let units = claimed(limits, owner, pool, u32_of(&c["units"], "units")?);
+            n.claim(owner, pool, units)
+                .map_err(|_| err!("fit: a need lists more claims than a header can"))?;
         }
     }
     Ok(n)
@@ -244,10 +238,13 @@ fn short_json(s: &Short, pools: &[Titled]) -> Map<String, Value> {
 pub fn fit_json(req: &[u8]) -> Result<Value> {
     let req: Value = serde_json::from_slice(req)?;
     let mut titled = pools_of(&req["pools"])?;
-    apply_device(&mut titled);
+    let limits = device_limits(&mut titled);
     let mut pools: Vec<Pool> = titled.iter().map(|t| t.pool).collect();
     let set: Vec<Needs> = match req["needs"].as_array() {
-        Some(a) => a.iter().map(needs_of).collect::<Result<_>>()?,
+        Some(a) => a
+            .iter()
+            .map(|n| needs_of(n, limits))
+            .collect::<Result<_>>()?,
         None => return Err(err!("fit: needs is not an array")),
     };
     if req["empty"].as_bool().unwrap_or(false) {

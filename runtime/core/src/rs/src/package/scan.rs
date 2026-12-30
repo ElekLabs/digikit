@@ -211,6 +211,11 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
         fit::set_scan_file(o, refused, listing.as_ref(), |hard| {
             providers.leaves_unmet(hard, core.apis())
         });
+        // the fit judges a claim by what it takes on this device, as the ledger does
+        let limits = dkrt_abi::profiles::limits(dev);
+        for c in &mut o.claims[..o.claims_n as usize] {
+            c.units = fit::claimed(limits, c.owner, c.name, c.units);
+        }
         count += 1;
     }
     // loaded: the runtime's modules, matched by the store path they came from
@@ -320,7 +325,6 @@ pub unsafe extern "C" fn dkrt_fit(
         },
         shape: dkrt_fit::Shape {
             scale: 0,
-            voice: dkrt_fit::VoiceTerms::NONE,
             parent_owner: 0,
             parent_name: 0,
         },

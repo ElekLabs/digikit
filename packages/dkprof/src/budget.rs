@@ -122,7 +122,7 @@ impl DeviceCost {
 
     /// The voice terms of the selection rule.
     pub fn voice_terms(&self) -> VoiceTerms {
-        let clamp = |n: u64| u16::try_from(n).unwrap_or(u16::MAX);
+        let clamp = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
         VoiceTerms::new(clamp(self.voice_adapter), clamp(self.replaced_voice()))
     }
 

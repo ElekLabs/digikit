@@ -1,7 +1,5 @@
 //! Pools: who declares them, how their claims add up.
 
-use crate::VoiceTerms;
-
 /// The id of a pool owner or consumer: a package of the runtime (the same byte as `dkrt_abi::package::PackageId`; the lifecycle converts at its edge).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct OwnerId(pub u8);
@@ -49,8 +47,8 @@ impl PoolKey {
 pub enum Aggregate {
     /// The sum of the claims.
     Sum,
-    /// The largest claim of one consumer for each of `scale` units ([`VoiceTerms::load`]): every unit (a voice) may run any consumer's claim, so the largest counts for all units.
-    Max { scale: u16, voice: VoiceTerms },
+    /// The largest claim of one consumer times `scale`: every unit (a voice) may run any consumer's claim, so the largest counts for all units.
+    Max { scale: u32 },
 }
 
 /// A resource a package declares.

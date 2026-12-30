@@ -81,7 +81,7 @@ pub(crate) fn pool_row_at(slot: usize) -> Option<(u32, PoolReport)> {
 /// and name hash. `None`: the slot is empty, or no lifecycle yet.
 pub(crate) fn pool_shape_at(slot: usize) -> Option<dkrt_fit::Shape> {
     let manager = get()?.manager()?;
-    let (scale, voice, parent) = manager.ledger().shape_at(slot)?;
+    let (scale, parent) = manager.ledger().shape_at(slot)?;
     let (parent_owner, parent_name) = match parent {
         None => (0, 0),
         Some(key) => {
@@ -99,7 +99,6 @@ pub(crate) fn pool_shape_at(slot: usize) -> Option<dkrt_fit::Shape> {
     };
     Some(dkrt_fit::Shape {
         scale,
-        voice,
         parent_owner,
         parent_name,
     })
