@@ -357,34 +357,6 @@
         "cwd": "."
       }
     },
-    "check-wasm": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo check -p patchkit-wasm -p dkupload -p dksample --lib --target wasm32-unknown-unknown --locked --offline",
-        "cwd": "."
-      },
-      "cache": true,
-      "parallelism": true,
-      "description": "cargo check of patchkit-wasm, dkupload, dksample for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.",
-      "inputs": [
-        "source",
-        "^production",
-        {
-          "externalDependencies": ["smol-toml"]
-        },
-        "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/tools/nx/wasm-crates.mjs",
-        "^compileSource",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/patchkit-wasm" },
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/dkupload" },
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/dksample" },
-        {
-          "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/patchkit-wasm packages/dkupload packages/dksample"
-        },
-        "rustEnv"
-      ],
-      "outputs": []
-    },
     "pack-verdicts": {
       "executor": "nx:run-commands",
       "options": {

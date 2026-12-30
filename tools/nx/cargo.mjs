@@ -15,6 +15,7 @@ import { buildSourcesInput, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
 import { MANIFESTS, ownClippyProjects } from './own-clippy.mjs';
 import { CC_ENV, lockSlice, rustEnvInputs, rustInputs } from './rust-inputs.mjs';
 import { read } from './toml.mjs';
+import { WASM_CORE, WASM_DKPROF_GROUP, WASM_PATCHKIT_GROUP, wasmPackage } from './wasm-crates.mjs';
 
 // Cargo runs no npm package: without an `externalDependencies` entry Nx hashes every external dependency.
 const NO_NPM = { externalDependencies: [] };
@@ -33,6 +34,10 @@ const targetsOf = (root, rust, crate) => {
     ...run(command, { cache: true, inputs: [...hermetic, { env: 'RUST_TEST_THREADS' }, ...extra], outputs: [] }),
     ...(env && { options: { command, cwd: '.', env } }),
   });
+  if (crate.gen && (crate.cached || crate.clippyCached))
+    throw new Error(
+      `${dir}/project.json: a crate with metadata.gen needs "cache": false on rust-tests and rust-clippy`,
+    );
   const targets = {};
   // the clippy ratchet on one crate (tools/nx/clippy.mjs), over every target of it: also the compile proof of every crate a change
   // reaches. A cached one has its reads proved by cargo-depfiles.mjs.
@@ -52,6 +57,7 @@ const targetsOf = (root, rust, crate) => {
     outputs: [],
   });
   if (!crate.hasTests()) return targets;
+  const build = `${cargo}${crate.features ? ` --features ${crate.features}` : ''} --release --locked --offline`;
   const artifacts = crate.artifacts();
   const archived = `node tools/nx/junit-archive.mjs ${name}${crate.lib ? '-lib' : ''} target -- rustup run ${rust} cargo nextest run`;
   targets['rust-tests'] = crate.cached
@@ -60,9 +66,9 @@ const targetsOf = (root, rust, crate) => {
         `${archived} ${testArgs(crate)}${artifacts ? ` -E 'not (${artifacts})'` : ''} && node tools/nx/cargo-depfiles.mjs tests ${name}`,
         READS,
       )
-    : run(`${cargo}${crate.features ? ` --features ${crate.features}` : ''} --release --locked --offline`, {
+    : run(`${build}${artifacts && !crate.lib ? ` -E 'not (${artifacts})'` : ''}`, {
         cache: false,
-        inputs: [...plain, RUST_ENV],
+        inputs: [...plain, RUST_ENV, ...READS],
       });
   const uncached = (command, more) => run(command, { cache: false, inputs: [...plain, RUST_ENV, ...READS, ...more] });
   if (crate.lib && readdirNames(join(root, dir, 'tests')).some((f) => f.endsWith('.rs'))) {
@@ -79,13 +85,42 @@ const targetsOf = (root, rust, crate) => {
     const projects = packs && [...new Set([...(packs.also ?? []), ...modulesDeclaring(root, packs.kind)])];
     targets['rust-tests-integration'] = {
       ...uncached(
-        `${cargo} --release --locked --offline -E '${artifacts}'`,
+        `${build} -E '${artifacts}'`,
         packs ? [{ dependentTasksOutputFiles: 'dist/modules/*/*.dkm', transitive: false }] : [],
       ),
       ...(packs && { dependsOn: [{ projects, target: 'pack' }] }),
     };
   }
   return targets;
+};
+
+// `check-wasm`: the crates still compile for wasm32 (a `cargo check`, no artifact), one cargo call per group of tools/nx/wasm.mjs
+// (tools/nx/wasm-crates.mjs), on the group's first project. `dkcontrols` has a check of its own: a `const` assert of its focus.rs
+// compares `FOCUS_WORDS` with a size that only a 32-bit target shows.
+const WASM_CHECKS = [WASM_PATCHKIT_GROUP, WASM_DKPROF_GROUP, [WASM_CORE], ['dkcontrols']];
+const checkWasm = (names, rust, dirOf) => {
+  const members = names.map(wasmPackage);
+  const flags = members.map((c) => `-p ${c}`).join(' ');
+  return run(
+    `node tools/nx/rust-env.mjs -- cargo check ${flags} --lib --target wasm32-unknown-unknown --locked --offline`,
+    {
+      cache: true,
+      parallelism: true,
+      description: `cargo check of ${members.join(', ')} for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.`,
+      inputs: [
+        'source',
+        '^production',
+        { externalDependencies: ['smol-toml'] },
+        ...members.map((c) => lockSlice(dirOf.get(c))),
+        lockSlice(...members.map((c) => dirOf.get(c))),
+        RUST_ENV,
+        '{workspaceRoot}/tools/nx/wasm-crates.mjs',
+        ...(names === WASM_PATCHKIT_GROUP ? ['^compileSource'] : []), // what patchkit-wasm embeds
+        ...rustEnvInputs(rust),
+      ],
+      outputs: [],
+    },
+  );
 };
 
 // What a crate's project.json asks a script to compute for one of its own targets.
@@ -118,10 +153,14 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, { workspaceRoo
       ccEnv: CC_ENV,
     };
     const projects = {};
-    for (const crate of crates(root)) {
+    const members = crates(root);
+    const dirOf = new Map(members.map((c) => [c.name, c.dir]));
+    for (const crate of members) {
       const tags = ['rust', ...(crate.gen ? ['rust-local'] : [])];
       if (crate.cached && crate.hasTests()) tags.push('rust-cached');
       const targets = { ...targetsOf(root, rust, crate), ...computed(root, crate) };
+      const group = WASM_CHECKS.find((names) => names[0] === crate.name);
+      if (group) targets['check-wasm'] = checkWasm(group, rust, dirOf);
       projects[crate.dir] = { name: crate.name, root: crate.dir, namedInputs, tags, targets };
     }
     return [

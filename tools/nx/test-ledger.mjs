@@ -316,6 +316,7 @@ const trackedFiles = (pattern) =>
 // patchkit's `tests/` and `src/bin` run under rust-tests-integration, assembly tests of the runtime under test-assembly.
 const scanRust = (graph) => {
   const cases = [];
+  const byName = new Map(crates().map((c) => [c.name, c]));
   for (const file of trackedFiles('*.rs')) {
     const text = readFileSync(join(ROOT, file), 'utf8');
     if (!text.includes('test')) continue;
@@ -324,13 +325,11 @@ const scanRust = (graph) => {
     const project = graph.owner(file);
     const rel = project?.root ? file.slice(project.root.length + 1) : file;
     let target = 'rust-tests';
-    // an artifact test of a hermetic crate: `binary(NAME)` is the test file tests/NAME.rs
-    const filter = crates()
-      .find((c) => c.name === project?.name)
-      ?.artifacts();
-    const artifact = filter?.match(/binary\((\w+)\)/)?.[1];
-    if (artifact) {
-      if (rel === `tests/${artifact}.rs`) target = 'rust-tests-integration';
+    // the artifact tests of a crate: each `binary(NAME)` of its filter is the test file tests/NAME.rs
+    const filter = byName.get(project?.name)?.artifacts();
+    const artifacts = [...(filter?.matchAll(/binary\((\w+)\)/g) ?? [])].map(([, name]) => `tests/${name}.rs`);
+    if (artifacts.length) {
+      if (artifacts.includes(rel)) target = 'rust-tests-integration';
     } else if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))
       target = 'rust-tests-integration';
     else if (project?.name === 'core/runtime' && file.includes('assembly_tests')) target = 'test-assembly';

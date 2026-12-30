@@ -1,6 +1,5 @@
-// The crates tools/nx/wasm.mjs builds for the browser: the one list. wasm.mjs builds them and the `check-wasm` target in the project.json of
-// each group's first crate checks them,
-// one cargo call per group with the same packages and features, so a crate added here goes into that target too.
+// The crates tools/nx/wasm.mjs builds for the browser: the one list. wasm.mjs builds them and tools/nx/cargo.mjs `check-wasm` checks them,
+// one cargo call per group with the same packages and features, so a crate added here is built and checked.
 // (A module of its own: importing wasm.mjs runs the build.)
 
 // Small wasm32 cdylibs of packages/<name>, named by their folder. patchkit.wasm is the cdylib of the crate patchkit-wasm.

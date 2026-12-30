@@ -10,11 +10,12 @@ import { read } from './toml.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 
-// The nextest filter of the tests that read a built artifact: `tests/artifact_*.rs`, plus an inline case the crate names.
+// The nextest filter of the tests that read a built artifact: `tests/artifact_*.rs` (a built artifact) and `tests/stock_*.rs`
+// (the stock firmware), plus an inline case the crate names.
 const artifactFilter = (folder, own) => {
   const binaries = existsSync(folder)
     ? readdirSync(folder)
-        .filter((f) => /^artifact_.*\.rs$/.test(f))
+        .filter((f) => /^(artifact|stock)_.*\.rs$/.test(f))
         .toSorted()
     : [];
   return [...(own ? [own] : []), ...binaries.map((f) => `binary(${f.slice(0, -3)})`)].join(' | ') || undefined;
