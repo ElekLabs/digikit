@@ -1,6 +1,10 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "coldfire",
+  "description": "CI does not run its integration tests: tests/artifact_native_kernels.rs reads out/sections, which comes from firmware (docs/TESTING.md \"Integration tests in CI\").",
+  "tags": [
+    "integration-local"
+  ],
   "namedInputs": {
     "reads": [
       {

@@ -79,6 +79,8 @@ export default defineConfig({
             ...configDefaults.exclude,
             '**/*.device.test.ts',
             ...(p.name === 'contract' ? [] : ['**/*.contract.test.ts']),
+            // a test that needs the stock image says so in its name; CI has none (docs/TESTING.md "Integration tests in CI")
+            ...(process.env.CI ? ['**/*.stock.test.ts'] : []),
             ...(p.exclude ?? []),
           ],
           // Unit projects keep the 5 s default. An integration project (real packing, simulations, wasm) names a hang guard

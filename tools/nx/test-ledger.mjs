@@ -325,8 +325,10 @@ const scanRust = (graph) => {
     const project = graph.owner(file);
     const rel = project?.root ? file.slice(project.root.length + 1) : file;
     let target = 'rust-tests';
-    // the artifact tests of a crate: each `binary(NAME)` of its filter is the test file tests/NAME.rs
-    const filter = byName.get(project?.name)?.artifacts();
+    // A crate with `lib` runs all of `tests/` in rust-tests-integration. Another one splits by its artifact filter: each
+    // `binary(NAME)` of it is the test file tests/NAME.rs.
+    const crate = byName.get(project?.name);
+    const filter = crate?.lib ? undefined : crate?.artifacts();
     const artifacts = [...(filter?.matchAll(/binary\((\w+)\)/g) ?? [])].map(([, name]) => `tests/${name}.rs`);
     if (artifacts.length) {
       if (artifacts.includes(rel)) target = 'rust-tests-integration';
