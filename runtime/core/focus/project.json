@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-focus",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "cache": false
+    }
+  }
+}

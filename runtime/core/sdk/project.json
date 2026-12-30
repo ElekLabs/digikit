@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-sdk",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/runtime/core/vectors/settings-vectors.json"
+    ]
+  }
+}

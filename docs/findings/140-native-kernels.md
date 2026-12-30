@@ -22,12 +22,12 @@ program, `st-1.42-peer`). Marks: **[D]** measured or read once, **[O]** open (no
 - **[D]** Parity. `DIGI_CF_NATIVE=check` runs the kernel and the interpreter from the same state at each of the 60,230 entries and compares registers,
   CCR, EMAC state, instruction count and every bus read and write in order: no difference over 47,293,566 instructions. The WAV of the run (trig 1
   and PLAY, 300 M ticks after the boot, `wav:`) has SHA-256 prefix af5d9dd8cd6c with the interpreter only, with kernels, and in check mode (the reference
-  on this branch before the change; the earlier f043c14de9a1 was another run length). `coldfire/tests/native_kernels.rs`: 559 kernel runs from random
+  on this branch before the change; the earlier f043c14de9a1 was another run length). `coldfire/tests/artifact_native_kernels.rs`: 559 kernel runs from random
   states (random MACSR with all mode bits, accumulators, MASK, holes that refuse access, budgets that end a run anywhere, pointers into the code)
   agree, 304 of them stopped early. A first version that dropped flags a stop point could see failed the check on the first entry (the interpreter
   continues at a block start and needs the CCR exactly); stop points now count as readers.
 - **[D]** Kernel speed on flat memory, interpreter and kernel interleaved, best of 7 rounds (host loaded, load average 13): 15.9 against 4.6 ns per
-  instruction in one run and 7.5 against 2.1 in another: 3.4x and 3.6x. Command: `cargo test --release -p coldfire --test native_kernels -- --ignored
+  instruction in one run and 7.5 against 2.1 in another: 3.4x and 3.6x. Command: `cargo test --release -p coldfire --test artifact_native_kernels -- --ignored
   --nocapture` with `CF_NATIVE_DIR` set.
 - **[D]** Whole run (cold boot to 1053 M ticks, same binary, `DIGI_CF_NATIVE=0` against default, two interleaved pairs, host loaded so wall times
   scatter): host instructions retired (`/usr/bin/time -l`, stable within 0.01 %) 268.72 G against 263.97-264.03 G: 4.7 G fewer, 1.75 %; cycles

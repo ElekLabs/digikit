@@ -1,0 +1,4001 @@
+{
+  "limit_rule": "worst: the highest click or zipper level that a movement adds (6 dB over rest) among the rows with no entry in excluded",
+  "method": "A knob of a stock sound is moved on the course of the module baseline (rest, slow sweep 2 s, jump down, jump up, rest at middle, wiggle 8 Hz) on the emulator with the SHARC DSP; the master output is captured. Click, zipper and dip are those of dsp-quality's measures, in dB against the loudest resting signal (signal_dbfs). how: knob = encoder events, midi = control changes.",
+  "repeat": "docs/INSTRUMENTATION.md, \"Stock reference for knob movements\"",
+  "rows": [
+    {
+      "click": {
+        "moving_db": -86.7,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp pan",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -72.9,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp pan",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -74.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp pan",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -95.1,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp pan",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -57.2,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -6.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp pan",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -88.1,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -9.7,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp pan",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -88.4,
+        "rest_db": -95.4
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp volume",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.9,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -73.9,
+        "rest_db": -95.4
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp volume",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.9,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -87.6,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp volume",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.9,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -93.9,
+        "rest_db": -96.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp volume",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.3,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -54.6,
+        "rest_db": -96.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": null,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp volume",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.3,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -87.0,
+        "rest_db": -96.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp volume",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.3,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -3.2,
+        "rest_db": -3.0
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -0.8,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "bit reduction",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -26.2,
+        "rest_db": -22.2
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -3.2,
+        "rest_db": -3.0
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -0.6,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "bit reduction",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -22.0,
+        "rest_db": -20.4
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -3.5,
+        "rest_db": -3.0
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -0.8,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "bit reduction",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -22.2,
+        "rest_db": -20.4
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -82.4,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.8,
+      "excluded": {
+        "click": "the knob crushes the wave: the effect itself reads as a fault",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "midi",
+      "knob": "bit reduction",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -26.4,
+        "rest_db": -20.4
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -3.2,
+        "rest_db": -3.0
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -0.5,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "midi",
+      "knob": "bit reduction",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -20.8,
+        "rest_db": -20.4
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -5.4,
+        "rest_db": -17.0
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -1.5,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "midi",
+      "knob": "bit reduction",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -27.4,
+        "rest_db": -27.3
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -99.1,
+        "rest_db": -97.7
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -2.9,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus depth",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -84.3,
+        "rest_db": -97.7
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -2.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus depth",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -99.1,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus depth",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -82.9,
+        "rest_db": -82.3
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -5.9,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -81.1,
+        "rest_db": -82.3
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -7.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -89.1,
+        "rest_db": -87.2
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -4.5,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -86.1,
+        "rest_db": -81.6
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -12.7,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "chorus send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.9,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.6,
+        "rest_db": -90.7
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "chorus send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.9,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -84.0,
+        "rest_db": -81.6
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "chorus send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -26.9,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -82.1,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "compressor dry/wet",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -78.4,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "compressor dry/wet",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -77.8,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "compressor dry/wet",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -93.5,
+        "rest_db": -15.9
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -19.9,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "delay feedback",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -3.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -24.3
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -22.5,
+        "rest_db": 6.0
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "delay feedback",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -3.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -40.8,
+        "rest_db": -14.5
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": 5.9,
+        "rest_db": -3.9
+      },
+      "click_blind": true,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "delay feedback",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -3.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -16.8,
+        "rest_db": -14.5
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -92.1,
+        "rest_db": -97.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.5,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "delay send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -82.9,
+        "rest_db": -77.3
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "delay send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.7,
+        "rest_db": -77.3
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.9,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "delay send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -99.4,
+        "rest_db": -69.4
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "delay send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.6,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -72.1,
+        "rest_db": -66.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "delay send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.6,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -75.7,
+        "rest_db": -69.4
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.5,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "delay send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.6,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "feedback",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "feedback",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "feedback",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -74.8,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter frequency",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.4,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -92.8,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -61.8,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter frequency",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.4,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -84.8,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -72.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter frequency",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.4,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -92.9,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -81.3,
+        "rest_db": -95.5
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.4,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -98.2,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -42.4,
+        "rest_db": -95.5
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -13.5,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.4,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -80.7,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -56.2,
+        "rest_db": -95.5
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -21.5,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.4,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -76.1,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter resonance",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -22.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter resonance",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -22.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter resonance",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -22.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter resonance",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -22.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -89.5,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter resonance",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -22.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -98.5,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter resonance",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -22.5,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -57.5,
+        "rest_db": -57.3
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.7,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "operator A level",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -90.5,
+        "rest_db": -83.6
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -44.4,
+        "rest_db": -57.3
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "operator A level",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -72.1,
+        "rest_db": -69.2
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -46.1,
+        "rest_db": -57.3
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.7,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "operator A level",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -83.5,
+        "rest_db": -69.2
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -29.0,
+        "rest_db": -28.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "overdrive",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -58.8,
+        "rest_db": -51.7
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -29.0,
+        "rest_db": -28.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "overdrive",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -56.3,
+        "rest_db": -44.8
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -29.1,
+        "rest_db": -28.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "overdrive",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -49.0,
+        "rest_db": -44.8
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -92.2,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "overdrive",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -59.1,
+        "rest_db": -44.8
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -91.3,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "overdrive",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -45.3,
+        "rest_db": -44.8
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -32.5,
+        "rest_db": -28.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "overdrive",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -61.1,
+        "rest_db": -60.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -32.2,
+        "rest_db": -97.4
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": "pitch knob",
+        "zipper": "pitch knob"
+      },
+      "how": "knob",
+      "knob": "ratio C",
+      "motion": "slow sweep",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -67.7,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.1,
+        "rest_db": -97.4
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "pitch knob",
+        "zipper": "pitch knob"
+      },
+      "how": "knob",
+      "knob": "ratio C",
+      "motion": "jump",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -60.8,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -32.5,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "pitch knob",
+        "zipper": "pitch knob"
+      },
+      "how": "knob",
+      "knob": "ratio C",
+      "motion": "fast wiggle",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -58.5,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -58.6,
+        "rest_db": -77.8
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb decay",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -81.6,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -58.7,
+        "rest_db": -57.2
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb decay",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -89.5
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -68.8,
+        "rest_db": -76.7
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb decay",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.7,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -95.9,
+        "rest_db": -91.4
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -95.6,
+        "rest_db": -92.5
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -90.3,
+        "rest_db": -95.2
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -92.9,
+        "rest_db": -95.9
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -94.9,
+        "rest_db": -92.2
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "reverb send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.6,
+        "rest_db": -89.1
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -1.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "reverb send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -98.2,
+        "rest_db": -89.1
+      },
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": -0.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "reverb send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.4,
+        "rest_db": -83.5
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp pan",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -89.1,
+        "rest_db": -87.6
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -63.1,
+        "rest_db": -81.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp pan",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.0,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -69.6,
+        "rest_db": -90.1
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp pan",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.4,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.2,
+        "rest_db": -80.3
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.3,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp pan",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -89.3,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -53.6,
+        "rest_db": -80.3
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -6.2,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp pan",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.0,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -79.4,
+        "rest_db": -80.3
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp pan",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -89.6,
+        "rest_db": -90.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.1,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp volume",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.6,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.0,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -64.7,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp volume",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.6,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -86.9,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -67.7,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "amp volume",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.6,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.3,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.2,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp volume",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.6,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.0,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -67.4,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp volume",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.6,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -86.9,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -81.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "amp volume",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -30.6,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -95.0,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": 2.5,
+        "rest_db": 2.5
+      },
+      "click_blind": true,
+      "device": "dt2 1.17",
+      "dip_db": -0.9,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "bit reduction",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -25.2,
+        "rest_db": -17.6
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": 2.5,
+        "rest_db": 2.5
+      },
+      "click_blind": true,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "bit reduction",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -16.0,
+        "rest_db": -14.8
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": 2.4,
+        "rest_db": 2.5
+      },
+      "click_blind": true,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "bit reduction",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -16.1,
+        "rest_db": -14.8
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": 2.5,
+        "rest_db": 2.5
+      },
+      "click_blind": true,
+      "device": "dt2 1.17",
+      "dip_db": -1.0,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "midi",
+      "knob": "bit reduction",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -25.3,
+        "rest_db": -14.8
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": 1.7,
+        "rest_db": -86.1
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": "the knob crushes the wave: the effect itself reads as a fault",
+        "zipper": "the knob crushes the wave: the effect itself reads as a fault"
+      },
+      "how": "midi",
+      "knob": "bit reduction",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -31.8,
+        "rest_db": -92.8
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -5.3,
+        "rest_db": -12.7
+      },
+      "click_blind": true,
+      "device": "dt2 1.17",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": "the resting sound hides it",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "midi",
+      "knob": "bit reduction",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -27.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -26.6,
+        "rest_db": -26.5
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -76.6,
+        "rest_db": -73.5
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -6.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus depth",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -91.0,
+        "rest_db": -90.2
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.6,
+        "rest_db": -73.5
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus depth",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -90.3,
+        "rest_db": -90.2
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -81.0,
+        "rest_db": -75.8
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -1.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus depth",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -28.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -90.9,
+        "rest_db": -90.2
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -70.7,
+        "rest_db": -71.1
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -5.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -90.0,
+        "rest_db": -89.7
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -71.5,
+        "rest_db": -71.1
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.6,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -88.7,
+        "rest_db": -88.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -73.9,
+        "rest_db": -70.7
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "chorus send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -89.8,
+        "rest_db": -89.7
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -72.7,
+        "rest_db": -73.6
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -1.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "chorus send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -90.0,
+        "rest_db": -88.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -69.8,
+        "rest_db": -71.1
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "chorus send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -88.9,
+        "rest_db": -88.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -79.6,
+        "rest_db": -78.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "chorus send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -29.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -89.4,
+        "rest_db": -88.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -73.8,
+        "rest_db": -81.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -1.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "compressor dry/wet",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -89.3,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -74.2,
+        "rest_db": -81.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -1.9,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "compressor dry/wet",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -88.4,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -78.0,
+        "rest_db": -81.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -1.9,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "compressor dry/wet",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -90.6,
+        "rest_db": -90.6
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -91.8,
+        "rest_db": -60.3
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -14.1,
+      "excluded": {
+        "click": "the echoes build up to full level: there is no steady sound at rest",
+        "zipper": "the resting sound hides it"
+      },
+      "how": "knob",
+      "knob": "delay feedback",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -3.4,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -21.6
+      },
+      "zipper_blind": true
+    },
+    {
+      "click": {
+        "moving_db": -68.6,
+        "rest_db": -28.8
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -3.5,
+      "excluded": {
+        "click": "the echoes build up to full level: there is no steady sound at rest",
+        "zipper": "the echoes build up to full level: there is no steady sound at rest"
+      },
+      "how": "knob",
+      "knob": "delay feedback",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -3.4,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -76.9,
+        "rest_db": -46.5
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -10.6,
+        "rest_db": -28.8
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": "the echoes build up to full level: there is no steady sound at rest",
+        "zipper": "the echoes build up to full level: there is no steady sound at rest"
+      },
+      "how": "knob",
+      "knob": "delay feedback",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -3.4,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -27.4,
+        "rest_db": -70.1
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -72.0,
+        "rest_db": -62.1
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "delay send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -86.6,
+        "rest_db": -81.1
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -65.8,
+        "rest_db": -59.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "delay send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -80.5,
+        "rest_db": -80.4
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -63.7,
+        "rest_db": -64.8
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "delay send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -84.0,
+        "rest_db": -80.4
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -74.1,
+        "rest_db": -71.9
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "delay send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.3,
+        "rest_db": -81.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -69.5,
+        "rest_db": -64.5
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.4,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "delay send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -81.3,
+        "rest_db": -81.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -73.3,
+        "rest_db": -64.5
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "delay send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.3,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -86.5,
+        "rest_db": -81.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -68.4,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter frequency",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -90.5,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -59.8,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter frequency",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -86.9,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -65.6,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter frequency",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -91.5,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -91.4,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.0,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -38.1,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -18.2,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -80.2,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -52.6,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -25.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -72.9,
+        "rest_db": -86.9
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter resonance",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter resonance",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "filter resonance",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter resonance",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -92.3,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -5.5,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter resonance",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -9.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "filter resonance",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -21.8,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -62.0,
+        "rest_db": -80.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "overdrive",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -17.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -80.4,
+        "rest_db": -79.2
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -51.2,
+        "rest_db": -51.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "overdrive",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -17.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -71.8,
+        "rest_db": -68.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -51.8,
+        "rest_db": -51.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "overdrive",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -17.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -72.8,
+        "rest_db": -68.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -61.7,
+        "rest_db": -67.8
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "overdrive",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -17.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -80.8,
+        "rest_db": -68.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -57.3,
+        "rest_db": -88.8
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -13.6,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "overdrive",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -17.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -93.3,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -55.1,
+        "rest_db": -51.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "overdrive",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -17.2,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -82.3,
+        "rest_db": -82.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -63.4,
+        "rest_db": -71.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.1,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb decay",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.0,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -85.6,
+        "rest_db": -86.7
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -61.7,
+        "rest_db": -61.9
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb decay",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.0,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -86.7,
+        "rest_db": -86.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -71.1,
+        "rest_db": -79.3
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb decay",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.0,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.6,
+        "rest_db": -85.5
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -81.8,
+        "rest_db": -77.6
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.8,
+        "rest_db": -87.7
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -77.8,
+        "rest_db": -78.3
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.7,
+        "rest_db": -87.5
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.0,
+        "rest_db": -81.1
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.6,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "knob",
+      "knob": "reverb send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -32.1,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.7,
+        "rest_db": -87.5
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -81.3,
+        "rest_db": -73.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "reverb send",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -31.9,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -88.0,
+        "rest_db": -87.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -71.7,
+        "rest_db": -73.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "reverb send",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -31.9,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.3,
+        "rest_db": -87.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -80.4,
+        "rest_db": -73.4
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
+      "how": "midi",
+      "knob": "reverb send",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -31.9,
+      "struck": false,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -87.8,
+        "rest_db": -87.3
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "knob",
+      "knob": "sample start",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -52.0,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "knob",
+      "knob": "sample start",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -53.2,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -21.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "knob",
+      "knob": "sample start",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -52.3,
+        "rest_db": -72.6
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "midi",
+      "knob": "sample start",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -52.0,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "midi",
+      "knob": "sample start",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -52.1,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "midi",
+      "knob": "sample start",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -52.2,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -21.5,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "the note ended",
+        "zipper": "the note ended"
+      },
+      "how": "knob",
+      "knob": "sample tune",
+      "motion": "slow sweep",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.8,
+      "struck": false,
+      "unjudged": "the note ended",
+      "zipper": {
+        "moving_db": -64.3,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": "the note ended",
+        "zipper": "the note ended"
+      },
+      "how": "knob",
+      "knob": "sample tune",
+      "motion": "jump",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.8,
+      "struck": false,
+      "unjudged": "the note ended",
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": "the note ended",
+        "zipper": "the note ended"
+      },
+      "how": "knob",
+      "knob": "sample tune",
+      "motion": "fast wiggle",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.8,
+      "struck": false,
+      "unjudged": "the note ended",
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -19.8,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": "the note ended",
+        "zipper": "the note ended"
+      },
+      "how": "midi",
+      "knob": "sample tune",
+      "motion": "slow sweep",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.8,
+      "struck": false,
+      "unjudged": "the note ended",
+      "zipper": {
+        "moving_db": -63.1,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": "the note ended",
+        "zipper": "the note ended"
+      },
+      "how": "midi",
+      "knob": "sample tune",
+      "motion": "jump",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.8,
+      "struck": false,
+      "unjudged": "the note ended",
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -75.2
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": "the note ended",
+        "zipper": "the note ended"
+      },
+      "how": "midi",
+      "knob": "sample tune",
+      "motion": "fast wiggle",
+      "pitch": true,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.8,
+      "struck": false,
+      "unjudged": "the note ended",
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -75.2
+      },
+      "zipper_blind": false
+    }
+  ],
+  "worst": {
+    "click": {
+      "db": -38.1,
+      "device": "dt2 1.17",
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "jump"
+    },
+    "zipper": {
+      "db": -72.9,
+      "device": "dt2 1.17",
+      "how": "midi",
+      "knob": "filter frequency",
+      "motion": "fast wiggle"
+    }
+  }
+}

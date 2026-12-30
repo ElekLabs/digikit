@@ -1,0 +1,71 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "patchkit-tools",
+  "namedInputs": {
+    "compileSource": ["{workspaceRoot}/runtime/core/vectors/settings-vectors.json"],
+    "reads": ["compileSource"]
+  },
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "metadata": {
+        "lib": true
+      },
+      "options": {
+        "env": {
+          "DIGI_REQUIRE_TOOLCHAINS": "1"
+        }
+      },
+      "dependsOn": [
+        {
+          "projects": ["core/runtime", "core/digikit-menu", "core/ui-components", "core/package-shared"],
+          "target": "fetch-objects"
+        }
+      ]
+    },
+    "cli": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "...",
+        "buildSources",
+        "{workspaceRoot}/config/test-source-patterns.json",
+        "{workspaceRoot}/tools/nx/test-source.mjs",
+        "{workspaceRoot}/sdk/proto/**/*",
+        "{workspaceRoot}/tools/nx/firmware-hash.mjs",
+        {
+          "env": "CF_NATIVE_DIR"
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --cf-native"
+        },
+        "notCompiled",
+        "compileSource",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/patchkit-tools"
+        },
+        "{workspaceRoot}/.cargo/**/*",
+        "{workspaceRoot}/rust-toolchain*",
+        "rustEnv",
+        {
+          "env": "CARGO_BUILD_RUSTFLAGS"
+        },
+        {
+          "env": "CARGO_HOME"
+        }
+      ],
+      "parallelism": true,
+      "outputs": ["{workspaceRoot}/dist/patchkit-tools/patchkit-tools"],
+      "options": {
+        "commands": [
+          "cargo build -p patchkit-tools --bin patchkit-tools --release --offline --target-dir dist/cargo",
+          "mkdir -p dist/patchkit-tools && cp dist/cargo/release/patchkit-tools dist/patchkit-tools/patchkit-tools.tmp.$$ && mv -f dist/patchkit-tools/patchkit-tools.tmp.$$ dist/patchkit-tools/patchkit-tools"
+        ],
+        "parallel": false,
+        "cwd": "."
+      }
+    }
+  }
+}

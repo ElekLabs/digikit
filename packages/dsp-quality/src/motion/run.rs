@@ -103,38 +103,72 @@ pub(super) fn rows_of(
     (stimulus_index, stimulus, again): (usize, Stimulus, bool),
 ) -> Result<Vec<Row>, String> {
     let take = render(subject, plan.path, knob, stimulus, again, !plan.quick)?;
+    let knob_declared = &subject.knobs()[knob];
+    let mut rows = rows(
+        &take,
+        plan.device,
+        &knob_declared.name,
+        &Source {
+            module: plan.module,
+            stimulus: stimulus.name(),
+            pitch: knob_declared.pitch(),
+            struck: again,
+        },
+    );
+    for row in &mut rows {
+        row.knob_index = knob;
+        row.stepped = knob_declared.stepped;
+        row.stimulus_index = stimulus_index;
+    }
+    Ok(rows)
+}
+
+/// What a take is of, beside its knob.
+pub(crate) struct Source<'a> {
+    pub(crate) module: &'a str,
+    pub(crate) stimulus: String,
+    pub(crate) pitch: bool,
+    /// The note was struck again during the take.
+    pub(crate) struck: bool,
+}
+
+/// One row for each kind of motion of a take.
+pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Vec<Row> {
     let recording = &take.recording;
     let mut kinds: Vec<Motion> = recording.motions.iter().map(|(kind, _)| *kind).collect();
     kinds.dedup();
-    Ok(kinds
+    kinds
         .into_iter()
         .map(|kind| {
             let ranges: Vec<Range<usize>> = recording.motion(kind);
             let (faults, channel) = of_channels(&recording.faults(kind, &take.residuals));
-            let change_db = recording
-                .channels
-                .iter()
-                .zip(&take.still)
-                .map(|(moving, still)| difference(moving, still, &ranges).change_db)
-                .fold(FLOOR_DB, f64::max);
+            let change_db = (!take.still.is_empty()).then(|| {
+                recording
+                    .channels
+                    .iter()
+                    .zip(&take.still)
+                    .map(|(moving, still)| difference(moving, still, &ranges).change_db)
+                    .fold(FLOOR_DB, f64::max)
+            });
             Row {
-                module: plan.module.into(),
-                device: plan.device.into(),
-                knob: subject.knobs()[knob].name.clone(),
-                knob_index: knob,
-                stepped: subject.knobs()[knob].stepped,
-                pitch: subject.knobs()[knob].pitch(),
-                stimulus: stimulus.name(),
-                stimulus_index,
-                struck: again,
+                module: source.module.into(),
+                device: device.into(),
+                knob: knob.into(),
+                knob_index: 0,
+                stepped: false,
+                pitch: source.pitch,
+                stimulus: source.stimulus.clone(),
+                stimulus_index: 0,
+                struck: source.struck,
                 motion: kind.name(),
                 kind,
                 faults,
                 change_db,
+                refused: None,
                 channel,
             }
         })
-        .collect())
+        .collect()
 }
 
 /// All takes of one module on one device.
@@ -150,7 +184,11 @@ pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String
     let rows = in_order(plan.threads, &jobs, |&(knob, (index, stimulus, again))| {
         let rows = rows_of(subject, plan, knob, (index, stimulus, again))?;
         // a knob that does nothing to a held note may be read when a note starts
-        if !again && rows.iter().all(|row| row.change_db < NO_EFFECT_DB) {
+        if !again
+            && rows
+                .iter()
+                .all(|row| row.change_db.is_some_and(|db| db < NO_EFFECT_DB))
+        {
             return rows_of(subject, plan, knob, (index, stimulus, true));
         }
         Ok(rows)
