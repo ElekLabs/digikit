@@ -30,7 +30,7 @@ export default function PreviewSliders(props: { params: readonly ParamDecl[]; se
                   <Slider
                     aria-label={capitalFirst(name)}
                     min={declared().min}
-                    max={declared().max}
+                    max={props.settings.largest(declared())}
                     value={props.settings.value(declared())}
                     onInput={(event) => props.settings.setValue(name, Number(event.currentTarget.value))}
                   />

@@ -175,4 +175,23 @@ describe('the script editor', () => {
     expect(at()).toBeUndefined();
     dispose();
   });
+
+  it('asks before an example replaces a changed text', async () => {
+    const { clock, host, click, dispose } = await opened();
+    const view = EditorView.findFromDOM(host.querySelector('.cm-editor') as HTMLElement)!;
+    const text = () => view.state.doc.toString();
+    await click(/^wander$/);
+    expect(text()).toContain('param hits');
+    expect(byRole(host, 'alert')).toBeUndefined();
+
+    view.dispatch({ changes: { from: 0, insert: '// mine\n' } });
+    await click(/^simple$/);
+    await click(/^Cancel$/);
+    expect(text()).toContain('// mine');
+    await click(/^simple$/);
+    await click(/^Replace$/);
+    expect(text()).toContain('param keep');
+    await clock.advance(CHECK_AFTER_MS);
+    dispose();
+  });
 });

@@ -79,6 +79,15 @@ export class CodeView {
     });
   }
 
+  text(): string {
+    return this.#view.state.doc.toString();
+  }
+
+  /** Replaces the whole text. Undo brings the old text back. */
+  replace(text: string): void {
+    this.#view.dispatch({ changes: { from: 0, to: this.#view.state.doc.length, insert: text }, selection: { anchor: 0 }, scrollIntoView: true });
+  }
+
   mark(diagnostics: readonly EditorDiagnostic[]): void {
     // the diagnostics can be older than the text, so skip those after its end
     const length = this.#view.state.doc.length;

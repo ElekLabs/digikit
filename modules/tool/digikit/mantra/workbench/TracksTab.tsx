@@ -15,7 +15,7 @@ export default function TracksTab(props: ModulePageProps) {
   onCleanup(() => store.close());
 
   return (
-        <div class="mt-page">
+    <div class="mt-page">
       <Show
         when={store.status() === 'ready'}
         fallback={
@@ -42,6 +42,6 @@ export default function TracksTab(props: ModulePageProps) {
           </Show>
         </div>
       </Show>
-        </div>
+    </div>
   );
 }

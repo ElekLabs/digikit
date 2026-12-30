@@ -87,7 +87,8 @@
 .mt-step.changed .mt-cell,
 .mt-legend .mt-cell.changed {
   outline: 2px dashed var(--ink-2);
-  outline-offset: 1px;
+  /* inside the cell, clear of the steps beside it */
+  outline-offset: -4px;
 }
 .mt-legend {
   display: flex;

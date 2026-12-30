@@ -1,4 +1,4 @@
-import { For, createMemo, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 import StepCells from '../StepCells';
 import { rowsOf } from '../steps';
 import type { ShownStep, StepState } from './shown-steps';
@@ -85,9 +85,11 @@ export default function StepSequencer(props: {
         <span>
           <span class="mt-cell" /> No trig
         </span>
-        <span>
-          <span class="mt-cell changed" /> Changes next pass
-        </span>
+        <Show when={props.at !== undefined}>
+          <span>
+            <span class="mt-cell changed" /> Changes next pass
+          </span>
+        </Show>
       </p>
     </div>
   );

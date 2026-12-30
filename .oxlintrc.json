@@ -329,9 +329,10 @@
                   "!./**",
                   "!../*",
                   "./**/../**",
-                  "../../**"
+                  "../../**",
+                  "!../../generators/*/generate.gen?raw"
                 ],
-                "message": "A script editor imports only what a module page can, the generator language and CodeMirror 6."
+                "message": "A script editor imports only what a module page can, the generator language, CodeMirror 6 and its module's scripts."
               }
             ]
           }

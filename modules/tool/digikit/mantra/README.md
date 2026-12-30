@@ -101,6 +101,7 @@ needs no device.
 | File | What it does |
 | --- | --- |
 | `ScriptEditor.tsx`, `code-view.ts` | the component and the CodeMirror 6 editor |
+| `examples.ts`, `ExampleChoice.tsx` | the example scripts (wander is the module's file) and their buttons |
 | `script-check.ts` | compiles the text 300 ms after typing stops |
 | `completions.ts`, `hover-help.ts` | help from the built-in table and `namesAt` |
 | `script-run.ts` | joins the interpreter, the passes and the playback |

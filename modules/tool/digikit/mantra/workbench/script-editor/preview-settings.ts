@@ -41,10 +41,15 @@ export class PreviewSettings {
     this.#trigs.set(this.trigs().map((on, i) => (i === step ? !on : on)));
   }
 
-  /** The user's value or the default, limited to the current range of the param. */
+  /** The largest value of the param on a track of this length. */
+  largest(param: ParamDecl): number {
+    return param.max === 'length' ? this.length() : param.max;
+  }
+
+  /** The user's value or the default, limited to the range. The user's value stays, for a longer track. */
   value(param: ParamDecl): number {
     const set = this.#values.get().get(param.name) ?? param.def;
-    return Math.min(Math.max(set, param.min), param.max);
+    return Math.min(Math.max(set, param.min), this.largest(param));
   }
 
   setValue(name: string, value: number): void {
