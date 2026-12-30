@@ -408,6 +408,21 @@ importers:
         specifier: 1.9.15
         version: 1.9.15
 
+  modules/tool/digikit/midi-mappings/workbench:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@digi/module-ui':
+        specifier: workspace:*
+        version: link:../../../../../packages/module-ui
+      '@digi/wire':
+        specifier: workspace:*
+        version: link:../../../../../packages/wire
+      solid-js:
+        specifier: 1.9.15
+        version: 1.9.15
+
   modules/tool/digikit/project-manager/workbench:
     dependencies:
       '@bufbuild/protobuf':

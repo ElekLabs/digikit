@@ -1,0 +1,146 @@
+syntax = "proto3";
+
+package mappings;
+
+import "dk/options.proto";
+
+// The Workbench page of digikit/midi-mappings. The midi service owns the mappings and LEARN; these methods show
+// them and ask for a change. They have no rule of their own.
+service Mappings {
+  // The mappings from the slot `first` on, 7 at most; next is the first slot of the next page, 0 when there are
+  // no more. revision changes when the list can be different. A page that gets two revisions reads the list
+  // again from the start.
+  rpc List(ListRequest) returns (ListReply);
+  // Gives the mapping in a slot a new range, channel and CC number. The request holds the record that the page
+  // saw: when the slot holds a different record now, the answer is REFUSAL_CHANGED and nothing is written. A
+  // slot that holds the new values already answers as success. REFUSAL_EXISTS: another mapping has the new
+  // control and this knob; nothing is written.
+  rpc Change(ChangeRequest) returns (WriteReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Deletes the mapping that the page saw in a slot. A slot that is empty already answers as success.
+  rpc Delete(DeleteRequest) returns (WriteReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Starts LEARN. The device shows its steps. While LEARN is on, this changes nothing.
+  rpc LearnStart(LearnStartRequest) returns (WriteReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Stops LEARN. While LEARN is off, this changes nothing.
+  rpc LearnStop(LearnStopRequest) returns (WriteReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // The state of LEARN.
+  rpc Learn(LearnRequest) returns (LearnReply);
+}
+
+// What the device says of a mapping.
+enum State {
+  STATE_WORKS = 0;
+  STATE_MODULE_NOT_LOADED = 1;
+  STATE_OTHER_MACHINE = 2;
+  // A record that this version cannot use. It can be deleted.
+  STATE_UNUSABLE = 3;
+}
+
+// Why the device did not do a thing.
+enum Refusal {
+  REFUSAL_NONE = 0;
+  REFUSAL_NO_PAGE = 1;
+  REFUSAL_TRACK = 2;
+  REFUSAL_NO_PARAMETER = 3;
+  REFUSAL_UNMAPPABLE = 4;
+  REFUSAL_LIST_FULL = 5;
+  REFUSAL_NO_PROJECT = 6;
+  REFUSAL_BUSY = 7;
+  REFUSAL_UPDATE_DIGIKIT = 8;
+  REFUSAL_NOT_SAVED = 9;
+  // The slot holds a different mapping now.
+  REFUSAL_CHANGED = 10;
+  // Another mapping has this control and knob.
+  REFUSAL_EXISTS = 11;
+}
+
+enum Stage {
+  STAGE_OFF = 0;
+  // LEARN waits for the press of a knob.
+  STAGE_KNOB = 1;
+  // LEARN waits for a control of the controller.
+  STAGE_CONTROL = 2;
+}
+
+// A mapping as the device saves it (dk_midi_mapping). It says which mapping a slot holds.
+message Record {
+  // The kind of the source in the high 4 bits, the MIDI channel from 0 in the low 4 bits.
+  uint32 source = 1;
+  // The CC number.
+  uint32 number = 2;
+  // The kind of the knob in the high 3 bits, the track in the low 5 bits (16 is the FX track).
+  uint32 target = 3;
+  // The knob's value at CC value 0 and at CC value 127.
+  uint32 from = 4;
+  uint32 to = 5;
+  // The firmware's code of a stock knob; 0 for a knob of a module.
+  uint32 code = 6;
+  // The knob of a module.
+  uint32 module = 7;
+  uint32 item = 8;
+}
+
+message Mapping {
+  uint32 slot = 1;
+  Record record = 2;
+  string name = 3 [(dk.max_len) = 31];
+  State state = 4;
+}
+
+message ListRequest {
+  uint32 first = 1;
+}
+
+message ListReply {
+  uint32 revision = 1;
+  repeated Mapping mappings = 2 [(dk.max_count) = 7];
+  uint32 next = 3;
+}
+
+message ChangeRequest {
+  uint32 slot = 1;
+  Record seen = 2;
+  uint32 number = 3;
+  // The MIDI channel, from 0.
+  uint32 channel = 4;
+  uint32 from = 5;
+  uint32 to = 6;
+}
+
+message DeleteRequest {
+  uint32 slot = 1;
+  Record seen = 2;
+}
+
+message LearnStartRequest {
+}
+
+message LearnStopRequest {
+}
+
+message LearnRequest {
+}
+
+message LearnReply {
+  Stage stage = 1;
+  // Why the last press or control was refused.
+  Refusal refusal = 2;
+  // The last control saved a mapping.
+  bool saved = 3;
+  // The CC number of that control.
+  uint32 number = 4;
+  // The name of the selected knob or of the last saved one; empty when there is none.
+  string name = 5 [(dk.max_len) = 31];
+  uint32 track = 6;
+}
+
+message WriteReply {
+  Refusal refusal = 1;
+}

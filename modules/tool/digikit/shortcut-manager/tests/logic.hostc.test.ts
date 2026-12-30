@@ -42,7 +42,7 @@ test('the rows of the page: modules, key texts and marks', () => {
 
 const page = [
   'fake_service.c',
-  'fake_focus.c',
+  '../../../../../sdk/tests/host/fake_focus.c',
   '../src/c/page_lists.c',
   '../src/c/shortcut_page.c',
   '../src/c/shortcut_list.c',

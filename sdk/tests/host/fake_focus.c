@@ -1,5 +1,6 @@
-/* The list of a focus, as far as the page's lists use it: a cursor over `rows->count` rows that stops at the ends, with the arrows, YES, NO and LEFT and RIGHT as the device's list
- * reports them: the release of YES or NO counts only when the list took its press. The window, the knob and the FUNC move are the device's own (packages/dkcontrols and runtime/core/focus test them). */
+/* A fake of the list of a focus for the host drivers of module pages, as far as such a page uses it: a cursor over `rows->count` rows that stops at the ends and does not
+ * stop on a heading, with the arrows, YES, NO and LEFT and RIGHT as the device's list reports them: the release of YES or NO counts only when the list took its press.
+ * The window, the knob and the FUNC move are the device's own (packages/dkcontrols and runtime/core/focus test them). */
 #include <dk/shared/keys.h>
 #include <dk/ui/components/browser_list.h>
 #include <dk/ui/controls/focus.h>
@@ -18,12 +19,33 @@ dk_component dk_focus_add_list(dk_focus *focus)
     return 0;
 }
 
+static int is_heading(const struct dk_browser_view *rows, uint32_t row)
+{
+    dk_browser_item item = {0};
+    if (rows->item)
+        rows->item(rows->arg, row, &item);
+    return item.header;
+}
+
+/* The row nearest to `from` in the direction `step` that is no heading; `from` when there is none. */
+static uint32_t next_row(const struct dk_browser_view *rows, uint32_t from, int step)
+{
+    for (uint32_t row = from + step; row < rows->count; row += step)
+        if (!is_heading(rows, row))
+            return row;
+    return from;
+}
+
 uint32_t dk_focus_list_selected(dk_focus *focus, dk_component list,
                                 const struct dk_browser_view *rows)
 {
     (void)list;
     if (focus->words[0] >= rows->count)
         focus->words[0] = rows->count ? rows->count - 1 : 0;
+    if (rows->count && is_heading(rows, focus->words[0])) {
+        const uint32_t below = next_row(rows, focus->words[0], 1);
+        focus->words[0] = below != focus->words[0] ? below : next_row(rows, focus->words[0], -1);
+    }
     return focus->words[0];
 }
 
@@ -58,7 +80,7 @@ void dk_focus_route(dk_focus *focus, const dk_input_event *e, const dk_focus_sou
     out->handled = 1;
     out->action = DK_FOCUS_LIST_CONSUMED;
     if ((key == DK_KEY_UP || key == DK_KEY_DOWN) && down) {
-        const uint32_t to = key == DK_KEY_UP ? (at ? at - 1 : 0) : (at + 1 < count ? at + 1 : at);
+        const uint32_t to = count ? next_row(sources->rows, at, key == DK_KEY_UP ? -1 : 1) : at;
         if (to != at) {
             focus->words[0] = to;
             out->action = DK_FOCUS_LIST_MOVED;

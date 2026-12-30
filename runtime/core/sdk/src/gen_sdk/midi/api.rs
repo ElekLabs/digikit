@@ -3,14 +3,29 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_midi_delete`: Deletes the MIDI mapping in a slot. An empty slot stays as it is.
-pub type DkMidiDeleteFn = unsafe extern "C" fn(slot: u32) -> i32;
+/// `dk_midi_add`: Adds a MIDI mapping for all projects. When a mapping with the same channel, CC number, track and knob is there already, it stays as it is, with its range. No other mapping is changed.
+pub type DkMidiAddFn = unsafe extern "C" fn(mapping: *const u8) -> i32;
+
+/// `dk_midi_change`: Puts `mapping` in the place of the MIDI mapping that the caller saw: give its row of `dk_midi_list`. No other mapping is changed.
+pub type DkMidiChangeFn = unsafe extern "C" fn(seen: *const u8, mapping: *const u8) -> i32;
+
+/// `dk_midi_delete`: Deletes the MIDI mapping that the caller saw. An empty slot stays as it is.
+pub type DkMidiDeleteFn = unsafe extern "C" fn(seen: *const u8) -> i32;
+
+/// `dk_midi_learn_start`: Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control. LEARN also ends when nobody calls `dk_midi_learn_state` for a second, so call it while you show LEARN. While LEARN is on, this call changes nothing.
+pub type DkMidiLearnStartFn = unsafe extern "C" fn() -> i32;
+
+/// `dk_midi_learn_state`: Gives the state of LEARN and the result of the last press or control. A screen that shows LEARN calls it in each pass: LEARN ends when nobody does for a second.
+pub type DkMidiLearnStateFn = unsafe extern "C" fn(out: *mut u8) -> i32;
+
+/// `dk_midi_learn_stop`: Stops LEARN. While LEARN is off, this call changes nothing.
+pub type DkMidiLearnStopFn = unsafe extern "C" fn() -> i32;
 
 /// `dk_midi_list`: Lists the used MIDI mapping slots from slot `first` on. To go on, give the slot of the last row plus 1. A module that calls it needs the `midi` service.
 pub type DkMidiListFn = unsafe extern "C" fn(first: u32, out: *mut u8, max: u32) -> i32;
 
+/// `dk_midi_names`: Gives the names of the firmware knob of a mapping, as the firmware shows them. The names are pointers to the firmware's own texts. For a knob of a module, ask `dk_param_info` with `param`.
+pub type DkMidiNamesFn = unsafe extern "C" fn(mapping: *const u8, out: *mut u8) -> i32;
+
 /// `dk_midi_revision`: Gives a number that changes when the list of mappings can be different.
 pub type DkMidiRevisionFn = unsafe extern "C" fn() -> u32;
-
-/// `dk_midi_save`: Saves a MIDI mapping for all projects. With a slot it replaces the mapping of that slot. With DK_MIDI_ANY it replaces the mapping with the same channel, CC number, track and knob, or takes an empty slot. Another slot with the same channel, CC number, track and knob becomes empty. The same mapping again does nothing.
-pub type DkMidiSaveFn = unsafe extern "C" fn(mapping: *const u8, slot: u32) -> i32;

@@ -18,3 +18,5 @@ export * from './live-env.ts';
 export * from './live-queries.ts';
 export * from './same-value.ts';
 export * from './use-query.ts';
+export * from './read-pages.ts';
+export * from './query-error-text.ts';

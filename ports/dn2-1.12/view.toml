@@ -43,6 +43,16 @@ mark = "V"
 rule = "fw/view:cf_func"
 
 [[anchor]]
+name = "cf.view.fn.led_pulse"
+cpu = "cf"
+kind = "code"
+addr = 0x40132240
+len = 4
+sha256 = "932bbddb03ada19536fa5af4c9a118f86b4a7731a45a3adc9ad1c578afc93bc7"
+mark = "D"
+rule = "fw/view:cf_func"
+
+[[anchor]]
 name = "cf.view.fn.shared_ptr_as_view"
 cpu = "cf"
 kind = "code"
@@ -90,6 +100,16 @@ kind = "data"
 addr = 0x401e2628
 len = 4
 sha256 = "ccd00d04764ca389ea2f944f47bebeb9d36ba4ea691a3ac4c4bdff22a1d9c239"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
+name = "cf.view.site.help_bubble_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x402008e8
+len = 4
+sha256 = "ade2ef080568bd8afd8f1ee5daecbca9356768096fdc2ce6c2a052e1f07f34f1"
 mark = "D"
 rule = "fw/view:cf_vtable_word"
 

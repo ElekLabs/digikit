@@ -24,7 +24,7 @@ enum {
     DK_E_LOST = -15, /**< the sample backing was lost and the reload failed; or a file listing ended after 10 seconds without a poll */
     DK_E_POOL = -16, /**< the sample pool is full */
     DK_E_CHANGED = -17, /**< the data changed since it was read */
-    DK_E_EXISTS = -18, /**< the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table */
+    DK_E_EXISTS = -18, /**< it exists already: the file (dk_files_create does not overwrite), the key of a platform table row, or a MIDI mapping of the control and knob */
     DK_E_CONTEXT = -19, /**< the call is not allowed in this context (dk_files_* writes run in an I/O step) */
     DK_E_NO_REGISTRY = -20, /**< register records, but the image has no registry */
     DK_E_REG_DEVICE = -21, /**< the records are for another device */
