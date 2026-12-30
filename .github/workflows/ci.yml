@@ -498,7 +498,7 @@ jobs:
           pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local --output-style=static
           -t workbench-ts-check repo-check catalog-check test-host-integration
       - name: Save caches
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: always()
         uses: actions/cache/save@v6.1.0
         with:
           path: *integration-cache
