@@ -346,7 +346,7 @@ mise run patch:test -- --cell "dt2-1.17:core/fx,test/cf-demo"   # one cell; modu
 mise run patch:test -- --cell "..." --update                           # record frame goldens for a new module set
 uv run python -m tools.patchkit.pk_harness list                                 # the cells of tests/patchkit/smoke/matrix.toml
 cargo test -p patchkit                                                 # the patching library
-cargo test -p patchkit --test prims --test codec                       # codec, linker, primitives
+cargo test -p patchkit --test stock_prims --test stock_codec                       # codec, linker, primitives
 uv run python -m pytest tests/patchkit/smoke --slow                    # the matrix through pytest
 ```
 
@@ -763,7 +763,7 @@ section and rechecks from it what the hook relies on: the stream header length a
 SHA-256), that the stream fits `stage_end - dest`, and an in-place margin above 0. The entry's module must be a module of the record. This needs no module
 manifest, so `flash`, `preflight` and the wasm callers check it; with the library (the `verify` command, `apply`) the module's own `[[repack]]` must declare the same.
 A packed section without an entry is refused. This proves that the record is consistent with the image (the stored stream, its stock section and layout); it does not
-prove that the constants in MAIN's hook (the adapter's C code) match the record: `core/peer-image`'s host test and `tests/repack.rs` compare those with the manifest. The first user is `core/peer-image`
+prove that the constants in MAIN's hook (the adapter's C code) match the record: `core/peer-image`'s host test and `tests/stock_repack.rs` compare those with the manifest. The first user is `core/peer-image`
 ([README](../runtime/platform/peer-image/README.md), [finding 151](findings/151-syntakt-section7-pack.md)): without it the Syntakt `emulator` set is
 over `container_max`; with it the container fits (`flash` and `verify` print the free space).
 
@@ -1391,7 +1391,7 @@ that `--module` (id) or `--service` (name) names, in name order. This is the for
 ```
 
 With `--pack-dir` it also packs each service for the device as `DIR/<name>.dks` and adds `file`. The device tests, `dk:dev` and `module:check` all call it. The Nx target `<module id>:pack` runs it on each packed file and writes `dist/modules/<device>/<leaf>.services.json` beside it; the device tests read that file (they run no patchkit), take the service as packed from `dist/modules/<device>/` and the port file from `dist/ports/` (Nx `patchkit:ports`; the fixture service takes `dist/ports-test/`). Its Rust tests are
-`packages/patchkit/tests/services.rs` (they skip without the m68k-elf toolchain).
+`packages/patchkit/tests/artifact_services.rs` (they skip without the m68k-elf toolchain).
 
 ## Digikit boot scenarios
 

@@ -71,18 +71,26 @@ jobs:
       plan: ${{ steps.plan.outputs.plan }}
       image: ${{ steps.image.outputs.image }}
       present: ${{ steps.image.outputs.present }}
+      recipe: ${{ steps.image.outputs.recipe }}
     steps:
       # the whole history: the plan walks the first-parent commits for the index that stands
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - id: image
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           image="ghcr.io/eleklabs/digikit-toolchain:$(tools/ci/toolchain-tag.sh)"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           if docker manifest inspect "$image" > /dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"
-          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::toolchain image $image is not built yet (.github/workflows/toolchain-image.yml)"; fi
+          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::toolchain image $image was not found (.github/workflows/toolchain-image.yml)"; fi
+          # recipe=true: this change makes a new image, so the registry cannot have it yet (read by the required check `test`)
+          changed=0
+          # shellcheck disable=SC2046
+          git diff --quiet "$BASE_SHA" HEAD -- $(tools/ci/toolchain-tag.sh --files) tools/patchkit/toolchain || changed=$?
+          if [ "$changed" = 1 ]; then echo "recipe=true" >> "$GITHUB_OUTPUT"; else echo "recipe=false" >> "$GITHUB_OUTPUT"; fi
       # The plan and the listing need only stable Rust: the source hash is computed without the ColdFire toolchains
       # (`patchkit build --check-hash`, the Rust and DSP objects; the full rebuild check is `patchkit:objects-check`).
       - uses: jdx/mise-action@v5.2.7
@@ -428,13 +436,132 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The required check `test`: green only when every shard is. Runs also when a shard failed or was skipped, to say so (a skipped required check passes).
+  # The integration tests that need no firmware (docs/TESTING.md "Integration tests in CI"), in the toolchain image (the module
+  # builds need the ColdFire compilers), in two parts side by side so that neither is the longest job. Affected against the same base
+  # as the shards. A test that needs the stock image says so in its name (`*.stock.test.ts`, `tests/stock_*.rs`) and is left out. A
+  # project whose integration tests cannot run on a runner for another reason has the tag `integration-local` and says why in its
+  # project.json. control-client (it builds the emulator daemon, slow and of no value on a runner) is named here instead: device
+  # tests hash every file of its folder, so a tag there would select device runs. No cache: the repository's cache limit is already
+  # full with the shards' builds.
+  integration:
+    name: integration (${{ matrix.part }})
+    needs: [objects, objects-build, objects-publish, objects-index]
+    if: always() && needs.objects.result == 'success' && needs.objects.outputs.present == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [host, rust]
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.objects.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DIGI_NX_REMOTE: '0'
+      BENCHLOCK: '0'
+      # a test that lacks an input fails: there are no stock images here, so a misnamed test cannot pass by skipping
+      DIGI_REQUIRE_INPUTS: '1'
+      GITHUB_TOKEN: ${{ github.token }}
+      BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: ci-objects
+          path: out/ci-objects
+      - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
+        run: tar -xf out/ci-objects/objects.tar
+      - name: Tools
+        run: |
+          mise trust -q mise.toml
+          mise install rust node pnpm "github:nextest-rs/nextest" "pipx:clang-format"
+          echo "$MISE_DATA_DIR/shims" >> "$GITHUB_PATH"
+          mkdir -p out && ln -sfn /opt/digikit/out/tools out/tools
+          toolchain="$(mise exec rust -- rustc --version | cut -d' ' -f2)"
+          # rustfmt: `patchkit gen --check` formats what it generates
+          mise exec rust -- rustup component add rustfmt --toolchain "$toolchain"
+          mise exec rust -- rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
+      - run: pnpm install --frozen-lockfile
+      - run: cargo fetch --locked
+      - name: Checks and host integration tests
+        if: matrix.part == 'host'
+        run: |
+          pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local,control-client --output-style=static \
+            -t workbench-ts-check repo-check catalog-check test-host-integration 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      # Every Rust crate with integration tests, unless its project.json has the tag `integration-local` (and says why). Cargo is
+      # called here for the `tests/*.rs` kind, because a crate's rust-tests-integration target also runs its stock_* tests. The
+      # patchkit tests read the core objects and patchkit.wasm (tools/nx/cached-integration.mjs says the same for the local target).
+      - name: Rust integration tests
+        if: matrix.part == 'rust'
+        env:
+          DIGI_REQUIRE_TOOLCHAINS: '1'
+          # the compile is most of this part: at the release opt-level it is longer than the longest shard
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+        run: |
+          crates() {
+            pnpm --silent nx:pilot show projects --affected --base="$BASE" --projects=tag:rust --json "$@" | tr -d '[]"[:space:]'
+          }
+          tests="$(crates --with-target rust-tests-integration --exclude=tag:integration-local,tag:rust-local)"
+          uncached="$(crates --with-target rust-tests --exclude=tag:integration-local,tag:rust-local,tag:rust-cached)"
+          echo "tests/*.rs of: ${tests:-none}; uncached rust-tests of: ${uncached:-none}"
+          {
+            if [[ ",$tests," == *,patchkit,* ]]; then
+              pnpm nx:pilot run-many -t build-objects -p 'core/*,core/services/*' --output-style=static
+              pnpm nx:pilot run patchkit:wasm --output-style=static
+            fi
+            if [ -n "$tests" ]; then
+              node tools/nx/rust-env.mjs -- cargo nextest run $(printf -- '-p %s ' ${tests//,/ }) --bins --test '*' -E 'not binary(/^stock_/)' \
+                --release --locked --offline --target-dir dist/cargo
+            fi
+            if [ -n "$uncached" ]; then pnpm nx:pilot run-many -t rust-tests -p "$uncached" --output-style=static; fi
+          } 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      - name: Summary
+        if: always()
+        run: |
+          # the counts that nextest, cargo test and Vitest print
+          ran="$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/tests.log" 2> /dev/null | awk '
+            /Summary \[/ { for (i = 2; i <= NF; i++) if ($i ~ /^tests?$/) { split($(i - 1), c, "/"); n += c[1]; break } }
+            /test result:/ { for (i = 2; i <= NF; i++) if ($i == "passed;") n += $(i - 1) }
+            /^ *Tests +[0-9]/ { for (i = 2; i <= NF; i++) if ($i == "passed") n += $(i - 1) }
+            END { print n + 0 }')"
+          stock="$(git ls-files '*/tests/stock_*.rs' '*.stock.test.ts' | xargs grep -hE '^\s*#\[test\]|^\s*(test|it)(\.each\(.*)?\(' | wc -l)"
+          {
+            echo "Integration tests run by this part (${{ matrix.part }}): ${ran}."
+            echo "Not run in CI, about 2,900 of the level (counted 2026-12-30; \`mise run test:ledger\` lists them): ${stock} that need a stock image (counted now), and the DSP, assembly, wasm, Python and integration-local ones. They run with \`mise run test:integration\` on a developer machine."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The required check `test`: green only when every shard and the integration job are. Runs also when one failed or was skipped, to say so
+  # (a skipped required check passes). `integration` is skipped on the weekly and dispatched runs, and on a change that makes a new
+  # toolchain image (not built yet). An image that is missing for any other reason fails the check.
   test:
-    needs: [test-shard]
+    needs: [objects, test-shard, integration]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - env:
           RESULT: ${{ needs.test-shard.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+          IMAGE_PRESENT: ${{ needs.objects.outputs.present }}
+          RECIPE_CHANGED: ${{ needs.objects.outputs.recipe }}
+          EVENT: ${{ github.event_name }}
         run: |
           [ "$RESULT" = success ] || { echo "::error::the test shards: $RESULT"; exit 1; }
+          case "$INTEGRATION:$EVENT:$IMAGE_PRESENT:$RECIPE_CHANGED" in
+            success:*) ;;
+            skipped:schedule:* | skipped:workflow_dispatch:*) ;;
+            skipped:*:false:true) echo "::warning::the integration tests did not run: this change makes a new toolchain image, which is not built yet" ;;
+            skipped:*:false:*) echo "::error::the integration tests did not run: the toolchain image was not found and this change does not touch its recipe (run the Toolchain image workflow on main, or rerun if the registry failed)"; exit 1 ;;
+            *) echo "::error::job integration: $INTEGRATION"; exit 1 ;;
+          esac

@@ -1,8 +1,8 @@
-//! The seam contract of the interpreter on the host build: every case of `script-vm.contract.test.json`, run over the bytes of
-//! `script-vm.bytecode.json` (the compiler's, so this also proves its writer against our reader). The wasm build runs the same
-//! cases (`packages/script-lang/tests/script-vm.wasm.test.ts`).
+//! Runs every case of `script-vm.contract.test.json` on the host build.
+//! The bytes in `script-vm.bytecode.json` come from the compiler, so this also checks the writer.
+//! The wasm build runs the same cases (`packages/script-lang/tests/script-vm.wasm.test.ts`).
 
-use script_vm::{Inputs, MASK_BYTES, Mask, ScriptVm};
+use script_vm::{Error, Inputs, MASK_BYTES, Mask, ScriptVm};
 use serde_json::Value;
 
 fn table() -> Vec<Value> {
@@ -95,6 +95,33 @@ fn every_case_of_the_table() {
         }
         if let Some(want) = case["checksum"].as_u64() {
             assert_eq!(checksum(&previous, length), want, "{name}");
+        }
+    }
+}
+
+/// A run in steps of any size gives the same result or error as one run.
+#[test]
+fn a_run_does_not_depend_on_where_it_is_split() {
+    let mut vm = ScriptVm::new();
+    for case in table() {
+        let script = case["script"].as_str().unwrap();
+        let length = case["length"].as_u64().unwrap() as usize;
+        vm.load(&bytecode(script)).unwrap();
+        let trigs = mask(case["trigs"].as_str().unwrap_or(""));
+        let previous = mask(case["previous"].as_str().unwrap_or(""));
+        let inputs = Inputs::new(3, length).trigs(&trigs).previous(&previous);
+        let whole = vm.run(&inputs);
+        for units in [1, 7, 16] {
+            vm.start(&inputs).unwrap_or_else(|e| assert_eq!(Err(e), whole));
+            let split = loop {
+                match vm.step(units) {
+                    Ok(None) => {}
+                    Ok(Some(mask)) => break Ok(mask),
+                    Err(Error::Empty) if whole.is_err() => break whole,
+                    Err(e) => break Err(e),
+                }
+            };
+            assert_eq!(split, whole, "{script} {length} in steps of {units}");
         }
     }
 }

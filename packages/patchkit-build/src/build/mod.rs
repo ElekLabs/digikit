@@ -394,10 +394,8 @@ fn kind_of(sources: &[String]) -> Kind {
             .any(|p| p.components().any(|c| c.as_os_str() == "dsp"))
     {
         Kind::Sharc
-    } else if paths
-        .iter()
-        .any(|p| p.file_name().is_some_and(|n| n == "Cargo.toml"))
-    {
+    } else if !paths.is_empty() && paths.iter().all(|p| rust::is_manifest(p)) {
+        // a manifest beside C sources is a C object that links the crate (`cf::merged_of_sources`)
         Kind::Rust
     } else {
         Kind::Cf

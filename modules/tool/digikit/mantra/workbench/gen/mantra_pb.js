@@ -131,13 +131,11 @@ export const PreviewReplySchema = /*@__PURE__*/
   messageDesc(file_mantra, 16);
 
 /**
- * The Workbench page of digikit/mantra: per voice track, on or off, a generator and its values, what plays now,
- * and a preview. The generators and their parameters are what the module's build declares (generators/). A
- * value is positional in the declaration of the generator the same reply or request names, so a page reads the
- * declaration of the loaded module first.
- * The messages carry every declaration whole: the limits of a generator.toml (24 bytes of name and label, 96 of
- * description, 4 parameters, 16 choices of 24) are patchkit's (generators/limits.rs), and the module's build
- * fails if a field here is too small for them. Nothing is cut.
+ * The Workbench page of digikit/mantra: settings of each voice track, playing steps and preview.
+ * Generators and params come from the module's build (generators/).
+ * A value's place is its param's place in the generator declaration, so read the declaration first.
+ * Messages hold every declaration in full. Patchkit's limits (generators/limits.rs): 24 bytes of
+ * name and label, 96 of description, 4 params, 16 choices. A field that is too small stops the build.
  *
  * @generated from service mantra.Mantra
  */

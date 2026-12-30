@@ -1,0 +1,24 @@
+[package]
+name = "mantra-script-vm"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+description = "mantra's one script interpreter, behind the C header src/c/passes/script_vm.h"
+
+# the interpreter's opcode `match` would be a jump table inside the code
+[package.metadata.patchkit]
+no-jump-tables = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+script-vm = { path = "../../../../../packages/script-vm" }
+
+# a crate of the module object, not a member of the repository's workspace
+[workspace]
+
+[profile.release]
+opt-level = 3
+panic = "abort"

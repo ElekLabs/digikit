@@ -18,4 +18,15 @@ export const generators = [
       { name: 'offset', label: 'Offset', kind: 'value', min: 0, max: 127, default: 0 },
     ],
   },
+  {
+    name: 'wander',
+    label: 'Wander',
+    description: 'Plays Hits of your trigs; which ones drifts from pass to pass.',
+    params: [
+      { name: 'hits', label: 'Hits', kind: 'value', min: 0, max: 128, maxIsLength: true, default: 8 },
+      { name: 'change', label: 'Change', kind: 'value', min: 0, max: 100, default: 25 },
+      { name: 'loop', label: 'Loop', kind: 'value', min: 0, max: 16, default: 0 },
+      { name: 'variation', label: 'Variation', kind: 'value', min: 0, max: 127, default: 0 },
+    ],
+  },
 ] as const;

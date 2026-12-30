@@ -8,7 +8,7 @@ const semantics = grammar.createSemantics();
 
 const sp = (n: ohm.Node): Span => ({ start: n.source.startIdx, end: n.source.endIdx });
 const text = (n: ohm.Node) => n.sourceString;
-/** What the action of a child node built. */
+/** The tree that the action of a child node built. */
 const tree = <T>(n: ohm.Node) => (n as ohm.Node & { tree(): T }).tree();
 const list = <T>(n: ohm.Node) => n.asIteration().children.map((c: ohm.Node) => tree<T>(c));
 /** The child of an optional part, or null. */
@@ -31,11 +31,11 @@ semantics.addOperation<unknown>('tree', {
     return { params, fns } satisfies Program;
   },
   Param(_k, name, range, _eq, def, _semi) {
-    const [min, max] = tree<[number, number]>(range);
+    const [min, max] = tree<[number, ParamDecl['max']]>(range);
     return { ...sp(this), name: text(name), min, max, def: +text(def) } satisfies ParamDecl;
   },
   ParamRange(min, _dots, max) {
-    return [+text(min), +text(max)];
+    return [+text(min), text(max) === 'length' ? 'length' : +text(max)];
   },
   Fn(_k, name, args, result, block) {
     return {
@@ -127,7 +127,7 @@ semantics.addOperation<unknown>('tree', {
   },
 });
 
-/** Text to tree. Throws a ScriptError at the farthest place the grammar could reach, in our own words. */
+/** Parses text to a tree. Throws a ScriptError with our own message at the farthest place reached. */
 export function parse(source: string): Program {
   const match = grammar.match(source);
   if (match.failed()) {
@@ -136,7 +136,7 @@ export function parse(source: string): Program {
   return tree<Program>(semantics(match) as unknown as ohm.Node);
 }
 
-/** One short message for a failed parse. Ohm's list of expected tokens only picks the hint; it is never shown. */
+/** A short message for a failed parse. Ohm's expected tokens only select the hint. */
 function syntaxError(source: string, at: number, expected: string): ScriptError {
   const span: Span = { start: at, end: Math.min(at + 1, source.length) };
   const rest = source.slice(at);

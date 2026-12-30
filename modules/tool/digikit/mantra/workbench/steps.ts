@@ -1,13 +1,13 @@
 /** The steps of one pass shown to the eye and to a screen reader. */
 
-/** The steps a track draws and shows in a row before it wraps: one bar of sixteenths. */
+/** The steps of one row: one bar of sixteenths. */
 export const STEPS_PER_ROW = 16;
 /** Steps in a beat: the page leaves a gap after each. */
 export const STEPS_PER_BEAT = 4;
 /** The longest a track can be. */
 export const MAX_LENGTH = 128;
 
-/** True when step `step` plays: bit `step % 8` of byte `step / 8`. A mask shorter than the step reads as playing (the device's meaning of "no mask"). */
+/** True when step `step` plays. A step past the end of `mask` plays. */
 export function plays(mask: Uint8Array, step: number): boolean {
   const byte = mask[step >> 3];
   return byte === undefined ? true : ((byte >> (step & 7)) & 1) === 1;
@@ -36,7 +36,7 @@ export function stripText(mask: Uint8Array, length: number): string {
   return `Playing now: ${count} of ${length} steps`;
 }
 
-/** The steps the strip of a track draws: those of its length (a bar at most), a bar when the length is not known. */
+/** The steps of a track's strip: its length, at most a bar. A bar when unknown. */
 export function stripSteps(length: number | undefined): number[] {
   return Array.from({ length: length ? Math.min(STEPS_PER_ROW, length) : STEPS_PER_ROW }, (_, i) => i);
 }
