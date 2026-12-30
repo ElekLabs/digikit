@@ -4,10 +4,10 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from support import fine_reader_ref as ref
 from support.paths import REPO_ROOT
 
-from tools.patchkit import dsp_fine_ref as ref
-from tools.patchkit import pk_sharc, pk_toolchains, reader_table
+from tools.patchkit import pk_sharc, pk_toolchains
 from tools.patchkit.dsp_sample_ref import Cursor
 
 pytestmark = pytest.mark.integration
@@ -90,15 +90,12 @@ class Voice:
             odd = np.append(np.asarray(plane, "<i2"), [0x5A5A] * (len(plane) % 2))
             for i, word in enumerate(np.frombuffer(odd.astype("<i2"), "<u4")):
                 self.session.poke(base + i, int(word))
-        table = (reader_table.rows() & 0xFFFFFFFF).astype(np.uint32)
-        rows = np.pad(table, ((0, 0), (0, reader_table.ROW - reader_table.TAPS)))
-        sides = [*(reader_table.halfband() & 0xFFFFFFFF), 0]
         for name, words in (
-            ("_dk_sinc6_table", rows.ravel()),
-            ("_dk_halfband_pair_table", sides),
+            ("_dk_sinc6_table", ref.TABLE.ravel()),
+            ("_dk_halfband_pair_table", ref.SIDES),
         ):
             for i, word in enumerate(words):
-                self.session.poke(EXTERNS[name] + i, int(word))
+                self.session.poke(EXTERNS[name] + i, int(word) & 0xFFFFFFFF)
         fixed = [*self.bases, OUT, RIGHT]
         addresses = [SOURCES, SOURCES + 1, OUTPUTS, OUTPUTS + 1]
         for address, word in zip(addresses, fixed, strict=True):

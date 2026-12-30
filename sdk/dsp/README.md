@@ -292,7 +292,7 @@ between static instruction counts and measured counts. The sample reader's measu
 `sample/pcm16_stereo.inc`, then it. Call it where you call the linear reader, with `DK_SAMPLE_FINE_STATE_WORDS` zeroed words behind the
 cursor (zero them at note-on). Its header gives the rule between the two ways, what it reads at the edges and what aliasing remains.
 Its two stages are `sample/sinc6_stream.inc` (6-point reads) and `filter/halfband_pair.inc` (a 2x decimator for two planes, int32 in,
-float out); their tables come from `uv run python -m tools.patchkit.reader_table` (`--report` prints the response).
+float out); their tables come from `node tools/patchkit/reader-table.mjs` (`--report` prints the response).
 
 `sample/float.inc` provides numerical playback only: it does not load files, allocate sample memory or define a sample
 resource ABI. Include `dsp/contract/call.inc` first. Pass normal-word DM addresses in R4 (source), R8 (32-float output) and

@@ -1,14 +1,30 @@
 """Numerical reference for sdk/dsp/sample/pcm16_stereo_fine.inc: the reads at twice the rate, the half-band decimator, the
-rule that picks the direct or the fine way, and the reader's state. Positions are Python integers in 1/2^32 frames."""
+rule that picks the direct or the fine way, and the reader's state. Positions are Python integers in 1/2^32 frames.
+The coefficients are the ones in the generated includes (tools/patchkit/reader-table.mjs)."""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from tools.patchkit import reader_table
+from support.paths import REPO_ROOT
 from tools.patchkit.dsp_sample_ref import Cursor, stereo_linear_block
+
+
+def table_words(include: str) -> np.ndarray:
+    """The signed words of the .VAR table of a generated include."""
+    text = (REPO_ROOT / "sdk/dsp" / include).read_text()
+    words = re.findall(r"0x[0-9a-f]{8}", text.split(".VAR", 1)[1])
+    return np.array([int(w, 16) for w in words], np.uint32).view(np.int32)
+
+
+TAPS = 6
+# rows of 8 words, six weights each
+TABLE = table_words("sample/sinc6_table.inc").reshape(256, 8)
+# the 12 side weights and one spare word
+SIDES = table_words("filter/halfband_pair_table.inc")
 
 FRAME = 1 << 32
 LEAD = 11  # the decimator's delay, in reads
@@ -34,17 +50,16 @@ def loop_length(cursor: Cursor, last_rate: int) -> int:
 
 def reads(planes, position, step, count, lo, hi, wrap, held=0):
     """`count` 6-point reads of both int16 planes as int Q30, from `position` by `step`; `wrap` is the loop length or 0."""
-    table = reader_table.rows()
     out = np.zeros((count, 2), np.int64)
     index, fraction = divmod(position, FRAME)
     # `held` 1: the frames below lo are held even in a loop; -1: those at and above hi.
     after_end = lo if wrap and held != -1 else hi - 1
     for n in range(count):
-        weights = table[fraction >> 24]
+        weights = TABLE[fraction >> 24]
         frame = index - 2
         if frame < lo:
             frame += 0 if held == 1 else wrap
-        for tap in range(reader_table.TAPS):
+        for tap in range(TAPS):
             if frame >= hi:
                 frame = after_end
             at = max(frame, lo)
@@ -62,14 +77,13 @@ def reads(planes, position, step, count, lo, hi, wrap, held=0):
 
 def decimate(frames: np.ndarray) -> np.ndarray:
     """(HISTORY + 64, 2) int Q30 to (2, 32) float32."""
-    sides = reader_table.halfband()
     out = np.zeros((2, 32), np.float32)
     for m in range(32):
         for channel in range(2):
             total = int(frames[2 * m + LEAD, channel]) << 30
             total += sum(
                 int(k) * int(frames[2 * m + 2 * j, channel])
-                for j, k in enumerate(sides)
+                for j, k in enumerate(SIDES[:-1])
             )
             value = max(-(1 << 31), min((1 << 31) - 1, total >> 31))
             out[channel, m] = np.float32(value) / np.float32(1 << 30)

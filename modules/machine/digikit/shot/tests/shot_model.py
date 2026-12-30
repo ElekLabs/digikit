@@ -3,10 +3,10 @@ the generator of the reference tables of `tests/rig/shot.toml` (`uv run python -
 the routine equals the model before it writes a table. The checks themselves run on the SHARC-only rig."""
 
 import numpy as np
+from support import fine_reader_ref
 from support.machine_rig import MachineRig, nw
 from support.sample_pool import PLANE_L, PLANE_R, pack, pcm, publish
 
-from tools.patchkit import dsp_fine_ref
 from tools.patchkit.dsp_sample_ref import Cursor
 
 MODULE = "digikit/shot"
@@ -124,7 +124,7 @@ def model(
     loop=False,
     moved=None,
 ):
-    """The voice's output for one plane: the SDK reader's model (tools/patchkit/dsp_fine_ref.py: exact frames at the original
+    """The voice's output for one plane: the SDK reader's model (tests/support/fine_reader_ref.py: exact frames at the original
     pitch, else the fine way) over the range that holds in each block, a zero tail after the end.
     Every block is multiplied by the stock gain G; the block in which the cursor passes the end by the running float32 gain G - k * G / 31.
     When looping, a cursor behind the region (below it forward, above it in reverse) plays on into it, unless the block can reach the far end.
@@ -134,7 +134,7 @@ def model(
     `moved` (a list) collects the frames of output at which a looping cursor was moved: by the region length, or into the region at a block's start.
     A looping cursor wraps by the region length (once; still outside: the voice ends); a forward cursor at END - 1 interpolates toward START."""
     out = np.zeros(32 * blocks, dtype=np.float32)
-    state = dsp_fine_ref.State()
+    state = fine_reader_ref.State()
     mag = abs(rate)
     pos = (end - 1 if reverse else start) * 65536
     done = start >= end
@@ -176,7 +176,7 @@ def model(
             step,
             2 if loop and not forced else 0,
         )
-        both, _, state = dsp_fine_ref.block([plane, plane], cursor, state)
+        both, _, state = fine_reader_ref.block([plane, plane], cursor, state)
         out[blk * 32 : blk * 32 + 32] = both[0]
         for n in range(blk * 32, blk * 32 + 32):
             if not lo <= pos // 65536 < hi:
