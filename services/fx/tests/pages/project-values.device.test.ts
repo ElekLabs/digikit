@@ -3,6 +3,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
+import { FXR, rows } from '@digi/regression/runtime/dsp-state.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import {
@@ -82,7 +83,7 @@ cardRigs(
   {
     dsp: 'link',
     roots: rootsOf('rt-dynfx'),
-    symbols: CARD_SYMBOLS,
+    symbols: [...CARD_SYMBOLS, 'fx.rows'],
     initial: () => ({}),
     project: true,
     uploads: true,
@@ -157,7 +158,11 @@ cardRigs(
       // another project (slot 2) with other values; the load of project 1 from there brings the saved ones back, the load of project 2 its own
       await put(CHANGED);
       await saveProjectAs(rt, 1, { events: log, from: 0 });
+      // the jump number of row 0's control word: a new one makes the DSP's smoother take the row's words at once instead of gliding (fx-smooth.inc)
+      const jump = async () => (await rows(rt.session, run.plan, 1))[0]![FXR.CONTROL]! >>> 8;
+      const jumpBefore = await jump();
       await load(0, 1);
+      expect(await jump(), 'a loaded project makes the knobs jump').toBeGreaterThan(jumpBefore);
       await expectValues(SAVED, 'after the load of project 1');
       await load(1, 0);
       await expectValues(CHANGED, 'after the load of project 2');
