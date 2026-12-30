@@ -8,13 +8,13 @@
 #define DK_DESIGN_SCREEN_ICONS_H
 #include <dk/design/glyph.h>
 
-/** The columns of `dk_screen_icon_turn`, bit 31 the top row. */
-static const uint32_t dk_screen_icon_turn_frames[9] = {0x78000000u, 0x84000000u, 0x82000000u,
-                                                       0xb2000000u, 0x62000000u, 0xe4000000u,
-                                                       0x08000000u, 0x00000000u, 0x00000000u};
-/** A turn of a knob: a round arrow. */
-static const dk_glyph dk_screen_icon_turn = {9, 7, DK_GLYPH_KIND_STATIC,       0, 1, 0,
-                                             0, 0, dk_screen_icon_turn_frames, 0, 0};
+/** The columns of `dk_screen_icon_press`, bit 31 the top row. */
+static const uint32_t dk_screen_icon_press_frames[9] = {0x02000000u, 0x22000000u, 0x32000000u,
+                                                        0xfa000000u, 0x32000000u, 0x22000000u,
+                                                        0x02000000u, 0x00000000u, 0x00000000u};
+/** A press: an arrow down on a surface. */
+static const dk_glyph dk_screen_icon_press = {9, 7, DK_GLYPH_KIND_STATIC,        0, 1, 0,
+                                              0, 0, dk_screen_icon_press_frames, 0, 0};
 /** The columns of `dk_screen_icon_move`, bit 31 the top row. */
 static const uint32_t dk_screen_icon_move_frames[9] = {0x38000000u, 0x28000000u, 0x28000000u,
                                                        0xee000000u, 0x28000000u, 0x28000000u,

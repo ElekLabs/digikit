@@ -20,6 +20,11 @@ void panel_cursor_open(panel_cursor *p, dk_ui_view *view, uint32_t count, uint32
 {
     dk_focus_init(&p->focus, view);
     p->list = dk_focus_add_list(&p->focus);
+    panel_cursor_rows(p, count, at);
+}
+
+void panel_cursor_rows(panel_cursor *p, uint32_t count, uint32_t at)
+{
     p->count = count;
     const dk_browser_view rows = panel_rows(p);
     dk_focus_list_select(&p->focus, p->list, &rows, at);

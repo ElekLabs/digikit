@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import { Button, ErrorLine, Select, SettingRow, StatusChip, TextInput } from '@digi/module-ui/ui';
-import { State, type Mapping } from './gen/midi_mappings_pb.js';
-import { sourceText, stateText, writeFailure } from './mapping-text';
+import { State, type Mapping, type Record as SavedRecord } from './gen/midi_mappings_pb.js';
+import { channelOf, sourceText, stateText, writeFailure } from './mapping-text';
 import type { MappingsService } from './midi-mappings-service';
 
 export interface MappingRowProps {
@@ -20,8 +20,8 @@ const FIELDS = [
 
 /** One mapping: its knob, its source and range, what to know about it, and the form that changes it. */
 export default function MappingRow(props: MappingRowProps) {
-  /** The values of the open form; a later read of the list does not change them. */
-  const [draft, setDraft] = createSignal<{ from: number; to: number; number: number; channel: number }>();
+  /** The open form: its values, and the record that it was opened on. A later read of the list does not change them. */
+  const [draft, setDraft] = createSignal<{ seen: SavedRecord; from: number; to: number; number: number; channel: number }>();
   const [failure, setFailure] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   let open = true;
@@ -31,14 +31,19 @@ export default function MappingRow(props: MappingRowProps) {
 
   const usable = () => props.mapping.state !== State.UNUSABLE;
   const name = () => props.mapping.name;
-  /** The mapping as the page saw it: the device refuses a change of a slot that holds a different knob now. */
-  const seen = () => ({ slot: props.mapping.slot, knob: props.mapping.knob });
   const valid = () => FIELDS.every(({ name: field, max }) => Number.isInteger(draft()![field]) && draft()![field] >= 0 && draft()![field] <= max);
 
   function edit() {
-    const { from, to, number, channel } = props.mapping;
+    const seen = props.mapping.record;
+    if (!seen) return;
     setFailure('');
-    setDraft({ from, to, number, channel });
+    setDraft({ seen, from: seen.from, to: seen.to, number: seen.number, channel: channelOf(seen) });
+  }
+
+  /** The values of the form, for the slot that holds the record it was opened on: the device refuses any other. */
+  function save() {
+    const { seen, from, to, number, channel } = draft()!;
+    void send(props.service.change({ slot: props.mapping.slot, seen, from, to, number, channel }));
   }
 
   async function send(request: ReturnType<MappingsService['delete']>) {
@@ -60,7 +65,7 @@ export default function MappingRow(props: MappingRowProps) {
           <>
             <Show when={usable()}>
               <span class="mm-line">
-                {sourceText(props.mapping)}, {props.mapping.from} to {props.mapping.to}
+                {sourceText(props.mapping.record)}, {props.mapping.record?.from} to {props.mapping.record?.to}
               </span>
             </Show>
           </>
@@ -79,7 +84,7 @@ export default function MappingRow(props: MappingRowProps) {
             variant="danger"
             aria-label={`Delete ${name()}`}
             disabled={busy() || props.lost}
-            onClick={() => void send(props.service.delete(seen()))}
+            onClick={() => void send(props.service.delete({ slot: props.mapping.slot, seen: props.mapping.record }))}
           >
             Delete
           </Button>
@@ -90,7 +95,7 @@ export default function MappingRow(props: MappingRowProps) {
           class="mm-edit"
           onSubmit={(event) => {
             event.preventDefault();
-            void send(props.service.change({ ...seen(), ...draft()! }));
+            save();
           }}
         >
           <For each={FIELDS}>
@@ -129,9 +134,12 @@ export default function MappingRow(props: MappingRowProps) {
               Cancel
             </Button>
           </span>
+          <ErrorLine message={failure()} />
         </form>
       </Show>
-      <ErrorLine message={failure()} />
+      <Show when={!draft()}>
+        <ErrorLine message={failure()} />
+      </Show>
     </li>
   );
 }

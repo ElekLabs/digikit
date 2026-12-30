@@ -4,7 +4,7 @@ import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryModuleChannel, createModuleClient, memoryQueryService } from '@digi/module-ui';
-import { Mappings, Refusal, Stage } from '../workbench/gen/midi_mappings_pb.js';
+import { Mappings, Stage } from '../workbench/gen/midi_mappings_pb.js';
 import page from '../workbench/index';
 import { schema } from '../workbench/preview';
 import { sampleMappings } from '../workbench/preview-data';
@@ -25,6 +25,7 @@ function open(device: SampleDevice) {
 }
 
 const sample = () => new SampleDevice(sampleMappings);
+const form = (host: HTMLElement) => host.querySelector('form');
 
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.mm-mapping')];
 const row = (host: HTMLElement, name: string) => rows(host).find((li) => li.textContent.includes(name));
@@ -61,16 +62,27 @@ describe('the MIDI mappings page', () => {
     expect(device.mapping(1)).toBeUndefined();
   });
 
-  it('says that a mapping changed on the instrument and saves nothing', async () => {
+  it('writes nothing when the slot was used again while its form was open', async () => {
     const device = sample();
     const host = open(device);
     await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
     button(row(host, 'FREQUENCY'), 'Edit')!.click();
     type(row(host, 'FREQUENCY'), 'to', 90);
-    device.refuse = Refusal.CHANGED;
-    row(host, 'FREQUENCY')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    await vi.waitFor(() => expect(host.textContent).toContain('Nothing was saved.'));
-    expect(device.mapping(0)).toMatchObject({ to: 127 });
+    device.replace(0, 'AMP PAN', 9);
+    await vi.waitFor(() => expect(row(host, 'AMP PAN')).toBeDefined(), { timeout: 5000 });
+    row(host, 'AMP PAN')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await vi.waitFor(() => expect(form(host)?.textContent).toContain('Nothing was saved.'));
+    expect(device.mapping(0)).toMatchObject({ number: 9, to: 127 });
+  });
+
+  it('drops the form of a mapping that the instrument deleted', async () => {
+    const device = sample();
+    const host = open(device);
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
+    button(row(host, 'FREQUENCY'), 'Edit')!.click();
+    device.remove(0);
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(7), { timeout: 5000 });
+    expect(form(host)).toBeNull();
   });
 
   it('starts and stops LEARN and shows its steps', async () => {

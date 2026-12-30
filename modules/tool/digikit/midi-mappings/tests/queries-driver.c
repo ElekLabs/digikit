@@ -6,10 +6,11 @@
 #include <dk/core/status.h>
 
 #include "../src/c/learn_view.h"
+#include "../src/c/mappings_view.h"
 #include "fake.h"
 #include "workbench_queries.h"
 
-int32_t learn_view_start(void)
+int32_t mappings_view_learn(void)
 {
     return dk_midi_learn_start();
 }
@@ -33,7 +34,8 @@ static mappings_WriteReply change(const mappings_Mapping *m, uint32_t to)
     mappings_ChangeRequest request = {0};
     mappings_WriteReply reply = {0};
     request.slot = m->slot;
-    request.knob = m->knob;
+    request.has_seen = 1;
+    request.seen = m->record;
     request.number = 11;
     request.channel = 2;
     request.from = 5;
@@ -47,7 +49,8 @@ static mappings_WriteReply remove_mapping(const mappings_Mapping *m)
     mappings_DeleteRequest request = {0};
     mappings_WriteReply reply = {0};
     request.slot = m->slot;
-    request.knob = m->knob;
+    request.has_seen = 1;
+    request.seen = m->record;
     assert(mappings_delete(0, &request, &reply) == 0);
     return reply;
 }
@@ -58,16 +61,17 @@ static void the_list_comes_in_pages(void)
     mappings_ListReply reply = list(0);
     assert(reply.mappings_count == 7 && reply.next == 7 && reply.revision == midi_fake.revision);
     const mappings_Mapping *m = &reply.mappings[0];
-    assert(!strcmp(m->name, "CUTOFF") && m->number == 74 && m->channel == 0 && m->to == 127 &&
-           m->track == 0);
+    assert(!strcmp(m->name, "CUTOFF") && m->record.number == 74 && m->record.to == 127 &&
+           m->record.source == dk_midi_source(DK_MIDI_CC, 0));
     assert(reply.mappings[4].state == MAPPINGS_State_STATE_MODULE_NOT_LOADED ||
            reply.mappings[4].state == MAPPINGS_State_STATE_OTHER_MACHINE);
     reply = list(reply.next);
-    assert(reply.mappings_count == 1 && reply.next == 0 && reply.mappings[0].track == 16);
+    assert(reply.mappings_count == 1 && reply.next == 0 &&
+           (reply.mappings[0].record.target & 0x1f) == 16);
     assert(list(64).mappings_count == 0);
 }
 
-static void a_change_names_its_knob(void)
+static void a_change_names_what_the_page_saw(void)
 {
     midi_fake_sample();
     mappings_ListReply before = list(0);
@@ -76,12 +80,17 @@ static void a_change_names_its_knob(void)
     assert(midi_fake.saved_slot == 1 && midi_fake.saved.number == 11 &&
            dk_midi_channel(&midi_fake.saved) == 2 && midi_fake.saved.from == 5 &&
            midi_fake.saved.to == 90 && midi_fake.saved.code == FAKE_DECAY);
-    /* the same request again answers the same */
-    assert(change(m, 90).refusal == MAPPINGS_Refusal_REFUSAL_NONE);
-    /* the slot holds another knob now: nothing is written */
-    midi_fake_stock(1, FAKE_PAN, 75, 0, 0);
+    /* the same request again finds what it asked for */
     const int saves = midi_fake.saves;
+    assert(change(m, 90).refusal == MAPPINGS_Refusal_REFUSAL_NONE && midi_fake.saves == saves);
+    /* the values changed since the page saw them: nothing is written */
     assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED && midi_fake.saves == saves);
+    assert(remove_mapping(m).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED && midi_fake.used[1]);
+    /* the slot was used again for the same knob with another CC number: the same */
+    midi_fake_sample();
+    before = list(0);
+    midi_fake_stock(1, FAKE_DECAY, 80, 0, 0);
+    assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED);
     assert(remove_mapping(m).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED && midi_fake.used[1]);
     /* an empty slot: no change, and a delete has nothing to do */
     dk_midi_delete(1);
@@ -117,7 +126,7 @@ static void learn_is_the_services(void)
 int main(void)
 {
     the_list_comes_in_pages();
-    a_change_names_its_knob();
+    a_change_names_what_the_page_saw();
     learn_is_the_services();
     return 0;
 }

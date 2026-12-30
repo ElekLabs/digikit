@@ -18,24 +18,23 @@ static void sort(mapping_list *l)
     }
 }
 
+static void read(mapping_list *l)
+{
+    const int32_t n = l->source->list(0, l->row, MAPPING_SLOTS);
+    /* after the call: the first read of the service gives the revision its first value */
+    l->revision = l->source->revision();
+    l->failed = mapping_refusal_of(n);
+    if (n < 0)
+        return;
+    l->count = (uint32_t)n;
+    sort(l);
+}
+
 int mapping_list_poll(mapping_list *l)
 {
-    const uint32_t revision = l->source->revision();
-    if (!l->unread && revision == l->revision)
+    if (l->source->revision() == l->revision)
         return 0;
-    dk_midi_row rows[MAPPING_SLOTS];
-    const int32_t n = l->source->list(0, rows, MAPPING_SLOTS);
-    if (n < 0) {
-        l->unread = 1;
-        return 0;
-    }
-    for (int32_t i = 0; i < n; i++)
-        l->row[i] = rows[i];
-    l->count = (uint32_t)n;
-    /* the first read of the service is what gives the revision its first value */
-    l->revision = l->source->revision();
-    l->unread = 0;
-    sort(l);
+    read(l);
     return 1;
 }
 
@@ -43,9 +42,15 @@ void mapping_list_open(mapping_list *l, const mapping_source *source)
 {
     l->source = source;
     l->count = 0;
-    l->revision = 0;
-    l->unread = 1;
-    mapping_list_poll(l);
+    read(l);
+}
+
+const dk_midi_row *mapping_list_find(const mapping_list *l, const mapping_ref *ref)
+{
+    for (uint32_t i = 0; i < l->count; i++)
+        if (mapping_ref_is(ref, &l->row[i]))
+            return &l->row[i];
+    return 0;
 }
 
 uint32_t mapping_list_groups(const mapping_list *l, uint32_t *out)

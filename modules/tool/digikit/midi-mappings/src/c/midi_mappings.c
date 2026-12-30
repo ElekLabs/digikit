@@ -23,7 +23,7 @@ static int32_t init(dk_module_ctx *ctx)
     r = dk_workbench_register_queries(ctx, dk_workbench_queries, DK_WORKBENCH_QUERY_COUNT);
     if (r != DK_OK)
         return r;
-    /* without core/input the page works; LEARN then stays in the menu until a page key */
+    /* without core/input the page works; LEARN then leaves the menus for the user to close */
     dk_input *input = 0;
     if (dk_input_open(ctx, &input) != DK_OK)
         input = 0;

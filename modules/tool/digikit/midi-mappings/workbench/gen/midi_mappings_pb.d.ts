@@ -11,43 +11,69 @@ import type { Message } from "@bufbuild/protobuf";
 export declare const file_midi_mappings: GenFile;
 
 /**
- * The knob of a mapping, as the device saves it.
+ * A mapping as the device saves it (dk_midi_mapping). It says which mapping a slot holds.
  *
- * @generated from message mappings.Knob
+ * @generated from message mappings.Record
  */
-export declare type Knob = Message<"mappings.Knob"> & {
+export declare type Record = Message<"mappings.Record"> & {
   /**
-   * The kind of the knob and the track (dk_midi_mapping.target).
+   * The kind of the source in the high 4 bits, the MIDI channel from 0 in the low 4 bits.
    *
-   * @generated from field: uint32 target = 1;
+   * @generated from field: uint32 source = 1;
+   */
+  source: number;
+
+  /**
+   * The CC number.
+   *
+   * @generated from field: uint32 number = 2;
+   */
+  number: number;
+
+  /**
+   * The kind of the knob in the high 3 bits, the track in the low 5 bits (16 is the FX track).
+   *
+   * @generated from field: uint32 target = 3;
    */
   target: number;
 
   /**
+   * The knob's value at CC value 0 and at CC value 127.
+   *
+   * @generated from field: uint32 from = 4;
+   */
+  from: number;
+
+  /**
+   * @generated from field: uint32 to = 5;
+   */
+  to: number;
+
+  /**
    * The firmware's code of a stock knob; 0 for a knob of a module.
    *
-   * @generated from field: uint32 code = 2;
+   * @generated from field: uint32 code = 6;
    */
   code: number;
 
   /**
-   * The knob of a module (dk_midi_mapping.param).
+   * The knob of a module.
    *
-   * @generated from field: uint32 module = 3;
+   * @generated from field: uint32 module = 7;
    */
   module: number;
 
   /**
-   * @generated from field: uint32 item = 4;
+   * @generated from field: uint32 item = 8;
    */
   item: number;
 };
 
 /**
- * Describes the message mappings.Knob.
- * Use `create(KnobSchema)` to create a new message.
+ * Describes the message mappings.Record.
+ * Use `create(RecordSchema)` to create a new message.
  */
-export declare const KnobSchema: GenMessage<Knob>;
+export declare const RecordSchema: GenMessage<Record>;
 
 /**
  * @generated from message mappings.Mapping
@@ -59,52 +85,19 @@ export declare type Mapping = Message<"mappings.Mapping"> & {
   slot: number;
 
   /**
-   * @generated from field: mappings.Knob knob = 2;
+   * @generated from field: mappings.Record record = 2;
    */
-  knob?: Knob | undefined;
+  record?: Record | undefined;
 
   /**
-   * From 0; 16 is the FX track.
-   *
-   * @generated from field: uint32 track = 3;
-   */
-  track: number;
-
-  /**
-   * @generated from field: string name = 4;
+   * @generated from field: string name = 3;
    */
   name: string;
 
   /**
-   * @generated from field: mappings.State state = 5;
+   * @generated from field: mappings.State state = 4;
    */
   state: State;
-
-  /**
-   * The CC number.
-   *
-   * @generated from field: uint32 number = 6;
-   */
-  number: number;
-
-  /**
-   * The MIDI channel, from 0.
-   *
-   * @generated from field: uint32 channel = 7;
-   */
-  channel: number;
-
-  /**
-   * The knob's value at CC value 0 and at CC value 127.
-   *
-   * @generated from field: uint32 from = 8;
-   */
-  from: number;
-
-  /**
-   * @generated from field: uint32 to = 9;
-   */
-  to: number;
 };
 
 /**
@@ -165,9 +158,9 @@ export declare type ChangeRequest = Message<"mappings.ChangeRequest"> & {
   slot: number;
 
   /**
-   * @generated from field: mappings.Knob knob = 2;
+   * @generated from field: mappings.Record seen = 2;
    */
-  knob?: Knob | undefined;
+  seen?: Record | undefined;
 
   /**
    * @generated from field: uint32 number = 3;
@@ -175,6 +168,8 @@ export declare type ChangeRequest = Message<"mappings.ChangeRequest"> & {
   number: number;
 
   /**
+   * The MIDI channel, from 0.
+   *
    * @generated from field: uint32 channel = 4;
    */
   channel: number;
@@ -206,9 +201,9 @@ export declare type DeleteRequest = Message<"mappings.DeleteRequest"> & {
   slot: number;
 
   /**
-   * @generated from field: mappings.Knob knob = 2;
+   * @generated from field: mappings.Record seen = 2;
    */
-  knob?: Knob | undefined;
+  seen?: Record | undefined;
 };
 
 /**
@@ -409,7 +404,7 @@ export enum Refusal {
   NOT_SAVED = 9,
 
   /**
-   * The slot holds a different knob now.
+   * The slot holds a different mapping now.
    *
    * @generated from enum value: REFUSAL_CHANGED = 10;
    */
@@ -470,8 +465,9 @@ export declare const Mappings: GenService<{
     output: typeof ListReplySchema;
   },
   /**
-   * Gives the mapping in a slot a new range, channel and CC number. The request holds all four values and names
-   * the knob that the page saw: a slot that holds a different knob answers REFUSAL_CHANGED and writes nothing.
+   * Gives the mapping in a slot a new range, channel and CC number. The request holds the record that the page
+   * saw: when the slot holds a different record now, the answer is REFUSAL_CHANGED and nothing is written. A
+   * slot that holds the new values already answers as success.
    *
    * @generated from rpc mappings.Mappings.Change
    */
@@ -481,7 +477,7 @@ export declare const Mappings: GenService<{
     output: typeof WriteReplySchema;
   },
   /**
-   * Deletes the mapping of the named knob in a slot. A slot that is empty already answers as success.
+   * Deletes the mapping that the page saw in a slot. A slot that is empty already answers as success.
    *
    * @generated from rpc mappings.Mappings.Delete
    */

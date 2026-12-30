@@ -6,8 +6,10 @@
 #include <dk/platform/midi.h>
 
 #include "learn_view.h"
+#include "mappings_view.h"
 #include "mapping_info.h"
 #include "mapping_list.h"
+#include "mapping_ref.h"
 #include "mapping_refusal.h"
 #include "workbench_queries.h"
 
@@ -43,6 +45,34 @@ static uint32_t text(char *out, uint32_t capacity, const char *name)
     return dk_text_len(out);
 }
 
+static void record_of(const dk_midi_mapping *m, mappings_Record *out)
+{
+    out->source = m->source;
+    out->number = m->number;
+    out->target = m->target;
+    out->from = m->from;
+    out->to = m->to;
+    out->code = m->code;
+    out->module = m->param.module;
+    out->item = m->param.item;
+}
+
+/* The mapping that the page saw in `slot`. */
+static mapping_ref seen_of(uint32_t slot, const mappings_Record *r)
+{
+    mapping_ref ref = {0};
+    ref.slot = slot;
+    ref.mapping.source = (uint8_t)r->source;
+    ref.mapping.number = (uint16_t)r->number;
+    ref.mapping.target = (uint8_t)r->target;
+    ref.mapping.from = (uint8_t)r->from;
+    ref.mapping.to = (uint8_t)r->to;
+    ref.mapping.code = (uint16_t)r->code;
+    ref.mapping.param.module = r->module;
+    ref.mapping.param.item = r->item;
+    return ref;
+}
+
 int32_t mappings_list(dk_module_ctx *ctx, const mappings_ListRequest *request,
                       mappings_ListReply *reply)
 {
@@ -59,18 +89,10 @@ int32_t mappings_list(dk_module_ctx *ctx, const mappings_ListRequest *request,
         mapping_info info;
         mapping_info_read(&rows[i], &info);
         out->slot = rows[i].slot;
-        out->has_knob = 1;
-        out->knob.target = m->target;
-        out->knob.code = m->code;
-        out->knob.module = m->param.module;
-        out->knob.item = m->param.item;
-        out->track = dk_midi_track(m);
+        out->has_record = 1;
+        record_of(m, &out->record);
         out->name_len = text(out->name, sizeof out->name, info.name);
         out->state = (int32_t)info.state;
-        out->number = m->number;
-        out->channel = dk_midi_channel(m);
-        out->from = m->from;
-        out->to = m->to;
     }
     reply->mappings_count = count;
     reply->next = n > (int32_t)PAGE ? rows[PAGE].slot : 0;
@@ -87,12 +109,6 @@ static int32_t in_slot(uint32_t slot, dk_midi_row *out)
     return n <= 0 ? n : out->slot == slot;
 }
 
-static int is_knob(const dk_midi_mapping *m, const mappings_Knob *knob)
-{
-    return m->target == knob->target && m->code == knob->code && m->param.module == knob->module &&
-           m->param.item == knob->item;
-}
-
 int32_t mappings_change(dk_module_ctx *ctx, const mappings_ChangeRequest *request,
                         mappings_WriteReply *reply)
 {
@@ -101,18 +117,23 @@ int32_t mappings_change(dk_module_ctx *ctx, const mappings_ChangeRequest *reques
         return DK_E_RANGE;
     dk_midi_row row;
     const int32_t found = in_slot(request->slot, &row);
-    if (found < 0)
+    if (found < 0) {
         reply->refusal = (int32_t)mapping_refusal_of(found);
-    else if (!found || !is_knob(&row.mapping, &request->knob))
-        reply->refusal = MAPPINGS_Refusal_REFUSAL_CHANGED;
-    else {
-        dk_midi_mapping m = row.mapping;
-        m.number = (uint16_t)request->number;
-        m.source = dk_midi_source(DK_MIDI_CC, request->channel);
-        m.from = (uint8_t)request->from;
-        m.to = (uint8_t)request->to;
-        reply->refusal = (int32_t)mapping_refusal_of(dk_midi_save(&m, request->slot));
+        return 0;
     }
+    const mapping_ref seen = seen_of(request->slot, &request->seen);
+    dk_midi_mapping wanted = seen.mapping;
+    wanted.number = (uint16_t)request->number;
+    wanted.source = dk_midi_source(DK_MIDI_CC, request->channel);
+    wanted.from = (uint8_t)request->from;
+    wanted.to = (uint8_t)request->to;
+    /* the same request again finds what it asked for */
+    if (found && mapping_same(&row.mapping, &wanted))
+        return 0;
+    if (!found || !mapping_ref_is(&seen, &row))
+        reply->refusal = MAPPINGS_Refusal_REFUSAL_CHANGED;
+    else
+        reply->refusal = (int32_t)mapping_refusal_of(dk_midi_save(&wanted, request->slot));
     return 0;
 }
 
@@ -122,9 +143,10 @@ int32_t mappings_delete(dk_module_ctx *ctx, const mappings_DeleteRequest *reques
     (void)ctx;
     dk_midi_row row;
     const int32_t found = in_slot(request->slot, &row);
+    const mapping_ref seen = seen_of(request->slot, &request->seen);
     if (found < 0)
         reply->refusal = (int32_t)mapping_refusal_of(found);
-    else if (found && !is_knob(&row.mapping, &request->knob))
+    else if (found && !mapping_ref_is(&seen, &row))
         reply->refusal = MAPPINGS_Refusal_REFUSAL_CHANGED;
     else if (found)
         reply->refusal = (int32_t)mapping_refusal_of(dk_midi_delete(request->slot));
@@ -136,7 +158,7 @@ int32_t mappings_learn_start(dk_module_ctx *ctx, const mappings_LearnStartReques
 {
     (void)ctx;
     (void)request;
-    reply->refusal = (int32_t)mapping_refusal_of(learn_view_start());
+    reply->refusal = (int32_t)mapping_refusal_of(mappings_view_learn());
     return 0;
 }
 

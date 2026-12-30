@@ -62,15 +62,29 @@ int main(void)
     assert(mapping_list_groups(&list, groups) == 4 && groups[2] == MAPPING_GROUP_FX &&
            groups[3] == MAPPING_GROUP_UNKNOWN);
 
-    /* the list is read again when the service says so, and stays when the read fails */
+    /* the list is read again when the service says so and not before */
     const int reads = midi_fake.lists;
     assert(!mapping_list_poll(&list) && midi_fake.lists == reads);
-    midi_fake.refuse = DK_E_BUSY;
-    midi_fake.revision++;
-    assert(!mapping_list_poll(&list) && list.count == 4);
-    midi_fake.refuse = 0;
     midi_fake_stock(4, FAKE_DECAY, 75, 0, 0);
     assert(mapping_list_poll(&list) && list.count == 5);
+    /* a read that fails keeps the rows, says why and is not tried again */
+    midi_fake.refuse = DK_E_BUSY;
+    midi_fake.revision++;
+    assert(mapping_list_poll(&list) && list.count == 5 && list.failed == MAPPING_REFUSAL_BUSY);
+    assert(!mapping_list_poll(&list) && midi_fake.lists == reads + 2);
+    midi_fake.refuse = 0;
+    midi_fake.revision++;
+    assert(mapping_list_poll(&list) && !list.failed);
+
+    /* a first read that fails: no rows, the reason, one try until the revision changes or the screen opens again */
+    midi_fake.refuse = DK_E_RUNTIME;
+    const int before = midi_fake.lists;
+    mapping_list_open(&list, &midi_fake_effects.source);
+    assert(!list.count && list.failed == MAPPING_REFUSAL_UPDATE_DIGIKIT);
+    assert(!mapping_list_poll(&list) && midi_fake.lists == before + 1);
+    midi_fake.refuse = 0;
+    mapping_list_open(&list, &midi_fake_effects.source);
+    assert(list.count == 5 && !list.failed);
 
     /* states: a knob of a module that is gone, and a knob whose track has another machine */
     mapping_info info;

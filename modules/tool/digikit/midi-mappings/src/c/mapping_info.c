@@ -7,13 +7,13 @@
 
 int mapping_info_name(const dk_midi_mapping *m, mapping_info *out)
 {
-    line_text name = line_text_make(out->name, sizeof out->name);
+    dk_line_text name = dk_line_text_make(out->name, sizeof out->name);
     if (dk_midi_target_kind(m) == DK_MIDI_STOCK) {
         dk_midi_knob_names names;
         if (dk_midi_names(m, &names) == 0) {
-            line_text_add(&name, names.owner);
-            line_text_add(&name, name.len ? " " : "");
-            line_text_add(&name, names.short_name);
+            dk_line_text_add(&name, names.owner);
+            dk_line_text_add(&name, name.len ? " " : "");
+            dk_line_text_add(&name, names.short_name);
             return 1;
         }
     } else if (dk_midi_target_kind(m) == DK_MIDI_MODULE) {
@@ -25,11 +25,11 @@ int mapping_info_name(const dk_midi_mapping *m, mapping_info *out)
             for (; n < sizeof info.label && info.label[n]; n++)
                 label[n] = info.label[n];
             label[n] = 0;
-            line_text_add(&name, label);
+            dk_line_text_add(&name, label);
             return 1;
         }
     }
-    line_text_add(&name, "UNKNOWN KNOB");
+    dk_line_text_add(&name, "UNKNOWN KNOB");
     return 0;
 }
 

@@ -12,6 +12,7 @@
 #include "../../../modules/tool/digikit/midi-mappings/tests/fake_service.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_text.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_refusal.c"
+#include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_ref.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_info.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_list.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_rows.c"
@@ -153,8 +154,8 @@ static void mm_learn(const dk_canvas *c, int32_t touched, uint8_t stage, int32_t
     learn_steps steps;
     learn_screen header;
     learn_steps_reset(&steps);
-    learn_steps_show(&steps, &state, 0, lights, &header);
-    learn_steps_show(&steps, &state, age, lights, &header);
+    learn_steps_show(&steps, &state, 0, 0, lights, &header);
+    learn_steps_show(&steps, &state, age, 0, lights, &header);
     stock_page_draw(c, &stock_filter_page, touched);
     learn_screen_draw(c, &header);
 }

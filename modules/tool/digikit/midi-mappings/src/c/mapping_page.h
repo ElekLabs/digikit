@@ -31,6 +31,9 @@ typedef struct mapping_page {
     dk_component rows_list;
     mapping_menu menu;
     group_filter filter;
+    mapping_ref
+        target; /* the mapping that a DELETE in progress means: taken at the press or when the menu opens */
+    uint8_t has_target;
     mapping_refusal note; /* why the last thing was not done, until the next key */
     uint32_t used;        /* dk_time_blocks of the last key */
     uint8_t idle;         /* no key for a moment: the page shows the hint */
@@ -47,6 +50,8 @@ int mapping_page_poll(mapping_page *p);
 uint32_t mapping_page_cursor(mapping_page *p);
 /* 1 when there is no mapping to show. */
 int mapping_page_is_empty(const mapping_page *p);
+/* Why the last thing was not done, or why the list was not read; MAPPING_REFUSAL_NONE for neither. */
+mapping_refusal mapping_page_refusal(const mapping_page *p);
 /* 1 when the page shows its hint. */
 int mapping_page_hints(const mapping_page *p);
 

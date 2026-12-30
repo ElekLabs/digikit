@@ -151,7 +151,10 @@ static void the_filter(void)
     tap(DK_KEY_LEFT);
     /* ALL, TRACK 1, TRACK 2, FX; the cursor on ALL, the group that shows */
     assert(page.filter.open && page.filter.count == 4);
-    assert(!strcmp(page.filter.item[0], "ALL") && !strcmp(page.filter.item[3], "FX"));
+    char first[MAPPING_TEXT_BYTES], last[MAPPING_TEXT_BYTES];
+    group_filter_text(&page.filter, 0, first);
+    group_filter_text(&page.filter, 3, last);
+    assert(!strcmp(first, "ALL") && !strcmp(last, "FX"));
     tap(DK_KEY_DOWN);
     tap(DK_KEY_DOWN);
     assert(group_filter_group(&page.filter) == 1);
@@ -182,6 +185,77 @@ static void the_filter(void)
     assert(!page.filter.open);
 }
 
+static void delete_takes_what_the_user_chose(void)
+{
+    /* the menu is open on a mapping that goes: DELETE closes the menu and deletes nothing */
+    sample();
+    tap(DK_KEY_RIGHT);
+    tap(DK_KEY_DOWN);
+    dk_midi_delete(0);
+    mapping_page_poll(&page);
+    const int deletes = midi_fake.deletes;
+    tap(DK_KEY_YES);
+    assert(!page.menu.open && midi_fake.deletes == deletes && midi_fake.used[1]);
+    /* the slot was used again: the same, also when no tick saw the change */
+    sample();
+    tap(DK_KEY_RIGHT);
+    tap(DK_KEY_DOWN);
+    midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
+    tap(DK_KEY_YES);
+    assert(midi_fake.deletes == 0 && midi_fake.used[0]);
+    /* FUNC + NO: the mapping of the press, not of the release */
+    sample();
+    event(DK_KEY_NO, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_FUNC);
+    midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
+    event(DK_KEY_NO, DK_INPUT_FLAG_TAP | DK_INPUT_FLAG_FUNC);
+    assert(midi_fake.deletes == 0 && midi_fake.used[0]);
+}
+
+static void the_filter_follows_the_list(void)
+{
+    char text[MAPPING_TEXT_BYTES];
+    sample();
+    tap(DK_KEY_LEFT);
+    tap(DK_KEY_DOWN);
+    tap(DK_KEY_DOWN);
+    assert(group_filter_group(&page.filter) == 1);
+    /* track 1 goes: the cursor stays on track 2 */
+    for (uint32_t slot = 0; slot < 4; slot++)
+        dk_midi_delete(slot);
+    mapping_page_poll(&page);
+    assert(page.filter.open && page.filter.count == 3 && group_filter_group(&page.filter) == 1);
+    /* a new track comes, then the one under the cursor goes: ALL */
+    midi_fake_stock(20, FAKE_CUTOFF, 74, 0, 5);
+    mapping_page_poll(&page);
+    assert(page.filter.count == 4);
+    for (uint32_t slot = 4; slot < 7; slot++)
+        dk_midi_delete(slot);
+    mapping_page_poll(&page);
+    assert(page.filter.open && group_filter_group(&page.filter) == MAPPING_ALL_GROUPS);
+    group_filter_text(&page.filter, 1, text);
+    assert(!strcmp(text, "TRACK 6"));
+    /* one group left: nothing to narrow */
+    dk_midi_delete(7);
+    mapping_page_poll(&page);
+    assert(!page.filter.open && page.rows.only == MAPPING_ALL_GROUPS);
+}
+
+static void a_list_that_cannot_be_read_says_why(void)
+{
+    midi_fake_sample();
+    midi_fake.refuse = DK_E_SET_NO_PROJECT;
+    open_page();
+    assert(mapping_page_is_empty(&page) &&
+           mapping_page_refusal(&page) == MAPPING_REFUSAL_NO_PROJECT);
+    /* a key does not clear it */
+    tap(DK_KEY_DOWN);
+    assert(mapping_page_refusal(&page) == MAPPING_REFUSAL_NO_PROJECT);
+    midi_fake.refuse = 0;
+    midi_fake.revision++;
+    assert(mapping_page_poll(&page) && !mapping_page_refusal(&page) &&
+           !mapping_page_is_empty(&page));
+}
+
 static void the_hint_shows_after_a_moment(void)
 {
     sample();
@@ -199,6 +273,9 @@ int main(void)
     learn_leaves_the_page();
     an_empty_list();
     the_filter();
+    delete_takes_what_the_user_chose();
+    the_filter_follows_the_list();
+    a_list_that_cannot_be_read_says_why();
     the_hint_shows_after_a_moment();
     return 0;
 }

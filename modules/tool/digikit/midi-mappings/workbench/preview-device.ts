@@ -31,9 +31,14 @@ export class SampleDevice {
     return this.#mappings.find((mapping) => mapping.slot === slot);
   }
 
-  /** The slot holds a different knob from now on. */
-  replace(slot: number, name: string): void {
-    this.mapping(slot)!.name = name;
+  /** The slot holds another mapping from now on: a delete and a LEARN that used the slot again. */
+  replace(slot: number, name: string, number: number): void {
+    Object.assign(this.mapping(slot)!, { name, number });
+    this.#revision++;
+  }
+
+  remove(slot: number): void {
+    this.#mappings.splice(this.#mappings.indexOf(this.mapping(slot)!), 1);
     this.#revision++;
   }
 
@@ -42,25 +47,24 @@ export class SampleDevice {
       const rest = this.#mappings.filter((mapping) => mapping.slot >= first).toSorted((a, b) => a.slot - b.slot);
       return {
         revision: this.#revision,
-        mappings: rest.slice(0, LIST_PAGE).map((mapping) => ({ ...mapping, state: mapping.state ?? State.WORKS, knob: knobOf(mapping) })),
+        mappings: rest.slice(0, LIST_PAGE).map((mapping) => ({ slot: mapping.slot, name: mapping.name, state: mapping.state ?? State.WORKS, record: recordOf(mapping) })),
         next: rest.length > LIST_PAGE ? rest[LIST_PAGE]!.slot : 0,
       };
     },
-    change: ({ slot, knob, number, channel, from, to }) => {
+    change: ({ slot, seen, number, channel, from, to }) => {
       const mapping = this.mapping(slot);
-      if (!mapping || knob?.item !== knobOf(mapping).item) return { refusal: Refusal.CHANGED };
+      if (!mapping || !isSeen(mapping, seen)) return { refusal: Refusal.CHANGED };
       if (this.refuse !== Refusal.NONE) return { refusal: this.refuse };
       Object.assign(mapping, { number, channel, from, to });
       this.#revision++;
       return { refusal: Refusal.NONE };
     },
-    delete: ({ slot, knob }) => {
+    delete: ({ slot, seen }) => {
       const mapping = this.mapping(slot);
       if (!mapping) return { refusal: Refusal.NONE };
-      if (knob?.item !== knobOf(mapping).item) return { refusal: Refusal.CHANGED };
+      if (!isSeen(mapping, seen)) return { refusal: Refusal.CHANGED };
       if (this.refuse !== Refusal.NONE) return { refusal: this.refuse };
-      this.#mappings.splice(this.#mappings.indexOf(mapping), 1);
-      this.#revision++;
+      this.remove(slot);
       return { refusal: Refusal.NONE };
     },
     learnStart: () => {
@@ -77,9 +81,16 @@ export class SampleDevice {
 }
 
 // the sample's knobs are told apart by their names
-const knobOf = (mapping: SampleMapping) => ({
-  target: mapping.track,
+const recordOf = (mapping: SampleMapping) => ({
+  source: 0x10 | mapping.channel,
+  number: mapping.number,
+  target: 0x20 | mapping.track,
+  from: mapping.from,
+  to: mapping.to,
   code: 0,
   module: 1,
   item: [...mapping.name].reduce((hash, c) => (hash * 31 + c.charCodeAt(0)) >>> 0, 0),
 });
+
+const isSeen = (mapping: SampleMapping, seen: Partial<ReturnType<typeof recordOf>> | undefined) =>
+  Object.entries(recordOf(mapping)).every(([field, value]) => seen?.[field as keyof ReturnType<typeof recordOf>] === value);

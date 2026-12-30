@@ -30,7 +30,7 @@ mapping_screen_shown mapping_screen_draw(const dk_canvas *c, const mapping_scree
         dk_detail_list_advance(c, s->list, s->scroll);
         shown.list_rows = dk_detail_list_draw(c, s->list);
     } else {
-        dk_empty_page_draw(c, s->empty_picture, s->empty_words, "LEARN");
+        dk_empty_page_draw(c, s->empty_picture, s->empty_words, s->empty_hint);
     }
     if (s->menu)
         shown.panel_rows = dk_side_panel_draw(c, s->menu, 0);

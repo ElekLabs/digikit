@@ -20,6 +20,8 @@ typedef struct panel_cursor {
 
 /* A panel of `count` rows of `view` with the cursor on `at`. */
 void panel_cursor_open(panel_cursor *p, dk_ui_view *view, uint32_t count, uint32_t at);
+/* The panel has `count` rows now; the cursor goes to `at`. */
+void panel_cursor_rows(panel_cursor *p, uint32_t count, uint32_t at);
 /* A key or a turn. A panel takes every one. */
 panel_answer panel_cursor_key(panel_cursor *p, const dk_input_event *e);
 /* The row under the cursor. */

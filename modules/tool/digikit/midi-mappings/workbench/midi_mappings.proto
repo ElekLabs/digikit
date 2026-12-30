@@ -11,12 +11,13 @@ service Mappings {
   // no more. revision changes when the list can be different. A page that gets two revisions reads the list
   // again from the start.
   rpc List(ListRequest) returns (ListReply);
-  // Gives the mapping in a slot a new range, channel and CC number. The request holds all four values and names
-  // the knob that the page saw: a slot that holds a different knob answers REFUSAL_CHANGED and writes nothing.
+  // Gives the mapping in a slot a new range, channel and CC number. The request holds the record that the page
+  // saw: when the slot holds a different record now, the answer is REFUSAL_CHANGED and nothing is written. A
+  // slot that holds the new values already answers as success.
   rpc Change(ChangeRequest) returns (WriteReply) {
     option idempotency_level = IDEMPOTENT;
   }
-  // Deletes the mapping of the named knob in a slot. A slot that is empty already answers as success.
+  // Deletes the mapping that the page saw in a slot. A slot that is empty already answers as success.
   rpc Delete(DeleteRequest) returns (WriteReply) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -53,7 +54,7 @@ enum Refusal {
   REFUSAL_BUSY = 7;
   REFUSAL_UPDATE_DIGIKIT = 8;
   REFUSAL_NOT_SAVED = 9;
-  // The slot holds a different knob now.
+  // The slot holds a different mapping now.
   REFUSAL_CHANGED = 10;
 }
 
@@ -65,31 +66,29 @@ enum Stage {
   STAGE_CONTROL = 2;
 }
 
-// The knob of a mapping, as the device saves it.
-message Knob {
-  // The kind of the knob and the track (dk_midi_mapping.target).
-  uint32 target = 1;
+// A mapping as the device saves it (dk_midi_mapping). It says which mapping a slot holds.
+message Record {
+  // The kind of the source in the high 4 bits, the MIDI channel from 0 in the low 4 bits.
+  uint32 source = 1;
+  // The CC number.
+  uint32 number = 2;
+  // The kind of the knob in the high 3 bits, the track in the low 5 bits (16 is the FX track).
+  uint32 target = 3;
+  // The knob's value at CC value 0 and at CC value 127.
+  uint32 from = 4;
+  uint32 to = 5;
   // The firmware's code of a stock knob; 0 for a knob of a module.
-  uint32 code = 2;
-  // The knob of a module (dk_midi_mapping.param).
-  uint32 module = 3;
-  uint32 item = 4;
+  uint32 code = 6;
+  // The knob of a module.
+  uint32 module = 7;
+  uint32 item = 8;
 }
 
 message Mapping {
   uint32 slot = 1;
-  Knob knob = 2;
-  // From 0; 16 is the FX track.
-  uint32 track = 3;
-  string name = 4 [(dk.max_len) = 31];
-  State state = 5;
-  // The CC number.
-  uint32 number = 6;
-  // The MIDI channel, from 0.
-  uint32 channel = 7;
-  // The knob's value at CC value 0 and at CC value 127.
-  uint32 from = 8;
-  uint32 to = 9;
+  Record record = 2;
+  string name = 3 [(dk.max_len) = 31];
+  State state = 4;
 }
 
 message ListRequest {
@@ -104,8 +103,9 @@ message ListReply {
 
 message ChangeRequest {
   uint32 slot = 1;
-  Knob knob = 2;
+  Record seen = 2;
   uint32 number = 3;
+  // The MIDI channel, from 0.
   uint32 channel = 4;
   uint32 from = 5;
   uint32 to = 6;
@@ -113,7 +113,7 @@ message ChangeRequest {
 
 message DeleteRequest {
   uint32 slot = 1;
-  Knob knob = 2;
+  Record seen = 2;
 }
 
 message LearnStartRequest {

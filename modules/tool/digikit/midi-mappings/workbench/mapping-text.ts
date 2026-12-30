@@ -1,14 +1,18 @@
 // The page's words: the groups of the list, what a mapping is, the steps of LEARN and why something was not done.
 import { queryErrorText, type QueryError, type QueryOutcome } from '@digi/module-ui';
-import { Refusal, Stage, State, type LearnReply, type Mapping, type WriteReply } from './gen/midi_mappings_pb.js';
+import { Refusal, Stage, State, type LearnReply, type Mapping, type Record as SavedRecord, type WriteReply } from './gen/midi_mappings_pb.js';
 
 const FX_TRACK = 16;
 
 export const trackName = (track: number) => (track === FX_TRACK ? 'FX' : `Track ${track + 1}`);
 
+// the record's fields hold two values each (dk_midi_mapping)
+export const trackOf = (record: Pick<SavedRecord, 'target'> | undefined) => (record?.target ?? 0) & 0x1f;
+export const channelOf = (record: Pick<SavedRecord, 'source'> | undefined) => (record?.source ?? 0) & 0xf;
+
 /** The mappings by group, in the order of the device's screen: by track, FX after the tracks, unusable records last. */
 export function trackGroups(mappings: readonly Mapping[]): { title: string; slots: number[] }[] {
-  const order = (m: Mapping) => (m.state === State.UNUSABLE ? FX_TRACK + 1 : m.track);
+  const order = (m: Mapping) => (m.state === State.UNUSABLE ? FX_TRACK + 1 : trackOf(m.record));
   const groups = new Map<number, number[]>();
   for (const mapping of mappings.toSorted((a, b) => order(a) - order(b) || a.slot - b.slot)) {
     const slots = groups.get(order(mapping));
@@ -18,7 +22,7 @@ export function trackGroups(mappings: readonly Mapping[]): { title: string; slot
   return [...groups].map(([group, slots]) => ({ title: group > FX_TRACK ? 'Unknown' : trackName(group), slots }));
 }
 
-export const sourceText = (mapping: Pick<Mapping, 'number' | 'channel'>) => `CC ${mapping.number}, channel ${mapping.channel + 1}`;
+export const sourceText = (record: SavedRecord | undefined) => `CC ${record?.number ?? 0}, channel ${channelOf(record) + 1}`;
 
 const states: Record<State, string> = {
   [State.WORKS]: '',

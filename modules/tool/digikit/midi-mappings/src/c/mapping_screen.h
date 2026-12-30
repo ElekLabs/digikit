@@ -8,6 +8,7 @@ typedef struct mapping_screen {
     const dk_detail_list_view *list; /* NULL: the empty page */
     const dk_glyph *empty_picture;   /* of the empty page */
     const char *empty_words;         /* the words of the empty page */
+    const char *empty_hint;          /* the word of its hint, or NULL */
     const dk_side_panel_view
         *filter; /* NULL, or the filter; `list` is then drawn as names beside it */
     const dk_side_panel_view *menu; /* NULL, or the menu over the list */

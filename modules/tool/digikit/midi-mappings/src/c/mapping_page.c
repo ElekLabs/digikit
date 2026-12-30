@@ -35,6 +35,18 @@ static void follow(mapping_page *p)
     if (row >= 0)
         move_to(p, (uint32_t)row);
     note_slot(p);
+    group_filter_follow(&p->filter, &p->list);
+}
+
+/* Takes the mapping under the cursor as the one that a DELETE means. */
+static void take_target(mapping_page *p)
+{
+    const dk_midi_row *row = mapping_rows_at(&p->rows, mapping_page_cursor(p));
+    p->has_target = row != 0;
+    if (row) {
+        p->target.slot = row->slot;
+        p->target.mapping = row->mapping;
+    }
 }
 
 /* Shows the group `only`, on its first mapping. */
@@ -54,6 +66,7 @@ void mapping_page_open(mapping_page *p, const mapping_page_effects *fx, dk_ui_vi
     p->note = MAPPING_REFUSAL_NONE;
     p->used = fx->blocks();
     p->idle = 0;
+    p->has_target = 0;
     mapping_menu_close(&p->menu);
     group_filter_close(&p->filter);
     mapping_list_open(&p->list, &fx->source);
@@ -82,24 +95,31 @@ int mapping_page_is_empty(const mapping_page *p)
     return p->list.count == 0;
 }
 
+mapping_refusal mapping_page_refusal(const mapping_page *p)
+{
+    return p->note ? p->note : p->list.failed;
+}
+
 int mapping_page_hints(const mapping_page *p)
 {
     return p->idle && !p->menu.open && !p->filter.open;
 }
 
-static void remove_row(mapping_page *p)
+/* Deletes the target, when the service still has it. A slot that was used again holds a mapping that the user did not choose. */
+static void remove_target(mapping_page *p)
 {
-    const dk_midi_row *mapping = mapping_rows_at(&p->rows, mapping_page_cursor(p));
-    if (!mapping)
-        return;
-    p->note = mapping_refusal_of(p->fx->remove(mapping->slot));
     mapping_page_poll(p);
+    if (p->has_target && mapping_list_find(&p->list, &p->target)) {
+        p->note = mapping_refusal_of(p->fx->remove(p->target.slot));
+        mapping_page_poll(p);
+    }
+    p->has_target = 0;
 }
 
 static mapping_page_answer act(mapping_page *p, mapping_action action)
 {
     if (action == MAPPING_ACTION_DELETE) {
-        remove_row(p);
+        remove_target(p);
     } else if (action == MAPPING_ACTION_LEARN) {
         p->note = mapping_refusal_of(p->fx->learn());
         if (!p->note)
@@ -116,13 +136,16 @@ static mapping_page_answer list_key(mapping_page *p, const dk_input_event *e)
     const int tap = key && !down && (e->flags & DK_INPUT_FLAG_TAP);
     /* FUNC + NO deletes; the list would take it as NO. It acts on the release and takes the press with it */
     if (key && e->control == DK_KEY_NO && (e->flags & DK_INPUT_FLAG_FUNC) && (down || tap)) {
-        if (tap)
-            remove_row(p);
+        if (down)
+            take_target(p);
+        else
+            remove_target(p);
         return MAPPING_PAGE_TAKEN;
     }
     /* the panels open on the press; an empty list has no cursor, so these are not left to the list */
     if (down && e->control == DK_KEY_RIGHT && !(e->flags & DK_INPUT_FLAG_FUNC)) {
-        mapping_menu_open(&p->menu, p->view, p->slot != MAPPING_SLOTS);
+        take_target(p);
+        mapping_menu_open(&p->menu, p->view, p->has_target);
         return MAPPING_PAGE_TAKEN;
     }
     if (down && e->control == DK_KEY_LEFT && !(e->flags & DK_INPUT_FLAG_FUNC)) {

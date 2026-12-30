@@ -25,29 +25,28 @@
 #define MAPPINGS_Stage_STAGE_KNOB 1
 #define MAPPINGS_Stage_STAGE_CONTROL 2
 
-/* Knob */
-#define mappings_Knob_MAX_SIZE 24u
+/* Record */
+#define mappings_Record_MAX_SIZE 48u
 typedef struct {
+    uint32_t source;
+    uint32_t number;
     uint32_t target;
+    uint32_t from;
+    uint32_t to;
     uint32_t code;
     uint32_t module;
     uint32_t item;
-} mappings_Knob;
+} mappings_Record;
 
 /* Mapping */
-#define mappings_Mapping_MAX_SIZE 106u
+#define mappings_Mapping_MAX_SIZE 100u
 typedef struct {
     uint32_t slot;
-    mappings_Knob knob;
-    uint8_t has_knob;
-    uint32_t track;
+    mappings_Record record;
+    uint8_t has_record;
     char name[32];
     uint32_t name_len;
     int32_t state;
-    uint32_t number;
-    uint32_t channel;
-    uint32_t from;
-    uint32_t to;
 } mappings_Mapping;
 
 /* ListRequest */
@@ -57,7 +56,7 @@ typedef struct {
 } mappings_ListRequest;
 
 /* ListReply */
-#define mappings_ListReply_MAX_SIZE 768u
+#define mappings_ListReply_MAX_SIZE 726u
 typedef struct {
     uint32_t revision;
     mappings_Mapping mappings[7];
@@ -66,11 +65,11 @@ typedef struct {
 } mappings_ListReply;
 
 /* ChangeRequest */
-#define mappings_ChangeRequest_MAX_SIZE 56u
+#define mappings_ChangeRequest_MAX_SIZE 80u
 typedef struct {
     uint32_t slot;
-    mappings_Knob knob;
-    uint8_t has_knob;
+    mappings_Record seen;
+    uint8_t has_seen;
     uint32_t number;
     uint32_t channel;
     uint32_t from;
@@ -78,11 +77,11 @@ typedef struct {
 } mappings_ChangeRequest;
 
 /* DeleteRequest */
-#define mappings_DeleteRequest_MAX_SIZE 32u
+#define mappings_DeleteRequest_MAX_SIZE 56u
 typedef struct {
     uint32_t slot;
-    mappings_Knob knob;
-    uint8_t has_knob;
+    mappings_Record seen;
+    uint8_t has_seen;
 } mappings_DeleteRequest;
 
 /* LearnStartRequest */
