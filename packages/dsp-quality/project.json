@@ -13,6 +13,10 @@
   "targets": {
     "build": {
       "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/dsp-motion-bin.mjs",
+        "cwd": "."
+      },
       "cache": false,
       "parallelism": true,
       "description": "Builds dsp-motion into dist/bin/dsp-motion with its hash and the SHARC core libraries it loads (tools/nx/dsp-motion-bin.mjs). Uncached: cargo decides; the hash file is the cache key of the tasks that run it.",
