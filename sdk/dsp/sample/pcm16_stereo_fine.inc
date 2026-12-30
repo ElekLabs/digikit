@@ -35,6 +35,10 @@
 
 // Words of the reader's state behind the cursor: mode, the last rate, and 22 frames [left, right] of history.
 #define DK_SAMPLE_FINE_STATE_WORDS 46
+// The frames around the cursor that a read's six-frame window takes: a caller that moves a piece's edge onto the cursor
+// leaves this room (see EDGES above).
+#define DK_SAMPLE_FINE_FRAMES_BEHIND 2
+#define DK_SAMPLE_FINE_FRAMES_AHEAD 3
 // mode
 #define DK_FINE_FRESH 0
 #define DK_FINE_DIRECT 1

@@ -151,14 +151,15 @@ def model(
         if loop:
             travel = (mag >> 11) + 1
             index = pos // 65536
+            behind, ahead = fine_reader_ref.FRAMES_BEHIND, fine_reader_ref.FRAMES_AHEAD
             if not reverse:
-                near = lo + 2 if lo > last_lo else lo
+                near = lo + behind if lo > last_lo else lo
                 if index < near and index + travel + 1 < hi:
-                    lo = max(index - 2, 0)
+                    lo = max(index - behind, 0)
             else:
-                near = hi - 3 if hi < last_hi else hi
+                near = hi - ahead if hi < last_hi else hi
                 if index >= near and index - travel >= lo:
-                    hi = min(index + 4, len(plane))
+                    hi = min(index + 1 + ahead, len(plane))
         forced = not lo <= pos // 65536 < hi
         if forced and loop and lo < hi:
             if moved is not None:

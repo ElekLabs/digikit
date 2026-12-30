@@ -21,6 +21,8 @@ def table_words(include: str) -> np.ndarray:
 
 
 TAPS = 6
+# the reader's DK_SAMPLE_FINE_FRAMES_BEHIND and _AHEAD: the window around the cursor
+FRAMES_BEHIND, FRAMES_AHEAD = 2, 3
 # 256 rows of six weights
 TABLE = table_words("sample/sinc6_table.inc").reshape(256, TAPS)
 # the 12 side weights and one spare word
