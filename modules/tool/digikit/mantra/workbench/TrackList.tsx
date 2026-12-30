@@ -5,7 +5,7 @@ import type { MantraStore, TrackView } from './mantra-store';
 import { stripSteps, stripText } from './steps';
 
 /**
- * One row for each voice track: number, switch, generator and playing steps.
+ * One row for each voice track: number, switch, generator and the state of its steps.
  * The row's button selects it.
  */
 export default function TrackList(props: { store: MantraStore }) {
@@ -53,12 +53,13 @@ export default function TrackList(props: { store: MantraStore }) {
               >
                 <span class="mt-num">{view().track + 1}</span>
                 <span class="mt-gen">{label(view())}</span>
-                <Show when={view().on && !view().blocked && !view().gone} fallback={<span class="mt-strip-gap" />}>
+                <Show when={view().on && !view().blocked && !view().gone && view().trigs} fallback={<span class="mt-strip-gap" />}>
                   <StepCells
                     steps={stripSteps(view().length)}
                     mask={view().mask}
+                    trigs={view().trigs}
                     size="small"
-                    label={view().mask ? stripText(view().mask!, stripSteps(view().length).length) : undefined}
+                    label={view().mask ? stripText(view().mask!, view().trigs!, stripSteps(view().length).length) : undefined}
                   />
                 </Show>
                 <Show when={!view().on}>

@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import StepCells from '../StepCells';
-import { rowsOf } from '../steps';
-import type { ShownStep, StepState } from './shown-steps';
+import { rowsOf, type StepState } from '../steps';
+import type { ShownStep } from './shown-steps';
 import './step-sequencer.css';
 
 const STATE_TEXT: Record<StepState, string> = { plays: 'plays', rests: 'rests', empty: 'no trig' };
@@ -47,7 +47,6 @@ export default function StepSequencer(props: {
           {(row) => (
             <StepCells
               steps={row}
-              mask={undefined}
               cell={(step) => {
                 // a button of a step that the track just lost can update once more
                 const shown = () => props.steps[step] ?? { state: 'empty', trig: false, changed: false };

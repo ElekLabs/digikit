@@ -191,6 +191,11 @@ uint32_t mantra_voice_track_length(uint32_t track)
     return track_at(track) ? track_reader_length(track) : 0;
 }
 
+int mantra_voice_track_trigs(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES])
+{
+    return track_at(track) ? track_reader_trigs(track, out) : 0;
+}
+
 uint32_t mantra_voice_track_count(void)
 {
     return track_count;

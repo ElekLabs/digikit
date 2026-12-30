@@ -124,11 +124,14 @@ static void draw(void *arg, const dk_canvas *canvas)
     draw_dots(canvas, &f.in);
     if (f.in.track < 0)
         return;
+    uint8_t trigs[GENERATOR_MASK_BYTES];
+    if (!mantra_voice_track_trigs((uint32_t)f.in.track, trigs))
+        return; /* No row, as with an unknown length. */
     uint8_t mask[GENERATOR_MASK_BYTES];
     uint32_t pass;
     (void)mantra_current_steps((uint32_t)f.in.track, &pass, mask);
     const mantra_steps steps = mantra_steps_make(&f.in);
-    mantra_steps_draw(canvas, &steps, mask);
+    mantra_steps_draw(canvas, &steps, mask, trigs);
 }
 
 /* A Freeze stores off first, and mutes only when that write succeeded. The track is still

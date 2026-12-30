@@ -45,6 +45,9 @@ const RECORD = 0x10;
 const PAGE_WORD = 0x18;
 const STEPS_X = 22;
 const STEPS_Y = 46;
+// the dot of a step with no trig, from the step's corner
+const DOT_X = 2;
+const DOT_Y = 3;
 const GROUP_PITCH = 26;
 const STEP_PITCH = 6;
 const WITHIN = { withinMs: 10_000, intervalMs: 100 } as const;
@@ -128,15 +131,18 @@ cardRigs('key capture: a key held under a module page is released to the stock v
 
     // the project's settings value record: project pointer, settings at +0x30, the record at settings + 0x10, the page word at record + 0x18
     const pageOf = async () => guestWord(rt.session, (await guestWord(rt.session, (await guestWord(rt.session, decl('cf.project.value.project_ptr'))) + SETTINGS + RECORD)) + PAGE_WORD);
-    // the steps row (mantra_steps.c): the top-left pixel of each box is lit when drawn
-    const boxes = async () => {
+    // the steps row (mantra_steps.c): a step with a trig lights its corner, a step with no trig its dot
+    const steps = async () => {
       const got = await rt.session.client.framebufferGet({ data: true });
       const frame = new Uint8Array(Buffer.from(got.data_b64!, 'base64'));
       let drawn = 0;
-      for (let at = 0; at < 16; at++) if (oledPixel(frame, STEPS_X + GROUP_PITCH * Math.floor(at / 4) + STEP_PITCH * (at % 4), STEPS_Y)) drawn++;
+      for (let at = 0; at < 16; at++) {
+        const x = STEPS_X + GROUP_PITCH * Math.floor(at / 4) + STEP_PITCH * (at % 4);
+        if (oledPixel(frame, x, STEPS_Y) || oledPixel(frame, x + DOT_X, STEPS_Y + DOT_Y)) drawn++;
+      }
       return drawn;
     };
-    const rowAndPage = async () => ({ page: await pageOf(), boxes: await boxes() });
+    const rowAndPage = async () => ({ page: await pageOf(), steps: await steps() });
     const stack = async () => (await readViewStack(emulatorRead(rt.session), facts)).map((v) => v.view);
 
     const before = await stack();
@@ -146,9 +152,9 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     const held = await stack();
     await rt.ui.tap('PAGE', { until: { stack: (now) => now.length === held.length + 1 && now[0]!.view !== held[0], what: 'the mantra page to open on TRK + PAGE' } });
     await rt.ui.hold('TRK', false, { stack: (now) => now.length === before.length + 1, what: 'the TRK view to leave under the page' });
-    await pollUntil(rt.clock, rowAndPage, (now) => now.page === 0 && now.boxes === 16, { ...WITHIN, message: 'the page to start on page 0 with 16 boxes' });
+    await pollUntil(rt.clock, rowAndPage, (now) => now.page === 0 && now.steps === 16, { ...WITHIN, message: 'the page to start on page 0 with 16 steps' });
 
-    await rt.ui.tap('PAGE', { until: { state: rowAndPage, done: (now) => now.page === 1 && now.boxes === secondPage, what: `the firmware's page to be 1 and the row ${secondPage} boxes after PAGE` } });
+    await rt.ui.tap('PAGE', { until: { state: rowAndPage, done: (now) => now.page === 1 && now.steps === secondPage, what: `the firmware's page to be 1 and the row ${secondPage} steps after PAGE` } });
     await rt.ui.tap('NO', { until: { stack: (now) => now.length === before.length, what: 'NO to close the page' } });
     await rt.session.expectNoFault('knob page steps');
   });

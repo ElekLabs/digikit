@@ -11,7 +11,7 @@ import {
 } from '@digi/module-ui';
 import page from '../workbench/index';
 import { Mantra } from '../workbench/gen/mantra_pb.js';
-import { FakeDevice, track } from './page-support/fake-device';
+import { FakeDevice, maskOf, track } from './page-support/fake-device';
 import { allByRole, byRole } from './page-support/page-queries';
 
 const schema = { module: 'digikit/mantra', name: 'Mantra', version: 1, settings: [] } as const;
@@ -23,9 +23,10 @@ afterEach(() => {
 });
 
 /** The page over the memory channel, answered by the fake device. */
-function open(device: FakeDevice) {
+/** `lacks`: a method that the mantra on the device does not have. */
+function open(device: FakeDevice, lacks?: string) {
   const handlers = Object.fromEntries(
-    (['getGenerator', 'getParam', 'getTracks', 'setTrack', 'getState', 'preview'] as const).map((method) => [
+    (['getGenerator', 'getParam', 'getTracks', 'setTrack', 'getState', 'getTrigs', 'preview'] as const).filter((method) => method !== lacks).map((method) => [
       method,
       async (request: never) => {
         const out = await (device.service[method] as (r: never) => Promise<{ ok: boolean; value?: unknown }>)(request);
@@ -252,19 +253,47 @@ describe('a number that follows the length of the track', () => {
 });
 
 describe('the steps that play', () => {
-  it('lights exactly the steps of the mask, in the list and in the passes', async () => {
-    const device = new FakeDevice(tracks({ 0: { on: true } })); // the fake device's mask 0x55: every other step
+  it('fills the trigs that the mask picks, outlines the other trigs and leaves the steps with no trig dark, in the list and in the passes', async () => {
+    const device = new FakeDevice(tracks({ 0: { on: true } })); // the fake device's mask 0x55: steps 1, 3, 5, ...
+    device.trigs.set(0, maskOf(1, 2, 13, 14));
     const { host } = open(device);
     await ready(host);
     await vi.waitFor(() => expect(allByRole(host, 'img', /^Now/)).toHaveLength(1));
-    const now = allByRole(host, 'img', /^Now/)[0]!;
-    expect(now.querySelectorAll('.mt-cell.on')).toHaveLength(8);
-    expect(host.querySelector('.mt-rows li')?.querySelectorAll('.mt-cell.on')).toHaveLength(8);
+    for (const cells of [allByRole(host, 'img', /^Now/)[0]!, allByRole(host, 'img', /^Playing now/)[0]!]) {
+      const states = [...cells.querySelectorAll('.mt-cell')].map((cell) => (cell.classList.contains('on') ? 'plays' : cell.classList.contains('rests') ? 'rests' : ''));
+      expect(states).toEqual(['plays', 'rests', '', '', '', '', '', '', '', '', '', '', 'plays', 'rests', '', '']);
+    }
+    expect(allByRole(host, 'img', /^Now/)[0]!.getAttribute('aria-label')).toBe('Now: 2 of 4 trigs play: 1, 13');
+    expect(allByRole(host, 'img', /^Playing now/)[0]!.getAttribute('aria-label')).toBe('Playing now: 2 of 4 trigs play');
+  });
+
+  it('says that a track with no trigs has none', async () => {
+    const device = new FakeDevice(tracks({ 0: { on: true } }));
+    device.trigs.set(0, maskOf());
+    const { host } = open(device);
+    await ready(host);
+    await vi.waitFor(() => expect(host.querySelector('.mt-passes')?.textContent).toContain('This track has no trigs to play.'));
+    expect(allByRole(host, 'img', 'This track has no trigs to play.')).toHaveLength(1);
+    expect(host.querySelectorAll('.mt-cell.on, .mt-cell.rests')).toHaveLength(0);
+  });
+
+  it.each([
+    ['the trigs are unknown', 'The trigs are not known yet.', undefined],
+    ['the mantra on the device is older', 'Update Mantra on the device to see the steps.', 'getTrigs'],
+  ])('draws no steps and says why when %s', async (_case, text, lacks) => {
+    const device = new FakeDevice(tracks({ 0: { on: true } }));
+    device.trigs.set(0, new Uint8Array(0));
+    const { host } = open(device, lacks);
+    await ready(host);
+    await vi.waitFor(() => expect(device.count('preview')).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(host.querySelector('.mt-passes')?.textContent).toContain(text));
+    expect(host.querySelector('.mt-rows li .mt-cells')).toBeNull();
+    expect(allByRole(host, 'img')).toHaveLength(0);
   });
 });
 
 describe('the steps of a short track', () => {
-  it('draws only the steps the track has in the list, and says how many play', async () => {
+  it('draws only the steps the track has in the list, and says how many trigs play', async () => {
     const device = new FakeDevice(tracks({ 0: { on: true } }));
     device.stateLength = 12;
     const { host } = open(device);
@@ -273,7 +302,7 @@ describe('the steps of a short track', () => {
     const strip = allByRole(host, 'img', /^Playing now/)[0]!;
     expect(strip.querySelectorAll('.mt-cell')).toHaveLength(12);
     expect(strip.querySelectorAll('.mt-cell.on')).toHaveLength(6);
-    expect(strip.getAttribute('aria-label')).toBe('Playing now: 6 of 12 steps');
+    expect(strip.getAttribute('aria-label')).toBe('Playing now: 6 of 12 trigs play');
   });
 });
 
@@ -282,10 +311,10 @@ describe('the next passes', () => {
     const device = new FakeDevice(tracks({ 0: { on: true } }));
     const { host } = open(device);
     await ready(host);
-    await vi.waitFor(() => expect(allByRole(host, 'img', /steps play/)).toHaveLength(8));
-    const rows = allByRole(host, 'img', /steps play/).map((el) => el.getAttribute('aria-label'));
-    expect(rows[0]).toBe('Now: 8 of 16 steps play: 1, 3, 5, 7, 9, 11, 13, 15');
-    expect(rows[1]).toMatch(/^\+1: 8 of 16 steps play: 2, 4/);
+    await vi.waitFor(() => expect(allByRole(host, 'img', /^(Now|\+\d): /)).toHaveLength(8));
+    const rows = allByRole(host, 'img', /^(Now|\+\d): /).map((el) => el.getAttribute('aria-label'));
+    expect(rows[0]).toBe('Now: 8 of 16 trigs play: 1, 3, 5, 7, 9, 11, 13, 15');
+    expect(rows[1]).toMatch(/^\+1: 8 of 16 trigs play: 2, 4/);
     expect(rows[7]).toMatch(/^\+7:/);
   });
 
@@ -294,9 +323,9 @@ describe('the next passes', () => {
     device.previewLength = 12;
     const { host } = open(device);
     await ready(host);
-    await vi.waitFor(() => expect(allByRole(host, 'img', /steps play/)).toHaveLength(8));
+    await vi.waitFor(() => expect(allByRole(host, 'img', /^(Now|\+\d): /)).toHaveLength(8));
     const first = allByRole(host, 'img', /^Now/)[0]!;
-    expect(first.getAttribute('aria-label')).toContain('of 12 steps');
+    expect(first.getAttribute('aria-label')).toContain('of 12 trigs');
     expect(first.querySelectorAll('.mt-cell')).toHaveLength(12);
   });
 
