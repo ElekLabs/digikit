@@ -38,10 +38,7 @@
     "tests/loop-load.device.test.ts"
   ],
   "dsp": "sharc",
-  "devices": [
-    "dt2",
-    "dn2"
-  ],
+  "devices": { "where": "capabilities.dsp", "is": "sharc" },
   "firmwareOnly": "all 16 voices of SHOT in the fade of a loop render in the running firmware with no fault or stall (and on the Digitone II a stock track beside them sounds as before)",
   "modules": [
     "digikit/shot",
@@ -63,7 +60,7 @@
 {
         "files": ["tests/loop-play.device.test.ts"],
         "dsp": "link",
-        "devices": ["dt2", "dn2"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "firmwareOnly": "a project load keeps the old values, the firmware's own setter takes the switch of an old loop while a held trig records a p-lock, the sound's value of PLAY decides beside a lock of the held step, and live recording",
         "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
         "plusdrive": true,
