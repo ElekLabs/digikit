@@ -102,7 +102,7 @@ fn zoom_brings_a_marker_outside_the_view_to_the_centre() {
     vp.sync(FRAMES, WIDTH, 0, 40_000);
     vp.sync(FRAMES, WIDTH, 0, 40_000);
     let mut again = vp;
-    again.end_active = 0;
+    again.active = 0;
     again.zoom(8);
     let r = again.reading();
     assert_eq!(r.window.span, 3000);
@@ -320,4 +320,35 @@ fn the_proportion_is_exact_against_the_64_bit_product() {
     }
     assert_eq!(fraction(1 << 25, 0x7f00, 0x7f00), 1 << 25);
     assert_eq!(fraction((1 << 25) - 1, 300, (1 << 25) - 1), 300);
+}
+
+#[test]
+fn the_third_marker_becomes_active_when_it_changes_and_the_view_follows_it() {
+    let mut vp = zoomed(24);
+    // the first one is only taken
+    vp.mark_loop(frame(0x3000));
+    assert_eq!(vp.reading().end_active, 0);
+    vp.mark_loop(frame(0x4000));
+    let r = vp.sync(FRAMES, WIDTH, 0, FRAMES);
+    assert_eq!(r.end_active, 2);
+    assert!(r.window.first <= frame(0x4000) && frame(0x4000) <= r.window.first + r.window.span);
+    // START or END changed in the same draw goes before it
+    vp.mark_loop(frame(0x4100));
+    assert_eq!(vp.sync(FRAMES, WIDTH, 0, FRAMES - 1).end_active, 1);
+    // entering the page makes START active again, and the same third marker stays quiet
+    vp.enter(FRAMES, WIDTH, 0, FRAMES - 1);
+    vp.mark_loop(frame(0x4100));
+    assert_eq!(vp.sync(FRAMES, WIDTH, 0, FRAMES - 1).end_active, 0);
+}
+
+#[test]
+fn a_new_sample_keeps_the_third_marker_so_that_its_next_turn_is_seen() {
+    let mut vp = SampleViewport::new();
+    // a page gives the third marker before its first call, which resets the view
+    vp.mark_loop(100);
+    vp.enter(FRAMES, WIDTH, 0, FRAMES);
+    vp.mark_loop(100);
+    assert_eq!(vp.sync(FRAMES, WIDTH, 0, FRAMES).end_active, 0);
+    vp.mark_loop(200);
+    assert_eq!(vp.sync(FRAMES, WIDTH, 0, FRAMES).end_active, 2);
 }

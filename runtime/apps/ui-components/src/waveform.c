@@ -33,6 +33,8 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
         peaks.held_first = view->held_first;
         peaks.held_span = view->held_span;
         peaks.held_cols = view->held_cols;
+        peaks.hatches = view->hatches;
+        peaks.hatch_count = view->hatch_count;
     }
     dk_peaks_draw(c, &peaks, style->peaks);
     if (view->status == DK_WAVEFORM_NO_DETAIL && c->text && c->text_width) {
@@ -45,6 +47,7 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
     markers.start_frame = view->start_frame;
     markers.end_frame = view->end_frame;
     markers.active = view->active;
+    markers.loop_frame = view->loop_frame;
     dk_range_markers_draw(c, &markers, style->markers);
     if (view->playhead)
         dk_playhead_draw(c, &view->window, *view->playhead, style->playhead);

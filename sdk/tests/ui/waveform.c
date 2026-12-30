@@ -1,5 +1,5 @@
-/* Checks the waveform component and its parts: <dk/sample/frame_window.h> (the one frame-to-column rule), the peaks widget (sources of a column, the display gain, the zero line), the range markers (lines, flags,
-   arrows, the rail), the playhead (one inverted column) and the status classes of the composition. Drawing stays in the box. One program, one process. */
+/* Checks the waveform component and its parts: <dk/sample/frame_window.h> (the one frame-to-column rule), the peaks widget (sources of a column, the display gain, the zero line), the range markers (lines, triangles,
+   arrows, the rail, the loop start), the hatched parts, the playhead (one inverted column) and the status classes of the composition. Drawing stays in the box. One program, one process. */
 #include <assert.h>
 #include <string.h>
 #include <dk/sample/frame_window.h>
@@ -126,9 +126,11 @@ static void check_marks_over_loud_audio(void)
         assert(bm[y][23] == 1 && bm[y][22] == 0 && bm[y][24] == 0);
         assert(bm[y][70] == (y % 2 == 0) && bm[y][69] == 0 && bm[y][71] == 0);
     }
-    /* START's flag hangs left of its line at the top, END's right of its line at the bottom, each with a clear ring */
-    assert(bm[0][18] == 1 && bm[6][18] == 1 && ring_clear(18, 0, 23, 6));
-    assert(bm[24][75] == 1 && bm[30][75] == 1 && ring_clear(70, 24, 75, 30));
+    /* START's triangle points right from the top of its line, END's left, one row above the rail, each with a clear ring */
+    assert(bm[0][23] == 1 && bm[2][25] == 1 && bm[2][26] == 0 && bm[0][24] == 0 && bm[2][22] == 0);
+    assert(bm[25][70] == 1 && bm[27][68] == 1 && bm[27][67] == 0 && bm[29][69] == 0 &&
+           bm[27][71] == 0);
+    assert(bm[30][23] == 1 && bm[30][47] == 1 && bm[30][70] == 1 && bm[29][47] == 0); /* the rail */
     /* the active marker is the other one: START dotted, END solid */
     v.active = DK_RANGE_END;
     draw(&v, 0);
@@ -138,10 +140,105 @@ static void check_marks_over_loud_audio(void)
     draw(&v, 0);
     assert(bm[2][0] == 1 && ring_clear(0, 0, 2, 4));
     assert(bm[28][94] == 1 && ring_clear(92, 26, 94, 30));
-    /* markers on the two edges of the view keep their lines and flags inside the box (fill asserts it) */
+    /* markers on the two edges of the view keep their lines and triangles inside the box (fill asserts it) */
     v = view(loud, 48000, 0, 48000, 0, 48000);
     draw(&v, 0);
-    assert(bm[10][0] == 1 && bm[0][5] == 1 && bm[24][89] == 1 && bm[24][94] == 1);
+    assert(bm[10][0] == 1 && bm[2][2] == 1 && bm[27][92] == 1 && bm[11][94] == 0);
+}
+
+static void check_loop_start(void)
+{
+    /* START column 0, loop start 47 (active), END 94: the loop start's triangle points into the loop and the rail joins it to END */
+    uint32_t loop = 24000;
+    dk_waveform_view v = view(zero, 48000, 0, 48000, 0, 48000);
+    v.status = DK_WAVEFORM_EMPTY;
+    v.loop_frame = &loop;
+    v.active = DK_RANGE_LOOP;
+    draw(&v, 0);
+    assert(bm[10][47] == 1 && bm[11][47] == 1 && bm[27][49] == 1 && bm[27][45] == 0);
+    assert(bm[30][60] == 1 && bm[30][20] == 0);
+    /* LOOP and END outside the view on the same side: one arrow, for both */
+    loop = 40000;
+    v = view(loud, 48000, 0, 20000, 5000, 46000);
+    v.loop_frame = &loop;
+    draw(&v, 0);
+    assert(bm[28][94] == 1 && bm[26][92] == 1 && bm[25][94] == 0);
+    /* END before the loop start: no rail, and the two triangles turn outwards */
+    loop = 36000;
+    v = view(zero, 48000, 0, 48000, 0, 12000);
+    v.status = DK_WAVEFORM_EMPTY;
+    v.loop_frame = &loop;
+    draw(&v, 0);
+    assert(bm[30][47] == 0 && bm[27][25] == 1 && bm[27][68] == 1);
+}
+
+/* The lit pixels of column x. */
+static int lit(int x)
+{
+    int n = 0;
+    for (int y = 0; y < H; y++)
+        n += bm[y][x];
+    return n;
+}
+
+static void check_hatches(void)
+{
+    dk_peaks_view p = dk_peaks_view_make();
+    p.frames = 9400;
+    p.window.span = 9400;
+    p.window.columns = W;
+    p.overview = loud;
+    p.bins = 512;
+    memset(bm, 0, sizeof bm);
+    dk_peaks_draw(&canvas, &p, 0);
+    int whole = lit(30);
+    /* a part over columns 20 to 40, full height at its end: column 20 is whole, column 40 half dark, column 30 between */
+    dk_peaks_hatch part = {2000, 4000, DK_PEAKS_SIDE_END};
+    p.hatches = &part;
+    p.hatch_count = 1;
+    memset(bm, 0, sizeof bm);
+    dk_peaks_draw(&canvas, &p, 0);
+    assert(lit(19) == whole && lit(20) == whole && lit(41) == whole);
+    assert(lit(40) < lit(30) && lit(30) < whole && lit(40) >= whole / 2);
+    /* the other side mirrors it */
+    part.side = DK_PEAKS_SIDE_FIRST;
+    memset(bm, 0, sizeof bm);
+    dk_peaks_draw(&canvas, &p, 0);
+    assert(lit(40) == whole && lit(20) < lit(30) && lit(30) < whole);
+    /* a part of two columns is hatched, one under a column is not */
+    part = (dk_peaks_hatch){2000, 2200, DK_PEAKS_SIDE_END};
+    memset(bm, 0, sizeof bm);
+    dk_peaks_draw(&canvas, &p, 0);
+    assert(lit(22) < whole && lit(23) == whole);
+    part.end = 2001;
+    memset(bm, 0, sizeof bm);
+    dk_peaks_draw(&canvas, &p, 0);
+    for (int x = 0; x < W; x++)
+        assert(lit(x) == whole);
+    /* a part that begins left of the window keeps the slope it has in the sample: the window from 3000 shows its second half */
+    p.window.first = 3000;
+    p.window.span = 4700;
+    part = (dk_peaks_hatch){2000, 4000, DK_PEAKS_SIDE_END};
+    memset(bm, 0, sizeof bm);
+    dk_peaks_draw(&canvas, &p, 0);
+    assert(lit(0) < whole && lit(20) < lit(0) && lit(21) == whole);
+}
+
+/* A view of the size before the loop start and the hatches: what lies behind it is not read. */
+static void check_older_views(void)
+{
+    unsigned char plain[H][W];
+    uint32_t loop = 24000;
+    dk_peaks_hatch part = {1000, 40000, DK_PEAKS_SIDE_END};
+    dk_waveform_view v = view(loud, 48000, 0, 48000, 4800, 43200);
+    draw(&v, 0);
+    copy(plain);
+    v.loop_frame = &loop;
+    v.hatches = &part;
+    v.hatch_count = 1;
+    v.size = DK_WAVEFORM_VIEW_SIZE_V1;
+    draw(&v, 0);
+    assert(memcmp(plain, bm, sizeof bm) == 0);
 }
 
 static void check_playhead(void)
@@ -404,6 +501,9 @@ int main(void)
     init_peaks();
     check_arrows();
     check_marks_over_loud_audio();
+    check_loop_start();
+    check_hatches();
+    check_older_views();
     check_frame_window();
     check_playhead();
     check_status();

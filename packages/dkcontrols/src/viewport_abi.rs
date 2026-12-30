@@ -70,6 +70,14 @@ pub unsafe extern "C" fn enter(vp: *mut u8, input: *const u8) -> i32 {
     status(state(vp).map(|s| s.take(true, i.frames, i.width, i.start, i.end)))
 }
 
+/// `dk_sample_viewport_loop(vp, frame)`: takes the third marker (`SampleViewport::mark_loop`).
+///
+/// # Safety
+/// `vp` points to a state or is null (refused).
+pub unsafe extern "C" fn mark_loop(vp: *mut u8, frame: u32) -> i32 {
+    status(state(vp).map(|s| s.mark_loop(frame)))
+}
+
 /// `dk_sample_viewport_sync(vp, in, out)`: takes the markers (the one that changed becomes the active one and the view follows it; the same input again changes nothing), then writes the view to `out`.
 /// On a refusal `out` is written zero (when it is not null).
 ///

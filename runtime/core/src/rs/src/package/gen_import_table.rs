@@ -160,4 +160,5 @@ import_table! {
     ("dk_focus_list_shown", own crate::package::focus::dk_focus_list_shown),
     ("dk_focus_list_top", own crate::package::focus::dk_focus_list_top),
     ("dk_param_receive", own crate::package::parameters::calls::dk_param_receive),
+    ("dk_sample_viewport_loop", own crate::package::viewport::dk_sample_viewport_loop),
 }
