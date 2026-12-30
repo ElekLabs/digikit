@@ -49,13 +49,13 @@ sample_records = "_shot_sample_rec"
 "machines.param_rows" = 5
 "machines.page_rows" = 0
 "core.arena" = 864
-"machines.voice_cost" = 7360
+"machines.voice_cost" = 6168
 
 [uses.dn2]
 "machines.param_rows" = 5
 "machines.page_rows" = 1
 "core.arena" = 960
-"machines.voice_cost" = 7604
+"machines.voice_cost" = 5311
 
 [uses.st]
 "machines.param_rows" = 5
