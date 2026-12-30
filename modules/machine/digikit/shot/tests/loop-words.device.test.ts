@@ -64,7 +64,7 @@ describeOn('dt2', 'SHOT LOOP and XFD on the dt2', () => {
     },
   }).fresh();
 
-  test('the knobs, a p-lock, an LFO, a save, a load and a track copy keep the two words, and the stock track its sample', async () => {
+  test('the knobs, a p-lock, an LFO, a save, a load and a track copy keep the two words, and a stock sample machine its sample', async () => {
     const rt = handle.runtime;
     await expectRuntimeBoot(rt);
     const events = await rt.listen({ fromBoot: true });
@@ -165,5 +165,25 @@ describeOn('dt2', 'SHOT LOOP and XFD on the dt2', () => {
 
     expect([await stored(SHOT_TRACK, PLAY_MODE), await stored(SHOT_TRACK, SAMPLE)], 'PLAY and the sample number of SHOT').toEqual([play, sample]);
     expect([await stored(STOCK_TRACK, SAMPLE), ...(await frame(STOCK_TRACK))], 'the stock track keeps its sample').toEqual([stockSample, ...split]);
+
+    // back on a stock sample machine the locks stay, on what is there the sample bank and slot: the frame builder splits the sample number over them, so the DSP gets
+    // the track's own sample on every step, as for a track that never had them
+    await setup.setMachine(SHOT_TRACK - 1, 0);
+    const own = await stored(SHOT_TRACK, SAMPLE);
+    const seen = new Set<string>();
+    await tapMode(rt, 'PLAY');
+    // one pass of the pattern, the locked step included
+    const end = Number((await session.status()).elapsed) + 2500 * MS;
+    while (Number((await session.status()).elapsed) < end) {
+      await client.runUntil({ elapsed: Number((await session.status()).elapsed) + 20 * MS });
+      seen.add([await sent(SHOT_TRACK, SAMPLE), ...(await frame(SHOT_TRACK))].join());
+    }
+    await client.inputTap(session.key('STOP'), 40 * MS);
+    expect([...seen], 'sample number, bank and slot the DSP gets').toEqual([[own, (own * 2) & 0x700, (own & 0x7f) << 8].join()]);
+    // the locks were there all along: SHOT plays them again (the change of machine left 0 in the sound)
+    await setup.setMachine(SHOT_TRACK - 1, assigned.args[1]!);
+    await tapMode(rt, 'PLAY');
+    await pollEmulated(session, () => frame(SHOT_TRACK), (w) => w[0]! > 0 && w[1]! > 0, { emulatedMs: 8000, intervalMs: 20, message: () => 'the frame never holds the locked words' });
+    await client.inputTap(session.key('STOP'), 40 * MS);
   });
 });
