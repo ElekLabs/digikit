@@ -1,7 +1,6 @@
 // The Transfer backend of one app (createTransferBackend): the protocol client and the Transfer logic of packages/workbench-core/src/modules (TypeScript), over the selected target (target.ts).
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
-import { packageNotCurrent } from '../runtime/system-package.ts';
 import { errorText } from '@digi/error-text';
 import type { Note } from '../library/module-compiler.ts';
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
@@ -62,6 +61,8 @@ import {
   type BootSelection,
   type BootSelectionResult,
 } from './boot-selection.ts';
+import { packageOffer, type PackageOffer } from '../firmware/package-update.ts';
+import type { PackageBackup } from '../firmware/package-backup.ts';
 import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../firmware/card-update.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
@@ -418,6 +419,8 @@ export function createTransferBackend({
       where: 'device' | 'emulator' = 'device',
       note?: Note,
       signal?: AbortSignal,
+      /** The paths of the files that will be replaced, before the first write (`updateCardFiles`). */
+      replacing?: (paths: string[]) => Promise<void>,
     ): Promise<CardUpdateResult> {
       const s = where === 'emulator' ? await emulatorSession() : await asked(running);
       const { port } = await asked(() => s.info());
@@ -429,15 +432,23 @@ export function createTransferBackend({
         return { library, failed, deps };
       };
       const run = () =>
-        updateCardFiles({ session: s, reader, load, brought, check: () => signal?.throwIfAborted(), emit: onEvent });
+        updateCardFiles({
+          session: s,
+          reader,
+          load,
+          brought,
+          replacing,
+          check: () => signal?.throwIfAborted(),
+          emit: onEvent,
+        });
       // the emulator's card is not the one read while another target is selected
       if (where === 'emulator' && target().kind !== 'emulator') return run();
       return deviceReader.write(run);
     },
-    /** Whether the card holds another system package than `pkg`, for the Install System Package button (`packageNotCurrent`). */
-    async packageNotCurrent(pkg: BroughtPackage): Promise<boolean> {
-      const { s, info } = await opened();
-      return asked(() => packageNotCurrent(s, info, pkg));
+    /** Which of Install System Package and Put Old Package Back the page offers (`packageOffer`). */
+    async packageOffer(pkg: BroughtPackage, backup: PackageBackup): Promise<PackageOffer> {
+      const { s } = await opened();
+      return asked(() => packageOffer(s, pkg, backup));
     },
     /** The line that names what the last boot did not load (`notLoadedText`). Never fails: no report is no line. */
     async notLoaded(where: 'device' | 'emulator' = 'device'): Promise<string | undefined> {

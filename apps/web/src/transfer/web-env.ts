@@ -7,7 +7,7 @@ import type { DkTransport } from '@digi/dk-session';
 import { createAssetStatus, READY_ASSETS } from '@digi/workbench-core/assets/asset-status.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
-import { indexedDbValueStore } from '@digi/workbench-core/blob-store.ts';
+import { indexedDbBlobStore, indexedDbValueStore, type BlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createBrowserSampleFolder, type SampleDirectory } from '@digi/workbench-core/host/browser-sample-folder.ts';
 import { createSamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
 import { createSamplesSlot } from '@digi/workbench-core/ui/transfer/samples/slot.tsx';
@@ -79,11 +79,14 @@ export function createWebEnv(
     createKit,
     storage = localStorageKeyValue(),
     log = new LogStore(),
+    packageBackup = indexedDbBlobStore('digikit-package-backup', 'copies'),
   }: {
     wasm?: WasmSource;
     /** The site's log: what the pages' jobs write, and what their banners show. */
     log?: LogStore;
     storage?: KeyValue;
+    /** Where the copy of an old system package lies, for the way back. */
+    packageBackup?: BlobStore;
     createKit?: (bytes: ArrayBuffer, bundle: string) => Promise<PatchKitLike>;
   } = {},
 ): { env: TransferEnv; usablePorts: () => Promise<string[]> } {
@@ -158,7 +161,7 @@ export function createWebEnv(
     deviceName: async (device) => deviceNameOf(device),
     libraryDevices: [...siteDevices()],
     extras: {
-      systemPackage: webSystemPackage(wasm, kit),
+      systemUpdate: { package: webSystemPackage(wasm, kit), backup: packageBackup },
       ...(samples ? { samples } : {}),
     },
     // only where the browser has WebUSB; devices the user already allowed are used, `requestAccess` (from a click) asks for another

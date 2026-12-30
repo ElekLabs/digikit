@@ -6,9 +6,8 @@
 import { Show, createResource, createSignal, type JSX } from 'solid-js';
 import { type PageCtx } from './TransferParts.tsx';
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
-import { activateSystemPackage } from '../../src/runtime/activate-system-package.ts';
-import { cardUpdateLines } from '../../src/firmware/card-update.ts';
-import { CardFilesError } from '../../src/firmware/provisioner.ts';
+import { createPackageBackup } from '../../src/firmware/package-backup.ts';
+import { FlashNeededError, restorePackage, updatePackage } from '../../src/firmware/package-update.ts';
 import { noteActivity } from '../../src/transfer/activity.ts';
 import ModuleFilesArea from './ModuleFilesArea.tsx';
 import type { ModuleFileClient } from '@digi/module-ui';
@@ -29,61 +28,102 @@ import {
 } from '../../src/transfer/transfer-core.ts';
 import './target-select.css';
 
-/** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). */
-export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLinks }): JSX.Element {
+/** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). `onFlash`: the firmware page. */
+export default function ModulesMode(props: {
+  ctx: PageCtx;
+  pages?: ModulePageLinks;
+  onFlash?: () => void;
+}): JSX.Element {
   const { busy, run } = props.ctx;
   const app = useTransferApp();
   const { env } = app;
   const { browsing, lastView, jobProgress, progress, setLog, setProgress, setVerified, verified } = app.state;
   const coreOnly = () => lastView()?.coreOnly === true && !browsing();
-  const systemPackage = env.extras?.systemPackage;
-  // read again after each listing of the card: the offer follows what the card holds
-  const [outdated] = createResource(
-    () => (browsing() ? undefined : lastView()),
-    async () => (systemPackage ? app.backend.packageNotCurrent(await systemPackage()).catch(() => false) : false),
-  );
-  const offerPackage = () => coreOnly() || (!browsing() && outdated.latest === true);
+  const update = env.extras?.systemUpdate;
+  const backup = update && createPackageBackup(update.backup);
   const emulatorBusy = () => app.target.target().kind === 'emulator' && app.jobs.busy('emulator');
+  // read again after each listing of the card: the offer follows what the card holds
+  const [offer] = createResource(
+    () => (browsing() ? undefined : lastView()),
+    async () => {
+      if (!update || !backup) return undefined;
+      return app.backend.packageOffer(await update.package(), backup).catch(() => undefined);
+    },
+  );
+  const offerInstall = () => coreOnly() || (!browsing() && offer.latest?.install === true);
+  const offerBack = () => coreOnly() && offer.latest?.back === true;
+  /** Why the last install asked for a flash. */
+  const [flashNeeded, setFlashNeeded] = createSignal<string>();
 
-  // `repair` is for a target with no module support; with the old package running it is a plain install
-  const installSystemPackage = (repair: boolean) =>
-    run('Installing system package', async () => {
-      if (!systemPackage) return;
+  /** A job on the selected target that restarts it for a system package; on the emulator it is an emulator job. */
+  const packageJob = (
+    what: string,
+    work: (on: {
+      binding: ReturnType<typeof app.target.bindSession>;
+      where: 'device' | 'emulator';
+      signal: AbortSignal;
+    }) => Promise<string[]>,
+  ) =>
+    run(what, async () => {
       setLog([]);
       setProgress(undefined);
+      setFlashNeeded(undefined);
       const binding = app.target.bindSession();
+      const where = binding.target.kind === 'emulator' ? 'emulator' : 'device';
       let lines: string[] = [];
-      const install = async () => {
-        const pkg = await systemPackage();
+      const go = async () => {
         const controller = new AbortController();
         const unbind = binding.beforeLeave(async () => controller.abort());
         try {
-          await activateSystemPackage(await binding.session(), pkg, {
-            repair,
-            beforeWrite: async () => {
-              const where = binding.target.kind === 'emulator' ? 'emulator' : 'device';
-              const note = (text: string) => jobProgress(undefined, text);
-              const onEvent = (e: TransferEvent) => note(eventText(e));
-              try {
-                const done = await app.backend.updateCardFiles(pkg, onEvent, where, note, controller.signal);
-                lines = cardUpdateLines(done);
-              } catch (e) {
-                throw new CardFilesError(e);
-              }
-            },
-            check: binding.check,
-            signal: controller.signal,
-            progress: jobProgress,
-          });
+          lines = await work({ binding, where, signal: controller.signal });
         } finally {
           unbind();
         }
       };
-      if (binding.target.kind === 'emulator')
-        await app.jobs.runJob('Installing system package', { group: 'emulator' }, install);
-      else await install();
-      const failed = await app.backend.notLoaded(binding.target.kind === 'emulator' ? 'emulator' : 'device');
-      setLog([...lines, 'System package verified and active.', ...(failed ? [failed] : [])]);
+      if (where === 'emulator') await app.jobs.runJob(what, { group: 'emulator' }, go);
+      else await go();
+      setLog(lines);
+    });
+
+  // `repair` is for a target with no module support; with the old package running it is a plain install
+  const installSystemPackage = (repair: boolean) =>
+    packageJob('Installing system package', async ({ binding, where, signal }) => {
+      if (!update || !backup) return [];
+      const pkg = await update.package();
+      try {
+        const done = await updatePackage({
+          session: await binding.session(),
+          pkg,
+          backup,
+          repair,
+          updateCardFiles: (replacing) => {
+            const note = (text: string) => jobProgress(undefined, text);
+            const onEvent = (e: TransferEvent) => note(eventText(e));
+            return app.backend.updateCardFiles(pkg, onEvent, where, note, signal, replacing);
+          },
+          check: binding.check,
+          signal,
+          progress: jobProgress,
+        });
+        return [...done.lines, 'System package verified and active.'];
+      } catch (e) {
+        if (!(e instanceof FlashNeededError)) throw e;
+        setFlashNeeded(e.message);
+        return [e.message];
+      }
+    });
+
+  const putOldPackageBack = () =>
+    packageJob('Putting the old package back', async ({ binding, signal }) => {
+      if (!backup) return [];
+      await restorePackage({
+        session: await binding.session(),
+        backup,
+        check: binding.check,
+        signal,
+        progress: jobProgress,
+      });
+      return ['The old system package is active again.'];
     });
 
   const onEvent = (e: TransferEvent) => {
@@ -160,13 +200,13 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
 
   return (
     <>
-      <Show when={offerPackage()}>
+      <Show when={offerInstall()}>
         <div class="err" role="status">
           <span class="msg">
             {coreOnly() ? 'Module support not found.' : 'The system package on the card is not current.'}
-            <Show when={systemPackage}> Install the system package.</Show>
+            <Show when={update}> Install the system package.</Show>
           </span>
-          <Show when={systemPackage}>
+          <Show when={update}>
             <button
               type="button"
               class="act small"
@@ -176,7 +216,29 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
               Install System Package
             </button>
           </Show>
+          <Show when={offerBack()}>
+            <button
+              type="button"
+              class="act small"
+              disabled={!!busy() || emulatorBusy()}
+              onClick={() => void putOldPackageBack()}
+            >
+              Put Old Package Back
+            </button>
+          </Show>
         </div>
+      </Show>
+      <Show when={flashNeeded()}>
+        {(why) => (
+          <div class="err" role="status">
+            <span class="msg">{why()}</span>
+            <Show when={props.onFlash}>
+              <button type="button" class="act small" onClick={() => props.onFlash?.()}>
+                Open Firmware Page
+              </button>
+            </Show>
+          </div>
+        )}
       </Show>
       {lists}
       <Show when={!localOnly() && !coreOnly() && selectedId()} keyed>
