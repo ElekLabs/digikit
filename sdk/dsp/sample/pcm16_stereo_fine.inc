@@ -27,6 +27,14 @@
 //
 // Needs "dsp/contract/call.inc", "dsp/sample/pcm16.inc" and "dsp/sample/pcm16_stereo.inc" before it (the last brings
 // "dsp/sample/plane_address.inc" and "dsp/sample/cursor_wrap.inc", the two rules that the readers share).
+// A LOOP OF ITS OWN AND A FADE   In a loop (bit 1 of done) the caller may write, behind the cursor, the first frame of the
+//   loop (word DK_SAMPLE_FINE_LOOP) and the length of the fade in frames (DK_SAMPLE_FINE_FADE), as
+//   <dk/sample/loop_piece.h> gives them; both 0: the loop begins at start, no fade, and nothing else changes. The note
+//   starts at its cursor, and the loop is [first, end): a note that leaves it comes back to it. The fade goes over the last
+//   `fade` frames of the loop (backwards the first) into the frames one loop length before (after) them, at equal power
+//   (sample/loop_fade.inc: when a new one holds; sample/loop_reads.inc: what is read). Frames from first - fade forward and
+//   up to end + fade backwards are read, so they must be frames of the sample. At the original pitch the frames outside the
+//   fade are exact.
 // SIMD (dsp/util/simd.inc) in both stages; the reader keeps the S registers for its caller.
 // Cost in instructions with the DK_CALL, stereo (mono is the same): 2,670 a block in range; about 4,000 worst measured (a
 // block at a seam, or a loop as long as one output step); 3,930 for the block that fades. The linear reader: 747 in range,
@@ -34,9 +42,16 @@
 
 #include "dsp/filter/halfband_pair.inc"
 #include "dsp/sample/sinc6_stream.inc"
+#include "dsp/sample/loop_fade.inc"
+#include "dsp/sample/loop_reads.inc"
 
-// Words of the reader's state behind the cursor: 22 frames [left, right] of history, then the mode and the last rate.
-#define DK_SAMPLE_FINE_STATE_WORDS 46
+// Words of the reader's state behind the cursor: 22 frames [left, right] of history, the mode, the last rate, then the
+// loop and the fade (sample/loop_fade.inc: two words of the caller, four of the reader).
+#define DK_SAMPLE_FINE_STATE_WORDS (46 + DK_LOOP_FADE_WORDS)
+// The caller's words, counted from the cursor.
+#define DK_SAMPLE_FINE_LOOP (6 + 46)
+#define DK_SAMPLE_FINE_FADE (6 + 47)
+#define DK_FINE_S_LOOP 46
 // The history lies first: _dk_sinc6_stream writes one word behind its output, which falls on the mode here.
 #define DK_FINE_S_MODE 44
 #define DK_FINE_S_RATE 45
@@ -65,6 +80,11 @@
 #define DK_FINE_L_NEXT_FRAC 11
 #define DK_FINE_L_NEXT_DONE 12
 #define DK_FINE_L_COUNT 13
+// the first frame of the loop; 1 when the reads are those of sample/loop_reads.inc
+#define DK_FINE_L_FIRST 14
+#define DK_FINE_L_OWN 15
+// 1 in the first block of a note whose reads are those
+#define DK_FINE_L_OPENING 16
 
 // I5 = the locals (kept by the reader's callees). R12 = the cursor after a call.
 #define DK_FINE_LINEAR(OUTS, CURSOR, RETURN_LABEL) \
@@ -72,6 +92,9 @@
     R8 = OUTS; \
     R12 = CURSOR; \
     DK_CALL(_dk_sample_pcm16_stereo_linear, RETURN_LABEL)
+
+// LOAD_LO of DK_CURSOR_WRAP: the loop begins at its own first frame.
+#define DK_FINE_LOAD_FIRST R12 = DM(DK_FINE_L_FIRST, I5)
 
 // DST = the address of word N of the object at address ADDR, in ADDR's own address space. I4, M4 clobbered.
 #define DK_FINE_WORD(DST, ADDR, N) \
@@ -92,7 +115,7 @@ END_LABEL: R2 = PASS R0, R0 = DM(I0, M6), PM(I8, M14) = R2
 .GLOBAL dk_sample_pcm16_stereo_fine.;
 _dk_sample_pcm16_stereo_fine:
 dk_sample_pcm16_stereo_fine.:
-    DK_ENTER(30);
+    DK_ENTER(33);
     DK_SAVE(2, R3);
     DK_SAVE(3, R5);
     DK_SAVE(4, R6);
@@ -132,6 +155,9 @@ dk_sample_pcm16_stereo_fine.:
     DK_SAVE(29, S11);
     DK_SAVE(30, S12);
     DK_SAVE(31, S13);
+    DK_SAVE(32, S5);
+    DK_SAVE(33, S6);
+    DK_SAVE(34, S14);
     I5 = _dk_fine_local;
     NOP; NOP; NOP;
     DM(DK_FINE_L_CURSOR, I5) = R12;
@@ -150,6 +176,10 @@ dk_sample_pcm16_stereo_fine.:
     R13 = DM(DK_FINE_S_RATE, I0);         // the last block's rate
     DM(DK_FINE_L_MODE, I5) = R15;
     DM(DK_FINE_L_LAST_RATE, I5) = R13;
+    CALL _dk_fine_take_loop;
+    R9 = DM(3, I1);
+    R14 = DM(DK_FINE_L_RATE, I5);
+    R15 = DM(DK_FINE_L_MODE, I5);
     // Exact: rate 1 or -1 (Q16.16) on a whole frame.
     R9 = PASS R9;
     IF NE JUMP _dk_fine_pitched;
@@ -162,14 +192,14 @@ dk_sample_pcm16_stereo_fine.:
     IF GT JUMP _dk_fine_pitched;          // once fine, the note stays fine
     DM(DK_FINE_S_MODE, I0) = R1;
     DM(DK_FINE_S_RATE, I0) = R14;
-    DK_FINE_LINEAR(DM(DK_FINE_L_OUTPUTS, I5), DM(DK_FINE_L_CURSOR, I5), _dk_fine_direct_done);
+    CALL _dk_fine_direct;
     JUMP _dk_fine_exit;
 _dk_fine_pitched:
     R1 = DK_FINE_DIRECT;
     COMP(R15, R1);
     IF NE JUMP _dk_fine_sound;
     // The note leaves the original pitch: this block is still direct; take the history at the cursor it ends on.
-    DK_FINE_LINEAR(DM(DK_FINE_L_OUTPUTS, I5), DM(DK_FINE_L_CURSOR, I5), _dk_fine_warm_done);
+    CALL _dk_fine_direct;
     CALL _dk_fine_valid;
     R0 = PASS R0;
     IF EQ JUMP _dk_fine_exit;             // the voice ended in this block
@@ -227,7 +257,20 @@ _dk_fine_copy_end: DM(I0, M6) = R0;
     DM(0, I0) = R0;
     DK_FINE_WORD(R0, _dk_fine_fade, 32);
     DM(1, I0) = R0;
-    DK_FINE_LINEAR(_dk_fine_fade_outs, _dk_fine_copy, _dk_fine_faded_source);
+    // the direct way works on what the locals name: the copy, for this call
+    R0 = DM(DK_FINE_L_CURSOR, I5);
+    DM(_dk_fine_held_cursor) = R0;
+    R0 = DM(DK_FINE_L_OUTPUTS, I5);
+    DM(_dk_fine_held_outputs) = R0;
+    R0 = _dk_fine_copy;
+    DM(DK_FINE_L_CURSOR, I5) = R0;
+    R0 = _dk_fine_fade_outs;
+    DM(DK_FINE_L_OUTPUTS, I5) = R0;
+    CALL _dk_fine_direct;
+    R0 = DM(_dk_fine_held_cursor);
+    DM(DK_FINE_L_CURSOR, I5) = R0;
+    R0 = DM(_dk_fine_held_outputs);
+    DM(DK_FINE_L_OUTPUTS, I5) = R0;
 _dk_fine_block:
     // Where the cursor ends, first: a voice that ends in this block needs only the reads under its last outputs.
     CALL _dk_fine_advance;
@@ -272,7 +315,7 @@ _dk_fine_block_read:
     R8 = DM(DK_FINE_L_COUNT, I5);
     R8 = R8 + R8;
 _dk_fine_block_count:
-    CALL _dk_sinc6_stream;
+    CALL _dk_fine_reads;
     I5 = _dk_fine_local;
     I0 = DM(DK_FINE_L_OUTPUTS, I5);
     I1 = _dk_fine_work;
@@ -288,15 +331,7 @@ _dk_fine_block_count:
     R0 = I4;
     I8 = R0;
     DK_FINE_COPY(44, _dk_fine_keep_end);
-    I1 = DM(DK_FINE_L_CURSOR, I5);
-    R0 = DM(DK_FINE_L_NEXT_INDEX, I5);
-    R1 = DM(DK_FINE_L_NEXT_FRAC, I5);
-    R2 = DM(DK_FINE_L_NEXT_DONE, I5);
-    DM(2, I1) = R0;
-    DM(3, I1) = R1;
-    DM(5, I1) = R2;
-    R7 = DM(DK_FINE_L_COUNT, I5);
-    CALL _dk_fine_silence;
+    CALL _dk_fine_store;
     R0 = DM(DK_FINE_L_FADE, I5);
     R0 = PASS R0;
     IF EQ JUMP _dk_fine_mixed;
@@ -371,9 +406,116 @@ _dk_fine_exit:
     DK_RESTORE(S11, 29);
     DK_RESTORE(S12, 30);
     DK_RESTORE(S13, 31);
+    DK_RESTORE(S5, 32);
+    DK_RESTORE(S6, 33);
+    DK_RESTORE(S14, 34);
     DK_LEAVE(I5, 16);
 
 // ---- private parts: I5 = the locals; R3, R5-R7, R9-R15, I0-I4 and M1-M4 are free to use ----
+
+// The loop of this block: FIRST, OWN and OPENING, and what sample/loop_reads.inc is told. I1 = the cursor on return.
+// A loop from start with no fade, asked and in force, is one test.
+_dk_fine_take_loop:
+    I1 = DM(DK_FINE_L_CURSOR, I5);
+    I4 = DM(DK_FINE_L_STATE, I5);
+    M4 = DK_FINE_S_LOOP;
+    NOP; NOP;
+    MODIFY(I4, M4) (NW);
+    R0 = 0;
+    DM(DK_FINE_L_OWN, I5) = R0;
+    DM(DK_FINE_L_OPENING, I5) = R0;
+    R12 = DM(0, I1);
+    DM(DK_FINE_L_FIRST, I5) = R12;
+    R0 = DM(0, I4);                       // asked
+    R1 = DM(1, I4);
+    R2 = DM(4, I4);                       // the fade in force
+    R3 = R0 OR R1;
+    R3 = R3 OR R2;
+    IF EQ RTS;
+    R6 = DM(1, I1);
+    R14 = DM(DK_FINE_L_RATE, I5);
+    R15 = DM(DK_FINE_L_MODE, I5);
+    R2 = DM(DK_FINE_L_DONE, I5);
+    CALL _dk_loop_fade_take;
+    DM(DK_FINE_L_FIRST, I5) = R0;
+    DM(_dk_loop_reads_first) = R0;
+    DM(_dk_loop_reads_fade) = R1;
+    DM(_dk_loop_reads_inv) = R2;
+    R3 = R0 - R12;
+    R3 = R3 OR R1;
+    IF EQ RTS;
+    R3 = 1;
+    DM(DK_FINE_L_OWN, I5) = R3;
+    R15 = PASS R15;
+    IF EQ DM(DK_FINE_L_OPENING, I5) = R3;
+    RTS;
+
+// The reads of a path: R8 of them into I2.
+_dk_fine_reads:
+    R0 = DM(DK_FINE_L_OPENING, I5);
+    DM(_dk_loop_reads_opening) = R0;
+    R0 = DM(DK_FINE_L_OWN, I5);
+    R0 = PASS R0;
+    IF EQ JUMP _dk_sinc6_stream;
+    JUMP _dk_loop_reads;
+
+// A block at the original pitch, from the cursor and into the outputs that the locals name: the linear reader; with a loop
+// of its own or a fade, the frames are reads at phase 0 (exact) of the path, mixed like any others.
+_dk_fine_direct:
+    R0 = DM(DK_FINE_L_OWN, I5);
+    R0 = PASS R0;
+    IF NE JUMP _dk_fine_direct_reads;
+    DK_FINE_LINEAR(DM(DK_FINE_L_OUTPUTS, I5), DM(DK_FINE_L_CURSOR, I5), _dk_fine_direct_done);
+    RTS;
+_dk_fine_direct_reads:
+    CALL _dk_fine_valid;
+    R0 = PASS R0;
+    IF EQ JUMP _dk_fine_direct_ended;
+    CALL _dk_fine_advance;
+    CALL _dk_fine_loops;
+    R0 = 0;
+    R1 = DM(DK_FINE_L_RATE, I5);
+    R1 = LSHIFT R1 BY 7;                  // one frame a read, in 2^-23 frames
+    CALL _dk_fine_path;
+    I2 = _dk_fine_work;
+    R8 = DM(DK_FINE_L_COUNT, I5);
+    R8 = R8 + 1;
+    R0 = -2;
+    R8 = R8 AND R0;                       // an even count of reads
+    CALL _dk_fine_reads;
+    I5 = _dk_fine_local;
+    I0 = DM(DK_FINE_L_OUTPUTS, I5);
+    I3 = _dk_fine_work;
+    R3 = -30;
+    NOP;
+    I1 = DM(0, I0);
+    I2 = DM(1, I0);
+    LCNTR = 32, DO _dk_fine_direct_float UNTIL LCE;
+        R0 = DM(I3, M6);
+        F0 = FLOAT R0 BY R3, R1 = DM(I3, M6);
+        F1 = FLOAT R1 BY R3;
+        DM(I1, M6) = F0;
+_dk_fine_direct_float: DM(I2, M6) = F1;
+    JUMP _dk_fine_store;
+_dk_fine_direct_ended:
+    I1 = DM(DK_FINE_L_CURSOR, I5);
+    R1 = 1;
+    NOP; NOP;
+    DM(5, I1) = R1;
+    R7 = 0;
+    JUMP _dk_fine_silence;
+
+// The cursor that _dk_fine_advance found, and silence behind the voice's last frame.
+_dk_fine_store:
+    I1 = DM(DK_FINE_L_CURSOR, I5);
+    R0 = DM(DK_FINE_L_NEXT_INDEX, I5);
+    R1 = DM(DK_FINE_L_NEXT_FRAC, I5);
+    R2 = DM(DK_FINE_L_NEXT_DONE, I5);
+    DM(2, I1) = R0;
+    DM(3, I1) = R1;
+    DM(5, I1) = R2;
+    R7 = DM(DK_FINE_L_COUNT, I5);
+    JUMP _dk_fine_silence;
 
 // R0 = 1 when the cursor plays: not done, start < end, the index inside. Also I1 = the cursor, R12 = lo, R6 = hi.
 _dk_fine_valid:
@@ -396,8 +538,8 @@ _dk_fine_valid:
     R0 = 1;
     RTS;
 
-// LOOPS = the loop's length when the reads wrap, else 0: the loop bit, 2 frames or more, and neither the rate nor the
-// last rate steps over the whole loop. Leaves I1, R12 = lo, R6 = hi.
+// LOOPS = the loop's length, end - first, when the reads wrap, else 0: the loop bit, 2 frames or more, and neither the rate
+// nor the last rate steps over the whole loop. Leaves I1, R12 = start, R6 = end.
 _dk_fine_loops:
     I1 = DM(DK_FINE_L_CURSOR, I5);
     R3 = 0;
@@ -408,7 +550,8 @@ _dk_fine_loops:
     R1 = 2;
     R0 = R0 AND R1;
     IF EQ JUMP _dk_fine_loops_set;
-    R2 = R6 - R12;
+    R2 = DM(DK_FINE_L_FIRST, I5);
+    R2 = R6 - R2;
     COMP(R2, R1);
     IF LT JUMP _dk_fine_loops_set;
     R0 = DM(DK_FINE_L_RATE, I5);
@@ -491,11 +634,28 @@ _dk_fine_path:
     R7 = R7 + R1 + CI;
     R3 = PASS R3;
     IF EQ JUMP _dk_fine_placed;
+    // Into the loop. Forward, frames below a first frame of its own are frames of their own, and so are those behind the
+    // first block of a note that sample/loop_reads.inc reads: they stay.
+    R2 = DM(DK_FINE_L_FIRST, I5);
+    R0 = DM(DK_FINE_L_RATE, I5);
+    R0 = PASS R0;
+    IF LT JUMP _dk_fine_wrap_up;
+    R0 = R2 - R12;
+    R1 = DM(DK_FINE_L_OPENING, I5);
+    R0 = R0 OR R1;
+    IF NE JUMP _dk_fine_wrap_down;
 _dk_fine_wrap_up:
-    COMP(R7, R12);
-    IF GE JUMP _dk_fine_wrap_down;
+    COMP(R7, R2);
+    IF GE JUMP _dk_fine_wrap_high;
     R7 = R7 + R3;
     JUMP _dk_fine_wrap_up;
+_dk_fine_wrap_high:
+    R0 = DM(DK_FINE_L_RATE, I5);
+    R0 = PASS R0;
+    IF GE JUMP _dk_fine_wrap_down;
+    R0 = DM(DK_FINE_L_OPENING, I5);
+    R0 = PASS R0;
+    IF NE JUMP _dk_fine_placed;
 _dk_fine_wrap_down:
     COMP(R7, R6);
     IF LT JUMP _dk_fine_placed;
@@ -533,7 +693,7 @@ _dk_fine_prime:
     I2 = DM(DK_FINE_L_STATE, I5);
     R8 = 22;
     CALL _dk_fine_seam;
-    CALL _dk_sinc6_stream;
+    CALL _dk_fine_reads;
     I5 = _dk_fine_local;
     RTS;
 
@@ -550,6 +710,13 @@ _dk_fine_advance:
     R15 = DM(5, I1);
     R11 = 0xffff;
     R7 = 32;
+    // backwards in a loop the way out is below its first frame
+    R1 = 2;
+    R4 = R15 AND R1;
+    IF EQ JUMP _dk_fine_advance_from;
+    R14 = PASS R14;
+    IF LT R12 = DM(DK_FINE_L_FIRST, I5);
+_dk_fine_advance_from:
     // inside after all 32: the end point is enough, the path is one line
     R0 = LSHIFT R14 BY 5;
     R1 = ASHIFT R0 BY -16;
@@ -569,7 +736,8 @@ _dk_fine_advance_left:
     R1 = 2;
     R4 = R15 AND R1;
     IF EQ JUMP _dk_fine_search;
-    R4 = R6 - R12;
+    R4 = DM(DK_FINE_L_FIRST, I5);
+    R4 = R6 - R4;
     COMP(R4, R1);
     IF LT JUMP _dk_fine_walk;
     R1 = ABS R14;
@@ -637,7 +805,7 @@ _dk_fine_walk_step:
     IF LT JUMP _dk_fine_walk_next;
 _dk_fine_walk_out:
     R2 = PASS R15;
-    DK_CURSOR_WRAP(R3, R2, R12 = PASS R12, R12, R6, R4, R1, _dk_fine_walk_wrap_up, _dk_fine_walk_wrapped, _dk_fine_walk_done);
+    DK_CURSOR_WRAP(R3, R2, DK_FINE_LOAD_FIRST, R12, R6, R4, R1, _dk_fine_walk_wrap_up, _dk_fine_walk_wrapped, _dk_fine_walk_done);
 _dk_fine_walk_next:
     R1 = 32;
     COMP(R7, R1);
@@ -675,4 +843,6 @@ _dk_fine_silence_end: DM(I2, M6) = R1;
 .VAR _dk_fine_fade[64];
 .VAR _dk_fine_fade_outs[2];
 .VAR _dk_fine_copy[6];
-.VAR _dk_fine_local[14];
+.VAR _dk_fine_local[17];
+.VAR _dk_fine_held_cursor;
+.VAR _dk_fine_held_outputs;

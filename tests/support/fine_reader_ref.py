@@ -1,5 +1,6 @@
 """Numerical reference for sdk/dsp/sample/pcm16_stereo_fine.inc: the reads at twice the rate, the half-band decimator, the
-rule that picks the direct or the fine way, and the reader's state. Positions are Python integers in 1/2^32 frames.
+rule that picks the direct or the fine way, and the reader's state. A loop with its own first frame or a fade is in
+support/loop_reads_ref.py. Positions are Python integers in 1/2^32 frames.
 The coefficients are the ones in the generated includes (tools/patchkit/reader-table.mjs)."""
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from support import loop_reads_ref as looped
 from support.paths import REPO_ROOT
 from tools.patchkit.dsp_sample_ref import Cursor, stereo_linear_block
 
@@ -41,11 +43,22 @@ class State:
     history: np.ndarray = field(
         default_factory=lambda: np.zeros((HISTORY, 2), np.int64)
     )
+    held: looped.Loop = looped.Loop()
 
 
-def loop_length(cursor: Cursor, last_rate: int) -> int:
+@dataclass(frozen=True)
+class Play:
+    """What a block plays: the loop's first frame, the loop and fade, and whether loop_reads.inc reads it."""
+
+    first: int
+    loop: looped.Loop
+    own: bool
+    opening: bool
+
+
+def loop_length(cursor: Cursor, last_rate: int, first: int) -> int:
     """The loop's length when the reads wrap, else 0."""
-    length = cursor.end - cursor.start
+    length = cursor.end - first
     fast = max(abs(cursor.rate) >> 16, abs(last_rate) >> 16)
     return length if cursor.done & 2 and length >= 2 and fast < length else 0
 
@@ -92,11 +105,13 @@ def decimate(frames: np.ndarray) -> np.ndarray:
     return out
 
 
-def advance(cursor: Cursor):
+def advance(cursor: Cursor, first: int | None = None):
     """The cursor after 32 outputs, as the linear reader moves it, and how many outputs had a frame to read."""
-    lo, hi = cursor.start << 16, cursor.end << 16
+    first = cursor.start if first is None else first
+    back = cursor.done & 2 and cursor.rate < 0
+    lo, hi = (first if back else cursor.start) << 16, cursor.end << 16
     position = cursor.index * 65536 + cursor.fraction
-    length = (cursor.end - cursor.start) << 16
+    length = (cursor.end - first) << 16
     done, count = 0, 32
     if not lo <= position + 32 * cursor.rate < hi:
         for n in range(32):
@@ -126,41 +141,80 @@ def _fades(cursor: Cursor, last_rate: int) -> bool:
     return min(ends) - margin >= cursor.start and max(ends) + margin <= cursor.end
 
 
-def _path(cursor, lead, step, wrap):
+def _path(cursor, lead, step, wrap, play):
     """(position, step) of the reads: `lead` in 1/2^17 frames ahead of the cursor, `step` in 1/2^23 frames."""
     position = cursor.index * FRAME + (cursor.fraction << 16) + (lead << 15)
     if wrap:
         index, fraction = divmod(position, FRAME)
-        while index < cursor.start:
-            index += wrap
-        while index >= cursor.end:
-            index -= wrap
+        if cursor.rate < 0 or (play.first == cursor.start and not play.opening):
+            while index < play.first:
+                index += wrap
+        if not (play.opening and cursor.rate < 0):
+            while index >= cursor.end:
+                index -= wrap
         position = index * FRAME + fraction
     return position, step << 9
 
 
-def _prime(planes, cursor, rate, wrap, state):
-    position, step = _path(cursor, -LEAD * rate, 64 * rate, wrap)
-    state.history = reads(
-        planes, position, step, HISTORY, cursor.start, cursor.end, wrap
+def _reads(planes, position, step, count, cursor, wrap, play, held=0):
+    if not play.own:
+        return reads(
+            planes, position, step, count, cursor.start, cursor.end, wrap, held
+        )
+    return looped.reads(
+        TABLE,
+        planes,
+        position,
+        step,
+        count,
+        cursor.start,
+        cursor.end,
+        wrap,
+        play.loop,
+        play.opening,
     )
 
 
-def block(planes, cursor: Cursor, state: State):
-    """One call of the reader: (outputs (2, 32), cursor after, state after). `state` is not changed."""
+def _prime(planes, cursor, rate, wrap, state, play):
+    position, step = _path(cursor, -LEAD * rate, 64 * rate, wrap, play)
+    state.history = _reads(planes, position, step, HISTORY, cursor, wrap, play)
+
+
+def direct(planes, cursor: Cursor, play: Play):
+    """A block at the original pitch: (outputs, cursor after)."""
+    if not play.own:
+        return stereo_linear_block(planes, cursor)
+    out = np.zeros((2, 32), np.float32)
+    if not _plays(cursor):
+        return out, replace(cursor, done=1)
+    after, count = advance(cursor, play.first)
+    wrap = loop_length(cursor, cursor.rate, play.first)
+    position, step = _path(cursor, 0, cursor.rate << 7, wrap, play)
+    got = _reads(planes, position, step, count + (count & 1), cursor, wrap, play)
+    out[:, :count] = (got[:count].T.astype(np.float32)) / np.float32(1 << 30)
+    return out, after
+
+
+def block(planes, cursor: Cursor, state: State, loop=(0, 0)):
+    """One call of the reader: (outputs (2, 32), cursor after, state after). `state` is not changed. `loop` = what the caller
+    asks for: the loop's first frame and the length of the fade."""
     state = replace(state, history=state.history.copy())
     rate = cursor.rate
+    fresh = state.mode == FRESH
+    first, state.held, now = looped.take(cursor, *loop, state.held, fresh)
+    own = first != cursor.start or bool(now.fade)
+    play = Play(first, replace(now, first=first), own, own and fresh)
     exact = abs(rate) == 65536 and cursor.fraction == 0
     if exact and state.mode <= DIRECT:
-        out, after = stereo_linear_block(planes, cursor)
+        out, after = direct(planes, cursor, play)
         state.mode, state.last_rate = DIRECT, rate
         return out, after, state
     if state.mode == DIRECT:
-        out, after = stereo_linear_block(planes, cursor)
+        out, after = direct(planes, cursor, play)
         # The loop bit is the caller's: the stored done word has lost it.
         again = replace(after, done=after.done | (cursor.done & 2))
         if _plays(again):
-            _prime(planes, again, rate, loop_length(again, rate), state)
+            _prime(planes, again, rate, loop_length(again, rate, first), state, play)
             state.mode, state.last_rate = WARMED, rate
         return out, after, state
     if not _plays(cursor):
@@ -173,21 +227,23 @@ def block(planes, cursor: Cursor, state: State):
         frame = [int(plane[cursor.index]) << 15 for plane in planes]
         state.history = np.tile(np.array(frame, np.int64), (HISTORY, 1))
     last = state.last_rate
-    wrap = loop_length(cursor, last)
-    position, step = _path(cursor, LEAD * last, 64 * rate + LEAD * (rate - last), wrap)
-    frames = np.concatenate(
-        [
-            state.history,
-            reads(planes, position, step, 64, cursor.start, cursor.end, wrap, held),
-        ]
+    wrap = loop_length(cursor, last, first)
+    lead = 64 * rate + LEAD * (rate - last)
+    position, step = _path(cursor, LEAD * last, lead, wrap, play)
+    after, count = advance(cursor, first)
+    # a voice that ends in this block needs only the reads under its last outputs
+    number = 2 * count if after.done else 64
+    fresh_reads = np.zeros((64, 2), np.int64)
+    fresh_reads[:number] = _reads(
+        planes, position, step, number, cursor, wrap, play, held
     )
+    frames = np.concatenate([state.history, fresh_reads])
     out = decimate(frames)
     state.history = frames[64:].copy()
-    after, count = advance(cursor)
     out[:, count:] = 0
     if state.mode == WARMED and _fades(cursor, last):
-        direct, _ = stereo_linear_block(planes, cursor)
+        plain, _ = direct(planes, cursor, play)
         weight = np.arange(1, 33, dtype=np.float32) / np.float32(32)
-        out = (out - direct) * weight + direct
+        out = (out - plain) * weight + plain
     state.mode, state.last_rate = ON, rate
     return out, after, state

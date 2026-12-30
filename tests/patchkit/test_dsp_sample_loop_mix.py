@@ -13,7 +13,7 @@ DATA = 0x08020000
 # word addresses: the planes that go out and come in, and the mixed frames
 OUT_L, IN_L, OUT_R, IN_R, MIX_L, MIX_R = (DATA + 0x400 * n for n in range(6))
 Q31 = 1 << 31
-CONSTS = {"M5": 0, "M6": 1, "MODE1": 0x1011800, "I6": 4 * DATA, "I7": 4 * DATA}
+CONSTS = {"M4": 2, "M5": 0, "M6": 1, "MODE1": 0x1011800, "I6": 4 * DATA, "I7": 4 * DATA}
 CONSTS.update({f"L{n}": 0 for n in range(8)})
 
 
@@ -96,7 +96,7 @@ def test_reads(linked):
             session.poke(base + i, int(word) & 0xFFFFFFFF)
     a, b, step = 0x7000_0001, 0x1000_0003, 0x0123_4567  # no ties to round
     regs = dict(CONSTS, R15=outputs, I0=OUT_L, I1=IN_L)
-    regs.update(R8=a, R9=-step & 0xFFFFFFFF, R11=b, R12=step)
+    regs.update(R8=a, R9=-step & 0xFFFFFFFF, R10=0, R11=b, R12=step, R13=0)
     result = session.call(
         "_dk_loop_mix_reads", regs, max_steps=2000, read_regs=("MODE1",)
     )
