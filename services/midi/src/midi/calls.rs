@@ -13,8 +13,6 @@ use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE, E_UNMAPPABLE};
 pub const WORKS: u8 = 1;
 pub const ABSENT: u8 = 2;
 pub const UNKNOWN: u8 = 3;
-/// The slot of `save` that means: the slot of the same source, track and knob, else any empty one.
-pub const ANY_SLOT: u32 = u32::MAX;
 
 /// One used slot as `list` gives it (`dk_midi_row`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -115,23 +113,20 @@ impl<H: Host> Midi<H> {
         Ok(count as u32)
     }
 
-    /// Save a mapping in `slot`, or with [`ANY_SLOT`] where it belongs; its slot.
+    /// Save a mapping in the place of the row `seen`, or with `None` where it belongs; its slot. Only `slot` and `mapping` of the row count
+    /// ([`Mappings::save`](crate::mappings::Mappings::save)).
     pub fn save<C: CoreApi>(
         &mut self,
         core: &C,
         mapping: &Mapping,
-        slot: u32,
+        seen: Option<&Row>,
     ) -> Result<u32, Status> {
         let (limits, mappings) = (self.open(core)?, self.host.mappings());
         let mut m = *mapping;
-        let at = match slot {
-            ANY_SLOT => SLOTS,
-            slot if (slot as usize) < SLOTS => slot as usize,
-            _ => return Err(E_RANGE),
-        };
+        let seen = seen.map(|row| (usize::from(row.slot), &row.mapping));
         self.bind(core, &mut m, limits)?;
         // SAFETY: the UI task, after `load`
-        let slot = unsafe { mappings.save(core, at, &m, limits) }?;
+        let slot = unsafe { mappings.save(core, seen, &m, limits) }?;
         self.changed();
         Ok(slot as u32)
     }
@@ -181,15 +176,12 @@ impl<H: Host> Midi<H> {
         Ok(())
     }
 
-    /// Delete the mapping in `slot`; an empty slot stays as it is.
-    pub fn delete<C: CoreApi>(&mut self, core: &C, slot: u32) -> Result<(), Status> {
+    /// Delete the mapping of the row `seen`; an empty slot stays as it is. Only `slot` and `mapping` of the row count.
+    pub fn delete<C: CoreApi>(&mut self, core: &C, seen: &Row) -> Result<(), Status> {
         self.open(core)?;
         let mappings = self.host.mappings();
-        if slot as usize >= SLOTS {
-            return Err(E_RANGE);
-        }
         // SAFETY: the UI task, after `load`
-        unsafe { mappings.delete(core, slot as usize) }?;
+        unsafe { mappings.delete(core, usize::from(seen.slot), &seen.mapping) }?;
         self.changed();
         Ok(())
     }

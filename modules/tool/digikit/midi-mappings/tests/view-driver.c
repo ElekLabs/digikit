@@ -174,6 +174,16 @@ static void learn_again_changes_nothing(void)
     sweep(&views[0]);
 }
 
+static void a_header_that_the_firmware_takes_away_ends_learn(void)
+{
+    open_page();
+    assert(mappings_view_learn() == 0);
+    sweep(&views[0]);
+    views[1].open = 0;
+    sweep(&views[1]);
+    assert(midi_fake.learn.stage == DK_MIDI_LEARN_OFF);
+}
+
 static void func_keeps_the_menus(void)
 {
     /* FUNC + SETTINGS saves the project: nothing is tapped. The view takes the press of FUNC to learn of its release */
@@ -211,6 +221,7 @@ int main(void)
     the_workbench_takes_the_same_path();
     a_header_that_cannot_open_ends_learn();
     learn_again_changes_nothing();
+    a_header_that_the_firmware_takes_away_ends_learn();
     func_keeps_the_menus();
     the_header_goes_when_learn_ends();
     return 0;

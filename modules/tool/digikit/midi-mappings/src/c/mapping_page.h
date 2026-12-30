@@ -9,9 +9,9 @@
 
 typedef struct mapping_page_effects {
     mapping_source source;
-    int32_t (*remove)(uint32_t slot); /* dk_midi_delete */
-    int32_t (*learn)(void);           /* starts LEARN: 0 or a negative status */
-    uint32_t (*blocks)(void);         /* dk_time_blocks */
+    int32_t (*remove)(const dk_midi_row *seen); /* dk_midi_delete */
+    int32_t (*learn)(void);                     /* starts LEARN: 0 or a negative status */
+    uint32_t (*blocks)(void);                   /* dk_time_blocks */
 } mapping_page_effects;
 
 typedef enum mapping_page_answer {
@@ -31,8 +31,8 @@ typedef struct mapping_page {
     dk_component rows_list;
     mapping_menu menu;
     group_filter filter;
-    mapping_ref
-        target; /* the mapping that a DELETE in progress means: taken at the press or when the menu opens */
+    dk_midi_row
+        target; /* the row that a DELETE in progress means: taken at the press or when the menu opens */
     uint8_t has_target;
     mapping_refusal note; /* why the last thing was not done, until the next key */
     uint32_t used;        /* dk_time_blocks of the last key */

@@ -3,7 +3,6 @@ use super::*;
 use crate::fake::{FakeFirmware, KEYS};
 use crate::learn::{NO_SLOT, TIMEOUT};
 use crate::mappings::{CC, SLOTS, STOCK};
-use crate::midi::calls::ANY_SLOT;
 use crate::stock_call::Set;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::profiles;
@@ -172,7 +171,7 @@ fn a_full_table_is_told_and_learn_goes_on() {
     mapping.source = CC << 4;
     for number in 0..SLOTS as u16 {
         mapping.number = number;
-        midi.save(&core, &mapping, ANY_SLOT).expect("a free slot");
+        midi.save(&core, &mapping, None).expect("a free slot");
     }
     assert!(midi.host.word.catch([0xb1, 20, 1]));
     midi.learn_tick(&core);

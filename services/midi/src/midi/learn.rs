@@ -1,5 +1,5 @@
 //! The wiring of LEARN: the keys, the knob, the control word, the save and the light, around [`Learn`](crate::learn::Learn) and [`HeldKeys`](crate::held_keys::HeldKeys).
-use super::calls::{on_ui_task, ANY_SLOT};
+use super::calls::on_ui_task;
 use super::{Host, Midi};
 use crate::held_keys::Press;
 use crate::learn::{LearnState, Stage, BLINK_TICKS};
@@ -73,7 +73,7 @@ impl<H: Host> Midi<H> {
         if let Some((channel, number)) = self.host.word().take() {
             if self.learn.take(channel, number, now) {
                 let mapping = self.learn.state().mapping;
-                let slot = self.save(core, &mapping, ANY_SLOT);
+                let slot = self.save(core, &mapping, None);
                 self.learn.saved(slot);
             }
         }

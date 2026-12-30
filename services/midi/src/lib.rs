@@ -20,7 +20,7 @@ mod stock_knob;
 
 pub use learn::LearnState;
 pub use mappings::Mapping;
-pub use midi::calls::{on_ui_task, stock_names, Row, ABSENT, ANY_SLOT, UNKNOWN, WORKS};
+pub use midi::calls::{on_ui_task, stock_names, Row, ABSENT, UNKNOWN, WORKS};
 pub use midi::{Host, Midi};
 pub use stock_knob::{StockNames, StockRow};
 

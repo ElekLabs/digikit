@@ -29,7 +29,7 @@ static void note_slot(mapping_page *p)
 static void follow(mapping_page *p)
 {
     /* DELETE of a mapping that went would do nothing without a word: its menu goes with it */
-    if (p->menu.open && p->has_target && !mapping_list_find(&p->list, &p->target))
+    if (p->menu.open && p->has_target && !mapping_list_has(&p->list, &p->target))
         mapping_menu_close(&p->menu);
     mapping_rows_of(&p->rows, &p->list, p->rows.only);
     if (p->rows.only != MAPPING_ALL_GROUPS && !mapping_rows_count(&p->rows))
@@ -46,10 +46,8 @@ static void take_target(mapping_page *p)
 {
     const dk_midi_row *row = mapping_rows_at(&p->rows, mapping_page_cursor(p));
     p->has_target = row != 0;
-    if (row) {
-        p->target.slot = row->slot;
-        p->target.mapping = row->mapping;
-    }
+    if (row)
+        p->target = *row;
 }
 
 /* Shows the group `only`, on its first mapping. */
@@ -108,12 +106,11 @@ int mapping_page_hints(const mapping_page *p)
     return p->idle && !p->menu.open && !p->filter.open;
 }
 
-/* Deletes the target, when the service still has it. A slot that was used again holds a mapping that the user did not choose. */
+/* Deletes the mapping that the user chose; the service refuses when its slot holds another one now. */
 static void remove_target(mapping_page *p)
 {
-    mapping_page_poll(p);
-    if (p->has_target && mapping_list_find(&p->list, &p->target)) {
-        p->note = mapping_refusal_of(p->fx->remove(p->target.slot));
+    if (p->has_target) {
+        p->note = mapping_refusal_of(p->fx->remove(&p->target));
         mapping_page_poll(p);
     }
     p->has_target = 0;

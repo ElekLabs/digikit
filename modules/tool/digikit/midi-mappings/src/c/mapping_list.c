@@ -45,11 +45,18 @@ void mapping_list_open(mapping_list *l, const mapping_source *source)
     read(l);
 }
 
-const dk_midi_row *mapping_list_find(const mapping_list *l, const mapping_ref *ref)
+static int same_record(const dk_midi_mapping *a, const dk_midi_mapping *b)
+{
+    return a->number == b->number && a->source == b->source && a->target == b->target &&
+           a->from == b->from && a->to == b->to && a->code == b->code &&
+           a->param.module == b->param.module && a->param.item == b->param.item;
+}
+
+int mapping_list_has(const mapping_list *l, const dk_midi_row *seen)
 {
     for (uint32_t i = 0; i < l->count; i++)
-        if (mapping_ref_is(ref, &l->row[i]))
-            return &l->row[i];
+        if (l->row[i].slot == seen->slot)
+            return same_record(&l->row[i].mapping, &seen->mapping);
     return 0;
 }
 

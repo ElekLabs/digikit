@@ -29,7 +29,6 @@ const TO = 20;
 /** The kinds of `dk_midi_mapping::source` and `::target`, and `dk_midi_row::state`. */
 const SOURCE_CC = 1;
 const TARGET = { stock: 1, module: 2 } as const;
-const ANY_SLOT = 255;
 /** A CC number the firmware gives no meaning, for the knob of the module. */
 const MODULE_CC = 20;
 cardRigs(
@@ -43,13 +42,12 @@ cardRigs(
     };
 
     const save = async (rt: TestRuntime, m: { cc: number; target: 'stock' | 'module'; from: number; to: number; code?: number }) => {
-      const body = Buffer.alloc(18);
+      const body = Buffer.alloc(17);
       body.write('s');
       body.writeUInt16BE(m.cc, 1);
       // channel 1, track 1
       body.set([SOURCE_CC << 4, TARGET[m.target] << 5, m.from, m.to], 3);
       body.writeUInt16BE(m.code ?? 0, 7);
-      body[17] = ANY_SLOT;
       const saved = await ask(run, rt, body);
       expect(saved.result, 'the slot of the saved mapping').toBeGreaterThanOrEqual(0);
       return saved.result;
@@ -115,7 +113,7 @@ cardRigs(
       await live(run, rt, slot);
       await sendCc(rt, 1, cc, 127);
       await becomes(rt, () => knob(rt), TO << 8, 'the mapping is there after the restart');
-      expect((await ask(run, rt, Buffer.from(['d'.charCodeAt(0), slot]))).result, 'deleted').toBe(0);
+      expect((await ask(run, rt, Buffer.from('d'))).result, 'the row that `live` listed is deleted').toBe(0);
       await sendCc(rt, 1, cc, 127);
       await becomes(rt, () => knob(rt), 127 << 8, 'without the mapping the firmware takes the message');
       await rt.session.expectNoFault('stock knob');

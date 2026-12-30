@@ -7,7 +7,7 @@ use dkrt_abi::provider::Status;
 use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_VALUE};
-use dkrt_sdk::{E_RUNTIME, E_TABLE_FULL};
+use dkrt_sdk::{E_CHANGED, E_RANGE, E_RUNTIME, E_TABLE_FULL};
 
 const OWNER: Owner<'static> = Owner::service(b"midi");
 /// The value fills the 1,024 bytes of a setting, so it has no version byte: a different layout takes another key.
@@ -79,20 +79,43 @@ impl Mappings {
         Err(reply.status())
     }
 
-    /// Save `record`, which is [valid](Mapping::valid), and give its slot. With a slot `at` it replaces what that slot holds; with `at` = [`SLOTS`] it takes the
-    /// slot of the mapping with its source, track and knob, else the first empty one. A different slot with the same source, track and knob is emptied in the same
-    /// write. A slot that holds a record this version cannot use is never written (`E_RUNTIME` when `at` names it). The slot is dead until the tick finds its knob.
-    /// The same record again writes nothing.
+    /// Save `record`, which is [valid](Mapping::valid), and give its slot. `seen` is the slot and the record that the caller saw there, `None` for a new mapping.
+    ///
+    /// With `seen` the record takes the place of the one seen: a slot that holds `record` already is left as it is, and a slot that holds anything else is not
+    /// written (`E_CHANGED`). Without it the record takes the slot of the mapping with its source, track and knob, else the first empty one. A different slot with
+    /// the same source, track and knob is emptied in the same write. A slot that holds a record this version cannot use is never written (`E_RUNTIME`). The slot is
+    /// dead until the tick finds its knob. The same record again writes nothing.
+    ///
+    /// The compare and the write are one call of the UI task, the only writer, and nothing between them runs other UI work (the settings store takes the value in
+    /// memory), so no other change can come between.
     ///
     /// # Safety
     /// UI task only, after `load`.
     pub unsafe fn save<C: CoreApi>(
         &self,
         core: &C,
-        at: usize,
+        seen: Option<(usize, &Mapping)>,
         record: &Mapping,
         limits: &TrackLimits,
     ) -> Result<usize, Status> {
+        // `SLOTS`: none
+        let at = match seen {
+            None => SLOTS,
+            Some((slot, _)) if slot >= SLOTS => return Err(E_RANGE),
+            Some((slot, was)) => {
+                let there = self.record(slot);
+                if there == record {
+                    return Ok(slot);
+                }
+                if there != was {
+                    return Err(E_CHANGED);
+                }
+                if !there.is_empty() && !there.valid(limits) {
+                    return Err(E_RUNTIME);
+                }
+                slot
+            }
+        };
         // `SLOTS`: none
         let (mut same, mut free) = (SLOTS, SLOTS);
         let mut slot = SLOTS;
@@ -106,10 +129,6 @@ impl Mappings {
             }
         }
         let slot = if at < SLOTS {
-            let there = self.record(at);
-            if !there.is_empty() && !there.valid(limits) {
-                return Err(E_RUNTIME);
-            }
             at
         } else if same < SLOTS {
             same
@@ -126,14 +145,27 @@ impl Mappings {
         Ok(slot)
     }
 
-    /// Delete the mapping in `slot`, also one this version cannot use. An empty slot is left as it is.
+    /// Delete the mapping `was` that the caller saw in `slot`, also one this version cannot use. An empty slot is left as it is; a slot that holds another record
+    /// is not written (`E_CHANGED`).
     ///
     /// # Safety
     /// UI task only, after `load`.
     #[inline]
-    pub unsafe fn delete<C: CoreApi>(&self, core: &C, slot: usize) -> Result<(), Status> {
-        if self.record(slot).is_empty() {
+    pub unsafe fn delete<C: CoreApi>(
+        &self,
+        core: &C,
+        slot: usize,
+        was: &Mapping,
+    ) -> Result<(), Status> {
+        if slot >= SLOTS {
+            return Err(E_RANGE);
+        }
+        let there = self.record(slot);
+        if there.is_empty() {
             return Ok(());
+        }
+        if there != was {
+            return Err(E_CHANGED);
         }
         // SAFETY: as above
         unsafe { self.change(core, slot, &Mapping::NONE, slot) }

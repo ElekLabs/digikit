@@ -23,6 +23,8 @@ The probe (finding 246, lane midi-probe) compared four ways to set a stock knob 
 6. **Not mapped:** knobs of the TRIG page and of MIDI tracks, for which the function of stock does nothing. They are refused when a mapping is saved.
 7. **Still to prove in step 1:** D on DN2 and the Syntakt, in live recording and with FUNC held; module knobs by D.
 
+**Writes name what was seen** (Em, 2026-12-30). Slots are used again, so `dk_midi_save` and `dk_midi_delete` take the row that the caller saw, not a slot number, and the service compares it with the slot before it writes (`DK_E_CHANGED`). The rule is in one place, beside the write (`mappings/store.rs`), and no caller has a check of its own. It is safe without a lock because the UI task is the only writer and the write stores the setting in memory, with no other work in between.
+
 **Steps, each a PR:** (1) the service: table, saved form, CC to stock and module knobs, count, reload; (2) learn, the light of NO, and MIDI MAPPINGS with its list, so that a user can try it; (3) actions and notes; (4) NRPN sources; (5) this project only; (6) the page of one mapping with range and menu. The budget: at most 200 bytes more always loaded; about 10 KB on demand with learn, the table and what every service carries.
 
 ## 0. The idea: right for CC targets, with limits

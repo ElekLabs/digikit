@@ -71,11 +71,11 @@ static void the_cursor_stays_on_its_mapping(void)
     tap(DK_KEY_DOWN);
     assert(page.slot == 2);
     /* a mapping before it goes: the cursor stays on its own */
-    dk_midi_delete(0);
+    midi_fake_remove(0);
     mapping_page_poll(&page);
     assert(page.slot == 2 && mapping_page_cursor(&page) == 1);
     /* its own goes: the row takes the next */
-    dk_midi_delete(2);
+    midi_fake_remove(2);
     mapping_page_poll(&page);
     assert(page.slot == 3);
     /* over a heading */
@@ -172,9 +172,9 @@ static void the_filter(void)
     tap(DK_KEY_RIGHT);
     assert(!page.filter.open && !page.menu.open && page.rows.only == 1);
     /* the kept group goes: all again */
-    dk_midi_delete(4);
-    dk_midi_delete(5);
-    dk_midi_delete(6);
+    midi_fake_remove(4);
+    midi_fake_remove(5);
+    midi_fake_remove(6);
     mapping_page_poll(&page);
     assert(page.rows.only == MAPPING_ALL_GROUPS);
     /* one group has nothing to narrow */
@@ -185,39 +185,34 @@ static void the_filter(void)
     assert(!page.filter.open);
 }
 
-static void delete_takes_what_the_user_chose(void)
+static void delete_names_the_row_that_the_user_chose(void)
 {
     /* the menu is open on a mapping that goes: it closes at once */
     sample();
     tap(DK_KEY_RIGHT);
     tap(DK_KEY_DOWN);
-    dk_midi_delete(0);
+    midi_fake_remove(0);
     mapping_page_poll(&page);
     assert(!page.menu.open);
-    const int deletes = midi_fake.deletes;
     tap(DK_KEY_YES);
-    assert(!page.menu.open && midi_fake.deletes == deletes && midi_fake.used[1]);
-    /* the slot was used again: the same, also when no tick saw the change */
+    assert(!midi_fake.deletes);
+    /* a change that no tick saw closes it before the key reaches it */
     sample();
     tap(DK_KEY_RIGHT);
     tap(DK_KEY_DOWN);
     midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
     tap(DK_KEY_YES);
-    assert(midi_fake.deletes == 0 && midi_fake.used[0]);
-    /* FUNC + NO: the mapping of the press, not of the release */
-    sample();
-    event(DK_KEY_NO, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_FUNC);
-    midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
-    event(DK_KEY_NO, DK_INPUT_FLAG_TAP | DK_INPUT_FLAG_FUNC);
-    assert(midi_fake.deletes == 0 && midi_fake.used[0]);
-    /* a repeat of the held keys does not choose again */
+    assert(!page.menu.open && !midi_fake.deletes);
+    /* FUNC + NO: the row of the press, not of the release or of a repeat; the service's refusal is shown */
     sample();
     event(DK_KEY_NO, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_FUNC);
     midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
     mapping_page_poll(&page);
     event(DK_KEY_NO, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_REPEAT | DK_INPUT_FLAG_FUNC);
+    midi_fake.refuse = DK_E_CHANGED;
     event(DK_KEY_NO, DK_INPUT_FLAG_TAP | DK_INPUT_FLAG_FUNC);
-    assert(midi_fake.deletes == 0 && midi_fake.used[0]);
+    assert(midi_fake.deletes == 1 && midi_fake.seen.slot == 0 &&
+           midi_fake.seen.mapping.code == FAKE_CUTOFF && page.note == MAPPING_REFUSAL_CHANGED);
 }
 
 static void the_filter_follows_the_list(void)
@@ -230,7 +225,7 @@ static void the_filter_follows_the_list(void)
     assert(group_filter_group(&page.filter) == 1);
     /* track 1 goes: the cursor stays on track 2 */
     for (uint32_t slot = 0; slot < 4; slot++)
-        dk_midi_delete(slot);
+        midi_fake_remove(slot);
     mapping_page_poll(&page);
     assert(page.filter.open && page.filter.count == 3 && group_filter_group(&page.filter) == 1);
     /* a new track comes, then the one under the cursor goes: ALL */
@@ -238,13 +233,13 @@ static void the_filter_follows_the_list(void)
     mapping_page_poll(&page);
     assert(page.filter.count == 4);
     for (uint32_t slot = 4; slot < 7; slot++)
-        dk_midi_delete(slot);
+        midi_fake_remove(slot);
     mapping_page_poll(&page);
     assert(page.filter.open && group_filter_group(&page.filter) == MAPPING_ALL_GROUPS);
     group_filter_text(&page.filter, 1, text);
     assert(!strcmp(text, "TRACK 6"));
     /* one group left: nothing to narrow */
-    dk_midi_delete(7);
+    midi_fake_remove(7);
     mapping_page_poll(&page);
     assert(!page.filter.open && page.rows.only == MAPPING_ALL_GROUPS);
 }
@@ -282,7 +277,7 @@ int main(void)
     learn_leaves_the_page();
     an_empty_list();
     the_filter();
-    delete_takes_what_the_user_chose();
+    delete_names_the_row_that_the_user_chose();
     the_filter_follows_the_list();
     a_list_that_cannot_be_read_says_why();
     the_hint_shows_after_a_moment();

@@ -7,7 +7,7 @@ const TEXT = 'runtime/apps/ui-components/src/text.c';
 const FAKE_FOCUS = 'sdk/tests/host/fake_focus.c';
 
 /** The pure part of the list: texts, names and states, the order and the rows. */
-const LIST = ['mapping_text', 'mapping_info', 'mapping_list', 'mapping_rows', 'mapping_refusal', 'mapping_ref'].map(source);
+const LIST = ['mapping_text', 'mapping_info', 'mapping_list', 'mapping_rows', 'mapping_refusal'].map(source);
 
 /** Builds a driver of this folder with the sources it names and runs it; a failed check of a driver aborts it. */
 function run(driver: string, sources: readonly string[]) {

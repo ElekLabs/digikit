@@ -14,13 +14,15 @@ typedef struct midi_fake_service {
     dk_midi_learn learn;
     /* what was asked */
     int lists, deletes, saves, starts, stops;
-    dk_midi_mapping saved;
-    uint32_t saved_slot;
+    dk_midi_mapping saved; /* the mapping of the last save */
+    dk_midi_row seen;      /* the row that the last save or delete named */
 } midi_fake_service;
 
 extern midi_fake_service midi_fake;
 extern const mapping_page_effects midi_fake_effects;
 
+/* A change behind the caller's back: the mapping in `slot` goes. */
+void midi_fake_remove(uint32_t slot);
 /* A service with no mapping. */
 void midi_fake_empty(void);
 /* A knob of the firmware, by its number in the fake's table of names (0 to FAKE_STOCK_KNOBS - 1). */

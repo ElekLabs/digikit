@@ -12,7 +12,6 @@
 #include "../../../modules/tool/digikit/midi-mappings/tests/fake_service.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_text.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_refusal.c"
-#include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_ref.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_info.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_list.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_rows.c"

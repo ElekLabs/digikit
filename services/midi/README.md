@@ -33,6 +33,9 @@ The calls `dk_midi_list`, `dk_midi_save`, `dk_midi_delete` and `dk_midi_revision
 - A message that sets a knob does not go to the firmware. All other messages go to the firmware with no change.
 - A mapping stays saved while its module is not loaded, or while the track has a different machine. Then it does nothing, and the message goes to the firmware.
 - The list gives each used slot with its state: works now, not there now, or unknown. You can give a mapping from the list to `dk_midi_save`.
+- A slot is used again after a delete, so no call writes by slot number. A delete and a change name the row that the caller saw, and the service compares it with the
+  slot before it writes (`DK_E_CHANGED`; only the slot and the record count). The compare and the write are one call of the UI task, which is the only writer and runs
+  no other work in between.
 - In live recording, the step gets a lock. A mapping also works while FUNC is held. The service sends no MIDI.
 - **RECEIVE CC/NRPN** of the firmware has no effect on the mappings. A mapping is a function of digikit, not of the firmware.
 

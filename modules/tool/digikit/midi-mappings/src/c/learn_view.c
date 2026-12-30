@@ -50,6 +50,8 @@ static void closed(void *arg)
 {
     (void)arg;
     g.view = 0;
+    /* a header that the firmware took away leaves LEARN unseen: it ends. After the header's own close this changes nothing */
+    dk_midi_learn_stop();
 }
 
 void learn_view_init(dk_ui *ui, uint32_t device)

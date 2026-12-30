@@ -22,9 +22,6 @@
 #define DK_MIDI_ABSENT 2
 /** `dk_midi_row::state`: this version cannot use the mapping. You can delete it. */
 #define DK_MIDI_UNKNOWN 3
-/** The slot of `dk_midi_save` for no specified slot. */
-#define DK_MIDI_ANY 0xffffffffu
-
 /** `dk_midi_learn::stage`: LEARN is off. */
 #define DK_MIDI_LEARN_OFF 0
 /** `dk_midi_learn::stage`: LEARN waits for the press of a data knob. */
@@ -47,10 +44,11 @@ typedef struct dk_midi_mapping {
 
 /** One used slot, as `dk_midi_list` gives it. */
 typedef struct dk_midi_row {
-    dk_midi_mapping mapping; /**< you can give it to `dk_midi_save` */
-    uint8_t slot;            /**< 0 to 63 */
-    uint8_t state;           /**< DK_MIDI_WORKS, DK_MIDI_ABSENT or DK_MIDI_UNKNOWN */
-    uint16_t reserved;       /**< 0 */
+    dk_midi_mapping
+        mapping; /**< the row is what you give `dk_midi_save` and `dk_midi_delete` to name this mapping */
+    uint8_t slot;      /**< 0 to 63 */
+    uint8_t state;     /**< DK_MIDI_WORKS, DK_MIDI_ABSENT or DK_MIDI_UNKNOWN */
+    uint16_t reserved; /**< 0 */
 } dk_midi_row;
 
 /** The state of LEARN, as `dk_midi_learn_state` gives it. */

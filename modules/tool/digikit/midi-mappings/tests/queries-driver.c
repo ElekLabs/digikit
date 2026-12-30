@@ -71,33 +71,21 @@ static void the_list_comes_in_pages(void)
     assert(list(64).mappings_count == 0);
 }
 
-static void a_change_names_what_the_page_saw(void)
+static void a_write_names_what_the_page_saw(void)
 {
     midi_fake_sample();
     mappings_ListReply before = list(0);
     const mappings_Mapping *m = &before.mappings[1];
     assert(change(m, 90).refusal == MAPPINGS_Refusal_REFUSAL_NONE);
-    assert(midi_fake.saved_slot == 1 && midi_fake.saved.number == 11 &&
+    assert(midi_fake.seen.slot == 1 && midi_fake.seen.mapping.to == 127 &&
+           midi_fake.seen.mapping.number == 75 && midi_fake.saved.number == 11 &&
            dk_midi_channel(&midi_fake.saved) == 2 && midi_fake.saved.from == 5 &&
            midi_fake.saved.to == 90 && midi_fake.saved.code == FAKE_DECAY);
-    /* the same request again finds what it asked for */
-    const int saves = midi_fake.saves;
-    assert(change(m, 90).refusal == MAPPINGS_Refusal_REFUSAL_NONE && midi_fake.saves == saves);
-    /* the values changed since the page saw them: nothing is written */
-    assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED && midi_fake.saves == saves);
-    assert(remove_mapping(m).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED && midi_fake.used[1]);
-    /* the slot was used again for the same knob with another CC number: the same */
     midi_fake_sample();
-    before = list(0);
-    midi_fake_stock(1, FAKE_DECAY, 80, 0, 0);
+    midi_fake.refuse = DK_E_CHANGED;
     assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED);
-    assert(remove_mapping(m).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED && midi_fake.used[1]);
-    /* an empty slot: no change, and a delete has nothing to do */
-    dk_midi_delete(1);
-    assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED);
-    assert(remove_mapping(m).refusal == MAPPINGS_Refusal_REFUSAL_NONE);
-    assert(remove_mapping(&before.mappings[0]).refusal == MAPPINGS_Refusal_REFUSAL_NONE &&
-           !midi_fake.used[0]);
+    assert(remove_mapping(m).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED);
+    assert(midi_fake.seen.slot == 1 && midi_fake.seen.mapping.code == FAKE_DECAY);
 }
 
 static void learn_is_the_services(void)
@@ -126,7 +114,7 @@ static void learn_is_the_services(void)
 int main(void)
 {
     the_list_comes_in_pages();
-    a_change_names_what_the_page_saw();
+    a_write_names_what_the_page_saw();
     learn_is_the_services();
     return 0;
 }

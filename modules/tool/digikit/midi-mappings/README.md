@@ -14,11 +14,11 @@ DIGIKIT > MIDI Mappings opens the list. It shows the mappings by track (FX after
 | FUNC + NO | delete the mapping at the cursor |
 | NO | back or close |
 
-LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track the header of the page shows for a second. Known gap: after a change of page it does not, so the header of LEARN stays over it. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment.
+LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track the header of the page shows for a second. Known gap: after a change of page it does not, so the header of LEARN stays over it. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment. LEARN is never on without its header: when the header cannot open, or the firmware takes it away, or the module is unloaded, LEARN ends.
 
 ## Workbench page
 
-The page of the module lists the same mappings by track, changes FROM, TO, channel and CC number, deletes, and starts and stops LEARN. It has no rule of its own; the device answers the queries of `workbench/midi_mappings.proto`. A change and a delete name the record that the page saw, so a slot that holds a different mapping by then is left as it is. `preview.ts` answers with sample data.
+The page of the module lists the same mappings by track, changes FROM, TO, channel and CC number, deletes, and starts and stops LEARN. It has no rule of its own; the device answers the queries of `workbench/midi_mappings.proto`. A change and a delete send the record that the page saw to the service, which refuses a slot that holds a different mapping by then (`MAPPING CHANGED`). The device does the same with the row under the cursor. `preview.ts` answers with sample data.
 
 ## State and code
 
@@ -27,7 +27,6 @@ The module saves nothing: the mappings and LEARN belong to the midi service.
 | File | Owns |
 | --- | --- |
 | `mapping_list.c` | the mappings as the service lists them, in the order of the screen |
-| `mapping_ref.c` | which mapping the user means: its slot and its record |
 | `menu_exit.c` | the way out of the menus for LEARN |
 | `mapping_rows.c` | the rows of the detail list over the list: all of it or one group, with headings |
 | `mapping_info.c`, `mapping_text.c` | the name and the state of a mapping, and its texts |

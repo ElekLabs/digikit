@@ -3,7 +3,8 @@
  * is the source that the caller passes in. */
 #ifndef MIDI_MAPPING_LIST_H
 #define MIDI_MAPPING_LIST_H
-#include "mapping_ref.h"
+#include <dk/platform/midi.h>
+
 #include "mapping_refusal.h"
 #include "mapping_text.h"
 
@@ -29,8 +30,8 @@ typedef struct mapping_list {
 void mapping_list_open(mapping_list *l, const mapping_source *source);
 /* Reads the list again when its revision changed. 1 when it was read, with or without success. */
 int mapping_list_poll(mapping_list *l);
-/* The listed mapping that `ref` means, or NULL when the list does not have it. */
-const dk_midi_row *mapping_list_find(const mapping_list *l, const mapping_ref *ref);
+/* 1 when the slot of `seen` still lists its record. For the display alone: a write names `seen`, and the service compares. */
+int mapping_list_has(const mapping_list *l, const dk_midi_row *seen);
 /* The groups that have mappings, in the order of the list. Returns their number; `out` holds MAPPING_GROUPS. */
 uint32_t mapping_list_groups(const mapping_list *l, uint32_t *out);
 
