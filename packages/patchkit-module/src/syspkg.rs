@@ -18,7 +18,9 @@ use std::path::Path;
 use std::path::PathBuf;
 
 mod install_plan;
-pub use install_plan::{InstallAction, InstallRefusal, install_plan};
+pub use install_plan::{
+    FlashAdvice, FlashNeed, InstallAction, InstallRefusal, flash_advice, flash_advice_for, install_plan,
+};
 
 /// The entry function the package exports.
 pub const ENTRY: &str = "dkpkg_entry";

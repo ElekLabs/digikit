@@ -3,7 +3,7 @@
 use patchkit::cli_args::{find_root, library_source};
 use patchkit::error::{Error, Result};
 use patchkit::module::Library;
-use patchkit_tools::size_budget;
+use patchkit_tools::{flash_floor, size_budget};
 use patchkit_tools::{
     catalog_check, coverage_cli, records_check, size_cli, storedump, svccheck, uses, wire_cli,
     workbench_cli,
@@ -17,6 +17,8 @@ const USAGE: &str = "usage: patchkit-tools [--root DIR] COMMAND ...
                                          drop-one saving per module, the runtime object by crate and module (docs/PATCHING.md \"Size gate\")
   size-budget [--write] [--json]         the size gate: the flashed part per device, the system package and each service file against
                                          config/size-budget.json; growth fails (docs/ENGINEERING.md \"Size budget\")
+  flash-floor check | declare --required | declare --optional REASON
+                                         the flashed part against its record in sdk/decl/runtime.toml (docs/DEVELOPMENT.md)
   uses    set --id MODULE --device SHORT [--dsp-cost-voice N] [--dsp-cost-fx N]   write the measured DSP cost (instructions per block) into
                                          [uses.<device>] of the module's module.toml (only those lines change; comments stay); prints wrote/unchanged PATH
   records --problems FILE|-              the block's records against the rule of the service that owns each kind (Records::validate): prints the problems as a
@@ -85,6 +87,7 @@ fn run(root: PathBuf, args: &[String]) -> Result<()> {
         "wire" => wire_cli::run(rest)?,
         "size" => size_cli::run(&root, rest)?,
         "size-budget" => size_budget::run(&root, rest)?,
+        "flash-floor" => flash_floor::run(&root, rest)?,
         "uses" => uses::run(&root, rest)?,
         "imports" => coverage_cli::run_imports(rest)?,
         "coverage" => coverage_cli::run_coverage(rest)?,

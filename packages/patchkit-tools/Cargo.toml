@@ -26,6 +26,8 @@ midi = ["dep:midir"]
 [dependencies]
 patchkit = { path = "../patchkit" }
 patchkit-firmware = { path = "../patchkit-firmware" }
+patchkit-contract = { path = "../patchkit-contract" }
+dkdecl = { path = "../dkdecl" }
 dkheader = { path = "../dkheader" }
 dkupload = { path = "../dkupload" }
 serde_json = "1"

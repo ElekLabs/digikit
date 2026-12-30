@@ -551,6 +551,35 @@ pnpm dev                                # the gallery at /patch: patch in the br
 [docs/PATCHING.md](PATCHING.md). Manifest reference: [modules/README.md](../modules/README.md). Facts behind it: [findings 01](findings/01-container-and-patching.md),
 [02](findings/02-machines-and-parameters.md) and [21](findings/21-patchkit-core.md).
 
+## When the flashed part changes
+
+An update of digikit needs a flash only when the flashed core on the device cannot run the new system package
+([design](design/update-without-flash.md)). The flashed part is every object of the `device` patch set, what its
+`module.toml` files say about placing and patching it, and the port addresses that those names resolve to. CI checks
+its hash, per device, against `[flash.DEVICE]` in `sdk/decl/runtime.toml`. The version number and the service ABI
+word are not part of the hash.
+
+```sh
+mise run size:budget                               # builds the objects
+pnpm nx:pilot run workspace:flash-floor            # "flash-floor: the flashed part matches its record"
+```
+
+When the check fails, say what the change means for a device that has the older core:
+
+```sh
+# the new package needs it: the floor becomes this version, and every older core needs a flash
+dist/patchkit-tools/patchkit-tools --root . flash-floor declare --required
+# the new package runs without it: the floor stays, and an older core is offered a flash
+dist/patchkit-tools/patchkit-tools --root . flash-floor declare --optional "REASON"
+```
+
+Commit the changed `runtime.toml`. A new resident table version (`RESIDENT_MAJOR`, `RESIDENT_MINOR`) cannot be
+optional. Choose `--optional` only when today's package and services behave correctly on a core of the floor. Prove
+it on the emulator: an image of the floor version, then today's package and services with `wb store put`.
+
+The version that a declaration records is the one in `sdk/decl/version.toml` at that moment. The host compares
+versions only, so two cores with one version number and different bytes are not told apart.
+
 ## The WebAssembly module toolchain
 
 The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. A toolchain is built once per recipe (CI publishes it, below), then copied or downloaded.

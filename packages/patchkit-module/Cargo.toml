@@ -28,6 +28,7 @@ dkrt-sdk = { path = "../../runtime/core/sdk" }
 patchkit-firmware = { path = "../patchkit-firmware" }
 patchkit-object = { path = "../patchkit-object" }
 patchkit-contract = { path = "../patchkit-contract" }
+dkdecl = { path = "../dkdecl" }
 patchkit-build = { path = "../patchkit-build" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

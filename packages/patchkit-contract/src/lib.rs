@@ -7,6 +7,7 @@ extern crate patchkit_firmware;
 pub mod abigen;
 pub mod catalogue;
 pub mod expr;
+pub mod flash_floor;
 pub mod fwnames;
 pub mod platform_tables;
 pub mod registration_floor;

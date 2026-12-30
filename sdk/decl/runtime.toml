@@ -175,3 +175,19 @@ FAILED = { code = 6, text = "loading failed after the plan accepted it; the resu
 SKIPPED = { code = 7, text = "not loaded on purpose: this boot is in safe mode" }
 UNLOADED = { code = 8, text = "taken down at run time by an unload (it can be loaded again)" }
 
+# The flash floor (docs/DEVELOPMENT.md "When the flashed part changes"). Written by `patchkit-tools flash-floor declare`; do not edit by hand.
+[flash.dn2]
+floor = "0.21.7"
+offered = "0.21.7"
+table = "5.13"
+hash = "aa1117e571a1925743f4e3522354fc26f7380e7a66bac567d99d240548440b2c"
+[flash.dt2]
+floor = "0.21.7"
+offered = "0.21.7"
+table = "5.13"
+hash = "621544e847b22cbb23d5e56f07fb670db1696bea1c99264c2f4741f793331979"
+[flash.st]
+floor = "0.21.7"
+offered = "0.21.7"
+table = "5.13"
+hash = "a4dff0ef2afec068e6d4f8da8d3cbde8773e537ec2a4d1d0970b333d643fa0ba"

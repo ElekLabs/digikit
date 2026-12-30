@@ -352,6 +352,21 @@
       },
       "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against the limits of config/size-budget.json; a size over its limit fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; CI runs it as a step of test shard 1; no other task depends on it; `mise run size:budget` builds the objects and runs it."
     },
+    "flash-floor": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["patchkit:cli", "patchkit-tools:cli"],
+      "outputs": [],
+      "options": {
+        "commands": [
+          { "command": "dist/patchkit/patchkit --root . objects fetch", "forwardAllArgs": false },
+          "dist/patchkit-tools/patchkit-tools --root . flash-floor check"
+        ],
+        "parallel": false,
+        "cwd": "."
+      },
+      "description": "The flash floor (docs/DEVELOPMENT.md \"When the flashed part changes\"): the built flashed part of each device without its version words against the record in sdk/decl/runtime.toml; another hash fails until `flash-floor declare` says whether an update needs a flash. Reads the built objects, no firmware and no toolchain; CI runs it beside the size budget."
+    },
     "port-users": {
       "executor": "nx:run-commands",
       "cache": false,
