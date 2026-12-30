@@ -1,6 +1,6 @@
 # Update digikit without a flash
 
-Status: design, waits for Em's OK (2026-12-30). Read from the code; the emulator run of a 0.21.8 package on a 0.21.7 core was made by hand.
+Status: agreed with Em 2026-12-30, being built. Read from the code; the emulator run of a 0.21.8 package on a 0.21.7 core was made by hand.
 
 **Problem.** digikit is a small flashed core and a system package on the card. The core and the package already have a versioned boundary: a newer package runs on an older core as long as that core has every function the package needs. But the Workbench compares versions with the ones the CORE reports. So each new version number asks for a flash, also when the flashed part did not change.
 
