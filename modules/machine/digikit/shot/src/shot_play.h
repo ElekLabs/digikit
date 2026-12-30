@@ -15,8 +15,11 @@ typedef enum shot_play {
     SHOT_PLAY_FWD_LOOP_PLUS = 5
 } shot_play;
 
-/* Does the sample play backwards? */
-int shot_play_reverses(unsigned play);
+/* Does the sample play backwards? Inline, like `shot_loop_words_of`: a voice links no other object of the module. */
+static inline int shot_play_reverses(unsigned play)
+{
+    return play == SHOT_PLAY_REV || play == SHOT_PLAY_REV_LOOP || play == SHOT_PLAY_REV_LOOP_PLUS;
+}
 /* Does the loop begin at LOOP and fade by XFD? Inline, like `shot_loop_words_of`: a voice links no other object of the module. */
 static inline int shot_play_uses_loop_points(unsigned play)
 {

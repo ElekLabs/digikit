@@ -45,6 +45,7 @@ const DT2: Profile = Profile {
     level_code: 0xd1,
     level_knob: 7,
     nslots: 6,
+    mirror: (25, 4, 2),
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
     words: &[29, 30],
     tpl: [0xcc, 0xd1, 0x47, 0x32, 0xca, 0xcb],
@@ -61,6 +62,7 @@ const DN2: Profile = Profile {
     level_code: 0,
     level_knob: 0,
     nslots: 8,
+    mirror: (25, 0, 0),
     slots: [1, 2, 4, 5, 6, 0, 3, 7],
     words: &[],
     tpl: [0xd5, 0xd7, 0x47, 0xdd, 0xee, 0xd5],
@@ -1353,4 +1355,25 @@ fn a_module_with_tables_commits_its_rows_once() {
         OK
     );
     assert_eq!((again.at, again.count), (measured.at, measured.count));
+}
+
+/// The places the voice row names, against the table that the DSP adapter's test reads too (voice_places_cases.txt): a machine of the most parameters included.
+#[test]
+fn the_voice_row_names_the_place_of_every_word() {
+    for line in include_str!("voice_places_cases.txt").lines() {
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let head: Vec<&str> = line.split('|').next().unwrap().split_whitespace().collect();
+        let p = if head[0] == "dt2" { &DT2 } else { &DN2 };
+        let (plain, keeps): (usize, usize) = (head[1].parse().unwrap(), head[2].parse().unwrap());
+        let n = plain + keeps;
+        let (b, k) = (&mut *knobs(n), keys(&[KEY], (1, n as u32, 1)));
+        for q in &mut b.params[plain..n] {
+            q.keeps_level = true;
+        }
+        let (_, _, plan) = lowered(b, p, &k, 0);
+        let want = u32::from_str_radix(head[3], 16).unwrap();
+        assert_eq!(voice_places(b, p, &plan, 0), want, "{line}");
+    }
 }

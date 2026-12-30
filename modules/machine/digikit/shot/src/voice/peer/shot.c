@@ -6,6 +6,8 @@
    The pool rule (<dk/sample/pool.h>): `ready` and `token` of the record are read again in every block before the PCM is read, and the base is
    never kept from an earlier block. A record that is not ready or has another token than at note-on gives a silent block and DK_DONE. */
 #include <dk/fixed/q31.h>
+#include <dk/peer/loop_fade.h>
+#include <dk/peer/loop_piece.h>
 #include <dk/peer/pcm16_reader.h>
 #include "voice/shot_voice.h"
 #include "shot_piece.h"
@@ -42,8 +44,8 @@ SHOT_DATA const dk_voice_defaults shot_defaults = {
               [SHOT_P_END] = SHOT_D_END,
               [SHOT_P_PLAY] = SHOT_D_PLAY,
               [SHOT_P_PITCH] = SHOT_D_PITCH,
-              DK_VOICE_NO_DEFAULT,
-              DK_VOICE_NO_DEFAULT,
+              [SHOT_P_LOOP] = SHOT_D_LOOP,
+              [SHOT_P_XFD] = SHOT_D_XFD,
               DK_VOICE_NO_DEFAULT},
 };
 
@@ -134,6 +136,55 @@ INLINE uint32_t shot_select(const shot_state *s, int32_t word)
     return SHOT_POOL_ENTRIES;
 }
 
+/* The mode of the PLAY word. */
+INLINE uint32_t play_of(int32_t word)
+{
+    uint32_t mode = (uint32_t)word >> 8;
+    return mode > SHOT_PLAY_FWD_LOOP_PLUS ? SHOT_PLAY_FWD_LOOP_PLUS : mode;
+}
+
+/* The loop and the fade of this block, from the rule of <dk/sample/loop_piece.h>: a mode that ignores LOOP and XFD gives the loop START to END with no fade. */
+INLINE dk_loop_piece loop_of(const int32_t *params, uint32_t mode, uint32_t frames, uint32_t start,
+                             uint32_t end)
+{
+    const shot_loop_words words = shot_loop_words_of(mode, params[SHOT_P_LOOP], params[SHOT_P_XFD]);
+    const dk_loop_input in = {.start = start,
+                              .end = end,
+                              .loop = frame_of(words.loop, frames),
+                              .frames = frames,
+                              .least = shot_least(frames),
+                              .amount = words.fade < 0 ? 0 : (uint32_t)words.fade,
+                              .reverse = shot_play_reverses(mode)};
+    return dk_loop_piece_inline(&in);
+}
+
+/* A block of 32 from the cursor at `index`, `travel` frames long, can sound a fade of `fade` frames of the loop `first` to `end`. */
+INLINE int reaches_fade(int32_t index, int32_t travel, int32_t first, int32_t end, uint32_t fade,
+                        uint32_t reverse)
+{
+    if (!fade)
+        return 0;
+    if (reverse)
+        return index - travel - 1 < first + (int32_t)fade;
+    return index + travel + 1 >= end - (int32_t)fade;
+}
+
+/* The fade in force. A new loop holds at once. A new length holds from the next pass: it is taken in a block that sounds neither the old nor the new fade, so no
+   weight jumps under a sounding frame. A loop that a block covers whole takes it at once. */
+INLINE uint32_t fade_held(shot_state *s, const dk_loop_piece *piece, int32_t index, int32_t travel,
+                          uint32_t reverse)
+{
+    const uint32_t longer = piece->fade > s->fade ? piece->fade : s->fade;
+    if (s->fade_first != piece->first || s->fade_end != piece->end ||
+        travel + 8 >= (int32_t)(piece->end - piece->first) ||
+        !reaches_fade(index, travel, (int32_t)piece->first, (int32_t)piece->end, longer, reverse)) {
+        s->fade_first = piece->first;
+        s->fade_end = piece->end;
+        s->fade = piece->fade;
+    }
+    return s->fade;
+}
+
 SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t *params)
 {
     shot_state *s = state;
@@ -152,8 +203,8 @@ SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t
     s->token = e->token;
     s->entry = index;
     region_of(params, frames, &start, &end);
-    mode = (uint32_t)params[SHOT_P_PLAY] >> 8;
-    s->index = (int32_t)(mode > SHOT_PLAY_REV_LOOP ? start : end - 1);
+    mode = play_of(params[SHOT_P_PLAY]);
+    s->index = (int32_t)(shot_play_reverses(mode) ? end - 1 : start);
     s->frac = 0;
     s->done = 0;
     return 0;
@@ -170,11 +221,13 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     shot_state *s = state;
     uint32_t *out = (uint32_t *)in->out;
     const volatile dk_sample_pool_entry *e = &s->pool[s->entry & (SHOT_POOL_ENTRIES - 1)];
-    int32_t v[DK_BLOCK];
-    uint32_t mode, frames, rate, base, done, forced = 0, reverse, loop, first, last;
-    int32_t lo, hi, start, end;
-    dk_pcm16_cursor c;
-    dk_pcm16_region region;
+    int32_t (*v)[DK_BLOCK] = s->block;
+    uint32_t mode, frames, rate, base, done = 0, forced = 0, reverse, loop, first, last, fade,
+                                       reads = 1;
+    int32_t lo, hi, start, end, bottom, travel;
+    dk_pcm16_cursor c, at[2];
+    dk_pcm16_region region[2];
+    dk_loop_piece piece;
     const int16_t *pcm;
     s->playhead = 0; /* set again below while the voice sounds */
     if (s->done || !s->token) {
@@ -191,28 +244,28 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
         goto stale;
     pcm = SHOT_PCM(base);
 
-    mode = (uint32_t)params[SHOT_P_PLAY] >> 8;
-    mode = mode > SHOT_PLAY_FWD ? SHOT_PLAY_FWD : mode;
-    reverse = mode <= SHOT_PLAY_REV_LOOP;
-    loop = mode == SHOT_PLAY_REV_LOOP || mode == SHOT_PLAY_FWD_LOOP;
+    mode = play_of(params[SHOT_P_PLAY]);
+    reverse = shot_play_reverses(mode);
+    loop = mode != SHOT_PLAY_REV && mode != SHOT_PLAY_FWD;
     region_of(params, frames, &first, &last);
     start = (int32_t)first;
     end = (int32_t)last;
     rate = rate_held(&s->held, in->pitch, params[SHOT_P_PITCH], rate);
+    piece = loop_of(params, mode, frames, first, last);
     lo = reverse || loop ? start : 0;
     hi = end;
+    bottom = loop ? (int32_t)piece.first : lo; /* where a loop goes back to */
     c.index = s->index;
     c.frac = s->frac;
+    travel = (int32_t)(rate >> 11) + 1; /* the frames a block of 32 can move, rounded up */
     /* In a loop a cursor behind the piece (below it forward, above it in reverse) plays on into it, so that an edge that moves faster than the
        sound cannot restart it in every block. Not when the block can reach the far end: there the cursor goes into the region, as a wrap does. */
     if (loop) {
-        const int32_t travel =
-            (int32_t)(rate >> 11) + 1; /* the frames a block of 32 can move, rounded up */
         if (!reverse) {
             /* one frame more: the interpolation reads the next frame too, and past `hi` it would wrap to the cursor's own start */
             if (c.index < lo && c.index + travel + 1 < hi)
                 lo = c.index;
-        } else if (c.index >= hi && c.index - travel >= lo) {
+        } else if (c.index >= hi && c.index - travel >= bottom) {
             /* one frame above the cursor, the neighbour of the interpolation, inside the sample */
             hi = c.index + 2 < (int32_t)frames ? c.index + 2 : (int32_t)frames;
         }
@@ -220,17 +273,31 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     /* a cursor outside the range: a loop goes into the region, anything else renders this block over the whole sample and ends the voice */
     if (c.index < lo || c.index >= hi) {
         if (loop && lo < hi) {
-            c.index = reverse ? hi - 1 : lo;
+            c.index = reverse ? hi - 1 : bottom;
         } else {
             lo = 0;
             hi = (int32_t)frames;
             forced = 1;
         }
     }
-    region.lo = lo;
-    region.hi = hi;
-    region.loop = loop && !forced;
-    done = dk_pcm16_read(pcm, &c, &region, rate, reverse, v) | forced;
+    region[0].lo = lo;
+    region[0].hi = hi;
+    region[0].loop = loop && !forced;
+    region[0].first = region[0].loop ? bottom : lo;
+    at[0] = c;
+    fade = region[0].loop ? fade_held(s, &piece, c.index, travel, reverse) : 0;
+    if (reaches_fade(c.index, travel, bottom, hi, fade, reverse)) {
+        const dk_loop_fade_read second = dk_loop_fade_second(&c, &region[0], fade, reverse);
+        at[1] = second.cursor;
+        region[1] = second.region;
+        reads = 2;
+    }
+    for (uint32_t k = 0; k < reads; ++k)
+        done |= dk_pcm16_read(pcm, &at[k], &region[k], rate, reverse, v[k]) & (k == 0);
+    if (reads == 2)
+        dk_loop_fade_mix(v[0], v[1], c, &region[0], rate, reverse, fade);
+    c = at[0];
+    done |= forced;
     s->index = c.index;
     s->frac = c.frac;
     s->done = done;
@@ -239,8 +306,12 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
             s->entry & (SHOT_POOL_ENTRIES - 1),
             (uint32_t)c
                 .index); /* the entry this voice plays and the cursor, as the SHARC voice publishes them */
-    dk_q31_gain_to_floats(out, v, gain_q32(SHOT_GAIN_BITS),
+    dk_q31_gain_to_floats(out, v[0], gain_q32(SHOT_GAIN_BITS),
                           done ? gain_q32(SHOT_RAMP_STEP_BITS) : 0);
+    if (reads == 2) /* the mix is at half level: one step of the exponent */
+        for (uint32_t i = 0; i < DK_BLOCK; ++i)
+            if (out[i] & 0x7fffffffu)
+                out[i] += 1u << 23;
     return done ? DK_DONE : DK_OK;
 stale:
     silence(out);

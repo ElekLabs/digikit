@@ -1,7 +1,7 @@
 // digikit/shot: one-shot playback of the stereo sample bound to the track, a stereo machine of the SDK contract (<dk/machine/machine.h>, contract 1.3),
 // one body for both devices. The adapter of core/dsp-voice calls `_shot_note_on` once per note and `_shot_render` once per block with
 // R4 = this voice's state, R8 = the `dk_voice_in` (pitch in semitones << 8 with the tune folded in, the track, the outputs `out` (L) and `out_r` (R)),
-// R12 = the five parameter words SMP, START, END, PLAY, PITCH (unit << 8: 0 .. 0x7f00 = UI 0 .. 127; SMP is 0 .. 15, 0 .. 0x0f00).
+// R12 = the seven parameter words SMP, START, END, PLAY, PITCH, LOOP, XFD (unit << 8: 0 .. 0x7f00 = UI 0 .. 127; SMP is 0 .. 15, 0 .. 0x0f00).
 //
 // The sample is a pool entry's `dk_sample_pool_entry` record (<dk/sample/pool.h>), written by the runtime into `_shot_sample_rec` (16 records of 8 words, one for
 // each pool index; the control sets of 4 words are in `_shot_sample_ctl`). `note_on` takes the pool index from the SMP word (word >> 8 clamped to 15, then the nearest published entry; a p-lock of
@@ -20,10 +20,14 @@
 //                (the rule of src/shot_piece.h). An END one frame after START counts as that close too.
 //                FWD reads [0, END) from the cursor, so START only sets the first frame; REV reads [START, END).
 //                In a one-shot a cursor outside the range (END moved behind it, or START above it in REV) ends the voice in that block with the end ramp.
-//   PLAY         mode = word >> 8, 0 .. 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock order). REV and REV.L play backwards from END - 1 down to START.
-//                A change flips the direction at the current cursor. The .L modes loop [START, END) in their direction (the kernel wraps the
-//                cursor by the region length) and never end by themselves. A cursor behind the region (below it in FWD.L, above it in REV.L) plays on
-//                into it; one past the far end goes to START (FWD.L) or END - 1 (REV.L).
+//   PLAY         mode = word >> 8, 0 .. 5: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock order), 4 and 5 REV.L and FWD.L with loop points. REV and REV.L play
+//                backwards from END - 1 down to START. A change flips the direction at the current cursor. The .L modes loop in their direction (the kernel
+//                wraps the cursor by the loop's length) and never end by themselves. Modes 1 and 2 loop [START, END); modes 4 and 5 loop [LOOP, END) with a
+//                fade of XFD. A cursor behind the region (below it forwards, above it backwards) plays on into it; one past the far end goes to the loop's
+//                first frame (forwards) or END - 1 (backwards).
+//   LOOP, XFD    words 5 and 6, read every block by modes 4 and 5 only. LOOP: the frame where the loop begins, mapped as START is; at or before START, and at or
+//                after END, it means START. XFD: the length of the fade, 127 (0x7f00) is half of the loop. The rule is <dk/sample/loop_piece.h>
+//                (dsp/sample/loop_piece.inc is its SHARC form).
 //   PITCH        UI 64 (0x4000) is the played note unchanged, each UI unit is 3/8 semitone: -24 .. +23.625 semitones.
 // The cursor rate (Q16.16 frames per output sample) is srcrate / 48000 * 2^((pitch / 256 - 60 + (PITCH - 0x4000) * 3 / 2048) / 12), clamped to
 // 1 / 65536 .. 64 frames per sample, negative for REV and REV.L. MIDI note 60 plays the sample at its own speed. A mono sample (channels 1) uses
@@ -48,6 +52,7 @@
 #include "dsp/sample/pcm16.inc"
 #include "dsp/sample/pcm16_stereo.inc"
 #include "dsp/sample/pcm16_stereo_fine.inc"
+#include "dsp/sample/loop_piece.inc"
 #include "dsp/sample/bank.inc"
 #include "dsp/sample/pool.inc"
 #include "dsp/contract/dk_playhead.inc"
@@ -75,12 +80,25 @@
 #define SHOT_ST_OUT_L (SHOT_ST_EPOCH + 10)
 #define SHOT_ST_OUT_R (SHOT_ST_EPOCH + 11)
 #define SHOT_ST_STAMP (SHOT_ST_EPOCH + 12)
-#define SHOT_ST_WORDS (SHOT_ST_EPOCH + 13)
+#define SHOT_ST_POINTS (SHOT_ST_EPOCH + 13)
+#define SHOT_ST_WORDS (SHOT_ST_EPOCH + 14)
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define SHOT_ST_BASE_L_BYTES (4 * SHOT_ST_BASE_L)
 #define SHOT_ST_GAIN_START_BYTES (4 * SHOT_ST_GAIN_START)
 #define SHOT_ST_OUT_L_BYTES (4 * SHOT_ST_OUT_L)
 #define SHOT_ST_BYTES (4 * SHOT_ST_WORDS)
+
+// R9 = the frames of the closest the knobs go (SHOT_MIN_GAP_RAW words): at least 2, at most the frames of R0. F11 = the frames as a float, F1 = 1 / 32512.
+// Clobbers R10.
+#define SHOT_LEAST \
+    R9 = SHOT_MIN_GAP_RAW; \
+    F9 = FLOAT R9; \
+    F9 = F9 * F11; \
+    F9 = F9 * F1; \
+    R9 = FIX F9; \
+    R10 = 2; \
+    R9 = MAX(R9, R10); \
+    R9 = MIN(R9, R0)
 
 // Start and end frame from the START and END parameter words, frames in R0: R2 = start frame, R3 = end frame, 0 .. frames.
 // Clobbers R1, R9, R10, F2, F3, F11. The mapping is frames * word / 32512 (0x38010204 = 1 / 32512).
@@ -104,14 +122,7 @@
     R10 = R2 + 1; \
     COMP(R3, R10); \
     IF GT JUMP DONE; \
-    R9 = SHOT_MIN_GAP_RAW; \
-    F9 = FLOAT R9; \
-    F9 = F9 * F11; \
-    F9 = F9 * F1; \
-    R9 = FIX F9; \
-    R10 = 2; \
-    R9 = MAX(R9, R10); \
-    R9 = MIN(R9, R0); \
+    SHOT_LEAST; \
     R10 = 0; \
     R2 = MAX(R2, R10); \
     R3 = MAX(R3, R10); \
@@ -183,9 +194,18 @@ _shot_render:
     F0 = MAX(F0, F1);
     R0 = FIX F0;
     R3 = DM(SHOT_P_PLAY, I4);             // PLAY, read every block: a change of direction flips at the current cursor
-    R3 = LSHIFT R3 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD
-    R9 = 3;
+    R3 = LSHIFT R3 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 and 5 the loops with loop points
+    R9 = 5;
     R3 = MIN(R3, R9);
+    R1 = 0;
+    R9 = 4;
+    COMP(R3, R9);
+    IF LT JUMP _shot_render_mode;
+    R1 = 1;                               // REV.L and FWD.L that begin at LOOP and fade by XFD: modes 1 and 2 from here on
+    R9 = 3;
+    R3 = R3 - R9;
+_shot_render_mode:
+    DM(SHOT_ST_POINTS, I3) = R1;
     DM(SHOT_ST_MODE, I3) = R3;
     R1 = 0;
     R2 = 1;
@@ -215,6 +235,31 @@ _shot_render:
     R0 = DM(SHOT_ST_FRAMES, I3);          // frames
     SHOT_START_END_FRAMES(_shot_render_frames); // R2 = start frame, R3 = end frame
 _shot_render_frames:
+    // The loop's first frame and the fade of the reader, from the rule of <dk/sample/loop_piece.h>. A mode without loop points gives 0 and 0 (the rule of
+    // shot_loop_words_of): the loop is START to END, with no fade.
+    R4 = 0;
+    R5 = 0;
+    R6 = DM(SHOT_ST_POINTS, I3);
+    R6 = PASS R6;
+    IF EQ JUMP _shot_render_piece;
+    SHOT_LEAST;
+    R8 = PASS R9;
+    R4 = DM(SHOT_P_LOOP, I4);
+    F4 = FLOAT R4;
+    F4 = F4 * F11;
+    F4 = F4 * F1;
+    R4 = FIX F4;                          // the LOOP frame, mapped as START is
+    R5 = DM(SHOT_P_XFD, I4);
+    R6 = 0;
+    R5 = MAX(R5, R6);
+    R6 = DM(SHOT_ST_MODE, I3);
+    R9 = 2;
+    R6 = R6 - R9;
+    R6 = ASHIFT R6 BY -31;                // not 0: backwards (modes 0 and 1)
+    CALL _dk_loop_piece;
+_shot_render_piece:
+    DM(DK_SAMPLE_FINE_LOOP, I3) = R4;
+    DM(DK_SAMPLE_FINE_FADE, I3) = R5;
     R9 = 0;                               // the force flag (R9 held the START word above)
     R1 = DM(SHOT_ST_MODE, I3);            // the play mode
     R10 = 3;
@@ -296,7 +341,8 @@ _shot_render_looped:
     COMP(R4, R3);
     IF LT JUMP _shot_render_range_set;
 _shot_render_into:
-    R4 = PASS R2;                         // forward: START
+    R4 = DM(DK_SAMPLE_FINE_LOOP, I3);
+    R4 = MAX(R4, R2);                     // forward: where the loop begins
     COMP(R1, R10);
     IF EQ R4 = R3 - 1;                    // reverse: END - 1
     DM(SHOT_ST_INDEX, I3) = R4;
@@ -483,10 +529,14 @@ _shot_note_frames:
     IF GE JUMP _shot_note_release;       // no frames: stay done
     DM(SHOT_ST_INDEX, I3) = R2;           // forward: the first frame is START
     R0 = DM(SHOT_P_PLAY, I4);             // PLAY word
-    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD
+    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 REV.L and 5 FWD.L with loop points
+    R1 = 4;
+    COMP(R0, R1);
+    IF EQ JUMP _shot_note_reverse;
     R1 = 1;
     COMP(R0, R1);
     IF GT JUMP _shot_note_forward;
+_shot_note_reverse:
     R0 = R3 - 1;
     DM(SHOT_ST_INDEX, I3) = R0;           // reverse (REV, REV.L): the first frame is END - 1
 _shot_note_forward:

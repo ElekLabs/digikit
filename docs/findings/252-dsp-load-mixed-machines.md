@@ -149,3 +149,10 @@ What a voice would claim (the dearest claim counts for all 16 voices; `tb303` is
 
 Claims are computed from the `module.toml` costs of 2026-12-30. A claim of up to 5,799 (DN2) or 12,140 (DT2) fits an empty device, so at 2.0 only
 `tb303` on the DT2 would be refused. SHOT's cost is changing in other work.
+
+## The adapter after it reads by the places of the row [D]
+
+**[C]** The adapter of the rule is now 1,318 (DN2) and 1,415 (DT2), not 1,287 and 1,139: the dispatch code reads each parameter from the place the voice row
+names (row word 14), and it is measured with a machine of the most parameters. Same method as above (block hook and call of one steady block on the rig, less
+PLUCK's own 905): DN2 2,092 + 131 - 905, DT2 2,169 + 151 - 905. The old code gave 1,287 and 1,139 again by this method. Most of the DT2 step is the three
+more parameters it now reads for an eight-parameter machine (about 73 instructions each); the place lookup itself is about 15 a parameter.

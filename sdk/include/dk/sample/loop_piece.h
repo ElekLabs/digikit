@@ -8,7 +8,8 @@
  */
 #ifndef DK_SAMPLE_LOOP_PIECE_H
 #define DK_SAMPLE_LOOP_PIECE_H
-/* For maintainers: the implementation is sdk/src/sample/loop_piece.c; a module that calls it links it. The cases are sdk/tests/sample/loop_piece_cases.txt, and every
+/* For maintainers: the implementation is the inline form in <dk/peer/loop_piece.h>, which sdk/src/sample/loop_piece.c exports; a module that calls
+   `dk_loop_piece_of` links it. The cases are sdk/tests/sample/loop_piece_cases.txt, and every
    implementation of the rule (a SHARC voice too) is tested against that table. All arithmetic is in 32 bits and rounds down. */
 #include <stdint.h>
 

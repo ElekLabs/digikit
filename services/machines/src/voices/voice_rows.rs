@@ -27,6 +27,7 @@ pub struct RowsImage {
     pub row_stride: [u32; MAX_ROWS],
     pub row_clear: [u32; MAX_ROWS],
     pub row_latched: [u32; MAX_ROWS],
+    pub row_places: [u32; MAX_ROWS],
 }
 
 /// The voice rows.
@@ -50,6 +51,7 @@ impl VoiceRows {
                 row_stride: [0; MAX_ROWS],
                 row_clear: [0; MAX_ROWS],
                 row_latched: [0; MAX_ROWS],
+                row_places: [0; MAX_ROWS],
             },
         }
     }
@@ -137,6 +139,7 @@ impl VoiceRows {
         d.row_stride[k] = 0;
         d.row_clear[k] = 0;
         d.row_latched[k] = 0;
+        d.row_places[k] = 0;
     }
 
     /// Row `k` to module record `rec` for type `ty` and `pc`, every other field cleared; `published` is 2 when the DSP holds a disabled placeholder of the type.
@@ -169,15 +172,16 @@ impl VoiceRows {
         self.table.row_latched[k] = latched;
     }
 
-    /// The knob ranges and the latch mask of row `k`.
+    /// The knob ranges, the latch mask and the places of the words (`declared::voice_places`; 0: a row with no declaration) of row `k`.
     #[inline(always)]
-    pub(super) fn declare(&mut self, k: usize, rng: [u32; 8], latched: u32) {
+    pub(super) fn declare(&mut self, k: usize, rng: [u32; 8], latched: u32, places: u32) {
         self.table.row_rng[k] = rng;
         self.table.row_latched[k] = latched;
+        self.table.row_places[k] = places;
     }
 
     /// The word of row `k` at step `step` of its publication: (offset in the DSP's row, value). The order is the steps': the 8 ranges, the pc, note_on, state base,
-    /// stride, clear bytes, the latch mask, the zeroed-tracks mask, the disabled word cleared, the type.
+    /// stride, clear bytes, the latch mask, the places of the words, the zeroed-tracks mask, the disabled word cleared, the type.
     #[inline(always)]
     pub(super) fn step_word(&self, k: usize, step: u32) -> (u32, u32) {
         let d = &self.table;
@@ -196,8 +200,10 @@ impl VoiceRows {
         } else if step == 13 {
             (22, d.row_latched[k])
         } else if step == 14 {
-            (23, 0) // no track has had its state zeroed since this load (the adapter zeroes it at the track's first note-on)
+            (14, d.row_places[k])
         } else if step == 15 {
+            (23, 0) // no track has had its state zeroed since this load (the adapter zeroes it at the track's first note-on)
+        } else if step == 16 {
             (10, 0)
         } else {
             (0, d.row_type[k])

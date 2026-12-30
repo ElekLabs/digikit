@@ -18,7 +18,7 @@ static uint32_t next_random(uint32_t below)
     return seed % below;
 }
 
-/* The cases, on a sample whose frame i holds i: a value then tells the place it was read at. This reader's loop begins at the start of its piece. */
+/* The cases, on a sample whose frame i holds i: a value then tells the place it was read at. A loop may begin after the start of its piece. */
 static int table(const char *path)
 {
     static int16_t ramp[FRAMES];
@@ -35,8 +35,9 @@ static int table(const char *path)
         assert(sscanf(line, "%63s %d %d %d %15s %c %lf %lf | %7s |%n", name, &length, &start, &end,
                       loop, &dir, &rate, &first, ends, &used) == 9);
         const int looped = strcmp(loop, "-") != 0, reverse = dir == 'r';
-        assert(length <= FRAMES && end <= length && (!looped || atoi(loop) == start));
-        const dk_pcm16_region region = {start, end, (uint32_t)looped};
+        const int back = looped ? atoi(loop) : start;
+        assert(length <= FRAMES && end <= length && back >= start);
+        const dk_pcm16_region region = {start, end, (uint32_t)looped, back};
         const uint32_t at = (uint32_t)(first * 65536);
         dk_pcm16_cursor c = {(int32_t)(at >> 16), at & 0xffff};
         int32_t out[DK_BLOCK];
@@ -56,7 +57,7 @@ static int table(const char *path)
                 continue;
             }
             const int32_t i = want >> 16, part = want & 0xffff;
-            const int32_t after = i + 1 < end ? i + 1 : looped && !reverse ? start : end - 1;
+            const int32_t after = i + 1 < end ? i + 1 : looped && !reverse ? back : end - 1;
             if (out[n] != i * 65536 + (after - i) * part) {
                 fprintf(stderr, "%s: output %d is not the place %f\n", name, n, place);
                 abort();
@@ -70,7 +71,7 @@ static int table(const char *path)
 
 int main(void)
 {
-    assert(table("sdk/tests/sample/reader_cases.txt") == 23);
+    assert(table("sdk/tests/sample/reader_cases.txt") == 26);
     static int16_t pcm[FRAMES];
     for (int i = 0; i < FRAMES; ++i)
         pcm[i] = (int16_t)next_random(65536);
@@ -82,6 +83,7 @@ int main(void)
             r.hi = r.lo + 1 + (int32_t)next_random(40);
         r.loop = next_random(2);
         const uint32_t reverse = next_random(2);
+        r.first = next_random(2) ? r.lo + (int32_t)next_random((uint32_t)(r.hi - r.lo)) : r.lo;
         const uint32_t rate =
             next_random(4) == 0 ? 1 + next_random(64u << 16) : 1 + next_random(1u << 18);
         dk_pcm16_cursor c = {r.lo + (int32_t)next_random((uint32_t)(r.hi - r.lo)),
@@ -94,16 +96,18 @@ int main(void)
             int32_t index = (int32_t)(at / 65536), after = index + 1;
             const int64_t frac = at % 65536;
             if (r.loop && !reverse && after >= r.hi)
-                after = r.lo;
+                after = r.first;
             else if (after > r.hi - 1)
                 after = r.hi - 1;
             want[i] = (int32_t)(pcm[index] * (65536 - frac) + pcm[after] * frac);
             at += reverse ? -(int64_t)rate : (int64_t)rate;
             const int64_t first = (int64_t)r.lo * 65536, end = (int64_t)r.hi * 65536;
-            if (at < first || at >= end) {
-                if (r.loop && r.hi - r.lo >= 2)
-                    at += at >= end ? first - end : end - first;
-                want_done = at < first || at >= end;
+            const int64_t back = (int64_t)r.first * 65536;
+            const int64_t bottom = r.loop && reverse ? back : first;
+            if (at < bottom || at >= end) {
+                if (r.loop && r.hi - r.first >= 2)
+                    at += at >= end ? back - end : end - back;
+                want_done = at < bottom || at >= end;
             }
         }
 

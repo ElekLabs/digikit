@@ -92,7 +92,7 @@ impl OpenCollection {
                         [core.boot_index(), m as u32, latched, 0, 0],
                     );
                 }
-                let r = voices.set_declared(row, rng, latched);
+                let r = voices.set_declared(row, rng, latched, voice_places(b, &p, &plan, m));
                 if r != OK {
                     return r;
                 }

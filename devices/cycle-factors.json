@@ -6,11 +6,11 @@
   "dsp_clock_hz": 1000000000,
   "devices": {
     "dn2": {
-      "dsp": { "nominal": 1.138261, "high": 1.326075, "low": 1.01, "stock_busy": 334529, "voice_adapter": 1287, "stock_voice": 11122 },
+      "dsp": { "nominal": 1.138261, "high": 1.326075, "low": 1.01, "stock_busy": 334529, "voice_adapter": 1318, "stock_voice": 11122 },
       "cf_busy_cpi": { "nominal": 1.39, "high": 1.97 }
     },
     "dt2": {
-      "dsp": { "nominal": 1.134327, "high": 1.406521, "low": 1.01, "stock_busy": 208640, "voice_adapter": 1139, "stock_voice": 0 },
+      "dsp": { "nominal": 1.134327, "high": 1.406521, "low": 1.01, "stock_busy": 208640, "voice_adapter": 1415, "stock_voice": 0 },
       "cf_busy_cpi": { "nominal": 1.37, "high": 1.96 }
     }
   }

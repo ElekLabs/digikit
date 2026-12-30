@@ -487,7 +487,8 @@ These come from the profiling work and land after the steps in section 12 that t
   The rule runs only in the system package on the card: the flashed core gives the headroom and the voices. A device with an older flashed core gets
   the rule with a new system package; an older package keeps `max * voices` and no adapter. Module files do not change: they claim the machine alone.
 - **The voice terms (devices/cycle-factors.json).** `voice_adapter`: the adapter around one voice, block hook included, measured on the rig
-  ([finding 252](../findings/252-dsp-load-mixed-machines.md)): 1,287 (Digitone II), 1,139 (Digitakt II). `stock_voice`: what the stock firmware no longer runs
+  ([finding 252](../findings/252-dsp-load-mixed-machines.md)): 1,318 (Digitone II), 1,415 (Digitakt II), with a machine of eight parameters read by the places of
+  its row. `stock_voice`: what the stock firmware no longer runs
   for one voice of ours: 11,122 on the Digitone II (FM TONE), 0 on the Digitakt II (313 measured, none credited). The credit is
   `replaced = stock_voice x low / high`, the saving at the low cycle factor over the headroom's high one (8,471 on the Digitone II). Both need the check on
   a real Digitone II. The claim uses only their difference, which the profile carries as `dsp_voice_offset` in `LIMITS_<DEV>`.
@@ -496,7 +497,7 @@ These come from the profiling work and land after the steps in section 12 that t
   on the device. The headroom is what `dkprof::budget` computes from `[board]`, `[adapter.machine] voices` and `devices/cycle-factors.json`: the block at 85
   percent (the safety margin until P9), with instructions projected to cycles by the "high" factor, less the stock firmware's load (`stock_busy`). Today
   194,244 instructions on the Digitakt II and 92,796 on the Digitone II (`patchkit budget`). Both devices have 16 voices. The most one voice may cost
-  is `headroom / voices + replaced - adapter`: 11,001 on the Digitakt II, 12,983 on the Digitone II.
+  is `headroom / voices + replaced - adapter`: 10,725 on the Digitakt II, 12,952 on the Digitone II.
 - **`DK_SPAN` (S5a, defined; producers are P8a).** `DK_SPAN_BEGIN(owner)` and `DK_SPAN_END(owner)` in `<dk/core/trace.h>` (ColdFire C) and
   `DK_SPAN_BEGIN(SKIP, RA, RB)` and `DK_SPAN_END(SKIP, ROW, RA, RB, RC)` in `dsp/contract/dk_trace.inc` (SHARC+). They are always compiled in: they test
   the sink's pointer (C) or the stats window's pointer slot `_dk_stats_ptr` (SHARC+), and only when it is set read the cycle counter and report

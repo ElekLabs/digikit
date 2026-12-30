@@ -368,3 +368,52 @@ def test_the_pair_decimator_over_full_scale(linked):
     want = ref.decimate(frames[:86].astype(np.int64))
     got = [[voice.session.peek(a + i) for i in range(32)] for a in (OUT, RIGHT)]
     assert got == [w.view(np.uint32).tolist() for w in want]
+
+
+def reader_cases():
+    """The table of block read rules that every sample reader is held to (sdk/tests/sample/reader_cases.txt)."""
+    path = REPO_ROOT / "sdk" / "tests" / "sample" / "reader_cases.txt"
+    for line in path.read_text().splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        head, ends, places = (part.split() for part in line.split("|"))
+        name, length, start, end, loop, direction, rate, first = head
+        yield pytest.param(
+            (int(length), int(start), int(end), None if loop == "-" else int(loop)),
+            (int(float(rate) * ONE) * (-1 if direction == "r" else 1)),
+            int(float(first) * ONE),
+            None if ends == ["on"] else int(ends[0]),
+            {int(n): float(at) for n, at in (p.split(":") for p in places)},
+            id=name,
+        )
+
+
+@pytest.mark.parametrize("piece,rate,first,ends,places", list(reader_cases()))
+def test_the_readers_keep_the_shared_rules(linked, piece, rate, first, ends, places):
+    """On a ramp a value tells the places it was read between. A loop that begins after its piece is the fine reader's, which reads
+    exact frames at the sample's own pitch only; the linear reader takes the others."""
+    length, start, end, loop = piece
+    own = loop is not None and loop != start
+    if own and (abs(rate) != ONE or first % ONE):
+        pytest.skip("between frames the fine reader is not a linear reader")
+    cursor = Cursor(
+        start, end, first >> 16, first % ONE, rate, LOOP if loop is not None else 0
+    )
+    ramp = np.arange(length, dtype=np.int16)
+    voice = Voice(linked, [ramp, ramp], cursor)
+    if own:
+        voice.session.poke(STATE + 52, loop)  # DK_SAMPLE_FINE_LOOP
+    got, words, _ = voice.block("_fine_h" if own else "_linear_h")
+    heard = np.array(got[0], np.uint32).view(np.float32) * 32768
+    sounds = 32 if ends is None else ends
+    assert not heard[sounds:].any()
+    for n, at in places.items():
+        if n == 32:
+            assert words[2] * ONE + words[3] == int(at * ONE)
+        else:
+            # the value between a place's two frames: past END - 1 lies LOOP in a forward loop, else the last frame again
+            frame, part = int(at), at - int(at)
+            back = loop if loop is not None and rate > 0 else end - 1
+            after = frame + 1 if frame + 1 < end else back
+            assert heard[n] == frame + (after - frame) * part, f"output {n}"
+    assert bool(words[5] & 1) == (ends is not None)
