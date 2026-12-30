@@ -1,7 +1,12 @@
 // The boot selection (packages/workbench-core/src/transfer/boot-selection.ts): the three answers of a read, and the write that adds modules.
-import { DkError, SEL_CEIL, type DkSession } from '@digi/dk-session';
+import { DkError, SEL_CEIL, type DkSession, type ModuleState } from '@digi/dk-session';
 import { expect, test } from 'vitest';
-import { planSelectionAdd, readBootSelection, selectionLostText } from '../src/transfer/boot-selection.ts';
+import {
+  notLoadedText,
+  planSelectionAdd,
+  readBootSelection,
+  selectionLostText,
+} from '../src/transfer/boot-selection.ts';
 
 const path = (name: string) => `modules/tool/${name}.dkm`;
 const cardPaths = ['a', 'b', 'c', 'd', 'e'].map(path);
@@ -72,4 +77,16 @@ test('the entries that are gone at the end are named; nothing known before is no
   expect(selectionLostText(known, { kind: 'known', names: five.slice(2) })).toBe('No longer selected: a, b.');
   expect(selectionLostText(known, { kind: 'unknown', why: 'x' })).toBe('Boot selection not checked: x.');
   expect(selectionLostText({ kind: 'none' }, { kind: 'none' })).toBeUndefined();
+});
+
+test('a selected module that the boot did not load is named with its reason', () => {
+  const state = (name: string, result: number): ModuleState => ({
+    index: 0,
+    name,
+    result,
+    state: result < 0 ? 'FAILED' : 'ACTIVE',
+    detail: [0, 0],
+  });
+  expect(notLoadedText([state('a.dkm', 0), state('b.dkm', 1)])).toBeUndefined();
+  expect(notLoadedText([state('a.dkm', 0), state('ascend.dkm', -78)])).toMatch(/^Not loaded: ascend \(.+\)\.$/);
 });

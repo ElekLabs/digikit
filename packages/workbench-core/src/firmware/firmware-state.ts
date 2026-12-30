@@ -246,13 +246,16 @@ export function createFirmwareState({
         const initialBinding = transfer.target.bindSession();
         const where = emulator ? 'emulator' : 'device';
         let selected: BootSelection | undefined;
-        /** The entries the update did not keep, when the selection could be read before the flash. */
-        const compare = async (lines: string[]) => {
-          if (selected?.kind !== 'known') return;
-          const lost = selectionLostText(selected, await transfer.backend.bootSelection(where));
-          if (lost) {
-            lines.push(lost);
-            log({ level: 'error', text: lost });
+        /** What the result says of the modules: those the boot did not load, and the entries the update did not keep. */
+        const reportModules = async (lines: string[]) => {
+          const lost =
+            selected?.kind === 'known'
+              ? selectionLostText(selected, await transfer.backend.bootSelection(where))
+              : undefined;
+          for (const text of [await transfer.backend.notLoaded(where), lost]) {
+            if (!text) continue;
+            lines.push(text);
+            log({ level: 'error', text });
           }
         };
         let committed = false;
@@ -330,7 +333,7 @@ export function createFirmwareState({
                   },
                 );
                 flashed.lines.push(...done.cardLines);
-                await compare(flashed.lines);
+                await reportModules(flashed.lines);
               } catch (e) {
                 notePackageFailure(flashed, e);
               }
@@ -374,7 +377,7 @@ export function createFirmwareState({
               },
             );
             flashed.lines.push(...done.cardLines);
-            await compare(flashed.lines);
+            await reportModules(flashed.lines);
             setRun(flashed);
           } catch (e) {
             notePackageFailure(
@@ -457,7 +460,7 @@ export function createFirmwareState({
   function notePackageFailure(flashed: Extract<FlashState, { phase: 'done' }>, e: unknown): void {
     const message =
       e instanceof CardFilesError
-        ? `${e.message} The system package was not written. Flash again.`
+        ? `${e.message} The system package was not written. Open Transfer and press Install System Package.`
         : `System package setup failed. ${errorText(e)} If the target is still core-only, choose Transfer → Modules → Install System Package. Otherwise check the device and restart it.`;
     flashed.lines.push(message);
     env.log({ level: 'error', text: message });

@@ -10,7 +10,7 @@ import { installDefaults } from './default-modules-core.ts';
 import { sessionOps } from './default-modules-session.ts';
 import { cardUpdateLines, updateCardFiles } from './card-update.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
-import { readBootSelection, selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
+import { notLoadedText, readBootSelection, selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
 import type { FirmwareRun } from './env.ts';
 import { createModuleInstaller, type InstallOutcome } from './module-installer.ts';
 import { provision } from './provisioner.ts';
@@ -141,7 +141,8 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
         message: `the services on the card were not replaced (${servicesError}); the default modules were installed and the device restarted anyway`,
       };
     const lost = input.before && selectionLostText(input.before, await readBootSelection(session));
-    const lines = [...cardLines, ...(lost ? [lost] : [])];
+    const failed = notLoadedText(await session.loadStates());
+    const lines = [...cardLines, ...[failed, lost].filter((l) => l !== undefined)];
     return { ok: true, info, defaults, replacedServices, loaded, confirmed, lines };
   } catch (e) {
     return { ok: false, step: 'setup', message: errorText(e) };

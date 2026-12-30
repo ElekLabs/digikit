@@ -1,6 +1,7 @@
 // The Transfer backend of one app (createTransferBackend): the protocol client and the Transfer logic of packages/workbench-core/src/modules (TypeScript), over the selected target (target.ts).
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
+import { packageNotCurrent } from '../runtime/system-package.ts';
 import { errorText } from '@digi/error-text';
 import type { Note } from '../library/module-compiler.ts';
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
@@ -55,6 +56,7 @@ import type { LibraryFile, TransferEnv } from './env.ts';
 import { createInstalledSinceBoot } from '../modules/installed-since-boot.ts';
 import {
   addToBootSelection,
+  notLoadedText,
   readBootSelection,
   type BootSelection,
   type BootSelectionResult,
@@ -430,6 +432,20 @@ export function createTransferBackend({
       // the emulator's card is not the one read while another target is selected
       if (where === 'emulator' && target().kind !== 'emulator') return run();
       return deviceReader.write(run);
+    },
+    /** Whether the card holds another system package than `pkg`, for the Install System Package button (`packageNotCurrent`). */
+    async packageNotCurrent(pkg: BroughtPackage): Promise<boolean> {
+      const { s, info } = await opened();
+      return asked(() => packageNotCurrent(s, info, pkg));
+    },
+    /** The line that names what the last boot did not load (`notLoadedText`). Never fails: no report is no line. */
+    async notLoaded(where: 'device' | 'emulator' = 'device'): Promise<string | undefined> {
+      try {
+        const s = where === 'emulator' ? await emulatorSession() : await running();
+        return notLoadedText(await s.loadStates());
+      } catch {
+        return undefined;
+      }
     },
     /** What the target says of its boot selection, for a compare after a flash. Never fails: no runtime to ask is unknown. */
     async bootSelection(where: 'device' | 'emulator' = 'device'): Promise<BootSelection> {

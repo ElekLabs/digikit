@@ -1,7 +1,15 @@
 // The boot selection: what the device loads at its next boot. The one reader and writer of it on a running target: `readBootSelection` says what is known,
 // `addToSelection` adds to it (every entry stays), `addToBootSelection` also restarts the device and says what loaded. Transfer's "Add to boot selection and restart" and `wb transfer install --restart` both call it; a module that needs a service starts at boot only
 // (a live LOAD ends -73 or -45).
-import { DkError, SEL_CEIL, type DkModule, type DkSession, type ModuleState } from '@digi/dk-session';
+import {
+  DkError,
+  moduleReason,
+  SEL_CEIL,
+  stateModule,
+  type DkModule,
+  type DkSession,
+  type ModuleState,
+} from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 import { MODULES_FOLDER, restartDevice, type Emit } from '../modules/dktransfer.ts';
 import { loadsName } from '../modules/loads-name.ts';
@@ -59,6 +67,13 @@ export function selectionLostText(before: BootSelection, after: BootSelection): 
   const now = new Set(after.kind === 'known' ? after.names : []);
   const lost = before.names.filter((n) => !now.has(n));
   return lost.length ? `No longer selected: ${lost.map((n) => n.replace(/\.dkm$/, '')).join(', ')}.` : undefined;
+}
+
+/** The selected modules that the last boot did not load, each with its reason, as a line for a result; undefined when all loaded. */
+export function notLoadedText(states: readonly ModuleState[]): string | undefined {
+  const failed = states.filter((m) => m.result < 0);
+  if (!failed.length) return undefined;
+  return `Not loaded: ${failed.map((m) => `${stateModule(m)} (${moduleReason(m) ?? `error ${m.result}`})`).join(', ')}.`;
 }
 
 /** The old selection followed by `add`, no path twice; refuses more than `SEL_CEIL` entries (the runtime's ceiling of a saved selection: memory, not this count, is what a user meets first). */
