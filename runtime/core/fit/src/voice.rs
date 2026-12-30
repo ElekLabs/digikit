@@ -11,6 +11,10 @@ pub const ADAPTER_KEY: u32 = dkheader::name_hash("dsp_voice_adapter");
 /// The `name_hash` of the profile key of the credit for the stock voice that one voice of ours replaces.
 pub const REPLACED_KEY: u32 = dkheader::name_hash("dsp_replaced_voice");
 
+/// The rule this code runs, as a system package says it of itself (CAPACITY, byte 21 of the `core.dsp_cost` entry; a package before it sends 0): claims on
+/// the voices' pool carry the voice terms. A later rule takes the next number.
+pub const VOICE_RULE: u8 = 1;
+
 /// What one voice of a machine of ours costs beside the machine itself, in DSP instructions per block.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct VoiceTerms {

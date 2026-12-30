@@ -122,3 +122,29 @@ at the headroom's high factor and the saved engine at its low one. The DN2 value
 
 - On the DN2 none of our machines now adds load (the dearest claim, 5,684, plus 1,287 is under 8,471). On the DT2 each voice adds 1,139 more than before.
 - With our machines, alone or with both of our effects, nothing that fitted before is refused on either device (computed from the `module.toml` claims).
+
+## A measured factor for our own code [O]
+
+The rule counts our instructions at the headroom's "high" factor (1.326 DN2, 1.406 DT2) and credits the saved engine at the low one. Finding 157 gives up
+to 2.69 cycles an instruction. By hand, 16 voices at the DN2 ceiling of 12,983 are 90 percent of a block at 1.47 and 132 percent at 2.69. The DSP load of
+16 SHOT voices on a real DN2 decides. Nothing below is built.
+
+Where the factor would enter, in one place: a value `own` of our machine code per device beside `high` in `devices/cycle-factors.json`, taken by
+`DeviceCost::voice_terms` into `VoiceTerms`, whose `claim` becomes `max(0, (cost + adapter) x own / high - replaced)` and whose `ceiling` is its inverse.
+The ledger, the menu, `patchkit fit` and `module:check` follow. It changes the rule, so `VOICE_RULE` takes the next number. A lower ceiling alone would
+refuse only what `module:check` measures and leave the device's count as it is.
+
+What a voice would claim (the dearest claim counts for all 16 voices; `tb303` is a DT2 module):
+
+| Machine | DN2 now | DN2 1.47 | DN2 2.0 | DT2 now | DT2 1.47 | DT2 2.0 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| pluck | 0 | 0 | 0 | 3,041 | 3,178 | 4,324 |
+| shot | 0 | 0 | 0 | 3,748 | 3,917 | 5,329 |
+| bd | 0 | 0 | 326 | 5,517 | 5,765 | 7,844 |
+| pd | 0 | 0 | 1,593 | 6,357 | 6,643 | 9,039 |
+| analog | 0 | 0 | 2,042 | 6,655 | 6,955 | 9,463 |
+| tb303 | | | | 9,146 | 9,558 | 13,005 |
+| ceiling of a machine's own cost | 12,983 | 11,585 | 8,174 | 11,001 | 10,476 | 7,398 |
+
+Claims are computed from the `module.toml` costs of 2026-12-30. A claim of up to 5,799 (DN2) or 12,140 (DT2) fits an empty device, so at 2.0 only
+`tb303` on the DT2 would be refused. SHOT's cost is changing in other work.

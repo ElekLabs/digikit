@@ -126,14 +126,20 @@ impl DeviceCost {
         VoiceTerms::new(clamp(self.voice_adapter), clamp(self.replaced_voice()))
     }
 
+    /// The most one voice of a machine may cost in a block when `voices` voices run it ([`VoiceTerms::ceiling`]).
+    pub fn voice_block(&self, budget_pct: f64, voices: u64) -> u64 {
+        let clamp = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        u64::from(
+            self.voice_terms()
+                .ceiling(clamp(voices), clamp(self.headroom(budget_pct))),
+        )
+    }
+
     /// The budget of one machine module: the most one voice may cost with every voice running it, and the whole headroom for a note-on block.
     pub fn budget(&self, budget_pct: f64) -> Budget {
         let headroom = self.headroom(budget_pct);
         Budget {
-            voice_block: u64::from(self.voice_terms().ceiling(
-                u32::try_from(self.voices).unwrap_or(u32::MAX),
-                u32::try_from(headroom).unwrap_or(u32::MAX),
-            )),
+            voice_block: self.voice_block(budget_pct, self.voices),
             note_on_block: headroom,
             headroom,
         }

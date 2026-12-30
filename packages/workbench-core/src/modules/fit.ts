@@ -36,6 +36,8 @@ export type Short = {
   describe: string;
   describe_by: string;
   notOffered?: boolean;
+  /** The DSP load could not be checked (an unknown device): the descriptions say why. */
+  unchecked?: boolean;
 };
 
 /** A request to the rule (`pk_fit`). With `empty` the pools first become those of a runtime that has loaded nothing (the next boot). */

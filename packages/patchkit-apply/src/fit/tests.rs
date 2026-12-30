@@ -145,26 +145,84 @@ fn a_claim_on_a_resource_that_is_not_offered_says_that_no_service_offers_it() {
     assert_eq!(s["describe_by"], "no service offers a resource it needs");
 }
 
+/// The firmware identities INFO reports (the start of the sha256 of the stock firmware): Digitone II 1.12, Digitakt II 1.17.
+const DN2: &str = "7e5b8a733d4ab1fd";
+const DT2: &str = "26c22f6652625ac2";
+
+/// A device report: the DSP load with the headroom of its device and the rule its package says, and the voices' pool with `loaded` as its dearest
+/// loaded machine, counted as that package counts it (no loaded machine in these cases takes a voice term).
+fn report(fw: &str, rule: u8, headroom: u32, loaded: u32) -> Value {
+    let mut cost = core_pool(CORE_POOL_DSP_COST, headroom, 16 * loaded, loaded);
+    cost["voiceRule"] = json!(rule);
+    cost["fwId"] = json!(fw);
+    let mut voices = pool("machines", "voice_cost", u32::MAX, 0, "");
+    voices["used"] = json!(16 * loaded);
+    voices["largest"] = json!(loaded);
+    voices["parentOwner"] = json!(CORE);
+    voices["parentName"] = json!(CORE_POOLS[CORE_POOL_DSP_COST].0);
+    let mut fx = pool("fx", "cost", u32::MAX, 0, "");
+    fx["largest"] = json!(u32::MAX);
+    fx["parentOwner"] = json!(CORE);
+    fx["parentName"] = json!(CORE_POOLS[CORE_POOL_DSP_COST].0);
+    json!([voices, cost, fx])
+}
+
+const MORE_ROOM: &str = "updating digikit gives more room";
+
 #[test]
-fn the_voices_pool_takes_scale_and_terms_from_the_device_of_the_dsp_headroom() {
-    let voice = pool("machines", "voice_cost", u32::MAX, 0, "");
-    let mut voice = voice;
-    voice["largest"] = json!(0);
-    voice["parentOwner"] = json!(CORE);
-    voice["parentName"] = json!(CORE_POOLS[CORE_POOL_DSP_COST].0);
-    // (device, a voice cost, whether it fits an empty device)
-    for (device, cost, fits) in [
-        (&profiles::DN2, 12_983, true),
-        (&profiles::DN2, 12_984, false),
-        (&profiles::DT2, 11_001, true),
-        (&profiles::DT2, 11_002, false),
-    ] {
-        let pools = json!([
-            voice,
-            core_pool(CORE_POOL_DSP_COST, device.dsp_headroom, 0, 0)
-        ]);
+fn a_machine_is_judged_by_the_rule_of_the_package_on_the_device() {
+    // (device, rule of its package, headroom, voice cost, fits, an update would help)
+    let table = [
+        (DN2, 1, 92_796, 12_983, true, false),
+        (DN2, 1, 92_796, 12_984, false, false),
+        (DN2, 0, 92_796, 5_799, true, false),
+        (DN2, 0, 92_796, 5_800, false, true),
+        (DN2, 0, 92_796, 13_000, false, false),
+        (DT2, 1, 194_244, 11_001, true, false),
+        (DT2, 1, 194_244, 11_002, false, false),
+        (DT2, 0, 194_244, 12_140, true, false),
+    ];
+    for (fw, rule, headroom, cost, fits, helps) in table {
         let need = json!({"claims": [claim("machines", "voice_cost", cost)]});
-        let got = ask(json!({"pools": pools, "needs": [need], "empty": true}));
-        assert_eq!(got["each"][0] == Value::Null, fits, "{} {cost}", device.id);
+        let got =
+            ask(json!({"pools": report(fw, rule, headroom, 0), "needs": [need], "empty": true}));
+        let case = format!("{fw} rule {rule} cost {cost}");
+        assert_eq!(got["each"][0] == Value::Null, fits, "{case}");
+        assert_eq!(got["set"] == Value::Null, fits, "{case}");
+        if !fits {
+            for said in [&got["each"][0], &got["set"]] {
+                let text = said["describe"].as_str().unwrap();
+                assert_eq!(text.ends_with(MORE_ROOM), helps, "{case}: {text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_loaded_machines_of_an_older_package_are_restated_for_the_update() {
+    // 5,000 a voice loaded takes 80,000 of 92,796; the update counts it as nothing, so an effect of 20,000 would fit then
+    let need = json!({"claims": [claim("fx", "cost", 20_000)]});
+    let got = ask(json!({"pools": report(DN2, 0, 92_796, 5_000), "needs": [need]}));
+    assert!(
+        got["each"][0]["describe"]
+            .as_str()
+            .unwrap()
+            .ends_with(MORE_ROOM)
+    );
+}
+
+#[test]
+fn a_machine_on_an_unknown_device_is_never_said_to_fit() {
+    for fw in [json!("0123456789abcdef"), Value::Null] {
+        let mut pools = report(DN2, 1, 92_796, 0);
+        pools[1]["fwId"] = fw.clone();
+        let machine = json!({"claims": [claim("machines", "voice_cost", 1)]});
+        let effect = json!({"claims": [claim("fx", "cost", 1)]});
+        let got = ask(json!({"pools": pools, "needs": [effect, machine], "empty": true}));
+        assert_eq!(got["each"][0], Value::Null, "{fw}: no machine, no question");
+        assert_eq!(got["each"][1]["unchecked"], true, "{fw}");
+        assert_eq!(got["set"]["index"], 1, "{fw}");
+        let text = got["each"][1]["describe"].as_str().unwrap();
+        assert!(text.contains("does not know the device"), "{text}");
     }
 }

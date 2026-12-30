@@ -479,6 +479,10 @@ These come from the profiling work and land after the steps in section 12 that t
   0 stays 0): by the resource ledger's sheet (`pool_sheet.rs`), the DIGIKIT menu's scan (`scan.rs`) and `patchkit fit` (so `patchkit.wasm` and the Transfer
   tab); `module:check` takes the matching ceiling from `patchkit budget`. The pools themselves add as before, and CAPACITY reports the claimed units. A
   module that takes the load over the headroom is refused with `E_PLAN_FIT`; the menu shows `DSP LOAD need > free FREE` (instructions per block).
+  A host judges a selection by the rule of the package that answered it: the CAPACITY entry `core.dsp_cost` says `VOICE_RULE` in byte 21 (0 before it
+  had one), and INFO's firmware identity says the device (`patchkit-apply/src/fit/device_rule.rs`). Transfer installs no system package beside
+  modules, so that package is the one that will boot. With an older package the old `voices x cost` applies, and a refusal that an update would lift
+  says so. A machine on a device the Workbench does not know is never said to fit.
   The rule runs only in the system package on the card: the flashed core gives the headroom and the voices. A device with an older flashed core gets
   the rule with a new system package; an older package keeps `max * voices` and no adapter. Module files do not change: they claim the machine alone.
 - **The voice terms (devices/cycle-factors.json).** `voice_adapter`: the adapter around one voice, block hook included, measured on the rig

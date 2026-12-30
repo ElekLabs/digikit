@@ -436,7 +436,9 @@ export function capacityTag(r: TransferRow, cap?: readonly PoolEntry[] | null): 
   if (!short) return undefined;
   return {
     text: short.describe_by,
-    title: `Load is likely refused: ${short.describe}. The runtime decides when you Load.`,
+    title: short.unchecked
+      ? `${short.describe}. The runtime decides when you Load.`
+      : `Load is likely refused: ${short.describe}. The runtime decides when you Load.`,
     tone: 'warn',
     wrap: true,
   };

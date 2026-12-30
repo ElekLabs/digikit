@@ -13,6 +13,10 @@ export type PoolEntry = {
   largest: number;
   /** Why the limit is what it is: a `LIMIT_KIND` number. */
   limitKind: number;
+  /** On `core.dsp_cost`: the rule the device's system package counts machines by (0: a package before it had one). */
+  voiceRule?: number;
+  /** On `core.dsp_cost`: the identity of the running firmware (INFO `fw_id`), null when the runtime does not say it. */
+  fwId?: string | null;
 };
 
 /** The name hash of the runtime and the tools (FNV-1a, 32 bits): the same function as `dkheader::name_hash`. */
@@ -36,6 +40,8 @@ export function limitKindName(kind: number): string {
   return `kind ${kind}`;
 }
 
+const DSP_COST = [poolHash('core'), poolHash('dsp_cost')];
+
 /** The entries of one CAPACITY reply body: `[total, start, entries]`. */
 export function decodePoolPage(b: Uint8Array): { total: number; start: number; entries: PoolEntry[] } {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -44,13 +50,15 @@ export function decodePoolPage(b: Uint8Array): { total: number; start: number; e
   for (let i = 0; i < n; i++) {
     const at = 6 + POOL_ENTRY_BYTES * i;
     if (at + POOL_ENTRY_BYTES > b.length) break;
+    const [owner, name] = [v.getUint32(at), v.getUint32(at + 4)];
     entries.push({
-      owner: v.getUint32(at),
-      name: v.getUint32(at + 4),
+      owner,
+      name,
       limit: v.getUint32(at + 8),
       used: v.getUint32(at + 12),
       largest: v.getUint32(at + 16),
       limitKind: b[at + 20]!,
+      ...(owner === DSP_COST[0] && name === DSP_COST[1] ? { voiceRule: b[at + 21]! } : {}),
     });
   }
   return { total, start, entries };

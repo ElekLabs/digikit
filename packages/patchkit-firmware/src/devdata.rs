@@ -599,12 +599,29 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
     Ok((ids, out))
 }
 
-
 /// The file of `devices/` that describes the device `short` (`digitakt-ii.toml`).
 pub fn device_file(short: &str) -> Option<String> {
     DEVICE_FILES.iter().find_map(|(name, text)| {
         let t: toml::Table = toml::from_str(text).ok()?;
         (t.get("device")?.get("short")?.as_str()? == short).then(|| name.to_string())
+    })
+}
+
+/// The device whose `[[firmware]]` has the identity `fw_id` (the first 16 hex digits of the sha256 of the stock firmware, what INFO reports), as its short name.
+pub fn device_of_firmware(fw_id: &str) -> Option<String> {
+    if fw_id.len() < 16 {
+        return None;
+    }
+    DEVICE_FILES.iter().find_map(|(_, text)| {
+        let t: toml::Table = toml::from_str(text).ok()?;
+        let known = t.get("firmware")?.as_array()?.iter().any(|w| {
+            w.get("sha256")
+                .and_then(|s| s.as_str())
+                .is_some_and(|s| s.starts_with(fw_id))
+        });
+        known
+            .then(|| t.get("device")?.get("short")?.as_str().map(str::to_string))
+            .flatten()
     })
 }
 

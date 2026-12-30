@@ -58,10 +58,8 @@ export function publishSample(rig: MachineRig, sp: MachineSpec, c: Case) {
 export type RigTest = Pick<MachineRigOptions, 'open' | 'built'>;
 
 export function machineBudget(sp: MachineSpec, image: ReturnType<typeof buildMachine>): Budget {
-  // A machine that declares fewer voices can use a larger share of the device headroom.
-  const all = budget(sp.device);
-  const voices = image.desc[3] ?? 0;
-  return voices >= 1 && voices < 16 ? { ...all, voiceBlock: Math.floor(all.headroom / voices) } : all;
+  // a machine that declares fewer voices can use a larger share of the device headroom
+  return budget(sp.device, image.desc[3] ?? 0);
 }
 
 type MachineCaseOptions = RigTest & {

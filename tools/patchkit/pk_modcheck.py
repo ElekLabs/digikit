@@ -543,7 +543,12 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
         dkneeds.pool("core.arena", lim.arena_bytes),
         dkneeds.pool("core.stage", lim.stage_bytes, largest=lim.stage_bytes),
         dkneeds.pool("core.dsp_area", lim.dsp_area_bytes),
-        dkneeds.pool("core.dsp_cost", pk_conform.budget(dev).headroom),
+        dkneeds.pool(
+            "core.dsp_cost",
+            pk_conform.budget(dev).headroom,
+            device=dev,
+            voiceRule=pk_conform.voice_rule(),
+        ),
         dkneeds.pool("machines.types", lim.machine_rows, largest=lim.machine_rows),
         dkneeds.pool("machines.voice_rows", lim.machine_rows, largest=lim.machine_rows),
         dkneeds.pool("machines.param_rows", lim.param_rows, largest=lim.param_rows),

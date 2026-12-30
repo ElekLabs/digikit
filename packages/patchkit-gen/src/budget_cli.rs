@@ -99,15 +99,17 @@ pub fn budget_json(only: &[&str], fx_max: Option<u64>, pct: f64) -> Result<Value
     let mut devs = serde_json::Map::new();
     for d in &all {
         let b = d.budget(pct);
+        // the ceiling for a machine that declares fewer voices than the device has: index n - 1 is for n voices
+        let voice_blocks: Vec<u64> = (1..=d.voices).map(|n| d.voice_block(pct, n)).collect();
         devs.insert(
             d.device.clone(),
             json!({
                 "block_cycles": d.block_cycles(), "voices": d.voices, "stock_busy": d.stock_busy, "dsp_high": d.dsp_high,
-                "stock_pct": d.stock_pct(), "voice_adapter": d.voice_adapter, "replaced_voice": d.replaced_voice(), "headroom": b.headroom, "voice_block": b.voice_block, "note_on_block": b.note_on_block,
+                "stock_pct": d.stock_pct(), "voice_adapter": d.voice_adapter, "replaced_voice": d.replaced_voice(), "headroom": b.headroom, "voice_block": b.voice_block, "voice_blocks": voice_blocks, "note_on_block": b.note_on_block,
             }),
         );
     }
-    let mut v = json!({"unit": "instructions", "budget_pct": pct, "devices": devs});
+    let mut v = json!({"unit": "instructions", "budget_pct": pct, "voice_rule": dkrt_fit::VOICE_RULE, "devices": devs});
     if let Some(fx) = fx {
         v["fx_budget"] = json!(fx);
         v["fx_max"] = json!(fx_max);

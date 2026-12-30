@@ -13,6 +13,9 @@ export type FitPool = {
   largest: number;
   parentOwner?: number;
   parentName?: number;
+  /** As the CAPACITY entry says them (`PoolEntry`): the fit rule judges machines by them. */
+  voiceRule?: number;
+  fwId?: string | null;
   title?: string;
   label?: string;
   /** A resource that its loaded service does not offer (`notOfferedPools`). */
@@ -21,7 +24,7 @@ export type FitPool = {
 
 /**
  * The request pools for `entries`. The pool that counts its largest claim for every voice goes out without a scale: the fit rule takes the device's
- * voices and voice terms from the DSP headroom (packages/patchkit-apply/src/fit.rs).
+ * voices from the firmware identity of the report (packages/patchkit-apply/src/fit/device_rule.rs).
  */
 export function fitPools(entries: readonly PoolEntry[], catalogue: readonly PoolInfo[] = POOLS): FitPool[] {
   const find = (owner: number, name: number) =>
@@ -33,6 +36,7 @@ export function fitPools(entries: readonly PoolEntry[], catalogue: readonly Pool
       limit: e.limit,
       used: e.used,
       largest: e.largest,
+      ...(e.voiceRule === undefined ? {} : { voiceRule: e.voiceRule, fwId: e.fwId }),
     };
     const info = find(e.owner, e.name);
     if (!info) return out;

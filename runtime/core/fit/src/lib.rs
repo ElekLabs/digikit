@@ -13,7 +13,7 @@
 
 pub mod ledger;
 mod voice;
-pub use voice::{claimed, VoiceTerms, ADAPTER_KEY, REPLACED_KEY};
+pub use voice::{claimed, VoiceTerms, ADAPTER_KEY, REPLACED_KEY, VOICE_RULE};
 
 use dkrt_sdk::proto::{
     CORE_POOLS, CORE_POOL_ARENA, CORE_POOL_DSP_AREA, CORE_POOL_DSP_COST, CORE_POOL_MODULES,
