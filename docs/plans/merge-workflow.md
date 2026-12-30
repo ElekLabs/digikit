@@ -23,16 +23,12 @@ Status: proposal (2026-12-16). Nothing here is built yet. Em decides the open qu
 
 In priority order. Each item says what changes, for whom, the cost and the payoff.
 
-### 1. The device re-prove rule (done: by Nx keys)
+### 1. After main moves (done: passed tests count)
 
-- **What:** a pull request whose local device gate passed merges on that gate plus green CI. When main moved since the gate, merge main
-  into the branch and run the gate's `--explain`: only the device tasks whose Nx key changed (`cache rerun`) are re-proved.
-- This replaced a hand-kept overlap rule (same Nx project, or one of 11 shared-interface paths; `tools/nx/overlap.mjs`, deleted). The
-  keys say which task reads which file, so no list is kept. Design, replay and audit: [reprove by inputs](reprove-by-inputs.md).
-- After any merge of main into a branch, `test:integration` reruns on the merged head.
-- **For whom:** every session. The session names the rerun lines, or none, in the pull request text.
-- **Cost:** a key is only as good as the task's inputs; a missed input skips a re-proof (the passive read audit and item 5 catch it).
-- **Payoff:** removes most re-proofs. An unrelated merge no longer invalidates a passed gate.
+- A pull request whose local device gate passed merges on that gate plus green CI. When main moved since the gate, merge main into the
+  branch; CI and the merge queue check the result. Device tests run again only when the merge had conflicts. The re-proof by Nx keys
+  (`gate --explain --reprove-from`) was dropped on 2026-12-30 ([reprove by inputs](reprove-by-inputs.md)).
+- CI runs firmware-free integration tests; after merging main, run what it does not and your change reaches (`test:changed`'s `integration` line).
 
 ### 2. GitHub's native merge queue (this week)
 

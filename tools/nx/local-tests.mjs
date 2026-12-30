@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readExplain } from './explain.mjs';
-import { changedFiles, invocations, loadProjects } from './test-subset.mjs';
+import { changedFiles, invocations, loadProjects } from './gate-selection.mjs';
 
 export const QUICK_TESTS = ['test-host', 'test-host-c', 'python-tests', 'rust-tests'];
 export const BY_FOLDER = 'gate: by folder:';

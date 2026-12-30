@@ -129,18 +129,6 @@ export const hookDspFiles = (records, lastRuns = 3) => {
   return out;
 };
 
-// The end-of-gate warning: the files of one run that had the real DSP, made no DSP call and give no reason. A file with a failed test is
-// left out: the test that uses the DSP may be the one that stopped.
-export const unusedDspLines = (records) => {
-  const failed = new Set(records.filter((r) => isTest(r) && r.state === 'failed').map((r) => r.file));
-  return unusedDsp(records, 1)
-    .filter((f) => !failed.has(f.file))
-    .map(
-      (f) =>
-        `WARNING: ${f.file} runs the real DSP and never uses it: drop its dsp option (link is the default), or say why with usesRealDspFor (docs/TESTING.md)`,
-    );
-};
-
 export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
   const lines = [`slowest tests by median over runs (${records.filter((r) => isTest(r)).length} records)`];
   for (const t of slowestTests(records, top))

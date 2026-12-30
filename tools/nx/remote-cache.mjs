@@ -2,7 +2,6 @@
 // The gate and plain launcher runs read and write (rw); ro is for read-only callers. The Nx variables are set only when the server
 // answers, because with the server down Nx fails a green run.
 // Usage: node tools/nx/remote-cache.mjs exec --access ro|rw [--no-start] -- CMD [ARGS...]
-//        --patient: with --no-start, wait up to 5 s for the health answer (the explain on a loaded host).
 //        --no-start: use the server only if it already answers; start nothing, say nothing when it is down.
 //        node tools/nx/remote-cache.mjs start | status | stop
 // The server starts from the main worktree (tools/nx/remote-cache-home.mjs); `status` names the script it runs from and flags a lane.
@@ -142,7 +141,7 @@ if (cmd === 'exec') {
   let config = null;
   if (noStart) {
     const known = readConfig();
-    config = (await healthy(known.port, noStart && opts.includes('--patient') ? 5000 : 500)) ? known : null;
+    config = (await healthy(known.port, 500)) ? known : null;
   } else config = await ensure();
   if (config) {
     env.NX_SELF_HOSTED_REMOTE_CACHE_SERVER = `http://127.0.0.1:${config.port}`;

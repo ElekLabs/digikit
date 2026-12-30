@@ -1,4 +1,4 @@
-// The gate runs the host chain and the device command at once: each command's output keeps its tag, the status comes through.
+// The gate runs the host and the device part at once: each command's output keeps its tag, the status comes through.
 import { describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { spawnTagged } from '../gate.mjs';
@@ -32,21 +32,6 @@ describe('spawnTagged', () => {
     const { status } = await capture(() => spawnTagged('node', ['-e', 'process.exit(3)'], process.env, 'host'));
     expect(status).toBe(3);
   });
-  it('stops the process group of a command when the signal aborts, and reports lines to onLine', async () => {
-    const controller = new AbortController();
-    const lines = [];
-    const { status } = await capture(() =>
-      spawnTagged('node', ['-e', "console.log('up');setInterval(()=>{},1000)"], process.env, 'device', {
-        signal: controller.signal,
-        onLine: (line) => {
-          lines.push(line);
-          controller.abort();
-        },
-      }),
-    );
-    expect(lines).toEqual(['up']);
-    expect(status).not.toBe(0);
-  });
 });
 
 describe('installShutdown', () => {
@@ -55,10 +40,9 @@ describe('installShutdown', () => {
   const script = `
     import { installShutdown, spawnTagged } from ${JSON.stringify(gateUrl)};
     installShutdown({ grace: 5000 });
-    const ac = new AbortController();
     const sleeper = "console.log('child ' + process.pid); setInterval(() => {}, 1000)";
     spawnTagged('node', ['-e', sleeper], process.env, 'host');
-    spawnTagged('node', ['-e', sleeper], process.env, 'device', { signal: ac.signal });
+    spawnTagged('node', ['-e', sleeper], process.env, 'device');
   `;
   const alive = (pid) => {
     try {

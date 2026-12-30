@@ -381,7 +381,6 @@ Test runs print compact output by default; read a failed task with `node tools/n
 ```sh
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: the static checks and the changed folders' quick tests, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
-node tools/nx/gate.mjs --tier merge --explain --reprove-from GATED_HEAD   # after merging main into a gated branch: per selected task `cache hit`, `reproved by the gate at SHA` or `cache rerun`; the reruns are what to re-prove (docs/TESTING.md "Merge queue" step 4)
 mise run tia:record            # test:all with coverage recording: slower than a normal gate; writes out/coverage-map/<worktree>/ for tia:explain
 mise run tia:explain -- --base SHA   # test impact analysis in shadow mode: the device runs the coverage map says the change since SHA reaches, with reasons; skips nothing (docs/TESTING.md "Test impact analysis")
 mise run test:fanout           # per file changed in 90 days: device runs a change selects by Nx and by the coverage map, weighted by churn, classed; runs nothing (docs/TESTING.md "Test impact analysis")
@@ -391,7 +390,6 @@ mise run test:e2e             # level e2e: the device tests of the changed areas
 pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
 mise run test:all             # the merge gate: every level plus builds and checks of the affected projects
-mise run test:subset -- core/services/lfo-shape-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
 mise run coverage -- --lang rust --project dkupload   # line coverage of the test level per project as lcov and out/coverage/summary.md; a report, no gate (docs/DEVELOPMENT.md "Coverage")
 uv run python -m tools.devtools.sharc_cells A=BIN B=BIN --state dn2-reset --seconds 3,6   # paired counter runs of two coupled-run binaries: DSP and ColdFire host instructions per audio second, B/A ratios, parity (docs/TESTING.md)
 DIGI_TRACE=out/traces/NAME.ndjson pnpm nx:pilot run <device test target>   # records a device test as a semantic trace; DIGI_REPLAY=... replays it offline, tools/devtools/trace_compare.mjs A B compares two (docs/TESTING.md "Semantic traces")

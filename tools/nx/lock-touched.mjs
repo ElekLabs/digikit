@@ -1,6 +1,6 @@
 // What a change of Cargo.lock or of the root Cargo.toml touches, for `nx affected`. No target lists these two files as an input any more (each hashes
 // the slice of them its packages see, tools/nx/cargo-lock-slice.mjs), and `affected` maps changed files to projects by file inputs only, so a lock edit
-// would select nothing. `diffArgs` is the one place that turns such a diff into an explicit `--files` list (gate.mjs `baseArgs`, test-subset.mjs `explainOf`).
+// would select nothing. `diffArgs` is the one place that turns such a diff into an explicit `--files` list (gate.mjs, changed-tests.mjs).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -21,7 +21,7 @@ const git = (root, ...args) => {
   return done.stdout.split('\n').filter(Boolean);
 };
 
-/** The files changed since `base` as `nx affected --base` sees them (test-subset.mjs `changedFiles`, here for the launcher), and the commit they are read at. */
+/** The files changed since `base` as `nx affected --base` sees them (gate-selection.mjs `changedFiles`, here for the launcher), and the commit they are read at. */
 const changed = (root, base, head) => {
   const mergeBase = git(root, 'merge-base', base, head ?? 'HEAD').at(0);
   const tracked = git(root, 'diff', '--name-only', mergeBase ?? base, ...(head ? [head] : []));
