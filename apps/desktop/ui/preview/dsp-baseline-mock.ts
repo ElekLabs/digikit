@@ -55,7 +55,7 @@ function madeUp(): Report {
       outcome('Dropout', 'DEPTH', 'pass', '-1 dB'),
       outcome('Dropout', 'MIX (runtime)', 'pass', '-3 dB'),
       outcome('Click', 'RATE', 'pass', '-61 dB'),
-      outcome('Click', 'DEPTH', 'pass', '-72 dB'),
+      outcome('Click', 'DEPTH', 'pass', '-78 dB'),
       outcome('Zipper', 'DEPTH', 'pass', '-80 dB'),
       outcome('Zipper', 'MIX (runtime)', 'pass', '-71 dB'),
       outcome('Dropout', 'MODE', 'pass', '-4 dB'),
