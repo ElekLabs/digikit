@@ -43,6 +43,9 @@ pub struct Knobs {
     def: [[i32; WORDS]; MAX_FX],
     /// The effect ID of each row (the record's; 0: no effect), as the kit hooks have it.
     id: [u32; MAX_FX],
+    /// The knobs of each row whose value has changed since the effect arrived (bit `j`). The DSP word of any other knob is the declared default, bit for bit: the
+    /// float of its raw value can differ from it in the last bit.
+    turned: [u8; MAX_FX],
     /// The float range of knob j: its minimum and its span max - min (f32 bits).
     min: [[u32; KNOBS]; MAX_FX],
     span: [[u32; KNOBS]; MAX_FX],

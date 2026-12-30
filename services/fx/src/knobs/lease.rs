@@ -75,6 +75,7 @@ impl Knobs {
             j += 1;
         }
         self.controls.arrive(k, stepped);
+        self.turned[k] = 0;
         Ok(codes)
     }
 

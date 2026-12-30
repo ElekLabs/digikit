@@ -78,7 +78,8 @@ fn a_load_sends_the_row_as_one_transfer_of_the_kits_values() {
     let last = sent.last().expect("the row was sent");
     assert_eq!(last.len(), RUN_WORDS);
     // the arrival seeded the kit with the defaults: GAIN 0.5, MIX 127
-    assert_eq!(last[0], gain(0x3200));
+    // bit for bit the declared float: the float of the raw value 0x3200 is one bit lower
+    assert_eq!(last[0], 0.5f32.to_bits());
     assert_eq!(
         &last[1..CONTROL],
         &[0; 7],
@@ -165,6 +166,23 @@ fn a_knob_turned_while_the_jump_is_on_the_wire_follows_it() {
     assert_eq!(sent.len(), n + 2);
     assert_eq!((sent[n][0], sent[n + 1][0]), (gain(0x2000), gain(0x2200)));
     assert_eq!(sent[n][CONTROL], sent[n + 1][CONTROL]);
+}
+
+/// The word of a knob that never changed stays the declared default; once changed, it is the float of the raw value, also back at the default's raw value.
+#[test]
+fn a_knob_keeps_its_declared_float_until_it_changes() {
+    let _g = locked();
+    let r = loaded(fixture_with_project());
+    let l = &r.l;
+    // MIX alone changes
+    kit_holds(l, KIT_A, 0x3200, 0x4000);
+    settle(l);
+    assert_eq!(runs(l).pop().unwrap()[0], 0.5f32.to_bits());
+    kit_holds(l, KIT_A, 0x1000, 0x4000);
+    settle(l);
+    kit_holds(l, KIT_A, 0x3200, 0x4000);
+    settle(l);
+    assert_eq!(runs(l).pop().unwrap()[0], gain(0x3200));
 }
 
 /// The module of `dyn_fx_gain` with its knob declared `DK_PARAM_STEPPED`.

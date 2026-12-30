@@ -39,14 +39,17 @@ impl Knobs {
         fx_slot(c, k, Self::dsp_word(j)).map(|slot| (slot, self.bits(k, j, n)))
     }
 
-    /// Hand the words of effect row `k` to the link: the values in force (`cur`), the declared words `par` where no knob stands, and the row's control word.
+    /// Hand the words of effect row `k` to the link: the values in force (`cur`), the declared words `par` where no knob has changed, and the row's control word.
     pub(super) unsafe fn send_row<C: CoreApi>(&mut self, c: &C, k: usize, par: [u32; P_WORDS]) {
         let Some(slot) = fx_slot(c, k, FXW_P0) else {
             return;
         };
         let mut words = [0; RUN_WORDS];
         for (j, word) in words.iter_mut().take(P_WORDS).enumerate() {
-            *word = if self.is_knob(k, j) {
+            if self.is_knob(k, j) && self.cur[k][j] != self.want[k][j] {
+                self.turned[k] |= 1 << j;
+            }
+            *word = if self.turned[k] & 1 << j != 0 {
                 self.bits(k, j, self.cur[k][j])
             } else {
                 par[j]

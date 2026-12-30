@@ -39,7 +39,7 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
             (0x4000, 0x4000, 0x4000, 0x4000)
         );
         s.cur[2][1] = 0x7f00;
-        s.send_row(&core, 2, [0; 8]);
+        s.send_row(&core, 2, [7; 8]);
         assert_eq!(s.want[2][1], 0x7f00);
     }
     assert_eq!(
@@ -58,7 +58,7 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
         [ServiceCall::SetRun {
             slot: dkrt_abi::link::Slot { win: 2, word: 52 },
             words,
-        }] if words.len() == 10 && words[1] == 1.0f32.to_bits()
+        }] if words.len() == 10 && words[0] == 7 && words[1] == 1.0f32.to_bits()
     ));
 }
 
