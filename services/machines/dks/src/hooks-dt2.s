@@ -54,6 +54,63 @@ mf_clone5:
     jmp     mf_x_c5_eq
 2:  jmp     mf_x_c5_ne
 
+| ---- words 29 and 30: the two places of the frame builder (the vector-191 handler) that ask whether the sample number is to be split into them, and rebuilt from them.
+| A track whose machine has parameters on the words (`DKRT_NATIVE_WORDS`, one entry for each run-time type) answers 0, every other track what the stock test (a3) answers.
+| Site (6 bytes): `move.l Dn,-(sp); jsr (a3); addq.l #4,sp`; d0 is the result, d0/d1/a0/a1 are free (the site is a call). An interrupt site: no call but the stock one.
+| The type is the sound's own: the frame builder's copy of it holds stock types only. The sound is the one the copy names (a sound lock), else the kit's.
+    .equ    KIT_SOUNDS, 8           | the sound pointers behind the kit pointer
+    .equ    KIT_SOUND, 0x34         | the first sound in the kit
+    .equ    SOUND_STRIDE, 0x450
+    .equ    SOUND_TYPE, 0xa2
+    .macro native_gate track, done
+    move.l  \track,%d1
+    lea     mf_frame_kit,%a0
+    move.l  KIT_SOUNDS(%a0,%d1.l*4),%d0
+    bne.s   2f
+    tst.l   (%a0)
+    beq.s   1f
+    movea.l (%a0),%a0
+    mulu.w  #SOUND_STRIDE,%d1
+    lea     KIT_SOUND(%a0,%d1.l),%a0
+    bra.s   3f
+2:  movea.l %d0,%a0
+3:  mvs.b   SOUND_TYPE(%a0),%d0
+    bsr.w   mfn_codes
+    beq.s   1f
+    clr.l   %d0
+    jmp     \done
+1:  move.l  \track,-(%sp)
+    jsr     (%a3)
+    addq.l  #4,%sp
+    jmp     \done
+    .endm
+
+| mfn_codes: d0 = a machine type -> d1 = its entry of `DKRT_NATIVE_WORDS` (the codes on words 29 and 30, 0 for none; the flags say which). Preserves every other register.
+    .equ    N_FIRST, 0              | the table: the type of the first entry, the number of entries, the entries
+    .equ    N_COUNT, 4
+    .equ    N_CODES, 8
+mfn_codes:
+    move.l  %a1,-(%sp)
+    lea     DKRT_NATIVE_WORDS,%a1
+    move.l  %d0,%d1
+    sub.l   N_FIRST(%a1),%d1
+    cmp.l   N_COUNT(%a1),%d1
+    bcs.s   1f
+    moveq   #0,%d1
+    bra.s   2f
+1:  move.l  N_CODES(%a1,%d1.l*4),%d1
+2:  movea.l (%sp)+,%a1
+    tst.l   %d1
+    rts
+
+    .globl mf_sample_split
+mf_sample_split:
+    native_gate %d7, mf_x_split
+
+    .globl mf_sample_join
+mf_sample_join:
+    native_gate %d6, mf_x_join
+
 | ---- type argument of the parameter mapping: `FUN(index, type, filter)` answers the parameter code of a (mirror index 25..34, machine type) pair. For an added type:
 | the slots with a descriptor field answer with the entry's field, the two without (29, 30: MANUAL SLICE's Sample Bank / Slot rows, which the stock map holds for its
 | owner but no descriptor lists) answer as the clone does (the stack argument is replaced by the clone's type, then the stock code runs); every other index runs the
@@ -74,8 +131,15 @@ mf_typearg:
     lsl.l   #2,%d2
     movea.l DKRT_MF_TAB+T_SLOTMAP,%a2
     move.l  (%a2,%d2.l),%d2
-    bmi.s   6f
-    bsr.w   mfd_row
+    bpl.s   5f
+    bsr.w   mfn_word_code           | d1 = the code of the machine's parameter on this word, 0 for none
+    tst.l   %d1
+    beq.s   6f
+    move.l  %d1,%d0
+    movem.l (%sp),%d1-%d2/%a0/%a2   | (d1 and a0 are live at the site)
+    lea     16(%sp),%sp
+    jmp     mf_x_typearg
+5:  bsr.w   mfd_row
     move.l  (%a0,%d2.l),%d0
     movem.l (%sp),%d1-%d2/%a0/%a2
     lea     16(%sp),%sp
@@ -89,6 +153,18 @@ mf_typearg:
 7:  movem.l (%sp),%d1-%d2/%a0/%a2
     lea     16(%sp),%sp
 9:  jmp     dk_tail_09514a38            | the stock instructions of the site, copied by the runtime from the port file, and on
+
+| mfn_word_code: d0 = index k (< count), a0 = the mirror index (29 or 30) -> d1 = the parameter code on that word of type k, 0 for none. Preserves every other register.
+mfn_word_code:
+    move.l  %d0,-(%sp)
+    add.l   DKRT_MF_TAB+T_FIRST,%d0
+    bsr.w   mfn_codes               | the code of word 29 in the high half, of word 30 in the low half
+    move.l  (%sp)+,%d0
+    cmpa.l  #29,%a0
+    bne.s   1f
+    swap    %d1
+1:  andi.l  #0xffff,%d1
+    rts
 
 | ---- SRC page count (docs/findings/50). The page list of a `ParameterPageView` is a vector of 4-byte entries at view+0x7c (begin) and view+0x80 (end); the current page is
 | view+0x90. `SourcePageView` has two entries (the knob page and the sample view). An added machine has ONE SRC page: at the start of `SourcePageView::vfunc_4` the vector is cut

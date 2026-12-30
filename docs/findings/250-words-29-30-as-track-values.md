@@ -34,7 +34,14 @@ A second run pointed SHOT's `START` row at word 29 (encoder E), from the card: t
 | Track copy, clear, paste | the Sound word goes to 0 and comes back |
 | New sample on the stock track beside it | its frame words 29/30 follow word 28 |
 
-The gate hook can come from the card too: the machines service already hooks this handler on DN2 (`cf.machine.hook.frametype`). Not tried on DT2. **[O]**
+The gate hook can come from the card too (next section).
+
+## The gate from the card **[D]**
+
+The machines service gates both sites with card hooks (`cf.machine.hook.sample_split` / `sample_join`, `ports/fw/machine.toml`); no flashed change. Emulator, DSP mode `link`, `loop-words.device.test.ts`: SHOT's LOOP and XFD turned, p-locked and played back, moved by an LFO, saved and loaded, and the track copied, cleared and pasted; the stock sample track beside it kept its split sample number.
+
+- The type byte the frame builder mirrors (0x80003cd0 + 0x9a per track) never holds a run-time type: `FUN_400da514` admits types below 7 to the copy. The gate reads the sound: the one the mirror names (0x8000470c + 4 per track, a sound lock), else the live kit's (kit + 0x34 + 0x450 per track), type at +0xa2.
+- A p-locked value stays in the DSP frame after the locked step until the next trig, as for any lock.
 
 ## Open **[O]**
 

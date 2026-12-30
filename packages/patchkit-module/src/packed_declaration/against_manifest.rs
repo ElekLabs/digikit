@@ -56,7 +56,7 @@ impl PackedDeclaration {
             return Ok(());
         };
         let data = crate::devdata::by_short(device);
-        if let Some(knobs) = data.and_then(|d| d.machine_param_slots) {
+        if let Some(knobs) = data.and_then(|d| d.machine_param_places) {
             for machine in &self.machines {
                 let parameters = self.parameters.iter().filter(|p| p.0 == machine.id).count();
                 if parameters as u64 > knobs {

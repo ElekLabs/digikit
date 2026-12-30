@@ -1,6 +1,8 @@
 //! The load check of a `register` section: the seven steps of `Records::check` (counts, actions, native pages, device, records, owners, rows).
+use crate::device::service_device::ServiceDevice;
 use crate::module_records::record_rules::{body_len, is_param, Acc};
 use crate::native_page::{record, PageSet};
+use crate::native_words::NativeSlot;
 use crate::registry::{mach_owner, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
@@ -154,7 +156,8 @@ pub(crate) unsafe fn ck_native<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
             let binding = b.add(record::binding_offset(kind) + 12 * i);
             if rd32(binding) == 1 {
                 let param = KNOB_PARAM | rd32(binding.add(4));
-                let mut owned = false;
+                // a parameter on a word of the sound is in no knob list: its record names its machine
+                let mut owned = native_unit(reg, rd32(binding.add(4))) == machine_unit(reg, owner);
                 each(reg, |k, row| {
                     if (k == KIND_MACHINE || k == KIND_PAGE) && rd32(row) == owner {
                         let offset = if k == KIND_MACHINE { 20 } else { 4 };
@@ -181,6 +184,31 @@ pub(crate) unsafe fn ck_native<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
         return E_FORMAT;
     }
     OK
+}
+
+/// The place in the machine records of the machine `key`.
+unsafe fn machine_unit(reg: *const u8, key: u32) -> Option<u32> {
+    let (mut n, mut unit) = (0, None);
+    each(reg, |kind, b| {
+        if kind == KIND_MACHINE {
+            if rd32(b) == key {
+                unit = Some(n);
+            }
+            n += 1;
+        }
+    });
+    unit
+}
+
+/// The machine of parameter `index`, when its record puts it on a word of the sound.
+unsafe fn native_unit(reg: *const u8, index: u32) -> Option<u32> {
+    let mut unit = None;
+    each(reg, |kind, b| {
+        if is_param(kind) && rd32(b) == index {
+            unit = NativeSlot::decode(rd32(b.add(8))).map(|n| u32::from(n.unit));
+        }
+    });
+    unit
 }
 
 /// Pages need a device that has page rows.
@@ -219,7 +247,12 @@ pub(crate) unsafe fn ck_records<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
         if is_param(kind) {
             let (template, slot) = (rd32(b.add(4)), rd32(b.add(8)));
             // the index is its position, the names and the range: the rule of `ck_counts`; the template and the slot depend on the device
-            if template >= p_first || slot < slot_base || slot >= slot_base + knobs {
+            // a knob position, or a word of the sound that the device offers
+            let placed = match NativeSlot::decode(slot) {
+                Some(n) => ServiceDevice::native_words(iw(inf, w::DEVICE)).contains(&n.word),
+                None => slot >= slot_base && slot < slot_base + knobs,
+            };
+            if template >= p_first || !placed {
                 bad = E_FORMAT;
             }
         } else if kind == KIND_PAGE {

@@ -1066,3 +1066,54 @@ mark = "D"
 context = "task"   # [O] as paste_sound
 users = ["core/rows"]
 doc = "The undo of a MIDI preset paste: the rule of paste_sound, for the sound the undo buffer holds."
+
+[[value]]
+name = "cf.machine.value.frame_kit"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_sram_literal", hash = "8c5c0f41e35ec48eab910a93e39f1efd", offset = 0x4c, len = 4 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "DT2: the frame builder's pointer to the live kit, the literal of the sound-pointer test in the per-word mirror setter (0x80004704). Behind it at +8, one pointer a track: the sound whose words the frame builder's copy holds (0 when the copy is not one sound's); a track's sound of the kit lies at kit + 0x34 + 0x450 per track, its machine type at +0xa2. Stock copies the type into the frame builder's rows only for its own types (`FUN_400da514`: below 7)."
+
+[[site]]
+name = "cf.machine.site.sample_split"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0xbcc, len = 6 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "DT2 block interrupt handler: `move.l D7,-(sp); jsr (A3); addq.l #4,sp`, the test (is the track no MIDI track) before the sample number (word 28) is split into words 29 and 30 of the working copy."
+
+[[site]]
+name = "cf.machine.site.sample_join"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0xc62, len = 6 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "DT2 block interrupt handler: `move.l D6,-(sp); jsr (A3); addq.l #4,sp`, the same test before word 28 is rebuilt from words 29 and 30."
+
+[[hook]]
+name = "cf.machine.hook.sample_split"
+site = "cf.machine.site.sample_split"
+cpu = "cf"
+mode = "replace"
+regs = { in = ["d7", "a3"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # continues at site+6
+devices = ["dt2"]
+mark = "D"
+context = "above_ui"
+users = ["core/services/machines"]
+doc = "Track d7, a3 the stock test: d0 = 0 for a machine with parameters on words 29 and 30 (no split), else the stock answer."
+
+[[hook]]
+name = "cf.machine.hook.sample_join"
+site = "cf.machine.site.sample_join"
+cpu = "cf"
+mode = "replace"
+regs = { in = ["d6", "a3"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # continues at site+6
+devices = ["dt2"]
+mark = "D"
+context = "above_ui"
+users = ["core/services/machines"]
+doc = "Track d6: as cf.machine.hook.sample_split, before word 28 is rebuilt."

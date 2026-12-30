@@ -49,8 +49,9 @@ pub struct DeviceInfo {
     pub dsp_blocks_per_second: Option<u64>,
     /// `[adapter.machine] voices`: voices of the machine adapter.
     pub machine_voices: Option<u64>,
-    /// How many knobs a machine of a module has for its parameters: the length of `param_slots` of `[adapter.machine]` or `[modules.knobs]`.
-    pub machine_param_slots: Option<u64>,
+    /// How many parameters a machine of a module can have: its knobs (the length of `param_slots` of `[adapter.machine]` or `[modules.knobs]`) and the words of the sound
+    /// with no knob (`[machines] native_words`), which a machine with its own voice can use.
+    pub machine_param_places: Option<u64>,
     /// `[adapter.peer_audio] pool_entries`: sample pool entries of each voice type of a peer device.
     pub peer_pool_entries: Option<u64>,
     /// The peer's program regions that `[adapter.peer_audio]` reserves, as `(name, lo, hi)` of the peer's address space: the renderer slots, the copied receiver and its
@@ -214,8 +215,15 @@ fn one() -> u64 {
     1
 }
 
+/// `[machines]`: what only the machines service reads of a device.
+#[derive(Deserialize)]
+struct MachinesDoc {
+    native_words: Vec<u64>,
+}
+
 #[derive(Deserialize)]
 struct File {
+    machines: Option<MachinesDoc>,
     device: Option<Dev>,
     capabilities: Option<Capabilities>,
     container: Option<Container>,
@@ -574,7 +582,7 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                 .as_ref()
                 .and_then(|a| a.machine.as_ref())
                 .and_then(|m| m.voices),
-            machine_param_slots: f
+            machine_param_places: f
                 .modules
                 .as_ref()
                 .and_then(|m| m.knobs.as_ref())
@@ -585,7 +593,7 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                         .and_then(|a| a.machine.as_ref())
                         .and_then(|m| m.param_slots.as_ref())
                 })
-                .map(|slots| slots.len() as u64),
+                .map(|slots| (slots.len() + f.machines.as_ref().map_or(0, |m| m.native_words.len())) as u64),
             peer_pool_entries: f
                 .adapter
                 .as_ref()

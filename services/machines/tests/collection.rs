@@ -14,6 +14,7 @@ use dkrt_sdk::records::{
 use dkrt_sdk::*;
 use dkrt_svc_machines::declared::*;
 use dkrt_svc_machines::machines::Machines;
+use dkrt_svc_machines::native_words::NativeSlot;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{load_scratch, start_boxed, FakeCore, OwnerBox};
@@ -45,6 +46,7 @@ const DT2: Profile = Profile {
     level_knob: 7,
     nslots: 6,
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
+    words: &[29, 30],
     tpl: [0xcc, 0xd1, 0x47, 0x32, 0xca, 0xcb],
 };
 const DN2: Profile = Profile {
@@ -60,6 +62,7 @@ const DN2: Profile = Profile {
     level_knob: 0,
     nslots: 8,
     slots: [1, 2, 4, 5, 6, 0, 3, 7],
+    words: &[],
     tpl: [0xd5, 0xd7, 0x47, 0xdd, 0xee, 0xd5],
 };
 const KEY: u32 = 0x00ab_cd00;
@@ -586,11 +589,65 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     let b = declared(&d);
     let k = keys(&[KEY], (1, 7, 1));
     // the Digitakt has six knob positions for words, the Digitone eight
-    assert_eq!(lower_err(&b, &DT2, &k), Err(E_PARAM_FULL));
+    assert_eq!(lower_err(&b, &offering(&[]), &k), Err(E_PARAM_FULL));
     assert!(lower_err(&b, &DN2, &k).is_ok());
     let mut b = analog();
     b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127
     assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
+}
+
+/// One machine with `n` knobs.
+fn knobs(n: usize) -> Box<Collection> {
+    let mut d = Module::new();
+    let m = d.machine("A", "A");
+    for _ in 0..n {
+        d.knob(m, "P", "P", 0);
+    }
+    declared(&d)
+}
+
+/// The Digitakt with the words of the sound it offers or without.
+fn offering(words: &'static [u8]) -> Profile {
+    Profile { words, ..DT2 }
+}
+
+#[test]
+fn a_machine_that_fits_the_knobs_lowers_to_the_same_bytes_where_there_are_words_too() {
+    for n in 1..=DT2.nslots as usize {
+        let (b, k) = (knobs(n), keys(&[KEY], (1, n as u32, 1)));
+        let (with, _, _) = lowered(&b, &offering(&[29, 30]), &k, 0);
+        let (without, _, _) = lowered(&b, &offering(&[]), &k, 0);
+        assert_eq!(with, without, "{n} knobs");
+    }
+}
+
+#[test]
+fn a_larger_machine_with_its_own_voice_puts_its_last_parameters_on_the_words() {
+    let (b, k) = (knobs(7), keys(&[KEY], (1, 7, 1)));
+    let (buf, _, _) = lowered(&b, &offering(&[29, 30]), &k, 0);
+    let slot = |i: usize| rd(&buf, 16 + i * LEN_PARAM_V2 as usize + 8 + 8);
+    let word = |word| NativeSlot { unit: 0, word }.encode();
+    assert_eq!(
+        [0, 1, 2, 3, 4, 5, 6].map(slot),
+        [1, 2, 4, 5, 6, word(29), word(30)]
+    );
+    // the machine's knobs: the level keeps its own knob
+    let machine = 16 + 7 * LEN_PARAM_V2 as usize + 8 + 20;
+    let knob = |j: usize| rd(&buf, machine + 4 * j);
+    assert_eq!(knob(7), DT2.level_code);
+    assert_eq!(knob(3), 0);
+    // a machine with no voice of its own plays the stock sample, whose number stays in the words
+    let mut sink = RecordSink::measure();
+    let silent = lower(
+        &b,
+        &DT2,
+        &k,
+        &[false; MAX_M],
+        0,
+        &mut sink,
+        &mut Plan::new(),
+    );
+    assert_eq!(silent, Err(E_PARAM_FULL));
 }
 
 #[test]
