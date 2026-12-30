@@ -5,6 +5,7 @@
 //! Pure and fixed-size, like the rest of this crate. The planner asks [`ResourceLedger::fits`] from header tables before any code runs; the package
 //! manager (RC2) claims on bring-up and releases on take-down. Nothing in the runtime uses it yet. The device-facing fit rule in `lib.rs` is unchanged.
 
+use crate::VoiceTerms;
 use core::ptr::addr_of_mut;
 use dkrt_sdk::{CLAIM_MAX, POOL_MAX, PROVIDER_MAX, REC_CEIL};
 
@@ -309,19 +310,19 @@ impl ResourceLedger {
         }
     }
 
-    /// How the pool in declaration slot `slot` adds up and what it draws from: the scale of a `Max` pool (0 for a `Sum` pool) and the pool whose limit its value also counts
-    /// against. `None`: the slot is empty.
-    pub fn shape_at(&self, slot: usize) -> Option<(u32, Option<PoolKey>)> {
+    /// How the pool in declaration slot `slot` adds up and what it draws from: the scale and voice terms of a `Max` pool (0 and none for a `Sum` pool) and the pool whose limit
+    /// its value also counts against. `None`: the slot is empty.
+    pub fn shape_at(&self, slot: usize) -> Option<(u32, VoiceTerms, Option<PoolKey>)> {
         let p = self.pools.get(slot).copied().flatten()?;
-        let scale = match p.aggregate {
-            Aggregate::Sum => 0,
-            Aggregate::Max { scale } => scale,
+        let (scale, voice) = match p.aggregate {
+            Aggregate::Sum => (0, VoiceTerms::NONE),
+            Aggregate::Max { scale, voice } => (u32::from(scale), voice),
         };
         let parent = p
             .parent
             .and_then(|i| self.pools[i])
             .map(|parent| parent.key);
-        Some((scale, parent))
+        Some((scale, voice, parent))
     }
 
     /// Writes one row per pool, in declaration slots, into `out`; the number of rows (at most `out.len()`).

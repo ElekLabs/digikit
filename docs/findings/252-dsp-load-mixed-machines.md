@@ -2,7 +2,7 @@
 
 Question: the runtime refuses a selection when `max(voice cost) x 16 + effects > DSP_HEADROOM` ([sdk plan](../plans/sdk.md) "Voice rule"). The headroom is
 what is left beside the stock load, but a slot that holds our machine runs no stock engine. Is the replaced voice counted twice? Measurement only: no
-budget, rule or product code changes. Marks: **[D]** measured once here; **[O]** open. No **[V]**. Every figure is from the emulator, in SHARC+
+budget, rule or product code changes in the measurement. Marks: **[D]** measured once here; **[O]** open. No **[V]**. Every figure is from the emulator, in SHARC+
 instructions per DSP block. **None is a device figure.**
 
 ## Method [D]
@@ -113,3 +113,12 @@ The firmware's HEALTH event carries the DSP load (average and largest, in percen
 Cycles saved per block = (load at step 2 - load at step 4) / 100 x 666,667. The emulator saves 145,572 instructions for the same change. Their ratio is the
 factor of the credit; below 1.0 means a credit in instructions is too large. **[O]**: not run here, and the HEALTH line was not checked on a device in
 this work.
+
+## The rule that uses it (2026-12-30)
+
+The selection rule is now `16 x max(0, voice cost + adapter - replaced) + effects <= headroom` ([sdk plan](../plans/sdk.md) "Voice rule"), with
+`adapter` 1,287 (DN2) and 1,139 (DT2) and `replaced` 11,122 x 1.01 / 1.326 = 8,471 (DN2) and 0 (DT2), from `devices/cycle-factors.json`. Ours is converted
+at the headroom's high factor and the saved engine at its low one. The DN2 values are emulator counts: the check on a real DN2 above is still **[O]**.
+
+- On the DN2 none of our machines now adds load (the dearest claim, 5,684, plus 1,287 is under 8,471). On the DT2 each voice adds 1,139 more than before.
+- With our machines, alone or with both of our effects, nothing that fitted before is refused on either device (computed from the `module.toml` claims).

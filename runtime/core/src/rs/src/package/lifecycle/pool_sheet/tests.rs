@@ -1,6 +1,7 @@
 use super::*;
 use dkheader::{aggregate, limit_kind, name_hash, write_table, Claim, Pair, Resource, Slot, Table};
 use dkrt_fit::ledger::{FitError, ResourceLedger};
+use dkrt_fit::VoiceTerms;
 use std::vec;
 use std::vec::Vec;
 
@@ -162,10 +163,11 @@ fn a_max_pool_scales_by_a_profile_key_and_draws_from_the_core_dsp_cost() {
         .map(|&(_, v)| v)
         .unwrap();
     assert!(voices > 1);
-    // one voice of HEADROOM / voices fits, one instruction more does not: the largest claim counts for every voice
+    // one voice at the ceiling fits, one instruction more does not: the largest claim counts for every voice, with the device's voice terms
+    let top = VoiceTerms::of_profile(dkrt_abi::profiles::limits(DEVICE)).ceiling(voices, HEADROOM);
     let cost = PoolKey::new(Owner::Package(OwnerId(8)), name_hash("voice_cost"));
-    assert_eq!(l.fits(&[Want::new(cost, HEADROOM / voices)]), Ok(()));
-    assert!(l.fits(&[Want::new(cost, HEADROOM / voices + 1)]).is_err());
+    assert_eq!(l.fits(&[Want::new(cost, top)]), Ok(()));
+    assert!(l.fits(&[Want::new(cost, top + 1)]).is_err());
 }
 
 #[test]
@@ -407,7 +409,8 @@ fn a_pool_that_draws_from_another_and_the_aggregate_are_read_from_the_item() {
         resources: &[cost],
         ..Table::default()
     });
-    let claims = [claim("machines", "cost", 250)];
+    let top = VoiceTerms::of_profile(dkrt_abi::profiles::limits(DEVICE)).ceiling(4, HEADROOM);
+    let claims = [claim("machines", "cost", top)];
     let user = bytes(&Table {
         claims: &claims,
         ..Table::default()
@@ -417,16 +420,56 @@ fn a_pool_that_draws_from_another_and_the_aggregate_are_read_from_the_item() {
     l.declare(Owner::Core, &s.core()[1]).unwrap();
     l.declare(Owner::Package(OwnerId(8)), &s.resources(id(8))[0])
         .unwrap();
-    // the largest claim times the 4 units is what the headroom of 1000 is drawn on: 250 fits, 251 does not
+    // the largest claim counts for the 4 units, with the device's voice terms, against the headroom of 1000: the ceiling fits, one more does not
     assert_eq!(l.fits(s.wants(id(0))), Ok(()));
     let over = [Want::new(
         PoolKey::new(Owner::Package(OwnerId(8)), name_hash("cost")),
-        251,
+        top + 1,
     )];
     assert!(l.fits(&over).is_err());
 }
 
 const POOL_OWNER_CORE: u32 = CORE;
+
+/// A voices' pool (a `Max` pool that draws from the DSP load) takes the device's voice terms from its profile: the Digitone II credits a replaced voice.
+#[test]
+fn a_pool_that_draws_from_the_dsp_load_carries_the_voice_terms_of_the_device() {
+    let mut cost = pool("voice_cost", u32::MAX);
+    cost.aggregate = aggregate::MAX;
+    cost.scale_src = scale_src::NUMBER;
+    cost.scale = 16;
+    cost.draws_owner = POOL_OWNER_CORE;
+    cost.draws_name = POOL_DSP_COST;
+    let mut other = cost.clone();
+    other.name = name_hash("other");
+    other.draws_name = POOL_ARENA;
+    let svc = bytes(&Table {
+        provides: &service("machines"),
+        resources: &[cost, other],
+        ..Table::default()
+    });
+    for device in [dkrt_abi::profiles::DN2, dkrt_abi::profiles::DT2] {
+        let views = [(id(8), svc.as_slice())];
+        let s = PoolSheet::read(&views, device.id, ARENA, HEADROOM, &NoTables);
+        let terms = VoiceTerms::of_profile(dkrt_abi::profiles::limits(device.id));
+        assert_ne!(terms, VoiceTerms::NONE, "{}", device.id);
+        let of = |i: usize, voice| {
+            let mut l = ResourceLedger::new();
+            for d in s.core() {
+                l.declare(Owner::Core, d).unwrap();
+            }
+            l.declare(Owner::Package(OwnerId(8)), &s.resources(id(8))[i])
+                .unwrap();
+            let at = (0..dkrt_fit::ledger::MAX_POOLS)
+                .filter_map(|n| l.shape_at(n))
+                .find(|shape| shape.0 != 0)
+                .unwrap();
+            assert_eq!(at.1, voice, "{}: pool {i}", device.id);
+        };
+        of(0, terms);
+        of(1, VoiceTerms::NONE);
+    }
+}
 
 /// A number the image does not know is told from a 0 it states: only the first refuses the service.
 #[test]

@@ -1,6 +1,6 @@
 // The pools of a device as the fit rule takes them (docs/plans/extensibility.md sections 4 and 6): the live CAPACITY entries (limit, used, largest, by owner and name
-// hash) with the words and the shape the generated catalogue gives each pool: what a person calls it, and for a pool whose largest claim counts for every voice the
-// `scale` and the pool it draws from. The rule itself is Rust (`pk_fit`); this only builds its request. No state: the catalogue is passed or the generated one is used.
+// hash) with the words and the shape the generated catalogue gives each pool: what a person calls it and the pool it draws from. The rule itself is Rust
+// (`pk_fit`); this only builds its request. No state: the catalogue is passed or the generated one is used.
 import { poolHash, type PoolEntry } from '@digi/dk-session';
 import { POOLS, poolByHash, type PoolInfo } from '../gen_resources.ts';
 
@@ -11,8 +11,6 @@ export type FitPool = {
   limit: number;
   used: number;
   largest: number;
-  /** The factor of a pool that counts its largest claim for every unit (the DSP voices); absent: a sum. */
-  scale?: number;
   parentOwner?: number;
   parentName?: number;
   title?: string;
@@ -22,14 +20,10 @@ export type FitPool = {
 };
 
 /**
- * The request pools for `entries`. `voices` is the device's DSP voices (`profile:dsp_voices`, which no CAPACITY entry carries): without it the scale of a pool
- * that counts its largest claim for every voice is read back from the entry itself (its used units are `largest * scale`), and a pool with nothing loaded stays a sum.
+ * The request pools for `entries`. The pool that counts its largest claim for every voice goes out without a scale: the fit rule takes the device's
+ * voices and voice terms from the DSP headroom (packages/patchkit-apply/src/fit.rs).
  */
-export function fitPools(
-  entries: readonly PoolEntry[],
-  voices?: number,
-  catalogue: readonly PoolInfo[] = POOLS,
-): FitPool[] {
+export function fitPools(entries: readonly PoolEntry[], catalogue: readonly PoolInfo[] = POOLS): FitPool[] {
   const find = (owner: number, name: number) =>
     catalogue === POOLS ? poolByHash(owner, name) : catalogue.find((p) => p.ownerHash === owner && p.hash === name);
   return entries.map((e) => {
@@ -44,12 +38,6 @@ export function fitPools(
     if (!info) return out;
     if (info.title) out.title = info.title;
     if (info.label) out.label = info.label.trim();
-    if (info.aggregate === 'max') {
-      const scale = /^\d+$/.test(info.scale ?? '')
-        ? Number(info.scale)
-        : (voices ?? (e.largest > 0 ? e.used / e.largest : 0));
-      if (scale > 0) out.scale = scale;
-    }
     const parent = info.drawsFrom ? catalogue.find((p) => p.id === info.drawsFrom) : undefined;
     if (parent) {
       out.parentOwner = parent.ownerHash;

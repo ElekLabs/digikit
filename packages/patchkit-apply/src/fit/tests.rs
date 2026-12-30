@@ -144,3 +144,27 @@ fn a_claim_on_a_resource_that_is_not_offered_says_that_no_service_offers_it() {
     assert_eq!(s["text"], "POOL 1 > 0 FREE");
     assert_eq!(s["describe_by"], "no service offers a resource it needs");
 }
+
+#[test]
+fn the_voices_pool_takes_scale_and_terms_from_the_device_of_the_dsp_headroom() {
+    let voice = pool("machines", "voice_cost", u32::MAX, 0, "");
+    let mut voice = voice;
+    voice["largest"] = json!(0);
+    voice["parentOwner"] = json!(CORE);
+    voice["parentName"] = json!(CORE_POOLS[CORE_POOL_DSP_COST].0);
+    // (device, a voice cost, whether it fits an empty device)
+    for (device, cost, fits) in [
+        (&profiles::DN2, 12_983, true),
+        (&profiles::DN2, 12_984, false),
+        (&profiles::DT2, 11_001, true),
+        (&profiles::DT2, 11_002, false),
+    ] {
+        let pools = json!([
+            voice,
+            core_pool(CORE_POOL_DSP_COST, device.dsp_headroom, 0, 0)
+        ]);
+        let need = json!({"claims": [claim("machines", "voice_cost", cost)]});
+        let got = ask(json!({"pools": pools, "needs": [need], "empty": true}));
+        assert_eq!(got["each"][0] == Value::Null, fits, "{} {cost}", device.id);
+    }
+}

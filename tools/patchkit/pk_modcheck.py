@@ -536,7 +536,6 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
 
     lim = pk_device.limits(dev)
     sel = pk_device.contract_max()["selection_paths"]  # core.selection: SEL_CEIL
-    voices = pk_device.load(dev)["adapter"]["machine"]["voices"]
     unbounded = 0xFFFFFFFF
     pools = [
         dkneeds.pool("core.modules", lim.modules, largest=lim.modules),
@@ -553,7 +552,7 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
         dkneeds.pool("fx.slots", lim.fx_slots, largest=lim.fx_slots),
         dkneeds.pool("fx.cost", unbounded, largest=unbounded),
     ]
-    return dkneeds.with_catalogue(pools, voices)
+    return dkneeds.with_catalogue(pools)
 
 
 def needs_lines(dkm: bytes, dev: str) -> list[str]:

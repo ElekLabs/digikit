@@ -592,6 +592,8 @@ struct Entry {
     /// DSP instructions per block left for modules (`dkprof::budget`: the block at the default margin, less the stock firmware's load). 0 where `devices/cycle-factors.json`
     /// has no entry for the device, and in the wasm build (which has no `dkprof`).
     dsp_headroom: u64,
+    /// The voice terms of the selection rule (the adapter's cost of one voice, the credit for the stock voice it replaces); 0 where `dsp_headroom` is.
+    voice_terms: [u64; 2],
 }
 
 impl Entry {
@@ -604,19 +606,22 @@ impl Entry {
     }
 }
 
-/// The DSP headroom of a device: see `Entry::dsp_headroom`.
+/// The DSP budget of a device: see `Entry::dsp_headroom` and `Entry::voice_terms`.
 #[cfg(not(target_arch = "wasm32"))]
-fn dsp_headroom(short: &str, b: &Board, voices: u64) -> u64 {
+fn dsp_budget(short: &str, b: &Board, voices: u64) -> (u64, [u64; 2]) {
     match (b.dsp_clock_hz, b.dsp_blocks_per_second) {
         (Some(clock), Some(blocks)) => {
-            crate::budget_cli::headroom(short, clock, blocks, voices).unwrap_or(0)
+            crate::budget_cli::profile_budget(short, clock, blocks, voices)
+                .map_or((0, [0; 2]), |p| {
+                    (p.headroom, [p.voice_adapter, p.replaced_voice])
+                })
         }
-        _ => 0, // a device without a DSP has no headroom
+        _ => (0, [0; 2]), // a device without a DSP has no headroom
     }
 }
 #[cfg(target_arch = "wasm32")]
-fn dsp_headroom(_short: &str, _b: &Board, _voices: u64) -> u64 {
-    0
+fn dsp_budget(_short: &str, _b: &Board, _voices: u64) -> (u64, [u64; 2]) {
+    (0, [0; 2])
 }
 /// The device facts of the builder commit (the services read them from `rows_info`): what the packer took from `[modules]` and
 /// `[adapter.machine]` before modules declared their machines themselves. All 0 on a device without `[modules]`.
@@ -1037,7 +1042,8 @@ impl Facts {
                 p
             });
             let adapter = adapter_facts(&short, adapter_machine, frame, &b)?;
-            let dsp_headroom = dsp_headroom(&short, &b, adapter.as_ref().map_or(0, |a| a.voices));
+            let (dsp_headroom, voice_terms) =
+                dsp_budget(&short, &b, adapter.as_ref().map_or(0, |a| a.voices));
             if docs
                 .insert(
                     short.clone(),
@@ -1094,6 +1100,7 @@ impl Facts {
                         rows,
                         profile: profile_facts(&short, models.by_device.get(&short))?,
                         dsp_headroom,
+                        voice_terms,
                     },
                 )
                 .is_some()
@@ -2775,7 +2782,9 @@ pub fn key_labels_h(facts: &Facts) -> String {
             devices.join(" || ")
         );
     }
-    s.push_str("    (void)device;\n    (void)key;\n    return 0;\n}\n\n#endif /* DK_GEN_KEY_LABELS_H */\n");
+    s.push_str(
+        "    (void)device;\n    (void)key;\n    return 0;\n}\n\n#endif /* DK_GEN_KEY_LABELS_H */\n",
+    );
     s
 }
 
@@ -3115,11 +3124,19 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             .iter()
             .map(|(k, v)| (dkheader::name_hash(k), *v))
             .collect();
+        // the voice terms of the DSP rule: computed, not a key of the device file
+        items.extend(
+            [dkrt_fit::ADAPTER_KEY, dkrt_fit::REPLACED_KEY]
+                .iter()
+                .zip(e.voice_terms)
+                .filter(|&(_, v)| v != 0)
+                .map(|(k, v)| (dkheader::name_hash(k), v)),
+        );
         items.sort();
         let up = dev.to_uppercase();
         let _ = writeln!(
             s,
-            "\n/// `{dev}`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.\npub const LIMITS_{up}: [(u32, u32); {}] = [",
+            "\n/// `{dev}`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice terms of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.\npub const LIMITS_{up}: [(u32, u32); {}] = [",
             items.len()
         );
         for (h, v) in items {

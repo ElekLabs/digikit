@@ -12,6 +12,8 @@
 #![no_std]
 
 pub mod ledger;
+mod voice;
+pub use voice::{VoiceTerms, ADAPTER_KEY, REPLACED_KEY};
 
 use dkrt_sdk::proto::{
     CORE_POOLS, CORE_POOL_ARENA, CORE_POOL_DSP_AREA, CORE_POOL_DSP_COST, CORE_POOL_MODULES,
@@ -35,8 +37,10 @@ const fn core(i: usize) -> u32 {
 /// How a pool adds up and what it draws from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shape {
-    /// 0: the pool is the sum of its claims. Else the largest claim counts for each of `scale` units (the DSP voices): the pool's value is `largest * scale`.
+    /// 0: the pool is the sum of its claims. Else the largest claim counts for each of `scale` units (the DSP voices): the pool's value is `voice.load(scale, largest)`.
     pub scale: u32,
+    /// What a voice costs beside the claim and what it replaces; [`VoiceTerms::NONE`] for a pool that is not the DSP voices'.
+    pub voice: VoiceTerms,
     /// The pool whose value this one adds to (`core.dsp_cost`), as owner and name hashes; name 0: none.
     pub parent_owner: u32,
     pub parent_name: u32,
@@ -111,7 +115,7 @@ fn after(pools: &[Pool], i: usize, units: u32) -> (u32, u32) {
         } else {
             p.row.largest
         };
-        (top.saturating_mul(p.shape.scale), top)
+        (p.shape.voice.load(p.shape.scale, top), top)
     }
 }
 
@@ -169,20 +173,26 @@ fn claim_take(pools: &mut [Pool], i: usize, units: u32) {
 /// What a selection takes of the DSP block, in instructions per block, and whether it fits the headroom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DspCheck {
-    /// `max(machines) * voices + sum(fx)`.
+    /// The voices' load ([`VoiceTerms::load`] of the largest machine) plus `sum(fx)`.
     pub own: u32,
     pub headroom: u32,
     pub fits: bool,
 }
 
-/// The load of a selection of `voices` voices: the largest per-voice machine cost counts for every voice, the effect costs add up (saturating).
-pub fn dsp_own(voices: u32, voice_max: u32, fx_sum: u32) -> u32 {
-    voice_max.saturating_mul(voices).saturating_add(fx_sum)
+/// The load of a selection of `voices` voices: the largest per-voice machine cost counts for every voice ([`VoiceTerms::load`]), the effect costs add up (saturating).
+pub fn dsp_own(voices: u32, terms: VoiceTerms, voice_max: u32, fx_sum: u32) -> u32 {
+    terms.load(voices, voice_max).saturating_add(fx_sum)
 }
 
-/// The selection rule: `max(machines) * voices + sum(fx) <= headroom`. `machines` are the per-voice costs of the selected machine modules (the worst steady
+/// The selection rule: `voices * max(0, max(machines) + adapter - replaced) + sum(fx) <= headroom`, with no voice load when no machine is selected. `machines` are the per-voice costs of the selected machine modules (the worst steady
 /// block of one voice), `fx` the costs of the effects. The stock firmware's load and the safety margin are already out of `headroom`.
-pub fn check_selection(voices: u32, headroom: u32, machines: &[u32], fx: &[u32]) -> DspCheck {
+pub fn check_selection(
+    voices: u32,
+    headroom: u32,
+    terms: VoiceTerms,
+    machines: &[u32],
+    fx: &[u32],
+) -> DspCheck {
     let mut voice_max = 0;
     for &m in machines {
         if m > voice_max {
@@ -193,7 +203,7 @@ pub fn check_selection(voices: u32, headroom: u32, machines: &[u32], fx: &[u32])
     for &f in fx {
         fx_sum = fx_sum.saturating_add(f);
     }
-    let own = dsp_own(voices, voice_max, fx_sum);
+    let own = dsp_own(voices, terms, voice_max, fx_sum);
     DspCheck {
         own,
         headroom,

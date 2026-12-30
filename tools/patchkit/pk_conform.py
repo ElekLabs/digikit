@@ -16,7 +16,7 @@ cycles (devices/*.toml `[board]`). The stock firmware with one held note uses `s
 stays under DEFAULT_BUDGET_PCT (85) of the block (packages/dkprof/src/budget.rs, run by `patchkit budget`). The headroom
 (instructions) is what is left between the stock load and that limit. The `voices` of the device's `[adapter.machine]` share it:
 
-    voice-block budget  = headroom / voices        (every block that is not a note-on)
+    voice-block budget  = headroom / voices + replaced - adapter   (every block that is not a note-on; VoiceTerms of runtime/core/fit)
     note-on budget      = headroom                 (the block of a trigger may take the whole headroom once)
 
 No manifest replaces either number. `module:check` writes the module's own cost (the worst steady block of one voice, or of one effect

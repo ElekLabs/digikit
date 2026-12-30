@@ -320,6 +320,7 @@ pub unsafe extern "C" fn dkrt_fit(
         },
         shape: dkrt_fit::Shape {
             scale: 0,
+            voice: dkrt_fit::VoiceTerms::NONE,
             parent_owner: 0,
             parent_name: 0,
         },

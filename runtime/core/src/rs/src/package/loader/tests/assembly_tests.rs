@@ -50,6 +50,7 @@ mod relay;
 mod sample_clients;
 mod settings_page;
 mod settings_scopes;
+mod voice_rule;
 mod workbench;
 
 fn repo() -> PathBuf {
@@ -145,7 +146,12 @@ pub(super) fn damage_count(file: &mut Vec<u8>, count: &str) {
         .b as usize;
     let image = be(file, dkheader::H_IMAGE_OFF) as usize;
     file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
-    // the file's own sha256 (over the file with the field read as zeros), as the packer writes it: the damage is in what the sha vouches for, not in the sha
+    // the damage is in what the sha vouches for, not in the sha
+    reseal(file);
+}
+
+/// Writes the file's own sha256 (over the file with the field read as zeros), as the packer does, after a case changed its bytes.
+pub(super) fn reseal(file: &mut [u8]) {
     let n = file.len() as u32;
     let mut sha = dkrt_abi::sha256::Sha::new();
     let mut got = [0u8; 32];
@@ -4777,11 +4783,12 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
                 let consumer = OwnerId(0);
                 let what = format!("{}: {}.{:#x}", dev.name, s.leaf, d.name());
                 // a pool with a limit of its own takes that many units; a pool with none draws from the core's DSP time: the effects add up to the headroom, and the largest
-                // machine counts for every voice, so one voice may take the headroom divided by the voices
+                // machine counts for every voice with the device's voice terms, so one voice may take their ceiling
                 let top = if d.limit() != u32::MAX {
                     d.limit()
                 } else if d.name() == name_hash("voice_cost") {
-                    headroom / dev.profile.dsp_voices
+                    dkrt_fit::VoiceTerms::of_profile(profiles::limits(dev.profile.id))
+                        .ceiling(dev.profile.dsp_voices, headroom)
                 } else {
                     headroom
                 };

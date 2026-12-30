@@ -149,8 +149,8 @@ pub const ALL: [DeviceProfile; 3] = [DN2, DT2, ST];
 pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
 
-/// `dn2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DN2: [(u32, u32); 27] = [
+/// `dn2`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice terms of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+pub const LIMITS_DN2: [(u32, u32); 29] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -163,6 +163,7 @@ pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0x37e4c805, 2),
     (0x4972a3f4, 4096),
     (0x50b1805d, 16),
+    (0x5c9c18c9, 1287),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
     (0x6574119b, 16),
@@ -170,6 +171,7 @@ pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0x87cad755, 15),
     (0xa112af54, 2097120),
     (0xa4f206d0, 327680),
+    (0xb2f0f1d8, 8471),
     (0xb54329b5, 32),
     (0xb8dddc5d, 131072),
     (0xbbda7a7c, 16),
@@ -180,8 +182,8 @@ pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0xf875fd74, 4228317196),
 ];
 
-/// `dt2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DT2: [(u32, u32); 27] = [
+/// `dt2`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice terms of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+pub const LIMITS_DT2: [(u32, u32); 28] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -194,6 +196,7 @@ pub const LIMITS_DT2: [(u32, u32); 27] = [
     (0x37e4c805, 2),
     (0x4972a3f4, 4096),
     (0x50b1805d, 16),
+    (0x5c9c18c9, 1139),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
     (0x6574119b, 16),
@@ -211,7 +214,7 @@ pub const LIMITS_DT2: [(u32, u32); 27] = [
     (0xf875fd74, 4228317196),
 ];
 
-/// `st`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+/// `st`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice terms of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
 pub const LIMITS_ST: [(u32, u32); 23] = [
     (0x128318f6, 0),
     (0x130fe28e, 0),

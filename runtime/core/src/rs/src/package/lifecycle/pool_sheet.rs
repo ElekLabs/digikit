@@ -28,6 +28,7 @@ use dkrt_abi::REC_MAX;
 use dkrt_fit::ledger::{
     Aggregate, Owner, OwnerId, PoolKey, ResourceDecl, Want, MAX_CLAIMS, MAX_POOLS,
 };
+use dkrt_fit::VoiceTerms;
 
 /// The rows of the bound platform table named by a hash: what a `table:` limit reads (`None`: the image has no such table).
 pub trait TableCapacity {
@@ -189,7 +190,13 @@ impl PoolSheet {
             r += 1;
             // a name the image does not know is no 0: the package is refused (`is_unknown`)
             let limit = limit_of(&pool, limits, tables_bound);
-            let aggregate = aggregate_of(&pool, limits);
+            // a pool that draws from the DSP load is the voices': each voice costs the device's adapter and replaces a stock one
+            let voice = if pool.draws_owner == CORE && pool.draws_name == POOL_DSP_COST {
+                VoiceTerms::of_profile(limits)
+            } else {
+                VoiceTerms::NONE
+            };
+            let aggregate = aggregate_of(&pool, limits, voice);
             span.unknown |= limit.is_none() || aggregate.is_none();
             let mut decl = ResourceDecl::new(
                 pool.name,
@@ -382,7 +389,11 @@ fn limit_of(
 }
 
 /// How the claims of a pool add up; `None` when the image does not know the name of its scale.
-fn aggregate_of(pool: &dkheader::Resource, limits: &[(u32, u32)]) -> Option<Aggregate> {
+fn aggregate_of(
+    pool: &dkheader::Resource,
+    limits: &[(u32, u32)],
+    voice: VoiceTerms,
+) -> Option<Aggregate> {
     if pool.aggregate != aggregate::MAX {
         return Some(Aggregate::Sum);
     }
@@ -391,7 +402,8 @@ fn aggregate_of(pool: &dkheader::Resource, limits: &[(u32, u32)]) -> Option<Aggr
         scale_src::PROFILE => profile_value(limits, pool.scale)?,
         _ => 0,
     };
-    Some(Aggregate::Max { scale })
+    let scale = scale.min(u32::from(u16::MAX)) as u16;
+    Some(Aggregate::Max { scale, voice })
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 extern crate std;
 
 use super::*;
-use crate::check_selection;
+use crate::{check_selection, VoiceTerms};
 use std::vec::Vec;
 
 fn pkg(n: u8) -> OwnerId {
@@ -211,7 +211,7 @@ fn draws_from_counts_against_parent() {
 }
 
 /// The pools of the voice rule: voices (`Max`, scaled by the voice count) and effects (`Sum`) both draw from the DSP pool.
-fn dsp_ledger(voices: u32, headroom: u32) -> (ResourceLedger, PoolKey, PoolKey) {
+fn dsp_ledger(voices: u32, headroom: u32, terms: VoiceTerms) -> (ResourceLedger, PoolKey, PoolKey) {
     let mut l = ResourceLedger::new();
     let dsp = key(Owner::Core, DSP);
     l.declare(Owner::Core, &sum(DSP, headroom)).unwrap();
@@ -221,7 +221,10 @@ fn dsp_ledger(voices: u32, headroom: u32) -> (ResourceLedger, PoolKey, PoolKey) 
         &ResourceDecl {
             name: VOICE,
             limit: u32::MAX,
-            aggregate: Aggregate::Max { scale: voices },
+            aggregate: Aggregate::Max {
+                scale: voices as u16,
+                voice: terms,
+            },
             draws_from: draw,
             limit_kind: 1,
             label: [0; 4],
@@ -248,30 +251,38 @@ fn voice_rule_matches_check_selection_over_a_grid() {
     let machines = [[100u32, 250, 60], [100, 251, 0], [90, 240, 10]];
     let fx = [[0u32, 0], [0, 0], [25, 15]];
     let mut asked = 0;
-    for (m, f) in machines.iter().zip(fx.iter()) {
-        for (voices, headroom) in [(4u32, 1000u32), (4, 1004), (8, 500), (1, 250)] {
-            let (mut l, voice, fxp) = dsp_ledger(voices, headroom);
-            let mut fits = true;
-            let mut taken = 3;
-            for &c in m {
-                taken += 1;
-                fits &= l.claim(pkg(taken), &[want(voice, c)]).is_ok();
+    // no terms, an adapter only, a replaced voice cheaper and dearer than the machines
+    for terms in [
+        VoiceTerms::NONE,
+        VoiceTerms::new(10, 0),
+        VoiceTerms::new(10, 60),
+        VoiceTerms::new(10, 300),
+    ] {
+        for (m, f) in machines.iter().zip(fx.iter()) {
+            for (voices, headroom) in [(4u32, 1000u32), (4, 1004), (8, 500), (1, 250)] {
+                let (mut l, voice, fxp) = dsp_ledger(voices, headroom, terms);
+                let mut fits = true;
+                let mut taken = 3;
+                for &c in m {
+                    taken += 1;
+                    fits &= l.claim(pkg(taken), &[want(voice, c)]).is_ok();
+                }
+                for &c in f {
+                    taken += 1;
+                    fits &= l.claim(pkg(taken), &[want(fxp, c)]).is_ok();
+                }
+                let machines: Vec<u32> = m.to_vec();
+                let fx: Vec<u32> = f.to_vec();
+                assert_eq!(
+                    fits,
+                    check_selection(voices, headroom, terms, &machines, &fx).fits,
+                    "{terms:?} {m:?} {f:?} {voices} voices {headroom}"
+                );
+                asked += 1;
             }
-            for &c in f {
-                taken += 1;
-                fits &= l.claim(pkg(taken), &[want(fxp, c)]).is_ok();
-            }
-            let machines: Vec<u32> = m.to_vec();
-            let fx: Vec<u32> = f.to_vec();
-            assert_eq!(
-                fits,
-                check_selection(voices, headroom, &machines, &fx).fits,
-                "{m:?} {f:?} {voices} voices {headroom}"
-            );
-            asked += 1;
         }
     }
-    assert_eq!(asked, 12);
+    assert_eq!(asked, 48);
 }
 
 /// The ledger and the fit rule of the menu and the hosts (`crate::fits_now`, over the same pools and shapes) refuse the same module of a set with the same need and free: the
@@ -288,11 +299,21 @@ fn the_ledger_and_the_fit_rule_refuse_the_same_module_with_the_same_figures() {
         (4, 1000, 100, 100, &[(150, 0), (0, 300), (0, 101)]),
         (8, 900, 50, 0, &[(60, 10), (60, 10), (100, 0), (0, 400)]),
     ];
-    for (n, (voices, headroom, largest, fx_used, modules)) in cases.into_iter().enumerate() {
-        let (mut l, voice, fxp) = dsp_ledger(voices, headroom);
+    let terms = [
+        VoiceTerms::NONE,
+        VoiceTerms::new(10, 0),
+        VoiceTerms::new(10, 60),
+    ];
+    for (n, ((voices, headroom, largest, fx_used, modules), terms)) in cases
+        .into_iter()
+        .flat_map(|c| terms.map(|t| (c, t)))
+        .enumerate()
+    {
+        let (mut l, voice, fxp) = dsp_ledger(voices, headroom, terms);
         l.claim(pkg(3), &[want(voice, largest)]).unwrap();
         l.claim(pkg(4), &[want(fxp, fx_used)]).unwrap();
         let dsp = Shape {
+            voice: VoiceTerms::NONE,
             scale: 0,
             parent_owner: 1,
             parent_name: DSP,
@@ -315,7 +336,7 @@ fn the_ledger_and_the_fit_rule_refuse_the_same_module_with_the_same_figures() {
                 1,
                 DSP,
                 headroom,
-                largest * voices + fx_used,
+                terms.load(voices, largest) + fx_used,
                 largest,
                 Shape::default()
             ),
@@ -323,9 +344,10 @@ fn the_ledger_and_the_fit_rule_refuse_the_same_module_with_the_same_figures() {
                 2,
                 VOICE,
                 u32::MAX,
-                largest * voices,
+                terms.load(voices, largest),
                 largest,
                 Shape {
+                    voice: terms,
                     scale: voices,
                     ..dsp
                 }
@@ -622,7 +644,7 @@ fn fits_with_replaces_the_pools_of_a_released_owner() {
 #[test]
 fn fits_with_applies_the_per_voice_aggregate_to_pending_wants() {
     // 8 voices, 20 units of headroom: the largest voice claim counts for every voice
-    let (l, voice, fx) = dsp_ledger(8, 20);
+    let (l, voice, fx) = dsp_ledger(8, 20, VoiceTerms::NONE);
     let two = [want(voice, 2)];
     let four = [want(fx, 4)];
     // voice claims of 2 count 16 and the effects add 4: 20 fits

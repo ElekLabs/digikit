@@ -146,7 +146,7 @@ impl<'a> View<'a> {
         }
         match pool.aggregate {
             Aggregate::Sum => sum,
-            Aggregate::Max { scale } => max.saturating_mul(scale),
+            Aggregate::Max { scale, voice } => voice.load(u32::from(scale), max),
         }
     }
 

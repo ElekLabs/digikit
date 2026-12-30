@@ -7,6 +7,9 @@
 //! `devices/cycle-factors.json`; the 15 percent left over are the safety margin until P9. What is left between the stock load and that limit is
 //! the **headroom**.
 //!
+//! A voice of ours costs its machine and the adapter, and replaces a stock voice that `stock_busy` counts ([`VoiceTerms`]), so one voice may take
+//! `headroom / voices + replaced - adapter`.
+//!
 //! No device number is written here: [`DeviceCost`] is filled from `devices/*.toml` (`[board]`, `[adapter.machine] voices`) and
 //! `devices/cycle-factors.json` ([`parse_cycle_factors`]).
 
@@ -29,6 +32,12 @@ pub struct DeviceCost {
     pub dsp_high: f64,
     /// Instructions per block of the stock firmware with one held note.
     pub stock_busy: u64,
+    /// The voice adapter's instructions per block for one voice (`devices/cycle-factors.json`).
+    pub voice_adapter: u64,
+    /// Instructions per block that the stock firmware no longer runs for one voice of ours (measured; 0: none is credited).
+    pub stock_voice: u64,
+    /// Real cycles per emulator instruction, the low bound.
+    pub dsp_low: f64,
 }
 
 /// The cycle factors of one device, from `devices/cycle-factors.json`.
@@ -36,7 +45,10 @@ pub struct DeviceCost {
 pub struct CycleFactors {
     pub nominal: f64,
     pub high: f64,
+    pub low: f64,
     pub stock_busy: u64,
+    pub voice_adapter: u64,
+    pub stock_voice: u64,
 }
 
 /// `devices/cycle-factors.json`: device short name to its DSP factors.
@@ -53,14 +65,20 @@ pub fn parse_cycle_factors(json: &str) -> Result<BTreeMap<String, CycleFactors>,
                 .as_f64()
                 .ok_or_else(|| format!("cycle-factors: {name}.dsp.{k} is missing"))
         };
+        let int = |k: &str| {
+            dsp[k]
+                .as_u64()
+                .ok_or_else(|| format!("cycle-factors: {name}.dsp.{k} is missing"))
+        };
         out.insert(
             name.clone(),
             CycleFactors {
                 nominal: num("nominal")?,
                 high: num("high")?,
-                stock_busy: dsp["stock_busy"]
-                    .as_u64()
-                    .ok_or_else(|| format!("cycle-factors: {name}.dsp.stock_busy is missing"))?,
+                low: num("low")?,
+                stock_busy: int("stock_busy")?,
+                voice_adapter: int("voice_adapter")?,
+                stock_voice: int("stock_voice")?,
             },
         );
     }
@@ -96,11 +114,26 @@ impl DeviceCost {
         if h > 0.0 { h as u64 } else { 0 }
     }
 
-    /// The budget of one machine module: the headroom shared by the voices, and the whole headroom for a note-on block.
+    /// The credit, in instructions of the budget, for the stock voice that a voice of ours replaces: the saving counted at the low cycle factor,
+    /// against a headroom that is counted at the high one, so that the credit is never larger than the time saved.
+    pub fn replaced_voice(&self) -> u64 {
+        (self.stock_voice as f64 * self.dsp_low / self.dsp_high) as u64
+    }
+
+    /// The voice terms of the selection rule.
+    pub fn voice_terms(&self) -> VoiceTerms {
+        let clamp = |n: u64| u16::try_from(n).unwrap_or(u16::MAX);
+        VoiceTerms::new(clamp(self.voice_adapter), clamp(self.replaced_voice()))
+    }
+
+    /// The budget of one machine module: the most one voice may cost with every voice running it, and the whole headroom for a note-on block.
     pub fn budget(&self, budget_pct: f64) -> Budget {
         let headroom = self.headroom(budget_pct);
         Budget {
-            voice_block: headroom / self.voices.max(1),
+            voice_block: u64::from(self.voice_terms().ceiling(
+                u32::try_from(self.voices).unwrap_or(u32::MAX),
+                u32::try_from(headroom).unwrap_or(u32::MAX),
+            )),
             note_on_block: headroom,
             headroom,
         }
@@ -151,9 +184,9 @@ pub fn check_machine(b: &Budget, worst_block: u64, worst_note_on: u64) -> Machin
     }
 }
 
-/// The selection rule is one integer function for the runtime's boot planner, the DIGIKIT menu, `patchkit fit` and this crate (`dkrt_fit::check_selection`):
-/// `max(machine costs) * voices + sum(effect costs) <= headroom`, in instructions per block, with the stock baseline and the safety margin already out of the headroom.
-pub use dkrt_fit::{DspCheck, check_selection, dsp_own};
+/// The selection rule is one integer function for the runtime's loader, the DIGIKIT menu, `patchkit fit` and this crate (`dkrt_fit::check_selection`):
+/// `voices * max(0, max(machine costs) + adapter - replaced) + sum(effect costs) <= headroom`, in instructions per block, with the stock baseline and the safety margin already out of the headroom.
+pub use dkrt_fit::{DspCheck, VoiceTerms, check_selection, dsp_own};
 
 impl DeviceCost {
     /// `check_selection` for this device: its voices and its headroom at `budget_pct`.
@@ -162,6 +195,7 @@ impl DeviceCost {
         check_selection(
             clamp(self.voices),
             clamp(self.headroom(budget_pct)),
+            self.voice_terms(),
             machines,
             fx,
         )
@@ -180,6 +214,9 @@ mod tests {
             voices: 16,
             dsp_high: 1.326075,
             stock_busy: 334_529,
+            voice_adapter: 1287,
+            stock_voice: 11122,
+            dsp_low: 1.01,
         }
     }
 
@@ -191,6 +228,9 @@ mod tests {
             voices: 16,
             dsp_high: 1.406521,
             stock_busy: 208_640,
+            voice_adapter: 1139,
+            stock_voice: 0,
+            dsp_low: 1.01,
         }
     }
 
@@ -210,11 +250,16 @@ mod tests {
     }
 
     #[test]
-    fn the_voices_share_the_headroom_and_a_note_on_may_take_all_of_it() {
-        let d = dn2();
-        let b = d.budget(DEFAULT_BUDGET_PCT);
-        assert_eq!(b.voice_block, b.headroom / 16);
-        assert_eq!(b.note_on_block, b.headroom);
+    fn the_voice_budget_is_the_share_of_a_voice_plus_the_replaced_one_less_the_adapter() {
+        for d in [dn2(), dt2()] {
+            let b = d.budget(DEFAULT_BUDGET_PCT);
+            assert_eq!(b.note_on_block, b.headroom);
+            let want = b.headroom / 16 + d.replaced_voice() - d.voice_adapter;
+            assert_eq!(b.voice_block, want);
+        }
+        // 11,122 saved at the low factor against a budget counted at the high one
+        assert_eq!(dn2().replaced_voice(), 8471);
+        assert_eq!(dt2().replaced_voice(), 0);
     }
 
     #[test]
@@ -241,28 +286,20 @@ mod tests {
     }
 
     #[test]
-    fn the_selection_rule_takes_the_largest_machine_for_every_voice_plus_the_effects() {
-        let d = dn2();
-        let h = d.headroom(DEFAULT_BUDGET_PCT) as u32;
-        let each = h / 16;
-        let ok = d.check_selection(DEFAULT_BUDGET_PCT, &[each / 2, each], &[]);
-        assert_eq!(ok.own, each * 16);
-        assert!(ok.fits);
-        assert!(d.load_pct(d.stock_busy + u64::from(ok.own)) <= DEFAULT_BUDGET_PCT + 0.001);
-        // one instruction per voice more, or an effect on top, does not fit
-        assert!(!d.check_selection(DEFAULT_BUDGET_PCT, &[each + 1], &[]).fits);
-        let with_fx = d.check_selection(DEFAULT_BUDGET_PCT, &[each], &[h - each * 16 + 1]);
-        assert!(!with_fx.fits);
-        assert!(d.load_pct(d.stock_busy + u64::from(with_fx.own)) > DEFAULT_BUDGET_PCT);
-        // no module: only the stock baseline
-        let none = d.check_selection(DEFAULT_BUDGET_PCT, &[], &[]);
-        assert!(none.fits && none.own == 0);
+    fn the_selection_of_a_device_is_the_rule_with_its_terms() {
+        for d in [dn2(), dt2()] {
+            let b = d.budget(DEFAULT_BUDGET_PCT);
+            let each = b.voice_block as u32;
+            let ok = d.check_selection(DEFAULT_BUDGET_PCT, &[each / 2, each], &[]);
+            assert!(ok.fits && u64::from(ok.own) <= b.headroom);
+            assert!(!d.check_selection(DEFAULT_BUDGET_PCT, &[each + 1], &[]).fits);
+        }
     }
 
     #[test]
     fn the_cycle_factors_file_is_read_by_device() {
         let f = parse_cycle_factors(
-            r#"{"devices": {"dn2": {"dsp": {"nominal": 1.1, "high": 1.3, "stock_busy": 100}}}}"#,
+            r#"{"devices": {"dn2": {"dsp": {"nominal": 1.1, "high": 1.3, "low": 1.0, "stock_busy": 100, "voice_adapter": 5, "stock_voice": 7}}}}"#,
         )
         .unwrap();
         assert_eq!(f["dn2"].stock_busy, 100);
