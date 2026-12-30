@@ -1,15 +1,16 @@
 // The setup after a flash from the command line (`wb flash`): what the workbench does once the flashed runtime answers, over the session of the device.
-// The Provisioner (provisioner.ts) owns the order: the services on the card are refreshed to this checkout's build, then the default modules are installed
-// (ModuleInstaller over `installDefaults`: upload and verify each, select, one restart). This owner adds the confirmation of the new boot: INFO answers and every
-// module asked for (`digikit/debug` among them) is loaded. The system package is the flash's: the command line flash writes and activates it before it returns
-// (packages/patchkit/src/flash_cli/system_package.rs), so no package step is planned here.
-// A step that fails ends the run with its reason; nothing is retried, and the runtime and the card stay as that step left them (a module that did not upload is not selected).
-// A service refresh that fails does not stop the defaults: the workbench logs it and installs them anyway (provisioner.ts), and so does this run; the result then
-// is `ok: false` at step 'services' and says that the defaults were installed and the device restarted despite it.
+// The Provisioner (provisioner.ts) owns the order: the card files go to the version of the system package, the package is written, then the default
+// modules are installed (ModuleInstaller over `installDefaults`: upload and verify each, add to the selection, one restart). This owner adds the
+// confirmation of the new boot (INFO answers and every module asked for is loaded) and the compare of the boot selection with the one before the flash.
+// A step that fails ends the run with its reason; nothing is retried. A service refresh that fails does not stop the defaults: the workbench logs it
+// and installs them anyway, and so does this run; the result then is `ok: false` at step 'services' and says so.
 import type { DkSession, DkInfoFull } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 import { installDefaults } from './default-modules-core.ts';
 import { sessionOps } from './default-modules-session.ts';
+import { cardUpdateLines, updateCardFiles } from './card-update.ts';
+import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import { notLoadedText, readBootSelection, selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
 import type { FirmwareRun } from './env.ts';
 import { createModuleInstaller, type InstallOutcome } from './module-installer.ts';
 import { provision } from './provisioner.ts';
@@ -26,6 +27,10 @@ export interface FlashSetupInput {
   modules: LibraryModule[];
   deps: InstallDeps;
   reader: HeaderReader;
+  /** The package the flash did not write (`patchkit-tools flash --package-out`); absent for an image with no runtime to give one to. */
+  systemPackage?: SystemPackage;
+  /** The boot selection before the flash, when it could be read. */
+  before?: BootSelection;
   /** Longer waits for a target that boots slowly (the emulator on a busy host). */
   limits?: { bootTimeoutMs?: number; loadedTimeoutMs?: number };
   emit?: (e: TransferEvent) => void;
@@ -41,6 +46,8 @@ export type FlashSetupResult =
       defaults: InstallOutcome;
       replacedServices: string[];
       loaded: string[];
+      /** What the card file step did, and the entries that are no longer selected. */
+      lines: string[];
       /** The modules asked for that are loaded, `digikit/debug` first when it was asked for. */
       confirmed: string[];
     }
@@ -51,6 +58,7 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
   const emit = input.emit ?? (() => {});
   let servicesError: string | undefined;
   const replacedServices: string[] = [];
+  const pkg = input.systemPackage;
   const log = (entry: FirmwareRun) => input.log?.(entry);
   const installer = createModuleInstaller({
     ticked: () => ids,
@@ -79,7 +87,8 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
       ),
   });
   try {
-    const { defaults } = await provision(
+    const identity = pkg && { device, imageId: (await session.info()).image_id };
+    const { defaults, cardLines } = await provision(
       {
         check: () => signal?.throwIfAborted(),
         signal,
@@ -96,10 +105,27 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
             throw e;
           }
         },
+        updateCardFiles: async (brought) =>
+          cardUpdateLines(
+            await updateCardFiles({
+              session,
+              reader,
+              load: async () => ({ library: modules, failed: [], deps }),
+              brought,
+              check: () => signal?.throwIfAborted(),
+              emit,
+            }),
+          ),
         log,
       },
       installer,
-      { device, where: 'device', defaults: true, install: { signal, page: false } },
+      {
+        device,
+        where: 'device',
+        ...(pkg && { systemPackage: { read: async () => pkg, identity: identity! } }),
+        defaults: true,
+        install: { signal, page: false },
+      },
     );
     if (defaults.kind === 'failed') return { ok: false, step: 'defaults', message: defaults.message };
     const info = await session.info();
@@ -114,7 +140,10 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
         step: 'services',
         message: `the services on the card were not replaced (${servicesError}); the default modules were installed and the device restarted anyway`,
       };
-    return { ok: true, info, defaults, replacedServices, loaded, confirmed };
+    const lost = input.before && selectionLostText(input.before, await readBootSelection(session));
+    const failed = notLoadedText(await session.loadStates());
+    const lines = [...cardLines, ...[failed, lost].filter((l) => l !== undefined)];
+    return { ok: true, info, defaults, replacedServices, loaded, confirmed, lines };
   } catch (e) {
     return { ok: false, step: 'setup', message: errorText(e) };
   }

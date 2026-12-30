@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { supportsIn } from '../src/library/manifest.ts';
-import { DkError, SEL_CEIL } from '@digi/dk-session';
+import { DkError } from '@digi/dk-session';
 import {
   DefaultModuleError,
   installDefaults,
@@ -91,7 +91,7 @@ class Fake implements DefaultOps {
   async loaded() {
     return this.now;
   }
-  async select(paths: string[]) {
+  async addToSelection(paths: string[]) {
     this.calls.push('select');
     this.selected.push(paths);
   }
@@ -105,7 +105,7 @@ class Fake implements DefaultOps {
   }
 }
 
-test('uploads each module, selects the ones not loaded (the loaded stay), restarts once', async () => {
+test('uploads each module, adds them to the selection, restarts once', async () => {
   const d = new Fake();
   d.now = ['em/other'];
   const seen: string[] = [];
@@ -113,7 +113,7 @@ test('uploads each module, selects the ones not loaded (the loaded stay), restar
     seen.push(`${p.done}/${p.total} ${p.text}`),
   );
   assert.deepEqual(d.calls, ['build', 'wait', 'upload digikit/remote', 'upload digikit/debug', 'select', 'restart']);
-  assert.deepEqual(d.selected, [['modules/other.dkm', 'modules/remote.dkm', 'modules/debug.dkm']]);
+  assert.deepEqual(d.selected, [['modules/remote.dkm', 'modules/debug.dkm']]);
   assert.deepEqual(lines, [
     'digikit/remote: uploaded',
     'digikit/debug: uploaded',
@@ -189,14 +189,6 @@ test('a module that does not load after the restart is reported', async () => {
   const d = new Fake();
   d.loadsAfterRestart = false;
   await assert.rejects(installDefaults(d, ['digikit/remote']), /digikit\/remote: it is not loaded after the restart/);
-});
-
-test('a selection over the saved selection ceiling is refused without a change on the device', async () => {
-  const d = new Fake();
-  d.now = Array.from({ length: SEL_CEIL }, (_, i) => `x/${i}`);
-  for (const id of d.now) d.paths.set(id, `modules/${id.slice(2)}.dkm`);
-  await assert.rejects(installDefaults(d, ['digikit/remote']), new RegExp(`the limit is ${SEL_CEIL}`));
-  assert.ok(!d.calls.includes('select'));
 });
 
 test('the Custom boot screen toggle picks the patch set that adds core/introblank', () => {

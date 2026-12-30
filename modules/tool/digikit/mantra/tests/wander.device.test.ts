@@ -55,6 +55,8 @@ cardRigs('mantra: wander', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE
     const placed = await trigs();
     expect(placed, `trigs on the first ${PLACED} steps`).toEqual(Array.from({ length: PLACED }, (_, s) => s));
     const first = await picked(placed);
+    const { tracks } = answer(await asking(h, rt, (client) => client.getTrigs({})));
+    expect(stepsOf(tracks[track]!.steps, STEPS), 'GetTrigs has the trigs the panel placed').toEqual(placed);
 
     // remove a playing trig by its key: the steps follow while stopped
     const gone = first.plays[0]!;

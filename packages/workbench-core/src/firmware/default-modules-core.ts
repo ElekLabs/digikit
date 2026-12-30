@@ -1,9 +1,8 @@
 // Default modules: run-time modules the desktop workbench installs and enables together with the firmware (the edition's list, edition/edition.ts).
 // The pure part, with no DOM and no Tauri: the user's unticked choices and the install run over a few operations (tested with fakes). The run:
-// wait until the runtime answers, upload and verify each ticked module, then select the modules that are not loaded yet (what the runtime loaded
-// before stays selected) and restart once. A failure names the module; the firmware flash itself is not undone.
+// wait until the runtime answers, upload and verify each ticked module, then add them to the boot selection (every entry that is there stays) and
+// restart once. A failure names the module; the firmware flash itself is not undone.
 
-import { SEL_CEIL } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 
 /** What the list shows of a default module. */
@@ -74,8 +73,8 @@ export interface DefaultOps {
   upload(id: string): Promise<'uploaded' | 'same'>;
   /** The ids of the modules loaded now. */
   loaded(): Promise<string[]>;
-  /** Save the selection (what the next boot loads). */
-  select(paths: string[]): Promise<void>;
+  /** Add the paths to the boot selection; every entry that is there stays. Writes nothing when all are in it. */
+  addToSelection(paths: string[]): Promise<void>;
   /** Restart and wait for the boot; the ids loaded after it. */
   restart(opts?: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> }): Promise<string[]>;
 }
@@ -104,29 +103,6 @@ export function requireBuilt(
 
 /** Whether ticked `ids` put anything on a card: the one rule of when the defaults are installed, and so of when a card counts as set up. */
 export const installsDefaults = (ids: string[]): boolean => ids.length > 0;
-
-/** The selection of `prior` store paths with `added` after them, in order and without repeats. Throws past `SEL_CEIL`, blaming `blame`. */
-export function mergeSelection(prior: string[], added: string[], blame: string): string[] {
-  const paths = [...new Set([...prior, ...added])];
-  if (paths.length > SEL_CEIL)
-    throw new DefaultModuleError(blame, `the selection would hold ${paths.length} modules, the limit is ${SEL_CEIL}`);
-  return paths;
-}
-
-/** The store paths the selection holds once `ids` are enabled beside the `loaded` ones (their ids, what the runtime loaded before), in order. Throws past `SEL_CEIL`. */
-export function selectionPaths(
-  loaded: string[],
-  ids: string[],
-  pathOf: (id: string) => string | undefined,
-  blame: string,
-): string[] {
-  const path = (id: string) => pathOf(id);
-  return mergeSelection(
-    loaded.map(path).filter((p): p is string => !!p),
-    ids.map(path).filter((p): p is string => !!p),
-    blame,
-  );
-}
 
 /** Install and enable `ids`. Returns one line for each module and for the enabling; throws `DefaultModuleError` for the first that fails. */
 export async function installDefaults(
@@ -166,9 +142,9 @@ export async function installDefaults(
     lines.push('already enabled');
     return lines;
   }
-  const paths = selectionPaths(loaded, ids, (id) => ops.pathOf(id), missing[0]!);
   progress({ text: `Enabling ${missing.join(', ')}: restarting the runtime`, done: ids.length + 1, total });
-  await wrap(missing[0]!, ops.select(paths));
+  const paths = ids.map((id) => ops.pathOf(id)!);
+  await wrap(missing[0]!, ops.addToSelection(paths));
   const after = await wrap(missing[0]!, ops.restart(opts));
   const still = missing.filter((id) => !after.includes(id));
   if (still.length)

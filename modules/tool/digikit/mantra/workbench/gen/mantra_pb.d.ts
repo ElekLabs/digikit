@@ -380,7 +380,7 @@ export declare type Driven = Message<"mantra.Driven"> & {
   pass: number;
 
   /**
-   * The steps that play: bit s % 8 of byte s / 8 is step s.
+   * The picked steps: bit s % 8 of byte s / 8 is step s. A picked step plays only with a trig.
    *
    * @generated from field: bytes mask = 4;
    */
@@ -429,6 +429,38 @@ export declare type GetStateReply = Message<"mantra.GetStateReply"> & {
  * Use `create(GetStateReplySchema)` to create a new message.
  */
 export declare const GetStateReplySchema: GenMessage<GetStateReply>;
+
+/**
+ * @generated from message mantra.GetTrigsRequest
+ */
+export declare type GetTrigsRequest = Message<"mantra.GetTrigsRequest"> & {
+};
+
+/**
+ * Describes the message mantra.GetTrigsRequest.
+ * Use `create(GetTrigsRequestSchema)` to create a new message.
+ */
+export declare const GetTrigsRequestSchema: GenMessage<GetTrigsRequest>;
+
+/**
+ * @generated from message mantra.GetTrigsReply
+ */
+export declare type GetTrigsReply = Message<"mantra.GetTrigsReply"> & {
+  /**
+   * Entry t is track t. The trigs that are not muted, in the bit order of Driven.mask.
+   * steps is empty when the trigs are unknown now.
+   * Not in Driven: with 16 tracks that reply would be over the size limit.
+   *
+   * @generated from field: repeated mantra.Mask tracks = 1;
+   */
+  tracks: Mask[];
+};
+
+/**
+ * Describes the message mantra.GetTrigsReply.
+ * Use `create(GetTrigsReplySchema)` to create a new message.
+ */
+export declare const GetTrigsReplySchema: GenMessage<GetTrigsReply>;
 
 /**
  * @generated from message mantra.PreviewRequest
@@ -507,7 +539,7 @@ export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
 export declare const PreviewReplySchema: GenMessage<PreviewReply>;
 
 /**
- * The Workbench page of digikit/mantra: settings of each voice track, playing steps and preview.
+ * The Workbench page of digikit/mantra: settings of each voice track, its steps and the preview.
  * Generators and params come from the module's build (generators/).
  * A value's place is its param's place in the generator declaration, so read the declaration first.
  * Messages hold every declaration in full. Patchkit's limits (generators/limits.rs): 24 bytes of
@@ -589,6 +621,18 @@ export declare const Mantra: GenService<{
     methodKind: "unary";
     input: typeof PreviewRequestSchema;
     output: typeof PreviewReplySchema;
+  },
+  /**
+   * The trigs of each voice track that are not muted, to poll with the state.
+   * A step plays when it has a trig and its bit of the mask is set. It rests when it has a trig and
+   * the bit is clear.
+   *
+   * @generated from rpc mantra.Mantra.GetTrigs
+   */
+  getTrigs: {
+    methodKind: "unary";
+    input: typeof GetTrigsRequestSchema;
+    output: typeof GetTrigsReplySchema;
   },
 }>;
 

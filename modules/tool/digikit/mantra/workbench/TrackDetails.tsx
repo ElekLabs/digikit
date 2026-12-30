@@ -13,7 +13,7 @@ export default function TrackDetails(props: { store: MantraStore; view: TrackVie
   const field = (name: 'on' | 'generator') => (notice()?.field === name ? notice() : undefined);
   const why = () => {
     if (!props.view.on) return 'Turn the track on to see what it will play.';
-    if (props.view.gone) return 'This track plays as programmed, so every step plays.';
+    if (props.view.gone) return 'This track plays as programmed, so no trig rests.';
     if (props.view.blocked) return 'Another module has this track. It shows here when that module lets go.';
     return undefined;
   };
@@ -28,7 +28,7 @@ export default function TrackDetails(props: { store: MantraStore; view: TrackVie
   return (
     <div class="mt-details">
       <SettingsGroup title={`Track ${props.view.track + 1}`} note={note()}>
-        <SettingRow label="On" description={<>Mantra picks which steps of this track play.{warning(field('on'))}</>}>
+        <SettingRow label="On" description={<>Mantra picks which trigs of this track play.{warning(field('on'))}</>}>
           <Switch
             aria-label="On"
             checked={props.view.on}

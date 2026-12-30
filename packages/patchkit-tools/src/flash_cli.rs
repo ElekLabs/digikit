@@ -53,7 +53,7 @@ impl Write for UnixStream {
     }
 }
 
-pub const USAGE: &str = "usage: patchkit-tools flash STOCK.syx (--port NAME | --emulator SOCKET) [--route rpc|menu] [--chunk N] [--restore] [--set NAME] [--dry-run] [--save OUT.syx] [--yes]
+pub const USAGE: &str = "usage: patchkit-tools flash STOCK.syx (--port NAME | --emulator SOCKET) [--route rpc|menu] [--chunk N] [--restore] [--set NAME] [--dry-run] [--save OUT.syx] [--package-out FILE] [--yes]
   STOCK.syx   the stock firmware file of the device (it is identified by its SHA-256; a patched file is refused)
   --port      the MIDI port of the device (part of its name; USB MIDI)
   --emulator  the control socket of a running emulator (with --route menu: one that shows OS UPGRADE, tools/emulator/os_upgrade_rig.py)
@@ -64,6 +64,7 @@ pub const USAGE: &str = "usage: patchkit-tools flash STOCK.syx (--port NAME | --
   --set       the device file's patch set to apply (default: device)
   --dry-run   patch and check; print the checks and stop
   --save F    save the checked image and its sibling .dksp when the image includes the runtime
+  --package-out F  do not write the system package to the card; save it to F for the caller, which writes it after the card files
   --yes       do not ask: rpc route \"Flash ... now? [y/N]\" (asked once, before anything is sent), menu route the word \"flash\"";
 
 fn flag(rest: &[String], name: &str) -> Option<String> {
@@ -122,8 +123,9 @@ pub fn run(root: &Path, source: &LibrarySource, rest: &[String]) -> Result<()> {
         )));
     }
     let save = flag(rest, "--save");
+    let package_out = flag(rest, "--package-out");
     let package = package_object
-        .filter(|_| !dry || save.is_some())
+        .filter(|_| !dry || save.is_some() || package_out.is_some())
         .map(|object| syspkg::build_from_runtime_object(root, &object)?.with_facts(root))
         .transpose()?;
     if let Some(f) = save {
@@ -141,6 +143,17 @@ pub fn run(root: &Path, source: &LibrarySource, rest: &[String]) -> Result<()> {
             println!("system package written to {}", companion.display());
         }
     }
+    // with --package-out the caller writes the package; an image with no runtime has none, and no file is written
+    let package = match package_out {
+        Some(out) => {
+            if let Some(package) = &package {
+                std::fs::write(&out, package.envelope())
+                    .map_err(|e| Error(format!("{out}: {e}")))?;
+            }
+            None
+        }
+        None => package,
+    };
     let secs = p.messages.len() as f64 * flash::PACE_MS as f64 / 1000.0;
     println!(
         "{} {} {}: {} messages, {} bytes{}{}",

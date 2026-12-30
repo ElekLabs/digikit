@@ -1,14 +1,18 @@
 import { For, type JSX } from 'solid-js';
-import { STEPS_PER_BEAT, plays } from './steps';
+import { STEPS_PER_BEAT, inMask, stepState, type StepState } from './steps';
 
 /**
  * The cells of some steps of one pass, with a gap after each beat.
  * With `label` it is an image of that name. Without, the row gives the text.
- * With `cell`, the caller draws each step, and `mask` has no effect.
+ * With `cell`, the caller draws each step, and `mask` and `trigs` have no effect.
+ * Without `mask` or `trigs`, each cell is dark.
  */
 export default function StepCells(props: {
   steps: readonly number[];
-  mask: Uint8Array | undefined;
+  /** the picked steps */
+  mask?: Uint8Array;
+  /** the trigs that are not muted */
+  trigs?: Uint8Array;
   size?: 'small';
   label?: string;
   cell?: (step: number) => JSX.Element;
@@ -18,6 +22,8 @@ export default function StepCells(props: {
     for (let i = 0; i < props.steps.length; i += STEPS_PER_BEAT) out.push(props.steps.slice(i, i + STEPS_PER_BEAT));
     return out;
   };
+  const state = (step: number): StepState =>
+    props.mask && props.trigs ? stepState(inMask(props.trigs, step), inMask(props.mask, step)) : 'empty';
   return (
     <span
       class="mt-cells"
@@ -31,7 +37,11 @@ export default function StepCells(props: {
           <span class="mt-beat">
             <For each={beat}>
               {(step) =>
-                props.cell ? props.cell(step) : <span class="mt-cell" classList={{ on: !!props.mask && plays(props.mask, step) }} />
+                props.cell ? (
+                  props.cell(step)
+                ) : (
+                  <span class="mt-cell" classList={{ on: state(step) === 'plays', rests: state(step) === 'rests' }} />
+                )
               }
             </For>
           </span>
