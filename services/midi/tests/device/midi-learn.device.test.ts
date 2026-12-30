@@ -73,7 +73,7 @@ cardRigs(
     // one boot: the boot is what the run costs
     test('a push takes a stock knob and a module knob, a tap of NO ends it, and what cannot be mapped is refused', async () => {
       const device = run.device;
-      const modules = ['digikit/debug', 'test/midi-user', ...(device === 'dt2' ? ['digikit/shot'] : [])];
+      const modules = ['digikit/debug', 'test/midi-user', ...(device === 'dt2' ? ['test/sine'] : [])];
       const rt = await run.load('midi-learn', { modules, selection: modules.map((id) => run.mod(id).name), stableBlocks: 300 });
       const keys = panelKeys(rt);
       if (device === 'dt2') await selectDynamicMachine(rt, liveArtifacts(rt.session, 'midi-learn'));
@@ -95,8 +95,8 @@ cardRigs(
         const slot = () => storedKnobWord(rt, device, 1, position);
         await keys.tap('SRC', 400);
         const before = await slot();
-        const module = await push(rt, 'PUSH D');
-        expect([module.stage, module.reason, module.mapping.target, module.mapping.code], 'SMP of SHOT, a knob of a module').toEqual([CONTROL, 0, TARGET.module, 0]);
+        const module = await push(rt, 'PUSH B');
+        expect([module.stage, module.reason, module.mapping.target, module.mapping.code], 'the knob of a module').toEqual([CONTROL, 0, TARGET.module, 0]);
         expect(await slot(), 'the push changes no value').toBe(before);
         await control(rt, CC.module, slot);
         await sendCc(rt, 1, CC.module, 5);
