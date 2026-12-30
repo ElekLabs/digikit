@@ -37,7 +37,7 @@ const TEST = {
   cachedRustTests: true,
 };
 
-// The levels (docs/TESTING.md "Levels"). `ownedDevice`: of the e2e targets only fast-roots stays with `nx affected`; the
+// The levels (docs/TESTING.md "Levels"). `ownedDevice`: the e2e targets do not go to `nx affected`: the
 // device tests, suites, conformance and the basic device check are selected by folder (gate-selection.mjs).
 export const LEVELS = {
   all: { targets: MERGE_TARGETS, ownedDevice: true },
@@ -232,9 +232,7 @@ function sharded(commands, text, durations, explain) {
 async function hostCommands({ level, tier, flags, shard, durations, explain }) {
   const diff = tier.runMany ? [] : diffArgs(process.env.DIGI_GATE_BASE, process.env.DIGI_GATE_HEAD, process.cwd());
   const verb = tier.runMany ? 'run-many' : 'affected';
-  const targets = tier.ownedDevice
-    ? tier.targets.filter((t) => t === 'fast-roots' || levelNameOf('', t) !== 'e2e')
-    : tier.targets;
+  const targets = tier.ownedDevice ? tier.targets.filter((t) => levelNameOf('', t) !== 'e2e') : tier.targets;
   // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` are not linted there.
   const noLocal = process.env.CI && targets.includes('rust-clippy') ? ['--exclude', 'tag:rust-local'] : [];
   let commands = [{ verb, diff, targets, flags: [...flags, ...(tier.flags ?? []), ...noLocal] }];
