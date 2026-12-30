@@ -98,7 +98,7 @@ const targetsOf = (root, rust, crate) => {
 // (tools/nx/wasm-crates.mjs), on the group's first project. `dkcontrols` has a check of its own: a `const` assert of its focus.rs
 // compares `FOCUS_WORDS` with a size that only a 32-bit target shows.
 const WASM_CHECKS = [WASM_PATCHKIT_GROUP, WASM_DKPROF_GROUP, [WASM_CORE], ['dkcontrols']];
-const checkWasm = (names, rust, dirOf) => {
+const checkWasm = (names, dirOf) => {
   const members = names.map(wasmPackage);
   const flags = members.map((c) => `-p ${c}`).join(' ');
   return run(
@@ -116,7 +116,7 @@ const checkWasm = (names, rust, dirOf) => {
         RUST_ENV,
         '{workspaceRoot}/tools/nx/wasm-crates.mjs',
         ...(names === WASM_PATCHKIT_GROUP ? ['^compileSource'] : []), // what patchkit-wasm embeds
-        ...rustEnvInputs(rust),
+        'rustEnv',
       ],
       outputs: [],
     },
@@ -160,7 +160,7 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, { workspaceRoo
       if (crate.cached && crate.hasTests()) tags.push('rust-cached');
       const targets = { ...targetsOf(root, rust, crate), ...computed(root, crate) };
       const group = WASM_CHECKS.find((names) => names[0] === crate.name);
-      if (group) targets['check-wasm'] = checkWasm(group, rust, dirOf);
+      if (group) targets['check-wasm'] = checkWasm(group, dirOf);
       projects[crate.dir] = { name: crate.name, root: crate.dir, namedInputs, tags, targets };
     }
     return [
