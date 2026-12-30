@@ -20,7 +20,7 @@ fn junk(rel: &Path) -> bool {
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
     let name = parts.last().map(String::as_str).unwrap_or("");
-    parts.first().is_some_and(|p| p == "build")
+    parts.first().is_some_and(|p| p == "build" || p == "tests")
         || JUNK_NAMES.contains(&name)
         || name.starts_with("._")
         || name.ends_with(".pyc")
@@ -57,7 +57,7 @@ fn walk(dir: &Path, base: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Result<
     Ok(())
 }
 
-/// The files of a module folder that a package holds: path with `/` to bytes, without `build/`, `package.toml` and junk files.
+/// The files of a module folder that a package holds: path with `/` to bytes, without the module's top-level `build/` and `tests/`, `package.toml` and junk files.
 pub fn module_files(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut out = BTreeMap::new();
     walk(dir, dir, &mut out)?;
@@ -75,3 +75,33 @@ pub fn write_module(pkg: &Dkmod, dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// Writes the package over the module folder `dir`: the old files go, but the folder's top-level `tests/` stays unless the package holds
+/// its own (a package holds none, one made by an older patchkit does). A `dir` that is a link is removed as a link; what it points to stays.
+pub(super) fn replace_module(pkg: &Dkmod, dir: &Path) -> Result<()> {
+    let at = |p: &Path, e: std::io::Error| err!("{}: {e}", p.display());
+    if std::fs::symlink_metadata(dir)
+        .map_err(|e| at(dir, e))?
+        .is_symlink()
+    {
+        std::fs::remove_file(dir).map_err(|e| at(dir, e))?;
+        return write_module(pkg, dir);
+    }
+    let keep_tests = !pkg.files().keys().any(|p| p.starts_with("tests/"));
+    for e in std::fs::read_dir(dir).map_err(|e| at(dir, e))? {
+        let e = e.map_err(|e| at(dir, e))?;
+        if keep_tests && e.file_name() == "tests" {
+            continue;
+        }
+        let path = e.path();
+        if e.file_type().map_err(|e| at(&path, e))?.is_dir() {
+            std::fs::remove_dir_all(&path).map_err(|e| at(&path, e))?;
+        } else {
+            std::fs::remove_file(&path).map_err(|e| at(&path, e))?;
+        }
+    }
+    write_module(pkg, dir)
+}
+
+#[cfg(test)]
+mod tests;
