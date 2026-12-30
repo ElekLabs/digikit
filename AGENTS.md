@@ -97,7 +97,8 @@ Four steps, no judging which tests to run:
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. When main
    moved since a passed device gate, the passed tests count: merge `origin/main` into the branch, and CI and the merge queue check the
-   result. Run device tests again only when the merge had conflicts; after a merge of `origin/main` rerun `mise run test:integration`
+   result. Run device tests again only when the merge had conflicts; CI runs firmware-free
+   integration tests; after merging main, run what it doesn't and your change reaches, per `test:changed`'s `integration` line
    ([testing](docs/TESTING.md) "Merge queue"). Before merging a change to a shared interface
    (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
    tell the other sessions. Design: [merge workflow](docs/plans/merge-workflow.md).

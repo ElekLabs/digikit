@@ -28,7 +28,7 @@ In priority order. Each item says what changes, for whom, the cost and the payof
 - A pull request whose local device gate passed merges on that gate plus green CI. When main moved since the gate, merge main into the
   branch; CI and the merge queue check the result. Device tests run again only when the merge had conflicts. The re-proof by Nx keys
   (`gate --explain --reprove-from`) was dropped on 2026-12-30 ([reprove by inputs](reprove-by-inputs.md)).
-- After any merge of main into a branch, `test:integration` reruns on the merged head.
+- CI runs firmware-free integration tests; after merging main, run what it does not and your change reaches (`test:changed`'s `integration` line).
 
 ### 2. GitHub's native merge queue (this week)
 

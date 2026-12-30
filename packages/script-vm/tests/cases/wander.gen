@@ -1,5 +1,5 @@
-// A seeded density generator with drift, accents and gap closing (finding 247's "mantra" script; `gap` is fixed at 3, so that
-// it has four params: its masks at the defaults are those of the finding).
+// A seeded density generator with drift, accents and gap closing (finding 247's "mantra" script).
+// `gap` is fixed at 3 to leave four params. Its default masks equal the finding's.
 param density 1..16 = 6;
 param drift 0..4 = 1;
 param accent 0..100 = 60;

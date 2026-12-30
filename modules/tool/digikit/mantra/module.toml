@@ -6,7 +6,7 @@ category = "tools"
 type = "tool"
 author = "digikit"
 status = "experimental"
-summary = "Per track, a generator (spiral, gravity) decides which steps of a programmed track play in each pass."
+summary = "Per track, a generator (spiral, gravity, wander) decides which steps of a programmed track play in each pass."
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = ["core/ui"]
 conflicts = []
@@ -16,24 +16,31 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# A run-time module (`.dkm`), built from C. Policy and UI only: the sequencer service gives the mechanism (track ownership, step masks, the pass clock). `init` registers the Workbench side (the queries of
-# workbench/mantra.proto), hears the passes of the tracks it drives (`dk_sequencer_on_pass`) and declares the action `mantra` (const tables in the module, bound by the shortcuts service), which opens its page (mantra_cells.c: the cells, their ranges, feels and writes; page_title.c and mantra_steps.c: the title and the row of steps; mantra_page.c: the view, the drawing and the input, its cells turned by `dk_focus`). Each track's
-# settings are one stored value (track_settings.c). The generators (generators/<name>/) are pure functions with host tests (tests/generators.hostc.test.ts); patchkit writes their wrappers and table from the generator.toml files,
-# and the build compiles them with this object.
+# A run-time module (`.dkm`), built from C. See README.md for the files.
+# The module decides which steps play. The sequencer service claims tracks and applies the steps.
+# Patchkit writes wrappers and a table for the generators in generators/.
 [[object]]
 path = "build/mantra.dko.json"
 sources = [
   "src/c/mantra_module.c",
   "src/c/mantra.c",
-  "src/c/driven_track.c",
-  "src/c/mantra_page.c",
-  "src/c/mantra_cells.c",
-  "src/c/mantra_steps.c",
-  "src/c/page_title.c",
-  "src/c/mantra_queries.c",
-  "src/c/track_settings.c",
-  "src/c/track_value.c",
-  "src/c/name_hash.c",
-  "src/c/generators.c",
+  "src/c/track/mantra_track.c",
+  "src/c/track/track_reader.c",
+  "src/c/passes/pass_maker.c",
+  "src/c/passes/pass_inputs.c",
+  "src/c/passes/pass_preview.c",
+  "src/c/passes/track_queue.c",
+  "src/c/passes/script_runner.c",
+  "src/c/generator/generators.c",
+  "src/c/generator/name_hash.c",
+  "src/c/settings/track_settings.c",
+  "src/c/settings/track_value.c",
+  "src/c/page/mantra_page.c",
+  "src/c/page/mantra_cells.c",
+  "src/c/page/mantra_steps.c",
+  "src/c/page/page_title.c",
+  "src/c/workbench/mantra_queries.c",
+  # The script interpreter (Rust, packages/script-vm). Joined with the C: a .dkm has one ColdFire object.
+  "script_vm/Cargo.toml",
 ]
 place = "cf.expansion"

@@ -22,13 +22,35 @@ Timeouts follow the level: a `test` project keeps Vitest's 5 s default (a unit t
 
 The `test` level runs on a clean Linux runner (with `cc`) with no `firmware/`, no `out/` data, no `dist/` artifact, no toolchain, no emulator daemon and no generated SHARC core: `.github/workflows/ci.yml` runs it on every pull request and push to main (`DIGI_GATE_BASE` is the base commit; `DIGI_NX_REMOTE=0` and `BENCHLOCK=0` there, since no cache server or other build exists; `CI=true` makes the gate skip the cache server by itself). A test that needs one of those inputs is never in `test` behind a skip: it moves to an `integration` target (a Rust crate that says `"cache": false`, or its `tests/artifact_*.rs` and `tests/stock_*.rs` into `rust-tests-integration`; a Python test with `pytest.mark.integration`, run by `tools:python-tests-integration`; a Vitest file in a `*-integration` project of `vitest.host/`, run by `test-host-integration`; a host test that packs or simulates is an `integration` target; a host test that compiles C with `cc` is a `*.hostc.test.ts` file in the `module-host-c` project (each module's `test-host-c` target, level `test`: `cc` builds the code under test, no pack), 300 s hang guard, never a longer unit timeout or a retry).
 
-**CI shards.** CI's `test` job is four parallel jobs, `test-shard (1/4)` to `test-shard (4/4)` (`.github/workflows/ci.yml`), and the required check `test` is a small job that is green only when all four are. Each shard runs `mise run test -- --shard N/4` (or `DIGI_GATE_SHARD=N/4`): the gate selects exactly as without the flag, then `tools/nx/shard.mjs` (the one owner of the split) keeps the tasks of its share and `tools/nx/shard-plan.mjs` plans it from the task graph; `tools/nx/gate.mjs` turns each gate command (kept as data: verb, targets, flags) into a `run-many` of the shard's projects. The cached Rust unit tests and the other tasks are split independently. An unreadable or malformed `--durations` file is an error (exit 2), never a per-shard fallback. A project's tasks stay together, so the builds they share (patchkit, the dkprof wasm) are made once per shard that needs them; every task is in exactly one shard, and the same inputs give the same split in every shard. Shard 1 also runs `workspace:lint` and the other tasks of the `workspace` project (the repo-wide checks; the project is pinned to shard 1); the host C tests (`test-host-c`) are tasks of the `test` level and are split over the shards like the others. A shard with no tasks says so and passes. `--explain` with `--shard` prints the shard's tasks (`gate: shard task PROJECT:TARGET`) and runs nothing; `mise run test -- --shard 2/4` runs one shard on your machine.
+**CI shards.** CI's `test` job is four parallel jobs, `test-shard (1/4)` to `test-shard (4/4)` (`.github/workflows/ci.yml`), and the required check `test` is a small job that is green only when all four and the `integration` job ([below](#integration-tests-in-ci)) are. Each shard runs `mise run test -- --shard N/4` (or `DIGI_GATE_SHARD=N/4`): the gate selects exactly as without the flag, then `tools/nx/shard.mjs` (the one owner of the split) keeps the tasks of its share and `tools/nx/shard-plan.mjs` plans it from the task graph; `tools/nx/gate.mjs` turns each gate command (kept as data: verb, targets, flags) into a `run-many` of the shard's projects. The cached Rust unit tests and the other tasks are split independently. An unreadable or malformed `--durations` file is an error (exit 2), never a per-shard fallback. A project's tasks stay together, so the builds they share (patchkit, the dkprof wasm) are made once per shard that needs them; every task is in exactly one shard, and the same inputs give the same split in every shard. Shard 1 also runs `workspace:lint` and the other tasks of the `workspace` project (the repo-wide checks; the project is pinned to shard 1); the host C tests (`test-host-c`) are tasks of the `test` level and are split over the shards like the others. A shard with no tasks says so and passes. `--explain` with `--shard` prints the shard's tasks (`gate: shard task PROJECT:TARGET`) and runs nothing; `mise run test -- --shard 2/4` runs one shard on your machine.
 
 How the projects are spread. With recorded durations, projects go heaviest first to the lightest shard; the weight of a project is the time of its tasks plus the time of every task they depend on (the build dependencies are counted for each project that needs them, so a heavy shared build makes its consumers heavy: this is the simple version, it does not try to co-locate consumers), and a project with no record counts as the mean. Durations are read from `--durations FILE` (or `DIGI_GATE_DURATIONS`), an `nx-profile.json` of a gate run (`out/runs/gate/STAMP/`) or a JSON object of seconds per `project:target`. Nothing is picked up by itself: every shard must read identical inputs or the shards would not partition the tasks (a gate run finishing between two shards would change the split), and the per-shard caches differ. Without a file the split is the hash of the project name, which is what CI does. To balance CI by time, pass the same file to all four shards (for example one committed or downloaded before the matrix starts).
 
 Caches. The four shards restore the same way as the single job did and save under per-shard keys (`rust-OS-HASH-shardN-SHA`, `nx-OS-shardN-SHA`), restoring first from their own shard's newest entry, then any shard's, then any Rust cache. Only a `push` to main saves them: a pull request or merge group run only restores, because four Rust entries per push would fill the 10 GB repo cache in about seven pushes and evict main's entries (least recently used first). A Rust build entry is about 320 MiB and an Nx entry 20 to 25 MiB (`gh cache list`, 2026-12), so main's four shards save about 1.3 GB per push to main; the 10 GB per-repo limit evicts the oldest entries first, and the shards' entries age out together. Revisit if the entry size grows to about 2 GB.
 
 A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
+
+## Integration tests in CI
+
+The CI job `integration` runs the integration tests that need no firmware, in the toolchain image, in two parts side by side (`host` and `rust`), affected against the same base as the shards. It uses no cache (the repository's cache limit is full with the shards' builds). No firmware and nothing derived from it goes to GitHub: the runner has no stock image, and the job sets `DIGI_REQUIRE_INPUTS=1`, so a test that asks for a missing input fails. The required check `test` waits for both parts.
+
+A test says by its name what keeps it on a developer's machine:
+
+| Name | Meaning |
+| --- | --- |
+| `*.stock.test.ts` | needs a stock image; Vitest leaves it out when `CI` is set |
+| `tests/stock_*.rs` (patchkit) | a test in the file needs a stock image; never in CI |
+| `tests/artifact_*.rs` (patchkit) | needs something we build (objects, the ColdFire toolchain, the wasm), no firmware |
+| project tag `integration-local` | the project's integration tests cannot run on a runner: a browser, the SHARC generated core, or stock images that the tests skip without, or no value there; `description` says which (`control-client`, which builds the emulator daemon, is excluded by name in `ci.yml`: device tests hash every file of its folder) |
+
+CI runs these, when their project is affected:
+
+| Part | Runs |
+| --- | --- |
+| `host` | `workbench-ts-check`, `repo-check`, `catalog-check`, `test-host-integration` |
+| `rust` | every Rust crate with integration tests: `tests/*.rs` and the binaries' tests without `stock_*`, and the uncached `rust-tests` |
+
+A new crate is in the `rust` part by default. A crate whose integration tests cannot run on a runner has the tag `integration-local` in its `project.json`, with the reason in `description`. The job summary says how many tests ran. All other integration targets run on the Mac with `mise run test:integration`.
 
 ## Which check for which change
 
@@ -128,7 +150,7 @@ While a device run or an audit holds the machine, the file `out/device-window` e
 
 The rules behind the short Checks section of AGENTS.md. Selection and cache detail: "Nx gate", "Gate selection" and "Nx cache".
 
-**Merge gate.** `mise run test:all` is complete affected verification and the merge gate. Its device tests are selected by folder ([Device test selection by ownership](#device-test-selection-by-ownership)). **A change to a service does not run the device tests of the modules that use it.** Run `mise run test:integration` before a merge.
+**Merge gate.** `mise run test:all` is complete affected verification and the merge gate. Its device tests are selected by folder ([Device test selection by ownership](#device-test-selection-by-ownership)). **A change to a service does not run the device tests of the modules that use it.** CI runs the integration tests that need no firmware ([Integration tests in CI](#integration-tests-in-ci)). What it does not run (`core/runtime:test-assembly`, `@digi/web:test-wasm`, the module generator, the service packs, the Python and DSP rig tests, `stock_*`) runs before a merge when the change can affect it: `mise run test:changed` prints the affected integration tests and their command.
 
 `affected` sees git changes only: after a change to untracked inputs (firmware, ready snapshots, override binaries) or to what `tools/nx/device-inputs.mjs` or `coupled-inputs.mjs` hash, run the named targets. When selection is unclear, run `mise run test:plan` first. A stack of PRs shares one subset gate and merges together; the PR quotes the gate's selected line.
 
@@ -823,9 +845,9 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | `lfo-shape` | A service-type module that emits one `lfo_shape` record (key from `DK_KEY_SHAPE`); a test makes a second file with the same key by renaming a copy | assembly, device |
 | `lfo-shape-b` | A second shape (name STEP) under another module id, so another shape key: two shapes in one boot (numbers 7 and 8), a gap below the highest number; wrapper of the code of `lfo-shape` | device |
 | `shortcut-demo` | A module with a hard NEED on the `shortcuts` service: the action `hint` and its default keys (hold [TRK], press [YES]) as the const tables `dk_module_actions` and `dk_module_bindings` (the exports of the module, the callbacks in the module's entry, the card without the service) | host, assembly |
-| `action-tables` | The const tables `dk_module_actions` and `dk_module_bindings` as the ColdFire compiler lays them out (a trigger with `off`, a value, a binding of a key group): the proof that `patchkit pack` reads the structs at the offsets of `[limits.module_shortcuts]`; no behaviour | assembly (`packages/patchkit/tests/module_shortcuts.rs`) |
+| `action-tables` | The const tables `dk_module_actions` and `dk_module_bindings` as the ColdFire compiler lays them out (a trigger with `off`, a value, a binding of a key group): the proof that `patchkit pack` reads the structs at the offsets of `[limits.module_shortcuts]`; no behaviour | assembly (`packages/patchkit/tests/artifact_module_shortcuts.rs`) |
 | `menu-row` | A DIGIKIT menu row that opens a full-screen view: what every module's row does (opens, NO closes, opens again, UNLOAD takes it away), so that no module proves it again | device (`runtime/apps/digikit-menu/tests/zero/`) |
-| `declared-tables` | A parameter table (`dk_module_parameters`) as the ColdFire compiler lays it out: the layout checks of `<dk/platform/declaration.h>` compile, and `patchkit pack` reads, checks and exports it; no behaviour | assembly (`packages/patchkit/tests/module_declaration.rs`) |
+| `declared-tables` | A parameter table (`dk_module_parameters`) as the ColdFire compiler lays it out: the layout checks of `<dk/platform/declaration.h>` compile, and `patchkit pack` reads, checks and exports it; no behaviour | assembly (`packages/patchkit/tests/artifact_module_declaration.rs`) |
 | `entry-demo` | The module entry point: `dk_module` with `init`, `tick`, `fini`, `menu`, settings, log, time, an absent optional service; the module that owns a menu object (its `menu` function builds a submenu with `dk_ui_menu_new`, a reload detaches it) | host, device |
 | `ui-views` | The module screens of core/ui: a content module that adds two SETTINGS rows (`dk_ui_settings_row`), opens a full-screen view (frame, text, key handling), the stock text input (`dk_ui_text_input`) and an overlay; an unload closes its view and rows | device (`runtime/platform/ui/tests/ui-views/`) |
 | `dyn-demo` | A raw module loaded from the card store with a counter in its `tick`: load, unload, store format, names | host, assembly, device |
@@ -903,7 +925,7 @@ id that was not removed (stale). Pins are checked by folder (the rig key and a d
 
 ### After main moves
 
-A PR whose local device gate passed merges on that gate plus green CI. When `main` moved since the gate, the passed tests count: merge `origin/main` into the branch and push; CI and the merge queue check the result. Run device tests again only when the merge had conflicts. After a merge of `origin/main`, `mise run test:integration` reruns on the merged head.
+A PR whose local device gate passed merges on that gate plus green CI. When `main` moved since the gate, the passed tests count: merge `origin/main` into the branch and push; CI and the merge queue check the result. Run device tests again only when the merge had conflicts. CI runs firmware-free integration tests; after merging main, run what it doesn't and your change reaches, per `test:changed`'s `integration` line.
 
 ### Merge queue
 
@@ -1368,6 +1390,7 @@ tests. A new crate needs no edit in `tools/nx`. What differs is said in the crat
 | needs packs for those tests | `targets.rust-tests.metadata.packs` (`kind` of module, `also` extra projects) |
 | builds tests with features, or links the generated core | `targets.rust-tests.metadata.features`, `.gen` |
 | caches only its library tests | `targets.rust-tests.metadata.lib` (patchkit; `tests/*.rs` is then `rust-tests-integration`) |
+| has integration tests that cannot run in CI | `"tags": ["integration-local"]`, and why in `description` ([Integration tests in CI](#integration-tests-in-ci)) |
 | has any other target (`cli`, `check-wasm`, daemons) | the target itself |
 
 Tests are cached by default, and `tools/nx/cargo-depfiles.mjs` proves only what the compiler reads. A test that reads firmware

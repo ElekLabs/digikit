@@ -2,6 +2,7 @@
 // The instruction set and the limits of a script; see packages/script-lang/decl/isa.toml.
 pub(crate) const MAGIC: [u8; 2] = *b"GL";
 pub(crate) const VERSION: u8 = 1;
+pub(crate) const LENGTH_BOUND: i32 = -1;
 pub const MAX_BYTES: usize = 1024;
 pub const ARENA_WORDS: usize = 1024;
 pub const STACK_WORDS: usize = 512;
@@ -115,3 +116,5 @@ pub(crate) const RNGINT: u8 = 49;
 pub(crate) const PUSHI: u8 = 50;
 /// R[a] = new list with the items and the capacity of list R[b]
 pub(crate) const COPY: u8 = 51;
+/// R[a] = new bools list: the R[a] items of list R[c] that are set with the highest scores in list R[b]; costs a unit of the budget for each item of R[c]
+pub(crate) const HIGHEST: u8 = 52;

@@ -14,9 +14,12 @@ import { lengthPerTrack, setPatternLength } from '@digi/regression/runtime/seque
 import { Mantra } from '../../workbench/gen/mantra_pb.js';
 
 /**
- * What only the firmware shows of the key capture of core/input: the stock `TrackSelectionView` is pushed by the TRK press and leaves on the TRK release, so the release must reach it
- * although a module page (mantra's, opened by [TRK]+[PAGE]) is the top view by then. Hold TRK, tap PAGE, release TRK inside the page, tap NO, tap PLAY (the stock "clear TRK preset" dialog
- * is TRK held + PLAY): the stack is what it was before the script, no dialog opened, and the capture table is empty. The page opens on every device (each device's TRK key id comes from its device file). Waits are on view-stack changes, never wall time. The capture rules are unit tests (`runtime/platform/input/keys/src/key_walk/tests.rs`, `runtime/platform/ui/host/tests/views.rs`).
+ * The key capture of core/input on a real firmware.
+ * The TRK press pushes the stock `TrackSelectionView`, and the TRK release must reach it,
+ * although mantra's page (TRK + PAGE) is on top then.
+ * The script: hold TRK, tap PAGE, release TRK, tap NO, tap PLAY. PLAY with TRK held opens a dialog.
+ * The view stack must be as before, no dialog, and an empty capture table.
+ * Waits are on view stack changes. Unit tests cover the capture rules.
  */
 const MANTRA = 'digikit/mantra';
 const DEBUG = 'digikit/debug';
@@ -34,7 +37,8 @@ const KC_ORPHAN = 2;
 const KC_CLAIMED_SUBSCRIBER = 4;
 const KC_STALE = 6;
 const DRAINED = { drained: true } as const;
-// the pattern page test: the pattern's length, the project settings (project + 0x30), their value record (settings + 0x10) and its page word (+0x18), and the row of steps of page_view.c (x 22 + 26g + 6i, y 46)
+// For the pattern page test: pattern length, project settings (project + 0x30), record
+// (settings + 0x10), page word (+0x18) and the steps row (x 22 + 26g + 6i, y 46).
 const LENGTH = 24;
 const SETTINGS = 0x30;
 const RECORD = 0x10;
@@ -66,14 +70,14 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     await rt.ui.tap('PAGE', {
       until: { stack: (now) => now.length === held.length + 1 && now[0]!.view !== held[0], withinMs: 10_000, what: 'the mantra page opened on the TRK + PAGE chord' },
     });
-    // the page opens above the held TRK's view: a new view on top, on every device (the shortcut is declared for hold TRK, press PAGE)
+    // the page opens on top of the TRK view, on every device
     const open = await stack();
     await rt.ui.hold('TRK', false, { stack: (now) => now.length === before.length + 1, withinMs: 10_000, what: 'the TRK release reached the stock view that took its press' });
-    // the TRK release reaches the stock view that took the press: it leaves, whatever is on top; the page stays
+    // the stock view that took the TRK press gets the release; the page stays
     const released = await stack();
     expect(released[0], 'the page is still the top view').toBe(open[0]);
     expect(released.slice(1), 'under the page the stack is as before the script').toEqual(before);
-    // NO acts once the module has seen every key up: the capture table (the words the module keeps for held keys) is empty
+    // NO acts after all keys are up: the table of held keys is empty
     const keysDown = async () => {
       const table = Buffer.from(await read(await word(info + 4 * W_CAPTURE), 4 * (await word(info + 4 * W_CAPTURE_LEN))));
       return Array.from({ length: table.length / 4 }, (_, i) => table.readUInt32BE(i * 4)).filter((w) => w !== 0).length;
@@ -99,17 +103,20 @@ cardRigs('key capture: a key held under a module page is released to the stock v
   });
 
   /**
-   * What only the firmware shows of the pattern page (finding 212): the page of 16 steps the trig keys show is one value of the project settings that the stock PAGE key changes in grid recording, and the knob page's row of steps follows it. The pattern is made 24
-   * steps long (a length word of the live pattern, written the way sequencer-length.device.test.ts does), so a second page of 8 steps exists. With RECORD on and the knob page open, a tap on PAGE (the page returns 0 for it, so it reaches the firmware) moves the
-   * firmware's page to 1 and the drawn row to the 8 steps of that page. The page is read from guest memory (the project singleton, its settings, the settings' value record, the word at +0x18), the row from the frame.
-   * Waits are on those two states and on the LED frame changing after RECORD. The row, the keys and the stopped and playing states are host tests (`page.integration.test.ts`).
+   * The pattern page (finding 212) is one value in the project settings. The stock PAGE key changes
+   * it in grid recording, and the steps row follows.
+   * The test makes the pattern 24 steps long, so page 2 has 8 steps.
+   * With RECORD on, a PAGE tap on the knob page reaches the firmware, which moves to page 1.
+   * The test reads the page word in memory and the row in the frame.
+   * Waits are on those states and on the LED frame after RECORD.
    */
   test('PAGE under the knob page moves the pattern page of the trig keys and the drawn row follows it', async () => {
     const rt = await h.load('knob-page-steps', { modules: [MANTRA], selection: [moduleStorePath(h.device, MANTRA)] });
     const facts = viewStackFacts(h.device);
     if (!facts) throw new Error(`${h.device} has no [ui] facts`);
     const decl = (name: string) => portAnchorAddress(h.device, FIRMWARE[h.device], name);
-    // with the pattern's mode on (Syntakt) a track has its own length word and the track it starts on may be short: the test selects track 2 (TRK + TRIG 2), which has several pages, and leaves the lengths as they are
+    // With the pattern's per-track mode (Syntakt) the first track can be short,
+    // so select track 2 (TRK + TRIG 2), which has several pages.
     const own = await lengthPerTrack(rt, h.device);
     if (!own) await setPatternLength(rt, h.device, LENGTH);
     if (own) {
@@ -121,7 +128,7 @@ cardRigs('key capture: a key held under a module page is released to the stock v
 
     // the project's settings value record: project pointer, settings at +0x30, the record at settings + 0x10, the page word at record + 0x18
     const pageOf = async () => guestWord(rt.session, (await guestWord(rt.session, (await guestWord(rt.session, decl('cf.project.value.project_ptr'))) + SETTINGS + RECORD)) + PAGE_WORD);
-    // the boxes of the knob page's row of steps (layout of mantra_steps.c): the top-left pixel of each of the 16 is lit when the step is drawn
+    // the steps row (mantra_steps.c): the top-left pixel of each box is lit when drawn
     const boxes = async () => {
       const got = await rt.session.client.framebufferGet({ data: true });
       const frame = new Uint8Array(Buffer.from(got.data_b64!, 'base64'));
@@ -146,9 +153,11 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     await rt.session.expectNoFault('knob page steps');
   });
   /**
-   * What only the firmware shows of the ON cell: the page's input callback runs as the UI module, so the page only writes the setting and the module's own tick claims the track (a claim made in the callback is refused by the sequencer service with
-   * DK_E_CONTEXT and logged as "mantra claim refused"). Open the page, turn knob A (ON) right, wait on the track being driven (the Workbench's GetState lists it) and read the debug log: no claim was refused. The log is read through the debug module,
-   * since a warning is not kept in the runtime's small ring.
+   * The ON cell on a real firmware: the page's input callback runs as the UI module.
+   * So the page only writes the setting, and the module's tick claims the track.
+   * (The sequencer refuses a claim in the callback with DK_E_CONTEXT.)
+   * The test turns ON, waits until GetState lists the track, and checks that no claim was refused.
+   * It reads the debug log, as the runtime's small ring does not keep warnings.
    */
   test('knob A switches the track on: the track is driven and no claim is refused', async () => {
     const rt = await h.load('knob-page-on', { modules: [MANTRA, DEBUG], selection: [moduleStorePath(h.device, MANTRA), moduleStorePath(h.device, DEBUG)] });

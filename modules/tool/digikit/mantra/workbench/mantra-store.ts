@@ -13,19 +13,19 @@ import { MAX_LENGTH } from './steps';
 export type { Field, Notice };
 export type { MantraService };
 
-/** How often the open page asks the device for its small state: the masks in force move with the passes, and its revision says when to read the tracks. */
+/** How often the page asks for the state: the steps change with the passes. */
 export const POLL_MS = 250;
 /** The next passes the page shows. */
 export const PASSES_SHOWN = 8;
 
-/** One track as the page shows it: what it shows (the device's values with the user's edit on top while it is being written), and the device's state of it. */
+/** One track as the page shows it: device values, with the user's edit on top until written. */
 export interface TrackView extends Shown {
   track: number;
-  /** On, but another module owns the track. */
+  /** On, but another module has the track. */
   blocked: boolean;
-  /** The step mask in force, while mantra drives the track. */
+  /** The steps that play, while mantra controls the track. */
   mask: Uint8Array | undefined;
-  /** The length in steps the sequencer gives the track now, while mantra drives it; undefined when it does not, 0 when the sequencer has none now. */
+  /** The track's length. undefined when mantra does not control it; 0 when unknown. */
   length: number | undefined;
 }
 
@@ -38,10 +38,11 @@ interface Tracks {
 }
 
 /**
- * The state of the Mantra page and the one owner of its conversation with the device for reading: the generators (read once: they are the loaded module's), then the
- * small state and the preview of the selected track, which the page's live queries keep as the device has them, and the tracks, read again when the state names
- * another revision. The user's edits are `TrackEdits`; the store lays them over what
- * it read. The client, the live queries and the clock come in; the components read the accessors and call the verbs. `open` starts it and `close` ends it.
+ * The Mantra page's state. It reads the device and keeps the data up to date.
+ * It reads the generators once, then the state, the preview and the tracks.
+ * It reads the tracks again when the state has a new revision.
+ * `TrackEdits` holds the user's edits, which the store shows over the read values.
+ * `open` starts it and `close` ends it.
  */
 export class MantraStore {
   readonly #service: MantraService;
@@ -56,7 +57,7 @@ export class MantraStore {
   readonly #state = cell<GetStateReply | undefined>(undefined);
   readonly #selected = cell(0);
   readonly #preview = cell<{ track: number; reply: PreviewReply } | undefined>(undefined);
-  /** The length each track had when the device last said (0 is not known). */
+  /** The last known length of each track; 0 is unknown. */
   readonly #lengths = cell<ReadonlyMap<number, number>>(new Map());
 
   /** The revision the shown tracks were read at. */
@@ -79,7 +80,7 @@ export class MantraStore {
         revision: (track) => this.#device.get().find((t) => t.track === track)?.revision ?? 0,
         wrote: (_revision, track) => {
           if (track) this.#putDevice(track);
-          // an answer of before the write must not replace it
+          // an older read must not replace this answer
           this.#reads?.tracks.refresh();
         },
         reread: async () => {
@@ -119,17 +120,17 @@ export class MantraStore {
   /** The length of `track` in steps as the device last said, the longest a track can be before it has. */
   length(track: number): number {
     const known = this.#lengths.get().get(track);
-    return known === undefined || known === 0 ? MAX_LENGTH : known; // 0: the device has no length now
+    return known === undefined || known === 0 ? MAX_LENGTH : known; // 0: unknown now
   }
 
-  /** The next passes of the selected track from the one in force; none while the track is off, gone or not yet read. */
+  /** The next passes of the selected track from the current one. None when off, missing or unread. */
   passes(): { length: number; masks: Uint8Array[] } | undefined {
     const shown = this.#preview.get();
     if (!shown || shown.track !== this.selected() || !shown.reply.available) return undefined;
     return { length: shown.reply.length, masks: shown.reply.masks.slice(0, PASSES_SHOWN).map((mask) => mask.steps) };
   }
 
-  /** What went wrong with a control of `track`, or what the device changed under it. */
+  /** The note for a control of `track`: what failed, or what the device changed. */
   notice(track: number): Notice | undefined {
     return this.#edits.notice(track);
   }
@@ -152,7 +153,7 @@ export class MantraStore {
     this.#keep();
   }
 
-  /** Asked again after each wait: the page can close while a request is out. */
+  /** Check again after each wait: the page can close during a request. */
   #isClosed() {
     return this.#closed;
   }
@@ -174,7 +175,10 @@ export class MantraStore {
     this.#edits.setOn(track, on);
   }
 
-  /** Chooses a generator: the device keeps what it stored for it, so the values are not sent, and they are not known (`valuesKnown`) until the device has answered. */
+  /**
+   * Selects a generator. The device keeps its stored values, so none are sent.
+   * They are unknown (`valuesKnown`) until the device answers.
+   */
   setGenerator(track: number, name: string) {
     if (this.generator(name)) this.#edits.setGenerator(track, name);
   }
@@ -184,7 +188,7 @@ export class MantraStore {
     this.#edits.setValue(track, index, value);
   }
 
-  /** The user has hold of a control of `track` (the pointer is down on a slider): the device's values do not replace the edit until `release`. */
+  /** The user holds a control of `track` (a slider). Device values do not replace it until `release`. */
   hold(track: number) {
     this.#edits.hold(track);
   }
@@ -225,7 +229,8 @@ export class MantraStore {
     if (this.#isClosed()) return undefined;
     if (!tracks.ok) return queryErrorText(tracks.error);
     this.#putTracks(tracks.value);
-    // the state too, so the first thing the page shows already has the steps that play; a read that fails here is the live query's business
+    // Read the state too, so the first view has the playing steps.
+    // The live query handles a failure.
     const state = await this.#read(() => this.#service.getState({}));
     if (state.ok && !this.#isClosed()) this.#state.set(state.value);
     return undefined;
@@ -235,7 +240,7 @@ export class MantraStore {
     return this.#queue.submit(PRIORITY.read, undefined, run);
   }
 
-  /** Every page of tracks as one answer; a revision that moves between pages starts again, and one that keeps moving is asked later. */
+  /** All track pages as one answer. A changed revision starts again, at most a few times. */
   async #readTracks(): Promise<QueryOutcome<Tracks>> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const tracks: Track[] = [];
@@ -265,7 +270,7 @@ export class MantraStore {
     if (this.#selected.get() >= tracks.length) this.#selected.set(0);
   }
 
-  /** The reads the open page keeps up with the device. A change made anywhere shows; a lost state read says the device is silent. */
+  /** The reads that keep the open page up to date. A failed state read means the device is silent. */
   #keep() {
     const tracks = this.#live.add(
       () => this.#readTracks(),
@@ -274,7 +279,7 @@ export class MantraStore {
           if (out.ok) this.#putTracks(out.value);
         },
       },
-      // several requests: asked only while the state names another revision than the one shown
+      // several requests, so only when the state has a new revision
       { paused: () => (this.#state.get()?.revision ?? this.#tracksRevision) === this.#tracksRevision },
     );
     const state = this.#live.add(
