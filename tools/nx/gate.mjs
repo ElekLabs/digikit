@@ -57,7 +57,7 @@ export const TIERS = {
     cachedRustTests: true,
   },
   // The merge tier selects device tests by ownership (tools/nx/test-subset.mjs `--gate`, docs/TESTING.md "Nx gate"):
-  // `affected` runs every target below except `test-device` and `test-conformance`.
+  // `affected` runs every target below except the e2e ones (`fast-roots` stays).
   merge: { targets: MERGE_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
   full: {
     targets: [
@@ -332,8 +332,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     allDevices = args.includes('--all-devices');
     args = args.filter((arg) => arg !== '--all-devices');
     process.env.DIGI_GATE_BASE ||= 'origin/main'; // the local main branch is stale in lanes; origin/main is what a PR merges into
+    // Of the e2e targets only fast-roots stays with `affected`; test-subset.mjs selects the others (smoke: the basic device check).
     const targets = deviceByOwnership(tier)
-      ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
+      ? tier.targets.filter((t) => t === 'fast-roots' || levelNameOf('', t) !== 'e2e').join(',')
       : tier.targets.join(',');
     tierCommand = {
       verb: tier.runMany ? 'run-many' : 'affected',

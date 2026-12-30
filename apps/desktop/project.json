@@ -24,7 +24,14 @@
         "source",
         {
           "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
+          "projects": [
+            "@digi/workbench-core",
+            "@digi/module-ui",
+            "@digi/dk-session",
+            "@digi/dkbs",
+            "@digi/signal",
+            "control-client"
+          ]
         },
         "jsToolchain",
         "desktopPackages",
@@ -37,6 +44,19 @@
         "{workspaceRoot}/modules/*/*/*/calibration.toml"
       ],
       "outputs": ["{projectRoot}/ui/dist"]
+    },
+    "dsp-report": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The DSP baseline report page as one HTML file, for dsp-motion.",
+      "inputs": [
+        "source",
+        { "input": "production", "projects": ["@digi/workbench-core", "@digi/module-ui"] },
+        "jsToolchain",
+        "desktopPackages"
+      ],
+      "outputs": ["{projectRoot}/ui/dist-report"],
+      "options": { "command": "vite build -c ui/report/vite.config.ts", "cwd": "apps/desktop" }
     },
     "wb-assets": {
       "executor": "nx:noop",
@@ -169,7 +189,14 @@
         "source",
         {
           "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
+          "projects": [
+            "@digi/workbench-core",
+            "@digi/module-ui",
+            "@digi/dk-session",
+            "@digi/dkbs",
+            "@digi/signal",
+            "control-client"
+          ]
         },
         "jsToolchain",
         "desktopPackages",
