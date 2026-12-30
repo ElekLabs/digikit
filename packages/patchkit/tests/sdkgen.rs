@@ -152,7 +152,7 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     assert!(!rs.contains("pub struct Api"));
     // only a compiler helper may have no service: an import without one is refused
     let broken = text.replacen(
-        "name = \"dk_alloc\"\nservice = \"runtime\"\nat = \"resident\"\nsince = \"0.7.0\"\ncontext = \"any\"\n",
+        "name = \"dk_alloc\"\nservice = \"runtime\"\nsince = \"0.7.0\"\ncontext = \"any\"\n",
         "name = \"dk_alloc\"\n",
         1,
     );
