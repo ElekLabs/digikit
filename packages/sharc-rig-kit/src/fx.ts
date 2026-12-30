@@ -276,19 +276,25 @@ export class FxRig {
     return this.rows[i]!.state || `_fx_auto_state${i}`;
   }
 
-  /**
-   * Start row I from a seeded pattern in place of NaN words: its declared state and the zeroed data of the modules. An
-   * effect's output must be the same from either start.
-   */
-  fillStart(i: number, seed: number): void {
+  /** Fill the reserved memory (`.PKBSS`) of the modules with seeded words, as an earlier module can leave it. */
+  fillReserved(seed: number): void {
     const rng = new PyRandom(seed);
-    const [, , , bytes] = this.descWords(this.rows[i]!.desc ?? '_te_desc');
-    const zeroed = this.built.inits
-      .filter((init) => init.bss && this.built.moduleData.some((r) => r.address === init.address))
-      .map((init) => ({ address: init.address, bytes: init.bytes.length }));
-    for (const range of [{ address: this.stateAddress(i), bytes: bytes! }, ...zeroed])
-      for (let k = 0; k < Math.floor(range.bytes / 4); k++)
-        this.q.poke(nw(range.address) + k, rng.randRange(0, 2 ** 31));
+    for (const init of this.built.inits)
+      if (init.bss && this.built.moduleData.some((r) => r.address === init.address))
+        for (let k = 0; k < Math.floor(init.bytes.length / 4); k++)
+          this.q.poke(nw(init.address) + k, rng.randRange(0, 2 ** 31));
+  }
+
+  /**
+   * Switch row I off and on again. Returns the block that fades it out. The next block is a start: the adapter clears the
+   * declared state, and the block count starts at 0 again.
+   */
+  async switchOffAndOn(i: number, master: readonly number[]): Promise<FxBlock> {
+    this.setEnabled(i, false);
+    const block = await this.block(master);
+    this.setEnabled(i, true);
+    this.q.poke(nw(this.built.data._fx_blk!), 0);
+    return block;
   }
 
   /** Write a DM word (normal-word address) for the following calls. */

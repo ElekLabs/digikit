@@ -1050,7 +1050,7 @@ mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality
 
 The shared workloads are declared in
 `packages/sharc-rig-kit/src/fx-baseline.toml` and `packages/sharc-rig-kit/src/machine-baseline.toml`.
-Each module adds its authored cases under `tests/rig/*.toml`. Case reports identify the input,
+A machine adds its authored cases under `tests/rig/*.toml`; an effect's tests are [test files](#dsp-test-files). Case reports identify the input,
 steps, output tap, measurements, expected values, instruction counts and linked DSP hash. The
 machine baseline covers every device profile the module supports. Machine runs need the core
 for each profile. FX covers its master and send hooks on the selected rig profile.
@@ -1101,10 +1101,21 @@ paths. Without the built page it writes the json only and says how to build the 
 
 | Level | Passes when |
 | --- | --- |
-| Safe | The conformance cases pass: hooks, finite output, instruction budget |
+| Safe | The conformance cases pass (rules below) |
 | Clean | No clipping, DC, growth, opposite-phase channels or dropout; on an effect also no endless tail and no swapped channels |
 | Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
 | Specified | Not declared: modules cannot declare values yet |
+
+The conformance cases hold every block to these rules of **Safe**:
+
+- The call returns, and the registers come back.
+- The guard does not act: the output is finite and at most 8.0 in magnitude.
+- The module writes only its own memory: its output, the state it declares, its stack and its own data and `.PKBSS`.
+- The call costs at most the instruction budget.
+- The output does not depend on memory that the device does not clear: an effect gives the same output after a load, after off and
+  on, and over the words of an earlier module; a machine gives the same output from two contents of its memory.
+
+[Memory of an effect](MODULE-AUTHORING.md#memory-of-an-effect) says what a device clears, and why.
 
 What is moved, played and expected stands in the baseline test file,
 [`packages/dsp-test/baseline.dsp.ts`](../packages/dsp-test/baseline.dsp.ts), with all limits. See
@@ -1203,12 +1214,12 @@ or `'40 blocks'` (1500 blocks in a second).
 | `peak({ min, max })`, `silence()` | The level of the output. |
 | `tone(frequency, { level, tolerance })` | The fitted amplitude of a sine; level 0: no tone. |
 | `.imageBelow(frequency, level)` | The mirror image of the tone, fitted together with it. |
-| `.steady({ level, phase })` | The tone keeps its level and phase over the whole play. |
+| `.steady({ level, phase })` | The tone keeps its level and phase over the whole play, which is 800 blocks or longer. |
 | `sameChannels()` | Left and right are equal. |
-| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block. |
+| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block (2 blocks or longer). |
 
 A check looks at the whole play and holds on every channel. `.from(time)`, `.until(time)` and
-`.on('left')` narrow it. Each case also asks, with no word, that the call returns, the registers
+`.on('left')` narrow it; `steady` and `instructions` are of the whole play. Each case also asks, with no word, that the call returns, the registers
 come back, the module writes only its own memory (its state as far as it declares it), the output
 is finite and the guard does not act.
 

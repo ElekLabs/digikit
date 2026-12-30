@@ -1060,6 +1060,9 @@ Registers:
 Memory: your code may write `in->out`, its own voice's state, its data stack (`stack_bytes`) and the data and bss of its own object. Data and bss
 are shared by all voices. State that differs per voice goes in `state`. The conformance suite records every store and fails on any other.
 
+`.PKBSS` memory holds no known words when your module loads: the runtime does not clear it (see "Memory of an effect" in 7.2; the rule is
+the same). The conformance suite runs every machine case from two different contents of that memory and the outputs must be equal.
+
 The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
 
 
@@ -1074,7 +1077,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
 - `in->out` is the output block of 64 floats. Write all of them.
 - `params` holds `DK_FX_MAX_PARAMS` (8) words. Knob i is word p_i and arrives as a float. A page has at most 7 knobs, so p7 is free for a constant.
   `n_params` in the `desc` must cover your knobs.
-- The runtime reserves `state_bytes` and passes the address in R4. It zeroes the state when the effect switches on.
+- The runtime reserves `state_bytes` and passes the address in R4. It zeroes the state each time the effect starts.
 - The registers and the entry convention are the same as for a machine.
 - A fault, a sample that is not finite or a sample louder than 8.0 makes the block play dry. 8 faults in 1500 blocks switch the effect off.
 - MIX, the route and the send amounts belong to the framework. Do not assume you are last in the chain. Write the wet signal only.
@@ -1082,9 +1085,8 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   effects stay inserts.
 
 - Arguments: `R4` = state, `R8` = `dk_fx_in` (words: 0 `in`, 1 `out`, 2 `block`), `R12` = `params`. The result is in `R0`.
-- Switching on or off is a linear crossfade over one block that the adapter makes. While the effect is off it is not called, so a tail (reverb,
-  delay) freezes.
-- Data stack: `stack_bytes` below `I7`. Write nothing outside your own data. Include `dk_fx.inc`, not together with `dk_machine.inc`.
+- Switching on or off is a linear crossfade over one block that the adapter makes. While the effect is off it is not called.
+- Data stack: `stack_bytes` below `I7`. Include `dk_fx.inc`, not together with `dk_machine.inc`.
 - The runtime reserves the state behind your image. There is no state symbol. A page needs no ColdFire code beyond `init`.
 - Values arrive in `params` as the float `min + (max - min) * raw / 0x7f00`, about 3 ms after a turn. At load every word is its knob's `def`.
   Choose the range so that a turn is audible.
@@ -1111,6 +1113,34 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   float32 reference model: `modules/fx/digikit/freqshift`.
 - The instruction budget of the conformance suite is `patchkit budget` (about 31,000 for the effect today, 900 for the adapter). Read it
   from the report in `dist/conformance-rig`. The worst call it measures is written as `"fx.cost"`.
+
+#### Memory of an effect
+
+An effect starts when it is loaded, when it is switched on again, and in the block after a fault. A change of route loads it again.
+A new kit does not start it: it goes on.
+
+| Memory | At a start it holds |
+| --- | --- |
+| The state (`state_bytes`) | Zeros, at every start. |
+| Data (`.VAR`, `.PKDATA`) | The values of your file after a load. After off and on: the last values that your effect wrote. |
+| Reserved memory (`.PKBSS`) | No known words. The runtime does not clear it: after a load it can hold the words of another module, and after off and on yours. |
+
+Your effect can start again with old audio, an old index or an old "ready" flag still there. So:
+
+- Keep what must start at zero in the state.
+- Do not play `.PKBSS` or data that this start did not write. A delay counts in its state how much of its line it wrote, and reads
+  nothing older. So a tail does not come back after off and on.
+
+#### The rules that the conformance suite checks
+
+These rules give the level **Safe** of the [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module). Each block of each case:
+
+- `process` returns, and the registers that the stock code expects come back.
+- The guard does not act: the result is not negative, and each output sample is finite and at most 8.0 in magnitude.
+- The effect writes only its output block, its declared state, its stack and its own data and `.PKBSS`. A write one word after
+  `state_bytes` fails.
+- The call costs at most the instruction budget.
+- The output is the same from every start: after a load, after off and on, and over the words of an earlier module in `.PKBSS`.
 
 
 ### 7.3 Entry point and services (`<dk/core/module.h>`)

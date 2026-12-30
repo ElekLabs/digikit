@@ -195,6 +195,66 @@ describe('runFxCase', () => {
   });
 });
 
+describe('runFxCase, the case with any start state', () => {
+  const desc = [0x444b4658, 1, 2, 8, 0, 64];
+  const sp = {
+    module: 'test/fxx',
+    moddir: '/x',
+    sources: [],
+    devices: [...DEVICES],
+    process: '_te_half',
+    desc: '_te_desc',
+    state: '_te_state_a',
+    knobs: [] as [number, number][],
+  };
+  const start = { ...fxCases(2)[0]!, blocks: 3, anyStart: true as const };
+  // The first rig plays the case, the block that switches off (call 3), and the case again; the second rig plays it once.
+  const run = async (over: (rig: number, call: number) => { level?: number; instructions?: number }) => {
+    const fake = fakeRig('dt2', (k) => {
+      const { level = 0.5, instructions = 300 } = over(fake.setups.length, k);
+      return {
+        final_pc: STOCK_BP,
+        instructions,
+        reads: [reads(64, f2w(level)), [0], [0], [0], [0], reads(64, 0)],
+      };
+    });
+    const result = await runFxCase(sp, start, 1000, desc, 1, { open: fake.open, built: fxBuilt() });
+    return { result, fake };
+  };
+
+  it('plays the case, switches off and on, plays it again, and plays it over a filled memory', async () => {
+    const { result, fake } = await run(() => ({}));
+    expect(result.failure).toBeNull();
+    expect(fake.setups).toHaveLength(2);
+    expect(calls(fake.batches)).toHaveLength(3 + 1 + 3 + 3);
+    const pokes = fake.batches.flatMap((ops) => ops.flatMap((o) => ('poke' in o ? o.poke : [])));
+    // the effect is switched off and on, and counts its blocks from 0 again
+    expect(pokes.filter(([a]) => a === nw(0x2009a000) + 3).map(([, w]) => w)).toEqual([0, 1]);
+    expect(pokes).toContainEqual([nw(fxBuilt().data._fx_blk!), 0]);
+  });
+
+  it('fails when the output differs after off and on', async () => {
+    const { result } = await run((rig, call) => (rig === 1 && call === 5 ? { level: 0.25 } : {}));
+    expect(result.failure).toContain(
+      'the output depends on what the memory held: block 1 sample 0 is 0.5 on the first start and 0.25 after off and on',
+    );
+  });
+
+  it('fails when the output differs over the words of an earlier module', async () => {
+    const { result } = await run((rig, call) => (rig === 2 && call === 2 ? { level: 0.25 } : {}));
+    expect(result.failure).toContain('0.25 over the words of an earlier module');
+  });
+
+  it('holds a later start to every rule of the first', async () => {
+    const { result } = await run((rig, call) => (rig === 2 && call === 1 ? { instructions: 2000 } : {}));
+    expect(result.failure).toContain('over the words of an earlier module');
+    expect(result.failure).toContain('2000 instructions in a block');
+    const off = await run((rig, call) => (rig === 1 && call === 3 ? { instructions: 2000 } : {}));
+    expect(off.result.failure).toContain('2000 instructions in a block');
+    expect(calls(off.fake.batches)).toHaveLength(3 + 1);
+  });
+});
+
 describe('descriptionProblems', () => {
   it('names every way a description can be wrong', () => {
     expect(descriptionProblems([0x444b4658, 1, 8, 16])).toEqual([]);

@@ -11,7 +11,8 @@ import {
   machineBudgetFailure,
   signalBlock,
 } from './checks.ts';
-import { fxCases, fxWordsAt, machineCases, START_SEED, wordsAt, type Case, type FxCase } from './cases.ts';
+import { fxCases, fxWordsAt, machineCases, wordsAt, type Case, type FxCase } from './cases.ts';
+import { laterStarts, type FxPlay } from './any-start.ts';
 import { P0, FxRig, type FxBlock, type FxRigOptions } from './fx.ts';
 import { MACHINE_BASELINE } from './machine-baseline.ts';
 import { MachineRig, type MachineBlock, type MachineRigOptions } from './machine.ts';
@@ -231,11 +232,14 @@ export async function runFxCase(
       recordStores: true,
       ...options,
     });
-  const masters: number[][] = [];
-  const rig = await open();
-  try {
+  const stack = desc[5]!;
+  const label = `case ${c.group}/${c.name}`;
+  /** The rule that a block broke, the budget apart. `faults` is the row's fault count before the block. */
+  const broken = (rig: FxRig, b: FxBlock, where: string, faults: number): string | null =>
+    fxBlockFailure(where, b, rig.stepLimit, faults, () => rig.foreignStores(stack, b.stores));
+  const play = async (rig: FxRig, watch?: typeof onBlock): Promise<FxPlay> => {
     const rng = new PyRandom(seed);
-    const stack = desc[5]!;
+    const masters: number[][] = [];
     let worst = 0;
     let failure: string | null = null;
     let on = true;
@@ -252,7 +256,7 @@ export async function runFxCase(
       const input = signalBlock(c.signal, k, rng);
       const b = await rig.block(input);
       const where = describeFx(c.group, c.name, k, c.signal, words);
-      failure = fxBlockFailure(where, b, rig.stepLimit, faults, () => rig.foreignStores(stack, b.stores));
+      failure = broken(rig, b, where, faults);
       faults = b.faults[0]!;
       if (failure === null) {
         worst = Math.max(worst, b.instructions);
@@ -260,44 +264,30 @@ export async function runFxCase(
       }
       if (failure) break;
       masters.push(b.master);
-      onBlock?.(b, k, input);
+      watch?.(b, k, input);
     }
-    if (c.anyStart && failure === null) failure = await otherStart(open, sp, c, seed, masters);
+    return { masters, worst, failure, blocks: Math.min(k, c.blocks - 1) + 1 };
+  };
+  const offAndOn = async (rig: FxRig): Promise<string | null> => {
+    const b = await rig.switchOffAndOn(0, signalBlock(c.signal, c.blocks, new PyRandom(seed)));
+    const where = `${label} at the block that switches off`;
+    return broken(rig, b, where, 0) ?? fxBudgetFailure(where, b.instructions, effectBudget);
+  };
+  const rig = await open();
+  try {
+    const first = await play(rig, onBlock);
+    let { failure, worst } = first;
+    if (c.anyStart && failure === null)
+      ({ failure, worst } = await laterStarts(label, rig, first, { play, offAndOn, open }));
     return {
       group: c.group,
       name: c.name,
-      blocks: Math.min(k, c.blocks - 1) + 1,
+      blocks: first.blocks,
       steady: worst,
       noteon: 0,
       failure: failure ? `${fxLabel(sp)} ${failure}` : null,
       seconds: seconds(t0),
     };
-  } finally {
-    await rig.close();
-  }
-}
-
-/** The second run of a case from the other start state; where its output differs from `masters`, or null. */
-async function otherStart(
-  open: () => Promise<FxRig>,
-  sp: FxSpec,
-  c: FxCase,
-  seed: number,
-  masters: readonly number[][],
-): Promise<string | null> {
-  const rig = await open();
-  try {
-    rig.fillStart(0, START_SEED);
-    const rng = new PyRandom(seed);
-    for (let k = 0; k < c.blocks; k++) {
-      const words = fxWordsAt(c, k).map((w, j) => fxWord(sp, j, w));
-      words.forEach((w, j) => rig.setRowWord(0, P0 + j, w));
-      const b = await rig.block(signalBlock(c.signal, k, rng));
-      const i = b.master.findIndex((x, at) => !Object.is(x, masters[k]![at]));
-      if (i >= 0)
-        return `case ${c.group}/${c.name}: the output depends on the start state: block ${k} sample ${i} is ${masters[k]![i]} from NaN words and ${b.master[i]} from a seeded fill`;
-    }
-    return null;
   } finally {
     await rig.close();
   }

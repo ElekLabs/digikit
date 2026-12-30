@@ -66,8 +66,10 @@ pub(crate) struct FxRig {
     send_entry: u32,
     registers: Vec<(String, usize, u32)>,
     allowed: Vec<(u32, u32)>,
-    /// The declared state and the zeroed data of the module, which `fill_start` writes.
-    zeroed: Vec<(u32, u32)>,
+    /// The reserved memory (`.PKBSS`) of the module, which `fill_reserved` writes.
+    reserved: Vec<(u32, u32)>,
+    /// The adapter's count of blocks, which an effect reads as `dk_fx_in.block`.
+    block_count: u32,
     nearby: [(u32, u32, &'static str); 4],
     faults: u32,
 }
@@ -166,20 +168,19 @@ impl FxRig {
             ),
             (TABLE, (MAX_ROWS + 1) * ROW_WORDS * 4, "the chain table"),
         ];
-        let mut zeroed = vec![(state, state_bytes)];
-        zeroed.extend(
-            built
-                .inits
-                .iter()
-                .filter(|init| {
-                    init.bss
-                        && built
-                            .module_data
-                            .iter()
-                            .any(|&(address, _)| address == init.address)
-                })
-                .map(|init| (init.address, init.bytes.len() as u32)),
-        );
+        let reserved = built
+            .inits
+            .iter()
+            .filter(|init| {
+                init.bss
+                    && built
+                        .module_data
+                        .iter()
+                        .any(|&(address, _)| address == init.address)
+            })
+            .map(|init| (init.address, init.bytes.len() as u32))
+            .collect();
+        let block_count = built.data("_fx_blk")?;
         let request = Request {
             return_sw: RETURN_SW,
             breaks: vec![STOCK_BP],
@@ -204,7 +205,8 @@ impl FxRig {
             send_entry,
             registers,
             allowed,
-            zeroed,
+            reserved,
+            block_count,
             nearby,
             faults: 0,
         };
@@ -293,17 +295,28 @@ impl FxRig {
         Ok(())
     }
 
-    /// Start from a seeded pattern in place of NaN words. An effect's output must be the same from either start.
-    pub(crate) fn fill_start(&mut self, seed: u64) -> Result<(), String> {
+    /// Fill the reserved memory of the module with seeded words, as an earlier module can leave it.
+    pub(crate) fn fill_reserved(&mut self, seed: u64) -> Result<(), String> {
         let mut rng = PyRandom::new(seed);
         let pokes = self
-            .zeroed
+            .reserved
             .iter()
             .flat_map(|&(address, bytes)| (0..bytes / 4).map(move |i| nw(address) + i))
             .map(|word| (word, rng.rand_below(1 << 31)))
             .collect();
         self.session.ops(&[Op::Poke(pokes)])?;
         Ok(())
+    }
+
+    /// Switch the effect off and on again. Returns the block that fades it out. The next block is a start: the adapter
+    /// clears the declared state, and the block count starts at 0 again.
+    pub(crate) fn switch_off_and_on(&mut self, input: &[f32; 64]) -> Result<FxBlock, String> {
+        self.set_enabled(false)?;
+        let block = self.block(input, None, false)?;
+        self.set_enabled(true)?;
+        self.session
+            .ops(&[Op::Poke(vec![(nw(self.block_count), 0)])])?;
+        Ok(block)
     }
 
     pub(crate) fn block(
@@ -400,7 +413,7 @@ impl FxRig {
         let stores = self.foreign_stores(&result.stores);
         if !stores.is_empty() {
             return Ok(Some(format!(
-                "the module wrote memory it does not own ({})",
+                "the module wrote memory it does not own ({}); an effect writes only its output block, the state it declares (state_bytes), its stack and its own data: declare a larger state_bytes or keep the index inside",
                 stores.join("; ")
             )));
         }
