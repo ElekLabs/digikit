@@ -1,0 +1,255 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 46,
+   "section": ".text",
+   "symbol": "ui_consumer_count",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 176,
+   "section": ".text",
+   "symbol": "exc_hook_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 152,
+   "offset": 216,
+   "section": ".text",
+   "symbol": ".sec..text",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 10,
+   "section": ".text",
+   "symbol": "dkrt_tick",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".text",
+   "symbol": "fw_queue_pop",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 56,
+   "section": ".text",
+   "symbol": "ui_consumer_rows",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text",
+   "symbol": "dkrt_boot",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 94,
+   "section": ".text",
+   "symbol": "dkrt_boot_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 120,
+   "section": ".text",
+   "symbol": "dkrt_midi_rx",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 142,
+   "section": ".text",
+   "symbol": "dkrt_midi_next",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 148,
+   "section": ".text",
+   "symbol": "dkrt_midi_ret",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 168,
+   "section": ".text",
+   "symbol": "dkrt_exc",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 188,
+   "section": ".text",
+   "symbol": "dkrt_dev",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 250,
+   "section": ".text",
+   "symbol": "dkrt_new_exit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 266,
+   "section": ".text",
+   "symbol": "dkrt_new_next",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4feffff048d703034eb9000000004cd703034fef00102f2f00044eb900000000588f204012100c0100806618223c0000000067102f0041f90000000020504e90588f60d24e754feffff048d703034eb9000000004cd703034fef00104ef9000000004feffff048d703032f2f00182f2f00182f2f00184eb9000000004fef000c4a804cd703034fef001066064ef9000000004ef9000000004fefffd448d77cfc2f0f2f2f00344eb90000000060fe203c0000000067302040205043f900000000200890a90018b0a9001c641a22080281000000036610223c00000000b2906706208170014e7570004e754feffff048d703032f2f00402f004eb900000000508f4cd703034fef00104ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 270
+  }
+ ],
+ "symbols": [
+  {
+   "global": false,
+   "name": ".sec..text",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkplat_exc_install",
+   "section": ".text",
+   "value": 174
+  },
+  {
+   "global": true,
+   "name": "dkrt_boot",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_boot_hook",
+   "section": ".text",
+   "value": 70
+  },
+  {
+   "global": true,
+   "name": "dkrt_boot_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_dev",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_exc",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_exc_hook",
+   "section": ".text",
+   "value": 152
+  },
+  {
+   "global": true,
+   "name": "dkrt_loop_hook",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_midi_hook",
+   "section": ".text",
+   "value": 98
+  },
+  {
+   "global": true,
+   "name": "dkrt_midi_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_midi_ret",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_midi_rx",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_new_exit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_new_hook",
+   "section": ".text",
+   "value": 234
+  },
+  {
+   "global": true,
+   "name": "dkrt_new_next",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_tick",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "exc_hook_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "fw_queue_pop",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_consumer_count",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_consumer_rows",
+   "section": null,
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "75",
+  "isa_check": "621bad07cb186ab4f42ee81582875f2b6203c94b1058c30193ef96e98326dc29",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}
