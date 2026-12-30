@@ -9,9 +9,9 @@
 
 typedef struct mapping_page_effects {
     mapping_source source;
-    int32_t (*remove)(const dk_midi_row *seen); /* dk_midi_delete */
-    int32_t (*learn)(void);                     /* starts LEARN: 0 or a negative status */
-    uint32_t (*blocks)(void);                   /* dk_time_blocks */
+    int32_t (*remove)(const void *seen); /* dk_midi_delete of a dk_midi_row */
+    int32_t (*learn)(void);              /* starts LEARN: 0 or a negative status */
+    uint32_t (*blocks)(void);            /* dk_time_blocks */
 } mapping_page_effects;
 
 typedef enum mapping_page_answer {
