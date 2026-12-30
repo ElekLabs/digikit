@@ -27,6 +27,7 @@ import {
   type TransferEvent,
   type TransferRow,
 } from '../../src/transfer/transfer-core.ts';
+import { settled } from '../settled.ts';
 import './target-select.css';
 
 /** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). */
@@ -42,7 +43,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
     () => (browsing() ? undefined : lastView()),
     async () => (systemPackage ? app.backend.packageNotCurrent(await systemPackage()).catch(() => false) : false),
   );
-  const offerPackage = () => coreOnly() || (!browsing() && outdated.latest === true);
+  const offerPackage = () => coreOnly() || (!browsing() && settled(outdated) === true);
   const emulatorBusy = () => app.target.target().kind === 'emulator' && app.jobs.busy('emulator');
 
   // `repair` is for a target with no module support; with the old package running it is a plain install
