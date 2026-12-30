@@ -716,7 +716,6 @@
   "tools/nx/image-jobs.mjs: typescript/no-unnecessary-condition": 5,
   "tools/nx/junit-archive.mjs: typescript/no-unnecessary-condition": 1,
   "tools/nx/key-overlap.mjs: typescript/prefer-nullish-coalescing": 2,
-  "tools/nx/layercheck/arrows.mjs: typescript/prefer-nullish-coalescing": 3,
   "tools/nx/layercheck/de-naming.mjs: typescript/no-unnecessary-condition": 1,
   "tools/nx/layercheck/imports.mjs: typescript/no-unnecessary-condition": 1,
   "tools/nx/layercheck/imports.mjs: typescript/prefer-nullish-coalescing": 1,

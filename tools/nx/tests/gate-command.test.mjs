@@ -99,7 +99,7 @@ describe('gate command shards', () => {
 
 describe('gate command explain', () => {
   it.each(['--explain', '--explain=/tmp/plan.json'])('lets no command of the plan run a task with %s', (flag) => {
-    expect(asksExplain(['--all-affected', flag])).toBe(true);
+    expect(asksExplain(['--wide', flag])).toBe(true);
     const commands = explainOnly([{ ...mainCommand, flags: [flag] }, rustCommand]).map(renderCommand);
     for (const args of commands) expect(asksExplain(args)).toBe(true);
     expect(commands[0].filter((a) => a.startsWith('--explain'))).toEqual([flag]);

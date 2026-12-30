@@ -29,10 +29,10 @@ pub use measure::{
     Difference, FLOOR_DB, Fault, MotionFaults, Moving, db, difference, motion_faults, peak,
     residual, rms, without,
 };
-pub use motion::ParameterPath;
+pub use motion::{ParameterPath, recording_course};
 pub use preview::render_configured_ab;
 pub use progress::{CasePlan, Progress, ProgressSink, Stage};
 pub use report::{Attachments, Format, QualityRun, run_checks, write_report};
-pub use sheet::{BaselineOptions, write_baseline};
+pub use sheet::{BaselineOptions, write_baseline, write_captured};
 pub use source::QualityModule;
 pub use takes::{CheckResult, TAKE_RATE, Take, check_takes};

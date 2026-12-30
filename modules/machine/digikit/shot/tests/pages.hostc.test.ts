@@ -1,3 +1,4 @@
+import { C_SANITIZE_FLAGS } from '@digi/test-support/c-harness';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,6 +45,7 @@ test('pages draw the region over the viewport, cache failed peak fetches per tok
         '-Wall',
         '-Wextra',
         '-Werror',
+        ...C_SANITIZE_FLAGS,
         '-I',
         path.join(module, '../../../../sdk/include'),
         '-I',

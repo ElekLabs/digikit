@@ -86,7 +86,8 @@ fn row(module: &str, knob: &str, click: f64, rest: f64) -> Row {
             zipper: fault(-90.0, -90.0),
             dip_db: Some(0.0),
         }),
-        change_db: 0.0,
+        change_db: Some(0.0),
+        refused: None,
         channel: 0,
     }
 }
@@ -96,7 +97,7 @@ fn severity_is_the_level_of_what_the_movement_adds() {
     assert_eq!(row("m", "a", -20.0, -60.0).severity(), -20.0);
     assert!(row("m", "a", -20.0, -21.0).severity() < -80.0);
     let mut silent = row("m", "a", -20.0, -60.0);
-    silent.change_db = -100.0;
+    silent.change_db = Some(-100.0);
     assert!(!silent.likely() && silent.unjudged().is_some());
     let mut dropout = row("m", "a", -90.0, -90.0);
     dropout.faults = dropout.faults.map(|f| MotionFaults {
