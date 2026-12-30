@@ -1,0 +1,42 @@
+# The rules of a block read of a 16-bit sample at any rate: edge, wrap, direction and end. One table for every sample reader of the SDK.
+# The places are worked out by hand from the words below. No reader produced them.
+#
+# THE RULE
+#   The sample has LENGTH frames. The piece that plays is the frames START .. END - 1. LOOP is the frame where the loop begins, or `-` for no loop.
+#   DIR is `f` (forward) or `r` (reverse). RATE is the frames that one output moves. FIRST is the place of output 0. A place is a frame and a part of a frame.
+#   Output n reads the place of output n - 1, RATE frames further in DIR.
+#   A block has 32 outputs.
+#   LOOP: a place at or past END (reverse: before LOOP) goes back by the length of the loop, END - LOOP, one time. A loop of one frame does not go back.
+#   END: the note ends when the place for the next output is outside the piece (in a loop: still outside after it went back). The outputs after that are 0.
+#   VALUE: a place between frames i and i + 1 reads both, in proportion. The frame after END - 1 is LOOP in a forward loop; else it is END - 1.
+#
+# A LINE
+#   name LENGTH START END LOOP DIR RATE FIRST | the outputs that sound, or `on` for a note that goes on | n:place for chosen outputs; 32:place is where the next block starts
+#
+# Frames, forward
+own_pitch              100  0 100  -  f  1     0     | on | 0:0 1:1 31:31 32:32
+half_speed             100  0 100  -  f  0.5   10    | on | 1:10.5 31:25.5 32:26
+part_of_a_frame_kept   100  0 100  -  f  1.25  3.75  | on | 0:3.75 1:5 4:8.75 32:43.75
+piece_after_frame_0    100 40 100  -  f  1     40    | on | 0:40 32:72
+fastest_rate          4096  0 4096 -  f  64    0     | on | 1:64 31:1984 32:2048
+# The end of a note
+ends_at_the_end        100  0  10  -  f  1     0     | 10 | 9:9
+ends_on_a_long_step    100  0  10  -  f  3     0     | 4  | 3:9
+last_frame_is_held     100  0  10  -  f  0.5   8.5   | 3  | 0:8.5 1:9 2:9.5
+ends_with_the_block    100  0  32  -  f  1     0     | 32 | 31:31
+one_frame_to_spare     100  0  33  -  f  1     0     | on | 31:31 32:32
+# A forward loop
+loop_goes_back         100  0  10  0  f  1     8     | on | 1:9 2:0 3:1 31:9 32:0
+loop_joins_its_frames  100 20  30 20  f  0.5   29    | on | 1:29.5 2:20
+loop_keeps_the_part    100 10  20 10  f  3.5   17    | on | 1:10.5 2:14 3:17.5 4:11
+loop_of_two_frames     100 50  52 50  f  1     50    | on | 1:51 2:50 31:51 32:50
+loop_of_one_frame_ends 100  5   6  5  f  1     5     | 1  | 0:5
+step_past_two_loops    100  0   4  0  f  9     0     | 1  | 0:0
+# Reverse
+reverse                100  0 100  -  r  1     99    | on | 0:99 1:98 31:68 32:67
+reverse_half_speed     100  0 100  -  r  0.5   50    | on | 1:49.5 2:49 32:34
+reverse_ends_at_start  100 20  40  -  r  1     23    | 4  | 3:20
+reverse_ends_between   100 20  40  -  r  1.5   23    | 3  | 2:20
+reverse_loop_goes_back 100 20  30 20  r  1     21    | on | 1:20 2:29 3:28 32:29
+reverse_loop_part      100 20  30 20  r  2.5   21    | on | 1:28.5 2:26 3:23.5 4:21 5:28.5
+reverse_holds_the_end  100 20  30 20  r  0.5   29.5  | on | 0:29.5 1:29 2:28.5

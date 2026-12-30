@@ -31,6 +31,19 @@ The flashed host adds 2,320 instructions a block for one voice, before and after
 - **[D]** No other code of the peer can run between the instructions of the audio interrupt. Its start (`FUN_40000db4`) writes the address of an `rte` (`0x40000404`) into all 256 vectors, then vector 96 (first `0x40000442`, which clears a flag and returns, at the end `0x40000934`, the audio interrupt); the only unmasked source of its interrupt controller is 32, that vector (`INTC0_CIMR` at `0x40000e3a`, level 3 at `0x40000e30`); after the start the program branches to itself (`0x4000106e`). The audio interrupt saves data and address registers only.
 - Rule for our voice: set the mode, empty accumulator 0 first, restore the mode, and take every result with `movclr`. The verb of `<dk/fixed/q31.h>` does this inside its one asm statement. The flashed voice host does none of it (`runtime/platform/peer-audio/src/peer/entry.s` saves `d0`, `d1`, `a0`, `a1`).
 
+## In the firmware (emulator), old voice against new
+
+The two Syntakt tests `peer-store-sample` and `note-start`, with temporary instrumentation that was not committed. **[D]**
+
+| Audio interrupt, instructions a frame | old voice | new voice |
+| --- | --- | --- |
+| stock tracks and one SHOT note, mean / largest | 95,900 / 97,400 | 92,500 / 96,100 |
+| SHOT on all eight digital tracks, mean / largest | 135,800 / 144,000 | 111,500 / 115,600 |
+
+- With eight SHOT voices the old voice ran longer than a frame of the emulator's clock model (126,600).
+- The three captures of `note-start` (SHOT through the stock chain, 62,000 to 69,000 frames) are equal bit for bit. The captures of `peer-store-sample` are not comparable bit for bit: a capture with stock tracks only differs between two runs too.
+- `MACSR` `0x20` and all four accumulators 0 at the entry and the exit of the voice and at the stock gain stage after it, with stock tracks playing.
+
 ## The finer reader of the other devices, priced here and not built
 
 The reader of the Digitakt II and Digitone II (lane `loop-fade`: six points from the 256-phase table at twice the rate, then the 23-tap half-band; the frames themselves at the sample's own pitch) as a prototype for this CPU: mono, `mac.w` reads with 16-bit weights (tap 2 negated, so 32768 fits), `mac.l` half-band. Prototype and pricing script: `out/peer-dsp-reader/` (`proto.c`, `price.py`; not committed). **[D]**
@@ -51,5 +64,5 @@ The reader of the Digitakt II and Digitone II (lane `loop-fade`: six points from
 
 ## Open
 
-- **[O]** Not heard and not timed on hardware. The EMAC of the emulator follows the manual; `mac.l` with `movclr` in fractional mode has not been compared with a real peer.
+- **[O]** Not heard and not timed on hardware The EMAC of the emulator follows the manual; `mac.l` with `movclr` in fractional mode has not been compared with a real peer.
 - **[O]** A store of an accumulator right after a `mac` stalls the unit for 3 cycles (MCF5441x RM figure 5-9), and a write of `MACSR` takes 8. Instruction counts do not show this.

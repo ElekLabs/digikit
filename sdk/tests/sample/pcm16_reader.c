@@ -1,7 +1,11 @@
-/* dk_pcm16_read against a reference that walks one position in 64 bits, over random regions, cursors and rates near and far from the edges. */
+/* dk_pcm16_read against the case table of every reader (reader_cases.txt), and against a reference that walks one position in 64 bits, over random regions, cursors and
+   rates near and far from the edges. */
 #include <dk/peer/pcm16_reader.h>
 #include <assert.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define FRAMES 4096
 
@@ -14,8 +18,59 @@ static uint32_t next_random(uint32_t below)
     return seed % below;
 }
 
+/* The cases, on a sample whose frame i holds i: a value then tells the place it was read at. This reader's loop begins at the start of its piece. */
+static int table(const char *path)
+{
+    static int16_t ramp[FRAMES];
+    for (int i = 0; i < FRAMES; ++i)
+        ramp[i] = (int16_t)i;
+    FILE *f = fopen(path, "r");
+    assert(f);
+    char line[256], name[64], loop[16], dir, ends[8];
+    int cases = 0, length, start, end, used;
+    double rate, first;
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '#' || line[0] == '\n')
+            continue;
+        assert(sscanf(line, "%63s %d %d %d %15s %c %lf %lf | %7s |%n", name, &length, &start, &end,
+                      loop, &dir, &rate, &first, ends, &used) == 9);
+        const int looped = strcmp(loop, "-") != 0, reverse = dir == 'r';
+        assert(length <= FRAMES && end <= length && (!looped || atoi(loop) == start));
+        const dk_pcm16_region region = {start, end, (uint32_t)looped};
+        const uint32_t at = (uint32_t)(first * 65536);
+        dk_pcm16_cursor c = {(int32_t)(at >> 16), at & 0xffff};
+        int32_t out[DK_BLOCK];
+        const uint32_t done =
+            dk_pcm16_read(ramp, &c, &region, (uint32_t)(rate * 65536), (uint32_t)reverse, out);
+        const int sounds = strcmp(ends, "on") ? atoi(ends) : DK_BLOCK;
+        assert(done == (strcmp(ends, "on") != 0));
+        for (int i = sounds; i < DK_BLOCK; ++i)
+            assert(out[i] == 0);
+        int n, more;
+        double place;
+        for (const char *p = line + used; sscanf(p, " %d:%lf%n", &n, &place, &more) == 2;
+             p += more) {
+            const int32_t want = (int32_t)(place * 65536);
+            if (n == DK_BLOCK) {
+                assert(c.index * 65536 + (int32_t)c.frac == want);
+                continue;
+            }
+            const int32_t i = want >> 16, part = want & 0xffff;
+            const int32_t after = i + 1 < end ? i + 1 : looped && !reverse ? start : end - 1;
+            if (out[n] != i * 65536 + (after - i) * part) {
+                fprintf(stderr, "%s: output %d is not the place %f\n", name, n, place);
+                abort();
+            }
+        }
+        ++cases;
+    }
+    fclose(f);
+    return cases;
+}
+
 int main(void)
 {
+    assert(table("sdk/tests/sample/reader_cases.txt") == 23);
     static int16_t pcm[FRAMES];
     for (int i = 0; i < FRAMES; ++i)
         pcm[i] = (int16_t)next_random(65536);
