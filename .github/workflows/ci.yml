@@ -502,7 +502,7 @@ jobs:
           # the compile is most of this part: at the release opt-level it is longer than the longest shard
           CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
         run: |
-          affected="$(pnpm --silent nx:pilot show projects --affected --base="$BASE" --json)"
+          affected='["patchkit","patchkit-tools","dkrt-input-keys","dkrt-view-stack","dkcontrols","dkrt-focus"]'
           crates() { for c in "$@"; do if grep -qF "\"$c\"" <<< "$affected"; then printf -- '-p %s ' "$c"; fi; done; }
           tests="$(crates patchkit patchkit-tools)"
           whole="$(crates dkrt-input-keys dkrt-view-stack dkcontrols dkrt-focus)"
@@ -514,7 +514,7 @@ jobs:
             fi
             if [ -n "$tests" ]; then cargo_test $tests --bins --test '*' -E 'not binary(/^stock_/)'; fi
             if [ -n "$whole" ]; then cargo_test $whole; fi
-            pnpm nx:pilot affected --base="$BASE" --exclude='*,!core/runtime' -t rust-tests-integration --output-style=static
+            pnpm nx:pilot run core/runtime:rust-tests-integration --output-style=static
           } 2>&1 | tee "$RUNNER_TEMP/tests.log"
       - name: Summary
         if: always()
