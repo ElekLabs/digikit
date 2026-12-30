@@ -12,14 +12,14 @@
         "modules": [
           "digikit/debug",
           "digikit/remote",
-          "digikit/freqshift",
-          "digikit/track-solo",
-          "digikit/pluck",
+          "test/dyn-fx-gain",
+          "test/sine",
+          "test/shortcut-demo",
           "core/services/fx",
           "core/services/machines",
           "core/services/project",
-          "core/services/sequencer",
-          "core/services/shortcuts"
+          "core/services/shortcuts",
+          "core/services/sequencer"
         ],
         "plusdrive": true,
         "sources": [
@@ -40,15 +40,15 @@
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
-            "module": "digikit/freqshift",
+            "module": "test/dyn-fx-gain",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
-            "module": "digikit/track-solo",
+            "module": "test/sine",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
-            "module": "digikit/pluck",
+            "module": "test/shortcut-demo",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
@@ -64,11 +64,11 @@
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
-            "module": "core/services/sequencer",
+            "module": "core/services/shortcuts",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
-            "module": "core/services/shortcuts",
+            "module": "core/services/sequencer",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           }
         ]

@@ -14,9 +14,7 @@ async function rig() {
   const dev = new FakeDevice();
   const fx = service('fx');
   const modules = await Promise.all(
-    ['digikit/pluck', 'digikit/shot'].map(
-      async (id) => (await installableModule(headers, needing(id, ['fx']), needsOf))!,
-    ),
+    ['digikit/one', 'digikit/two'].map(async (id) => (await installableModule(headers, needing(id, ['fx']), needsOf))!),
   );
   dev.files.set('digikit/system.dksp', OLD_PACKAGE);
   dev.files.set('services/fx.dks', dkm('svc/fx', { size: 640 }));

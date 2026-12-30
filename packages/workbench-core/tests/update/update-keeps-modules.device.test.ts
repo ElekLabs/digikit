@@ -19,7 +19,7 @@ import { createNodeHost } from '../../src/node/node-host.ts';
 /** The header word of a `.dks` that names the service ABI it was built for. */
 const ABI_WORD = 0x3c;
 const REMOTE = 'digikit/remote';
-const IDS = [DEBUG_MODULE, REMOTE, 'digikit/freqshift', 'digikit/pluck', 'digikit/track-solo'];
+const IDS = [DEBUG_MODULE, REMOTE, 'test/dyn-fx-gain', 'test/sine', 'test/shortcut-demo'];
 
 /**
  * The state after a flash to another service ABI, on the firmware: the card has a package the core does not run and service files of another ABI. The

@@ -31,16 +31,16 @@ async function plan(modules: CardModule[], libraryIds: string[], failed: string[
 }
 
 test('services and digikit modules go up, services first', async () => {
-  const pluck = await module('digikit/pluck');
-  const out = await plan([onCard(pluck.path, fine('digikit/pluck'))], ['digikit/pluck']);
+  const one = await module('digikit/one');
+  const out = await plan([onCard(one.path, fine('digikit/one'))], ['digikit/one']);
   assert.deepEqual(
     out.writes.map((w) => [w.path, w.replaces]),
     [
       ['services/fx.dks', staleFx.length],
-      [pluck.path, 700],
+      [one.path, 700],
     ],
   );
-  assert.deepEqual(out.updated, ['digikit/pluck']);
+  assert.deepEqual(out.updated, ['digikit/one']);
   assert.deepEqual(out.notUpdated, []);
 });
 
@@ -48,33 +48,33 @@ test('another author: a file that loads is left; a refused one gets the library 
   const out = await plan(
     [
       onCard(pathOf('em/fine'), fine('em/fine')),
-      onCard(pathOf('tom/fits'), refused('tom/fits')),
-      onCard(pathOf('tom/tb303'), refused('tom/tb303')),
-      onCard(pathOf('tom/broken'), refused('tom/broken')),
+      onCard(pathOf('ext/fits'), refused('ext/fits')),
+      onCard(pathOf('ext/none'), refused('ext/none')),
+      onCard(pathOf('ext/broken'), refused('ext/broken')),
     ],
-    ['em/fine', 'tom/fits'],
-    ['tom/broken'],
+    ['em/fine', 'ext/fits'],
+    ['ext/broken'],
   );
-  assert.deepEqual(out.updated, ['tom/fits']);
+  assert.deepEqual(out.updated, ['ext/fits']);
   assert.deepEqual(out.notUpdated, [
-    { name: 'tom/broken', reason: 'did not build' },
-    { name: 'tom/tb303', reason: 'no build for this version' },
+    { name: 'ext/broken', reason: 'did not build' },
+    { name: 'ext/none', reason: 'no build for this version' },
   ]);
 });
 
 test('a digikit file is left only when newer and loadable, or a copy', async () => {
-  const newer = await plan([onCard(pathOf('digikit/pluck'), fine('digikit/pluck', 0x000900))], ['digikit/pluck']);
-  assert.deepEqual(newer.notUpdated, [{ name: 'digikit/pluck', reason: 'newer on the card' }]);
+  const newer = await plan([onCard(pathOf('digikit/one'), fine('digikit/one', 0x000900))], ['digikit/one']);
+  assert.deepEqual(newer.notUpdated, [{ name: 'digikit/one', reason: 'newer on the card' }]);
   const copy = await plan(
-    [onCard(pathOf('digikit/pluck'), fine('digikit/pluck')), onCard('modules/pluck.dkm', fine('digikit/pluck'))],
-    ['digikit/pluck'],
+    [onCard(pathOf('digikit/one'), fine('digikit/one')), onCard('modules/one.dkm', fine('digikit/one'))],
+    ['digikit/one'],
   );
-  assert.deepEqual(copy.notUpdated, [{ name: 'digikit/pluck', reason: 'copy' }]);
+  assert.deepEqual(copy.notUpdated, [{ name: 'digikit/one', reason: 'copy' }]);
 });
 
 test('a file that has the library bytes is not written again', async () => {
-  const pluck = await module('digikit/pluck');
-  const out = await plan([onCard(pluck.path, pluck.bytes)], ['digikit/pluck']);
+  const one = await module('digikit/one');
+  const out = await plan([onCard(one.path, one.bytes)], ['digikit/one']);
   assert.deepEqual(
     out.writes.map((w) => w.path),
     ['services/fx.dks'],
