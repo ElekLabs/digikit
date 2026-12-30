@@ -45,7 +45,8 @@ export async function liveModules(
         failed.push({ path, result, ...(needs ? { needs } : {}), ...(refusal !== undefined ? { refusal } : {}) });
         emit({ event: `${op}-failed`, path, result });
       } else {
-        const words = result === E_CONTRACT ? await contractWords(s, path, deviceRuntime(info).version) : undefined;
+        const { version } = deviceRuntime(info);
+        const words = result === E_CONTRACT && version !== null ? await contractWords(s, path, version) : undefined;
         const needs = await reportedNeeds(s, path);
         const refusal = await refusalWord(s, path, mark);
         refused.push({

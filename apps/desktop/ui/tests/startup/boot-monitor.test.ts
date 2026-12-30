@@ -256,7 +256,7 @@ test('the text on outdated modules names the version of the system package, not 
   const old = info({ results: [E_CONTRACT] });
   const emu = fakeTarget(
     { kind: 'emulator' },
-    { ...old, runtime: 0x001407, package: { runtime: 0x001408, svcAbi: 1, table: { major: 5, minor: 13 } } },
+    { ...old, runtime: 0x001407, package: { runtime: 0x001408, svcAbi: 1 } },
   );
   emu.loadStates.mockResolvedValue([
     { index: 0, name: 'debug.dkm', state: 'REFUSED' as const, result: E_CONTRACT, detail: [0, 0] as [number, number] },

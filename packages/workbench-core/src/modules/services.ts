@@ -55,7 +55,8 @@ export interface PortFile {
 }
 
 export interface RuntimeIdentity {
-  version: number;
+  /** Null when there is no system package to ask: no version is judged. */
+  version: number | null;
   /** The runtime's service ABI fingerprint (INFO `svc_abi`); null when the runtime does not report it (not checked). */
   fingerprint: number | null;
   /** The firmware identity of the device (INFO `fw_id`, 16 hex digits); null when the runtime does not report it. */
@@ -249,7 +250,7 @@ export function resolveServices(
           continue;
         }
         if (runtimeServices.has(n.hash32)) {
-          if (!versionFits(rt.version, n.minVersion)) {
+          if (rt.version !== null && !versionFits(rt.version, n.minVersion)) {
             const format = n.minVersion & 255 ? fmtVersion : fmt;
             return {
               module: id,
@@ -267,7 +268,7 @@ export function resolveServices(
         if (!providerFits(s.version, n.minVersion))
           return { module: id, service: s.stem, kind: 'version', need: fmt(n.minVersion), have: fmt(s.version) };
         // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)
-        if (rt.fingerprint !== null && s.abi !== 0 && s.abi !== rt.fingerprint)
+        if (rt.version !== null && rt.fingerprint !== null && s.abi !== 0 && s.abi !== rt.fingerprint)
           return {
             module: id,
             service: s.stem,
@@ -296,7 +297,7 @@ export function resolveServices(
       continue;
     }
     // the loader's own rule on the runtime word: the load would refuse the file (E_CONTRACT)
-    if (m.builtRuntime && !runtimeAccepts(rt.version, m.builtRuntime)) {
+    if (rt.version !== null && m.builtRuntime && !runtimeAccepts(rt.version, m.builtRuntime)) {
       const why = contractRefusal({ built: m.builtRuntime, device: rt.version });
       refused.push({ module: m.id, service: 'runtime', kind: 'runtime-build', why });
       continue;

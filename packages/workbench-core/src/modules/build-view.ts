@@ -54,9 +54,10 @@ export function combineView(
     };
   }
   const { info, card, loaded, capacity: cap, headers, states, everything } = device;
+  const { version } = deviceRuntime(info);
   const identity = {
     device: info.port,
-    runtime: fmtVersion(deviceRuntime(info).version),
+    runtime: version === null ? 'package unknown' : fmtVersion(version),
     loaded,
     free_bytes: storeFree(info, cap).free,
     capacity: cap,
@@ -120,7 +121,7 @@ export function combineView(
     headers,
     states,
     sv,
-    deviceRuntime(info).version,
+    version ?? undefined,
     held,
     device.installed,
   );

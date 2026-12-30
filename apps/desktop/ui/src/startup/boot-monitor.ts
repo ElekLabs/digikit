@@ -57,15 +57,20 @@ function staleText(failed: BootFailure[], device: number): string | undefined {
   return `${lead} built for ${age} runtime (${fmtVersion(version)}, this one is ${fmtVersion(own)})`;
 }
 
-function failureLine(count: number, failed: BootFailure[] | undefined, states: ModuleState[], device: number): string {
+function failureLine(
+  count: number,
+  failed: BootFailure[] | undefined,
+  states: ModuleState[],
+  device: number | null,
+): string {
   const head = `${modules(count)} didn't load`;
   if (!failed?.length) return `${head}, and the reason couldn't be read`;
   const allStale = failed.every((f) => f.stale);
-  const why = allStale ? staleText(failed, device) : undefined;
+  const why = allStale && device !== null ? staleText(failed, device) : undefined;
   if (why) return `${head}: ${failed.map((f) => f.label).join(', ')}. ${why}.`;
   const reason = (f: BootFailure) => {
     const state = states.find((s) => stateModule(s) === f.label);
-    const words = f.built === undefined ? undefined : { built: f.built, device };
+    const words = f.built === undefined || device === null ? undefined : { built: f.built, device };
     return (state && moduleReason(state, words)) ?? f.reason;
   };
   const each = failed.map(
