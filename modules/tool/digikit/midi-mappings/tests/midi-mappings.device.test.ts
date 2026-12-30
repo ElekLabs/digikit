@@ -27,7 +27,7 @@ const ROW = 'MIDI Mappings';
 /** A CC number that the firmware gives no meaning. */
 const CC = 20;
 /** The knob that the test presses: encoder E of the FILTER page, the filter frequency of each device: its place in the sound. */
-const KNOB = { key: 'ENCODER E push', place: { dt2: 36, dn2: 67, st: 41 } } as const;
+const KNOB = { key: 'ENCODER E push', place: { dt2: 36, dn2: 67, st: 28 } } as const;
 const WITHIN = { withinMs: 20_000, intervalMs: 20 } as const;
 
 const asking = <T>(h: CardRig, rt: TestRuntime, use: (client: ServiceClient<typeof Mappings>) => Promise<T>): Promise<T> =>
