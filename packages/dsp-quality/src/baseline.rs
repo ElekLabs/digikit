@@ -332,7 +332,7 @@ fn run_case(
         }
         let input = case.signal.block(k, &mut signal_rng);
         rig.draw_hostile_context(&mut context_rng);
-        let block = rig.block(&input, None, false)?;
+        let block = rig.block(&input)?;
         blocks(k + 1);
         if !trace.judge(k, &block, budget) {
             break;

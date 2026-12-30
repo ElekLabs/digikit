@@ -81,10 +81,6 @@ impl<'a> Observer<'a> {
         }
     }
 
-    pub(crate) fn stage(&mut self, stage: Stage) {
-        self.emit(|| Progress::Stage { stage });
-    }
-
     pub(crate) fn blocks(&mut self, id: &str, completed: usize, total: usize) {
         if self.sink.is_some() {
             self.blocks_at(id, completed, total, Instant::now());

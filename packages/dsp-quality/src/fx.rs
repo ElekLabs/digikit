@@ -1,4 +1,4 @@
-//! Run the real master or send hook for one effect on a persistent SHARC rig.
+//! Run the real master hook for one effect on a persistent SHARC rig.
 
 use sharc_native::{GenCore, vectors};
 use sharc_rig::{Call, CallResult, Op, Request, Session};
@@ -14,7 +14,6 @@ const ROW_WORDS: u32 = 24;
 const MAX_ROWS: u32 = 4;
 const MAX_PARAMS: usize = 8;
 const TRACKS: u32 = 16;
-const SEND_TRACK: u32 = 2;
 const BLOCK_WORDS: u32 = 64;
 const SLOT_WORDS: u32 = 16;
 const GUARD_WORDS: u32 = 16;
@@ -28,8 +27,6 @@ const ENABLED: u32 = 3;
 const P0: u32 = 4;
 const MIX: u32 = 13;
 const NFAULT: u32 = 17;
-const ROUTE: u32 = 18;
-const AMT0: u32 = 19;
 
 const CONTEXT: [(&str, u32); 13] = [
     ("M5", 0),
@@ -50,20 +47,15 @@ const CONTEXT: [(&str, u32); 13] = [
 pub(crate) struct FxBlock {
     pub(crate) scratch: [f32; 64],
     pub(crate) master: [f32; 64],
-    pub(crate) ret: [f32; 64],
     pub(crate) instructions: u64,
     pub(crate) implicit_failure: Option<String>,
-    pub(crate) state: Option<Vec<Option<u32>>>,
 }
 
 pub(crate) struct FxRig {
     session: Session,
     desc: [u32; 6],
-    state: u32,
-    state_read_words: u32,
     scratch: u32,
     master_entry: u32,
-    send_entry: u32,
     registers: Vec<(String, usize, u32)>,
     allowed: Vec<(u32, u32)>,
     /// The reserved memory (`.PKBSS`) of the module, which `fill_reserved` writes.
@@ -118,8 +110,8 @@ impl FxRig {
             }
         }
 
-        let (state, state_read_words) = if state_bytes < AUTO_STATE_BYTES {
-            (built.data("_fx_auto_state0")?, AUTO_STATE_BYTES / 4)
+        let state = if state_bytes < AUTO_STATE_BYTES {
+            built.data("_fx_auto_state0")?
         } else {
             // Match reserveLargeStates: the extended state starts after placement, with a poison guard.
             let end = built
@@ -134,7 +126,7 @@ impl FxRig {
                 return Err(format!("FX state ({state_bytes} bytes) exceeds rig L2"));
             }
             fill(&mut pokes, address, words, POISON);
-            (address, words)
+            address
         };
 
         fill(&mut pokes, SLOTS, SLOT_WORDS, 0);
@@ -150,7 +142,6 @@ impl FxRig {
 
         let scratch = built.data("_fx_scratch")?;
         let master_entry = built.pc("_fx_entry")?;
-        let send_entry = built.pc("_fxs_entry")?;
         let registers = registers()?;
         let mut allowed = built.module_data.clone();
         allowed.extend([
@@ -198,11 +189,8 @@ impl FxRig {
         let mut rig = Self {
             session,
             desc: desc_words,
-            state,
-            state_read_words,
             scratch,
             master_entry,
-            send_entry,
             registers,
             allowed,
             reserved,
@@ -216,10 +204,6 @@ impl FxRig {
 
     pub(crate) fn desc(&self) -> [u32; 6] {
         self.desc
-    }
-
-    pub(crate) fn state_bytes(&self) -> u32 {
-        self.desc[3]
     }
 
     pub(crate) fn set_params(&mut self, params: &[f32]) -> Result<(), String> {
@@ -269,32 +253,6 @@ impl FxRig {
         Ok(())
     }
 
-    pub(crate) fn set_send_amount(&mut self, amount: u8) -> Result<(), String> {
-        if amount > 127 {
-            return Err("send amount must be between 0 and 127".into());
-        }
-        let mut pokes = vec![
-            (nw(TABLE) + ROUTE, 1),
-            (
-                nw(TABLE) + AMT0 + SEND_TRACK / 4,
-                u32::from(amount) << (8 * (SEND_TRACK % 4)),
-            ),
-        ];
-        for word in 0..TRACKS / 2 {
-            let slot = 2 * word;
-            pokes.push((nw(FX_SLOTMAP) + word, slot | ((slot + 1) << 16)));
-        }
-        self.session.ops(&[Op::Poke(pokes)])?;
-        Ok(())
-    }
-
-    pub(crate) fn fill_state(&mut self, value: u32) -> Result<(), String> {
-        let mut pokes = Vec::new();
-        fill(&mut pokes, self.state, self.state_bytes() / 4, value);
-        self.session.ops(&[Op::Poke(pokes)])?;
-        Ok(())
-    }
-
     /// Fill the reserved memory of the module with seeded words, as an earlier module can leave it.
     pub(crate) fn fill_reserved(&mut self, seed: u64) -> Result<(), String> {
         let mut rng = PyRandom::new(seed);
@@ -319,7 +277,7 @@ impl FxRig {
     /// clears the declared state. The block count goes on.
     pub(crate) fn switch_off_and_on(&mut self, input: &[f32; 64]) -> Result<FxBlock, String> {
         self.set_enabled(false)?;
-        let block = self.block(input, None, false)?;
+        let block = self.block(input)?;
         self.set_enabled(true)?;
         Ok(block)
     }
@@ -327,30 +285,18 @@ impl FxRig {
     pub(crate) fn block(
         &mut self,
         input: &[f32; 64],
-        send: Option<&[f32; 64]>,
-        read_state: bool,
     ) -> Result<FxBlock, String> {
         let mut pokes = Vec::new();
         write_block(&mut pokes, FX_MASTER, input);
-        let pc = if let Some(send) = send {
-            write_block(&mut pokes, FX_TRACKBUS + SEND_TRACK * BLOCK_WORDS * 4, send);
-            fill(&mut pokes, FX_RETURN, BLOCK_WORDS, 0);
-            self.send_entry
-        } else {
-            self.master_entry
-        };
         pokes.extend([(nw(STACK) - 1, RETURN_SW - 1), (nw(STACK), 0x2000_0ff0)]);
-        let mut reads = vec![
+        let reads = vec![
             (nw(FX_MASTER), BLOCK_WORDS),
             (nw(FX_RETURN), BLOCK_WORDS),
             (nw(self.scratch), BLOCK_WORDS),
             (nw(TABLE) + NFAULT, 1),
         ];
-        if read_state {
-            reads.push((nw(self.state), self.state_read_words));
-        }
         let call = Call {
-            pc,
+            pc: self.master_entry,
             regs: self
                 .registers
                 .iter()
@@ -372,18 +318,15 @@ impl FxRig {
             read_specials: Vec::new(),
         };
         let mut replies = self.session.ops(&[Op::Poke(pokes), Op::Call(call)])?;
-        let mut result = replies.pop().ok_or("the FX rig returned no block result")?;
+        let result = replies.pop().ok_or("the FX rig returned no block result")?;
         let faults = result.reads[3][0].unwrap_or(0);
         let implicit_failure = self.failure(&result, faults)?;
         self.faults = faults;
-        let state = if read_state { result.reads.pop() } else { None };
         Ok(FxBlock {
             master: read_block(&result.reads[0]),
-            ret: read_block(&result.reads[1]),
             scratch: read_block(&result.reads[2]),
             instructions: result.instructions,
             implicit_failure,
-            state,
         })
     }
 

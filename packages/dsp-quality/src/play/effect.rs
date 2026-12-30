@@ -27,7 +27,6 @@ pub(super) fn render(
         first.mix.unwrap_or(1.0).to_bits(),
         true,
     )?;
-    let total: usize = case.steps.iter().map(|step| step.blocks).sum();
     let mut trace = Trace::default();
     for step in &case.steps {
         rig.set_params(&step.values)?;
@@ -47,7 +46,7 @@ pub(super) fn render(
             }
             let k = trace.output.len();
             let input = source.block(k)?;
-            let block = rig.block(&input, None, k + 1 == total)?;
+            let block = rig.block(&input)?;
             trace.input.push(input);
             trace.output.push(if master {
                 block.master

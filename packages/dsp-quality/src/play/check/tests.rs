@@ -2,7 +2,7 @@ use std::{f64::consts::TAU, path::Path};
 
 use serde_json::{Value, json};
 
-use super::{Check, Trace};
+use super::{Check, Heard, Trace};
 
 /// Blocks of two channels from a function of the sample number.
 fn blocks(n: usize, left: impl Fn(f64) -> f64, right: impl Fn(f64) -> f64) -> Vec<[f32; 64]> {
@@ -18,7 +18,14 @@ fn blocks(n: usize, left: impl Fn(f64) -> f64, right: impl Fn(f64) -> f64) -> Ve
 
 fn heard(trace: &Trace, spec: Value) -> (bool, Value) {
     let check: Check = serde_json::from_value(spec.clone()).unwrap();
-    let result = check.evaluate("", "", trace, Path::new(""), spec);
+    let heard = Heard {
+        case: "",
+        module: "",
+        device: "",
+        trace,
+        dir: Path::new(""),
+    };
+    let result = check.evaluate(&heard, spec);
     (result["ok"] == true, result["observed"].clone())
 }
 
