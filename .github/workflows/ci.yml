@@ -429,15 +429,21 @@ jobs:
           retention-days: 14
 
   # The integration tests that need no firmware (docs/TESTING.md "Integration tests in CI"), in the toolchain image (the module
-  # builds need the ColdFire compilers). Affected against the same base as the shards. A test that needs the stock image says so in its
-  # name (vitest.host.config.ts leaves `*.stock.test.ts` out when CI is set); a project whose integration tests cannot run on a runner for
-  # another reason has the tag `integration-local`. control-client (it builds the emulator daemon) is named here instead: its folder is an
-  # input of device tests, so a tag in it would select device runs. Also on a push to main, which saves the caches the pull requests restore.
+  # builds need the ColdFire compilers), in two parts side by side so that neither is the longest job. Affected against the same base
+  # as the shards. A test that needs the stock image says so in its name (`*.stock.test.ts`, `tests/stock_*.rs`) and is left out. A
+  # project whose Vitest integration tests cannot run on a runner for another reason has the tag `integration-local`; control-client
+  # (it builds the emulator daemon) is named here instead: its folder is an input of device tests, so a tag in it would select device
+  # runs. No cache: the repository's cache limit is already full with the shards' builds.
   integration:
+    name: integration (${{ matrix.part }})
     needs: [objects, objects-build, objects-publish, objects-index]
     if: always() && needs.objects.result == 'success' && needs.objects.outputs.present == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [host, rust]
     permissions:
       contents: read
       packages: read
@@ -446,12 +452,16 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     env:
       DIGI_NX_REMOTE: '0'
       BENCHLOCK: '0'
       # a test that lacks an input fails: there are no stock images here, so a misnamed test cannot pass by skipping
       DIGI_REQUIRE_INPUTS: '1'
       GITHUB_TOKEN: ${{ github.token }}
+      BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -464,22 +474,6 @@ jobs:
           path: out/ci-objects
       - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
         run: tar -xf out/ci-objects/objects.tar
-      - name: Caches
-        id: cache
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: &integration-cache |
-            /opt/cargo/registry/index
-            /opt/cargo/registry/cache
-            /opt/cargo/git/db
-            dist/cargo
-            dist/cargo-tests
-            out/native/target
-            .nx/cache
-          key: integration-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-${{ github.sha }}
-          restore-keys: |
-            integration-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
-            integration-${{ runner.os }}-
       - name: Tools
         run: |
           mise trust -q mise.toml
@@ -491,24 +485,49 @@ jobs:
           mise exec rust -- rustup component add rustfmt --toolchain "$toolchain"
           mise exec rust -- rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
       - run: pnpm install --frozen-lockfile
-      - run: cargo fetch --locked
-      - name: Integration tests
+      - run: |
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path runtime/core/src/rs/Cargo.toml
+      - name: Checks and host integration tests
+        if: matrix.part == 'host'
+        run: |
+          pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local,control-client --output-style=static \
+            -t workbench-ts-check repo-check catalog-check test-host-integration 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      # The crates are named here because a crate's Nx target also runs its stock_* tests. The patchkit tests read the core
+      # objects and patchkit.wasm (tools/nx/cached-integration.mjs says the same for the local target).
+      - name: Rust integration tests
+        if: matrix.part == 'rust'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-        run: >-
-          pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local,control-client --output-style=static
-          -t workbench-ts-check repo-check catalog-check test-host-integration
+          DIGI_REQUIRE_TOOLCHAINS: '1'
+        run: |
+          affected="$(pnpm --silent nx:pilot show projects --affected --base="$BASE" --json)"
+          crates() { for c in "$@"; do if grep -qF "\"$c\"" <<< "$affected"; then printf -- '-p %s ' "$c"; fi; done; }
+          tests="$(crates patchkit patchkit-tools)"
+          whole="$(crates dkrt-input-keys dkrt-view-stack dkcontrols dkrt-focus)"
+          cargo_test() { node tools/nx/rust-env.mjs -- cargo nextest run "$@" --release --locked --offline --target-dir dist/cargo-tests; }
+          {
+            if grep -q -- '-p patchkit ' <<< "$tests"; then
+              pnpm nx:pilot run-many -t build-objects -p 'core/*,core/services/*' --output-style=static
+              pnpm nx:pilot run patchkit:wasm --output-style=static
+            fi
+            if [ -n "$tests" ]; then cargo_test $tests --bins --test '*' -E 'not binary(/^stock_/)'; fi
+            if [ -n "$whole" ]; then cargo_test $whole; fi
+            pnpm nx:pilot affected --base="$BASE" --exclude='*,!core/runtime' -t rust-tests-integration --output-style=static
+          } 2>&1 | tee "$RUNNER_TEMP/tests.log"
       - name: Summary
         if: always()
         run: |
-          stock="$(git ls-files '*/tests/stock_*' '*.stock.test.ts' | xargs grep -hE '^\s*#\[test\]|^\s*(test|it)(\.each\(.*)?\(' | wc -l)"
-          echo "Stay on the Mac (mise run test:integration): ${stock} tests that need a stock image, and the DSP, assembly, wasm, Python and integration-local targets." >> "$GITHUB_STEP_SUMMARY"
-      - name: Save caches
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: *integration-cache
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          # the counts that nextest, cargo test and Vitest print
+          ran="$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/tests.log" 2> /dev/null | awk '
+            /Summary \[/ { for (i = 2; i <= NF; i++) if ($i ~ /^tests?$/) { split($(i - 1), c, "/"); n += c[1]; break } }
+            /test result:/ { for (i = 2; i <= NF; i++) if ($i == "passed;") n += $(i - 1) }
+            /^ *Tests +[0-9]/ { for (i = 2; i <= NF; i++) if ($i == "passed") n += $(i - 1) }
+            END { print n + 0 }')"
+          stock="$(git ls-files '*/tests/stock_*.rs' '*.stock.test.ts' | xargs grep -hE '^\s*#\[test\]|^\s*(test|it)(\.each\(.*)?\(' | wc -l)"
+          {
+            echo "Integration tests run by this part (${{ matrix.part }}): ${ran}."
+            echo "Not run in CI, about 2,900 of the level (counted 2026-12-30; \`mise run test:ledger\` lists them): ${stock} that need a stock image (counted now), and the DSP, assembly, wasm, Python and integration-local ones. They run with \`mise run test:integration\` on a developer machine."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The required check `test`: green only when every shard and the integration job are. Runs also when one failed or was skipped, to say so
   # (a skipped required check passes). `integration` is skipped on the weekly and dispatched runs, and while the toolchain image of a new recipe

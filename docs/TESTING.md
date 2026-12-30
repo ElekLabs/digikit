@@ -32,7 +32,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 
 ## Integration tests in CI
 
-The CI job `integration` runs the integration tests that need no firmware, in the toolchain image, `nx affected` against the same base as the shards, with its own caches (saved by a push to `main`). No firmware and nothing derived from it goes to GitHub: the runner has no stock image, and the job sets `DIGI_REQUIRE_INPUTS=1`, so a test that asks for a missing input fails.
+The CI job `integration` runs the integration tests that need no firmware, in the toolchain image, in two parts side by side (`host` and `rust`), affected against the same base as the shards. It uses no cache (the repository's cache limit is full with the shards' builds). No firmware and nothing derived from it goes to GitHub: the runner has no stock image, and the job sets `DIGI_REQUIRE_INPUTS=1`, so a test that asks for a missing input fails. The required check `test` waits for both parts.
 
 A test says by its name what keeps it on a developer's machine:
 
@@ -43,7 +43,14 @@ A test says by its name what keeps it on a developer's machine:
 | `tests/artifact_*.rs` (patchkit) | needs something we build (objects, the ColdFire toolchain, the wasm), no firmware |
 | project tag `integration-local` | the project's integration tests cannot run on a runner: a browser, the SHARC generated core, or too slow (`control-client`, which builds the emulator daemon, is excluded in `ci.yml`: a change in its folder selects device tests) |
 
-CI runs `workbench-ts-check`, `repo-check`, `catalog-check` and `test-host-integration`. All other integration targets run on the Mac with `mise run test:integration`.
+CI runs these, when their project is affected:
+
+| Part | Runs |
+| --- | --- |
+| `host` | `workbench-ts-check`, `repo-check`, `catalog-check`, `test-host-integration` |
+| `rust` | `tests/*.rs` and the binaries' tests of `patchkit` and `patchkit-tools` without `stock_*`; the tests of `dkrt-input-keys`, `dkrt-view-stack`, `dkcontrols`, `dkrt-focus`; `core/runtime:rust-tests-integration` |
+
+The `rust` part calls cargo itself for the named crates, because `patchkit:rust-tests-integration` also runs the `stock_*` tests. A new crate with integration tests that need no firmware is added by name in `.github/workflows/ci.yml`. The job summary says how many tests ran. All other integration targets run on the Mac with `mise run test:integration`.
 
 ## Which check for which change
 
