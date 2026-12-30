@@ -35,6 +35,9 @@ export interface Case {
   sample?: [number, number, number];
 }
 
+/** The seed of the second start of a case that runs from two. */
+export const START_SEED = 0x5eed1234;
+
 export const wordsAt = (c: Case, k: number): Words => (c.words.length > 1 ? c.words[k]! : c.words[0]!);
 
 const defaults = (sp: MachineSpec): Words => sp.params.map((p) => [p.id, p.default]);
@@ -226,6 +229,8 @@ export interface FxCase {
   blocks: number;
   words: number[][];
   toggle: number;
+  /** run twice from two different starts, and the outputs must be the same */
+  anyStart?: true;
 }
 
 export const fxWordsAt = (c: FxCase, k: number): number[] => (c.words.length > 1 ? c.words[k]! : c.words[0]!);
@@ -239,7 +244,7 @@ export function fxCases(nParams: number): FxCase[] {
   const add = (group: string, name: string, signal: FxSignal, blocks: number, words: number[][], toggle = 0): void => {
     out.push({ group, name, signal, blocks, words, toggle });
   };
-  const { signals, parameters, modulation, switching, long } = FX_BASELINE;
+  const { signals, parameters, modulation, switching, long, start } = FX_BASELINE;
   for (const input of signals.inputs) add('signals', input, input, signals.blocks, [zero]);
   for (const [tag, w] of [
     ['min', zero],
@@ -267,5 +272,7 @@ export function fxCases(nParams: number): FxCase[] {
   for (const { input, blocks, interval } of switching)
     add('switching', `toggle-every-${interval}/${input}`, input, blocks, [mid], interval);
   add('long', `long/${long.input}`, long.input, long.blocks, [mid]);
+  add('start', `any-start-state/${start.input}`, start.input, start.blocks, [mid]);
+  out.at(-1)!.anyStart = true;
   return out;
 }

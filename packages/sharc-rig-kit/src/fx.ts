@@ -166,6 +166,8 @@ export class FxRig {
   lastCtx: Context = {};
   private readonly rows: Row[];
   private readonly extendedStates = new Map<number, Range>();
+  /** The declared size of each state that the rig reserved: the effect may write that far and no further. */
+  private readonly ownStates = new Map<number, Range>();
   private readonly ctxRng: PyRandom;
   private readonly q = new OpQueue();
   private port!: RigPort;
@@ -245,7 +247,11 @@ export class FxRig {
     this.rows.forEach((row, i) => {
       if (!row.pc || row.state) return;
       const [, , , bytes] = this.descWords(row.desc ?? '_te_desc');
-      if (bytes === undefined || bytes < FX_AUTO_STATE_BYTES) return;
+      if (bytes === undefined) return;
+      if (bytes < FX_AUTO_STATE_BYTES) {
+        this.ownStates.set(i, { address: this.built.data[this.stateSymbol(i)]!, bytes });
+        return;
+      }
       const address = Math.ceil(end / 8) * 8;
       const words = bytes / 4 + FX_STATE_GUARD_WORDS;
       end = address + words * 4;
@@ -268,6 +274,21 @@ export class FxRig {
 
   private stateSymbol(i: number): string {
     return this.rows[i]!.state || `_fx_auto_state${i}`;
+  }
+
+  /**
+   * Start row I from a seeded pattern in place of NaN words: its declared state and the zeroed data of the modules. An
+   * effect's output must be the same from either start.
+   */
+  fillStart(i: number, seed: number): void {
+    const rng = new PyRandom(seed);
+    const [, , , bytes] = this.descWords(this.rows[i]!.desc ?? '_te_desc');
+    const zeroed = this.built.inits
+      .filter((init) => init.bss && this.built.moduleData.some((r) => r.address === init.address))
+      .map((init) => ({ address: init.address, bytes: init.bytes.length }));
+    for (const range of [{ address: this.stateAddress(i), bytes: bytes! }, ...zeroed])
+      for (let k = 0; k < Math.floor(range.bytes / 4); k++)
+        this.q.poke(nw(range.address) + k, rng.randRange(0, 2 ** 31));
   }
 
   /** Write a DM word (normal-word address) for the following calls. */
@@ -459,6 +480,7 @@ export class FxRig {
       { address: this.built.data._fx_scratch!, bytes: 4 * 64 },
       ...this.built.moduleData,
       ...this.extendedStates.values(),
+      ...this.ownStates.values(),
       { address: STACK - stackBytes, bytes: stackBytes },
     ];
   }

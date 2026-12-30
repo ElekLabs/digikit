@@ -66,6 +66,8 @@ pub(crate) struct FxRig {
     send_entry: u32,
     registers: Vec<(String, usize, u32)>,
     allowed: Vec<(u32, u32)>,
+    /// The declared state and the zeroed data of the module, which `fill_start` writes.
+    zeroed: Vec<(u32, u32)>,
     nearby: [(u32, u32, &'static str); 4],
     faults: u32,
 }
@@ -164,6 +166,20 @@ impl FxRig {
             ),
             (TABLE, (MAX_ROWS + 1) * ROW_WORDS * 4, "the chain table"),
         ];
+        let mut zeroed = vec![(state, state_bytes)];
+        zeroed.extend(
+            built
+                .inits
+                .iter()
+                .filter(|init| {
+                    init.bss
+                        && built
+                            .module_data
+                            .iter()
+                            .any(|&(address, _)| address == init.address)
+                })
+                .map(|init| (init.address, init.bytes.len() as u32)),
+        );
         let request = Request {
             return_sw: RETURN_SW,
             breaks: vec![STOCK_BP],
@@ -188,6 +204,7 @@ impl FxRig {
             send_entry,
             registers,
             allowed,
+            zeroed,
             nearby,
             faults: 0,
         };
@@ -272,6 +289,19 @@ impl FxRig {
     pub(crate) fn fill_state(&mut self, value: u32) -> Result<(), String> {
         let mut pokes = Vec::new();
         fill(&mut pokes, self.state, self.state_bytes() / 4, value);
+        self.session.ops(&[Op::Poke(pokes)])?;
+        Ok(())
+    }
+
+    /// Start from a seeded pattern in place of NaN words. An effect's output must be the same from either start.
+    pub(crate) fn fill_start(&mut self, seed: u64) -> Result<(), String> {
+        let mut rng = PyRandom::new(seed);
+        let pokes = self
+            .zeroed
+            .iter()
+            .flat_map(|&(address, bytes)| (0..bytes / 4).map(move |i| nw(address) + i))
+            .map(|word| (word, rng.rand_below(1 << 31)))
+            .collect();
         self.session.ops(&[Op::Poke(pokes)])?;
         Ok(())
     }

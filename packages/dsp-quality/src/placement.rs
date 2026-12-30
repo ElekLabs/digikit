@@ -70,10 +70,10 @@ impl FxBuild {
             .flatten()
             .copied()
             .collect::<Vec<_>>();
-        // Retain the original rig's four auto-states and step word for placement and hashing.
+        // Retain the original rig's four auto-states and step word for placement and hashing. A state is not module data: an
+        // effect may write its declared size of it (`FxRig`).
         for i in 0..AUTO_STATES {
             layout.data.insert(format!("_fx_auto_state{i}"), layout.end);
-            module_data.push((layout.end, AUTO_STATE_BYTES));
             layout.add_init(vec![0; AUTO_STATE_BYTES as usize], true)?;
         }
         layout.data.insert("_dk_step".into(), layout.end);

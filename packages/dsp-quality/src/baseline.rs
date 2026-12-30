@@ -27,6 +27,8 @@ const MASTER_BOUND: f32 = 8.0;
 const HOOK_HEALTH: &str = "hook health";
 const MASTER_PEAK: &str = "master peak";
 const INSTRUCTION_BUDGET: &str = "instruction budget";
+const ANY_START: &str = "same from any start";
+const FILL_SEED: u64 = 0x5eed1234;
 
 pub(crate) fn run(
     built: &FxBuild,
@@ -60,8 +62,10 @@ pub(crate) fn run(
                 tap: Some("fx-master".into()),
                 total_blocks: Some(case.blocks),
                 check_names: [HOOK_HEALTH, MASTER_PEAK, INSTRUCTION_BUDGET]
+                    .into_iter()
+                    .chain(case.any_start.then_some(ANY_START))
                     .map(str::to_owned)
-                    .to_vec(),
+                    .collect(),
             })
             .collect(),
     });
@@ -73,9 +77,17 @@ pub(crate) fn run(
             let id = case_id(FILE, index);
             progress.start_case(&id);
             let rig = first_rig.take().map_or_else(open, Ok);
+            // the same case again, from the other start
+            let other = case.any_start.then(|| {
+                open().and_then(|mut rig| {
+                    rig.fill_start(FILL_SEED)?;
+                    run_case(&case, &mut rig, &knobs, u64::MAX, |_| {})
+                })
+            });
             let result = case_result(
                 &case,
                 rig,
+                other,
                 &knobs,
                 effect_budget,
                 &linked,
@@ -129,6 +141,7 @@ fn effect_budget() -> Result<u64, String> {
 fn case_result(
     case: &Case,
     rig: Result<FxRig, String>,
+    other: Option<Result<Trace, String>>,
     knobs: &[[f32; 2]],
     effect_budget: u64,
     linked: &str,
@@ -159,7 +172,25 @@ fn case_result(
             return result;
         }
     };
-    let checks = report_checks(case, device, &trace, effect_budget);
+    let mut checks = report_checks(case, device, &trace, effect_budget);
+    match other {
+        Some(Ok(other)) => {
+            let failure = first_difference(&trace.masters, &other.masters);
+            checks.push(evidence(
+                case,
+                device,
+                ANY_START,
+                failure.as_deref(),
+                json!({"checkedBlocks": trace.masters.len()}),
+                json!({"outputEqual": true, "seed": FILL_SEED}),
+            ));
+        }
+        Some(Err(message)) => {
+            result["message"] = json!(message);
+            return result;
+        }
+        None => {}
+    }
     result["status"] = json!(if checks.iter().all(|check| check["ok"] == true) {
         "pass"
     } else {
@@ -176,6 +207,24 @@ fn case_result(
         "worstBlockInstructions": trace.worst,
     });
     result
+}
+
+/// Where two runs of one case give other words, if they do.
+fn first_difference(a: &[[f32; 64]], b: &[[f32; 64]]) -> Option<String> {
+    if a.len() != b.len() {
+        return Some(format!(
+            "{} blocks from one start and {} from the other",
+            a.len(),
+            b.len()
+        ));
+    }
+    a.iter().zip(b).enumerate().find_map(|(block, (a, b))| {
+        let sample = (0..64).find(|&i| a[i].to_bits() != b[i].to_bits())?;
+        Some(format!(
+            "the output depends on the start state: block {block} sample {sample} is {} from NaN words and {} from a seeded fill",
+            a[sample], b[sample]
+        ))
+    })
 }
 
 fn report_checks(case: &Case, device: &str, trace: &Trace, effect_budget: u64) -> Vec<Value> {
@@ -223,6 +272,7 @@ struct Trace {
     hook_failure: Option<String>,
     master_failure: Option<String>,
     budget_failure: Option<String>,
+    masters: Vec<[f32; 64]>,
 }
 
 fn run_case(
@@ -266,6 +316,7 @@ fn run_case(
             break;
         }
         trace.master_blocks += 1;
+        trace.masters.push(block.master);
         for (index, &sample) in block.master.iter().enumerate() {
             if sample.is_finite() {
                 let peak = trace.master_peak.unwrap_or(0.0).max(sample.abs());

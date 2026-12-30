@@ -11,7 +11,7 @@ import {
   machineBudgetFailure,
   signalBlock,
 } from './checks.ts';
-import { fxCases, fxWordsAt, machineCases, wordsAt, type Case, type FxCase } from './cases.ts';
+import { fxCases, fxWordsAt, machineCases, START_SEED, wordsAt, type Case, type FxCase } from './cases.ts';
 import { P0, FxRig, type FxBlock, type FxRigOptions } from './fx.ts';
 import { MACHINE_BASELINE } from './machine-baseline.ts';
 import { MachineRig, type MachineBlock, type MachineRigOptions } from './machine.ts';
@@ -224,12 +224,15 @@ export async function runFxCase(
   { onBlock, ...options }: FxCaseOptions = {},
 ): Promise<CaseResult> {
   const t0 = performance.now();
-  const rig = await FxRig.open([{ pc: sp.process, state: sp.state, desc: sp.desc }], {
-    sources: sp.sources,
-    seed,
-    recordStores: true,
-    ...options,
-  });
+  const open = () =>
+    FxRig.open([{ pc: sp.process, state: sp.state, desc: sp.desc }], {
+      sources: sp.sources,
+      seed,
+      recordStores: true,
+      ...options,
+    });
+  const masters: number[][] = [];
+  const rig = await open();
   try {
     const rng = new PyRandom(seed);
     const stack = desc[5]!;
@@ -256,8 +259,10 @@ export async function runFxCase(
         failure = fxBudgetFailure(where, b.instructions, effectBudget);
       }
       if (failure) break;
+      masters.push(b.master);
       onBlock?.(b, k, input);
     }
+    if (c.anyStart && failure === null) failure = await otherStart(open, sp, c, seed, masters);
     return {
       group: c.group,
       name: c.name,
@@ -267,6 +272,32 @@ export async function runFxCase(
       failure: failure ? `${fxLabel(sp)} ${failure}` : null,
       seconds: seconds(t0),
     };
+  } finally {
+    await rig.close();
+  }
+}
+
+/** The second run of a case from the other start state; where its output differs from `masters`, or null. */
+async function otherStart(
+  open: () => Promise<FxRig>,
+  sp: FxSpec,
+  c: FxCase,
+  seed: number,
+  masters: readonly number[][],
+): Promise<string | null> {
+  const rig = await open();
+  try {
+    rig.fillStart(0, START_SEED);
+    const rng = new PyRandom(seed);
+    for (let k = 0; k < c.blocks; k++) {
+      const words = fxWordsAt(c, k).map((w, j) => fxWord(sp, j, w));
+      words.forEach((w, j) => rig.setRowWord(0, P0 + j, w));
+      const b = await rig.block(signalBlock(c.signal, k, rng));
+      const i = b.master.findIndex((x, at) => !Object.is(x, masters[k]![at]));
+      if (i >= 0)
+        return `case ${c.group}/${c.name}: the output depends on the start state: block ${k} sample ${i} is ${masters[k]![i]} from NaN words and ${b.master[i]} from a seeded fill`;
+    }
+    return null;
   } finally {
     await rig.close();
   }

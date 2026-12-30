@@ -9,6 +9,7 @@ fn hook_failure_does_not_pass_unexecuted_peak_and_budget_checks() {
         blocks: 24,
         words: matrix::Words::All(0),
         toggle: None,
+        any_start: false,
     };
     let trace = Trace {
         blocks: 1,
