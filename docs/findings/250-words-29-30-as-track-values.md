@@ -40,7 +40,12 @@ The gate hook can come from the card too: the machines service already hooks thi
 
 - Other readers of words 28 to 30 (sample loading, the borrowed pool slots, the picker, slices).
 - LFO destination list and default fill for a parameter on 29 or 30: the machine row has no field for it.
-- A sixth SHOT parameter on position 7 made the module fail its load with `E_FORMAT` in a throwaway build; the cause was not looked for.
+
+## A change to SHOT, and page binds **[D]**
+
+With 0x1200 and 0x3400 written into words 29 and 30 on each of the seven stock machines, the change to SHOT left both at 0. So a sound starts with 0 there on a change to SHOT too.
+
+A SHOT page can bind a parameter only if the machine's knob list names it (`ck_native`, `services/machines`), else the module fails its load with `E_FORMAT`. A throwaway build that left a bound parameter out of the list failed that way; a sixth parameter as such was not shown to fail. A parameter on word 29 or 30 has no knob position, so this check needs a rule for it.
 
 ## Digitone II spare words **[D]**
 
