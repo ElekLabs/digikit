@@ -504,7 +504,7 @@ jobs:
           stock="$(git ls-files '*/tests/stock_*' '*.stock.test.ts' | xargs grep -hE '^\s*#\[test\]|^\s*(test|it)(\.each\(.*)?\(' | wc -l)"
           echo "Stay on the Mac (mise run test:integration): ${stock} tests that need a stock image, and the DSP, assembly, wasm, Python and integration-local targets." >> "$GITHUB_STEP_SUMMARY"
       - name: Save caches
-        if: always()
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6.1.0
         with:
           path: *integration-cache
