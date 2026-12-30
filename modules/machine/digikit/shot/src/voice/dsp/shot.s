@@ -31,8 +31,8 @@
 //
 // State per voice (all cleared at note-on): the word indices are the SHOT_ST_* defines below. First the fine cursor of the reader
 // (dsp/sample/pcm16_stereo_fine.inc): start, end, index, fraction, rate, done, then the reader's own words. Behind it the epoch (token),
-// base_l, base_r, the gain pair [start, step] for the gain ramp (written every block), the source rate in Hz, the pool index, the play mode
-// 0 .. 3 (every block), the adapter's return address (I13) across the kernel call, the frame count of the sample, out, out_r (the output
+// base_l, base_r, the sample's frame count, the gain pair [start, step] for the gain ramp (written every block), the source rate in Hz, the pool index, the play mode
+// 0 .. 3 (every block), the adapter's return address (I13) across the kernel call, out, out_r (the output
 // pointer pair for the reader) and the note's playhead stamp.
 //
 // The reader: at its own pitch (MIDI note 60, PITCH 64, a 48 kHz sample) a note reads exact frames; else six frames at twice the rate, halved by
@@ -62,15 +62,16 @@
 #define SHOT_ST_DONE 5
 // The reader's own state follows the six cursor words; the voice's words follow that.
 #define SHOT_ST_EPOCH (6 + DK_SAMPLE_FINE_STATE_WORDS)
+// BASE_L, BASE_R, FRAMES are the sample as the reader takes it: keep them together.
 #define SHOT_ST_BASE_L (SHOT_ST_EPOCH + 1)
 #define SHOT_ST_BASE_R (SHOT_ST_EPOCH + 2)
-#define SHOT_ST_GAIN_START (SHOT_ST_EPOCH + 3)
-#define SHOT_ST_GAIN_STEP (SHOT_ST_EPOCH + 4)
-#define SHOT_ST_RATE_HZ (SHOT_ST_EPOCH + 5)
-#define SHOT_ST_POOL (SHOT_ST_EPOCH + 6)
-#define SHOT_ST_MODE (SHOT_ST_EPOCH + 7)
-#define SHOT_ST_RET (SHOT_ST_EPOCH + 8)
-#define SHOT_ST_FRAMES (SHOT_ST_EPOCH + 9)
+#define SHOT_ST_FRAMES (SHOT_ST_EPOCH + 3)
+#define SHOT_ST_GAIN_START (SHOT_ST_EPOCH + 4)
+#define SHOT_ST_GAIN_STEP (SHOT_ST_EPOCH + 5)
+#define SHOT_ST_RATE_HZ (SHOT_ST_EPOCH + 6)
+#define SHOT_ST_POOL (SHOT_ST_EPOCH + 7)
+#define SHOT_ST_MODE (SHOT_ST_EPOCH + 8)
+#define SHOT_ST_RET (SHOT_ST_EPOCH + 9)
 #define SHOT_ST_OUT_L (SHOT_ST_EPOCH + 10)
 #define SHOT_ST_OUT_R (SHOT_ST_EPOCH + 11)
 #define SHOT_ST_STAMP (SHOT_ST_EPOCH + 12)
@@ -317,7 +318,7 @@ _shot_render_ranged:
     R1 = DM(SHOT_ST_DONE, I3);
     R1 = R1 OR R4;
     DM(SHOT_ST_DONE, I3) = R1;
-    // One stereo read: R4 = the plane bases [base_l, base_r] (SHOT_ST_BASE_L and _R), R8 = the output pointers [out, out_r] (SHOT_ST_OUT_L and _R),
+    // One stereo read: R4 = the sample [base_l, base_r, frames] (SHOT_ST_BASE_L, _R and SHOT_ST_FRAMES), R8 = the output pointers [out, out_r] (SHOT_ST_OUT_L and _R),
     // R12 = the fine cursor (the words before SHOT_ST_EPOCH). The pointers are byte addresses of the state, which is how the adapters enter (finding 111).
     R0 = DM(DK_IN_W_OUT, I2);
     DM(SHOT_ST_OUT_L, I3) = R0;

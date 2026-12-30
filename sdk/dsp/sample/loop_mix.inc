@@ -9,7 +9,7 @@
 //   reads   sample/loop_reads.inc: the reads of a loop with its own first frame or a fade.
 //   mixers  this file: samples and weights in, samples out, no state.
 //   curve   sample/loop_curve.inc: equal power.
-//   model   tests/support/loop_fade_ref.py gives the same numbers.
+//   judge   tests/support/loop_signal.py: the signal that a loop with its fade should be.
 //
 // _dk_loop_mix_frames (private entry: CALL, return with RTS), two frames of both planes a round, by SIMD:
 //   I0, I2   byte addresses of the first frame that goes out, left and right

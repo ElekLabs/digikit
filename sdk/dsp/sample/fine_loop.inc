@@ -29,6 +29,7 @@ _dk_fine_take_loop:
     R14 = DM(DK_FINE_L_RATE, I5);
     R15 = DM(DK_FINE_L_MODE, I5);
     R2 = DM(DK_FINE_L_DONE, I5);
+    R9 = DM(DK_FINE_L_FRAMES, I5);
     CALL _dk_loop_fade_take;
     DM(DK_FINE_L_FIRST, I5) = R0;
     DM(_dk_loop_reads_first) = R0;

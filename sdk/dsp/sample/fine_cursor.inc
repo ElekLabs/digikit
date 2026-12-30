@@ -5,6 +5,25 @@
 #define DK_SAMPLE_FINE_CURSOR_INC
 
 .SECTION/PM seg_pmco;
+// The cursor's piece cut to the sample: 0 <= start, end <= frames, the third word of the sources. FRAMES = that word.
+// Clobbers R0-R3, I4, I1; I0 stays the caller's state.
+_dk_fine_bounds:
+    I4 = DM(DK_FINE_L_SOURCES, I5);
+    I1 = DM(DK_FINE_L_CURSOR, I5);
+    R0 = 0;
+    NOP;
+    R3 = DM(2, I4);
+    R1 = DM(0, I1);
+    R2 = DM(1, I1);
+    R1 = MAX(R1, R0);
+    R2 = MAX(R2, R0);
+    R1 = MIN(R1, R3);
+    R2 = MIN(R2, R3);
+    DM(0, I1) = R1;
+    DM(1, I1) = R2;
+    DM(DK_FINE_L_FRAMES, I5) = R3;
+    RTS;
+
 // The cursor that _dk_fine_advance found, and silence behind the voice's last frame.
 _dk_fine_store:
     I1 = DM(DK_FINE_L_CURSOR, I5);

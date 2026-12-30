@@ -68,6 +68,8 @@ _dk_loop_reads_lead:
 _dk_loop_reads_lead_back:
     R4 = 3;
     R4 = R6 - R4;
+    R0 = DM(_dk_loop_reads_first);        // not past the loop's far side, in a loop shorter than that
+    R4 = MAX(R4, R0);
 _dk_loop_reads_lead_run:
     CALL _dk_loop_reads_count;
     R8 = PASS R0;

@@ -1,8 +1,9 @@
-"""Reference tables of the shot sound checks: the output of its float32 Python model, the data that the old Python tests compared the routine with.
+"""Pins of the shot sound checks: a float32 Python model that follows the reader's own steps gives the same numbers as the routine. They guard against
+an accidental change of those numbers and are no proof that they are right (tests/support/loop_signal.py and the attack test judge that).
 
     uv run python -m tools.devtools.rig_refs modules/machine/digikit/shot [--check]
 
-Run through tools/devtools/rig_refs.py. The tables are the pin once the model is retired."""
+Run through tools/devtools/rig_refs.py. Changing a table is a re-pin."""
 
 from __future__ import annotations
 
@@ -365,10 +366,10 @@ def generate(check: bool) -> None:
     for device in ALL:
         limits = (
             # the first block is the note-on block
-            [("first", 6696), ("steady", '"claim"')]
+            [("first", 6712), ("steady", '"claim"')]
             if device in PAIRED
             # the first block is the silent trig block, the note-on runs in the second; "idle" is the last block
-            else [("steady", 7325), ("idle", '"claim"')]
+            else [("steady", 7341), ("idle", '"claim"')]
         )
         case(
             f"instruction count is inside the ceiling ({device_label(device)})",
@@ -848,8 +849,9 @@ def generate(check: bool) -> None:
         )
     header = (
         "# the shot machine on the SHARC-only rig (replaces the retired Python test).\n"
-        "# The tables ref/*.f32 are the output of the Python reader model of that test for the same scenarios (tools/devtools/rig_refs.py shot); the PCM of\n"
-        "# the pool entries is ref/pcm-*.i16 (the numpy generator's int16 words). The count word of the pool's control set is checked after every block.\n\n"
+        "# The tables ref/*.f32 are pins: a guard against an accidental change of the numbers, not proof that they are right. A Python model that follows the\n"
+        "# reader's own steps writes them (tools/devtools/rig_refs.py shot); the PCM of the pool entries is ref/pcm-*.i16 (the numpy generator's int16 words).\n"
+        "# The count word of the pool's control set is checked after every block.\n\n"
     )
     if not check:
         (out / "shot.toml").write_text(header + "\n".join(cases))

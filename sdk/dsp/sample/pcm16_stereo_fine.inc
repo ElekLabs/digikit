@@ -2,10 +2,18 @@
 // frames at twice the output rate and halved by a half-band filter, so that it aliases far less.
 //
 // _dk_sample_pcm16_stereo_fine / dk_sample_pcm16_stereo_fine.  (dsp/contract/call.inc convention, 32 outputs per plane)
-//   R4  = [left, right] source bases, R8 = [left, right] output bases: as in _dk_sample_pcm16_stereo_linear.
+//   R4  = the sample: [left base, right base, frames]. The planes hold `frames` frames.
+//   R8  = [left, right] output bases, as in _dk_sample_pcm16_stereo_linear.
 //   R12 = the fine cursor: the six words of the sample cursor (start, end, index, fraction, rate, done + loop bit),
-//         then DK_SAMPLE_FINE_STATE_WORDS words of the reader's own state. The caller zeroes the state at note-on.
-//   Bounds, loop, reverse, done and the cursor after the block are those of the linear reader, bit for bit.
+//         then DK_SAMPLE_FINE_STATE_WORDS words of the reader's own state.
+//   Loop, reverse, done and the cursor after the block are those of the linear reader, bit for bit.
+//
+// _dk_sample_pcm16_stereo_fine_reset / dk_sample_pcm16_stereo_fine_reset.: R12 = the fine cursor. Clears the reader's state,
+//   for a note-on; the cursor's six words stay. No machine needs to know the state's size beyond reserving it.
+//
+// BOUNDS are the reader's: it cuts start and end to [0, frames], the loop's first frame to [start, end], and the fade to
+//   the loop's length, forwards to first, backwards to frames - end. So whatever the caller gives, no frame outside the
+//   sample is read. start and end are written back cut.
 //
 // WHICH WAY A NOTE IS READ
 //   direct  while the rate is 1 or -1 with fraction 0 (the sample at its own pitch): the linear reader, exact frames.
@@ -33,8 +41,8 @@
 //   `fade` frames of the loop (backwards the first) into the frames one loop length before (after) them, at equal power
 //   (sample/loop_fade.inc: when a new one holds; sample/loop_reads.inc: what is read). At the original pitch the frames
 //   outside the fade are exact; in a short loop with a fade, to one int16 step (sample/loop_reads_short.inc).
-//   FRAMES READ: from first - fade forwards, up to end + fade backwards. The reader cuts the fade to the loop's length and,
-//   forwards, to first. It does not know how many frames the sample has: the caller keeps end + fade within them.
+//   FRAMES READ: from first - fade forwards, up to end + fade backwards (see BOUNDS). Under the first pass of a note, a loop of
+//   under 5 frames holds its far frame instead of going round.
 //   Accepted limits: 2,743 instructions added in the worst block, 3.5 KB of code and data.
 // SIMD (dsp/util/simd.inc) in both stages; the reader keeps the S registers for its caller.
 // Cost in instructions with the DK_CALL, stereo (mono is the same): 2,670 a block in range; about 4,000 worst measured (a
@@ -89,6 +97,8 @@
 #define DK_FINE_L_OWN 15
 // 1 when the cursor has been round the loop and is in it
 #define DK_FINE_L_GONE 16
+// the sample's frames
+#define DK_FINE_L_FRAMES 17
 
 // I5 = the locals (kept by the reader's callees). R12 = the cursor after a call.
 #define DK_FINE_LINEAR(OUTS, CURSOR, RETURN_LABEL) \
@@ -115,6 +125,23 @@
 END_LABEL: R2 = PASS R0, R0 = DM(I0, M6), PM(I8, M14) = R2
 
 .SECTION/PM seg_pmco;
+.GLOBAL _dk_sample_pcm16_stereo_fine_reset;
+.GLOBAL dk_sample_pcm16_stereo_fine_reset.;
+_dk_sample_pcm16_stereo_fine_reset:
+dk_sample_pcm16_stereo_fine_reset.:
+    DK_ENTER(1);
+    DK_SAVE(2, R3);
+    I4 = R12;
+    M4 = 6;
+    R0 = 0;
+    NOP;
+    MODIFY(I4, M4) (NW);
+    LCNTR = DK_SAMPLE_FINE_STATE_WORDS, DO _dk_fine_reset_end UNTIL LCE;
+_dk_fine_reset_end: DM(I4, M6) = R0;
+    DK_RETADDR;
+    NOP; NOP; NOP;
+    DK_LEAVE(R3, 2);
+
 .GLOBAL _dk_sample_pcm16_stereo_fine;
 .GLOBAL dk_sample_pcm16_stereo_fine.;
 _dk_sample_pcm16_stereo_fine:
@@ -180,6 +207,7 @@ dk_sample_pcm16_stereo_fine.:
     R13 = DM(DK_FINE_S_RATE, I0);         // the last block's rate
     DM(DK_FINE_L_MODE, I5) = R15;
     DM(DK_FINE_L_LAST_RATE, I5) = R13;
+    CALL _dk_fine_bounds;
     CALL _dk_fine_take_loop;
     R9 = DM(3, I1);
     R14 = DM(DK_FINE_L_RATE, I5);
@@ -490,6 +518,6 @@ _dk_fine_fades:
 .VAR _dk_fine_fade[64];
 .VAR _dk_fine_fade_outs[2];
 .VAR _dk_fine_copy[6];
-.VAR _dk_fine_local[17];
+.VAR _dk_fine_local[18];
 .VAR _dk_fine_held_cursor;
 .VAR _dk_fine_held_outputs;
