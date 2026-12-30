@@ -270,5 +270,5 @@ pub type DkBindingsStoresFn = unsafe extern "C" fn() -> u32;
 /// `dk_param_receive`: Sets a value that arrived from outside, with the result of a stock MIDI CC: the value changes, in live recording the step is locked, and nothing is sent back over MIDI. A held key does not refuse it.
 pub type DkParamReceiveFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: i32) -> i32;
 
-/// `dk_sample_viewport_loop`: Gives the loop start marker, the third one, when your plot has one. Call it before `dk_sample_viewport_sync` or `dk_sample_viewport_enter` of the same draw. A frame that differs from the last one becomes the active marker and the view follows it; the first one after a new sample is only taken. A change of START or END in the same draw goes first.
+/// `dk_sample_viewport_loop`: Gives the loop start marker, the third one, when your plot has one. Call it before `dk_sample_viewport_sync` or `dk_sample_viewport_enter` of the same draw. A frame that differs from the last one becomes the active marker and the view follows it; the first one is only taken. A change of START or END in the same draw goes first.
 pub type DkSampleViewportLoopFn = unsafe extern "C" fn(vp: *mut u8, frame: u32) -> i32;

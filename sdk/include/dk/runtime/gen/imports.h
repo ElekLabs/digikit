@@ -1090,8 +1090,8 @@ int32_t dk_param_receive(dk_param_id p, uint32_t track, int32_t value);
 /**
  * Gives the loop start marker, the third one, when your plot has one. Call it before
  * `dk_sample_viewport_sync` or `dk_sample_viewport_enter` of the same draw. A frame that differs
- * from the last one becomes the active marker and the view follows it; the first one after a new
- * sample is only taken. A change of START or END in the same draw goes first.
+ * from the last one becomes the active marker and the view follows it; the first one is only taken.
+ * A change of START or END in the same draw goes first.
  *
  * @param vp an initialised `dk_sample_viewport`
  * @param frame the frame of the loop start marker
