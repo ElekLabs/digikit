@@ -27,8 +27,8 @@ retention, but the full fault-history acceptance remains failed/open: it records
 zero observer writes. The observer covers only these three snapshots and audited error bits;
 quiet output is not health, cache-history, full fault coverage or DMA-drain proof.
 
-The compiled-source owner test is `packages/patchkit/tests/storage_fault_observer.rs`:
-`cargo test -p patchkit --test storage_fault_observer` with an installed ColdFire
+The compiled-source owner test is `packages/patchkit/tests/artifact_storage_fault_observer.rs`:
+`cargo test -p patchkit --test artifact_storage_fault_observer` with an installed ColdFire
 toolchain, under the shared benchlock and an isolated host target. It assembles and
 links this actual source, then uses Cpu/custom Bus checks for MMIO-read count,
 context/exception frame, exact write footprint, sticky union and observer nesting
@@ -50,7 +50,7 @@ These are static artifact checks. Default native storage completion uses Oracle
 semaphore posting rather than establishing stock ISR execution; the full native
 fault-history check remains **failed/open** with zero observer writes.
 
-The opt-in [controlled ISR fixture](../../../packages/patchkit/tests/storage_fault_isr.rs)
+The opt-in [controlled ISR fixture](../../../packages/patchkit/tests/stock_storage_fault_isr.rs)
 loads the exact stock DT2 1.17 `.syx` at runtime (SHA-256
 `26c22f6652625ac2cfd47f7ee970d388ed8b6427dae3563c0a6a2f2d334350d5`),
 verifies each original hook-site hash and installs assembled hooks only in the
@@ -151,7 +151,7 @@ DIGI_STORAGE_FAULT_ISR_SYX="$PWD/firmware/Digitakt_II_OS1.17.syx" \
 DIGI_STORAGE_FAULT_ISR_DN2_SYX="$PWD/firmware/Digitone_II_OS1.12.syx" \
 uv run python -m tools.devtools.benchlock run --shared \
   --label storage-pair-firmware-tests -- rustup run 1.98.1 cargo test --offline --locked \
-  -p patchkit --test storage_fault_isr \
+  -p patchkit --test stock_storage_fault_isr \
   --target-dir out/native/target-wt/digikit-dsp-sampler/nogen/storage-fault-proof \
   > out/runs/storage-fault-proof/stage-b-pair-firmware-tests.log 2>&1
 ```

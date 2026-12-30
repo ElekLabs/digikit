@@ -1,6 +1,10 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "sharc-native",
+  "description": "CI does not run its integration tests: it needs the generated SHARC core, which a runner does not have (docs/TESTING.md \"Integration tests in CI\").",
+  "tags": [
+    "integration-local"
+  ],
   "targets": {
     "rust-clippy": {
       "cache": false
