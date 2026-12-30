@@ -7,7 +7,6 @@ import {
   readTestFiles,
   slowestTests,
   unusedDsp,
-  unusedDspLines,
 } from '../gate-history/tests.mjs';
 
 let clock = 0;
@@ -111,16 +110,6 @@ describe('declared sharc without DSP use', () => {
   it('a file with mixed modes in the last runs is not listed', () => {
     const records = [...run('r1', 'm.ts', false, 'link'), ...run('r2', 'm.ts', false), ...run('r3', 'm.ts', false)];
     expect(unusedDsp(records, 3)).toEqual([]);
-  });
-
-  it('the gate names a file of its run without a use, and not one whose DSP test may be the failed one', () => {
-    const records = [
-      ...run('r1', 'idle.ts', false),
-      ...run('r1', 'busy.ts', true),
-      ...run('r1', 'red.ts', false),
-      rec({ run: 'r1', file: 'red.ts', state: 'failed', dspMode: 'sharc' }),
-    ];
-    expect(unusedDspLines(records)).toEqual([expect.stringContaining('idle.ts')]);
   });
 
   it('an old use outside the last runs does not count', () => {

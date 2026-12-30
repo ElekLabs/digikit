@@ -1,684 +1,451 @@
+// The test gate (docs/TESTING.md "Nx gate"), read from top to bottom: the levels, the arguments, how one command runs, and the run.
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
+//   node tools/nx/gate.mjs --level all|test|changed|integration|e2e | --tier full
+//     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [other nx flags]
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync } from 'node:fs';
-import { basename, relative, resolve } from 'node:path';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newTally, overlapOutcome, overlapPlan, runChain, runWithPrebuild, tallyLine } from './gate-overlap.mjs';
-import { parseGraph } from './heavy-tasks.mjs';
-import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
-import { readTestFiles, unusedDspLines } from './gate-history/tests.mjs';
-import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
+import { deviceGate } from './device-ready.mjs';
+import { closingLines, detailsWriter, NARRATION, newTally, PASSED_TASK_LINE, tallyLine } from './failures.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
-import { gateTestTargets, levelNameOf } from './test-levels.mjs';
-import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
-import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from './selection-record.mjs';
-import { gatedHead } from './reprove.mjs';
+import { DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
+import { parseGraph } from './heavy-tasks.mjs';
 import { diffArgs } from './lock-touched.mjs';
+import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
+import { deviceParallel, emulatorBudget, workCores } from './resources.mjs';
+import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { parseShard } from './shard.mjs';
-import { closingLines, detailsWriter, NARRATION, PASSED_TASK_LINE } from './failures.mjs';
-import { asksExplain, explainOnly, refusalOf, renderCommand, shardCommand } from './gate-command.mjs';
 import { planShard, readDurations } from './shard-plan.mjs';
+import { gateTestTargets, levelNameOf } from './test-levels.mjs';
 
-// The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
-// level and no `gate` reason. (`rust-tests` has no table entry: its level depends on the crate.)
-const MERGE_TARGETS = [
-  'lint',
-  'fmt-check',
-  'rust-fmt',
-  'rust-clippy',
-  'typecheck',
-  'check',
-  'build:ui',
-  'rust-tests',
-  'port-verify',
-  'pack',
-  'device-images',
-  'python-checks',
-  ...gateTestTargets(),
-];
-
-export const TIERS = {
-  changed: {
-    targets: [
-      'lint',
-      'fmt-check',
-      'rust-fmt',
-      'rust-clippy',
-      'typecheck',
-      'test-host',
-      'python-checks',
-      'objects-check',
-      'catalog-check',
-      'repo-check',
-    ],
-    access: 'rw',
-    narrow: false,
-    // The cached Rust unit tests (tag `rust-cached`) as a second command: a replay when their inputs did not change.
-    cachedRustTests: true,
-  },
-  // The merge tier selects device tests by ownership (tools/nx/test-subset.mjs `--gate`, docs/TESTING.md "Nx gate"):
-  // `affected` runs every target below except the e2e ones (`fast-roots` stays).
-  merge: { targets: MERGE_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
-  full: {
-    targets: [
-      ...MERGE_TARGETS.filter((target) => !['test-conformance', 'test-dsp-conformance', 'stock'].includes(target)),
-      'test-conformance-all-modules',
-      'test-dsp-conformance-all-modules',
-      'stock-all-modules',
-      'test-device-full',
-      'tier-sweep',
-      'dt2-tier-sweep',
-    ],
-    access: 'rw',
-    narrow: false,
-    runMany: true,
-    pgo: true,
-    // test:full always runs for real: DIGIKIT_TIER=full for every task and no cache replay
-    env: { DIGIKIT_TIER: 'full' },
-    skipCache: true,
-  },
-};
-
-// The levels (docs/TESTING.md "Levels"): `all` is the merge gate; the others select the targets of their level, taken from
-// tools/nx/test-levels.mjs. A target of no level (build, pack, check) runs only in `all`; the static checks of `changed` (lint, format, clippy, types) run in `test` too.
-const STATIC_CHECKS = TIERS.changed.targets.filter((t) => !levelNameOf('', t) && t !== 'test-host');
+const words = (text) => text.split(' ');
+// The merge gate: the builds and checks that have no level, then every test target of test-levels.mjs that has a level and no
+// `gate` reason. (`rust-tests` has no table entry: its level depends on the crate.)
+const MERGE_TARGETS = words(
+  'lint fmt-check rust-fmt rust-clippy typecheck check build:ui rust-tests port-verify pack device-images python-checks',
+).concat(gateTestTargets());
+// What `changed` names: the static checks, the quick tests and the repo checks.
+const QUICK = words(
+  'lint fmt-check rust-fmt rust-clippy typecheck test-host python-checks objects-check catalog-check repo-check',
+);
+const STATIC_CHECKS = QUICK.filter((t) => !levelNameOf('', t) && t !== 'test-host');
 const OF_LEVEL = (level) => MERGE_TARGETS.filter((t) => levelNameOf('', t) === level);
-const E2E_TARGETS = OF_LEVEL('e2e');
-// The root project's lint, with the repo-wide checks it depends on (project.json `workspace:lint`).
-export const WORKSPACE_LINT = ['run', 'workspace:lint'];
-export const LEVELS = {
-  all: TIERS.merge,
-  // rust-tests (level test) runs as the cached second command: the crates marked hermetic in tools/nx/cargo.mjs.
-  test: {
-    ...TIERS.changed,
-    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
-  },
-  // `test:changed` runs the same static checks as `test`, and of the affected quick tests those of the changed folders (local-tests.mjs).
-  changed: {
-    ...TIERS.changed,
-    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
-    byFolder: true,
-  },
-  integration: { targets: OF_LEVEL('integration'), access: 'rw', narrow: false },
-  e2e: { targets: E2E_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
+// rust-tests (level test) runs as a second command: the cached crates, marked `rust-cached` in tools/nx/cargo.mjs.
+const TEST = {
+  targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
+  cachedRustTests: true,
 };
-// `e2e --all`: every e2e target on every project, the device tests included, without `affected`.
-LEVELS['e2e-all'] = { ...LEVELS.e2e, ownedDevice: false, runMany: true };
 
-// The extra Nx flags of a tier that always runs for real (the full tier).
-export const fullTierFlags = (tier) => ({ flags: tier?.skipCache ? ['--skip-nx-cache'] : [], env: tier?.env ?? {} });
+// The levels (docs/TESTING.md "Levels"). `ownedDevice`: of the e2e targets only fast-roots stays with `nx affected`; the
+// device tests, suites, conformance and the basic device check are selected by folder (gate-selection.mjs).
+export const LEVELS = {
+  all: { targets: MERGE_TARGETS, ownedDevice: true },
+  test: TEST,
+  // Of the affected quick tests, those of the changed folders (local-tests.mjs).
+  changed: { ...TEST, byFolder: true },
+  integration: { targets: OF_LEVEL('integration') },
+  e2e: { targets: OF_LEVEL('e2e'), ownedDevice: true },
+  // Every gate target on every project plus the tier sweeps, never replayed from the cache.
+  full: {
+    targets: MERGE_TARGETS.filter((t) => !['test-conformance', 'test-dsp-conformance', 'stock'].includes(t)).concat(
+      words('test-conformance-all-modules test-dsp-conformance-all-modules stock-all-modules'),
+      words('test-device-full tier-sweep dt2-tier-sweep'),
+    ),
+    runMany: true,
+    flags: ['--skip-nx-cache'],
+    env: { DIGIKIT_TIER: 'full' },
+  },
+};
+// The root project's lint, with the repo-wide checks it depends on. `workspace` owns only the files no project owns, so a change
+// inside projects never makes it affected: every level that lints runs it, and the gate covers CI's `mise run test`.
+const WORKSPACE_LINT = ['run', 'workspace:lint'];
 
-// Whether the tier's device tests are selected by ownership and not by `affected`.
-export const deviceByOwnership = (tier) => Boolean(tier?.ownedDevice);
+/** The `nx` arguments of a command; one without `targets` is raw (local-tests.mjs). A shard names its `projects`, with no diff. */
+const nxArgs = ({ verb, diff = [], targets, flags = [], projects }) =>
+  targets
+    ? [
+        verb,
+        ...(projects ? [] : diff),
+        '-t',
+        targets.join(','),
+        ...flags,
+        ...(projects ? ['-p', projects.join(',')] : []),
+      ]
+    : [verb, ...flags];
 
-// The gate's emulators (daemons and coupled-run) use the per-device PGO profile of DN2 and DT2. The read is informational: any failure (a stale
-// Cargo.lock, a missing generated core, a read past PGO_READ_TIMEOUT_MS, which bounds all of it) is the state `unknown` with its reason, never an error of the gate.
-const PGO_READ_TIMEOUT_MS = 60_000;
-export function pgoRead(device, workspace = () => PgoWorkspace.forHost({ deadlineMs: PGO_READ_TIMEOUT_MS })) {
-  try {
-    const found = workspace().resolver.check(device);
-    if (found.status === 'ok') return { state: 'ok', detail: '' };
-    return { state: found.status, detail: found.detail.replace(/^changed: /, '') };
-  } catch (error) {
-    return { state: 'unknown', detail: String(error.message || error) };
-  }
-}
+// --- the arguments ---
 
-// Prints one line per device before the first task; returns the warning lines to repeat at the end.
-export function pgoReport(read = pgoRead, env = process.env, current = console.log) {
-  if (env.DIGI_EMU_PGO === '0') {
-    console.log('gate: PGO off (DIGI_EMU_PGO=0); daemons and coupled-run build without PGO');
-    return [];
-  }
-  const warnings = [];
-  for (const device of ['dn2', 'dt2']) {
-    let result;
-    try {
-      result = read(device);
-    } catch (error) {
-      result = { state: 'unknown', detail: String(error.message || error) };
+function options(argv) {
+  let args = [...argv];
+  const value = (name) => {
+    let found;
+    for (let i = 0; i < args.length;) {
+      const inline = args[i].startsWith(`${name}=`);
+      if (!inline && args[i] !== name) i++;
+      else found = inline ? args.splice(i, 1)[0].slice(name.length + 1) : args.splice(i, 2)[1];
     }
-    const { state, detail } = result;
-    const note = detail ? ` (${detail})` : '';
-    if (state === 'ok') current(`gate: PGO ${device}: current; daemons and coupled-run use the profile`);
-    else if (state === 'stale') {
-      console.log(`gate: PGO ${device}: stale${note}; daemons and coupled-run use the newest profile`);
-      warnings.push(
-        `WARNING: PGO ${device} profile is stale${note}.`,
-        '  Affected: daemons and coupled-run use the newest stored profile (slightly less tuned).',
-        `  Retrain: mise run perf:pgo:${device}`,
-      );
-    } else if (state === 'missing') {
-      console.log(`gate: PGO ${device}: missing${note}; daemons and coupled-run builds fail`);
-      warnings.push(
-        `WARNING: PGO ${device} profile is missing${note}.`,
-        '  Affected: daemons and coupled-run builds fail (set DIGI_EMU_PGO=0 to build without PGO).',
-        `  Retrain: mise run perf:pgo:${device}`,
-      );
-    } else console.log(`gate: PGO ${device}: status unknown${note}`);
-  }
-  for (const line of warnings) console.log(line);
-  return warnings;
+    return found; // the last one wins, so `mise run test:plan -- --level test` overrides the task's own
+  };
+  const has = (name) => {
+    const found = args.includes(name);
+    args = args.filter((a) => a !== name);
+    return found;
+  };
+  const level = value('--tier') ?? value('--level');
+  const shard = value('--shard') ?? process.env.DIGI_GATE_SHARD;
+  const durations = value('--durations') ?? process.env.DIGI_GATE_DURATIONS;
+  const wide = has('--wide');
+  const allDevices = has('--all-devices');
+  const everyE2e = level === 'e2e' && has('--all'); // every e2e target on every project, without `affected`
+  if (!LEVELS[level]) fail(`unknown level ${level}`);
+  const tier = everyE2e ? { ...LEVELS.e2e, ownedDevice: false, runMany: true } : LEVELS[level];
+  // The gate selects by the diff: named tasks or projects would be ignored, and other tasks than the named ones would run.
+  const named = args.find(
+    (a) => /^(run|run-many|affected)$|^[\w@/.-]+:[\w:.-]+$/.test(a) || /^(-p|--projects)\b/.test(a),
+  );
+  if (named && !tier.runMany)
+    fail(`'${named}' is not honoured here; run named tasks with node tools/nx/nx.mjs run-many`);
+  const explain = args.some((a) => a === '--explain' || a.startsWith('--explain='));
+  return { level, tier, shard, durations, wide, allDevices, explain, flags: args };
 }
 
-// `nx affected` arguments for the gate's diff: `--base` DIGI_GATE_BASE, and `--head` DIGI_GATE_HEAD when set (a plan replay builds
-// synthetic commits; without it Nx diffs the working tree against the merge base).
-export const baseArgs = (env = process.env) => diffArgs(env.DIGI_GATE_BASE, env.DIGI_GATE_HEAD, process.cwd());
+function fail(message, status = 2) {
+  console.error(`gate: ${message}`);
+  process.exit(status);
+}
 
-// The process groups of the commands now running. Every command runs in its own group, so the gate can stop a command and what it
-// started (Nx, the emulators) with one signal, and a signal to the gate itself can reach all of them.
-const activeGroups = new Set();
-const drainWaiters = [];
+// --- one command ---
 
-export function stopActive(name = 'SIGTERM') {
-  for (const pid of activeGroups) {
+// Every command runs in its own process group, so one signal reaches a command and what it started (Nx, the emulators).
+const groups = new Set();
+let stopping = false;
+let drained;
+const stopAll = (signal) => {
+  for (const pid of groups) {
     try {
-      process.kill(-pid, name);
+      process.kill(-pid, signal);
     } catch {
       /* the group is already gone */
     }
   }
-}
+};
 
-// A SIGINT or SIGTERM to the gate signals every running command's group, waits for them to end (SIGKILL after `grace` ms), and exits
-// with the conventional 128 + signal number. A gate that exits any other way (a throw) leaves no group running either.
-export function installShutdown({ proc = process, exit = (code) => process.exit(code), grace = 20000 } = {}) {
-  const numbers = { SIGINT: 2, SIGTERM: 15 };
-  let stopping = false;
-  const handlers = Object.keys(numbers).map((name) => {
-    const handler = () => {
+/** A SIGINT or SIGTERM to the gate stops every command, waits for them (SIGKILL after `grace` ms) and exits 128 + the signal. */
+export function installShutdown({ grace = 20000 } = {}) {
+  for (const [name, number] of Object.entries({ SIGINT: 2, SIGTERM: 15 }))
+    process.on(name, () => {
       if (stopping) return;
       stopping = true;
-      stopActive(name);
-      const finish = () => exit(128 + numbers[name]);
-      if (!activeGroups.size) return finish();
-      const timer = setTimeout(() => {
-        stopActive('SIGKILL');
-        finish();
-      }, grace);
-      drainWaiters.push(() => {
-        clearTimeout(timer);
-        finish();
-      });
-    };
-    proc.on(name, handler);
-    return [name, handler];
-  });
-  const onExit = () => stopActive('SIGKILL');
-  proc.on('exit', onExit);
-  return () => {
-    for (const [name, handler] of handlers) proc.off(name, handler);
-    proc.off('exit', onExit);
-  };
+      drained = () => process.exit(128 + number);
+      stopAll(name);
+      if (!groups.size) drained();
+      setTimeout(() => (stopAll('SIGKILL'), drained()), grace);
+    });
+  process.on('exit', () => stopAll('SIGKILL')); // a throw leaves no command running
 }
 
-// Runs a command to its end and gives its exit status. With a tag its output is read line by line and each line
-// gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
-// `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
-// emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
-export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks, divert } = {}) {
+/** Runs a command to its end and gives its exit status. A `tag` prefixes each output line, so two commands at once stay readable. */
+export function spawnTagged(file, args, env, tag, { onLine, hideTicks, divert } = {}) {
   const prefix = tag ? `[${tag}] ` : '';
   const shown = (l) => !(hideTicks && PASSED_TASK_LINE.test(l)) && !divert?.(prefix + l);
-  return new Promise((done, fail) => {
-    const child = spawn(file, fileArgs, {
-      stdio: tag || hideTicks ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+  return new Promise((done, failed) => {
+    if (stopping) return done(143);
+    const piped = Boolean(tag) || hideTicks;
+    const child = spawn(file, args, {
+      stdio: piped ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       env,
       detached: true,
     });
-    child.on('error', fail);
-    if (child.pid) activeGroups.add(child.pid);
     const forget = () => {
-      activeGroups.delete(child.pid);
-      if (!activeGroups.size) for (const wake of drainWaiters.splice(0)) wake();
+      groups.delete(child.pid);
+      if (!groups.size) drained?.();
     };
-    child.on('error', forget);
-    if (signal) {
-      const stopGroup = () => {
-        try {
-          process.kill(-child.pid, 'SIGTERM');
-        } catch {
-          /* the group is already gone */
-        }
+    if (child.pid) groups.add(child.pid);
+    child.on('error', (error) => (forget(), failed(error)));
+    for (const [from, to] of piped
+      ? [
+          [child.stdout, process.stdout],
+          [child.stderr, process.stderr],
+        ]
+      : []) {
+      let rest = '';
+      const write = (lines) => {
+        if (onLine) lines.forEach(onLine);
+        const kept = lines.filter(shown);
+        if (kept.length) to.write(kept.map((l) => `${prefix}${l}\n`).join(''));
       };
-      if (signal.aborted) stopGroup();
-      else signal.addEventListener('abort', stopGroup, { once: true });
+      from.setEncoding('utf8');
+      from.on('data', (chunk) => {
+        const lines = (rest + chunk).split('\n');
+        rest = lines.pop();
+        write(lines);
+      });
+      from.on('end', () => rest && write([rest]));
     }
-    if (tag || hideTicks) {
-      for (const [stream, out] of [
-        [child.stdout, process.stdout],
-        [child.stderr, process.stderr],
-      ]) {
-        let rest = '';
-        stream.setEncoding('utf8');
-        stream.on('data', (chunk) => {
-          const lines = (rest + chunk).split('\n');
-          rest = lines.pop();
-          if (onLine) for (const l of lines) onLine(l);
-          const kept = lines.filter(shown);
-          if (kept.length) out.write(kept.map((l) => `${prefix}${l}\n`).join(''));
-        });
-        stream.on('end', () => {
-          if (rest) {
-            onLine?.(rest);
-            if (shown(rest)) out.write(`${prefix}${rest}\n`);
-          }
-        });
-      }
-    }
-    child.on('close', (status) => {
-      forget();
-      done(status ?? 1);
-    });
+    child.on('close', (status) => (forget(), done(status ?? 1)));
   });
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  let args = process.argv.slice(2);
-  let wide = false;
-  let allDevices = false;
-  // The last --level wins, so `mise run test:plan -- --level test` overrides the task's own.
-  let levelName;
-  for (let i = 0; i < args.length;) {
-    const inline = args[i].startsWith('--level=');
-    if (inline || args[i] === '--level') {
-      levelName = inline ? args[i].slice('--level='.length) : args[i + 1];
-      args.splice(i, inline ? 1 : 2);
-    } else i++;
-  }
-  // `--shard N/M` (or DIGI_GATE_SHARD): run only shard N of M of the selected tasks (tools/nx/shard.mjs; docs/TESTING.md "CI shards").
-  // `--durations FILE` (or DIGI_GATE_DURATIONS): recorded task times to balance by, an nx-profile.json or a JSON object of seconds.
-  const takeFlag = (name) => {
-    const at = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
-    if (at < 0) return undefined;
-    const inline = args[at].startsWith(`${name}=`);
-    const value = inline ? args[at].slice(name.length + 1) : args[at + 1];
-    args.splice(at, inline ? 1 : 2);
-    return value;
-  };
-  const shardText = takeFlag('--shard') ?? process.env.DIGI_GATE_SHARD;
-  const durationsFile = takeFlag('--durations') ?? process.env.DIGI_GATE_DURATIONS;
+// The task graph of an `nx` call, without running it.
+function graphOf(args) {
+  const graph = spawnSync(
+    'node',
+    ['tools/nx/nx.mjs', ...args.filter((a) => !a.startsWith('--explain')), '--graph=stdout'],
+    {
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    },
+  );
+  if (graph.status !== 0) fail(`the task graph failed:\n${`${graph.stdout}${graph.stderr}`.slice(-2000)}`, 1);
+  return parseGraph(graph.stdout);
+}
+
+// --- what runs ---
+
+// The commands narrowed to shard N of M (shard.mjs). Every shard must split the same way, so durations come only from the file asked for.
+function sharded(commands, text, durations, explain) {
   let shard;
-  if (shardText) {
-    try {
-      shard = parseShard(shardText);
-    } catch (error) {
-      console.error(`gate: ${error.message}`);
-      process.exit(2);
-    }
+  let seconds;
+  try {
+    shard = parseShard(text);
+    if (durations) seconds = readDurations(durations);
+  } catch (error) {
+    fail(`shard ${text}, durations ${durations ?? 'none'}: ${error.message}`);
   }
-  const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
-  let tier;
-  let tierName;
-  let tierCommand;
-  if (tierIndex >= 0 || levelName) {
-    let name = levelName;
-    if (tierIndex >= 0) {
-      const inline = args[tierIndex].startsWith('--tier=');
-      name = inline ? args[tierIndex].slice('--tier='.length) : args[tierIndex + 1];
-      args.splice(tierIndex, inline ? 1 : 2);
-    }
-    if (tierIndex < 0 && name === 'e2e' && args.includes('--all')) {
-      name = 'e2e-all';
-      args = args.filter((arg) => arg !== '--all');
-    }
-    tierName = name;
-    tier = (tierIndex >= 0 ? TIERS : LEVELS)[name];
-    if (!tier) {
-      console.error(`gate: unknown ${tierIndex >= 0 ? 'tier' : 'level'} ${name}`);
-      process.exit(2);
-    }
-    wide = args.includes('--wide');
-    args = args.filter((arg) => arg !== '--wide');
-    allDevices = args.includes('--all-devices');
-    args = args.filter((arg) => arg !== '--all-devices');
-    process.env.DIGI_GATE_BASE ||= 'origin/main'; // the local main branch is stale in lanes; origin/main is what a PR merges into
-    // Of the e2e targets only fast-roots stays with `affected`; test-subset.mjs selects the others (smoke: the basic device check).
-    const targets = deviceByOwnership(tier)
-      ? tier.targets.filter((t) => t === 'fast-roots' || levelNameOf('', t) !== 'e2e').join(',')
-      : tier.targets.join(',');
-    tierCommand = {
-      verb: tier.runMany ? 'run-many' : 'affected',
-      diff: tier.runMany ? [] : baseArgs(),
-      targets: targets.split(','),
-      flags: args,
-    };
+  const parts = [];
+  for (const command of commands) {
+    const plan = planShard(graphOf(nxArgs(command)), command.targets, shard.index, shard.count, seconds);
+    console.log(
+      `gate: shard ${shard.index}/${shard.count} (${plan.how}): ${plan.tasks.length} of ${plan.selected} tasks of \`${command.verb} -t ${command.targets.length} targets\``,
+    );
+    if (explain) for (const task of plan.tasks) console.log(`gate: shard task ${task}`);
+    const flags = command.flags.filter((f) => !/^--(base|head|files)=/.test(f));
+    if (plan.projects.length)
+      parts.push({ verb: 'run-many', targets: command.targets, flags, projects: plan.projects });
   }
-  const refusal = refusalOf(args, { runMany: Boolean(tier?.runMany) });
-  if (refusal) {
-    console.error(refusal);
-    process.exit(2);
-  }
-  const explain = asksExplain(args);
-  // `--reprove-from [commit]` (only with --explain): the head a passed device gate ran on (outcome.json, selection-record.mjs); without a commit
-  // the newest passed one that is an ancestor of HEAD. test-subset.mjs reports what main's changes since add to it.
-  let reproveFrom;
-  const reproveAt = args.indexOf('--reprove-from');
-  if (reproveAt >= 0) {
-    const asked = args[reproveAt + 1] && !args[reproveAt + 1].startsWith('-') ? args[reproveAt + 1] : undefined;
-    args.splice(reproveAt, asked ? 2 : 1);
-    if (!explain) {
-      console.error('gate: --reprove-from goes with --explain');
-      process.exit(2);
-    }
-    const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
-    const found = gatedHead({
-      passed: passedGates(resolve('out/runs/gate')),
-      from: asked,
-      full: (ref) => {
-        const done = git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
-        return done.status === 0 ? done.stdout.trim() : null;
-      },
-      isAncestor: (sha) => git('merge-base', '--is-ancestor', sha, 'HEAD').status === 0,
-    });
-    if (found.error) {
-      console.error(found.error);
-      process.exit(2);
-    }
-    reproveFrom = found.commit;
-    console.log(`gate: re-proving from the passed device gate at ${reproveFrom.slice(0, 12)}`);
-  }
-  installShutdown();
-  // A tier run prints its results only (not under CI or DIGI_NX_TICKS): the narration goes to the details file.
-  const quiet = Boolean(tier) && !explain && !process.env.CI && !process.env.DIGI_NX_TICKS;
-  const details = quiet
-    ? `out/runs/gate-log/${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.txt`
-    : undefined;
-  const narration = details ? detailsWriter(resolve(details)) : console.log;
-  const divert = (line) =>
-    Boolean(details) && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
-  const note = (line) => divert(line) || console.log(line);
-  const hostTally = newTally();
-  const deviceTally = newTally();
-  if (tier?.pgo) {
-    try {
-      const warnings = pgoReport(pgoRead, process.env, note);
-      if (warnings.length) {
-        process.on('exit', () => {
-          console.log('gate: PGO status again, from the start of the gate:');
-          for (const line of warnings) console.log(line);
-        });
-      }
-    } catch {
-      /* The PGO status is advice and never fails the gate. */
-    }
-  }
-  // Registered after the PGO warnings, so these are the last lines however the gate ends.
-  if (details)
-    process.on('exit', (code) => {
-      for (const line of closingLines(code, [hostTally, deviceTally], details)) console.log(line);
-    });
-  // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end.
-  // `static-failures-only` prints one line per finished task as it finishes (a tick, `nx run project:target`
-  // and the cache status) and the full output of failed tasks. A person can still choose another style
-  // with NX_DEFAULT_OUTPUT_STYLE or `--output-style`.
-  const styled = (command) =>
-    tier && !explain && !process.env.NX_DEFAULT_OUTPUT_STYLE && !args.some((arg) => arg.startsWith('--output-style'))
-      ? [...command, '--output-style=static-failures-only']
-      : command;
-  // A CI runner has no shared cache server: the gate neither starts nor asks one (DIGI_NX_REMOTE=0 does the same by hand).
-  const noRemote = Boolean(process.env.CI) || process.env.DIGI_NX_REMOTE === '0';
-  if (noRemote) process.env.DIGI_NX_REMOTE = '0';
-  const wrap = (command) =>
-    tier && !explain && !noRemote
-      ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
-      : ['pnpm', ['nx:pilot', ...command]];
-  const specs = [
-    tierCommand ? { ...tierCommand, flags: [...tierCommand.flags] } : { verb: 'affected', flags: [...args] },
-  ];
-  if (tier?.skipCache) specs[0].flags.push(...fullTierFlags(tier).flags);
-  // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
-  if (process.env.CI && tier?.targets?.includes('rust-clippy')) specs[0].flags.push('--exclude', 'tag:rust-local');
-  if (tier?.env) Object.assign(process.env, tier.env);
-  if (tier?.cachedRustTests) {
-    // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
-    specs.push({
-      verb: 'affected',
-      diff: baseArgs(),
+  if (!parts.length) console.log(`gate: shard ${shard.index}/${shard.count} has no tasks`);
+  return { index: shard.index, commands: explain ? [] : parts };
+}
+
+// The host commands of a level, as `nx` arguments.
+async function hostCommands({ level, tier, flags, shard, durations, explain }) {
+  const diff = tier.runMany ? [] : diffArgs(process.env.DIGI_GATE_BASE, process.env.DIGI_GATE_HEAD, process.cwd());
+  const verb = tier.runMany ? 'run-many' : 'affected';
+  const targets = tier.ownedDevice
+    ? tier.targets.filter((t) => t === 'fast-roots' || levelNameOf('', t) !== 'e2e')
+    : tier.targets;
+  // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` are not linted there.
+  const noLocal = process.env.CI && targets.includes('rust-clippy') ? ['--exclude', 'tag:rust-local'] : [];
+  let commands = [{ verb, diff, targets, flags: [...flags, ...(tier.flags ?? []), ...noLocal] }];
+  if (tier.cachedRustTests)
+    commands.push({
+      verb,
+      diff,
       targets: ['rust-tests'],
       flags: ['--exclude', '!tag:rust-cached'],
     });
-  }
-  if (shard && (!tier || tier.runMany || tier.ownedDevice)) {
-    console.error('gate: --shard goes with a level that has no device selection (test, changed, integration)');
-    process.exit(2);
-  }
+  if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
+  let index = 1;
   if (shard) {
-    // The durations to balance by: only the file asked for. Every shard must read the same inputs or the shards would not partition the
-    // tasks, so nothing is picked up by itself (a gate run that ends between two shards would change the split); without one it hashes.
-    let seconds;
-    if (durationsFile) {
-      try {
-        seconds = readDurations(durationsFile);
-      } catch (error) {
-        // Every shard must split the same way: a file that one shard cannot read must not make that shard split alone.
-        console.error(`gate: durations ${durationsFile} not read (${error.message})`);
-        process.exit(2);
-      }
-    }
-    const sharded = [];
-    for (const spec of specs) {
-      const graphArgs = renderCommand(spec).filter((arg) => !asksExplain([arg]));
-      const graph = spawnSync('node', ['tools/nx/nx.mjs', ...graphArgs, '--graph=stdout'], {
-        encoding: 'utf8',
-        maxBuffer: 1 << 28,
-      });
-      if (graph.status !== 0) {
-        console.error(`gate: the task graph for the shard failed:\n${(graph.stderr || graph.stdout).slice(-2000)}`);
-        process.exit(graph.status ?? 1);
-      }
-      const plan = planShard(parseGraph(graph.stdout), spec.targets, shard.index, shard.count, seconds);
-      console.log(
-        `gate: shard ${shard.index}/${shard.count} (${plan.how}): ${plan.tasks.length} of ${plan.selected} tasks of \`${spec.verb} -t ${spec.targets.length} targets\``,
-      );
-      if (explain) for (const task of plan.tasks) console.log(`gate: shard task ${task}`);
-      const part = shardCommand(spec, plan.projects);
-      if (part) sharded.push(part);
-    }
-    if (!sharded.length) console.log(`gate: shard ${shard.index}/${shard.count} has no tasks`);
-    specs.splice(0, specs.length, ...(explain ? [] : sharded));
-  }
-  if (tier?.byFolder && !explain && !shard) {
+    if (tier.runMany || tier.ownedDevice) fail('--shard goes with test, changed or integration');
+    ({ index, commands } = sharded(commands, shard, durations, explain));
+  } else if (level === 'changed' && !explain) {
     const { byFolder } = await import('./local-tests.mjs');
-    specs.splice(0, specs.length, ...byFolder(specs, baseArgs()));
+    commands = byFolder(commands, diff);
   }
-  const commands = (explain ? explainOnly(specs) : specs).map(renderCommand);
-  // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
-  // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
-  // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint`.
-  if (tier && !tier.runMany && tier.targets?.includes('lint') && (!shard || shard.index === 1))
-    if (explain) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
-    else commands.unshift(WORKSPACE_LINT); // first: it is the quickest and fails before the long tasks
-  // The device tests the changed files select by ownership and the basic device check: test-subset.mjs plans the run (it runs it itself, with the
-  // remote cache and the compact output); the plan alone with --explain. Each command has its own trace dir and summary.
-  const ownedCommand = deviceByOwnership(tier)
-    ? [
-        'node',
-        [
-          'tools/nx/test-subset.mjs',
-          '--gate',
-          '--base',
-          process.env.DIGI_GATE_BASE,
-          ...(wide ? ['--wide'] : []),
-          ...(allDevices ? ['--all-devices'] : []),
-          ...(reproveFrom ? ['--reprove-from', reproveFrom] : []),
-          ...(details ? ['--details', resolve(details)] : []),
-          '--level',
-          tierName,
-          ...(explain ? [] : ['--run']),
-        ],
-      ]
-    : undefined;
-  // The fan-out guard first: a change that selects too many device tests fails in seconds, before any Nx target runs.
-  if (ownedCommand && !explain) {
-    const guard = spawnSync(
-      'node',
-      [
-        'tools/nx/test-subset.mjs',
-        '--gate',
-        '--base',
-        process.env.DIGI_GATE_BASE,
-        '--guard',
-        ...(wide ? ['--wide'] : []),
-        ...(allDevices ? ['--all-devices'] : []),
-        ...(details ? ['--details', resolve(details)] : []),
-      ],
-      { stdio: 'inherit' },
+  const lint = !tier.runMany && tier.targets.includes('lint') && index === 1;
+  return { lint, commands: commands.map(nxArgs) };
+}
+
+// The device part of a level with `ownedDevice`: what the change selects, the call that builds what those tasks depend on, the
+// calls that run exactly them, and the rig preflight. It refuses, before anything runs, a fan-out (without --wide) and a branch
+// that is not ready for that many device tests (device-ready.mjs).
+function devicePart(root, { wide, allDevices, explain }) {
+  const projects = loadProjects(root);
+  const base = process.env.DIGI_GATE_BASE;
+  const picked = selectTasks(root, projects, { base, gate: true, allDevices });
+  const tooWide = wide ? undefined : fanOut(picked.tests);
+  if (tooWide) {
+    console.error(
+      `gate: ${tooWide.count} device test files selected (limit ${tooWide.limit}). Changed files that select the most:\n` +
+        tooWide.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
+        '\ngate: narrow the change or its inputs, or pass --wide (mise run test:all -- --wide) to run them all.',
     );
-    if (guard.status !== 0) process.exit(guard.status ?? 1);
-    process.env.DIGI_DEVICE_CHECKED = String(process.pid); // the guard checked the branch for the whole selection
+    if (!explain) process.exit(2);
   }
-  // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
-  const objectsAtStart = tier && !explain ? objectState('.') : undefined;
-  const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
-  // The host commands run one after the other. The device command (guard and rig preflight first, inside it) runs at
-  // the same time as that chain, so the emulators fill the machine while the host tasks wind down; the emulator slots
-  // (emu-slot.mjs) admit one only when its cores fit the core budget, so the two never oversubscribe the machine. Both always run
-  // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
-  // DIGI_GATE_SERIAL=1 runs them one after the other (the way before the overlap). In the overlap the device command's dependency closure
-  // is built first, in one Nx run; the device run keeps it in its graph (restored from cache, so its keys match a plain run).
-  const plan = ownedCommand ? overlapPlan(ownedCommand, process.env) : undefined;
-  const concurrent = Boolean(ownedCommand) && !explain && !plan.serial;
-  const results = [];
-  const runCommand = async (command, { signal, host = false } = {}) => {
-    const isArea = command === plan?.device || command === plan?.prebuild || command === ownedCommand;
-    const [file, fileArgs] = isArea ? command : wrap(styled(command));
-    const tag = concurrent ? (isArea && !host ? 'device' : 'host') : '';
-    const say = (text) => note(tag ? `[${tag}] ${text}` : text);
-    say(`gate: ${file} ${fileArgs.join(' ')}`);
-    const startedAt = Date.now();
-    // A tier run keeps its trace in out/runs/gate/<stamp>/: Nx's task profile and the emulator slot waits.
-    // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
-    let traceDir;
-    const env = { ...process.env, DIGI_NX_TICKS: '1' };
-    if (tier && !explain) {
-      traceDir = resolve(
-        'out/runs/gate',
-        new Date(startedAt).toISOString().replace(/[:.]/g, '-') + (tag ? `-${tag}` : ''),
-      );
-      mkdirSync(traceDir, { recursive: true });
-      env.NX_PROFILE = relative(process.cwd(), `${traceDir}/nx-profile.json`);
-      env.DIGI_TRACE_DIR = traceDir;
-      say(`gate: trace dir ${traceDir}`);
-      // A run with no ownership selection (the full tier, `e2e --all`) records only its scope.
-      if (!isArea && !deviceByOwnership(tier) && tier.targets.some((t) => t.startsWith('test-device')))
-        try {
-          writeSelection(
-            traceDir,
-            wholeRecord({
-              meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName, wide, allDevices }),
-              scope: 'all',
-            }),
-          );
-        } catch (e) {
-          say(`selection record not written: ${e.message}`);
-        }
-    }
-    // Device-test runs record their reads under <trace dir>/reads; the comparison below reports the uncovered ones.
-    const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;
-    if (recording) Object.assign(env, recording.env);
-    if (signal?.aborted) {
-      say('gate: not started: the gate was cancelled');
-      return { status: 143, cancelled: true, tag };
-    }
-    const tally = isArea && !host ? deviceTally : hostTally;
-    const onLine = (line) => tallyLine(tally, line);
-    const hideTicks = !process.env.CI && !process.env.DIGI_NX_TICKS;
-    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks, divert });
-    let auditFailed = false;
-    if (recording && !signal?.aborted) {
-      const mode = readAuditMode(process.env);
-      const compare = readAuditComparison(recording, mode);
-      if (compare) {
-        say(`gate: read audit of the device-test reads (${mode === 'fail' ? 'failing' : 'report only'})`);
-        // report only: neither a gap nor a crash of the comparison fails the gate or skips what follows
-        const status = spawnSync('node', compare, { stdio: 'inherit' }).status;
-        if (status !== 0 && mode !== 'fail') say(`gate: read audit exited ${status} (report only, ignored)`);
-        auditFailed = mode === 'fail' && status !== 0;
-        if (auditFailed)
-          say(
-            `gate: failed because of the read audit: reads the cache key does not cover (list: ${compare.find((a) => a.startsWith('--out='))?.slice(6)}; fix: docs/TESTING.md "Read audit")`,
-          );
-      }
-    }
-    const result = { status, auditFailed, startedAt, traceDir, tag, cancelled: Boolean(signal?.aborted) };
-    results.push(result);
-    return result;
+  const deviceRuns = picked.runs.filter((p) => p.target.startsWith('test-device')).length;
+  const refused = explain ? undefined : deviceGate(deviceRuns);
+  if (refused) fail(refused);
+  // The dependencies: every task of the graph of the selection that is not itself selected.
+  const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
+  const selected = new Set([...picked.pairs, ...picked.runs].map((p) => `${p.project}:${p.target}`));
+  const ids = invocations(picked.pairs, projects).flatMap((call) => Object.keys(graphOf(call).tasks.tasks));
+  const deps = [...new Set(ids)]
+    .filter((id) => !selected.has(id))
+    .map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) }))
+    .filter((p) => have.get(p.project)?.has(p.target));
+  const parallel = `--parallel=${deviceParallel(emulatorBudget(workCores(), process.env.DIGI_BUDGET))}`;
+  return {
+    picked,
+    prebuild: invocations(deps, projects),
+    calls: invocations(picked.runs, projects).map((call) => [...call, parallel]),
+    preflight: () => preflight([...selected], configsOf(projects), workspaceFacts(root, projects)),
   };
-  const hostChain = () => runChain(commands, (command) => runCommand(command));
-  let outcome;
-  if (concurrent) {
-    // A failed host task does not stop the device command (gate-overlap.mjs); only a failed prebuild keeps it from starting.
-    const overlapped = await runWithPrebuild({
-      prebuild: () => runCommand(plan.prebuild, { host: true }),
-      host: hostChain,
-      device: (signal) => runCommand(plan.device, { signal }),
+}
+
+function printSelection({ picked, preflight: check, prebuild, calls }) {
+  const why = (list) => [...new Set(list.map((w) => `${w.rule} ${w.file}`))].slice(0, 3).join(', ');
+  const lines = [
+    `primary device ${picked.primary}: ${picked.allDevices ? 'every device runs' : 'other device runs for changed test files, other-device tests and everyDevice records'}`,
+    ...picked.tests.map((t) => `${t.project} ${t.file}: ${t.targets.join(' ')} (${why(t.why)})`),
+    ...picked.suites.map((s) => `suite ${s.id} (${why(s.why)})`),
+    ...picked.conformance.map((c) => `conformance ${c.id} (${why(c.why)})`),
+    picked.basic.length
+      ? `${DEVICE_CHECK_BASIC.project}: ${picked.basicRuns.length} device runs (${why(picked.basic)})`
+      : `${DEVICE_CHECK_BASIC.project}: not selected (no shared product code changed)`,
+  ];
+  const rig = check();
+  lines.push(`rig preflight: ${rig.deviceRuns.length} device runs, ${rig.problems.length} problems`);
+  lines.push(...rig.problems.map((p) => `  ${problemLine(p)}`));
+  lines.push(...[...prebuild, ...calls].map((call) => `pnpm nx:pilot ${call.join(' ')}`));
+  for (const line of lines) console.log(`gate: ${line}`);
+}
+
+// --- the run ---
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const opts = options(process.argv.slice(2));
+  const { level, tier, explain } = opts;
+  const root = process.cwd();
+  process.env.DIGI_GATE_BASE ||= 'origin/main'; // the local main branch is stale in lanes; origin/main is what a PR merges into
+  // A CI runner has no shared cache server: the gate neither starts nor asks one (DIGI_NX_REMOTE=0 does the same by hand).
+  const noRemote = Boolean(process.env.CI) || process.env.DIGI_NX_REMOTE === '0';
+  if (noRemote) process.env.DIGI_NX_REMOTE = '0';
+  Object.assign(process.env, tier.env);
+
+  const device = tier.ownedDevice ? devicePart(root, opts) : undefined;
+  const host = await hostCommands(opts);
+  const runsDevice = Boolean(device?.calls.length);
+
+  if (device && !runsDevice) console.log('gate: no device test selected');
+  if (explain) {
+    if (host.lint) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
+    let status = 0;
+    for (const args of host.commands) {
+      console.log(`gate: pnpm nx:pilot ${args.join(' ')}`);
+      status ||= await spawnTagged('pnpm', ['nx:pilot', ...args], process.env);
+    }
+    if (runsDevice) printSelection(device);
+    process.exit(status);
+  }
+
+  installShutdown();
+  // A run prints its results only (not under CI or DIGI_NX_TICKS): the narration goes to the details file.
+  const quiet = !process.env.CI && !process.env.DIGI_NX_TICKS;
+  const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
+  const details = quiet ? `out/runs/gate-log/${stamp()}-${process.pid}.txt` : undefined;
+  const narration = details ? detailsWriter(resolve(details)) : console.log;
+  const divert = (line) => quiet && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
+  const tallies = { host: newTally(), device: newTally() };
+  if (details)
+    process.on('exit', (code) => {
+      for (const line of closingLines(code, Object.values(tallies), details)) console.log(line);
     });
-    if (overlapped.prebuildFailed)
-      console.error('gate: building the device dependencies failed; the device part did not start');
-    outcome = overlapOutcome({ ...overlapped, hostTally, deviceTally });
-  } else {
-    const done = await hostChain();
-    const hostFailed = done.some((r) => r.status !== 0 || r.auditFailed);
-    // --explain shows the overlapped plan: the prebuild of the shared dependencies, then the device command without them
-    if (explain && plan && !plan.serial && !hostFailed) await runCommand(plan.prebuild);
-    const device = ownedCommand ? await runCommand(explain && !plan.serial ? plan.device : ownedCommand) : undefined;
-    outcome = overlapOutcome({ host: done, device, cancelled: false, hostTally, deviceTally });
-  }
-  // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start.
-  if (tier && !explain && results.length) {
-    const first = Math.min(...results.map((r) => r.startedAt));
-    // Nx records the run in its task history when the command ends; the durations come from there.
-    try {
-      narration(`gate: this run, from the Nx task history\n${report(readRuns(first))}`);
-    } catch (error) {
-      console.log(`gate: no task history (${error.message})`);
+  // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
+  const objectsAtStart = objectState('.');
+  const traceDirs = [];
+  // The trace of one part (out/runs/gate/<stamp>): Nx's task profile, the emulator slot waits and the reads of the device tests.
+  const traceDir = (part) => {
+    const dir = resolve('out/runs/gate', stamp() + (runsDevice ? `-${part}` : ''));
+    mkdirSync(dir, { recursive: true });
+    traceDirs.push(dir);
+    return dir;
+  };
+
+  // One `nx` call of the host or the device part, with the shared cache, its trace and the read audit of what it ran.
+  const run = async (args, part, dir = traceDir(part)) => {
+    const tag = runsDevice ? part : '';
+    const say = (text) => divert(tag ? `[${tag}] ${text}` : text) || console.log(tag ? `[${tag}] ${text}` : text);
+    // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end;
+    // `static-failures-only` prints a line per finished task and the output of the failed ones.
+    const styled =
+      process.env.NX_DEFAULT_OUTPUT_STYLE || args.some((a) => a.startsWith('--output-style'))
+        ? args
+        : [...args, '--output-style=static-failures-only'];
+    const nx = ['nx:pilot', ...styled];
+    const [file, fileArgs] = noRemote
+      ? ['pnpm', nx]
+      : ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', 'rw', '--', 'pnpm', ...nx]];
+    say(`gate: ${file} ${fileArgs.join(' ')}`);
+    say(`gate: trace dir ${dir}`);
+    // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
+    const env = { ...process.env, DIGI_NX_TICKS: '1', DIGI_TRACE_DIR: dir };
+    env.NX_PROFILE = relative(root, `${dir}/nx-profile.json`);
+    const recording = readAuditRecording(dir, process.env);
+    if (recording) Object.assign(env, recording.env);
+    const status = await spawnTagged(file, fileArgs, env, tag, {
+      onLine: (line) => tallyLine(tallies[part], line),
+      hideTicks: quiet,
+      divert,
+    });
+    const mode = readAuditMode(process.env);
+    const compare = recording && readAuditComparison(recording, mode);
+    if (!compare) return status;
+    say(`gate: read audit of the device-test reads (${mode === 'fail' ? 'failing' : 'report only'})`);
+    const audit = spawnSync('node', compare, { stdio: 'inherit' }).status;
+    if (audit === 0 || mode !== 'fail') return status;
+    say('gate: failed because of the read audit: reads the cache key does not cover (docs/TESTING.md "Read audit")');
+    return status === 0 ? 1 : status;
+  };
+  // One after the other, up to the first failure.
+  const chain = async (commands, part, dir) => {
+    for (const args of commands) {
+      const status = await run(args, part, dir);
+      if (status) return status;
     }
-    for (const r of results) {
-      if (!r.traceDir) continue;
-      for (const [summary, what] of [
-        [traceSummary, 'trace summary'],
-        [retrySummary, 'retry summary'],
-      ]) {
-        try {
-          const text = (r.tag ? `[${r.tag}] ` : '') + summary(r.traceDir);
-          narration(text);
-          if (details && summary === retrySummary && !text.endsWith('retried (0)')) console.log(text);
-        } catch (error) {
-          console.log(`gate: no ${what} (${error.message})`);
-        }
-      }
+    return 0;
+  };
+  const hostChain = () => chain([...(host.lint ? [WORKSPACE_LINT] : []), ...host.commands], 'host');
+
+  // The picked tasks, after the rig preflight, with what each was picked for in selection.json (`tia:explain` reads it).
+  const deviceChain = async () => {
+    const rig = device.preflight();
+    for (const p of rig.problems) console.log(`gate:   ${problemLine(p)}`);
+    if (rig.problems.length) {
+      console.error('gate: rig preflight failed: no device work started');
+      return 1;
     }
-  }
-  // Files of this run that had the real DSP and never used it: advice, never a failure.
-  if (results.length && !explain) {
-    try {
-      const since = Math.min(...results.map((r) => r.startedAt));
-      const mine = readTestFiles([resolve('.')], since).filter((r) => r.lane === basename(resolve('.')));
-      for (const line of unusedDspLines(mine)) console.log(line);
-    } catch (error) {
-      console.log(`gate: no report of the unused real DSP (${error.message})`);
-    }
-  }
+    const dir = traceDir('device');
+    const { tests, basic, conformance, suites, basicRuns, pairs, changed } = device.picked;
+    const whys = new Map();
+    const add = (id, why) => whys.set(id, [...(whys.get(id) ?? []), ...why]);
+    for (const t of tests) for (const target of t.targets) add(`${t.project}:${target}`, t.why);
+    for (const { id, why } of [...conformance, ...suites]) add(id, why);
+    for (const id of basicRuns) add(id, basic);
+    const deviceRuns = [...whys].map(([id, why]) => ({ id, why }));
+    writeFileSync(join(dir, 'selection.json'), `${JSON.stringify({ changed, deviceRuns }, null, 2)}\n`);
+    console.log(`gate: selected ${pairs.length} device tasks; list in ${relative(root, dir)}/selection.json`);
+    return chain(device.calls, 'device', dir);
+  };
+
+  // First what the device tasks depend on, then both parts at the same time; a failure in one does not stop the other.
+  const built = runsDevice ? await chain(device.prebuild, 'host') : 0;
+  if (built) console.error('gate: building the device dependencies failed; the device part did not start');
+  const [quick, picked] = await Promise.all([hostChain(), runsDevice && !built ? deviceChain() : 0]);
   // The coverage map of the device runs of a recording gate (`mise run tia:record`): a step after the run, never a failure of it.
-  if (tierName === 'all' && !explain && process.env.DIGI_GATE_COVERAGE === '1' && results.length) {
+  if (level === 'all' && process.env.DIGI_GATE_COVERAGE === '1') {
     const map = spawnSync('node', ['tools/devtools/coverage_map.ts'], { stdio: 'inherit' });
     if (map.status !== 0) console.log(`gate: coverage map exited ${map.status} (not a gate failure)`);
   }
-  const moved = objectsMoved();
+  const moved = changedObjects(objectsAtStart, objectState('.'));
   if (moved.length) console.error(objectChangeMessage(moved));
-  else for (const line of outcome.lines) console.error(line);
-  const code = moved.length ? 1 : (outcome.code ?? 0);
-  // The one place a gate run ends: its record gets the exit status (a killed gate writes none, which reads as not passed).
-  for (const r of results) {
-    if (!r.traceDir) continue;
-    try {
-      writeOutcome(r.traceDir, {
-        meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName }),
-        status: code,
-      });
-    } catch (e) {
-      console.error(`gate: outcome record not written: ${e.message}`);
-    }
-  }
-  if (code) process.exit(code);
+  const code = moved.length ? 1 : ([built, quick, picked].find(Boolean) ?? 0);
+  // The record of how the gate ended; a killed gate writes none.
+  const commit = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+    encoding: 'utf8',
+  }).stdout.trim();
+  for (const dir of traceDirs)
+    writeFileSync(join(dir, 'outcome.json'), `${JSON.stringify({ commit, level, status: code })}\n`);
+  process.exit(code);
 }

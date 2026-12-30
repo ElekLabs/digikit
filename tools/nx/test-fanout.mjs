@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEVICE_AFFECTED_TARGETS, readExplain, reasonsOf } from './explain.mjs';
 import { diffArgs } from './lock-touched.mjs';
-import { loadProjects } from './test-subset.mjs';
+import { loadProjects } from './gate-selection.mjs';
 import {
   byArea,
   CLASSES,

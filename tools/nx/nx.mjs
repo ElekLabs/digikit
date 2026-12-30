@@ -171,7 +171,7 @@ export function compactArgs(args, env) {
 }
 
 // `dk:dev --test` is the one way to run against a kept daemon: it sets DIGI_KEPT_TEST for its own vitest child. A run through this launcher (the gate,
-// test-subset, a device-test target) never inherits it from a shell, so a gate always starts a fresh daemon.
+// a device-test target) never inherits it from a shell, so a gate always starts a fresh daemon.
 export function gateEnv(env) {
   const { DIGI_KEPT_TEST: _kept, ...rest } = env;
   return rest;

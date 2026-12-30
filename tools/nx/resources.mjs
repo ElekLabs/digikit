@@ -88,7 +88,7 @@ export async function idleCores(ms = SAMPLE_MS) {
 }
 
 // Device runs (Nx tasks of one emulator each) the gate's device selection starts at once, as one `nx run-many --parallel`
-// (test-subset.mjs). emu-slot.mjs still admits each emulator by slots and the core budget, so this is the ceiling, not a promise.
+// (gate.mjs). emu-slot.mjs still admits each emulator by slots and the core budget, so this is the ceiling, not a promise.
 // Start of the serial-gate fix (docs/TESTING.md "Gate device parallelism"): raise it once a proving gate shows no extra failures.
 export const DEVICE_RUNS_AT_ONCE = 4;
 export const deviceParallel = (b) => Math.max(1, Math.min(DEVICE_RUNS_AT_ONCE, b.tasks));
@@ -155,14 +155,6 @@ export function nextestThreads(b, tasks, override, { idle, keep = 0 } = {}) {
   const share = Math.floor(b / Math.max(1, tasks));
   const free = idle === undefined ? Infinity : Math.floor(idle - keep);
   return Math.max(WIDE_THREADS, Math.min(share, free));
-}
-
-// Dry computation: how many tasks start at once on `cores` cores with `slots` slots, from `sharc` coupled and `zero`
-// zero-DSP tasks. Coupled tasks are served first (emu-slot.mjs priority), so they take their cores before the zero ones.
-export function startAtOnce({ sharc = 0, zero = 0 }, cores, slots) {
-  const coupled = Math.min(sharc, Math.floor(cores / MODE_CORES.sharc), slots);
-  const lean = Math.min(zero, cores - coupled * MODE_CORES.sharc, slots - coupled);
-  return { sharc: coupled, zero: lean };
 }
 
 // Whether a process lives (EPERM: it lives, owned by another user). The one liveness test of the sidecar counts.

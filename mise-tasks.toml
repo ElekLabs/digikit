@@ -291,7 +291,7 @@ description = "Merge gate against DIGI_GATE_BASE (default origin/main): every af
 
 ["test:plan"]
 run = "node tools/nx/gate.mjs --level all --explain"
-description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
+description = "Explain the test selection of a level (default all: affected plan, then the device selection with the reason of each pick); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
 ["tia:explain"]
 run = "node tools/nx/tia-explain.ts"
@@ -311,10 +311,6 @@ description = "Test ledger: every test case of the repo (Vitest list mode; Rust 
 ["test:fresh"]
 run = "node tools/nx/fresh-proof.mjs"
 description = "Fresh proof: run named device runs (-- PROJECT:TARGET ...) for real, bypassing their cached passes, by salting only their keys (DIGI_FRESH_PROOF). For a foundation change that alters behaviour specific tests rely on; docs/TESTING.md Foundations"
-
-["test:subset"]
-run = "node tools/nx/test-subset.mjs"
-description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic (which holds gate-smoke) and the emulator suites: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"
