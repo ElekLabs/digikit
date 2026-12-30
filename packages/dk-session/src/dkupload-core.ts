@@ -11,7 +11,14 @@ import { bootLoading, parseBootReport, type DkBootReport } from './boot-report.t
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
-import { decodeModulesPage, MODULES_FLAG, OLD_MODULES, type ModuleSpace } from './modules-reply.ts';
+import {
+  decodeModulesPage,
+  MODULES_FLAG,
+  OLD_MODULES,
+  packageIdentityOf,
+  type ModuleSpace,
+  type PackageIdentity,
+} from './modules-reply.ts';
 import {
   CAP as GCAP,
   CMD as GCMD,
@@ -648,8 +655,10 @@ export interface DkCardGuard {
 
 /** INFO with the fields of later runtimes (`caps` and the 32-bit runtime version appeared in 0.2). */
 export interface DkInfoFull extends DkInfo {
-  /** The packed runtime version (major << 16 | minor << 8 | patch). */
+  /** The packed runtime version (major << 16 | minor << 8 | patch) of the flashed core. */
   runtime: number;
+  /** What the system package says about itself. Null or absent: the package is older than this answer, or it does not run. */
+  package?: PackageIdentity | null;
   caps: number | null;
   card_read_only: boolean;
   /** INFO flags bit 3: the debug module's log sink is present. */
@@ -1445,7 +1454,20 @@ export class DkSession {
     };
     this.fileHashOk = hasCap(info, 'FILEHASH');
     this.lastCaps = caps;
+    info.package = hasCap(info, 'MODULES') ? await this.packageIdentity(quick) : null;
     return info;
+  }
+
+  /** The identity of the running system package (MODULES with the identity flag, for no record); null when the package is older or does not run. */
+  private async packageIdentity(quick: Quick): Promise<PackageIdentity | null> {
+    try {
+      const body = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(255, MODULES_FLAG.IDENTITY), quick);
+      return packageIdentityOf(body);
+    } catch (e) {
+      // a core with no package does not know the command
+      if (e instanceof DkError && e.status === 'E_PROTO') return null;
+      throw e;
+    }
   }
 
   /**

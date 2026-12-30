@@ -31,8 +31,8 @@ const FX = serviceHash('fx');
 /** The bytes of a record before its sections (index to dsp_len); one more in the kinds form, which has the kind byte after the index. */
 export const MODULE_FIXED = 61;
 
-/** The flags byte of a MODULES request (its second body byte): bit 0 lists the services after the modules, bit 1 asks for the kinds form (capability PAGED_LISTS). */
-export const MODULES_FLAG = { SERVICES: 1, KINDS: 2 } as const;
+/** The flags byte of a MODULES request (its second body byte): bit 0 lists the services after the modules, bit 1 asks for the kinds form (capability PAGED_LISTS), bit 2 asks for the identity of the system package. */
+export const MODULES_FLAG = { SERVICES: 1, KINDS: 2, IDENTITY: 4 } as const;
 
 /** The kind byte of a record in the kinds form. */
 const KIND_SERVICE = 1;
@@ -76,6 +76,26 @@ function effects(words: number[]): DkEffectRow[] {
     allowed: (w >>> 16) & 0xf,
     dflt: (w >>> 20) & 0xf,
   }));
+}
+
+/** What the system package says about itself: its version, its service ABI and the resident table version it needs. */
+export interface PackageIdentity {
+  runtime: number;
+  svcAbi: number;
+  table: { major: number; minor: number };
+}
+
+/** The bytes of the identity after the last record of a reply that was asked for it. */
+const IDENTITY_BYTES = 12;
+
+/**
+ * The identity in the reply to a MODULES request that asked for it and for no record (start 255). A package older than the identity ignores the
+ * flag bit, so its reply ends after the header: null.
+ */
+export function packageIdentityOf(b: Uint8Array): PackageIdentity | null {
+  if (b.length !== PAGE_HEADER + IDENTITY_BYTES || b[17] !== 0) return null;
+  const v = new DataView(b.buffer, b.byteOffset + PAGE_HEADER, IDENTITY_BYTES);
+  return { runtime: v.getUint32(0), svcAbi: v.getUint32(4), table: { major: v.getUint16(8), minor: v.getUint16(10) } };
 }
 
 /** The free bytes of the module arena and of the DSP area, and the largest free piece of each (the head of every MODULES page). */

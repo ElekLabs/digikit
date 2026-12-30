@@ -7,12 +7,12 @@
 use super::{attach, resident};
 use core::panic::PanicInfo;
 use dkrt_abi::hooks::PackageHooks;
-use dkrt_abi::resident::{ResidentTable, RESIDENT_MAJOR, RESIDENT_MINOR};
+use dkrt_abi::resident::ResidentTable;
 
 /// The resident table version this package was built against, `major << 16 | minor`: `patchkit syspkg build` writes it into the package header, where stage 1 checks it
 /// before it places the body (`dkrt_sdk::syspkg::Header::compatible`). The version has this one source.
 #[no_mangle]
-pub static DKPKG_TABLE: u32 = (RESIDENT_MAJOR as u32) << 16 | RESIDENT_MINOR as u32;
+pub static DKPKG_TABLE: u32 = super::package_identity::TABLE;
 
 /// The one symbol the artifact exports; `patchkit syspkg build` reads its offset into the body header.
 #[no_mangle]
