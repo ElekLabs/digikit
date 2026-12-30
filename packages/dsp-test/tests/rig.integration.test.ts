@@ -20,7 +20,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-it('moves every parameter by the baseline and runs the test of the module', () => {
+it('moves every parameter by the baseline and runs each case of the module test by itself', () => {
   const motion = 'run --quiet --release --locked --offline -p dsp-quality --bin dsp-motion --';
   const args = `tools/nx/rust-env.mjs -- cargo ${motion} --quick --emit json test/dyn-fx-gain --out`;
   run('node', [...args.split(' '), dir], {
@@ -34,7 +34,12 @@ it('moves every parameter by the baseline and runs the test of the module', () =
   const report = set.reports[0]!;
 
   expect(report.notRun).toEqual([]);
-  expect(report.tests).toEqual([expect.objectContaining({ test: 'Gain', passed: true, failures: [] })]);
+  expect(report.tests).toEqual(
+    ['gain 1 keeps the level', 'move Gain', 'check'].map((name) =>
+      expect.objectContaining({ test: 'Gain', name, status: 'pass', notes: [] }),
+    ),
+  );
+  // the module's test moves a knob too: the outcomes are the baseline's alone
   const clicks = report.outcomes.filter((outcome) => outcome.check === 'Click');
   expect(clicks.map((outcome) => outcome.knob).toSorted()).toEqual(['Gain', 'MIX (runtime)']);
 });
