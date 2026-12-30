@@ -29,10 +29,14 @@
 // 1 / 65536 .. 64 frames per sample, negative for REV and REV.L. MIDI note 60 plays the sample at its own speed. A mono sample (channels 1) uses
 // base_r = base_l: the same samples go to both outputs (centred). REV and FWD play once, then the voice ends; the .L modes loop.
 //
-// State per voice (19 words, all cleared at note-on): the word indices are the SHOT_ST_* defines below. Words 0 .. 5 are the cursor of the kernel
-// (start, end, index, fraction, rate, done), 6 the epoch (token), 7 base_l, 8 base_r, 9 and 10 the gain pair [start, step] for the gain ramp
-// (written every block), 11 the source rate in Hz, 12 the pool index, 13 the play mode 0 .. 3 (every block), 14 the adapter's return address (I13)
-// across the kernel call, 15 the frame count of the sample, 16 out, 17 out_r (the output pointer pair for the stereo kernel), 18 the note's playhead stamp.
+// State per voice (all cleared at note-on): the word indices are the SHOT_ST_* defines below. First the fine cursor of the reader
+// (dsp/sample/pcm16_stereo_fine.inc): start, end, index, fraction, rate, done, then the reader's own words. Behind it the epoch (token),
+// base_l, base_r, the sample's frame count, the gain pair [start, step] for the gain ramp (written every block), the source rate in Hz, the pool index, the play mode
+// 0 .. 3 (every block), the adapter's return address (I13) across the kernel call, out, out_r (the output
+// pointer pair for the reader) and the note's playhead stamp.
+//
+// The reader: at its own pitch (MIDI note 60, PITCH 64, a 48 kHz sample) a note reads exact frames; else six frames at twice the rate, halved by
+// a half-band filter (see dsp/sample/pcm16_stereo_fine.inc for the rule between the two).
 //
 // Playhead (sdk/dsp/contract/dk_playhead.inc): at the end of every block of a voice that is not done, a voice of the selected track publishes its cursor (state word 2, the frame the next
 // block reads first) and the pool entry it latched (state word 12), by the stamp of its note. A voice that is done publishes nothing, so a voice that ended is not active.
@@ -43,6 +47,7 @@
 #include "dsp/sample/float.inc"
 #include "dsp/sample/pcm16.inc"
 #include "dsp/sample/pcm16_stereo.inc"
+#include "dsp/sample/pcm16_stereo_fine.inc"
 #include "dsp/sample/bank.inc"
 #include "dsp/sample/pool.inc"
 #include "dsp/contract/dk_playhead.inc"
@@ -55,25 +60,27 @@
 #define SHOT_ST_FRAC 3
 #define SHOT_ST_RATE 4
 #define SHOT_ST_DONE 5
-#define SHOT_ST_EPOCH 6
-#define SHOT_ST_BASE_L 7
-#define SHOT_ST_BASE_R 8
-#define SHOT_ST_GAIN_START 9
-#define SHOT_ST_GAIN_STEP 10
-#define SHOT_ST_RATE_HZ 11
-#define SHOT_ST_POOL 12
-#define SHOT_ST_MODE 13
-#define SHOT_ST_RET 14
-#define SHOT_ST_FRAMES 15
-#define SHOT_ST_OUT_L 16
-#define SHOT_ST_OUT_R 17
-#define SHOT_ST_STAMP 18
-#define SHOT_ST_WORDS 19
+// The reader's own state follows the six cursor words; the voice's words follow that.
+#define SHOT_ST_EPOCH (6 + DK_SAMPLE_FINE_STATE_WORDS)
+// BASE_L, BASE_R, FRAMES are the sample as the reader takes it: keep them together.
+#define SHOT_ST_BASE_L (SHOT_ST_EPOCH + 1)
+#define SHOT_ST_BASE_R (SHOT_ST_EPOCH + 2)
+#define SHOT_ST_FRAMES (SHOT_ST_EPOCH + 3)
+#define SHOT_ST_GAIN_START (SHOT_ST_EPOCH + 4)
+#define SHOT_ST_GAIN_STEP (SHOT_ST_EPOCH + 5)
+#define SHOT_ST_RATE_HZ (SHOT_ST_EPOCH + 6)
+#define SHOT_ST_POOL (SHOT_ST_EPOCH + 7)
+#define SHOT_ST_MODE (SHOT_ST_EPOCH + 8)
+#define SHOT_ST_RET (SHOT_ST_EPOCH + 9)
+#define SHOT_ST_OUT_L (SHOT_ST_EPOCH + 10)
+#define SHOT_ST_OUT_R (SHOT_ST_EPOCH + 11)
+#define SHOT_ST_STAMP (SHOT_ST_EPOCH + 12)
+#define SHOT_ST_WORDS (SHOT_ST_EPOCH + 13)
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
-#define SHOT_ST_BASE_L_BYTES 28
-#define SHOT_ST_GAIN_START_BYTES 36
-#define SHOT_ST_OUT_L_BYTES 64
-#define SHOT_ST_BYTES 76
+#define SHOT_ST_BASE_L_BYTES (4 * SHOT_ST_BASE_L)
+#define SHOT_ST_GAIN_START_BYTES (4 * SHOT_ST_GAIN_START)
+#define SHOT_ST_OUT_L_BYTES (4 * SHOT_ST_OUT_L)
+#define SHOT_ST_BYTES (4 * SHOT_ST_WORDS)
 
 // Start and end frame from the START and END parameter words, frames in R0: R2 = start frame, R3 = end frame, 0 .. frames.
 // Clobbers R1, R9, R10, F2, F3, F11. The mapping is frames * word / 32512 (0x38010204 = 1 / 32512).
@@ -227,21 +234,45 @@ _shot_render_frames:
     IF EQ JUMP _shot_render_above;        // REV.L
     COMP(R1, R11);
     IF NE JUMP _shot_render_bounded;      // a one-shot
-    COMP(R4, R2);
+    // The cursor behind the start, or within the reader's window of a start that has just come up to it.
+    R5 = DM(SHOT_ST_START, I3);           // the start of the last block's range
+    COMP(R2, R5);
+    IF LE JUMP _shot_render_start_still;
+    R5 = DK_SAMPLE_FINE_FRAMES_BEHIND;
+    R5 = R2 + R5;
+    JUMP _shot_render_start_known;
+_shot_render_start_still:
+    R5 = PASS R2;
+_shot_render_start_known:
+    COMP(R4, R5);
     IF GE JUMP _shot_render_bounded;
     R12 = R4 + R12;
     R12 = R12 + 1;                        // one frame more: past R3 the interpolation's next frame would wrap to the cursor's own start
     COMP(R12, R3);
-    IF LT R2 = PASS R4;
+    IF GE JUMP _shot_render_bounded;
+    R12 = DK_SAMPLE_FINE_FRAMES_BEHIND;   // the frames below the cursor that the reader's window takes: the real ones,
+    R2 = R4 - R12;                        // not the far end of a loop that now starts at the cursor
+    R12 = 0;
+    R2 = MAX(R2, R12);
     JUMP _shot_render_bounded;
 _shot_render_above:
-    COMP(R4, R3);
+    R5 = DM(SHOT_ST_END, I3);             // the end of the last block's range
+    COMP(R3, R5);
+    IF GE JUMP _shot_render_end_still;
+    R5 = DK_SAMPLE_FINE_FRAMES_AHEAD;     // the reader's window over an end that has just come down
+    R5 = R3 - R5;
+    JUMP _shot_render_end_known;
+_shot_render_end_still:
+    R5 = PASS R3;
+_shot_render_end_known:
+    COMP(R4, R5);
     IF LT JUMP _shot_render_bounded;
     R12 = R4 - R12;
     COMP(R12, R2);
     IF LT JUMP _shot_render_bounded;
-    R3 = R4 + 1;                          // one frame above the cursor, the neighbour of the interpolation,
-    R3 = R3 + 1;
+    R3 = R4 + 1;                          // the frames above the cursor that the reader's window takes,
+    R12 = DK_SAMPLE_FINE_FRAMES_AHEAD;
+    R3 = R3 + R12;
     R3 = MIN(R3, R0);                     // inside the sample
 _shot_render_bounded:
     COMP(R1, R10);
@@ -287,22 +318,22 @@ _shot_render_ranged:
     R1 = DM(SHOT_ST_DONE, I3);
     R1 = R1 OR R4;
     DM(SHOT_ST_DONE, I3) = R1;
-    // One stereo read: R4 = the plane bases [base_l, base_r] (state words 7, 8), R8 = the output pointers [out, out_r] (state words 16, 17),
-    // R12 = the cursor (state words 0 .. 5). The pointers are byte addresses of the state, which is how the adapters enter (finding 111).
+    // One stereo read: R4 = the sample [base_l, base_r, frames] (SHOT_ST_BASE_L, _R and SHOT_ST_FRAMES), R8 = the output pointers [out, out_r] (SHOT_ST_OUT_L and _R),
+    // R12 = the fine cursor (the words before SHOT_ST_EPOCH). The pointers are byte addresses of the state, which is how the adapters enter (finding 111).
     R0 = DM(DK_IN_W_OUT, I2);
     DM(SHOT_ST_OUT_L, I3) = R0;
     R0 = DM(DK_IN_W_OUT_R, I2);
     DM(SHOT_ST_OUT_R, I3) = R0;
     MODIFY(I7, -1) (NW);                  // the adapter's frame ends at I7: one word for DK_CALL's second store
     R12 = I3;                             // the cursor
-    R0 = SHOT_ST_BASE_L_BYTES;            // word 7 is 28 bytes on
+    R0 = SHOT_ST_BASE_L_BYTES;            // the plane bases
     R4 = R12 + R0;
-    R0 = SHOT_ST_OUT_L_BYTES;             // word 16 is 64 bytes on
+    R0 = SHOT_ST_OUT_L_BYTES;             // the output pointers
     R8 = R12 + R0;
     R5 = DM(SHOT_ST_DONE, I3);                      // done before the block (R5 is kept by the kernel and the bank macros)
     R0 = 1;
     R5 = R5 AND R0;                       // without the loop bit
-    DK_CALL(_dk_sample_pcm16_stereo_linear, _shot_after_stereo);
+    DK_CALL(_dk_sample_pcm16_stereo_fine, _shot_after_stereo);
     MODIFY(I7, 1) (NW);
     DK_SAMPLE_BANK_LOCK(R13);
     DK_SAMPLE_POOL_RELEASE(I1, R0, _shot_render_release_fault, _shot_render_released);
@@ -314,7 +345,7 @@ _shot_render_released:
     // Level and end ramp (dsp/dynamics/gain_ramp.inc). Every block gets the gain of the stock one-shot, DK_SAMPLE_STOCK_GAIN (0.4045, the DC gain of the
     // stock interpolator). In the block where the voice becomes done, the gain also falls by G / 31 per sample, as the stock end ramp does
     // (finding 06, stock sample reader), so the sample does not end with a click: one block long, later blocks are silent.
-    // The pair [start, step] is state words 9, 10. A voice that was already done before the block is silent: nothing to shape.
+    // The pair [start, step] is SHOT_ST_GAIN_START and _STEP. A voice that was already done before the block is silent: nothing to shape.
     R9 = PASS R9;
     IF EQ JUMP _shot_render_unforced;
     R0 = 1;
@@ -333,7 +364,7 @@ _shot_render_unforced:
     R4 = DM(DK_IN_W_OUT, I2);
     R8 = DM(DK_IN_W_OUT_R, I2);
     R12 = I3;
-    R0 = SHOT_ST_GAIN_START_BYTES;        // word 9 is 36 bytes on
+    R0 = SHOT_ST_GAIN_START_BYTES;        // the gain pair
     R12 = R12 + R0;
     MODIFY(I7, -1) (NW);                  // one word for DK_CALL's second store, as above
     DK_CALL(_dk_gain_ramp_stereo, _shot_after_gain);
@@ -492,5 +523,5 @@ _shot_note_return:
 .VAR _shot_desc3 = DK_MAX_VOICES;
 .VAR _shot_desc4 = SHOT_ST_BYTES;
 .VAR _shot_desc5 = SHOT_ST_BYTES;
-.VAR _shot_desc6 = 3;
-.VAR _shot_desc7 = 192;
+.VAR _shot_desc6 = 9;                    // nested calls at the deepest: render, the reader's parts down to the window's copy
+.VAR _shot_desc7 = 256;

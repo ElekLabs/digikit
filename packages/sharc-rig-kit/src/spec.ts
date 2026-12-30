@@ -290,6 +290,13 @@ function facts(short: string): DeviceFacts {
 }
 
 /** The spec of module MID on DEVICE, or null when the module is no machine with a DSP object for that device. */
+/** `[uses.DEVICE] "machines.voice_cost"` of module `mid`: what its conformance run measured as the worst steady block. */
+export function claimedVoiceCost(mid: string, device: Device): number | undefined {
+  const uses = manifest(moduleDir(mid)).uses as Record<string, Record<string, unknown>> | undefined;
+  const cost = uses?.[device]?.['machines.voice_cost'];
+  return typeof cost === 'number' ? cost : undefined;
+}
+
 /**
  * Problems of a machine module's `build/gen/gallery.json` for a device, as `device: text` lines. A device of `[targets]` or `ports` of
  * module.toml (or of an object's `devices`) that a machine of the gallery does not list, or lists with no parameter (unless `[uses.DEVICE] "machines.param_rows" = 0` declares none), has no knob slots

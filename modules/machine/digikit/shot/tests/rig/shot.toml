@@ -1,6 +1,7 @@
 # digikit/shot on the SHARC-only rig (replaces modules/machine/digikit/shot/tests/test_shot_playback.py).
-# The tables ref/*.f32 are the output of the Python reader model of that test for the same scenarios (tools/devtools/rig_refs.py shot); the PCM of
-# the pool entries is ref/pcm-*.i16 (the numpy generator's int16 words). The count word of the pool's control set is checked after every block.
+# The tables ref/*.f32 are pins: a guard against an accidental change of the numbers, not proof that they are right. A Python model that follows the
+# reader's own steps writes them (tools/devtools/rig_refs.py shot); the PCM of the pool entries is ref/pcm-*.i16 (the numpy generator's int16 words).
+# The count word of the pool's control set is checked after every block.
 
 [[case]]
 name = "default parameters play the whole sample (left and right)"
@@ -1320,20 +1321,22 @@ planes = "ref/pcm-1-2.i16"
 
 
 [[case.step]]
-note = 60
+# a dear block of the reader: a loop of 30 frames crossed by most reads, four octaves up
+note = 108
 vel = 100
-blocks = 2
+params = { smp = 0, start = 27636, end = 32512, play = 512, pitch = 16384 }
+blocks = 4
 
 [[case.check]]
-# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter's share and a margin
 kind = "instructions"
 of = "first"
-max = 8699
+max = 6712
 
 [[case.check]]
+# the voice cost that module.toml claims for the device
 kind = "instructions"
 of = "steady"
-max = 8499
+max = "claim"
 
 
 [[case]]
@@ -1353,20 +1356,23 @@ planes = "ref/pcm-1-2.i16"
 
 
 [[case.step]]
-note = 60
+# a dear block of the reader: a loop of 30 frames crossed by most reads, four octaves up
+note = 108
 vel = 100
-blocks = 2
+params = { smp = 0, start = 27636, end = 32512, play = 512, pitch = 16384 }
+blocks = 4
 
-[[case.check]]
-# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter's share and a margin
-kind = "instructions"
-of = "first"
-max = 8699
-
+# (the first block here is the silent trig block, the note-on runs in the second)
 [[case.check]]
 kind = "instructions"
 of = "steady"
-max = 8499
+max = 7341
+
+[[case.check]]
+# the last block: the voice cost that module.toml claims for the device
+kind = "instructions"
+of = "idle"
+max = "claim"
 
 
 [[case]]

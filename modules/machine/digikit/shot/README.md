@@ -75,8 +75,8 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 
 | Voice | Devices | Source | Output |
 | --- | --- | --- | --- |
-| SHARC | `dsp = "sharc"` | `src/voice/dsp/shot.s` | stereo, every sample read by the SDK kernel `_dk_sample_pcm16_stereo_linear` (a mono sample passes `base_r = base_l`) |
-| peer | `dsp = "peer"` | `src/voice/peer/shot.c` | mono, the one plane of the pool entry (the store folds stereo to (L + R) / 2) |
+| SHARC | `dsp = "sharc"` | `src/voice/dsp/shot.s` | stereo, every sample read by the SDK's fine reader `_dk_sample_pcm16_stereo_fine` (`sdk/dsp/sample/pcm16_stereo_fine.inc`: exact frames at the original pitch, else six frames at twice the rate and a half-band; a mono sample passes `base_r = base_l`) |
+| peer | `dsp = "peer"` | `src/voice/peer/shot.c` | mono, the one plane of the pool entry (the store folds stereo to (L + R) / 2), read linearly |
 
 - `src/voice/shot_voice.h`: what both voices share: the pool size, the decoding of START, END, PLAY and PITCH, the rate limits and the stock gain and end ramp. `shot.s` writes the same numbers as literals.
 - `src/voice/peer/shot.c`: the machine contract in C for the secondary ColdFire. Position-independent, integer arithmetic only (no FPU, table, library call or 64-bit type); the floats of the block are built from their bits. It exports `shot_desc` and `shot_pool` (the pool table is in the state of each voice, outside the bytes that note_on clears). Every render reads `ready` and `token` of the pool record again and reads the PCM only through the base of that moment; a stale or not ready entry gives a silent block and `DK_DONE`.
@@ -86,7 +86,7 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 
 
 - `tests/pages.test.ts`: C host test of the pages and the pool view (`tests/pages-host.c`). The SDK widget and region tests live in `sdk/tests` (run by `sdk:test-host`).
-- `tests/rig/shot.toml`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter, against reference tables of a float32 model (SMP picks the record).
+- `tests/rig/shot.toml`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter, against reference tables of a float32 model (SMP picks the record). Where the two voices' readers differ, the peer's table is in `tests/rig/ref/peer/`.
 - the peer voice host test (`tests/voice-*.test.ts`): the same case table on the peer voice, compiled for the host (`tests/voice-host.c` plays a script of pool entries, parameters and notes and prints the blocks). The case planes serve as the mono entry (the left plane; the fold of the store is the store's own test) and the output is compared with the left reference tables (largest difference about 1.3e-7; the allowance is 5e-7, because the peer voice computes in fixed point). Not run on the peer voice: the cursor and instruction checks (SHARC state words and counts), the right channel and the case that closes an entry through the SHARC control words.
 - `tests/shot-user-samples.device.test.ts`, `tests/shot-{pool-planes,stereo-audio,supersede}.device.test.ts`: the pool API, the stereo output and an SMP phase on the emulator.
 

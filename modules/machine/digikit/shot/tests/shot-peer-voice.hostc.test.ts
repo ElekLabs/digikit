@@ -1,6 +1,7 @@
 // The cases of tests/rig/shot.toml and shot-playback.toml (the one case table of both voices) on the peer voice, src/voice/peer/shot.c, compiled for the host and played by
 // tests/voice-host.c. The SHARC voice runs the same table on the rig (rig.rig.test.ts). The peer voice is mono: the case planes serve as its mono entry (the left plane;
-// the peer store folds stereo to (L + R) / 2 itself) and the output is compared with the left reference tables. Not run here: the cursor and instruction checks (SHARC state words and instruction counts),
+// the peer store folds stereo to (L + R) / 2 itself) and the output is compared with the left reference tables; where the SHARC voice's finer reader makes a table differ, the linear reader's table of
+// the same name in ref/peer/ is the peer's. Not run here: the cursor and instruction checks (SHARC state words and instruction counts),
 // the right channel, and a case that pokes the SHARC control words of the pool (`ctl`).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -46,7 +47,13 @@ beforeAll(() => {
 afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
 
 const isRight = (c: Check) => c.channel === 'right';
-const checksOf = (c: RigCase): Check[] => (c.check ?? []).filter((k) => !SHARC_ONLY_CHECKS.has(k.kind) && !isRight(k));
+/** The linear reader's table of the same name, where the SHARC voice's finer reader makes the two differ. */
+const peerTable = (k: Check): Check => {
+  if (typeof k.file !== 'string') return k;
+  const linear = `ref/peer/${path.basename(k.file)}`;
+  return fs.existsSync(path.join(rigDir, linear)) ? { ...k, file: linear } : k;
+};
+const checksOf = (c: RigCase): Check[] => (c.check ?? []).filter((k) => !SHARC_ONLY_CHECKS.has(k.kind) && !isRight(k)).map(peerTable);
 const pokesControl = (c: RigCase) => (c.step ?? []).some((s) => (s.pokes ?? []).some(([target]) => target === 'ctl'));
 
 /** Plays a case on the peer voice; the trace is in the blocks of the case (a trigger block of the DN2 case is silent: the note-on runs in the next block). */

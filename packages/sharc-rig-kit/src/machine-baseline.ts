@@ -11,6 +11,9 @@ interface SampleRun {
   end?: number;
   play?: number;
   pitch_bound?: 'min' | 'max';
+  /** the block from which the pitch word is `bend_to` */
+  bend_at?: number;
+  bend_to?: number;
 }
 
 interface MachineBaseline {

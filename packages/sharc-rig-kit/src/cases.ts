@@ -154,6 +154,10 @@ export function machineCases(sp: MachineSpec): Case[] {
 /** The parameters the sample cases play with. */
 const SAMPLE_PARAMS = ['smp', 'start', 'end', 'play', 'pitch'];
 
+/** One row of words a block: `words`, with `pitch` set to `to` from block `at` on. */
+const bend = (words: Words, at: number, blocks: number, to: number): Words[] =>
+  Array.from({ length: blocks }, (_, k) => (k < at ? words : withWord(words, 'pitch', to)));
+
 // The `sample` group. PLAY words are mode * 256 (the module README): REV 0, REV.L 1, FWD.L 2, FWD 3.
 export const SAMPLE_RATE_HZ = sample.source_rate;
 export const SAMPLE_FRAMES = sample.frames;
@@ -201,7 +205,9 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
       play: run.play ?? fwd.play,
       pitch: run.pitch_bound === 'min' ? pitch.lo : run.pitch_bound === 'max' ? pitch.hi : fwd.pitch,
     });
-    add(`${run.name}/note${run.note}`, run.note, words, run.blocks, { channels: run.channels });
+    // a bend: the note starts at the neutral pitch and leaves it at the block `bend_at`
+    const bent = run.bend_at === undefined ? words : bend(words[0]!, run.bend_at, run.blocks, run.bend_to!);
+    add(`${run.name}/note${run.note}`, run.note, bent, run.blocks, { channels: run.channels });
   }
   for (const vel of retrigger.velocities)
     add(`retrigger-every-${RETRIG_EVERY}/vel${vel}`, retrigger.note, one(fwd), RETRIG_BLOCKS, {
