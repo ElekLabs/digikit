@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { trackSetup, withViewObserver } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { describeOn, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
@@ -14,7 +14,7 @@ import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { MS, resolveInputs, scheduledTurns } from '@digi/test-support';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, expect, test } from 'vitest';
 import { storeSampleCard } from './store-sample-card.ts';
 import { NOTE_SECONDS, tapMode, toneWav } from './wave-playhead.ts';
 
@@ -33,7 +33,7 @@ const STEP = 4;
 /** The word of the destination of LFO 1 in the sound array (finding 149). */
 const LFO_DEST = 4;
 
-describe(`SHOT LOOP and XFD on the ${device}`, () => {
+describeOn('dt2', 'SHOT LOOP and XFD on the dt2', () => {
   const { fx } = deviceProfile(device) as unknown as { fx: { lfo_frame: number; lfo_frame_stride: number } };
   let dir: string | undefined;
   afterAll(() => {
