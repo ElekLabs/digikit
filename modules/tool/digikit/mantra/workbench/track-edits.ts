@@ -10,7 +10,7 @@ export type Field = 'on' | 'generator' | number;
 
 export interface Notice {
   field: Field;
-  /** `error`: the write failed and the control went back to the device's value; `changed`: the device had changed the track, its values are shown. */
+  /** `error`: the write failed, and the device value is back. `changed`: the device changed the track. */
   kind: 'error' | 'changed';
   text: string;
 }
@@ -24,12 +24,12 @@ export interface Shown {
   gone: boolean;
   /** The generator's parameter values, in the order it declares them. */
   values: readonly number[];
-  /** The values are the device's or the user's. False after a generator was chosen and until the device has answered with what it stored for it: `values` are not to be shown or edited then. */
+  /** False after a new generator until the device answers. Do not show or edit `values` then. */
   valuesKnown: boolean;
 }
 
 interface Draft extends Shown {
-  /** The values are the user's (sent whole); false after only a generator was chosen, or only the switch was turned (the device keeps what it stored). */
+  /** True: send all values. False: only the generator or switch changed, and the device keeps its values. */
   given: boolean;
   field: Field;
   version: number;
@@ -50,9 +50,9 @@ export interface EditHost {
 }
 
 /**
- * The user's edits of tracks and the one owner of their writes: a change shows at once as a draft over the device's values and is written in the
- * background, one write per track at a time (a drag queues one write, not fifty), and the draft goes when the device's own values have caught up.
- * A failure drops the draft and says so next to the control; a track another writer changed shows the device's values and says so.
+ * The user's edits of tracks, and their writes.
+ * An edit shows at once over the device values. Writes run one at a time for each track.
+ * The draft goes when the device values have caught up. A failed write drops the draft, with a note.
  */
 export class TrackEdits {
   readonly #service: MantraService;
@@ -85,7 +85,7 @@ export class TrackEdits {
     return this.#notices.get().get(track);
   }
 
-  /** Asked again after each wait: the page can close while a request is out. */
+  /** Asked again after each wait: the page can close while a request waits. */
   #isClosed() {
     return this.#closed;
   }
@@ -99,12 +99,12 @@ export class TrackEdits {
     this.#edit(track, 'on', { on });
   }
 
-  /** Chooses a generator: the device keeps what it stored for it, so the values are not sent; they are not known until the device answers. */
+  /** Selects a generator. No values are sent, and they are unknown until the device answers. */
   setGenerator(track: number, name: string) {
     this.#edit(track, 'generator', { generator: name, gone: false, values: [], given: false, valuesKnown: false });
   }
 
-  /** Sets one parameter of the track's generator; the others are sent as shown. Nothing is sent while the values are not known: they were never shown. */
+  /** Sets one param. Sends nothing while the values are unknown, as the user never saw them. */
   setValue(track: number, index: number, value: number) {
     const device = this.#host.device(track);
     if (!device) return;
@@ -115,7 +115,7 @@ export class TrackEdits {
     this.#edit(track, index, { values, given: true });
   }
 
-  /** The user has hold of a control of `track` (the pointer is down on a slider): the device's values do not replace the edit until `release`. */
+  /** The user holds a control of `track`. Device values do not replace the edit until `release`. */
   hold(track: number) {
     this.#held.set(track, (this.#held.get(track) ?? 0) + 1);
   }
@@ -142,8 +142,9 @@ export class TrackEdits {
       field,
       version: ++this.#versions,
     };
-    // the write is queued before the draft shows: what the page does as the draft appears (a control that goes away lets go of its hold) must find the edit waiting to be written
-    const waiting = this.#queued.has(track); // the waiting write reads the newest draft when it is sent
+    // Queue the write before the draft shows: a control that then goes away releases its hold,
+    // and it must find the write queued.
+    const waiting = this.#queued.has(track); // the queued write sends the newest draft
     this.#queued.add(track);
     this.#setDraft(track, draft);
     this.#setNotice(track, undefined);
@@ -180,17 +181,17 @@ export class TrackEdits {
       this.#setNotice(track, { field: sent.field, kind: 'changed', text: 'This track was changed on the device. Its settings are shown.' });
     } else {
       if (!newer && !this.#held.has(track)) this.#dropDraft(track);
-      // a newer draft that waits for the values of a generator now has them: the device's answer holds what it stored
+      // the answer has the stored values that the waiting draft needs
       if (newer && !current.valuesKnown && reply.track?.generator === current.generator) {
         this.#setDraft(track, { ...current, values: reply.track.values, valuesKnown: true });
       }
-      // a write may have met another writer's change; reading again is the only way to know
+      // another writer may have changed the track: read again
       void this.#host.reread();
     }
     this.#host.settled();
   }
 
-  /** Writes the draft and takes the reply's revision and track before the next request is sent: that one must carry the revision this one made. */
+  /** Writes the draft. It takes the reply's revision before the next request, which needs it. */
   async #send(track: number, draft: Draft): Promise<QueryOutcome<SetTrackReply | undefined>> {
     const out = await this.#service.setTrack({
       track,

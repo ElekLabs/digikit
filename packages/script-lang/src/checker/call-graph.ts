@@ -1,4 +1,4 @@
-/** Which function calls which. A script has no recursion, so the functions have an order with every caller before what it calls. */
+/** The call graph. Scripts have no recursion, so callers can be ordered before callees. */
 import { ScriptError } from '../diagnostic.ts';
 import type { Expr, Stmt } from '../syntax-tree.ts';
 import type { ExprInfo, FnInfo } from './checked.ts';

@@ -24,6 +24,13 @@ describe('worstCase', () => {
     expect(worstCase(program(fn(6, { loops })), 1).instructions).toBe(2 + 2 * 3 + 2 * 30);
   });
 
+  it('counts a unit and the words of its list for each item a highest looks through', () => {
+    const code = [OP_CODE.HIGHEST << 24];
+    const highest = fn(1, { code, lists: [{ at: 0, items: 16 }], loops: [{ start: 0, end: 0, turns: 3 }] });
+    // the loop's two later turns, and 16 for each of the three runs
+    expect(worstCase(program(highest), 16)).toMatchObject({ turns: 2 + 3 * 16, lists: 3 * 18 + 2 * 18 });
+  });
+
   it('adds the cost of a call for each turn of the loop around it', () => {
     const entry = fn(3, { loops: [{ start: 1, end: 1, turns: 4 }], calls: [{ at: 1, callee: 1 }] });
     expect(worstCase(program(entry, fn(7)), 1).instructions).toBe(1 + 4 + 1 + 4 * 7);

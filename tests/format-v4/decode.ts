@@ -1,4 +1,4 @@
-// Decodes the files that `packages/patchkit/tests/format_v4.rs` packed with patchkit.wasm (`pk_decode_header`, the decoder of the workbench) and prints their header
+// Decodes the files that `packages/patchkit/tests/artifact_format_v4.rs` packed with patchkit.wasm (`pk_decode_header`, the decoder of the workbench) and prints their header
 // tables as JSON. Usage: node decode.ts DIR PATCHKIT_WASM (the files `service.dks` and `module.dkm`).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

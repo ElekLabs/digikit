@@ -1,6 +1,10 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "dt2-firmware-loader",
+  "description": "CI does not run its integration tests: some of its tests read stock images and return early without them (docs/TESTING.md \"Integration tests in CI\").",
+  "tags": [
+    "integration-local"
+  ],
   "targets": {
     "rust-clippy": {
       "cache": false

@@ -145,8 +145,8 @@ static const dk_generator_param spiral_param_info[] = {
 };
 
 const dk_generator_info dk_generators[] = {
-    {"gravity", "Gravity", "Beat weight.", 2, gravity_param_info, gravity_generator},
-    {"spiral", "Spiral", "Golden ratio.", 1, spiral_param_info, spiral_generator},
+    {"gravity", "Gravity", "Beat weight.", 2, gravity_param_info, gravity_generator, 0},
+    {"spiral", "Spiral", "Golden ratio.", 1, spiral_param_info, spiral_generator, 0},
 };
 const uint32_t dk_generators_count = 2;
 "#

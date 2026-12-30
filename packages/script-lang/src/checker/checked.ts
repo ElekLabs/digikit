@@ -1,4 +1,4 @@
-/** What the checker learned about a program, for the emitter and the worst case of a run. */
+/** What the checker learned, for the emitter and the worst case. */
 import type { Builtin } from '../gen/builtins.ts';
 import type { Expr, FnDecl, Program, Stmt } from '../syntax-tree.ts';
 import type { Ty } from '../ty.ts';
@@ -10,7 +10,7 @@ export interface Local {
   slot: number;
   /** a loop counter and an argument of list type can be read but not given a new value */
   mutable: boolean;
-  /** given a new value somewhere after its `let` or call, so its value has no known range */
+  /** assigned after its `let` or call, so its range is unknown */
   assigned: boolean;
 }
 

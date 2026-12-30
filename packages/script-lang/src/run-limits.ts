@@ -1,7 +1,7 @@
 /**
- * What the worst case of a script says about the limits of a run. The calls that are inside each other and their registers follow from
- * the source alone, so too many is an error. Loop turns and list memory depend on what the run does, so they give a warning that names
- * the shortest track on which the limit can be passed.
+ * Compares a script's worst case with the limits of a run.
+ * Too deep calls or too many registers are errors, as the source alone decides them.
+ * Loop turns and list memory depend on the run, so they give a warning with the shortest track.
  */
 import { ScriptError, type DiagnosticKind, type Span } from './diagnostic.ts';
 import { ARENA_WORDS, BUDGET, CALL_DEPTH, MAX_LIST, STACK_WORDS } from './gen/limits.ts';
@@ -12,7 +12,7 @@ export interface Warning {
   message: string;
 }
 
-/** `worstAt` gives the worst case on a track of at most that many steps, and grows with it. */
+/** `worstAt` gives the worst case up to that many steps. It never falls when the length grows. */
 export function runLimits(worstAt: (length: number) => WorstCase, at: Span): Warning[] {
   const longest = worstAt(MAX_LIST);
   if (longest.depth > CALL_DEPTH) {

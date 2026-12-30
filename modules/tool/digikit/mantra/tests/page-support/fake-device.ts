@@ -1,5 +1,4 @@
-// A fake Mantra device for the store tests: the service the store calls (answers built from a small state the test changes), a clock the test moves by hand, and the
-// facts the tests ask about: which calls came, in what order, and whether two were ever in flight at once.
+// A fake Mantra device for the store tests: the service, a test clock and the record of calls.
 import type { QueryError } from '@digi/module-ui';
 import type { Clock } from '../../workbench/clock';
 import type { GetGeneratorReply, GetParamReply, GetStateReply, GetTracksReply, Param, PreviewReply, SetTrackReply, Track } from '../../workbench/gen/mantra_pb.js';
@@ -25,7 +24,7 @@ export const generators = [
     name: 'gamma',
     label: 'Gamma',
     description: 'The third.',
-    // a number whose largest value is the length of the track (kind 2), the declared max being the longest track
+    // kind 2: the value ends at the track's length; its declared max is the longest track
     params: [{ name: 'hits', label: 'Hits', kind: 2, min: 0, max: 128, defaultValue: 4, choices: [] }],
   },
 ];
@@ -56,7 +55,7 @@ export class FakeClock implements Clock {
   get waiting() {
     return this.#timers.length;
   }
-  /** Moves time on, running what falls due in order, and lets the promises that follow each run settle. */
+  /** Moves time on, runs the timers that are ready, and lets promises settle. */
   async advance(ms: number) {
     const end = this.#now + ms;
     for (;;) {
@@ -78,11 +77,11 @@ export const settle = async () => {
 
 export class FakeDevice {
   tracks: Track[];
-  /** The revision of all the settings; each track has its own (`Track.revision`), which moves only when that track changes. */
+  /** The revision of all settings. Each track has its own (`Track.revision`). */
   revision = 1;
-  /** What the device stored for a generator of a track ("track:generator"), which comes back when the generator is chosen again. */
+  /** The stored values of each "track:generator". */
   stored = new Map<string, number[]>();
-  /** The length the state gives each driven track: 0 for none now. */
+  /** The length in the state for each active track; 0 for none. */
   stateLength = 16;
   pass = 3;
   heard = true;
@@ -103,7 +102,7 @@ export class FakeDevice {
     this.tracks = tracks;
   }
 
-  /** Another writer changes a track: its revision and the revision of all the settings move. */
+  /** Another writer changes a track: both revisions move. */
   changeOnDevice(n: number, over: Partial<Track>) {
     this.#put(n, over);
   }
@@ -183,7 +182,7 @@ export class FakeDevice {
         const answer = (changed = false) =>
           msg<SetTrackReply>({ changed, revision: this.revision, track: this.tracks.find((x) => x.track === request.track) });
         if (request.generator === '') {
-          // no generator named: only the switch, whatever the track holds
+          // no generator named: only the switch
           if (t.on !== request.on && request.revision !== t.revision) return answer(true);
           if (t.on !== request.on) this.#put(t.track, { on: request.on });
           return answer();
@@ -213,7 +212,7 @@ export class FakeDevice {
     preview: ({ track: n, passes }) =>
       this.#call('preview', { track: n, passes }, () =>
         msg<PreviewReply>({
-          // as the device: a track that is off or has no generator has no passes, but its length is known
+          // an off track or a missing generator has no passes, but a length
           available: this.previewAvailable && !!this.tracks.find((t) => t.track === n && t.on && !t.gone),
           firstPass: this.pass,
           length: this.previewLength,

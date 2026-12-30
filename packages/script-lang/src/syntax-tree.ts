@@ -1,4 +1,4 @@
-/** The tree the parser hands the checker. Every node carries its place in the source. */
+/** The tree that the parser gives the checker. Each node has its place in the source. */
 import type { Span } from './diagnostic.ts';
 
 export type Expr =
@@ -27,13 +27,14 @@ export type Stmt =
 export interface ParamDecl extends Span {
   name: string;
   min: number;
-  max: number;
+  /** `'length'`: the largest value is the length of the track */
+  max: number | 'length';
   def: number;
 }
 
 export interface FnDecl extends Span {
   name: string;
-  /** the place of the name, for errors about the function as a whole */
+  /** the place of the name, for errors about the whole function */
   nameSpan: Span;
   args: (Span & { name: string; type: string })[];
   ret: string | null;

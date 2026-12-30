@@ -84,6 +84,7 @@ describe('Checker params', () => {
     ['a fifth param', 'param a 0..1=0; param b 0..1=0; param c 0..1=0; param d 0..1=0; param e 0..1=0;', 'limit'],
     ['a name longer than a generator parameter takes', `param ${'a'.repeat(25)} 0..1 = 0;`, 'limit'],
     ['a bound that does not fit 16 bits', 'param a 0..40000 = 0;', 'limit'],
+    ['a minimum above 1 below the length of the track', 'param a 2..length = 4;', 'param'],
   ])('refuses %s', (_, params, kind) => {
     expect(errorOf(inGenerate('', `${params}\n`)).kind).toBe(kind);
   });

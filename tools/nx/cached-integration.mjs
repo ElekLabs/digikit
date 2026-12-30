@@ -8,7 +8,7 @@ export const CACHED_INTEGRATION = {
     dependsOn: [
       // the core objects the tests link and apply (docs/LAYOUT.md "The objects store")
       { projects: ['core/*', 'core/services/*'], target: 'build-objects' },
-      // format_v4 decodes a packed header with patchkit.wasm
+      // artifact_format_v4 decodes a packed header with patchkit.wasm
       { projects: ['patchkit'], target: 'wasm' },
     ],
     inputs: [
@@ -17,7 +17,7 @@ export const CACHED_INTEGRATION = {
       'coldfireToolchain',
       '{workspaceRoot}/packages/patchkit/tests/fixtures/**/*',
       '{workspaceRoot}/devices/**/*',
-      // node: the glyph render (dkglyph) and the wasm decode of format_v4
+      // node: the glyph render (dkglyph) and the wasm decode of artifact_format_v4
       '{workspaceRoot}/packages/dkglyph/{package.json,cli/**/*,src/**/*}',
       '{workspaceRoot}/packages/workbench-core/{package.json,src/modules/**/*.ts}',
       '{workspaceRoot}/tests/format-v4/**/*',

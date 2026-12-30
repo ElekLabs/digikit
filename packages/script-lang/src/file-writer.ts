@@ -1,12 +1,13 @@
 /**
- * The bytecode file, the format's writer (`program.rs` of packages/script-vm reads it). All integers big-endian:
+ * Writes the bytecode file. `program.rs` of packages/script-vm reads it. Integers are big-endian:
  *
- *   header (16): magic, version u8, flags u8 (0), nparams u16, nconsts u16, nfuncs u16, ncode u16 (words), entry u16, nnames u16 (bytes)
+ *   header (16): magic, version u8, flags u8 (0), nparams u16, nconsts u16, nfuncs u16, ncode u16 (words), entry
+ *   u16, nnames u16 (bytes)
  *   functions (4 each): code offset u16 (words, from the start of the code), nparams u8, nregs u8
  *   params (6 each, padded to 4): min i16, max i16, default i16
  *   constants (4 each): i32
  *   code (4 each): one instruction
- *   names: per param, length u8 and its bytes (for the workbench and the device's page; a run reads none)
+ *   names: for each param, length u8 and its bytes (for the workbench and device page; a run does not read them)
  */
 import type { Compiled } from './emitter/compiled.ts';
 import { MAGIC, VERSION } from './gen/isa.ts';
