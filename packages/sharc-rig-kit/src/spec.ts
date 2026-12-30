@@ -423,16 +423,20 @@ export interface Budget {
 }
 
 let budgets:
-  | { devices: Record<string, { voice_block: number; note_on_block: number; headroom: number }>; fx_budget: number }
+  | { devices: Record<string, { voice_blocks: number[]; note_on_block: number; headroom: number }>; fx_budget: number }
   | undefined;
 function deviceBudgets(): NonNullable<typeof budgets> {
   return (budgets ??= JSON.parse(patchkit(['budget', '--fx-max', String(fxMax())])));
 }
 
-/** The instruction budget of a voice-block (headroom / voices) and of a note-on block (the headroom) of a device. */
-export function budget(device: Device): Budget {
+/**
+ * The instruction budget of a voice-block and of a note-on block (the headroom) of a device. `declared`: the voices a machine declares, when fewer
+ * than the device has; the voice rule gives the ceiling for each number (`patchkit budget`).
+ */
+export function budget(device: Device, declared = 0): Budget {
   const d = deviceBudgets().devices[device]!;
-  return { voiceBlock: d.voice_block, noteOnBlock: d.note_on_block, headroom: d.headroom };
+  const voiceBlock = d.voice_blocks[declared - 1] ?? d.voice_blocks.at(-1)!;
+  return { voiceBlock, noteOnBlock: d.note_on_block, headroom: d.headroom };
 }
 
 /** Instructions of one process call: the headroom of the tighter device shared by the chain's effects. */

@@ -117,7 +117,7 @@ fn a_page_after_the_core_pools_does_not_read_their_figures() {
     assert_eq!(unsafe { core_figures_from(start) }, zero);
 }
 
-/// The encoded body is `total`, `start`, `n` and entries of `POOL_ENTRY_BYTES`, big-endian, the limit kind in byte 20 and three zero bytes.
+/// The encoded body is `total`, `start`, `n` and entries of `POOL_ENTRY_BYTES`, big-endian, the limit kind in byte 20 and zero bytes after it, but for the voice offset on the DSP load.
 #[test]
 fn the_body_is_total_start_count_and_fixed_size_entries() {
     let e = DkrtPool {
@@ -130,13 +130,20 @@ fn the_body_is_total_start_count_and_fixed_size_entries() {
         label: *b"FX  ",
     };
     let mut buf = [0xeeu8; 6 + POOL_ENTRY_BYTES * 2];
-    let n = unsafe { encode(buf.as_mut_ptr(), 40, 5, &[e, e]) };
+    let n = unsafe { encode(buf.as_mut_ptr(), 40, 5, &[e, e], -7184) };
     assert_eq!(n, 6 + 2 * POOL_ENTRY_BYTES);
     assert_eq!(&buf[..6], [0, 40, 0, 5, 0, 2]);
     assert_eq!(
         &buf[6..6 + POOL_ENTRY_BYTES],
         [1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 9, 0, 0, 0, 8, 0, 0, 0, 7, 2, 0, 0, 0]
     );
+    let load = DkrtPool {
+        owner: CORE,
+        name: POOL_DSP_COST,
+        ..e
+    };
+    unsafe { encode(buf.as_mut_ptr(), 1, 0, &[load], -7184) };
+    assert_eq!(&buf[6 + 20..6 + 24], [2, 0xff, 0xe3, 0xf0]);
     assert!(POOL_PAGE_MAX * POOL_ENTRY_BYTES + 6 <= dkrt_abi::command::REPLY_BODY_MAX);
 }
 

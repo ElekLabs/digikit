@@ -68,9 +68,9 @@ def pool_of(pools: list[Pool], pool_id: str) -> Pool | None:
     return next((p for p in pools if (p["owner"], p["name"]) == (owner, name)), None)
 
 
-def with_catalogue(pools: list[Pool], voices: int | None = None) -> list[Pool]:
-    """POOLS with the words and the shape the generated catalogue (`sdk/gen/catalogue.json`) gives each pool it knows: `title`, `label`, and for a pool whose largest claim
-    counts for every voice the `scale` (VOICES, the device's DSP voices; without it the pool stays a sum) and the pool it draws from (`parentOwner`, `parentName`)."""
+def with_catalogue(pools: list[Pool]) -> list[Pool]:
+    """POOLS with the words and the shape the generated catalogue (`sdk/gen/catalogue.json`) gives each pool it knows: `title`, `label` and the pool it draws from
+    (`parentOwner`, `parentName`). The fit rule takes the voices' scale and terms from the device (the DSP headroom, the limit of `core.dsp_cost`)."""
     doc = json.loads((ROOT / "sdk/gen/catalogue.json").read_text())
     known: dict[tuple[int, int], dict[str, Any]] = {}
     for c in doc["core"]:
@@ -85,8 +85,6 @@ def with_catalogue(pools: list[Pool], voices: int | None = None) -> list[Pool]:
         if c:
             q.setdefault("title", c.get("title"))
             q.setdefault("label", c.get("label"))
-            if c.get("aggregate") == "max" and voices:
-                q["scale"] = voices
             if c.get("draws_from"):
                 q["parentOwner"], q["parentName"] = split_id(c["draws_from"])
         out.append(q)

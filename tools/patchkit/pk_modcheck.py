@@ -536,7 +536,6 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
 
     lim = pk_device.limits(dev)
     sel = pk_device.contract_max()["selection_paths"]  # core.selection: SEL_CEIL
-    voices = pk_device.load(dev)["adapter"]["machine"]["voices"]
     unbounded = 0xFFFFFFFF
     pools = [
         dkneeds.pool("core.modules", lim.modules, largest=lim.modules),
@@ -544,7 +543,12 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
         dkneeds.pool("core.arena", lim.arena_bytes),
         dkneeds.pool("core.stage", lim.stage_bytes, largest=lim.stage_bytes),
         dkneeds.pool("core.dsp_area", lim.dsp_area_bytes),
-        dkneeds.pool("core.dsp_cost", pk_conform.budget(dev).headroom),
+        dkneeds.pool(
+            "core.dsp_cost",
+            pk_conform.budget(dev).headroom,
+            device=dev,
+            voiceOffset=pk_conform.voice_offset(dev),
+        ),
         dkneeds.pool("machines.types", lim.machine_rows, largest=lim.machine_rows),
         dkneeds.pool("machines.voice_rows", lim.machine_rows, largest=lim.machine_rows),
         dkneeds.pool("machines.param_rows", lim.param_rows, largest=lim.param_rows),
@@ -553,7 +557,7 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
         dkneeds.pool("fx.slots", lim.fx_slots, largest=lim.fx_slots),
         dkneeds.pool("fx.cost", unbounded, largest=unbounded),
     ]
-    return dkneeds.with_catalogue(pools, voices)
+    return dkneeds.with_catalogue(pools)
 
 
 def needs_lines(dkm: bytes, dev: str) -> list[str]:

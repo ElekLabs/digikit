@@ -50,6 +50,7 @@ mod relay;
 mod sample_clients;
 mod settings_page;
 mod settings_scopes;
+mod voice_rule;
 mod workbench;
 
 fn repo() -> PathBuf {
@@ -145,7 +146,12 @@ pub(super) fn damage_count(file: &mut Vec<u8>, count: &str) {
         .b as usize;
     let image = be(file, dkheader::H_IMAGE_OFF) as usize;
     file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
-    // the file's own sha256 (over the file with the field read as zeros), as the packer writes it: the damage is in what the sha vouches for, not in the sha
+    // the damage is in what the sha vouches for, not in the sha
+    reseal(file);
+}
+
+/// Writes the file's own sha256 (over the file with the field read as zeros), as the packer does, after a case changed its bytes.
+pub(super) fn reseal(file: &mut [u8]) {
     let n = file.len() as u32;
     let mut sha = dkrt_abi::sha256::Sha::new();
     let mut got = [0u8; 32];

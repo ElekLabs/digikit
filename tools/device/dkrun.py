@@ -232,7 +232,6 @@ def check_fit(up: D.Uploader, info: dict[str, Any], data: bytes) -> str | None:
         pools = up.capacity()
     except D.UploadError:
         return None
-    # the shape of the DSP cost pools needs the device's voices, which INFO does not say: those pools stay sums here (the device's own planner judges them at the boot)
     short = N.fit(N.with_catalogue(pools), [needs], empty=True)["each"][0]
     return short["describe"] if short else None
 

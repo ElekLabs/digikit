@@ -1555,8 +1555,12 @@ export class DkSession {
         await this.ok(GCMD.CAPACITY, 'capacity', Uint8Array.of(out.length >> 8, out.length & 255)),
       );
       out.push(...page.entries);
-      if (page.entries.length === 0 || out.length >= page.total) return out;
+      if (page.entries.length === 0 || out.length >= page.total) break;
     }
+    // the DSP load is judged per device, so its entry names the firmware it came from
+    const cost = out.find((p) => p.voiceOffset !== undefined);
+    if (cost) cost.fwId = (await this.info()).fw_id;
+    return out;
   }
 
   /**

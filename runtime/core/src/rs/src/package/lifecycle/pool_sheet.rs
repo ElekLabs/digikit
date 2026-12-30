@@ -246,7 +246,7 @@ impl PoolSheet {
             let units = if key == PoolKey::new(Owner::Core, POOL_ARENA) {
                 dkheader::arena_block(claim.count).unwrap_or(u32::MAX)
             } else {
-                claim.count
+                dkrt_fit::claimed(limits, claim.owner, claim.resource, claim.count)
             };
             span.full |= !self.push_want(Want::new(key, units));
             span.wants += 1;

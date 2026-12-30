@@ -183,7 +183,7 @@ fn the_voice_cost_counts_for_every_voice_and_the_effects_add_up() {
 fn the_pool_rule_and_the_pure_selection_rule_agree_for_any_order_of_the_modules() {
     let machines = [90u32, 240, 10];
     let fx = [25u32, 15];
-    let want = check_selection(4, 1000, &machines, &fx);
+    let want = check_selection(4, 1000, VoiceTerms::NONE, &machines, &fx);
     for a in 0..5 {
         for b in 0..5 {
             if a == b {
@@ -315,28 +315,31 @@ fn the_load_line_is_the_dsp_and_cpu_memory_of_the_pools_with_the_ticked_modules_
 #[test]
 fn the_voice_rule_takes_the_largest_machine_for_every_voice() {
     // headroom 1000, 4 voices: 250 per voice at most
-    let c = check_selection(4, 1000, &[100, 250, 60], &[]);
+    let c = check_selection(4, 1000, VoiceTerms::NONE, &[100, 250, 60], &[]);
     assert_eq!((c.own, c.headroom, c.fits), (1000, 1000, true));
-    let c = check_selection(4, 1000, &[100, 251], &[]);
+    let c = check_selection(4, 1000, VoiceTerms::NONE, &[100, 251], &[]);
     assert_eq!((c.own, c.fits), (1004, false));
 }
 
 #[test]
 fn a_full_selection_adds_the_effects_to_the_voices() {
     // 200 per voice * 4 voices = 800, and 200 for two effects: exactly full
-    assert!(check_selection(4, 1000, &[200, 150], &[120, 80]).fits);
+    assert!(check_selection(4, 1000, VoiceTerms::NONE, &[200, 150], &[120, 80]).fits);
     // one instruction more in an effect, and it does not
-    let c = check_selection(4, 1000, &[200, 150], &[120, 81]);
+    let c = check_selection(4, 1000, VoiceTerms::NONE, &[200, 150], &[120, 81]);
     assert_eq!((c.own, c.fits), (1001, false));
 }
 
 #[test]
 fn a_selection_of_effects_only_is_the_sum_of_the_effects() {
-    assert_eq!(check_selection(16, 500, &[], &[300, 200]).own, 500);
-    assert!(check_selection(16, 500, &[], &[300, 200]).fits);
-    assert!(!check_selection(16, 500, &[], &[300, 201]).fits);
+    assert_eq!(
+        check_selection(16, 500, VoiceTerms::NONE, &[], &[300, 200]).own,
+        500
+    );
+    assert!(check_selection(16, 500, VoiceTerms::NONE, &[], &[300, 200]).fits);
+    assert!(!check_selection(16, 500, VoiceTerms::NONE, &[], &[300, 201]).fits);
     // nothing selected: nothing to fit
-    assert!(check_selection(16, 0, &[], &[]).fits);
+    assert!(check_selection(16, 0, VoiceTerms::NONE, &[], &[]).fits);
 }
 
 #[test]

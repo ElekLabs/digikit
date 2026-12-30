@@ -471,18 +471,32 @@ These come from the profiling work and land after the steps in section 12 that t
   measured has cost 0 and passes any headroom. The note-on block has no resource: the conformance suite checks it for each module alone against the whole
   headroom, never added to the other voices' steady blocks. Today's costs are a floor for a module whose worst case the conformance cases do not drive
   (`digikit/shot` plays no sample in the suite, so its cost is far below its worst block); the cases are the place to fix that.
-- **Voice rule and broker (S5a, built).** The rule is one integer function, `check_selection(voices, headroom, machines, fx)` in `dkrt-fit` (`no_std`):
-  `max(machine costs) * voices + sum(effect costs) <= headroom`. Every voice may run any selected machine, so the largest per-voice cost counts for all voices;
-  the effects add up. The same code runs in the boot planner (`plan.rs`, `judge`), the DIGIKIT menu (`fit_set`), `patchkit fit` (and `patchkit.wasm`, so the
-  Transfer tab) and `module:check`; `dkprof::budget` re-exports it for the host. A capacity carries the load as two kinds of `[capacity.kinds]`:
-  `DSP_COST` (limit: the device's headroom; used: the load so far; largest: the largest per-voice machine cost so far, the state of that maximum) and
-  `DSP_VOICES` (limit: the device's voices). The planner keeps no state of its own: `fits_now` and `take` update those two entries. A module that takes the
-  load over the headroom is refused with `E_PLAN_FIT` and the kind `DSP_COST`; the menu shows `DSP LOAD need > free FREE` (instructions per block).
+- **Voice rule and broker (S5a, built; replaced voice 2026-12-30).** The rule is one integer function in `dkrt-fit` (`no_std`):
+  `voices * max(0, max(machine costs) + adapter - replaced) + sum(effect costs) <= headroom`, with no voice load when no machine is selected. Every voice
+  may run any selected machine, so the largest per-voice cost counts for all voices; the effects add up. A voice of ours also runs the machine adapter
+  (`adapter`), and takes the place of a stock voice that the headroom already counts as busy (`replaced`). `VoiceTerms` (runtime/core/fit/src/voice.rs) owns
+  both terms and the arithmetic. They are applied to the claim on `machines.voice_cost` where it is read from a file (`max(0, cost + adapter - replaced)`,
+  0 stays 0): by the resource ledger's sheet (`pool_sheet.rs`), the DIGIKIT menu's scan (`scan.rs`) and `patchkit fit` (so `patchkit.wasm` and the Transfer
+  tab); `module:check` takes the matching ceiling from `patchkit budget`. The pools themselves add as before, and CAPACITY reports the claimed units. A
+  module that takes the load over the headroom is refused with `E_PLAN_FIT`; the menu shows `DSP LOAD need > free FREE` (instructions per block).
+  A host judges a selection by the terms of the package that answered it: the CAPACITY entry `core.dsp_cost` says `adapter - replaced` in bytes 21 to
+  23 (signed; 0 before the package had terms), which is all the claim uses, and INFO's firmware identity says the device and so its voices
+  (`patchkit-apply/src/fit/device_rule.rs`). A later change of the formula itself would need a new field. Transfer installs no system package beside
+  modules, so that package is the one that will boot. With an older package (offset 0) the plain `voices x cost` applies, and a refusal that an update would lift
+  says so. A machine on a device the Workbench does not know is never said to fit.
+  The rule runs only in the system package on the card: the flashed core gives the headroom and the voices. A device with an older flashed core gets
+  the rule with a new system package; an older package keeps `max * voices` and no adapter. Module files do not change: they claim the machine alone.
+- **The voice terms (devices/cycle-factors.json).** `voice_adapter`: the adapter around one voice, block hook included, measured on the rig
+  ([finding 252](../findings/252-dsp-load-mixed-machines.md)): 1,287 (Digitone II), 1,139 (Digitakt II). `stock_voice`: what the stock firmware no longer runs
+  for one voice of ours: 11,122 on the Digitone II (FM TONE), 0 on the Digitakt II (313 measured, none credited). The credit is
+  `replaced = stock_voice x low / high`, the saving at the low cycle factor over the headroom's high one (8,471 on the Digitone II). Both need the check on
+  a real Digitone II. The claim uses only their difference, which the profile carries as `dsp_voice_offset` in `LIMITS_<DEV>`.
 - **Headroom, voices and the margin come from the generated device profile.** `patchkit gen` writes `DSP_HEADROOM` and `DSP_VOICES` for each device
-  (`modules/core/runtime/build/gen/device-<dev>.inc`, and `DeviceProfile.dsp_headroom` and `dsp_voices`); the runtime reads two words, no float, no table
+  (`runtime/core/build/gen/device-<dev>.inc`, and `DeviceProfile.dsp_headroom` and `dsp_voices`); the runtime reads two words, no float, no table
   on the device. The headroom is what `dkprof::budget` computes from `[board]`, `[adapter.machine] voices` and `devices/cycle-factors.json`: the block at 85
   percent (the safety margin until P9), with instructions projected to cycles by the "high" factor, less the stock firmware's load (`stock_busy`). Today
-  194,244 instructions on the Digitakt II and 92,796 on the Digitone II (`patchkit budget`). Both devices have 16 voices.
+  194,244 instructions on the Digitakt II and 92,796 on the Digitone II (`patchkit budget`). Both devices have 16 voices. The most one voice may cost
+  is `headroom / voices + replaced - adapter`: 11,001 on the Digitakt II, 12,983 on the Digitone II.
 - **`DK_SPAN` (S5a, defined; producers are P8a).** `DK_SPAN_BEGIN(owner)` and `DK_SPAN_END(owner)` in `<dk/core/trace.h>` (ColdFire C) and
   `DK_SPAN_BEGIN(SKIP, RA, RB)` and `DK_SPAN_END(SKIP, ROW, RA, RB, RC)` in `dsp/contract/dk_trace.inc` (SHARC+). They are always compiled in: they test
   the sink's pointer (C) or the stats window's pointer slot `_dk_stats_ptr` (SHARC+), and only when it is set read the cycle counter and report

@@ -149,8 +149,8 @@ pub const ALL: [DeviceProfile; 3] = [DN2, DT2, ST];
 pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
 
-/// `dn2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DN2: [(u32, u32); 27] = [
+/// `dn2`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+pub const LIMITS_DN2: [(u32, u32); 28] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -159,6 +159,7 @@ pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0x35e8449c, 2),
     (0x36a6eca1, 24),
     (0x37386ae0, 2),
+    (0x37a20d4d, 4294960112),
     (0x37b31182, 48),
     (0x37e4c805, 2),
     (0x4972a3f4, 4096),
@@ -180,8 +181,8 @@ pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0xf875fd74, 4228317196),
 ];
 
-/// `dt2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DT2: [(u32, u32); 27] = [
+/// `dt2`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+pub const LIMITS_DT2: [(u32, u32); 28] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -190,6 +191,7 @@ pub const LIMITS_DT2: [(u32, u32); 27] = [
     (0x35e8449c, 2),
     (0x36a6eca1, 16),
     (0x37386ae0, 1),
+    (0x37a20d4d, 1139),
     (0x37b31182, 32),
     (0x37e4c805, 2),
     (0x4972a3f4, 4096),
@@ -211,7 +213,7 @@ pub const LIMITS_DT2: [(u32, u32); 27] = [
     (0xf875fd74, 4228317196),
 ];
 
-/// `st`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+/// `st`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
 pub const LIMITS_ST: [(u32, u32); 23] = [
     (0x128318f6, 0),
     (0x130fe28e, 0),
