@@ -486,6 +486,8 @@ jobs:
           echo "$MISE_DATA_DIR/shims" >> "$GITHUB_PATH"
           mkdir -p out && ln -sfn /opt/digikit/out/tools out/tools
           toolchain="$(mise exec rust -- rustc --version | cut -d' ' -f2)"
+          # rustfmt: `patchkit gen --check` formats what it generates
+          mise exec rust -- rustup component add rustfmt --toolchain "$toolchain"
           mise exec rust -- rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
       - run: pnpm install --frozen-lockfile
       - run: cargo fetch --locked
