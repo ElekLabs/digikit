@@ -147,7 +147,8 @@ pub fn run(root: &Path, source: &LibrarySource, rest: &[String]) -> Result<()> {
     let package = match package_out {
         Some(out) => {
             if let Some(package) = &package {
-                std::fs::write(&out, package.envelope()).map_err(|e| Error(format!("{out}: {e}")))?;
+                std::fs::write(&out, package.envelope())
+                    .map_err(|e| Error(format!("{out}: {e}")))?;
             }
             None
         }
