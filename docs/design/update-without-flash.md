@@ -26,7 +26,7 @@ Status: agreed with Em 2026-12-30; the rule was changed 2026-12-31 after review.
 
 **Releases without the record.** The lists hold 0.21.7 only. The branch feat/fx-smooth may ship 0.21.8 without the record: whoever merges second adds `0.21.8` to the lists.
 
-**Mac and Linux** build the same name: MACLINUX.
+**Mac and Linux** build the same name (checked 2026-12-31): the objects built in the CI toolchain image (`tools/ci/local-objects.sh`), laid over a Mac checkout, pass `core-list check` with the names that the Mac's own objects gave. A change of the toolchain must be checked again.
 
 **Not built yet.** The Workbench keeps no copy of the old package, does not install services and package as one update with one restart, and does not offer to put the old ones back. A break between the services and the package leaves services that the old package refuses; installing again completes it.
 
