@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-stock",
   "description": "Stock DT2 1.17 goldens (vitest project stock). Cached like module test-device: the daemon key comes from dist/daemons.json, firmware and ready dirs from tools/nx/device-inputs.mjs.",
   "implicitDependencies": ["digi-control"],
@@ -35,7 +35,7 @@
       "{workspaceRoot}/packages/workbench-core/src/{oled-frame.ts,node/stock-image.ts,modules/module-path.ts,modules/dkneeds.ts}",
       "stockDevice",
       "{workspaceRoot}/ports/fw/**/*",
-      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools/gate/stock" },
+      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/emulator/tests/firmware/stock" },
       "{workspaceRoot}/packages/emulator/**/*",
       "{workspaceRoot}/packages/{dkaddrmap,dkheader,dkprof,dksample,dkupload}/**/*",
       "{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}",
