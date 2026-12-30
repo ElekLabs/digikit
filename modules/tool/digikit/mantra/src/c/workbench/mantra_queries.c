@@ -154,6 +154,20 @@ int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *reque
     return 0;
 }
 
+int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *request,
+                         mantra_GetTrigsReply *reply)
+{
+    (void)ctx;
+    (void)request;
+    const uint32_t total = mantra_voice_track_count();
+    for (uint32_t t = 0; t < total; ++t) {
+        mantra_Mask *out = &reply->tracks[t];
+        out->steps_len = mantra_voice_track_trigs(t, out->steps) ? GENERATOR_MASK_BYTES : 0;
+    }
+    reply->tracks_count = total;
+    return 0;
+}
+
 int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request,
                        mantra_PreviewReply *reply)
 {

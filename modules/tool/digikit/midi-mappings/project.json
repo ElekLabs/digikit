@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/midi-mappings",
+  "implicitDependencies": [
+    "core/services/midi",
+    "dkrt-svc-midi"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "tests/midi-mappings.device.test.ts"
+        ],
+        "modules": [
+          "core/services/midi",
+          "digikit/debug"
+        ],
+        "devices": [
+          "dt2",
+          "dn2",
+          "st"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for the log; its own behaviour is not asserted here"
+          }
+        ],
+        "sources": [
+          "sdk/stories/golden/*/mappings-list-empty.*",
+          "tests/regression/runtime/golden-screen.ts"
+        ]
+      }
+    ]
+  }
+}

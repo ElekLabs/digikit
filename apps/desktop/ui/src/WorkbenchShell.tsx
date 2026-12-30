@@ -94,6 +94,7 @@ import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
 import BaselineDrawer from './dsp/BaselineDrawer';
 import { createBaselineRuns } from './dsp/baseline-runs';
+import { planRun } from './dsp/planner';
 import { deferredView } from './layout/deferred-view';
 import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
@@ -649,7 +650,11 @@ export default function WorkbenchShell(
   const baselinePort = untrack(() => props.host.dspQuality?.baseline);
   const baseline =
     baselinePort &&
-    createBaselineRuns(baselinePort, () => ({ theme: props.appearance.theme(), palette: props.appearance.palette() }));
+    createBaselineRuns(
+      baselinePort,
+      () => ({ theme: props.appearance.theme(), palette: props.appearance.palette() }),
+      planRun,
+    );
   const midi = createMidiInstrument({
     host: untrack(() => props.host),
     storage: app.storage,

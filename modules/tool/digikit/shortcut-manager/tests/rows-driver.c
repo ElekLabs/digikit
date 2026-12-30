@@ -15,7 +15,7 @@ static void keys_read_on(uint32_t device, uint32_t hold, uint32_t press, uint32_
                          const char *want)
 {
     char out[KEY_TEXT_BYTES];
-    line_text t = line_text_make(out, sizeof out);
+    dk_line_text t = dk_line_text_make(out, sizeof out);
     key_text_add(&t, device, hold, press, count);
     assert(strcmp(out, want) == 0);
 }

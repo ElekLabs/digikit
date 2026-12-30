@@ -30,6 +30,7 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/signal",
+            "@digi/dsp-test",
             "control-client"
           ]
         },
@@ -43,7 +44,10 @@
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/devices/calibration/**/*",
-        "{workspaceRoot}/modules/*/*/*/calibration.toml"
+        "{workspaceRoot}/modules/*/*/*/calibration.toml",
+        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/sdk/templates/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/modules/*/tests/dsp/*.dsp.ts"
       ],
       "dependsOn": [{ "projects": ["script-vm-wasm"], "target": "wasm" }],
       "outputs": ["{projectRoot}/ui/dist"]
@@ -204,6 +208,7 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/signal",
+            "@digi/dsp-test",
             "control-client"
           ]
         },

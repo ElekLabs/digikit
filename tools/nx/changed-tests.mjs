@@ -1,7 +1,7 @@
 // `mise run test:changed`: what an agent runs while iterating, with nothing to judge (docs/TESTING.md "test:changed").
 // 1. The affected lint, type and format tasks, and the affected quick tests of the changed folders (`gate.mjs --level changed`;
 //    local-tests.mjs) against DIGI_GATE_BASE (default origin/main). The other affected quick tests are left to CI.
-// 2. The device runs the merge gate would pick for the same change (the primary device, as test-subset.mjs), planned and
+// 2. The device runs the merge gate would pick for the same change (the primary device, as gate-selection.mjs), planned and
 //    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command (10 or more: no command, they are the gate's); what only the merge gate adds (device-specific device runs of other devices, the basic device check) prints as one information line.
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { BY_FOLDER } from './local-tests.mjs';
 import { readExplain } from './explain.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { levelNameOf } from './test-levels.mjs';
-import { baseSelection, DEVICE_CHECK_BASIC, invocations, loadProjects, selectedPairs } from './test-subset.mjs';
+import { DEVICE_CHECK_BASIC, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
 
 const idOf = (p) => `${p.project}:${p.target}`;
 
@@ -182,17 +182,6 @@ export const commitReport = (ahead, status, output) => {
   ];
 };
 
-// The selection runs quietly: test-subset.mjs narrates it for people who ask (`mise run test:plan`).
-const quiet = (fn) => {
-  const log = console.log;
-  console.log = () => {};
-  try {
-    return fn();
-  } finally {
-    console.log = log;
-  }
-};
-
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const base = (process.env.DIGI_GATE_BASE ||= 'origin/main');
@@ -217,12 +206,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       : { status: 0, stdout: '', stderr: '' };
   for (const line of commitReport(ahead, lint.status ?? 1, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
   const projects = loadProjects(root);
-  const plans = quiet(() => {
-    const { selection } = baseSelection(root, projects, { base });
-    return selectedPairs(projects, selection).pairs;
-  });
   const plan = devicePlan({
-    pairs: plans,
+    pairs: selectTasks(root, projects, { base }).pairs,
     primary: primaryDevice(root),
     projects,
     facts: workspaceFacts(root, projects),

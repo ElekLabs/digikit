@@ -3,7 +3,7 @@
 #include <dk/ui/components/empty_page.h>
 #include <dk/ui/ui.h>
 #include "../stories.h"
-#include "screen_icons.h"
+#include <dk/design/screen_icons.h>
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 #define KEYS(hold, sc_press) {DK_KEY_##hold, DK_KEY_##sc_press, 1}
@@ -81,11 +81,11 @@ static void sc_none(const dk_canvas *c)
 }
 static void sc_note_project(const dk_canvas *c)
 {
-    sc_show(c, 0, "SAVE PROJECT TO KEEP", &screen_icon_warn);
+    sc_show(c, 0, "SAVE PROJECT TO KEEP", &dk_screen_icon_warn);
 }
 static void sc_note_refused(const dk_canvas *c)
 {
-    sc_show(c, 0, "LIST FULL", &screen_icon_warn);
+    sc_show(c, 0, "LIST FULL", &dk_screen_icon_warn);
 }
 static void sc_empty(const dk_canvas *c)
 {
@@ -191,7 +191,7 @@ static void sc_press(const dk_canvas *c)
 }
 static void sc_replaces(const dk_canvas *c)
 {
-    sc_keys_page(c, "REPLACES PATTERN SAVE", &screen_icon_warn, "NEXT TRACK",
+    sc_keys_page(c, "REPLACES PATTERN SAVE", &dk_screen_icon_warn, "NEXT TRACK",
                  (dk_key_combo){DK_KEY_FUNC, DK_KEY_YES, 1}, "YES: USE");
 }
 static void sc_state_replaces(const dk_canvas *c)

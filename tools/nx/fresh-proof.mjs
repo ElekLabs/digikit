@@ -10,7 +10,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deviceParallel, emulatorBudget, workCores } from './resources.mjs';
-import { invocations, loadProjects, withParallel } from './test-subset.mjs';
+import { invocations, loadProjects } from './gate-selection.mjs';
 
 const DEVICE_RUN = /^[^:\s]+:test-device(--[\w-]+)?$/;
 
@@ -22,7 +22,7 @@ export const freshPlan = (targets, projects, parallel) => {
     project: t.slice(0, t.indexOf(':')),
     target: t.slice(t.indexOf(':') + 1),
   }));
-  return { bad, calls: withParallel(invocations(pairs, projects), parallel) };
+  return { bad, calls: invocations(pairs, projects).map((call) => [...call, `--parallel=${parallel}`]) };
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

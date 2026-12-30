@@ -60,7 +60,7 @@ Idiomatic Nx: no new rules in the custom selection layer (`tools/nx/test-subset.
 
 ### How it composes with overlap
 
-- The gate's `--explain` cache lines answer whether to re-prove: a selected device task whose Nx key changed reruns ([reprove by inputs](reprove-by-inputs.md); `overlap.mjs` and its shared-interface list are gone). They stay the first gate.
+- The re-proof after main moved is gone: a passed device gate counts, and device tests run again only when the merge had conflicts (AGENTS.md "Merging").
 - TIA answers which tests, only when the cache lines say re-prove. The changed set is the diff from the gated head to the merged head
   (what main added, plus the branch's own changes since the gate), taken with `git diff -M --name-status`.
 - A shared-interface hit that is data or a header selects wide (see decisions); TIA never narrows below the key rule's verdict.

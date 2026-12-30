@@ -70,7 +70,7 @@ export const LOAD_STATUS: [number, string, string][] = [
   [
     -18,
     'E_EXISTS',
-    'the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table',
+    'it exists already: the file (dk_files_create does not overwrite), the key of a platform table row, or a MIDI mapping of the control and knob',
   ],
   [-19, 'E_CONTEXT', 'the call is not allowed in this context (dk_files_* writes run in an I/O step)'],
   [-20, 'E_NO_REGISTRY', 'register records, but the image has no registry'],

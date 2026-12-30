@@ -54,7 +54,7 @@
       "tools/sharc_dev/sharc_rsgen.py",
       "config/emulator.json",
       "tools/emulator/**",
-      "tools/devtools/{verify_build,core_store,fx_tier,render_cache}.py",
+      "tools/devtools/{verify_build,core_store,fx_tier,render_cache,fast_roots}.py",
       "tools/devtools/pgo/**",
       "Cargo.toml",
       "tests/scenarios/**",

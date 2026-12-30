@@ -91,6 +91,20 @@ const detectsFailure = (text) => {
   return DETECTORS.some((detect) => detect(lines));
 };
 
+// A finished task line of the compactor (or Nx's raw tick): `✔ project:target ...` or `✖ project:target ...`.
+const TASK_LINE = /^(?:\[\w+\]\s+)?(✔|✖|✘|✗|×)\s+(?:nx run )?(\S+:\S+)/;
+
+// The tasks one part of a gate reports: { ok, failed: [ids], rerun }. Feed it every output line of the part.
+export const newTally = () => ({ ok: 0, failed: [] });
+export function tallyLine(tally, line) {
+  const m = TASK_LINE.exec(line);
+  // The rerun line under a failure block belongs to the task that failed last.
+  if (!m && /^\s+rerun only these/.test(line)) (tally.rerun ??= {})[tally.failed.at(-1)] = line;
+  if (!m) return;
+  if (m[1] === '✔') tally.ok++;
+  else if (!tally.failed.includes(m[2])) tally.failed.push(m[2]);
+}
+
 // The last lines of a quiet gate: each failed task with its rerun line, then the outcome and where the rest is.
 export const closingLines = (code, tallies, details) => [
   ...tallies.flatMap((t) =>
@@ -103,7 +117,7 @@ export const closingLines = (code, tallies, details) => [
 export const PASSED_TASK_LINE = /^✔ \S+:\S+ .*at \d+ s$/;
 // What is no result, so a gate writes it to its details file and not on screen: commands, trace dirs, budget lines, Nx's chatter.
 export const NARRATION =
-  /^(gate: (pnpm|node|trace dir|read audit of|PGO \w+: current)|\$ node tools\/nx\/nx\.mjs |nx: budget |\[ELIFECYCLE\] |Creating project graph nodes |\s*NX\s+No tasks were run$|Performance Profile: )/;
+  /^(gate: (pnpm|node|trace dir|read audit of)|\$ node tools\/nx\/nx\.mjs |nx: budget |\[ELIFECYCLE\] |Creating project graph nodes |\s*NX\s+No tasks were run$|Performance Profile: )/;
 
 // The writer of a details file: each line is on disk as it comes, so an interrupt or a crash loses none. One warning on a write error.
 export const detailsWriter = (path, warn = console.log) => {

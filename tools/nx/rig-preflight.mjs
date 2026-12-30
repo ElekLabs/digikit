@@ -163,7 +163,7 @@ export const allDeviceRuns = (configs) =>
   );
 
 const main = async () => {
-  const { loadProjects } = await import('./test-subset.mjs');
+  const { loadProjects } = await import('./gate-selection.mjs');
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const args = process.argv.slice(2);
   if (!args.length || args.some((a) => a.startsWith('-') && a !== '--all')) {
@@ -184,5 +184,5 @@ const main = async () => {
   process.exit(problems.length ? 1 : 0);
 };
 
-// not a top-level await: test-subset.mjs imports this file
+// not a top-level await: gate.mjs imports this file
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main();

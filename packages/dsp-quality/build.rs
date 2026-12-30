@@ -1,4 +1,4 @@
-//! `DSP_QUALITY_SRC_ID`: the sources of the measuring tool (this crate with its expectations, and what it links, the SDK's
+//! `DSP_QUALITY_SRC_ID`: the sources of the measuring tool (this crate and what it links, the SDK's
 //! runtime version among it). A stored result made with another one is outdated.
 
 use std::path::PathBuf;

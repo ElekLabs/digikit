@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "dkfw"
+version = "0.1.0"
+
+[[package]]
 name = "dkheader"
 version = "0.1.0"
 
@@ -22,6 +26,7 @@ version = "0.1.0"
 name = "dkrt-svc-midi"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]
@@ -30,10 +35,12 @@ dependencies = [
 name = "dkrt-svc-midi-dks"
 version = "0.1.0"
 dependencies = [
+ "dkfw",
  "dkrt-sdk",
  "dkrt-svc-midi",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
+ "dkrt-view-stack",
 ]
 
 [[package]]
@@ -51,4 +58,11 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-view-stack"
+version = "0.1.0"
+dependencies = [
+ "dkfw",
 ]

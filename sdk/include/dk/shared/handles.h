@@ -60,6 +60,10 @@ typedef struct dk_trig_edit dk_trig_edit;
 typedef struct dk_param_id dk_param_id;
 /** The facts of a parameter. <dk/platform/parameters.h> defines the struct. */
 typedef struct dk_param_info_t dk_param_info_t;
+/** One MIDI mapping. <dk/platform/midi.h> defines the struct. */
+typedef struct dk_midi_mapping dk_midi_mapping;
+/** One used slot of the MIDI mappings. <dk/platform/midi.h> defines the struct. */
+typedef struct dk_midi_row dk_midi_row;
 
 /* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */
 /** Tells the module that a listing (`dk_files_list`) can be ready. It runs later in the UI task.

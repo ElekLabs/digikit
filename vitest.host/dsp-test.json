@@ -1,0 +1,6 @@
+{
+  "name": "dsp-test",
+  "dir": "packages/dsp-test",
+  "include": "tests/*.test.ts",
+  "exclude": ["**/*.integration.test.ts"]
+}

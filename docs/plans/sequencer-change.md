@@ -174,6 +174,8 @@ Order decided by Em (M1 revised 2026-12-12):
 
 **Status (2026-12-20):** steps 1 to 5 are done (M1 and the workbench page; see 12.7). Step 9 became mantra's Freeze (12.10): built, service and mantra (`dk_sequencer_freeze_rests`, sequencer 0.16.5). Steps 6, 7, 8 and 10 are not started and wait for a module that needs them.
 
+**Status (2026-12-30):** mantra's device page and Tracks tab show three states for a step: plays, rests (a trig that is not picked) and no trig. The sound does not change.
+
 M1 is small: about 200 lines of service code, about 300 lines of module C and generated SDK calls; the device run is the long pole. M2 waits for a module that needs edits. M1 has high confidence on DT2 and DN2. **Confidence for the edit site is low-to-medium** until step 6: the call site and the exit join are verified by reading, but the idx rule and the Syntakt layout are open.
 
 ## 10. Tests (pyramid)
