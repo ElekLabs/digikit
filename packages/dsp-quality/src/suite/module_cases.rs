@@ -30,6 +30,14 @@ pub struct Pinned {
 }
 
 impl ModuleCases {
+    /// Results with no pins.
+    pub(super) fn of(results: Vec<(String, TestResult)>) -> Self {
+        Self {
+            results,
+            pins: Vec::new(),
+        }
+    }
+
     pub fn pins(&self) -> &[Pinned] {
         &self.pins
     }

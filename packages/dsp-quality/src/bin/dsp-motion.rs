@@ -1,7 +1,8 @@
 //! `dsp-motion [--out DIR] [MODULE ...]`: the DSP baseline of modules on the SHARC rig. Node makes the test plans from the
 //! test files (`packages/dsp-test`); the rig plays and measures them. It prints the verdict and the failures; with `--out` it
 //! also writes the result as files. `--course` prints the course for a recorder of another target;
-//! `--judge CAPTURES --out DIR` judges what it recorded. `--tests` runs only the cases of the modules' own test files;
+//! `--judge CAPTURES --out DIR` judges what it recorded; `--judge CAPTURES --plans FILE` judges recorded plays of the cases
+//! of test plans. `--tests` runs only the cases of the modules' own test files;
 //! `--plans FILE` runs plans that are already made. `--tests --pin` also writes the pins of the cases that compare with one:
 //! for each the sound and a plot in `out/dsp-pins`, and a report of what changed.
 
@@ -19,7 +20,8 @@ use dsp_quality::{
 const USAGE: &str = "usage: dsp-motion [--out DIR [--emit json,html]] [--quick] [--raw] [--modules N] [--jobs N] [MODULE ...]
        dsp-motion --tests [--plans FILE] [--pin] MODULE ...
        dsp-motion --course
-       dsp-motion --judge CAPTURES --out DIR";
+       dsp-motion --judge CAPTURES --out DIR
+       dsp-motion --judge CAPTURES --plans FILE";
 
 /// The plans that the test files make for `declared`.
 fn plans(root: &Path, declared: &[Declaration], quick: bool) -> Result<Vec<TestPlan>, String> {
@@ -114,6 +116,21 @@ fn run() -> Result<(), String> {
         let plans = plans(&root, &[dsp_quality::stock()], false)?;
         println!("{}", dsp_quality::recording_course(&plans)?);
         return Ok(());
+    }
+    // recorded plays of the cases of test plans
+    if let (Some(captures), Some(plans)) = (&captures, &made) {
+        let plans = dsp_quality::read_plans(
+            &std::fs::read(plans).map_err(|e| format!("{}: {e}", plans.display()))?,
+        )?;
+        let found = dsp_quality::judge_cases(&root, captures, &plans)?;
+        for line in found.lines() {
+            println!("{line}");
+        }
+        return if found.passed() {
+            Ok(())
+        } else {
+            Err("A recorded play failed.".into())
+        };
     }
     if let Some(captures) = captures {
         let out = out.ok_or(USAGE)?;

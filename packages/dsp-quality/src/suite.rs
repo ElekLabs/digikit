@@ -6,6 +6,7 @@ mod conformance;
 mod declare;
 mod find;
 mod module_cases;
+mod recorded_cases;
 mod module_run;
 mod own_cases;
 mod page;
@@ -29,6 +30,7 @@ pub use captured::write_captured;
 pub use declare::{Declaration, declare, stock};
 pub use find::source_digest;
 pub use module_cases::{ModuleCases, Pinned, run_cases};
+pub use recorded_cases::judge_cases;
 pub use page::report_page;
 
 /// How a run is made.

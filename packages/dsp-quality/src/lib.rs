@@ -40,6 +40,6 @@ pub use result::{Format, Look, Report, ReportSet, emit, read_set, text};
 pub use source::QualityModule;
 pub use suite::{
     BaselineOptions, Declaration, ModuleCases, Pinned, declare, report_page, run_baseline, run_cases,
-    source_digest, stock, write_baseline, write_captured,
+    source_digest, judge_cases, stock, write_baseline, write_captured,
 };
 pub use takes::{CheckResult, TAKE_RATE, Take, check_takes};
