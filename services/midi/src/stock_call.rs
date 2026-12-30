@@ -1,7 +1,7 @@
 //! [`StockCall`]: the call into the firmware that sets one knob, as a received CC does, and the count of calls in flight. The function may wait for a lock, so this code
 //! can be on the stack of the MIDI task while the UI task runs: the service refuses to be taken down while the count is not 0.
 use crate::mappings::{Mappings, ANY_MACHINE};
-use crate::route::{route, Turn};
+use crate::route::{route, Hit, Turn};
 use core::sync::atomic::{AtomicU32, Ordering};
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
@@ -73,8 +73,8 @@ impl StockCall {
         self.in_flight.store(count - 1, Ordering::SeqCst);
     }
 
-    /// Carry out one control change (status byte, number, value): every live mapping of its channel and number, counted as in flight from before the first call to
-    /// after the last; false when none set a knob. Nothing that may block runs before the count is up or after it is down.
+    /// Carry out one control change or note: every live mapping of its channel and number. The calls into the firmware are counted as in flight from before the first
+    /// to after the last. False when no mapping took the message. Nothing that may block runs before the count is up or after it is down.
     #[inline]
     pub fn run(
         &self,
@@ -83,20 +83,24 @@ impl StockCall {
         firmware: &impl Firmware,
         limits: &TrackLimits,
     ) -> bool {
+        let (mut from, mut taken, mut calling) = (0, false, false);
         // no mapping: the message leaves at once
-        let Some((mut slot, mut turn)) = route(mappings, 0, message) else {
-            return false;
-        };
-        self.begin();
-        let mut taken = false;
-        loop {
-            taken |= deliver(firmware, limits, &turn);
-            match route(mappings, slot + 1, message) {
-                Some(next) => (slot, turn) = next,
-                None => break,
+        while let Some((slot, hit)) = route(mappings, from, message) {
+            match hit {
+                Hit::Turn(turn) => {
+                    if !calling {
+                        calling = true;
+                        self.begin();
+                    }
+                    taken |= deliver(firmware, limits, &turn);
+                }
+                Hit::Press { down, note } => taken |= mappings.press(slot, down, note),
             }
+            from = slot + 1;
         }
-        self.end();
+        if calling {
+            self.end();
+        }
         taken
     }
 }

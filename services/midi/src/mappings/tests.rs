@@ -147,7 +147,7 @@ fn an_empty_slot_answers_no_message() {
     let core = FakeCore::new();
     let mappings = loaded(&core);
     // control change 0 on channel 1
-    assert_eq!(mappings.next_of(0, 0, 0), None);
+    assert_eq!(mappings.next_of(0, CC << 4, 0), None);
 }
 
 #[test]

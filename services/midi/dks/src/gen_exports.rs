@@ -6,6 +6,7 @@ use dkrt_sdk::api;
 const _: api::DkMidiAddFn = crate::exports::dk_midi_add;
 const _: api::DkMidiChangeFn = crate::exports::dk_midi_change;
 const _: api::DkMidiDeleteFn = crate::exports::dk_midi_delete;
+const _: api::DkMidiLearnActionFn = crate::exports::dk_midi_learn_action;
 const _: api::DkMidiLearnShowFn = crate::exports::dk_midi_learn_show;
 const _: api::DkMidiLearnStartFn = crate::exports::dk_midi_learn_start;
 const _: api::DkMidiLearnStateFn = crate::exports::dk_midi_learn_state;
@@ -14,7 +15,7 @@ const _: api::DkMidiListFn = crate::exports::dk_midi_list;
 const _: api::DkMidiNamesFn = crate::exports::dk_midi_names;
 const _: api::DkMidiRevisionFn = crate::exports::dk_midi_revision;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 10] {
+pub fn exports() -> [(u32, *const u8); 11] {
     [
         (
             const { dkrt_svc_rt::name_hash("dk_midi_add") },
@@ -27,6 +28,10 @@ pub fn exports() -> [(u32, *const u8); 10] {
         (
             const { dkrt_svc_rt::name_hash("dk_midi_delete") },
             crate::exports::dk_midi_delete as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_midi_learn_action") },
+            crate::exports::dk_midi_learn_action as *const u8,
         ),
         (
             const { dkrt_svc_rt::name_hash("dk_midi_learn_show") },

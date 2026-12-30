@@ -3,16 +3,16 @@
 use crate::control_word::ControlWord;
 use crate::held_keys::HeldKeys;
 use crate::learn::Learn;
-use crate::mappings::{Mapping, Mappings, ANY_MACHINE, MODULE, SLOTS, STOCK};
+use crate::mappings::{Mapping, Mappings, ACTION, ANY_MACHINE, MODULE, SLOTS, STOCK};
 use crate::panel::Panel;
 use crate::stock_call::{limits, Firmware, StockCall};
 use crate::stock_knob::{self, StockRow};
-use dkrt_abi::binding::TargetId;
+use dkrt_abi::binding::{ActionInfo, TargetId};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
-use dkrt_sdk::{E_BUSY, E_RUNTIME};
+use dkrt_sdk::{E_BUSY, E_RUNTIME, OK};
 
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
@@ -132,7 +132,30 @@ impl<H: Host> Midi<H> {
                 };
                 Mappings::word(code as u32, machine)
             }
+            // any word but 0: an action has no code
+            ACTION => {
+                let mut info = ActionInfo::EMPTY;
+                if core.action(m.param, &mut info) == OK {
+                    Mappings::word(0, ANY_MACHINE)
+                } else {
+                    0
+                }
+            }
             _ => 0,
+        }
+    }
+
+    /// Run the actions that the MIDI task asked for: a press and its release, once for each mapping however often its source came since the last pass.
+    fn fire<C: CoreApi>(&self, core: &C) {
+        let mappings = self.host.mappings();
+        let mut slot = 0;
+        while slot < SLOTS {
+            if mappings.take_fired(slot) && mappings.live(slot) != 0 {
+                let target = mappings.record(slot).param;
+                core.fire(target, 0, true);
+                core.fire(target, 0, false);
+            }
+            slot += 1;
         }
     }
 
@@ -219,6 +242,7 @@ impl<C: CoreApi, H: Host> Ticker<C> for Midi<H> {
         if phase == tick_phase::EARLY {
             self.learn_tick(core);
             self.refresh(core);
+            self.fire(core);
         }
     }
 }

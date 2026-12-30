@@ -87,3 +87,53 @@ devices = ["dt2", "dn2", "st"]
 mark = "D"
 users = ["core/services/midi"]
 doc = "The CC entry (word 11) of the status table. The loader writes the midi service's leaf at load and the stock word at unload."
+
+# The note handler words of the same table (entries 8, note off, and 9, note on), which the midi service takes as it takes the CC word. A note on with velocity 0 comes to
+# entry 9; running status is expanded before the dispatch.
+[[fn]]
+name = "cf.midi.fn.note_off"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+rule = { kind = "cf_func", hash = "740a251322cceb87f65fab2f2913aab4", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/midi"]
+doc = "The note off handler of the MIDI task (DT2 1.17 0x40120920), entry 8 of cf.midi.site.status_table."
+
+[[fn]]
+name = "cf.midi.fn.note_on"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+rule.dt2 = { kind = "cf_func", hash = "dcd049fa8ebb1b1676cb8fe98aa112ad", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "c9d53c6dcf1829a65dce1bc63dc590a0", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "dcd049fa8ebb1b1676cb8fe98aa112ad", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/midi"]
+doc = "The note on handler of the MIDI task (DT2 1.17 0x40120944), entry 9 of cf.midi.site.status_table."
+
+[[hook]]
+name = "cf.midi.hook.note_off_word"
+site = "cf.midi.site.status_table"
+offset = 0x20
+cpu = "cf"
+mode = "replace"
+patch = 4
+context = "ui"
+regs = { in = [], clobbers = [] }
+devices = ["dt2", "dn2", "st"]
+mark = "D"
+users = ["core/services/midi"]
+doc = "The note off entry (word 8) of the status table: the midi service's leaf."
+
+[[hook]]
+name = "cf.midi.hook.note_on_word"
+site = "cf.midi.site.status_table"
+offset = 0x24
+cpu = "cf"
+mode = "replace"
+patch = 4
+context = "ui"
+regs = { in = [], clobbers = [] }
+devices = ["dt2", "dn2", "st"]
+mark = "D"
+users = ["core/services/midi"]
+doc = "The note on entry (word 9) of the status table: the midi service's leaf."

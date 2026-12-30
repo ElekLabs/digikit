@@ -70,6 +70,18 @@ doc = "Starts LEARN. The user presses a data knob, then moves a control of a MID
 returns = "0, or a negative error. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so call again. DK_E_RUNTIME: the card has mappings of a newer digikit."
 
 [[import]]
+name = "dk_midi_learn_action"
+service = "midi"
+provided = true
+wrapper = "exports"
+since = "0.3.0"
+context = "ui"
+sig = "i32 (const void *action)"
+doc = "Starts LEARN, if it is off, for an action of a module. The next control change or note of a controller saves the mapping. LEARN then waits for a knob, as after `dk_midi_learn_start`."
+params = { action = "the `dk_param_id` of the action: the hash of the module id and of the action id" }
+returns = "0, or a negative error. DK_E_RANGE: `action` is NULL. DK_E_CONTEXT, DK_E_BUSY and DK_E_RUNTIME: as `dk_midi_learn_start`."
+
+[[import]]
 name = "dk_midi_learn_stop"
 service = "midi"
 provided = true

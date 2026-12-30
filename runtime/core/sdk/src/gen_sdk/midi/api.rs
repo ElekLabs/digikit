@@ -12,6 +12,9 @@ pub type DkMidiChangeFn = unsafe extern "C" fn(seen: *const u8, mapping: *const 
 /// `dk_midi_delete`: Deletes the MIDI mapping that the caller saw. An empty slot stays as it is.
 pub type DkMidiDeleteFn = unsafe extern "C" fn(seen: *const u8) -> i32;
 
+/// `dk_midi_learn_action`: Starts LEARN, if it is off, for an action of a module. The next control change or note of a controller saves the mapping. LEARN then waits for a knob, as after `dk_midi_learn_start`.
+pub type DkMidiLearnActionFn = unsafe extern "C" fn(action: *const u8) -> i32;
+
 /// `dk_midi_learn_show`: `dk_midi_learn_state` for the screen that shows LEARN: the call also keeps LEARN on. That screen calls it in each pass. LEARN ends when nobody does for a second.
 pub type DkMidiLearnShowFn = unsafe extern "C" fn(out: *mut u8) -> i32;
 

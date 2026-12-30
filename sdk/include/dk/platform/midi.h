@@ -3,20 +3,24 @@
 
 /**
  * @file
- * The MIDI mappings of the `midi` service: a control change sets a knob. The calls are `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision`.
- * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_stop`, `dk_midi_learn_show` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob of the firmware.
+ * The MIDI mappings of the `midi` service: a control change sets a knob, and a control change or a note runs an action of a module. The calls are `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision`.
+ * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_action`, `dk_midi_learn_stop`, `dk_midi_learn_show` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob of the firmware.
  */
 
 #include <dk/platform/parameters.h>
 #include <dk/shared/handles.h>
 #include <stdint.h>
 
-/** The kind of a source: a control change. The values 2 (NRPN) and 3 (note) are reserved. */
+/** The kind of a source: a control change. The value 2 (NRPN) is reserved. */
 #define DK_MIDI_CC 1
+/** The kind of a source: a note. Its target is an action. A note with a mapping does not sound. */
+#define DK_MIDI_NOTE 3
 /** The kind of a target: a knob of the firmware, named by `code`. */
 #define DK_MIDI_STOCK 1
-/** The kind of a target: a knob of a module, named by `param`. The value 3 (action) is reserved. */
+/** The kind of a target: a knob of a module, named by `param`. */
 #define DK_MIDI_MODULE 2
+/** The kind of a target: an action of a module, named by `param`. A note on, or a control change that goes to 64 or above, runs it (press and release). */
+#define DK_MIDI_ACTION 3
 /** `dk_midi_row::state`: a message of the source sets the knob now. */
 #define DK_MIDI_WORKS 1
 /** `dk_midi_row::state`: the knob is not there now. */

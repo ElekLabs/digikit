@@ -9741,6 +9741,86 @@
       "was": []
     },
     {
+      "at": {},
+      "bindings": {
+        "c": "dk_fw_midi_note_off",
+        "rust": "dkfw::midi::note_off"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note off handler of the MIDI task (DT2 1.17 0x40120920), entry 8 of cf.midi.site.status_table.",
+      "file": "devices/fw/midi.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.midi.fn.note_off",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {},
+      "bindings": {
+        "c": "dk_fw_midi_note_on",
+        "rust": "dkfw::midi::note_on"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note on handler of the MIDI task (DT2 1.17 0x40120944), entry 9 of cf.midi.site.status_table.",
+      "file": "devices/fw/midi.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.midi.fn.note_on",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
       "at": {
         "dn2-1.11": [
           {
@@ -9839,6 +9919,58 @@
       "mode": "replace",
       "name": "cf.midi.hook.cc_word",
       "offset": 44,
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.midi.site.status_table",
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {},
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note off entry (word 8) of the status table: the midi service's leaf.",
+      "file": "devices/fw/midi.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.midi.hook.note_off_word",
+      "offset": 32,
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.midi.site.status_table",
+      "subsystem": "midi",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
+    },
+    {
+      "at": {},
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The note on entry (word 9) of the status table: the midi service's leaf.",
+      "file": "devices/fw/midi.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.midi.hook.note_on_word",
+      "offset": 36,
       "regs": {
         "clobbers": [],
         "in": []
@@ -32219,7 +32351,7 @@
       "name": "menu"
     },
     {
-      "count": 8,
+      "count": 12,
       "cpu": "cf",
       "file": "devices/fw/midi.toml",
       "meaning": "MIDI send and receive",

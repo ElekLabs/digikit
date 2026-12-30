@@ -59,6 +59,7 @@ fn each_live_mapping_of_the_channel_and_number_answers() {
         std::iter::from_fn(|| {
             let (slot, a) = route(mappings, from, message)?;
             from = slot + 1;
+            let Hit::Turn(a) = a else { return None };
             Some((a.code, a.track, a.raw))
         })
         .collect()

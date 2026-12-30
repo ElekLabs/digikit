@@ -1,14 +1,14 @@
 //! [`Panel`] over the firmware: what LEARN reads of the device's front. The externs are aliases of `[object.externs]` of `module.toml` and imports of the runtime.
 use crate::device::DevicePanel;
 use crate::firmware::Fw;
+#[cfg(target_arch = "m68k")]
+#[cfg(target_arch = "m68k")]
+use dkfw::view::ParameterPageView;
 use dkrt_svc_midi::held_keys::KeyIds;
 use dkrt_svc_midi::panel::Panel;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 #[cfg(target_arch = "m68k")]
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
-#[cfg(target_arch = "m68k")]
-#[cfg(target_arch = "m68k")]
-use dkfw::view::ParameterPageView;
 #[cfg(target_arch = "m68k")]
 use dkrt_view_stack::{view_under, DdrWords};
 

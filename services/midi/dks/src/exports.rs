@@ -2,6 +2,7 @@
 use crate::{Fw, DK_SVC_OWNER};
 use dkrt_sdk::{E_BUSY, E_RANGE};
 use dkrt_svc_midi::{on_ui_task, stock_names, LearnState, Mapping, Row, StockNames};
+use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::ImportCore;
 
 /// `dk_midi_list`.
@@ -46,8 +47,12 @@ pub unsafe extern "C" fn dk_midi_add(mapping: *const u8) -> i32 {
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_midi_change(seen: *const u8, mapping: *const u8) -> i32 {
     // SAFETY: the caller's structs
-    let (seen, mapping) =
-        unsafe { (seen.cast::<Row>().as_ref(), mapping.cast::<Mapping>().as_ref()) };
+    let (seen, mapping) = unsafe {
+        (
+            seen.cast::<Row>().as_ref(),
+            mapping.cast::<Mapping>().as_ref(),
+        )
+    };
     let (Some(seen), Some(mapping)) = (seen, mapping) else {
         return E_RANGE;
     };
@@ -96,6 +101,22 @@ pub extern "C" fn dk_midi_learn_start() -> i32 {
 pub extern "C" fn dk_midi_learn_stop() -> i32 {
     DK_SVC_OWNER
         .with(|s| s.learn_stop(&ImportCore))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(|status| status, |()| 0)
+}
+
+/// `dk_midi_learn_action`.
+///
+/// # Safety
+/// `action` is NULL or a `dk_param_id`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_midi_learn_action(action: *const u8) -> i32 {
+    // SAFETY: the caller's struct
+    let Some(&action) = (unsafe { action.cast::<TargetId>().as_ref() }) else {
+        return E_RANGE;
+    };
+    DK_SVC_OWNER
+        .with(|s| s.learn_action(&ImportCore, action))
         .unwrap_or(Err(E_BUSY))
         .map_or_else(|status| status, |()| 0)
 }

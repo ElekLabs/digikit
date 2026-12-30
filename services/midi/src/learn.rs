@@ -1,7 +1,7 @@
 //! [`Learn`]: the lifecycle of LEARN: off, it waits for a knob, then for a control, then for the next knob. Plain code that knows no keys, views or firmware: it takes the
 //! knob that was selected, the control that came, the result of the save and the time. It ends on [`stop`](Learn::stop) and after [`TIMEOUT`] without a knob or a
 //! control. It keeps the beat of the light of NO too: an owner of its own for the beat costs 82 bytes of code for one user.
-use crate::mappings::{Mapping, CC};
+use crate::mappings::Mapping;
 use dkrt_abi::provider::Status;
 
 /// The time without a knob or a control after which LEARN ends: 30 s of the block clock (1500 a second).
@@ -137,16 +137,16 @@ impl Learn {
         }
     }
 
-    /// The control change `number` on `channel` for the selected knob. True when [`state`](Learn::state) now has a mapping to save; its result goes to
+    /// The control `number` of `source` (`kind << 4 | channel`) for the selected knob or action. True when [`state`](Learn::state) now has a mapping to save; its result goes to
     /// [`saved`](Learn::saved). LEARN waits for the next knob from here, also if the save is refused.
-    pub fn take(&mut self, channel: u8, number: u8, now: u32) -> bool {
+    pub fn take(&mut self, source: u8, number: u8, now: u32) -> bool {
         if self.state.stage != Stage::Control {
             return false;
         }
         self.seen = now;
         self.enter(Stage::Knob);
         self.state.mapping.number = u16::from(number);
-        self.state.mapping.source = CC << 4 | (channel & 0xf);
+        self.state.mapping.source = source;
         true
     }
 

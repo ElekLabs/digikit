@@ -13,21 +13,37 @@ core::arch::global_asm!(include_str!("hooks.s"));
 #[cfg(target_arch = "m68k")]
 extern "C" {
     fn midi_cc_leaf();
+    fn midi_note_on_leaf();
+    fn midi_note_off_leaf();
 }
 #[cfg(not(target_arch = "m68k"))]
-extern "C" fn midi_cc_leaf() {}
+mod host_leaves {
+    pub extern "C" fn midi_cc_leaf() {}
+    pub extern "C" fn midi_note_on_leaf() {}
+    pub extern "C" fn midi_note_off_leaf() {}
+}
+#[cfg(not(target_arch = "m68k"))]
+use host_leaves::*;
 
-/// The bytes of the patch: the address of the leaf.
+/// The bytes of each patch: the address of its leaf.
 pub fn leaf(_: &Owner) -> u32 {
     DevAddr::of_code(midi_cc_leaf as *const ()).get()
 }
 
-/// One control change in the MIDI task: not 0 when LEARN caught it or a mapping set a knob.
+pub fn note_on_leaf(_: &Owner) -> u32 {
+    DevAddr::of_code(midi_note_on_leaf as *const ()).get()
+}
+
+pub fn note_off_leaf(_: &Owner) -> u32 {
+    DevAddr::of_code(midi_note_off_leaf as *const ()).get()
+}
+
+/// One control change or note in the MIDI task: not 0 when LEARN caught it or a mapping took it.
 ///
 /// # Safety
 /// `message` points at the three bytes of the message.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn midi_cc_take(message: *const [u8; 3]) -> u32 {
+pub unsafe extern "C" fn midi_take(message: *const [u8; 3]) -> u32 {
     // SAFETY: the dispatch gives the message
     let message = unsafe { *message };
     // the control that LEARN waits for sets nothing

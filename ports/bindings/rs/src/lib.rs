@@ -597,6 +597,10 @@ pub mod menu {
 pub mod midi {
     // cf.midi.fn.cc_handler: no sig yet
 
+    // cf.midi.fn.note_off: no sig yet
+
+    // cf.midi.fn.note_on: no sig yet
+
     unsafe extern "C" {
         /// The firmware's MIDI send `void f(u32 len, const u8 *msg, u32 port)` (DT2 1.16 FUN_401217fc): port 2 sends to USB through the TX function with the TX mutex taken. Same hash on all four images.
         #[link_name = "cf.midi.fn.send"]

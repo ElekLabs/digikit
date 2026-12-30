@@ -56,6 +56,18 @@ int32_t dk_midi_change(const dk_midi_row *seen, const dk_midi_mapping *mapping);
 int32_t dk_midi_delete(const dk_midi_row *seen);
 
 /**
+ * Starts LEARN, if it is off, for an action of a module. The next control change or note of a
+ * controller saves the mapping. LEARN then waits for a knob, as after `dk_midi_learn_start`.
+ *
+ * @param action the `dk_param_id` of the action: the hash of the module id and of the action id
+ * @return 0, or a negative error. DK_E_RANGE: `action` is NULL. DK_E_CONTEXT, DK_E_BUSY and
+ * DK_E_RUNTIME: as `dk_midi_learn_start`.
+ * @since midi 0.3.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_learn_action(const void *action);
+
+/**
  * `dk_midi_learn_state` for the screen that shows LEARN: the call also keeps LEARN on. That screen
  * calls it in each pass. LEARN ends when nobody does for a second.
  *

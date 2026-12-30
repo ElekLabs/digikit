@@ -1,4 +1,5 @@
 use super::*;
+use crate::mappings::CC;
 use crate::mappings::{MODULE, STOCK};
 use dkrt_sdk::{E_TABLE_FULL, E_UNMAPPABLE};
 
@@ -27,7 +28,7 @@ fn selected(code: u16) -> Learn {
 fn off_it_takes_no_knob_and_no_control() {
     let mut learn = Learn::new();
     learn.select(Ok(knob(5)), 1);
-    assert!(!learn.take(0, 1, 1));
+    assert!(!learn.take(CC << 4, 1, 1));
     assert!(!learn.tick(1));
     assert_eq!(learn.stage(), Stage::Off);
 }
@@ -36,7 +37,7 @@ fn off_it_takes_no_knob_and_no_control() {
 fn a_knob_and_a_control_make_a_mapping_and_it_waits_for_the_next_knob() {
     let mut learn = selected(36);
     assert_eq!(learn.stage(), Stage::Control);
-    assert!(learn.take(3, 20, 200));
+    assert!(learn.take(CC << 4 | 3, 20, 200));
     let mapping = learn.state().mapping;
     assert_eq!(
         (mapping.source, mapping.number, mapping.code, mapping.to),
@@ -69,13 +70,13 @@ fn a_refused_knob_tells_why_and_selects_nothing() {
     learn.select(Err(E_UNMAPPABLE), 101);
     assert_eq!(learn.stage(), Stage::Knob);
     assert_eq!(learn.state().reason, E_UNMAPPABLE);
-    assert!(!learn.take(0, 1, 102));
+    assert!(!learn.take(CC << 4, 1, 102));
 }
 
 #[test]
 fn a_refused_save_is_told_and_learn_goes_on() {
     let mut learn = selected(36);
-    assert!(learn.take(0, 1, 101));
+    assert!(learn.take(CC << 4, 1, 101));
     learn.saved(Err(E_TABLE_FULL));
     assert_eq!(learn.stage(), Stage::Knob);
     assert_eq!(
@@ -96,7 +97,7 @@ fn it_ends_after_thirty_seconds_without_a_knob_or_a_control() {
         Stage::Control,
         "the knob began the time again"
     );
-    learn.take(0, 1, 100 + TIMEOUT);
+    learn.take(CC << 4, 1, 100 + TIMEOUT);
     learn.tick(100 + 2 * TIMEOUT - 1);
     assert_eq!(learn.stage(), Stage::Knob);
     learn.tick(100 + 2 * TIMEOUT);

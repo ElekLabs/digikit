@@ -4,21 +4,24 @@
 //! Two tasks read it. The MIDI task only reads, and it can preempt the UI task, never the other way round. So every change takes the slot dead with one store (`live`),
 //! writes it, and leaves it dead: the UI tick makes it live again when it has found the knob. The MIDI task sees a whole record or none.
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicU16, Ordering};
+use core::sync::atomic::{AtomicU16, AtomicU8, Ordering};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::parameter::TrackLimits;
 
+mod presses;
 mod store;
 
 /// The most mappings.
 pub const SLOTS: usize = 64;
 
-/// The kind of a source, the high nibble of `Mapping::source`: an empty slot, a control change. 2 (NRPN) and 3 (note) are reserved.
+/// The kind of a source, the high nibble of `Mapping::source`: an empty slot, a control change, a note. 2 (NRPN) is reserved.
 pub const EMPTY: u8 = 0;
 pub const CC: u8 = 1;
-/// The kind of a target, the high 3 bits of `Mapping::target`: a knob of the firmware, a knob of a module. 3 (action) is reserved.
+pub const NOTE: u8 = 3;
+/// The kind of a target, the high 3 bits of `Mapping::target`: a knob of the firmware, a knob of a module, an action of a module.
 pub const STOCK: u8 = 1;
 pub const MODULE: u8 = 2;
+pub const ACTION: u8 = 3;
 
 /// The machine type a live slot needs on its track: any.
 pub const ANY_MACHINE: u8 = 0x7f;
@@ -29,7 +32,7 @@ pub const MAX_CODE: u32 = 0x1ff;
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct Mapping {
-    /// The number of the source: a control change number, 0 to 127. Wide enough for an NRPN number.
+    /// The number of the source: a control change or note number, 0 to 127. Wide enough for an NRPN number.
     pub number: u16,
     /// `kind << 4 | channel`.
     pub source: u8,
@@ -40,7 +43,7 @@ pub struct Mapping {
     pub to: u8,
     /// The firmware's code of a stock knob; 0 for a module's.
     pub code: u16,
-    /// The knob of a module. For a stock knob the service keeps here the check of the row behind the code.
+    /// The knob or action of a module. For a stock knob the service keeps here the check of the row behind the code.
     pub param: TargetId,
 }
 
@@ -87,12 +90,21 @@ impl Mapping {
     /// Whether this version can use the record: the one rule of a save and of a load. Another record in the store is damaged, or of a later version: it stays as it
     /// is, dead, until it is deleted.
     pub fn valid(&self, limits: &TrackLimits) -> bool {
-        self.source_kind() == CC
-            && matches!(self.target_kind(), STOCK | MODULE)
+        self.kinds_fit()
             && limits.writable(self.track())
             && self.number <= 127
             && (self.from | self.to) <= 127
             && u32::from(self.code) <= MAX_CODE
+    }
+
+    /// A control change sets a knob or runs an action; a note runs an action.
+    #[inline(always)]
+    pub fn kinds_fit(&self) -> bool {
+        match self.source_kind() {
+            CC => matches!(self.target_kind(), STOCK | MODULE | ACTION),
+            NOTE => self.target_kind() == ACTION,
+            _ => false,
+        }
     }
 
     /// The same source, track and knob: a save of the one takes the place of the other. A stock knob is its code; a module's (code 0) is its ids.
@@ -118,6 +130,9 @@ pub struct Mappings {
     records: UnsafeCell<[Mapping; SLOTS]>,
     /// `code << 7 | machine`, 0 for a dead slot (no code is 0). Not saved.
     live: [AtomicU16; SLOTS],
+    /// The state of an action's source in each slot, see `presses.rs`. Not saved.
+    pressed: [AtomicU8; SLOTS],
+    fired: [AtomicU8; SLOTS],
 }
 
 // SAFETY: one writer (the UI task), and the reader that can preempt it reads a record only while its slot is live, which no write leaves it
@@ -128,6 +143,8 @@ impl Mappings {
         Mappings {
             records: UnsafeCell::new([Mapping::NONE; SLOTS]),
             live: [const { AtomicU16::new(0) }; SLOTS],
+            pressed: [const { AtomicU8::new(0) }; SLOTS],
+            fired: [const { AtomicU8::new(0) }; SLOTS],
         }
     }
 
@@ -144,11 +161,11 @@ impl Mappings {
         unsafe { &*self.at(slot) }
     }
 
-    /// The first slot from `from` on with the control change `number` on `channel`, live or dead. One 16-bit compare a slot: every message without a mapping pays
-    /// this walk.
+    /// The first slot from `from` on with the source `source` (`kind << 4 | channel`) and `number`, live or dead. One 16-bit compare a slot: every message without a
+    /// mapping pays this walk.
     #[inline]
-    pub fn next_of(&self, from: usize, channel: u8, number: u8) -> Option<usize> {
-        let (number, source) = (u16::from(number), CC << 4 | channel);
+    pub fn next_of(&self, from: usize, source: u8, number: u8) -> Option<usize> {
+        let number = u16::from(number);
         let mut at = self
             .records
             .get()
@@ -186,12 +203,12 @@ impl Mappings {
         (code as u16) << 7 | u16::from(machine & ANY_MACHINE)
     }
 
-    /// Take every module knob dead, before its module's rows go; whether one of them was live.
+    /// Take every knob and action of a module dead, before its module's rows go; whether one of them was live.
     pub fn kill_modules(&self) -> bool {
         let mut was = false;
         let mut slot = 0;
         while slot < SLOTS {
-            if self.record(slot).target_kind() == MODULE {
+            if matches!(self.record(slot).target_kind(), MODULE | ACTION) {
                 was |= self.live(slot) != 0;
                 self.set_live(slot, 0);
             }
@@ -204,6 +221,7 @@ impl Mappings {
     #[inline(never)]
     fn write(&self, slot: usize, record: &Mapping) {
         self.set_live(slot, 0);
+        self.forget(slot);
         // SAFETY: the UI task, and the slot is dead
         unsafe {
             self.at(slot)

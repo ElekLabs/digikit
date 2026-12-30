@@ -1,6 +1,6 @@
 [module]
 id = "core/services/midi"
-version = "0.3.0"
+version = "0.3.1"
 name = "midi service"
 category = "core"
 role = "service"
@@ -36,6 +36,12 @@ rows = 1
 [[patch]]
 name = "cf.midi.hook.cc_word"
 
+[[patch]]
+name = "cf.midi.hook.note_on_word"
+
+[[patch]]
+name = "cf.midi.hook.note_off_word"
+
 # The key ids of the data knobs' push and of NO and the LED id of NO, from the device files.
 [[gen]]
 kind = "rust-midi-panel"
@@ -50,6 +56,8 @@ place = "cf.expansion"
 [object.externs]
 # The stock handler of a control change, where the leaf goes for a message without a mapping.
 midi_cc_stock = "cf.midi.fn.cc_handler"
+midi_note_on_stock = "cf.midi.fn.note_on"
+midi_note_off_stock = "cf.midi.fn.note_off"
 # The parameter object of a knob and the two functions of its vtable slot 13 (ports/fw/param.toml).
 midi_project = "cf.project.fn.singleton"
 midi_object_of = "cf.param.fn.object_of"

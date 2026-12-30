@@ -2,7 +2,7 @@
 use super::*;
 use crate::fake::{FakeFirmware, KEYS};
 use crate::learn::{Learn, LearnState, NO_SLOT, TIMEOUT, UNHEARD};
-use crate::mappings::{CC, SLOTS, STOCK};
+use crate::mappings::{ACTION, CC, NOTE, SLOTS, STOCK};
 use crate::stock_call::Set;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::profiles;
@@ -264,4 +264,27 @@ fn a_pair_that_is_learned_again_keeps_the_range_it_has() {
     let again = learn(&mut midi);
     assert_eq!((usize::from(again.slot), again.reason), (slot, 0));
     assert_eq!(*midi.host.mappings.record(slot), narrow);
+}
+
+#[test]
+fn a_note_is_learned_for_an_action_and_its_release_goes_to_the_firmware() {
+    let (core, mut midi) = setup();
+    let action = TargetId::new(7, 8);
+    midi.learn_action(&core, action).expect("start");
+    assert!(midi.host.word.catch([0x92, 60, 100]));
+    midi.learn_tick(&core);
+    let state = read(&core, &mut midi);
+    assert_eq!((state.stage, state.reason), (Stage::Knob, 0));
+    let slot = usize::from(state.slot);
+    let m = midi.host.mappings.record(slot);
+    assert_eq!(
+        (m.source, m.number, m.target, m.param),
+        (NOTE << 4 | 2, 60, ACTION << 5, action)
+    );
+    midi.host.mappings.set_live(slot, 1);
+    let limits = crate::stock_call::limits(core.device_id()).unwrap();
+    assert!(!midi
+        .host
+        .calls
+        .run(midi.host.mappings, [0x82, 60, 0], &midi.host, limits));
 }

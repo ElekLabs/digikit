@@ -1,6 +1,6 @@
 //! The calls a module makes (`dk_midi_*`, `<dk/platform/midi.h>`): one check for all of them, then the table.
 use super::{Host, Midi};
-use crate::mappings::{Mapping, ANY_MACHINE, CC, MAX_CODE, MODULE, SLOTS, STOCK};
+use crate::mappings::{Mapping, ACTION, ANY_MACHINE, MAX_CODE, SLOTS, STOCK};
 use crate::stock_call::limits;
 use crate::stock_knob::{self, StockNames, StockRow};
 use dkrt_abi::binding::TargetId;
@@ -148,15 +148,19 @@ impl<H: Host> Midi<H> {
         m: &mut Mapping,
         limits: &TrackLimits,
     ) -> Result<(), Status> {
-        if m.source_kind() != CC || !matches!(m.target_kind(), STOCK | MODULE) {
+        if !m.kinds_fit() {
             return Err(E_CONTRACT);
         }
-        if m.target_kind() == MODULE {
+        if m.target_kind() != STOCK {
             m.code = 0;
         }
         // by number, before any call into the firmware
         if !m.valid(limits) {
             return Err(E_RANGE);
+        }
+        // an action has no knob: its module may be away
+        if m.target_kind() == ACTION {
+            return Ok(());
         }
         let track = m.track();
         // the code of the knob if it is there now, to see that a mapping of it can act
