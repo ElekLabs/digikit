@@ -28,7 +28,8 @@ SIZES = {
     "_dk_fine_fade": 64,
     "_dk_fine_fade_outs": 2,
     "_dk_fine_copy": 6,
-    "_dk_fine_local": 10,
+    "_dk_fine_local": 14,
+    "_dk_sinc6_left": 1,
 }
 EXTERNS = {name: DATA + sum(list(SIZES.values())[:i]) for i, name in enumerate(SIZES)}
 FRAMES = 2401  # odd: the high half of the last word is no frame

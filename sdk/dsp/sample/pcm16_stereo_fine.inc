@@ -56,6 +56,10 @@
 // the done word as the caller gave it: the linear reader writes it back without the loop bit
 #define DK_FINE_L_DONE 8
 #define DK_FINE_L_FADE 9
+#define DK_FINE_L_NEXT_INDEX 10
+#define DK_FINE_L_NEXT_FRAC 11
+#define DK_FINE_L_NEXT_DONE 12
+#define DK_FINE_L_COUNT 13
 
 // I5 = the locals (kept by the reader's callees). R12 = the cursor after a call.
 #define DK_FINE_LINEAR(OUTS, CURSOR, RETURN_LABEL) \
@@ -207,6 +211,8 @@ _dk_fine_copy_end: DM(I0, M6) = R0;
     DM(1, I0) = R0;
     DK_FINE_LINEAR(_dk_fine_fade_outs, _dk_fine_copy, _dk_fine_faded_source);
 _dk_fine_block:
+    // Where the cursor ends, first: a voice that ends in this block needs only the reads under its last outputs.
+    CALL _dk_fine_advance;
     // The reads of this block start 11 half steps of the last rate ahead and take the change of the lead with them.
     CALL _dk_fine_loops;
     R13 = DM(DK_FINE_L_LAST_RATE, I5);
@@ -242,7 +248,14 @@ _dk_fine_block:
 _dk_fine_block_back:
     R11 = R6 - 1;
 _dk_fine_block_read:
+    // 64 reads; 2 n when the voice ends after n outputs (the filter's later inputs only reach outputs that are zeroed).
     R8 = 64;
+    R0 = DM(DK_FINE_L_NEXT_DONE, I5);
+    R0 = PASS R0;
+    IF EQ JUMP _dk_fine_block_count;
+    R8 = DM(DK_FINE_L_COUNT, I5);
+    R8 = R8 + R8;
+_dk_fine_block_count:
     CALL _dk_sinc6_stream;
     I5 = _dk_fine_local;
     I0 = DM(DK_FINE_L_OUTPUTS, I5);
@@ -261,7 +274,14 @@ _dk_fine_block_read:
     R0 = I4;
     I8 = R0;
     DK_FINE_COPY(44, _dk_fine_keep_end);
-    CALL _dk_fine_advance;
+    I1 = DM(DK_FINE_L_CURSOR, I5);
+    R0 = DM(DK_FINE_L_NEXT_INDEX, I5);
+    R1 = DM(DK_FINE_L_NEXT_FRAC, I5);
+    R2 = DM(DK_FINE_L_NEXT_DONE, I5);
+    DM(2, I1) = R0;
+    DM(3, I1) = R1;
+    DM(5, I1) = R2;
+    R7 = DM(DK_FINE_L_COUNT, I5);
     CALL _dk_fine_silence;
     R0 = DM(DK_FINE_L_FADE, I5);
     R0 = PASS R0;
@@ -496,7 +516,8 @@ _dk_fine_prime:
     I5 = _dk_fine_local;
     RTS;
 
-// The cursor over 32 outputs, as the linear reader moves it, and R7 = how many of them have a frame to read.
+// The cursor over 32 outputs, as the linear reader moves it: into NEXT_INDEX, NEXT_FRAC and NEXT_DONE (the caller writes
+// the cursor), and COUNT = how many of the outputs have a frame to read.
 _dk_fine_advance:
     I1 = DM(DK_FINE_L_CURSOR, I5);
     R14 = DM(DK_FINE_L_RATE, I5);
@@ -573,9 +594,10 @@ _dk_fine_walk_next:
 _dk_fine_walk_done:
     R13 = 1;
 _dk_fine_advance_store:
-    DM(2, I1) = R3;
-    DM(3, I1) = R0;
-    DM(5, I1) = R13;
+    DM(DK_FINE_L_NEXT_INDEX, I5) = R3;
+    DM(DK_FINE_L_NEXT_FRAC, I5) = R0;
+    DM(DK_FINE_L_NEXT_DONE, I5) = R13;
+    DM(DK_FINE_L_COUNT, I5) = R7;
     RTS;
 
 // Zero both outputs from frame R7 (0 to 32) on.
@@ -601,4 +623,4 @@ _dk_fine_silence_end: DM(I2, M6) = R1;
 .VAR _dk_fine_fade[64];
 .VAR _dk_fine_fade_outs[2];
 .VAR _dk_fine_copy[6];
-.VAR _dk_fine_local[10];
+.VAR _dk_fine_local[14];

@@ -11,9 +11,11 @@
 //   R13      R3, or 0 to read the frames before lo as lo even in a loop (nothing has been played there yet)
 //   I1, I3   the byte addresses of frame 0 of the planes
 //   I2       the output, 2 R8 words
-// A path whose six-frame windows all lie inside the piece runs without any test (35 instructions a read); any other path
-// tests each frame (68 instructions a read). Both give the same numbers, and no read is outside [lo, hi).
-// Returns R7, R9 advanced. Clobbers R0-R2, R4, R8, R11, R14, R15, I0, I1, I3, I4, I5, M2, M4, MRF, MRB.
+// Reads whose six-frame windows all lie inside the piece run without any test (35 instructions); the others test each
+// frame (68). Both give the same numbers, and no read is outside [lo, hi). A path that does not lie inside as a whole is
+// taken 8 reads at a time, so that only the reads at a crossing pay for it. A loop of 8 frames or less crosses all the
+// time and is read frame by frame as a whole.
+// Returns R7, R9 advanced. Clobbers R0-R2, R4, R8, R14, R15, I0, I1, I3, I4, I5, M2, M4, MRF, MRB.
 
 #include "dsp/sample/sinc6_table.inc"
 
@@ -58,6 +60,39 @@
 _dk_sinc6_stream:
     R15 = _dk_sinc6_table;
     R14 = 6;                              // words of a row of the table
+    CALL _dk_sinc6_inside;
+    IF GE JUMP _dk_sinc6_fast;
+    R3 = PASS R3;
+    IF EQ JUMP _dk_sinc6_parts;
+    R0 = 8;
+    COMP(R3, R0);
+    IF LE JUMP _dk_sinc6_held;            // a tiny loop
+_dk_sinc6_parts:
+    DM(_dk_sinc6_left) = R8;
+_dk_sinc6_part:
+    R8 = DM(_dk_sinc6_left);
+    R0 = 8;
+    R1 = R8 - R0;
+    DM(_dk_sinc6_left) = R1;              // 0 or less after the last part
+    R8 = MIN(R8, R0);
+    CALL _dk_sinc6_part_run;
+    COMP(R7, R6);                         // the fast reads do not wrap the position; R3 = 0 without a loop
+    IF GE R7 = R7 - R3;
+    COMP(R7, R12);
+    IF LT R7 = R7 + R3;
+    R0 = DM(_dk_sinc6_left);
+    R0 = PASS R0;
+    IF GT JUMP _dk_sinc6_part;
+    RTS;
+
+// R8 reads, fast when they all lie inside.
+_dk_sinc6_part_run:
+    CALL _dk_sinc6_inside;
+    IF LT JUMP _dk_sinc6_held;
+    JUMP _dk_sinc6_fast;
+
+// GE when every window of the next R8 reads lies inside the piece. Clobbers R0-R2, R4.
+_dk_sinc6_inside:
     // The last position is R7 + (n - 1) step, at most one frame above this estimate of it.
     R0 = R8 - 1;
     R1 = R0 * R10 (SSI);
@@ -68,12 +103,14 @@ _dk_sinc6_stream:
     R4 = R12 + 1;
     R4 = R4 + 1;
     COMP(R2, R4);
-    IF LT JUMP _dk_sinc6_stream_edge;
+    IF LT RTS;
     R2 = MAX(R7, R1);
     R4 = 5;
     R4 = R6 - R4;                         // the last index is at most one more, its window ends 3 frames above it
-    COMP(R2, R4);
-    IF GT JUMP _dk_sinc6_stream_edge;
+    COMP(R4, R2);
+    RTS;
+
+_dk_sinc6_fast:
     // Every window inside: the pointers are made two frames early, so the frame index alone picks frame i-2.
     R0 = I1;
     R1 = 4;
@@ -93,8 +130,15 @@ _dk_sinc6_stream:
         DK_SINC6_SIX;
         DK_SINC6_STORE;
 _dk_sinc6_stream_inside_end: DM(I2, M6) = R2;
+    R0 = I1;                              // frame 0 again, for the next reads
+    R1 = 4;
+    R0 = R0 + R1;
+    I1 = R0;
+    R0 = I3;
+    R0 = R0 + R1;
+    I3 = R0;
     RTS;
-_dk_sinc6_stream_edge:
+_dk_sinc6_held:
     LCNTR = R8, DO _dk_sinc6_stream_held_end UNTIL LCE;
         R0 = LSHIFT R9 BY -24;            // phase
         R0 = R0 * R14 (UUI), I0 = R15;    // 6 words a row
@@ -122,3 +166,6 @@ _dk_sinc6_stream_edge:
         DK_SINC6_STORE;
 _dk_sinc6_stream_held_end: DM(I2, M6) = R2;
     RTS;
+
+.SECTION/DM seg_dmda;
+.VAR _dk_sinc6_left;
