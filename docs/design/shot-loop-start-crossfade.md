@@ -1,6 +1,6 @@
 # SHOT: loop start and crossfade
 
-Status: design, waits for Em's OK (2026-12-30). Facts from the probes on lane shot-xfade (emulator) and lane fine-reader; the look is decided (lane xfade-look, `look3.html`).
+Status: agreed with Em 2026-12-30, being built. Facts from the probes on lane shot-xfade (emulator) and lane fine-reader; the look is decided (lane xfade-look, `look3.html`).
 
 **What the user gets.** START: where the sample begins. LOOP: where the loop begins, 0 or before START means at START. XFD: the length of the fade, 0 to 127 = half of the loop. END: the end of the sample and of the loop. Knobs E, F, G, H on both pages; the zoom of the wave page moves to C.
 
