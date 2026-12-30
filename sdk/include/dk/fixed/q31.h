@@ -3,12 +3,13 @@
  *
  * Q31 fixed-point arithmetic for audio code on a ColdFire.
  *
- * On a ColdFire with a multiply-accumulate unit (EMAC) the product is one instruction of that unit. On every other target the same numbers come from C, so a test on the
- * host runs the same code. Call `dk_q31_begin` before the first product and `dk_q31_end` after the last one.
+ * On a ColdFire with a multiply-accumulate unit (EMAC) the products of a block are instructions of that unit. On every other target the same numbers come from C, so a
+ * test on the host gets the same output. A verb sets the mode of the unit and restores it itself: a caller holds no state of the unit.
  */
 #ifndef DK_FIXED_Q31_H
 #define DK_FIXED_Q31_H
-/* For maintainers: tests/peer_q31 of packages/patchkit runs the EMAC verbs and the C ones on the emulated ColdFire over the same values. */
+/* For maintainers: packages/patchkit/tests/artifact_q31.rs runs the EMAC verb and its C form on the emulated ColdFire over the same values. The mode is saved, set and
+   restored inside the one asm statement that uses the unit: statements of their own would have no tie to the products, and the compiler could move one out of the pair. */
 #include <dk/machines/gen/machine.h> /* DK_BLOCK */
 #include <stdint.h>
 
@@ -16,9 +17,6 @@
     defined(__mcfv4__) /* gcc names the EMAC of a MCF5441x by its core only */
 #define DK_Q31_EMAC 1
 #endif
-
-/** The mode of the arithmetic unit that `dk_q31_begin` found. */
-typedef uint32_t dk_q31_mode;
 
 /** The high 32 bits of the unsigned 64-bit product, in C: no 64-bit type and no library call. */
 static inline __attribute__((always_inline)) uint32_t dk_q31_mulhi_u32(uint32_t a, uint32_t b)
@@ -29,62 +27,12 @@ static inline __attribute__((always_inline)) uint32_t dk_q31_mulhi_u32(uint32_t 
     return hh + (lh >> 16) + (hl >> 16) + (mid >> 16);
 }
 
-/** The C form of `dk_q31_mul`: the same result on every target. */
+/** The product of two Q31 numbers: `a * b / 2^31`, rounded down. -1 times -1 gives -1 (`INT32_MIN`): there is no saturation. */
 static inline __attribute__((always_inline)) int32_t dk_q31_mul_c(int32_t a, int32_t b)
 {
     uint32_t ua = (uint32_t)a, ub = (uint32_t)b;
     uint32_t high = dk_q31_mulhi_u32(ua, ub) - (a < 0 ? ub : 0) - (b < 0 ? ua : 0); /* signed */
     return (int32_t)((high << 1) | ((ua * ub) >> 31));
-}
-
-/**
- * Sets the unit to signed fractions, no rounding and no saturation, and empties accumulator 0.
- * @return the mode to give back to `dk_q31_end`
- */
-static inline __attribute__((always_inline)) dk_q31_mode dk_q31_begin(void)
-{
-    dk_q31_mode mode = 0;
-#ifdef DK_Q31_EMAC
-    uint32_t drained;
-    __asm__ volatile("move.l %%macsr,%0\n\t"
-                     "move.l #0x20,%%macsr\n\t"
-                     "movclr.l %%acc0,%1"
-                     : "=d"(mode), "=d"(drained));
-#endif
-    return mode;
-}
-
-/**
- * Restores the mode. Accumulator 0 is empty after every `dk_q31_mul`, so the code that runs next finds it empty.
- * @param mode the value of `dk_q31_begin`
- */
-static inline __attribute__((always_inline)) void dk_q31_end(dk_q31_mode mode)
-{
-#ifdef DK_Q31_EMAC
-    __asm__ volatile("move.l %0,%%macsr" : : "d"(mode));
-#else
-    (void)mode;
-#endif
-}
-
-/**
- * The product of two Q31 numbers: `a * b / 2^31`, rounded down. -1 times -1 gives -1 (`INT32_MIN`): there is no saturation.
- * @param a a Q31 number
- * @param b a Q31 number
- * @return the Q31 product
- */
-static inline __attribute__((always_inline)) int32_t dk_q31_mul(int32_t a, int32_t b)
-{
-#ifdef DK_Q31_EMAC
-    int32_t product;
-    __asm__ volatile("mac.l %1,%2,%%acc0\n\t"
-                     "movclr.l %%acc0,%0"
-                     : "=d"(product)
-                     : "d"(a), "d"(b));
-    return product;
-#else
-    return dk_q31_mul_c(a, b);
-#endif
 }
 
 /**
@@ -119,8 +67,8 @@ dk_q31_gain_to_floats_c(uint32_t *out, const int32_t *in, uint32_t gain, uint32_
 /**
  * Writes `DK_BLOCK` Q31 values as float32, each scaled by a gain that falls in equal steps.
  *
- * Value `i` is `sign(in[i]) * floor(|in[i]| * (gain - i * step) / 2^32) / 2^31`, as `dk_q31_float_bits` rounds it. It needs no `dk_q31_begin`: it sets the mode of the
- * unit and restores it.
+ * Value `i` is `sign(in[i]) * floor(|in[i]| * (gain - i * step) / 2^32) / 2^31`, as `dk_q31_float_bits` rounds it. It sets the mode of the
+ * unit and restores it, and it empties accumulator 0.
  * @param out the float32 bits of the block
  * @param in the Q31 values
  * @param gain the gain of the first value, times 2^32; below 2^31
@@ -130,11 +78,13 @@ static inline __attribute__((always_inline)) void
 dk_q31_gain_to_floats(uint32_t *out, const int32_t *in, uint32_t gain, uint32_t step)
 {
 #ifdef DK_Q31_EMAC
-    dk_q31_mode saved = dk_q31_begin();
     const int32_t *end = in + DK_BLOCK;
-    uint32_t x, sign, shift;
+    uint32_t x, sign, shift, mode;
     /* 4: a negative value. -2^31 stays negative after neg.l (5): it is -1 in Q31, and -1 times the gain has the magnitude `gain`. A zero magnitude is +0.0 (3). */
-    __asm__ volatile("1:\n\t"
+    __asm__ volatile("move.l %%macsr,%[mode]\n\t"
+                     "move.l #0x20,%%macsr\n\t" /* signed fractions, no rounding, no saturation */
+                     "movclr.l %%acc0,%[x]\n"   /* the accumulator starts empty */
+                     "1:\n\t"
                      "moveq #0,%[sign]\n\t"
                      "move.l (%[in])+,%[x]\n\t"
                      "tst.l %[x]\n\t"
@@ -168,12 +118,12 @@ dk_q31_gain_to_floats(uint32_t *out, const int32_t *in, uint32_t gain, uint32_t 
                      "bpl.s 2b\n\t"
                      "move.l %[gain],%[x]\n\t"
                      "bra.s 6b\n"
-                     "7:"
+                     "7:\n\t"
+                     "move.l %[mode],%%macsr"
                      : [out] "+a"(out), [in] "+a"(in), [gain] "+d"(gain), [x] "=&d"(x),
-                       [sign] "=&d"(sign), [shift] "=&d"(shift)
+                       [sign] "=&d"(sign), [shift] "=&d"(shift), [mode] "=&d"(mode)
                      : [step] "d"(step), [end] "a"(end), [one] "d"(126u << 23)
                      : "memory", "cc");
-    dk_q31_end(saved);
 #else
     dk_q31_gain_to_floats_c(out, in, gain, step);
 #endif

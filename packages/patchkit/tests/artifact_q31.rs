@@ -1,4 +1,4 @@
-//! The EMAC verbs of <dk/fixed/q31.h> against their C forms, both compiled for the ColdFire and run on the emulated CPU over edge values. Needs the m68k toolchain,
+//! The EMAC verb of <dk/fixed/q31.h> against its C form, both compiled for the ColdFire and run on the emulated CPU over edge values. Needs the m68k toolchain,
 //! so it runs in `rust-tests-integration`.
 use coldfire::{Bus, BusError, Cpu};
 use patchkit::build::cf::compile_source;
@@ -6,13 +6,6 @@ use patchkit::build::toolchain::{Env, run};
 
 const PROBE: &str = r#"
 #include <dk/fixed/q31.h>
-int32_t probe_mul(int32_t a, int32_t b)
-{
-    dk_q31_mode m = dk_q31_begin();
-    int32_t p = dk_q31_mul(a, b);
-    dk_q31_end(m);
-    return p;
-}
 int32_t probe_mul_c(int32_t a, int32_t b) { return dk_q31_mul_c(a, b); }
 void probe_floats(uint32_t *out, const int32_t *in, uint32_t gain, uint32_t step) { dk_q31_gain_to_floats(out, in, gain, step); }
 void probe_floats_c(uint32_t *out, const int32_t *in, uint32_t gain, uint32_t step) { dk_q31_gain_to_floats_c(out, in, gain, step); }
@@ -119,7 +112,7 @@ fn build(env: &Env, root: &std::path::Path) -> Probe {
         "-T".into(),
         text(&script),
         "-e".into(),
-        "probe_mul".into(),
+        "probe_mul_c".into(),
         "-o".into(),
         text(&elf),
         text(&o),
@@ -189,7 +182,7 @@ fn values() -> Vec<i32> {
 }
 
 #[test]
-fn the_emac_verbs_give_the_numbers_of_their_c_forms() {
+fn the_emac_verb_gives_the_numbers_of_its_c_form() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let env = Env::new(&root);
     if !env.m68k_or_skip() {
@@ -201,7 +194,6 @@ fn the_emac_verbs_give_the_numbers_of_their_c_forms() {
         for &b in &values {
             let want = ((i64::from(a) * i64::from(b)) >> 31) as u32;
             let args = [a as u32, b as u32];
-            assert_eq!(probe.call("probe_mul", &args), want, "mul {a} {b}");
             assert_eq!(probe.call("probe_mul_c", &args), want, "mul_c {a} {b}");
         }
     }
