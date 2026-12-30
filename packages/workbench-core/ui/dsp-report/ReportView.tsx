@@ -21,6 +21,7 @@ export default function ReportView(props: {
     else setExpanded((held) => (held === outcome ? undefined : outcome));
   };
   const failed = () => failures(props.report);
+  const tests = () => props.report.tests ?? [];
   const rest = (status: (outcome: Outcome) => boolean) =>
     props.report.outcomes.filter((outcome) => !outcome.knob && status(outcome));
   const checks = () => rest((outcome) => outcome.level !== null && outcome.status !== 'fail');
@@ -82,6 +83,25 @@ export default function ReportView(props: {
                   <Show when={!props.open && shown() === outcome}>
                     <FailureDetail report={props.report} outcome={outcome} />
                   </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+        </section>
+      </Show>
+      <Show when={tests().length}>
+        <section aria-label="Module tests">
+          <h3>Module tests</h3>
+          <ul class="dr-checks">
+            <For each={tests()}>
+              {(test) => (
+                <li>
+                  <StatusBadge status={test.passed ? 'pass' : 'fail'} />
+                  <span>{test.name}</span>
+                  <span>{test.failures.join('; ')}</span>
+                  <small>
+                    {test.test}, {test.device}
+                  </small>
                 </li>
               )}
             </For>

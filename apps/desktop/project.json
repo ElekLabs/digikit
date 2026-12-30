@@ -40,7 +40,8 @@
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/devices/calibration/**/*",
-        "{workspaceRoot}/modules/*/*/*/calibration.toml"
+        "{workspaceRoot}/modules/*/*/*/calibration.toml",
+        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts"
       ],
       "outputs": ["{projectRoot}/ui/dist"]
     },

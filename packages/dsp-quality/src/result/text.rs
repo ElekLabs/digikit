@@ -53,6 +53,17 @@ pub fn text(report: &Report) -> String {
         }
         let _ = writeln!(out, "  ({})", failed.detail);
     }
+    for test in &report.tests {
+        let status = if test.passed { "Pass" } else { "FAIL" };
+        let _ = writeln!(
+            out,
+            "  {status} test {}: {}  ({})",
+            test.test, test.name, test.device
+        );
+        for failure in &test.failures {
+            let _ = writeln!(out, "    {failure}");
+        }
+    }
     for line in &report.not_run {
         let _ = writeln!(out, "  Not run: {line}");
     }

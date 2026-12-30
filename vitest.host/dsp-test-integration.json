@@ -1,0 +1,6 @@
+{
+  "name": "dsp-test-integration",
+  "dir": "packages/dsp-test",
+  "include": "tests/*.integration.test.ts",
+  "testTimeout": 900000
+}

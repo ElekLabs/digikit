@@ -6,8 +6,8 @@ use std::{
 };
 
 use crate::result::{
-    Expectation, Expectations, Measurement, Plot, Reference, Report, Status, Verdict, collapse,
-    judge,
+    Expectation, Expectations, Measurement, Plot, Reference, Report, Status, TestResult, Verdict,
+    collapse, judge,
 };
 
 /// What a report is of.
@@ -21,15 +21,16 @@ pub(super) struct Header {
     pub(super) devices: Vec<String>,
     pub(super) seconds: f64,
     pub(super) not_run: Vec<String>,
+    pub(super) tests: Vec<TestResult>,
 }
 
 /// `plot` draws the failure of the measurement with that index.
 pub(super) fn report(
     header: Header,
+    expectations: Expectations,
     measurements: Vec<Measurement>,
     mut plot: impl FnMut(usize, &Expectation) -> Option<Plot>,
 ) -> Result<Report, String> {
-    let expectations = Expectations::stored()?;
     let found = collapse(judge(&header.module, &measurements, &expectations));
     let mut plots = BTreeMap::new();
     let outcomes: Vec<_> = found
@@ -61,6 +62,7 @@ pub(super) fn report(
         devices: header.devices,
         seconds: header.seconds,
         not_run: header.not_run,
+        tests: header.tests,
         reference: Reference::stock(),
         measurements,
         expectations,

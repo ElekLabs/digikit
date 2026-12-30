@@ -863,6 +863,7 @@ fn main() {
             dsp_quality::dsp_quality_modules,
             dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
+            dsp_quality::baseline::dsp_baseline_declare,
             dsp_quality::baseline::dsp_baseline_run,
             dsp_quality::baseline::dsp_baseline_cancel,
             dsp_quality::baseline::dsp_baseline_load,

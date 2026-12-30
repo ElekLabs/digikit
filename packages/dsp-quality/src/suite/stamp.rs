@@ -11,13 +11,17 @@ use crate::{QualityModule, subject};
 #[cfg(test)]
 mod tests;
 
-/// The measuring tool with its expectations (build.rs).
+/// The measuring tool (build.rs).
 const TOOL: &str = env!("DSP_QUALITY_SRC_ID");
 
 pub(super) fn of(module: &QualityModule) -> Result<String, String> {
     let mut hash = Sha256::new();
     hash.update(TOOL);
     hash.update(folder(module.dir())?);
+    // the baseline and the builders that the plans are made with
+    hash.update(folder(&module.root().join("packages/dsp-test/src"))?);
+    let baseline = module.root().join("packages/dsp-test/baseline.dsp.ts");
+    hash.update(fs::read(&baseline).map_err(|e| format!("{}: {e}", baseline.display()))?);
     for device in module.devices() {
         // a build that fails is a state of the sources too
         let built = subject::build_hash(module, device).unwrap_or_else(|error| error);

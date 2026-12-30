@@ -16,6 +16,7 @@ mod motion;
 mod output;
 mod parallel;
 mod placement;
+mod plan;
 mod preview;
 mod progress;
 mod py_random;
@@ -33,12 +34,14 @@ pub use measure::{
     residual, rms, without,
 };
 pub use motion::{ParameterPath, recording_course};
+pub use plan::{PLAN_SCHEMA, TestPlan, read_plans};
 pub use preview::render_configured_ab;
 pub use progress::{CasePlan, Progress, ProgressSink, Stage};
 pub use report::{Attachments, Format, QualityRun, run_checks, write_report};
 pub use result::{Look, Report, ReportSet, emit, read_set, text};
 pub use source::QualityModule;
 pub use suite::{
-    BaselineOptions, report_page, run_baseline, source_digest, write_baseline, write_captured,
+    BaselineOptions, Declaration, declare, report_page, run_baseline, source_digest, stock,
+    write_baseline, write_captured,
 };
 pub use takes::{CheckResult, TAKE_RATE, Take, check_takes};

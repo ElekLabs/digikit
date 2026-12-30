@@ -11,6 +11,7 @@
     { "path": "./packages/dk-session" },
     { "path": "./packages/dkbs" },
     { "path": "./packages/dkglyph" },
+    { "path": "./packages/dsp-test" },
     { "path": "./packages/module-ui" },
     { "path": "./packages/module-ui/ui" },
     { "path": "./packages/runtime-abi" },

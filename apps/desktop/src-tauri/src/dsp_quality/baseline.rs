@@ -8,7 +8,9 @@ use std::{
     thread,
 };
 
-use dsp_quality::{BaselineOptions, Control, Format, Look, ReportSet, RunProgress};
+use dsp_quality::{
+    BaselineOptions, Control, Declaration, Format, Look, ReportSet, RunProgress, TestPlan,
+};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri_plugin_dialog::DialogExt;
@@ -55,7 +57,27 @@ fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-fn run(runs: &Path, module: &str, quick: bool, control: &Control) -> Result<String, String> {
+/// What the app's test files may ask about the module; the UI makes the plans from it.
+#[tauri::command]
+pub async fn dsp_baseline_declare(module: String, quick: bool) -> Result<Vec<Declaration>, String> {
+    if !valid_module_id(&module) {
+        return Err("Choose a lowercase module ID in author/name form.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = digi_control::runtime_patch::find_root(None)?;
+        dsp_quality::declare(&root, &[module], quick)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn run(
+    runs: &Path,
+    module: &str,
+    quick: bool,
+    plans: &[TestPlan],
+    control: &Control,
+) -> Result<String, String> {
     let root = digi_control::runtime_patch::find_root(None)?;
     // a share of the cores: the machine stays usable
     let jobs = thread::available_parallelism().map_or(1, |n| (n.get() / 3).clamp(1, 4));
@@ -65,7 +87,7 @@ fn run(runs: &Path, module: &str, quick: bool, control: &Control) -> Result<Stri
         jobs,
         ..BaselineOptions::default()
     };
-    let reports = dsp_quality::run_baseline(&root, &[module.into()], options, control)?;
+    let reports = dsp_quality::run_baseline(&root, &[module.into()], plans, options, control)?;
     let set = ReportSet::new(reports);
     let json = dsp_quality::emit(&set, Format::Json, None, Look::default())?;
     let path = stored(runs, module);
@@ -85,20 +107,23 @@ pub async fn dsp_baseline_run(
     job: tauri::State<'_, BaselineJob>,
     module: String,
     quick: bool,
+    plans: String,
     progress: Channel<RunProgress>,
 ) -> Result<String, String> {
     if !valid_module_id(&module) {
         return Err("Choose a lowercase module ID in author/name form.".into());
     }
+    let plans = dsp_quality::read_plans(plans.as_bytes())?;
     let control = Arc::new(Control::listening(move |step| {
         // a closed window hears nothing; the run goes on to its result
         let _ = progress.send(step);
     }));
     job.start(control.clone())?;
     let runs = dirs.runs();
-    let done = tauri::async_runtime::spawn_blocking(move || run(&runs, &module, quick, &control))
-        .await
-        .map_err(|e| e.to_string());
+    let done =
+        tauri::async_runtime::spawn_blocking(move || run(&runs, &module, quick, &plans, &control))
+            .await
+            .map_err(|e| e.to_string());
     *job.lock() = None;
     done?
 }

@@ -8,12 +8,17 @@ const result = (version: string) =>
 test('a file is shown under its name until it is closed, then the stored result returns', async () => {
   const port: DspBaselineHost = {
     load: async () => ({ json: result('stored'), outdated: true }),
+    declare: async () => [],
     run: async () => result('run'),
     cancel: async () => {},
     open: async () => ({ name: 'old.json', json: result('file') }),
     export: async () => null,
   };
-  const runs = createBaselineRuns(port, () => ({ theme: 'digikit', palette: 'lavender' }));
+  const runs = createBaselineRuns(
+    port,
+    () => ({ theme: 'digikit', palette: 'lavender' }),
+    () => [],
+  );
   const shown = () => {
     const held = runs.result('a/b');
     return [held?.report.version, held?.file, held?.outdated];

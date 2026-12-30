@@ -16,7 +16,7 @@ fn expectations() -> Expectations {
         {"id": "safe", "test": "conformance", "level": "Safe", "atMost": 0, "limit": "0"},
         {"id": "dip", "test": "knob-movement", "check": "Dropout", "level": "Clean", "atLeast": -20, "limit": "-20"},
         {"id": "click", "test": "knob-movement", "check": "Click", "level": "Smooth", "atMost": -30, "limit": "-30",
-         "provisional": true, "noReference": ["start"], "exempt": [{"module": "m", "knob": "crush", "reason": "wanted"}]},
+         "provisional": true, "noReference": ["start"], "exempt": [{"module": "m", "parameter": "crush", "reason": "wanted"}]},
     ]}))
     .unwrap()
 }

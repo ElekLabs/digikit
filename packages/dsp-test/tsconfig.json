@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": [
+    "src",
+    "tests",
+    "baseline.dsp.ts",
+    "../../modules/*/*/*/tests/dsp/*.dsp.ts",
+    "../../tests/fixtures/modules/*/tests/dsp/*.dsp.ts"
+  ]
+}

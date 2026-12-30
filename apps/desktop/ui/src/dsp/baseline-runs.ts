@@ -4,6 +4,7 @@ import { batch, createSignal } from 'solid-js';
 import { errorText } from '@digi/error-text';
 import { SCHEMA, type Outcome, type Report, type ReportSet } from '@digi/workbench-core/ui/dsp-report/result.ts';
 import type { DspBaselineHost, DspBaselineProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import type { Planner } from './planner';
 
 export type BaselineRun =
   | { phase: 'idle' }
@@ -36,7 +37,11 @@ export const exportName = (report: Report) =>
     .filter(Boolean)
     .join('-');
 
-export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: string; palette: string }) {
+export function createBaselineRuns(
+  port: DspBaselineHost,
+  look: () => { theme: string; palette: string },
+  plan: Planner,
+) {
   const [run, setRun] = createSignal<BaselineRun>({ phase: 'idle' });
   const [results, setResults] = createSignal(new Map<string, ShownResult>());
   const [open, setOpen] = createSignal<{ module: string; outcome: Outcome }>();
@@ -113,7 +118,8 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
       setNotice('');
       setRun({ phase: 'running', module });
       try {
-        const json = await port.run(module, quick, (progress) =>
+        const plans = plan(await port.declare(module, quick), quick);
+        const json = await port.run(module, quick, plans, (progress) =>
           setRun((held) => (held.phase === 'running' ? { ...held, progress } : held)),
         );
         keep(module, { report: parseResult(json, module), json, outdated: false });

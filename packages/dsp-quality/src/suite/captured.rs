@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 use super::assemble;
 use crate::{
     Format,
-    motion::{Captured, Noise, Row, excluded, worst},
+    motion::{Captured, Noise, Row, excluded, stock_case, worst},
     output::publish,
-    result::{Look, ReportSet, emit, fault_plot, of_row},
+    plan::TestPlan,
+    result::{Expectations, Look, ReportSet, emit, fault_plot, of_row},
 };
 
 const METHOD: &str = "A knob of a stock sound is moved on the course of the module baseline (rest, slow sweep 2 s, jump down, jump up, rest at \
@@ -89,7 +90,7 @@ fn worst_of(all: &[Captured]) -> Value {
 }
 
 /// The report of one capture: its rows judged like those of a module.
-fn report(captured: &Captured) -> Result<crate::result::Report, String> {
+fn report(captured: &Captured, plans: &[TestPlan]) -> Result<crate::result::Report, String> {
     let capture = &captured.capture;
     let mut rows = Vec::new();
     let mut measurements = Vec::new();
@@ -109,23 +110,32 @@ fn report(captured: &Captured) -> Result<crate::result::Report, String> {
         devices: vec![capture.device.clone()],
         seconds: 0.0,
         not_run: Vec::new(),
+        tests: Vec::new(),
     };
-    assemble::report(header, measurements, |index, expected| {
+    let expectations = Expectations::of_plans(plans)?;
+    assemble::report(header, expectations, measurements, |index, expected| {
         Some(fault_plot(rows[index], expected, &captured.take))
     })
 }
 
-/// Judge every capture under `dir` and write `reference.json` into `out`, and with `template` also `captured.html`.
-pub fn write_captured(dir: &Path, out: &Path, template: Option<&str>) -> Result<PathBuf, String> {
+/// Judge every capture under `dir` and write `reference.json` into `out`, and with `template` also `captured.html`. `plans` are
+/// those of [`crate::stock`].
+pub fn write_captured(
+    dir: &Path,
+    out: &Path,
+    plans: &[TestPlan],
+    template: Option<&str>,
+) -> Result<PathBuf, String> {
+    let course = &stock_case(plans)?.course;
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let write = |path: &Path, bytes: &[u8]| {
         publish(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     };
     let (mut all, mut reports) = (Vec::new(), Vec::new());
     for manifest in manifests(dir)? {
-        let captured = Captured::read(&manifest)?;
+        let captured = Captured::read(&manifest, course)?;
         if template.is_some() {
-            reports.push(report(&captured)?);
+            reports.push(report(&captured, plans)?);
         }
         all.push(captured);
     }

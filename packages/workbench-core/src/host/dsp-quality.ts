@@ -1,3 +1,5 @@
+import type { Declaration, TestPlan } from '@digi/dsp-test';
+
 /** Messages for one offline DSP rig run. The invoke result supplies the saved report folder. */
 export type RigSection = 'baseline' | 'moduleChecks' | 'listening';
 export type RigStage = RigSection | 'preparing' | 'writing';
@@ -49,8 +51,15 @@ export interface DspBaselineProgress {
 export interface DspBaselineHost {
   /** The last stored result of the module; `outdated` when the module's sources changed since. */
   load(module: string): Promise<{ json: string; outdated: boolean } | null>;
-  /** Rejects with `cancelled` after `cancel`. */
-  run(module: string, quick: boolean, onProgress: (progress: DspBaselineProgress) => void): Promise<string>;
+  /** What the test files may ask about the module, for each device of a run. */
+  declare(module: string, quick: boolean): Promise<Declaration[]>;
+  /** Plays and measures the plans. Rejects with `cancelled` after `cancel`. */
+  run(
+    module: string,
+    quick: boolean,
+    plans: TestPlan[],
+    onProgress: (progress: DspBaselineProgress) => void,
+  ): Promise<string>;
   cancel(): Promise<void>;
   /** A result file the user chooses, with its file name; null when the dialog is cancelled. */
   open(): Promise<{ name: string; json: string } | null>;

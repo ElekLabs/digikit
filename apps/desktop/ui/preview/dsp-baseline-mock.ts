@@ -95,6 +95,7 @@ function madeUp(): Report {
       },
     },
     notRun: [],
+    tests: [{ test: 'Shift', name: 'a tone moves up by the shift', device: 'dn2', passed: true, failures: [] }],
   };
 }
 

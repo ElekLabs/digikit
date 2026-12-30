@@ -1,19 +1,55 @@
-//! `dsp-motion [--out DIR] [MODULE ...]`: the DSP baseline of modules on the SHARC rig. It prints the verdict and the failures;
-//! with `--out` it also writes the result as files. `--course` prints the course for a recorder of another target;
+//! `dsp-motion [--out DIR] [MODULE ...]`: the DSP baseline of modules on the SHARC rig. Node makes the test plans from the
+//! test files (`packages/dsp-test`); the rig plays and measures them. It prints the verdict and the failures; with `--out` it
+//! also writes the result as files. `--course` prints the course for a recorder of another target;
 //! `--judge CAPTURES --out DIR` judges what it recorded.
 
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{
+    env,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, ExitCode, Stdio},
+};
 
-use dsp_quality::{BaselineOptions, Control, Format, Look, ParameterPath, ReportSet};
+use dsp_quality::{
+    BaselineOptions, Control, Declaration, Format, Look, ParameterPath, ReportSet, TestPlan,
+};
 
 const USAGE: &str = "usage: dsp-motion [--out DIR [--emit json,html]] [--quick] [--raw] [--modules N] [--jobs N] [MODULE ...]
        dsp-motion --course
        dsp-motion --judge CAPTURES --out DIR";
 
+/// The plans that the test files make for `declared`.
+fn plans(root: &Path, declared: &[Declaration], quick: bool) -> Result<Vec<TestPlan>, String> {
+    let mut command = Command::new("node");
+    command.arg(root.join("packages/dsp-test/src/cli.ts"));
+    if quick {
+        command.arg("--quick");
+    }
+    let mut child = command
+        .current_dir(root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("node: {e}"))?;
+    let input = serde_json::to_vec(declared).map_err(|e| e.to_string())?;
+    // the planner reads all of it before it writes
+    child
+        .stdin
+        .take()
+        .ok_or("node has no input")?
+        .write_all(&input)
+        .map_err(|e| format!("node: {e}"))?;
+    let out = child.wait_with_output().map_err(|e| format!("node: {e}"))?;
+    if !out.status.success() {
+        return Err("No test plan.".into());
+    }
+    dsp_quality::read_plans(&out.stdout)
+}
+
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     let (mut out, mut modules, mut options) = (None, Vec::new(), BaselineOptions::default());
-    let (mut captures, mut emit) = (None, None);
+    let (mut captures, mut emit, mut course) = (None, None, false);
     while let Some(arg) = args.next() {
         let mut number = || args.next().and_then(|n| n.parse().ok()).ok_or(USAGE);
         match arg.as_str() {
@@ -30,30 +66,35 @@ fn run() -> Result<(), String> {
             }
             "--quick" => options.quick = true,
             "--raw" => options.path = ParameterPath::Raw,
-            "--course" => {
-                println!("{}", dsp_quality::recording_course());
-                return Ok(());
-            }
+            "--course" => course = true,
             "--judge" => captures = args.next().map(PathBuf::from),
             flag if flag.starts_with('-') => return Err(USAGE.into()),
             _ => modules.push(arg),
         }
     }
     let root = env::current_dir().map_err(|e| e.to_string())?;
+    if course {
+        let plans = plans(&root, &[dsp_quality::stock()], false)?;
+        println!("{}", dsp_quality::recording_course(&plans)?);
+        return Ok(());
+    }
     if let Some(captures) = captures {
         let out = out.ok_or(USAGE)?;
         let page = dsp_quality::report_page(&root);
         if let Err(why) = &page {
             eprintln!("dsp-motion: no captured.html. {why}");
         }
-        let reference = dsp_quality::write_captured(&captures, &out, page.ok().as_deref())?;
+        let plans = plans(&root, &[dsp_quality::stock()], false)?;
+        let reference = dsp_quality::write_captured(&captures, &out, &plans, page.ok().as_deref())?;
         println!("{}", reference.display());
         return Ok(());
     }
     if emit.is_some() && out.is_none() {
         return Err(USAGE.into());
     }
-    let reports = dsp_quality::run_baseline(&root, &modules, options, &Control::new())?;
+    let declared = dsp_quality::declare(&root, &modules, options.quick)?;
+    let plans = plans(&root, &declared, options.quick)?;
+    let reports = dsp_quality::run_baseline(&root, &modules, &plans, options, &Control::new())?;
     for report in &reports {
         println!("{}", dsp_quality::text(report));
     }

@@ -2,12 +2,16 @@
 
 use std::time::Instant;
 
-use super::{BaselineOptions, assemble, conformance, stamp};
+use super::{BaselineOptions, assemble, conformance, declare, module_plays, stamp};
 use crate::{
     QualityModule,
     control::Control,
     health, motion,
-    result::{Measurement, Report, fault_plot, of_conformance, of_reading, of_row, sound_plot},
+    plan::{Case, MoveCase, TestPlan},
+    result::{
+        Expectations, Measurement, Report, fault_plot, of_conformance, of_reading, of_row,
+        sound_plot,
+    },
     subject::{self, Subject},
 };
 
@@ -22,6 +26,7 @@ enum Source {
 fn motion_plan<'a>(
     module: &'a str,
     device: &'a str,
+    moves: &'a [MoveCase],
     options: BaselineOptions,
     control: &'a Control,
 ) -> motion::Plan<'a> {
@@ -29,14 +34,34 @@ fn motion_plan<'a>(
         module,
         device,
         path: options.path,
-        quick: options.quick,
+        moves,
         threads: options.jobs,
         control,
     }
 }
 
+/// The movements that the plans ask of `module` on `device`: an error without a plan for it.
+fn moves(plans: &[TestPlan], module: &str, device: &str) -> Result<Vec<MoveCase>, String> {
+    let mine: Vec<_> = plans
+        .iter()
+        .filter(|plan| plan.module == module && plan.device == device)
+        .collect();
+    if mine.is_empty() {
+        return Err(format!("No test plan for {module} on {device}."));
+    }
+    Ok(mine
+        .iter()
+        .flat_map(|plan| &plan.cases)
+        .filter_map(|case| match case {
+            Case::Move(case) => Some(case.clone()),
+            _ => None,
+        })
+        .collect())
+}
+
 pub(super) fn run(
     module: &QualityModule,
+    plans: &[TestPlan],
     options: BaselineOptions,
     control: &Control,
 ) -> Result<Report, String> {
@@ -44,19 +69,20 @@ pub(super) fn run(
     let id = module.id().to_string();
     // before the run: a change while it goes on makes the result outdated
     let digest = stamp::of(module)?;
-    let devices = module.devices();
-    let devices = &devices[..if options.quick {
-        devices.len().min(1)
-    } else {
-        devices.len()
-    }];
+    let devices = declare::devices(module, options.quick);
+    let mine = || plans.iter().filter(|plan| plan.module == id);
+    let expectations = Expectations::of_plans(mine())?;
+    let moved: Vec<Vec<MoveCase>> = devices
+        .iter()
+        .map(|device| moves(plans, &id, device))
+        .collect::<Result<_, _>>()?;
     let (mut measurements, mut sources): (Vec<Measurement>, Vec<Source>) = Default::default();
-    let mut subjects: Vec<(String, Box<dyn Subject>)> = Vec::new();
+    let mut subjects: Vec<(String, &[MoveCase], Box<dyn Subject>)> = Vec::new();
     let mut not_run = Vec::new();
     if devices.is_empty() {
         not_run.push(format!("{id} supports no device that the rig has."));
     }
-    for device in devices {
+    for (device, moved) in devices.iter().zip(&moved) {
         control.check()?;
         for measurement in of_conformance(device, &conformance::run(module, device, control)) {
             measurements.push(measurement);
@@ -66,7 +92,7 @@ pub(super) fn run(
         let measured = subject::load(module, device).and_then(|subject| {
             let rows = motion::run(
                 subject.as_ref(),
-                &motion_plan(&id, device, options, control),
+                &motion_plan(&id, device, moved, options, control),
             )?;
             let plan = health::Plan {
                 module: &id,
@@ -91,11 +117,16 @@ pub(super) fn run(
                     measurements.push(of_reading(&reading));
                     sources.push(Source::Reading(reading));
                 }
-                subjects.push((device.clone(), subject));
+                subjects.push((device.clone(), moved, subject));
             }
             Err(error) => not_run.push(format!("{id} on {device}: {error}")),
         }
     }
+    let tests = devices
+        .first()
+        .map(|device| module_plays::run(module, device, mine()))
+        .unwrap_or_default();
+    control.check()?;
     let header = assemble::Header {
         module: id.clone(),
         name: module.name().into(),
@@ -106,21 +137,25 @@ pub(super) fn run(
         devices: devices.to_vec(),
         seconds: started.elapsed().as_secs_f64(),
         not_run,
+        tests,
     };
-    assemble::report(header, measurements, |index, expected| {
-        match &sources[index] {
+    assemble::report(
+        header,
+        expectations,
+        measurements,
+        |index, expected| match &sources[index] {
             Source::Conformance => None,
             Source::Reading(reading) => reading.evidence.as_ref().and_then(sound_plot),
             Source::Row(device, row) => {
-                let (device, subject) = &subjects[*device];
+                let (device, moved, subject) = &subjects[*device];
                 motion::take(
                     subject.as_ref(),
-                    &motion_plan(&id, device, options, control),
+                    &motion_plan(&id, device, moved, options, control),
                     row,
                 )
                 .ok()
                 .map(|take| fault_plot(row, expected, &take))
             }
-        }
-    })
+        },
+    )
 }

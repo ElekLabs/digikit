@@ -1,4 +1,4 @@
-//! What is expected of the measured values: bounds, their level and the exceptions, as data (`expectations.json`).
+//! What is expected of the measured values: bounds, their level and the exceptions, as the plans of a run state them.
 
 use serde::{Deserialize, Serialize};
 
@@ -6,14 +6,17 @@ use super::{
     level::Level,
     measurement::{Measurement, Test},
 };
-
-const STORED: &str = include_str!("../../expectations.json");
+use crate::{
+    health::Check,
+    plan::{Case, Expect, Measure, TestPlan},
+};
 
 /// A knob (or with no knob, a whole module) that the expectation does not apply to.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Exempt {
     pub(crate) module: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "parameter", skip_serializing_if = "Option::is_none")]
     pub(crate) knob: Option<String>,
     pub(crate) reason: String,
 }
@@ -78,14 +81,79 @@ impl Expectation {
     }
 }
 
+/// The test, its check and the id of a measure; no check: every check of the test.
+fn of_measure(measure: Measure) -> (&'static str, Test, Option<Check>) {
+    let module = |id, check| (id, Test::ModuleCheck, Some(check));
+    let moving = |id, check| (id, Test::KnobMovement, Some(check));
+    match measure {
+        Measure::Conformance => ("conformance", Test::Conformance, None),
+        Measure::Clipping => module("clipping", Check::Clipping),
+        Measure::Dc => module("dc", Check::Dc),
+        Measure::Tail => module("tail", Check::Tail),
+        Measure::Stability => module("stability", Check::Stability),
+        Measure::Stereo => module("stereo", Check::Stereo),
+        Measure::Correlation => module("correlation", Check::Correlation),
+        Measure::Dropout => moving("dropout", Check::Dropout),
+        Measure::Click => moving("click", Check::Click),
+        Measure::Zipper => moving("zipper", Check::Zipper),
+    }
+}
+
+impl Expectation {
+    fn of(expect: &Expect) -> Self {
+        let (id, test, check) = of_measure(expect.check);
+        Self {
+            id: id.into(),
+            test,
+            check: check.map(|check| check.name().into()),
+            level: expect.level,
+            at_most: expect.at_most,
+            at_least: expect.at_least,
+            limit: expect.limit.clone(),
+            provisional: expect.provisional,
+            exempt: expect.exempt.clone(),
+            min_share: expect.min_share,
+            no_reference: expect.no_reference.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Expectations {
     pub(crate) expectations: Vec<Expectation>,
 }
 
 impl Expectations {
-    pub(crate) fn stored() -> Result<Self, String> {
-        serde_json::from_str(STORED).map_err(|e| format!("expectations.json: {e}"))
+    /// The bounds of the plans of one module, one for each measure: an error when two cases state different ones.
+    pub(crate) fn of_plans<'a>(
+        plans: impl IntoIterator<Item = &'a TestPlan>,
+    ) -> Result<Self, String> {
+        let mut held: Vec<Expect> = Vec::new();
+        let cases = plans.into_iter().flat_map(|plan| &plan.cases);
+        for case in cases {
+            let expect = match case {
+                Case::Check { expect } => expect,
+                Case::Move(case) => &case.expect,
+                Case::Play(_) => continue,
+            };
+            for next in expect {
+                match held.iter().find(|e| e.check == next.check) {
+                    None => held.push(next.clone()),
+                    Some(first) if first == next => {}
+                    Some(first) => {
+                        return Err(format!(
+                            "Two bounds for {}: {} and {}.",
+                            of_measure(next.check).0,
+                            first.limit,
+                            next.limit
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(Self {
+            expectations: held.iter().map(Expectation::of).collect(),
+        })
     }
 
     pub(crate) fn of(&self, measurement: &Measurement) -> Option<&Expectation> {

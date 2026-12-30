@@ -1,0 +1,210 @@
+[
+  {
+    "schema": "dk.dsp-plan/1",
+    "name": "All",
+    "module": "test/all",
+    "device": "dn2",
+    "quick": false,
+    "cases": [
+      {
+        "kind": "check",
+        "expect": [
+          {
+            "check": "conformance",
+            "atMost": 0,
+            "limit": "0 failed cases",
+            "level": "Safe"
+          },
+          {
+            "check": "clipping",
+            "atMost": 0,
+            "limit": "0 samples",
+            "level": "Clean"
+          },
+          {
+            "check": "dc",
+            "atMost": -50,
+            "limit": "-50 dBFS",
+            "minShare": 0.1,
+            "level": "Clean"
+          },
+          {
+            "check": "tail",
+            "atMost": 5,
+            "limit": "5 s",
+            "level": "Clean"
+          },
+          {
+            "check": "stability",
+            "atMost": 6,
+            "limit": "+6 dB",
+            "level": "Clean"
+          },
+          {
+            "check": "stereo",
+            "atMost": 3,
+            "limit": "+3 dB crossfeed",
+            "level": "Clean"
+          },
+          {
+            "check": "correlation",
+            "atLeast": -0.5,
+            "limit": "-0.50",
+            "level": "Clean"
+          }
+        ]
+      },
+      {
+        "kind": "move",
+        "parameter": "Tone",
+        "play": [
+          {
+            "kind": "sine",
+            "hz": 220,
+            "dbfs": -12
+          },
+          {
+            "kind": "chord"
+          },
+          {
+            "kind": "note",
+            "note": 45
+          },
+          {
+            "kind": "sineSample",
+            "hz": 219
+          }
+        ],
+        "course": [
+          {
+            "kind": "hold",
+            "at": 0,
+            "seconds": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.5
+          },
+          {
+            "kind": "sweep",
+            "from": 0,
+            "to": 1,
+            "seconds": 2,
+            "settle": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.5
+          },
+          {
+            "kind": "hold",
+            "at": 1,
+            "seconds": 0.062
+          },
+          {
+            "kind": "jump",
+            "from": 1,
+            "to": 0,
+            "settle": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.438
+          },
+          {
+            "kind": "hold",
+            "at": 0,
+            "seconds": 0.062
+          },
+          {
+            "kind": "hold",
+            "at": 0.5,
+            "seconds": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.438
+          },
+          {
+            "kind": "wiggle",
+            "hz": 8,
+            "seconds": 1,
+            "settle": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.5
+          }
+        ],
+        "retrigger": 0.25,
+        "expect": [
+          {
+            "check": "dropout",
+            "atLeast": -20,
+            "limit": "-20 dB",
+            "level": "Clean"
+          },
+          {
+            "check": "click",
+            "atMost": -30,
+            "limit": "-30 dB",
+            "provisional": true,
+            "noReference": ["START"],
+            "exempt": [
+              {
+                "module": "test/all",
+                "parameter": "MODE",
+                "reason": "on purpose"
+              }
+            ],
+            "level": "Smooth"
+          },
+          {
+            "check": "zipper",
+            "atMost": -60,
+            "limit": "-60 dB",
+            "exempt": [
+              {
+                "module": "test/all",
+                "reason": "on purpose"
+              }
+            ],
+            "level": "Smooth"
+          }
+        ]
+      },
+      {
+        "kind": "play",
+        "name": "a fixed value",
+        "play": {
+          "kind": "sine",
+          "hz": 440,
+          "amp": 0.5
+        },
+        "values": [1, 2],
+        "seconds": 1,
+        "checks": [
+          {
+            "kind": "tone",
+            "freq": 536,
+            "amp": 0.5,
+            "tol": 0.01,
+            "image_freq": 343,
+            "image_db_min": 40,
+            "skip_blocks": 300
+          },
+          {
+            "kind": "no-clip",
+            "limit": 1
+          },
+          {
+            "kind": "peak",
+            "min": 0.45,
+            "max": 0.55,
+            "blocks": [300, 1500]
+          }
+        ]
+      }
+    ]
+  }
+]

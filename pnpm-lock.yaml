@@ -183,6 +183,9 @@ importers:
       '@commitlint/config-conventional':
         specifier: ^19.8.1
         version: 19.8.1
+      '@digi/dsp-test':
+        specifier: workspace:*
+        version: link:packages/dsp-test
       '@nx/devkit':
         specifier: 24.0.3
         version: 24.0.3(nx@24.0.3)
@@ -225,6 +228,9 @@ importers:
       '@digi/dk-session':
         specifier: workspace:*
         version: link:../../packages/dk-session
+      '@digi/dsp-test':
+        specifier: workspace:*
+        version: link:../../packages/dsp-test
       '@digi/error-text':
         specifier: workspace:*
         version: link:../../packages/error-text
@@ -511,6 +517,18 @@ importers:
         specifier: 5.1.0
         version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.7(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
 
+  packages/dsp-test:
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.0
+        version: 22.15.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.7(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
+
   packages/error-text:
     devDependencies:
       '@types/node':
@@ -758,6 +776,9 @@ importers:
       '@digi/dkglyph':
         specifier: workspace:*
         version: link:../dkglyph
+      '@digi/dsp-test':
+        specifier: workspace:*
+        version: link:../dsp-test
       '@digi/error-text':
         specifier: workspace:*
         version: link:../error-text
