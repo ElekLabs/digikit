@@ -2,7 +2,6 @@
 // can be tested lives in layout.js, reasons.js, headline.js and alertcards.js; this file is the drawing.
 import { alertCards } from './alertcards.js';
 import { tiles, verdict } from './headline.js';
-import { formatQueue } from './queue.js';
 import { laneLabel, sessionLabel, sessionRow } from './sessionsview.js';
 import { topRow } from './topprocs.js';
 import {
@@ -211,7 +210,6 @@ const stackOrder = () => [...state.split, ...order()];
 // ---- header: verdict, tiles, alert cards
 const drawTop = () => {
   const s = lastSample();
-  const h = state.history;
   $('clock').textContent = `${clock(s.at)} · ${s.cores} cores`;
   const v = verdict(s);
   const [head, ...rest] = v.text.split(': ');
@@ -219,14 +217,13 @@ const drawTop = () => {
   $('verdict').className = `verdict ${v.state}`;
   $('verdict').innerHTML =
     `<b>${esc(head)}</b><span>${esc(rest.join(': '))}</span><span class="why">${esc(`Why: ${s.why}`)}${cause ? esc(` (${cause})`) : ''}</span>`;
-  const ctx = { mergeSlot: h?.mergeSlot, now: s.at };
-  $('tiles').innerHTML = tiles(s, ctx)
+  $('tiles').innerHTML = tiles(s)
     .map(
       (t) =>
         `<div class="tile ${t.state}"><div class="label"><span>${esc(t.label)}</span><span class="state">${{ ok: 'OK', warn: 'Watch', bad: 'Problem', idle: 'Idle' }[t.state]}</span></div><div class="value">${esc(t.value)}</div><div class="detail">${esc(t.detail)}</div></div>`,
     )
     .join('');
-  const cards = alertCards(s, ctx);
+  const cards = alertCards(s);
   $('alerts').innerHTML = cards.length
     ? cards
         .map(
@@ -658,7 +655,7 @@ const drawDrill = () => {
   };
 };
 
-// ---- slots, waiters, merge slot, gate runs
+// ---- slots, waiters, gate runs
 const drawSlots = () => {
   const s = lastSample();
   $('slots').innerHTML = s.slots.length
@@ -699,7 +696,7 @@ const drawProcs = () => {
 
 const drawSessions = () => {
   const h = state.history;
-  const rows = (h?.sessions ?? []).map((c) => sessionRow(c, h.mergeSlot));
+  const rows = (h?.sessions ?? []).map(sessionRow);
   $('sessions').innerHTML = rows.length
     ? `<table><tr><th>session</th><th>home</th><th>lanes now</th><th>runs</th></tr>${rows
         .map(
@@ -713,13 +710,6 @@ const drawSessions = () => {
 const drawSide = () => {
   const h = state.history;
   if (!h) return;
-  const m = h.mergeSlot;
-  $('merge').innerHTML =
-    m.state === 'unknown'
-      ? '<p class="muted">unknown (no merge-slot.json)</p>'
-      : m.state === 'free'
-        ? `<p>free${m.queue.length ? `, queue: ${esc(formatQueue(m.queue))}` : ''}</p>`
-        : `<p><b>${esc(m.holder)}</b>${m.pr ? ` · PR #${esc(m.pr)}` : ''}${m.branch ? ` · ${esc(m.branch)}` : ''}${m.since ? ` · held ${duration((h.now - m.since) / 1000)}` : ''}</p><p class="muted">queue: ${m.queue.length ? esc(formatQueue(m.queue)) : 'empty'}</p>`;
   $('gate').innerHTML = h.gate.length
     ? `<table><tr><th>started</th><th>lane</th><th>tasks</th><th>wall</th><th>parallel</th><th>tail</th></tr>${h.gate
         .map(

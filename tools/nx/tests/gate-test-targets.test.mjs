@@ -33,9 +33,9 @@ describe('unplacedTestTargets', () => {
         'unit-run': target('vitest run --project a'),
         'rust-tests': target('cargo test --lib'),
         'test-host': target('vitest run'),
-        'vitest-host': target('node tools/nx/check-vitest-host.mjs'),
+        'vitest-host': target('node tools/nx/check-vitest-names.mjs'),
         build: target('cargo build --target-dir out/test'),
-        'check-names': target('node tools/nx/check-vitest-host.mjs'),
+        'check-names': target('node tools/nx/check-vitest-names.mjs'),
         chained: target('cargo +1.98 test -p x && echo done'),
       }),
     ]);

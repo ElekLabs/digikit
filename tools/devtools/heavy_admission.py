@@ -38,26 +38,17 @@ def without_heavy(infos: list[dict]) -> list[dict]:
     return [i for i in infos if not is_heavy(i)]
 
 
-def gate_first(queue: list[dict]) -> list[dict]:
-    """The one serving rule of every queue: the merge gate's lane first, then first in, first out (a stable sort)."""
-    return sorted(queue, key=lambda t: not t.get("gate"))
-
-
 def serving_order(queue: list[dict]) -> list[dict]:
-    """Heavy tickets in serving order."""
-    return gate_first(heavy_only(queue))
+    """Heavy tickets in serving order: first in, first out."""
+    return heavy_only(queue)
 
 
 def admissible(held: list[dict], queue: list[dict], ticket: str) -> bool:
-    """Whether the ticket is first among heavy tickets and a heavy slot is free.
-
-    The gate's lane may take one slot above the cap, so a merge gate never waits on lane work.
-    """
+    """Whether the ticket is first among heavy tickets and a heavy slot is free."""
     ordered = serving_order(queue)
     if not ordered or Path(ordered[0]["_file"]).name != ticket:
         return False
-    cap = slots() + (1 if ordered[0].get("gate") else 0)
-    return len(heavy_only(held)) < cap
+    return len(heavy_only(held)) < slots()
 
 
 def ahead(held: list[dict], queue: list[dict], ticket: str) -> int:
@@ -66,5 +57,4 @@ def ahead(held: list[dict], queue: list[dict], ticket: str) -> int:
     place = next(
         (k for k, t in enumerate(ordered) if Path(t["_file"]).name == ticket), 0
     )
-    cap = slots() + (1 if ordered and ordered[place].get("gate") else 0)
-    return place + max(0, len(heavy_only(held)) - cap + 1)
+    return place + max(0, len(heavy_only(held)) - slots() + 1)

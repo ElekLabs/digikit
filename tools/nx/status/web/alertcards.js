@@ -1,9 +1,5 @@
 // Alerts as cards: the server's alert (id, level, text) with a plain explanation and a suggested next step, from the
 // latest sample. Pure.
-import { duration } from './layout.js';
-
-const laneName = (lane) => (lane ? lane.split('/').pop() : '?');
-export const GATE_LANE_CORES = 2; // a lane using this many cores while a merge gate runs is worth a card
 
 const budgetGap = (s) => {
   const gap = s.emu.budgeted - s.emu.actual;
@@ -68,25 +64,9 @@ const explain = {
   }),
 };
 
-// Cards of the sample's alerts plus the lane cards that need the merge slot: a lane using many cores while a merge
-// gate runs and others wait.
-export const alertCards = (s, { mergeSlot, now } = {}) => {
-  const cards = s.alerts.map((a) => {
+// Cards of the sample's alerts.
+export const alertCards = (s) =>
+  s.alerts.map((a) => {
     const make = explain[a.id];
     return { id: a.id, level: a.level, ...(make ? make(a, s) : { title: a.id, body: a.text, next: undefined }) };
   });
-  // The gate's own lane is `mergeSlot.lane` (resolved by the server); with it unknown nothing is flagged.
-  if (mergeSlot?.state === 'held' && mergeSlot.lane) {
-    const gate = laneName(mergeSlot.lane);
-    for (const [lane, cores] of Object.entries(s.laneCpu))
-      if (lane && lane !== mergeSlot.lane && cores >= GATE_LANE_CORES)
-        cards.push({
-          id: 'lane-during-gate',
-          level: 'warn',
-          title: `${laneName(lane)} competes with the merge gate`,
-          body: `Lane ${laneName(lane)} uses ${cores.toFixed(1)} cores while the merge gate in ${gate} runs${mergeSlot.since && now ? ` (held ${duration((now - mergeSlot.since) / 1000)})` : ''}${s.waiting.length ? ` and ${s.waiting.length} tasks wait` : ''}.`,
-          next: 'Pause that lane until the gate finishes, or let it keep going if the gate is not on the clock.',
-        });
-  }
-  return cards;
-};
