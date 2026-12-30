@@ -784,6 +784,7 @@ fn main() {
         .manage(workspace::Tracked::default())
         .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
+        .manage(dsp_quality::baseline::BaselineJob::default())
         .manage(pgo_training::Training::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
@@ -862,6 +863,11 @@ fn main() {
             dsp_quality::dsp_quality_modules,
             dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
+            dsp_quality::baseline::dsp_baseline_run,
+            dsp_quality::baseline::dsp_baseline_cancel,
+            dsp_quality::baseline::dsp_baseline_load,
+            dsp_quality::baseline::dsp_baseline_open,
+            dsp_quality::baseline::dsp_baseline_export,
             pgo_training::dev_pgo_train,
             dsp_quality::dsp_target_scenarios,
             dsp_quality::target_fixture::dsp_fixture_prepare,

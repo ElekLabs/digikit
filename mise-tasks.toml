@@ -314,7 +314,7 @@ description = "Fresh proof: run named device runs (-- PROJECT:TARGET ...) for re
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
-description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
+description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic (which holds gate-smoke) and the emulator suites: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"

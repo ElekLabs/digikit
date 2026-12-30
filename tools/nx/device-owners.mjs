@@ -14,6 +14,8 @@ const GATE = JSON.parse(
 export const FAN_OUT_LIMIT = GATE.fanOutLimit;
 /** The globs of the shared product code: a change to it adds the basic device check. */
 export const SHARED_GLOBS = GATE.shared;
+/** Folder (an owner or a suite) -> the globs of its product code that lies outside it. */
+export const OWNER_PARTS = GATE.parts;
 // The harness groups: `{ name, files, deviceCheck }`; foundations.mjs gives each check of `gate-device-check-basic` its files as inputs.
 export const HARNESS_GROUPS = GATE.harnessGroups;
 
