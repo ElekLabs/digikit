@@ -6,6 +6,7 @@
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer reload PATH...
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer load PATH...
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer unload PATH...
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer update [--back]   (wb_update.mjs)
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer restart
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer delete PATH...
 //
@@ -29,6 +30,7 @@ import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/
 import { addToBootSelection, addToSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { eventText, notInstalled } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 import { targetError } from './wb_target.mjs';
+import { updateCommand } from './wb_update.mjs';
 
 /**
  * `wb transfer` from the command line: it can delete files and restart, so it needs a target on the command line. Refused before anything is
@@ -44,7 +46,7 @@ export async function transferCli({ portGiven, withSession, ...command }) {
   return status;
 }
 
-export async function transferCommand({ host, session, sub, rest, opts, fail }) {
+export async function transferCommand({ host, root, session, sub, rest, opts, fail }) {
   // an emulator on a busy host boots slowly in real time (DN2 more than DT2)
   const bootTimeoutMs = opts.emu ? 600_000 : undefined;
   const emit = (e) => console.log(opts.format === 'text' ? eventText(e) : JSON.stringify(e));
@@ -53,6 +55,7 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
     await deleteFiles(session, await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm())), rest, emit);
     return 0;
   }
+  if (sub === 'update') return updateCommand({ host, root, session, opts, fail });
   if (sub === 'restart') {
     const { loaded } = await restartDevice(session, emit, {
       bootTimeoutMs,

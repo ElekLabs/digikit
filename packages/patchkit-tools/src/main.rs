@@ -40,6 +40,7 @@ const USAGE: &str = "usage: patchkit-tools [--root DIR] COMMAND ...
   service-check DIR... [--sdk sdk/decl]
                                          the structure check of a service crate (services/NAME): layout, one exported entry,
                                          declarations equal to the manifest in sdk/decl (`module:check service/NAME`)
+  syspkg envelope --out FILE              this checkout's system package as `wb transfer update` and the apps read it
   syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
                                          recover module support on a matching core-only runtime; use this build's package when FILE.dksp is omitted
   flash   STOCK.syx (--port NAME | --emulator SOCKET) [--restore] [--set NAME] [--dry-run] [--save OUT.syx] [--yes]
@@ -80,6 +81,9 @@ fn run(root: PathBuf, args: &[String]) -> Result<()> {
         #[cfg(feature = "midi")]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {
             patchkit_tools::flash_cli::recover_system_package(&root, &rest[1..])?;
+        }
+        "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {
+            patchkit::syspkg::run_envelope(&root, &rest[1..])?;
         }
         #[cfg(feature = "midi")]
         "flash" => patchkit_tools::flash_cli::run(&root, &library_source(rest), rest)?,
