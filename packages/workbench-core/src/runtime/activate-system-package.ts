@@ -8,7 +8,7 @@ import {
   type DkInfoFull,
   type DkSession,
 } from '@digi/dk-session';
-import { systemPackageReads, systemPackageStore } from './system-package.ts';
+import { moduleSupport, systemPackageStore } from './system-package.ts';
 
 export type SystemPackageAction = 'put' | 'verify' | 'retry' | 'restart' | 'wait_for_boot' | 'confirm_support';
 
@@ -127,13 +127,12 @@ export async function activateSystemPackage(
     if (!hasCap(current, 'MODULES')) throw new Error('This runtime does not support system package activation.');
   };
   confirm(initial);
-  const moduleSupport = async (current: DkInfoFull, options?: { requireCurrentLayout: boolean }) => {
-    const reads = systemPackageReads(current, options);
-    await reads.command('MODULES', () => session.probe((q) => session.modules(q), quick));
+  const support = async (current: DkInfoFull, options?: { requireCurrentLayout: boolean }) => {
+    const runs = await moduleSupport(current, () => session.probe((q) => session.modules(q), quick), options);
     checkTarget();
-    return !reads.coreOnly;
+    return runs;
   };
-  const ready = await moduleSupport(initial);
+  const ready = await support(initial);
   const plan = async (verifiedPackageOnCard: boolean) => {
     checkTarget();
     const actions = await pkg.plan({
@@ -214,7 +213,7 @@ export async function activateSystemPackage(
             async () => {
               const current = await info();
               confirm(current);
-              return moduleSupport(current, { requireCurrentLayout: true });
+              return support(current, { requireCurrentLayout: true });
             },
             (active) => active,
             'Module support after system package restart',

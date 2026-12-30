@@ -41,11 +41,13 @@ export async function updateCardFiles(input: {
   reader: HeaderReader;
   load: CardUpdateLibrary;
   brought: BroughtPackage;
+  /** Called before the first write with the paths of the files that will be replaced (the copy for the way back). */
+  replacing?: (paths: string[]) => Promise<void>;
   /** Throws to stop between two writes. */
   check?: () => void;
   emit?: Emit;
 }): Promise<CardUpdateResult> {
-  const { session: s, reader, load, brought, check = () => {}, emit = () => {} } = input;
+  const { session: s, reader, load, brought, replacing, check = () => {}, emit = () => {} } = input;
   const info = await s.info();
   requireRuntime(info);
   const modules: CardModule[] = [];
@@ -66,15 +68,32 @@ export async function updateCardFiles(input: {
   if (need > free)
     throw new Error(`Not enough card space. ${freeText(need - free)} more is necessary. Nothing was changed`);
 
+  await replacing?.(plan.writes.filter((w) => w.replaces > 0).map((w) => w.path));
+  const written = await writeCardFiles({ session: s, writes: plan.writes, check, emit });
+  return { written, updated: plan.updated, notUpdated: plan.notUpdated };
+}
+
+/** Write each file that does not have the bytes yet, in order, and verify it. Returns the paths written. */
+export async function writeCardFiles(input: {
+  session: DkSession;
+  writes: readonly { id: string; path: string; bytes: Uint8Array }[];
+  check?: () => void;
+  emit?: Emit;
+}): Promise<string[]> {
+  const { session: s, writes, check = () => {}, emit = () => {} } = input;
+  const info = await s.info();
   const written: string[] = [];
-  for (const w of plan.writes) {
+  for (const w of writes) {
     check();
+    const hash = fileHashHex(w.bytes);
+    const there = (await s.list(hasCap(info, 'FOLDERS') ? w.path : undefined)).find((e) => e.path === w.path);
+    if (there && there.size === w.bytes.length && there.hash === hash) continue;
     emit({ event: 'upload', id: w.id, path: w.path, bytes: w.bytes.length });
     await s.put(w.path, w.bytes, uploadProgress(emit, w.id, w.bytes.length));
-    await verifyStored(s, info, { id: w.id, path: w.path, hash: fileHashHex(w.bytes) }, emit);
+    await verifyStored(s, info, { id: w.id, path: w.path, hash }, emit);
     written.push(w.path);
   }
-  return { written, updated: plan.updated, notUpdated: plan.notUpdated };
+  return written;
 }
 
 /** The result for a person, the same on the Firmware page, the Transfer page and `wb flash`. */
