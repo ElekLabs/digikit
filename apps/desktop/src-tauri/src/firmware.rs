@@ -141,8 +141,13 @@ pub fn system_package_plan(
     repair: bool,
     module_support: bool,
     verified_package_on_card: bool,
+    device: String,
+    core: u32,
+    runtime: u32,
 ) -> Result<&'static [InstallAction], String> {
-    syspkg::install_plan(repair, module_support, verified_package_on_card)
+    let flash =
+        syspkg::flash_advice_for(&device, Some(core), runtime).map_err(|e| e.to_string())?;
+    syspkg::install_plan(flash, repair, module_support, verified_package_on_card)
         .map_err(|refusal| refusal.to_string())
 }
 

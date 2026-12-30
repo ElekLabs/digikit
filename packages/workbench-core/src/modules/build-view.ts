@@ -1,6 +1,7 @@
 // The merged view: a pure function of what the device holds, what the library holds and the header reader. Either side, or the reader, may be unknown.
 import { fmtVersion, hasCap, storeFree } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
+import { deviceRuntime } from './device-runtime.ts';
 import { usageOf } from '../target-ops/store.ts';
 import { type ServiceRefusal } from './services.ts';
 import { loadedClaims } from './holders.ts';
@@ -55,7 +56,7 @@ export function combineView(
   const { info, card, loaded, capacity: cap, headers, states, everything } = device;
   const identity = {
     device: info.port,
-    runtime: fmtVersion(info.runtime),
+    runtime: fmtVersion(deviceRuntime(info).version),
     loaded,
     free_bytes: storeFree(info, cap).free,
     capacity: cap,
@@ -119,7 +120,7 @@ export function combineView(
     headers,
     states,
     sv,
-    info.runtime,
+    deviceRuntime(info).version,
     held,
     device.installed,
   );

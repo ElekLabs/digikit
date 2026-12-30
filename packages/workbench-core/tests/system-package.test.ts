@@ -308,6 +308,9 @@ test('core-only activation verifies before restarting and waits for module suppo
     repair: false,
     moduleSupport: false,
     verifiedPackageOnCard: false,
+    device: info.port,
+    core: info.runtime,
+    runtime: pkg.runtime,
   });
   expect(session.modules).toHaveBeenCalledTimes(3);
   expect(session.waitForBoot).not.toHaveBeenCalled();
@@ -323,7 +326,9 @@ test.each([false, true])(
     session.verify.mockResolvedValueOnce(fileHashHex(Uint8Array.of(3, 2, 1)));
 
     await expect(activateSystemPackage(session, pkg, { check, repair })).resolves.toBe(true);
-    expect(pkg.plan).toHaveBeenCalledExactlyOnceWith({ repair, moduleSupport: false, verifiedPackageOnCard: false });
+    expect(pkg.plan).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ repair, moduleSupport: false, verifiedPackageOnCard: false }),
+    );
     expect(session.verify.mock.invocationCallOrder[0]).toBeLessThan(session.put.mock.invocationCallOrder[0]!);
     expect(session.put.mock.invocationCallOrder[0]).toBeLessThan(session.verify.mock.invocationCallOrder[1]!);
     expect(session.verify.mock.invocationCallOrder[1]).toBeLessThan(session.restart.mock.invocationCallOrder[0]!);
@@ -372,11 +377,9 @@ test('an identical healthy package is left alone; an identical core-only package
   await expect(
     activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, repair: true }),
   ).rejects.toThrow(/already has module support/);
-  expect(healthy.pkg.plan).toHaveBeenLastCalledWith({
-    repair: true,
-    moduleSupport: true,
-    verifiedPackageOnCard: false,
-  });
+  expect(healthy.pkg.plan).toHaveBeenLastCalledWith(
+    expect.objectContaining({ repair: true, moduleSupport: true, verifiedPackageOnCard: false }),
+  );
   expect(healthy.session.list).not.toHaveBeenCalled();
 
   const { session, check, pkg } = setupActivation({ have: true, actions: ['retry', 'restart', 'confirm_support'] });
@@ -479,15 +482,14 @@ test.each(['retry', 'restart'] as const)('a same-port reconnect before %s refuse
   expect(session.restart).not.toHaveBeenCalled();
 });
 
-test('a different image or runtime cannot receive the desktop package', async () => {
+test('a different image, or a core the plan refuses, cannot receive the desktop package', async () => {
   const { session, check, pkg } = setupActivation();
   await expect(
     activateSystemPackage(session, pkg, { check, identity: { device: info.port, imageId: 'ab' } }),
   ).rejects.toThrow(/firmware changed/);
-  await expect(activateSystemPackage(session, { ...pkg, runtime: pkg.runtime - 1 }, { check })).rejects.toThrow(
-    /requires runtime/,
-  );
   expect(session.list).not.toHaveBeenCalled();
+  pkg.plan.mockRejectedValueOnce(new Error('Flash needed.'));
+  await expect(activateSystemPackage(session, pkg, { check })).rejects.toThrow(/Flash needed/);
   expect(session.put).not.toHaveBeenCalled();
 });
 

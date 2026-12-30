@@ -164,7 +164,15 @@ interface Exports {
   pk_check(...a: number[]): number;
   pk_verify(...a: number[]): number;
   pk_prepare(...a: number[]): number;
-  pk_system_package_plan(repair: number, moduleSupport: number, verifiedPackageOnCard: number): number;
+  pk_system_package_plan(
+    repair: number,
+    moduleSupport: number,
+    verifiedPackageOnCard: number,
+    device: number,
+    len: number,
+    core: number,
+    runtime: number,
+  ): number;
   pk_sender_new(total: number): number;
   pk_sender_next(handle: number, nowMs: number): number;
   pk_sender_fail(handle: number): void;
@@ -255,9 +263,22 @@ export class PatchKit {
 
   /** The same install order and refusals as the native system package installer. */
   systemPackagePlan(input: SystemPackagePlanInput): SystemPackageAction[] {
-    const { repair, moduleSupport, verifiedPackageOnCard } = input;
-    if (this.x.pk_system_package_plan(+repair, +moduleSupport, +verifiedPackageOnCard) !== 0) this.fail();
-    return JSON.parse(this.plan()) as SystemPackageAction[];
+    const { repair, moduleSupport, verifiedPackageOnCard, core, runtime } = input;
+    const device = this.put(new TextEncoder().encode(input.device));
+    try {
+      const status = this.x.pk_system_package_plan(
+        +repair,
+        +moduleSupport,
+        +verifiedPackageOnCard,
+        ...device,
+        core,
+        runtime,
+      );
+      if (status !== 0) this.fail();
+      return JSON.parse(this.plan()) as SystemPackageAction[];
+    } finally {
+      this.free([device]);
+    }
   }
 
   /** A sender for `total` messages: the Rust `flash::Sender`, so the pacing has one source of truth. Call `free` when done. */

@@ -19,7 +19,8 @@ use std::path::PathBuf;
 
 mod install_plan;
 pub use install_plan::{
-    FlashAdvice, FlashNeed, InstallAction, InstallRefusal, flash_advice, flash_advice_for, install_plan,
+    FlashAdvice, FlashNeed, FlashRecord, InstallAction, InstallRefusal, flash_advice,
+    flash_advice_for, install_plan,
 };
 
 /// The entry function the package exports.

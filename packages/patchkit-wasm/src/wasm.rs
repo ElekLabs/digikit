@@ -236,20 +236,35 @@ pub unsafe extern "C" fn pk_apply(
     set(apply_bundle(fw, bundle, &ids))
 }
 
-/// System package installation actions as JSON in `pk_plan_*`, or a refusal in `pk_err_*`.
+/// System package installation actions as JSON in `pk_plan_*`, or a refusal in `pk_err_*`. The range is the device's short name; `core` and
+/// `runtime` are the versions of the flashed core and of the package.
+///
+/// # Safety
+/// The range must be readable.
 #[unsafe(no_mangle)]
-pub extern "C" fn pk_system_package_plan(
+pub unsafe extern "C" fn pk_system_package_plan(
     repair: i32,
     module_support: i32,
     verified_package_on_card: i32,
+    device: *const u8,
+    device_len: usize,
+    core: u32,
+    runtime: u32,
 ) -> i32 {
-    set(crate::syspkg::install_plan(
-        repair != 0,
-        module_support != 0,
-        verified_package_on_card != 0,
-    )
-    .map_err(|e| err!("{e}"))
-    .and_then(|actions| Ok((vec![], serde_json::to_string(actions)?))))
+    let device = unsafe { core::slice::from_raw_parts(device, device_len) };
+    set(core::str::from_utf8(device)
+        .map_err(|e| err!("device name: {e}"))
+        .and_then(|d| crate::syspkg::flash_advice_for(d, Some(core), runtime))
+        .and_then(|flash| {
+            crate::syspkg::install_plan(
+                flash,
+                repair != 0,
+                module_support != 0,
+                verified_package_on_card != 0,
+            )
+            .map_err(|e| err!("{e}"))
+        })
+        .and_then(|actions| Ok((vec![], serde_json::to_string(actions)?))))
 }
 
 /// Identify an image; the JSON is in `pk_plan_*`.

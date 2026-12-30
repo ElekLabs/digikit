@@ -3,6 +3,7 @@
 // Nothing is built here and no process is started.
 import type { Note } from '../library/module-compiler.ts';
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
+import { deviceRuntime } from '../modules/device-runtime.ts';
 import { createDeviceReader } from '../modules/device-listing.ts';
 import { libraryMarks, type LibraryMark } from '../target-ops/store.ts';
 import { setFitReader } from '../modules/fit.ts';
@@ -98,7 +99,7 @@ export interface BackendDeps {
    * backend splits off by their extension. Install and the view are service-aware when the library has `.dks` files; a service goes on the card as
    * built, with the port file whose FW item equals the device's `fw_id`.
    */
-  /** The runtime of the device as the service check sees it (default: its version, the INFO `svc_abi` and `fw_id`; a runtime that reports none of them is not checked, and has no port file). */
+  /** The runtime of the device as the service check sees it (default: `deviceRuntime`; a runtime that reports no ABI or firmware id is not checked, and has no port file). */
   runtimeIdentity?: (info: DkInfoFull) => RuntimeIdentity;
   /** The name hashes of the services the runtime provides itself (default: the generated `RUNTIME_SERVICE_NAMES`). */
   runtimeServices?: Set<number>;
@@ -110,7 +111,7 @@ export function createTransferBackend({
   inventory,
   connection,
   needs: makeNeeds = async (wasm) => DkNeeds.create(await wasm.bytes('patchkit.wasm')),
-  runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
+  runtimeIdentity = deviceRuntime,
   beforeRead,
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {

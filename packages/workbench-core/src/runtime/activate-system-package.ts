@@ -1,6 +1,5 @@
 import {
   DkError,
-  fmtVersion,
   hasCap,
   LegacyModulesReplyError,
   poll,
@@ -17,6 +16,11 @@ export interface SystemPackagePlanInput {
   repair: boolean;
   moduleSupport: boolean;
   verifiedPackageOnCard: boolean;
+  /** INFO's short device name and the flashed core's version: whether the package runs on that core is part of the plan. */
+  device: string;
+  core: number;
+  /** The package's version. */
+  runtime: number;
 }
 
 export interface SystemPackage {
@@ -112,10 +116,7 @@ export async function activateSystemPackage(
   const confirm = (current: DkInfoFull) => {
     if (current.port !== identity.device || (identity.imageId !== undefined && current.image_id !== identity.imageId))
       throw new Error('The target firmware changed.');
-    if (current.runtime !== pkg.runtime)
-      throw new Error(
-        `The system package requires runtime ${fmtVersion(pkg.runtime)}. The target reports ${fmtVersion(current.runtime)}.`,
-      );
+    if (current.runtime !== initial.runtime) throw new Error('The target firmware changed.');
     if (!hasCap(current, 'MODULES')) throw new Error('This runtime does not support system package activation.');
   };
   confirm(initial);
@@ -128,7 +129,14 @@ export async function activateSystemPackage(
   const ready = await moduleSupport(initial);
   const plan = async (verifiedPackageOnCard: boolean) => {
     checkTarget();
-    const actions = await pkg.plan({ repair: repair ?? false, moduleSupport: ready, verifiedPackageOnCard });
+    const actions = await pkg.plan({
+      repair: repair ?? false,
+      moduleSupport: ready,
+      verifiedPackageOnCard,
+      device: initial.port,
+      core: initial.runtime,
+      runtime: pkg.runtime,
+    });
     checkTarget();
     return actions;
   };

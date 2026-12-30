@@ -124,11 +124,7 @@ impl Identity {
             return Err(Error("the target device or firmware changed".into()));
         }
         if info.runtime() != self.runtime {
-            return Err(Error(format!(
-                "the system package needs runtime {}, the target reports {}",
-                patchkit::dkm::fmt_runtime(self.runtime),
-                patchkit::dkm::fmt_runtime(info.runtime())
-            )));
+            return Err(Error("the target firmware changed".into()));
         }
         if !info.has_cap(CAP_MODULES) {
             return Err(Error(
@@ -224,19 +220,29 @@ fn install<T: PackageTransport>(
             .image_id
             .filter(|id| *id != [0; 8])
             .ok_or_else(|| Error("the target INFO has no stamped image id".into()))?,
-        runtime: package.metadata().runtime_version(),
+        runtime: initial.runtime(),
     };
+    let flash = syspkg::flash_advice_for(
+        &initial.port,
+        Some(initial.runtime()),
+        package.metadata().runtime_version(),
+    )?;
     identity.confirm(&initial)?;
     let repair = prepared.is_none();
     let module_support = upload(module_support(&mut session, &initial), "checking MODULES")?;
     // Manual recovery must refuse an already healthy target before reading its card.
-    syspkg::install_plan(repair, module_support, false).map_err(refusal)?;
+    syspkg::install_plan(flash.clone(), repair, module_support, false).map_err(refusal)?;
     writable(&initial)?;
     println!("checking {STORE_PATH} on {}", identity.device);
     let bytes = package.bytes();
     let hash = file_hash(bytes);
     let same = installed_bytes_match(&mut session, bytes.len(), hash, &initial)?;
-    let actions = syspkg::install_plan(repair, module_support, same).map_err(refusal)?;
+    let offered = flash.text();
+    let actions =
+        syspkg::install_plan(flash, repair, module_support, same).map_err(refusal)?;
+    if let Some(text) = offered {
+        println!("{text}");
+    }
     if actions.is_empty() {
         println!("OK: the system package is already verified and active");
         return Ok(());
