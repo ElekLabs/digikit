@@ -9,13 +9,10 @@ import type { FirmwareRun } from './env.ts';
 import type { InstallOutcome, InstallOptions, ModuleInstaller } from './module-installer.ts';
 import { errorText } from '@digi/error-text';
 
-/** The card files are not at the package's version, so the package was not written. The message says how to go on. */
+/** The card files are not at the package's version, so the package was not written. The caller says how to go on: its own route runs the step again. */
 export class CardFilesError extends Error {
   constructor(cause: unknown) {
-    super(
-      `Card files not updated: ${errorText(cause).replace(/\.$/, '')}. Open Transfer and press Install System Package.`,
-      { cause },
-    );
+    super(`Card files not updated: ${errorText(cause).replace(/\.$/, '')}.`, { cause });
     this.name = 'CardFilesError';
   }
 }

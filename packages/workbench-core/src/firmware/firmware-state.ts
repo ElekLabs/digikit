@@ -457,7 +457,7 @@ export function createFirmwareState({
   function notePackageFailure(flashed: Extract<FlashState, { phase: 'done' }>, e: unknown): void {
     const message =
       e instanceof CardFilesError
-        ? e.message
+        ? `${e.message} The system package was not written. Flash again.`
         : `System package setup failed. ${errorText(e)} If the target is still core-only, choose Transfer → Modules → Install System Package. Otherwise check the device and restart it.`;
     flashed.lines.push(message);
     env.log({ level: 'error', text: message });

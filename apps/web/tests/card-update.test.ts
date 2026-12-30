@@ -24,17 +24,16 @@ async function rig() {
     dev.files.set(m.path, dkm(m.id, { machine: 1, version: 0x000101, salt: 3 + i }));
   dev.selection = modules.map((m) => m.path);
   const session = new DkSession(dev, { timeoutMs: 20, retries: 1 });
-  const run = (emit?: (e: { event: string }) => void) =>
+  const run = (runtime = 0x205) =>
     updateCardFiles({
       session,
       reader: headers,
       load: async () => ({ library: modules, failed: [], deps: depsOf([fx]) }),
-      brought: { runtime: 0x205, bytes: PACKAGE },
-      ...(emit ? { emit } : {}),
+      brought: { runtime, bytes: PACKAGE },
     });
   const want = new Map([['services/fx.dks', fx.bytes], ...modules.map((m) => [m.path, m.bytes] as const)]);
   const current = () => [...want].filter(([p, bytes]) => Buffer.from(dev.files.get(p)!).equals(Buffer.from(bytes)));
-  return { dev, session, run, want, current };
+  return { dev, session, modules, run, want, current };
 }
 
 test('a run writes the service and then the modules; the selection and the package are not touched', async () => {
@@ -71,4 +70,28 @@ test('too little room: it says how much is missing and writes and deletes nothin
   await expect(run()).rejects.toThrow(/Not enough card space\. .+ more is necessary\. Nothing was changed/);
   assert.deepEqual(dev.files, before);
   expect(dev.seen.filter((c) => c === 'BEGIN' || c === 'DELETE')).toEqual([]);
+});
+
+test('an update and then back: each time every file is the one of the package that was brought', async () => {
+  const { dev, session, modules, run } = await rig();
+  // the newer builds are for a runtime that the older version refuses
+  for (const m of modules) headers.derive(m.bytes, m.bytes, { runtime: 0x300 });
+  await run(0x300);
+  const newer = modules.map((m) => [m.path, m.bytes] as const);
+  const fx = service('fx', [[0x1234, 0, false]]);
+  const older = await Promise.all(
+    modules.map(
+      async (m) => (await installableModule(headers, dkm(m.id, { machine: 1, version: 0x000100, salt: 9 }), needsOf))!,
+    ),
+  );
+  await updateCardFiles({
+    session,
+    reader: headers,
+    load: async () => ({ library: older, failed: [], deps: depsOf([fx]) }),
+    brought: { runtime: 0x205, bytes: PACKAGE },
+  });
+  for (const [path, bytes] of [['services/fx.dks', fx.bytes] as const, ...older.map((m) => [m.path, m.bytes] as const)])
+    assert.deepEqual(dev.files.get(path), bytes, path);
+  await run(0x300);
+  for (const [path, bytes] of newer) assert.deepEqual(dev.files.get(path), bytes, path);
 });

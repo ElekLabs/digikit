@@ -144,7 +144,7 @@ test('with a restart due, the card files go up before the package, and the servi
   assert.deepEqual(out.cardLines, ['Card files updated: 2.']);
 });
 
-test('card files that cannot be updated stop the run before the package, with what to do next', async () => {
+test('card files that cannot be updated stop the run before the package', async () => {
   activate.mockImplementation(restartDue);
   const { target, installer } = setup({
     updateCardFiles: async () => {
@@ -153,7 +153,7 @@ test('card files that cannot be updated stop the run before the package, with wh
   });
   await assert.rejects(
     provision(target, installer, { ...bootPlan, defaults: true }),
-    /^CardFilesError: Card files not updated: card busy\. Open Transfer and press Install System Package\./,
+    /^CardFilesError: Card files not updated: card busy\.$/,
   );
   assert.deepEqual(order, []);
 });
