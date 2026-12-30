@@ -17,7 +17,9 @@
           "digikit/pluck",
           "core/services/fx",
           "core/services/machines",
-          "core/services/project"
+          "core/services/project",
+          "core/services/sequencer",
+          "core/services/shortcuts"
         ],
         "plusdrive": true,
         "sources": [
@@ -59,6 +61,14 @@
           },
           {
             "module": "core/services/project",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/sequencer",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/shortcuts",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           }
         ]
