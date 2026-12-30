@@ -42,7 +42,7 @@ export class FakeDevice implements DkTransport {
   queue: Uint8Array[] = [];
   free = 1 << 20; // INFO's u32 free_bytes
   storeKib: number | null = null; // CAPACITY's core.store limit in KiB (null: the entry is left out); 1024 KiB are used
-  caps: number | null = null; // INFO's capability word (null: every capability)
+  caps: number | null = null; // INFO's capability word (null: every capability whose INFO words the fake sends)
   loadFailures: { name: string; result: number; needs?: string; state?: number; detail?: [number, number] }[] = []; // LOADS: the modules of the boot selection that did not load (state: [load.state], default FAILED; version 2 record)
   imageId: string | null = null; // INFO's image id as 16 hex digits (null: the runtime before 0.5.2, which sends none)
   svcAbi: number | null = null; // INFO's service ABI fingerprint after the image id (null: none; needs `imageId`)
@@ -163,7 +163,11 @@ export class FakeDevice implements DkTransport {
             be32(1),
             be32(this.log.length),
             be32(0x000204),
-            be32(this.caps ?? Object.values(CAP).reduce((a: number, bit) => a | (1 << bit), 0)),
+            be32(
+              // the fake is a core without the identity record: no name ends its reply
+              this.caps ??
+                Object.values(CAP).reduce((a: number, bit) => a | (bit === CAP.CORE_IDENTITY ? 0 : 1 << bit), 0),
+            ),
             this.imageId ? Uint8Array.from(Buffer.from(this.imageId, 'hex')) : [],
             this.imageId && this.svcAbi !== null ? be32(this.svcAbi) : [],
             this.imageId && this.svcAbi !== null && this.fwId ? Uint8Array.from(Buffer.from(this.fwId, 'hex')) : [],
