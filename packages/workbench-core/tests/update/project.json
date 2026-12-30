@@ -13,7 +13,7 @@
           "digikit/debug",
           "digikit/remote",
           "digikit/freqshift",
-          "digikit/ascend",
+          "digikit/track-solo",
           "digikit/pluck",
           "core/services/fx",
           "core/services/machines",
@@ -42,7 +42,7 @@
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
-            "module": "digikit/ascend",
+            "module": "digikit/track-solo",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           },
           {
