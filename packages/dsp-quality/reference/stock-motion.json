@@ -15,7 +15,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp pan",
       "motion": "slow sweep",
@@ -42,7 +41,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp pan",
       "motion": "jump",
@@ -69,7 +67,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp pan",
       "motion": "fast wiggle",
@@ -96,7 +93,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp pan",
       "motion": "slow sweep",
@@ -123,7 +119,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp pan",
       "motion": "jump",
@@ -150,7 +145,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp pan",
       "motion": "fast wiggle",
@@ -172,12 +166,11 @@
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": -18.3,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.89,
       "how": "knob",
       "knob": "amp volume",
       "motion": "slow sweep",
@@ -199,12 +192,11 @@
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": -10.5,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.5,
       "how": "knob",
       "knob": "amp volume",
       "motion": "jump",
@@ -220,15 +212,17 @@
       "zipper_blind": false
     },
     {
-      "click": null,
-      "click_blind": true,
-      "device": "dn2 1.12",
-      "dip_db": null,
-      "excluded": {
-        "click": "the note does not sound through the movement",
-        "zipper": "the note does not sound through the movement"
+      "click": {
+        "moving_db": -87.6,
+        "rest_db": -100.0
       },
-      "heard": 0.0,
+      "click_blind": false,
+      "device": "dn2 1.12",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": null,
+        "zipper": null
+      },
       "how": "knob",
       "knob": "amp volume",
       "motion": "fast wiggle",
@@ -236,9 +230,12 @@
       "reached": [0.0, 1.0],
       "signal_dbfs": -27.9,
       "struck": true,
-      "unjudged": "the note does not sound through the movement",
-      "zipper": null,
-      "zipper_blind": true
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -100.0,
+        "rest_db": -100.0
+      },
+      "zipper_blind": false
     },
     {
       "click": {
@@ -247,12 +244,11 @@
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": -21.1,
+      "dip_db": -0.4,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.89,
       "how": "midi",
       "knob": "amp volume",
       "motion": "slow sweep",
@@ -269,17 +265,16 @@
     },
     {
       "click": {
-        "moving_db": -100.0,
+        "moving_db": -54.6,
         "rest_db": -96.8
       },
       "click_blind": false,
       "device": "dn2 1.12",
       "dip_db": null,
       "excluded": {
-        "click": "the note does not sound through the movement",
-        "zipper": "the note does not sound through the movement"
+        "click": null,
+        "zipper": null
       },
-      "heard": 0.04,
       "how": "midi",
       "knob": "amp volume",
       "motion": "jump",
@@ -287,7 +282,7 @@
       "reached": [0.0, 1.0],
       "signal_dbfs": -26.3,
       "struck": true,
-      "unjudged": "the note does not sound through the movement",
+      "unjudged": null,
       "zipper": {
         "moving_db": -100.0,
         "rest_db": -100.0
@@ -301,12 +296,11 @@
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": -27.8,
+      "dip_db": -0.4,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp volume",
       "motion": "fast wiggle",
@@ -333,7 +327,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "bit reduction",
       "motion": "slow sweep",
@@ -360,7 +353,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "bit reduction",
       "motion": "jump",
@@ -387,7 +379,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "bit reduction",
       "motion": "fast wiggle",
@@ -414,7 +405,6 @@
         "click": "the knob crushes the wave: the effect itself reads as a fault",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "bit reduction",
       "motion": "slow sweep",
@@ -441,7 +431,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "bit reduction",
       "motion": "jump",
@@ -468,7 +457,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "bit reduction",
       "motion": "fast wiggle",
@@ -495,7 +483,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus depth",
       "motion": "slow sweep",
@@ -522,7 +509,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus depth",
       "motion": "jump",
@@ -549,7 +535,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus depth",
       "motion": "fast wiggle",
@@ -576,7 +561,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus send",
       "motion": "slow sweep",
@@ -603,7 +587,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus send",
       "motion": "jump",
@@ -630,7 +613,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus send",
       "motion": "fast wiggle",
@@ -657,7 +639,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "chorus send",
       "motion": "slow sweep",
@@ -684,7 +665,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "chorus send",
       "motion": "jump",
@@ -711,7 +691,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "chorus send",
       "motion": "fast wiggle",
@@ -738,7 +717,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "compressor dry/wet",
       "motion": "slow sweep",
@@ -765,7 +743,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "compressor dry/wet",
       "motion": "jump",
@@ -792,7 +769,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "compressor dry/wet",
       "motion": "fast wiggle",
@@ -819,7 +795,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay feedback",
       "motion": "slow sweep",
@@ -846,7 +821,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay feedback",
       "motion": "jump",
@@ -873,7 +847,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay feedback",
       "motion": "fast wiggle",
@@ -900,7 +873,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay send",
       "motion": "slow sweep",
@@ -927,7 +899,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay send",
       "motion": "jump",
@@ -954,7 +925,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay send",
       "motion": "fast wiggle",
@@ -981,7 +951,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "delay send",
       "motion": "slow sweep",
@@ -1008,7 +977,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "delay send",
       "motion": "jump",
@@ -1035,7 +1003,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "delay send",
       "motion": "fast wiggle",
@@ -1062,7 +1029,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "feedback",
       "motion": "slow sweep",
@@ -1089,7 +1055,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "feedback",
       "motion": "jump",
@@ -1116,7 +1081,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "feedback",
       "motion": "fast wiggle",
@@ -1138,12 +1102,11 @@
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": -25.7,
+      "dip_db": -0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.78,
       "how": "knob",
       "knob": "filter frequency",
       "motion": "slow sweep",
@@ -1170,7 +1133,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter frequency",
       "motion": "jump",
@@ -1197,7 +1159,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter frequency",
       "motion": "fast wiggle",
@@ -1219,12 +1180,11 @@
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": -26.2,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.78,
       "how": "midi",
       "knob": "filter frequency",
       "motion": "slow sweep",
@@ -1241,17 +1201,16 @@
     },
     {
       "click": {
-        "moving_db": -95.2,
+        "moving_db": -42.4,
         "rest_db": -95.5
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": null,
+      "dip_db": -13.5,
       "excluded": {
-        "click": "the note does not sound through the movement",
-        "zipper": "the note does not sound through the movement"
+        "click": null,
+        "zipper": null
       },
-      "heard": 0.04,
       "how": "midi",
       "knob": "filter frequency",
       "motion": "jump",
@@ -1259,26 +1218,25 @@
       "reached": [0.0, 1.0],
       "signal_dbfs": -30.4,
       "struck": true,
-      "unjudged": "the note does not sound through the movement",
+      "unjudged": null,
       "zipper": {
-        "moving_db": -100.0,
+        "moving_db": -80.7,
         "rest_db": -100.0
       },
       "zipper_blind": false
     },
     {
       "click": {
-        "moving_db": -84.3,
+        "moving_db": -56.2,
         "rest_db": -95.5
       },
       "click_blind": false,
       "device": "dn2 1.12",
-      "dip_db": -5.1,
+      "dip_db": -21.5,
       "excluded": {
-        "click": "the note does not sound through the movement",
-        "zipper": "the note does not sound through the movement"
+        "click": null,
+        "zipper": null
       },
-      "heard": 0.2,
       "how": "midi",
       "knob": "filter frequency",
       "motion": "fast wiggle",
@@ -1286,9 +1244,9 @@
       "reached": [0.0, 1.0],
       "signal_dbfs": -30.4,
       "struck": true,
-      "unjudged": "the note does not sound through the movement",
+      "unjudged": null,
       "zipper": {
-        "moving_db": -100.0,
+        "moving_db": -76.1,
         "rest_db": -100.0
       },
       "zipper_blind": false
@@ -1305,7 +1263,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter resonance",
       "motion": "slow sweep",
@@ -1332,7 +1289,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter resonance",
       "motion": "jump",
@@ -1359,7 +1315,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter resonance",
       "motion": "fast wiggle",
@@ -1386,7 +1341,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "filter resonance",
       "motion": "slow sweep",
@@ -1413,7 +1367,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "filter resonance",
       "motion": "jump",
@@ -1440,7 +1393,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "filter resonance",
       "motion": "fast wiggle",
@@ -1467,7 +1419,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "operator A level",
       "motion": "slow sweep",
@@ -1494,7 +1445,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "operator A level",
       "motion": "jump",
@@ -1521,7 +1471,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "operator A level",
       "motion": "fast wiggle",
@@ -1548,7 +1497,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "overdrive",
       "motion": "slow sweep",
@@ -1575,7 +1523,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "overdrive",
       "motion": "jump",
@@ -1602,7 +1549,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "overdrive",
       "motion": "fast wiggle",
@@ -1629,7 +1575,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "overdrive",
       "motion": "slow sweep",
@@ -1656,7 +1601,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "overdrive",
       "motion": "jump",
@@ -1683,7 +1627,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "overdrive",
       "motion": "fast wiggle",
@@ -1710,7 +1653,6 @@
         "click": "pitch knob",
         "zipper": "pitch knob"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "ratio C",
       "motion": "slow sweep",
@@ -1737,7 +1679,6 @@
         "click": "pitch knob",
         "zipper": "pitch knob"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "ratio C",
       "motion": "jump",
@@ -1764,7 +1705,6 @@
         "click": "pitch knob",
         "zipper": "pitch knob"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "ratio C",
       "motion": "fast wiggle",
@@ -1791,7 +1731,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb decay",
       "motion": "slow sweep",
@@ -1818,7 +1757,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb decay",
       "motion": "jump",
@@ -1845,7 +1783,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb decay",
       "motion": "fast wiggle",
@@ -1872,7 +1809,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb send",
       "motion": "slow sweep",
@@ -1899,7 +1835,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb send",
       "motion": "jump",
@@ -1926,7 +1861,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb send",
       "motion": "fast wiggle",
@@ -1953,7 +1887,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "reverb send",
       "motion": "slow sweep",
@@ -1980,7 +1913,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "reverb send",
       "motion": "jump",
@@ -2007,7 +1939,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "reverb send",
       "motion": "fast wiggle",
@@ -2034,7 +1965,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp pan",
       "motion": "slow sweep",
@@ -2061,7 +1991,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp pan",
       "motion": "jump",
@@ -2088,7 +2017,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp pan",
       "motion": "fast wiggle",
@@ -2115,7 +2043,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp pan",
       "motion": "slow sweep",
@@ -2142,7 +2069,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp pan",
       "motion": "jump",
@@ -2169,7 +2095,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp pan",
       "motion": "fast wiggle",
@@ -2191,12 +2116,11 @@
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": -10.8,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.89,
       "how": "knob",
       "knob": "amp volume",
       "motion": "slow sweep",
@@ -2223,7 +2147,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp volume",
       "motion": "jump",
@@ -2250,7 +2173,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "amp volume",
       "motion": "fast wiggle",
@@ -2272,12 +2194,11 @@
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": -21.9,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.89,
       "how": "midi",
       "knob": "amp volume",
       "motion": "slow sweep",
@@ -2294,17 +2215,16 @@
     },
     {
       "click": {
-        "moving_db": -80.9,
+        "moving_db": -67.4,
         "rest_db": -80.2
       },
       "click_blind": false,
       "device": "dt2 1.17",
       "dip_db": null,
       "excluded": {
-        "click": "the note does not sound through the movement",
-        "zipper": "the note does not sound through the movement"
+        "click": null,
+        "zipper": null
       },
-      "heard": 0.04,
       "how": "midi",
       "knob": "amp volume",
       "motion": "jump",
@@ -2312,7 +2232,7 @@
       "reached": [0.0, 1.0],
       "signal_dbfs": -30.6,
       "struck": true,
-      "unjudged": "the note does not sound through the movement",
+      "unjudged": null,
       "zipper": {
         "moving_db": -86.9,
         "rest_db": -86.9
@@ -2326,12 +2246,11 @@
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": -27.4,
+      "dip_db": -0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "amp volume",
       "motion": "fast wiggle",
@@ -2358,7 +2277,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "bit reduction",
       "motion": "slow sweep",
@@ -2385,7 +2303,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "bit reduction",
       "motion": "jump",
@@ -2412,7 +2329,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "bit reduction",
       "motion": "fast wiggle",
@@ -2439,7 +2355,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "bit reduction",
       "motion": "slow sweep",
@@ -2466,7 +2381,6 @@
         "click": "the knob crushes the wave: the effect itself reads as a fault",
         "zipper": "the knob crushes the wave: the effect itself reads as a fault"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "bit reduction",
       "motion": "jump",
@@ -2493,7 +2407,6 @@
         "click": "the resting sound hides it",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "bit reduction",
       "motion": "fast wiggle",
@@ -2520,7 +2433,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus depth",
       "motion": "slow sweep",
@@ -2547,7 +2459,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus depth",
       "motion": "jump",
@@ -2574,7 +2485,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus depth",
       "motion": "fast wiggle",
@@ -2601,7 +2511,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus send",
       "motion": "slow sweep",
@@ -2628,7 +2537,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus send",
       "motion": "jump",
@@ -2655,7 +2563,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "chorus send",
       "motion": "fast wiggle",
@@ -2682,7 +2589,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "chorus send",
       "motion": "slow sweep",
@@ -2709,7 +2615,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "chorus send",
       "motion": "jump",
@@ -2736,7 +2641,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "chorus send",
       "motion": "fast wiggle",
@@ -2763,7 +2667,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "compressor dry/wet",
       "motion": "slow sweep",
@@ -2790,7 +2693,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "compressor dry/wet",
       "motion": "jump",
@@ -2817,7 +2719,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "compressor dry/wet",
       "motion": "fast wiggle",
@@ -2844,7 +2745,6 @@
         "click": "the echoes build up to full level: there is no steady sound at rest",
         "zipper": "the resting sound hides it"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay feedback",
       "motion": "slow sweep",
@@ -2871,7 +2771,6 @@
         "click": "the echoes build up to full level: there is no steady sound at rest",
         "zipper": "the echoes build up to full level: there is no steady sound at rest"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay feedback",
       "motion": "jump",
@@ -2898,7 +2797,6 @@
         "click": "the echoes build up to full level: there is no steady sound at rest",
         "zipper": "the echoes build up to full level: there is no steady sound at rest"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay feedback",
       "motion": "fast wiggle",
@@ -2925,7 +2823,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay send",
       "motion": "slow sweep",
@@ -2952,7 +2849,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay send",
       "motion": "jump",
@@ -2979,7 +2875,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "delay send",
       "motion": "fast wiggle",
@@ -3006,7 +2901,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "delay send",
       "motion": "slow sweep",
@@ -3033,7 +2927,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "delay send",
       "motion": "jump",
@@ -3060,7 +2953,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "delay send",
       "motion": "fast wiggle",
@@ -3082,12 +2974,11 @@
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": -38.5,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.78,
       "how": "knob",
       "knob": "filter frequency",
       "motion": "slow sweep",
@@ -3114,7 +3005,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter frequency",
       "motion": "jump",
@@ -3136,12 +3026,11 @@
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": -0.1,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter frequency",
       "motion": "fast wiggle",
@@ -3163,12 +3052,11 @@
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": -28.9,
+      "dip_db": 0.0,
       "excluded": {
         "click": null,
         "zipper": null
       },
-      "heard": 0.78,
       "how": "midi",
       "knob": "filter frequency",
       "motion": "slow sweep",
@@ -3185,17 +3073,16 @@
     },
     {
       "click": {
-        "moving_db": -81.0,
+        "moving_db": -38.1,
         "rest_db": -80.2
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": null,
+      "dip_db": -18.2,
       "excluded": {
-        "click": "the note does not sound through the movement",
-        "zipper": "the note does not sound through the movement"
+        "click": null,
+        "zipper": null
       },
-      "heard": 0.04,
       "how": "midi",
       "knob": "filter frequency",
       "motion": "jump",
@@ -3203,26 +3090,25 @@
       "reached": [0.0, 1.0],
       "signal_dbfs": -33.1,
       "struck": true,
-      "unjudged": "the note does not sound through the movement",
+      "unjudged": null,
       "zipper": {
-        "moving_db": -86.9,
-        "rest_db": -86.9
+        "moving_db": -80.2,
+        "rest_db": -100.0
       },
       "zipper_blind": false
     },
     {
       "click": {
-        "moving_db": -81.9,
+        "moving_db": -52.6,
         "rest_db": -80.2
       },
       "click_blind": false,
       "device": "dt2 1.17",
-      "dip_db": -8.8,
+      "dip_db": -25.0,
       "excluded": {
-        "click": "the note does not sound through the movement",
-        "zipper": "the note does not sound through the movement"
+        "click": null,
+        "zipper": null
       },
-      "heard": 0.2,
       "how": "midi",
       "knob": "filter frequency",
       "motion": "fast wiggle",
@@ -3230,10 +3116,10 @@
       "reached": [0.0, 1.0],
       "signal_dbfs": -33.1,
       "struck": true,
-      "unjudged": "the note does not sound through the movement",
+      "unjudged": null,
       "zipper": {
-        "moving_db": -100.0,
-        "rest_db": -100.0
+        "moving_db": -72.9,
+        "rest_db": -86.9
       },
       "zipper_blind": false
     },
@@ -3249,7 +3135,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter resonance",
       "motion": "slow sweep",
@@ -3276,7 +3161,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter resonance",
       "motion": "jump",
@@ -3303,7 +3187,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "filter resonance",
       "motion": "fast wiggle",
@@ -3330,7 +3213,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "filter resonance",
       "motion": "slow sweep",
@@ -3357,7 +3239,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "filter resonance",
       "motion": "jump",
@@ -3384,7 +3265,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "filter resonance",
       "motion": "fast wiggle",
@@ -3411,7 +3291,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "overdrive",
       "motion": "slow sweep",
@@ -3438,7 +3317,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "overdrive",
       "motion": "jump",
@@ -3465,7 +3343,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "overdrive",
       "motion": "fast wiggle",
@@ -3492,7 +3369,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "overdrive",
       "motion": "slow sweep",
@@ -3519,7 +3395,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "overdrive",
       "motion": "jump",
@@ -3546,7 +3421,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "overdrive",
       "motion": "fast wiggle",
@@ -3573,7 +3447,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb decay",
       "motion": "slow sweep",
@@ -3600,7 +3473,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb decay",
       "motion": "jump",
@@ -3627,7 +3499,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb decay",
       "motion": "fast wiggle",
@@ -3654,7 +3525,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb send",
       "motion": "slow sweep",
@@ -3681,7 +3551,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb send",
       "motion": "jump",
@@ -3708,7 +3577,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "reverb send",
       "motion": "fast wiggle",
@@ -3735,7 +3603,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "reverb send",
       "motion": "slow sweep",
@@ -3762,7 +3629,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "reverb send",
       "motion": "jump",
@@ -3789,7 +3655,6 @@
         "click": null,
         "zipper": null
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "reverb send",
       "motion": "fast wiggle",
@@ -3806,87 +3671,6 @@
     },
     {
       "click": {
-        "moving_db": -33.1,
-        "rest_db": -80.2
-      },
-      "click_blind": false,
-      "device": "dt2 1.17",
-      "dip_db": 0.0,
-      "excluded": {
-        "click": null,
-        "zipper": null
-      },
-      "heard": 0.67,
-      "how": "knob",
-      "knob": "sample start",
-      "motion": "slow sweep",
-      "pitch": false,
-      "reached": [0.0, 1.0],
-      "signal_dbfs": -33.0,
-      "struck": true,
-      "unjudged": null,
-      "zipper": {
-        "moving_db": -52.1,
-        "rest_db": -87.0
-      },
-      "zipper_blind": false
-    },
-    {
-      "click": {
-        "moving_db": -33.1,
-        "rest_db": -80.2
-      },
-      "click_blind": false,
-      "device": "dt2 1.17",
-      "dip_db": 0.0,
-      "excluded": {
-        "click": null,
-        "zipper": null
-      },
-      "heard": 0.54,
-      "how": "knob",
-      "knob": "sample start",
-      "motion": "jump",
-      "pitch": false,
-      "reached": [0.0, 1.0],
-      "signal_dbfs": -33.0,
-      "struck": true,
-      "unjudged": null,
-      "zipper": {
-        "moving_db": -52.7,
-        "rest_db": -87.0
-      },
-      "zipper_blind": false
-    },
-    {
-      "click": {
-        "moving_db": -33.0,
-        "rest_db": -41.4
-      },
-      "click_blind": false,
-      "device": "dt2 1.17",
-      "dip_db": 0.0,
-      "excluded": {
-        "click": null,
-        "zipper": null
-      },
-      "heard": 1.0,
-      "how": "knob",
-      "knob": "sample start",
-      "motion": "fast wiggle",
-      "pitch": false,
-      "reached": [0.0, 1.0],
-      "signal_dbfs": -33.0,
-      "struck": true,
-      "unjudged": null,
-      "zipper": {
-        "moving_db": -52.2,
-        "rest_db": -87.0
-      },
-      "zipper_blind": false
-    },
-    {
-      "click": {
         "moving_db": -33.0,
         "rest_db": -80.2
       },
@@ -3894,11 +3678,10 @@
       "device": "dt2 1.17",
       "dip_db": 0.0,
       "excluded": {
-        "click": null,
-        "zipper": null
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
       },
-      "heard": 0.89,
-      "how": "midi",
+      "how": "knob",
       "knob": "sample start",
       "motion": "slow sweep",
       "pitch": false,
@@ -3921,10 +3704,87 @@
       "device": "dt2 1.17",
       "dip_db": 0.0,
       "excluded": {
-        "click": null,
-        "zipper": null
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
       },
-      "heard": 0.5,
+      "how": "knob",
+      "knob": "sample start",
+      "motion": "jump",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -53.2,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -21.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": -0.0,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "knob",
+      "knob": "sample start",
+      "motion": "fast wiggle",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -52.3,
+        "rest_db": -72.6
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": 0.0,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
+      "how": "midi",
+      "knob": "sample start",
+      "motion": "slow sweep",
+      "pitch": false,
+      "reached": [0.0, 1.0],
+      "signal_dbfs": -33.1,
+      "struck": true,
+      "unjudged": null,
+      "zipper": {
+        "moving_db": -52.0,
+        "rest_db": -87.0
+      },
+      "zipper_blind": false
+    },
+    {
+      "click": {
+        "moving_db": -33.0,
+        "rest_db": -80.2
+      },
+      "click_blind": false,
+      "device": "dt2 1.17",
+      "dip_db": null,
+      "excluded": {
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
+      },
       "how": "midi",
       "knob": "sample start",
       "motion": "jump",
@@ -3934,7 +3794,7 @@
       "struck": true,
       "unjudged": null,
       "zipper": {
-        "moving_db": -51.8,
+        "moving_db": -52.1,
         "rest_db": -87.0
       },
       "zipper_blind": false
@@ -3948,10 +3808,9 @@
       "device": "dt2 1.17",
       "dip_db": 0.0,
       "excluded": {
-        "click": null,
-        "zipper": null
+        "click": "takes effect at the next note",
+        "zipper": "takes effect at the next note"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "sample start",
       "motion": "fast wiggle",
@@ -3961,7 +3820,7 @@
       "struck": true,
       "unjudged": null,
       "zipper": {
-        "moving_db": -51.5,
+        "moving_db": -52.2,
         "rest_db": -87.0
       },
       "zipper_blind": false
@@ -3978,7 +3837,6 @@
         "click": "the note ended",
         "zipper": "the note ended"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "sample tune",
       "motion": "slow sweep",
@@ -4005,7 +3863,6 @@
         "click": "the note ended",
         "zipper": "the note ended"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "sample tune",
       "motion": "jump",
@@ -4032,7 +3889,6 @@
         "click": "the note ended",
         "zipper": "the note ended"
       },
-      "heard": 1.0,
       "how": "knob",
       "knob": "sample tune",
       "motion": "fast wiggle",
@@ -4059,7 +3915,6 @@
         "click": "the note ended",
         "zipper": "the note ended"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "sample tune",
       "motion": "slow sweep",
@@ -4086,7 +3941,6 @@
         "click": "the note ended",
         "zipper": "the note ended"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "sample tune",
       "motion": "jump",
@@ -4113,7 +3967,6 @@
         "click": "the note ended",
         "zipper": "the note ended"
       },
-      "heard": 1.0,
       "how": "midi",
       "knob": "sample tune",
       "motion": "fast wiggle",
@@ -4131,17 +3984,17 @@
   ],
   "worst": {
     "click": {
-      "db": -33.0,
+      "db": -38.1,
       "device": "dt2 1.17",
       "how": "midi",
-      "knob": "sample start",
-      "motion": "fast wiggle"
+      "knob": "filter frequency",
+      "motion": "jump"
     },
     "zipper": {
-      "db": -51.5,
+      "db": -72.9,
       "device": "dt2 1.17",
       "how": "midi",
-      "knob": "sample start",
+      "knob": "filter frequency",
       "motion": "fast wiggle"
     }
   }

@@ -25,7 +25,19 @@ pub(crate) struct Capture {
     pub(crate) triggers: Vec<usize>,
     /// Why moving the knob makes new sound by design, so that it does not count towards a limit.
     #[serde(default)]
-    pub(crate) adds_sound: Option<String>,
+    adds_sound: Option<String>,
+    /// The firmware applies the knob only to a new note.
+    #[serde(default)]
+    next_note: bool,
+}
+
+impl Capture {
+    /// Why the knob was declared not to count towards a limit, when it was.
+    pub(crate) fn declared(&self) -> Option<&str> {
+        self.next_note
+            .then_some("takes effect at the next note")
+            .or(self.adds_sound.as_deref())
+    }
 }
 
 /// The channels of a WAV beside the manifest, cut to `blocks`. A recording may end a little early; it is not filled with silence,

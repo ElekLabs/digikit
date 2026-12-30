@@ -132,8 +132,21 @@ fn a_held_note_that_ends_in_a_movement_is_neither_clean_nor_a_click() {
     remove(&path);
 }
 
+/// The blocks in which the knob of the course is under `at`: a filter closed there silences the note.
+fn closed(n: usize) -> bool {
+    Course::continuous(true).positions[n / BLOCK] < 0.2
+}
+
 #[test]
-fn struck_notes_that_are_only_a_blip_are_not_judged() {
+fn a_note_silenced_by_a_closed_filter_and_back_is_judged() {
+    let path = struck("filter", |n, v| if closed(n) { 0.0 } else { v });
+    let captured = Captured::read(&path).unwrap();
+    assert!(captured.rows.iter().all(|r| r.unjudged().is_none()));
+    remove(&path);
+}
+
+#[test]
+fn a_struck_note_whose_sample_ends_is_not_judged() {
     let sweep = Course::continuous(true).motions[0].1.clone();
     // from early in the sweep on, each note is 20 ms long
     let blip = move |n: usize, v: f32| {
@@ -144,29 +157,6 @@ fn struck_notes_that_are_only_a_blip_are_not_judged() {
         }
     };
     let path = struck("blip", blip);
-    assert_eq!(
-        refusals(&path),
-        vec![Some("the note does not sound through the movement"); 3]
-    );
-    remove(&path);
-}
-
-#[test]
-fn a_struck_note_that_ends_once_is_left_out_and_its_step_is_no_click() {
-    let sweep = Course::continuous(true).motions[0].1.clone();
-    // one note of the sweep stops in its middle
-    let note = (sweep.start / 12_000 + 2) * 12_000 + BLOCK;
-    let path = struck("once", |n, v| {
-        if (note + 6_000..note + 12_000).contains(&n) {
-            0.0
-        } else {
-            v
-        }
-    });
-    let captured = Captured::read(&path).unwrap();
-    let row = &captured.rows[0];
-    assert_eq!(row.unjudged(), None);
-    assert!(!row.faults.unwrap().click.added());
-    assert!(captured.heard[0].1 < 1.0);
+    assert_eq!(refusals(&path), vec![Some("the note ended"); 3]);
     remove(&path);
 }

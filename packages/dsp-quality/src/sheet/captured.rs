@@ -39,7 +39,6 @@ fn rounded(db: f64) -> f64 {
 fn numbers(captured: &Captured, row: &Row) -> Value {
     let capture = &captured.capture;
     let (click_blind, zipper_blind) = row.blind();
-    let adds_sound = capture.adds_sound.as_deref();
     let fault =
         |moving: f64, rest: f64| json!({"moving_db": rounded(moving), "rest_db": rounded(rest)});
     json!({
@@ -52,8 +51,6 @@ fn numbers(captured: &Captured, row: &Row) -> Value {
         // null: no value read back, the rests are placed by the course
         "reached": captured.reached.map(|(lo, hi)| [rounded(lo), rounded(hi)]),
         "signal_dbfs": rounded(captured.signal_dbfs),
-        // the share of the movement on a sounding note; the rest is left out
-        "heard": (captured.heard[row.kind as usize].1 * 100.0).round() / 100.0,
         "unjudged": row.unjudged(),
         "click_blind": click_blind,
         "zipper_blind": zipper_blind,
@@ -61,8 +58,8 @@ fn numbers(captured: &Captured, row: &Row) -> Value {
         "zipper": row.faults.map(|f| fault(f.zipper.moving_db, f.zipper.rest_db)),
         "dip_db": row.faults.and_then(|f| f.dip_db).map(rounded),
         "excluded": {
-            "click": excluded(row, adds_sound, Noise::Click),
-            "zipper": excluded(row, adds_sound, Noise::Zipper),
+            "click": excluded(row, capture.declared(), Noise::Click),
+            "zipper": excluded(row, capture.declared(), Noise::Zipper),
         },
     })
 }
@@ -74,9 +71,7 @@ fn worst_of(all: &[Captured]) -> Value {
         .flat_map(|c| c.rows.iter().map(move |row| (c, row)))
         .collect();
     let of = |noise| {
-        let listed = rows
-            .iter()
-            .map(|&(c, row)| (row, c.capture.adds_sound.as_deref()));
+        let listed = rows.iter().map(|&(c, row)| (row, c.capture.declared()));
         worst(listed, noise).map(|(index, db)| {
             let (captured, row) = rows[index];
             json!({

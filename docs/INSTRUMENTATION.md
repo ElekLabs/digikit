@@ -1146,17 +1146,17 @@ keep them under `out/` and never commit them. The stored numbers are
   effects, from the kit after it. `reached` holds the lowest and highest position read.
 - A knob whose start is silent (filter closed, volume 0) is struck every 0.25 s: a voice that is
   silent for long ends.
-- A row is `unjudged` when the knob was not read over 90 % of its range, when a held note ended,
-  or when less than half of the movement holds a sounding note.
-- Struck notes: 50 ms before and after each start is not judged. An interval between two starts in
-  which the note does not sound through is not judged. `heard` is the share of the movement that
-  is left.
+- A row is `unjudged` when the knob was not read over 90 % of its range, or when the note ended.
+  A held note ends when it falls silent. A struck note ends when it is silent at a rest and sounds
+  at another rest with the knob at the same position: silence that the knob makes is judged.
+- Struck notes: 50 ms before and after each start is not judged.
 - A recording that ends early is judged up to its end. It is not filled with silence.
 
 A limit is taken from these rows with one rule, applied by `--judge`:
 
 - `excluded` says, for click and for zipper, why a row does not count: unjudged, a pitch knob,
-  a resting sound that hides the fault, or a knob declared with `addsSound` in `knobs.ts`.
+  a resting sound that hides the fault, or a knob declared in `knobs.ts` with `addsSound` or with
+  `nextNote` (the firmware applies it only to a new note).
 - `worst` is the highest level that a movement adds (6 dB or more over rest) among the rows
   that count.
 

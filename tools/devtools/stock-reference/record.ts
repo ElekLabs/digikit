@@ -40,6 +40,7 @@ async function recordKnob(device: Device, knob: Knob, course: Course, out: strin
         stimulus: samples(device) ? TONE : 'FM machine, initial sound, note',
         pitch: knob.pitch ?? false,
         struck: knob.struck ?? false,
+        next_note: knob.nextNote ?? false,
         adds_sound: knob.addsSound,
         ...moved,
       };

@@ -8,13 +8,9 @@ pub(crate) enum Noise {
     Zipper,
 }
 
-/// Why `row` does not count for `noise`; `None` when it does. `adds_sound` is the reason the knob was declared with, when
-/// moving it makes new sound by design.
-pub(crate) fn excluded<'a>(
-    row: &Row,
-    adds_sound: Option<&'a str>,
-    noise: Noise,
-) -> Option<&'a str> {
+/// Why `row` does not count for `noise`; `None` when it does. `declared` is the reason the knob table gives: the movement makes
+/// new sound by design, or takes effect only at a new note.
+pub(crate) fn excluded<'a>(row: &Row, declared: Option<&'a str>, noise: Noise) -> Option<&'a str> {
     let (click_hidden, zipper_hidden) = row.blind();
     let hidden = match noise {
         Noise::Click => click_hidden,
@@ -23,7 +19,7 @@ pub(crate) fn excluded<'a>(
     row.unjudged()
         .or(row.pitch.then_some("pitch knob"))
         .or(hidden.then_some("the resting sound hides it"))
-        .or(adds_sound)
+        .or(declared)
 }
 
 /// The highest level that the movement adds among the rows that count, with the index of its row.
@@ -32,7 +28,7 @@ pub(crate) fn worst<'a>(
     noise: Noise,
 ) -> Option<(usize, f64)> {
     rows.enumerate()
-        .filter(|(_, (row, adds_sound))| excluded(row, *adds_sound, noise).is_none())
+        .filter(|(_, (row, declared))| excluded(row, *declared, noise).is_none())
         .filter_map(|(index, (row, _))| {
             let faults = row.faults?;
             let fault = match noise {

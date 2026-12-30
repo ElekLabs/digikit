@@ -21,6 +21,8 @@ export interface Knob {
   pitch?: boolean;
   /** Read when a note starts, or silent at its start, where the voice ends: the note is struck every 0.25 s. */
   struck?: boolean;
+  /** The firmware applies the value only to a new note, so a movement is not heard in the note that sounds. */
+  nextNote?: boolean;
   /** Why moving the knob makes new sound by design: its rows do not count towards a limit. */
   addsSound?: string;
 }
@@ -70,7 +72,7 @@ function shared(cc: Partial<Record<string, number>>, sends: Sends): Knob[] {
 /** A device that plays samples: the sample machine's knobs. The main screen is its first source page. */
 export const SAMPLE_KNOBS: Knob[] = [
   { name: 'sample tune', page: [], encoder: 'A', cc: 16, pitch: true },
-  { name: 'sample start', page: [], encoder: 'E', cc: 20, struck: true },
+  { name: 'sample start', page: [], encoder: 'E', cc: 20, struck: true, nextNote: true },
   ...shared(
     {
       'filter frequency': 74,
