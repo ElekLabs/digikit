@@ -1,0 +1,134 @@
+/* The large steps: 16 in a row share the width, with a wider gap after each beat. */
+.mt-sequencer {
+  display: grid;
+  gap: 8px;
+}
+.mt-steps {
+  display: grid;
+  gap: 6px;
+  max-width: 36rem;
+}
+.mt-steps .mt-cells {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.mt-steps .mt-beat {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+.mt-step {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.mt-step:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.mt-step-number {
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.mt-step .mt-cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  /* a lit step fades after the position leaves it */
+  transition:
+    background-color 0.5s ease-out,
+    border-color 0.5s ease-out,
+    box-shadow 0.5s ease-out;
+}
+.mt-step:hover .mt-cell {
+  border-color: var(--ink-2);
+}
+.mt-step .mt-cell.rests,
+.mt-legend .mt-cell.rests {
+  border-width: 2px;
+}
+/* the position: the number is inverted and the step has a ring */
+.mt-step.at .mt-step-number {
+  background: var(--ink);
+  color: var(--panel);
+  font-weight: 700;
+}
+.mt-step.at .mt-cell {
+  border: 2px solid var(--ink);
+}
+/* a step that plays lights up as soon as the position reaches it */
+.mt-step.at .mt-cell.on {
+  border-color: #fff;
+  background: color-mix(in srgb, var(--action) 30%, #fff);
+  box-shadow:
+    0 0 0 2px var(--action),
+    0 0 14px 5px var(--action);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mt-step .mt-cell {
+    transition: none;
+  }
+}
+/* a trig that the user added or removed after the pass was made */
+.mt-step.changed .mt-cell,
+.mt-legend .mt-cell.changed {
+  outline: 2px dashed var(--ink-2);
+  /* inside the cell, clear of the steps beside it */
+  outline-offset: -4px;
+}
+.mt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--ink-3);
+}
+.mt-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mt-legend .mt-cell {
+  display: inline-block;
+}
+.mt-transport {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mt-pass-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mt-transport-pass {
+  min-width: 8ch;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--ink);
+}
+.mt-play {
+  min-width: 5rem;
+}
+.mt-tempo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--ink-2);
+}

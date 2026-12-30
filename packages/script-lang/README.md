@@ -3,7 +3,8 @@
 The compiler turns source text into a bytecode file or diagnostics (`compile` in `src/index.ts`).
 The language rules are in [docs/plans/generator-language.md](../../docs/plans/generator-language.md).
 [packages/script-vm](../script-vm/README.md) runs the bytes. Mantra ships the first script
-([mantra](../../modules/tool/digikit/mantra/README.md)). No editor uses the compiler yet.
+([mantra](../../modules/tool/digikit/mantra/README.md)). The script editor on mantra's
+Workbench page uses the compiler.
 
 | Stage | File | What it does |
 | --- | --- | --- |
@@ -14,6 +15,8 @@ The language rules are in [docs/plans/generator-language.md](../../docs/plans/ge
 | `runLimits` | `src/run-limits.ts` | too deep or too many registers is an error; too many turns or list words is a warning |
 | `writeFile` | `src/file-writer.ts` | the file format |
 | `scriptVm` | `src/script-vm.ts` | the JavaScript side of the interpreter's wasm build |
+| `namesAt` | `src/names/` | the names and types at a place, for an editor; also for a script that does not compile |
+| `scriptVmWasm` | `src/vm-wasm.ts` (import `@digi/script-lang/vm-wasm`) | the bytes of the wasm build, which the bundler puts in the bundle |
 
 The language adds two things to section 2 of the plan:
 

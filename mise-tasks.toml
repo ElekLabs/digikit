@@ -99,7 +99,7 @@ description = "Build a device's ready snapshot from the .syx alone: mise run emu
 
 ["wb:preview-assets"]
 hide = true
-depends = ["wasm:patchkit", "wasm:dkprof"]
+depends = ["wasm:patchkit", "wasm:dkprof", "wasm:script-vm"]
 run = "node apps/web/scripts/gen-modules.mjs --workbench-preview"
 
 ["wb:preview"]
@@ -108,7 +108,7 @@ run = "pnpm --filter @digi/desktop exec vite --config ui/preview/vite.config.ts"
 description = "Open the Workbench in a browser (http://127.0.0.1:5199/) with simulated devices and files; the state is in the address (?dev=ok|empty|noreply|error|slow&folder=files|empty|none&speed=3&mode=modules|samples&mkdir=0|1); screenshots: node tools/devtools/ui_shots.mjs"
 
 ["wb:preview:real"]
-depends = ["wasm:patchkit", "wasm:dkprof"]
+depends = ["wasm:patchkit", "wasm:dkprof", "wasm:script-vm"]
 run = [
   "node apps/web/scripts/gen-modules.mjs --workbench-preview --real-packs",
   "pnpm --filter @digi/desktop exec vite --config ui/preview/vite.config.ts",
@@ -136,6 +136,10 @@ description = "Build only the browser emulator core (WASM); the coupled core goe
 ["wasm:patchkit"]
 run = "pnpm nx:pilot run @digi/web:patchkit-wasm"
 description = "Build apps/web/public/patchkit.wasm (the patch tool; its `pk_needs` is the Transfer page's needs reader), dkupload.wasm and dksample.wasm through the cached Nx target (replayed when the inputs are unchanged)"
+
+["wasm:script-vm"]
+run = "pnpm nx:pilot run script-vm-wasm:wasm"
+description = "Build the generator language's interpreter as wasm, which mantra's script editor carries in its page"
 
 ["wasm:dkprof"]
 run = "node tools/nx/wasm.mjs --dkprof-only"

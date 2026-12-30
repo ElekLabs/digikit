@@ -12,14 +12,19 @@ beforeAll(async () => {
 afterAll(() => preview.stop());
 
 const SIZE: [number, number] = [1440, 900];
+/** The module pages in the pictures. */
+const MODULE_PAGES = ['Boot Screen', 'Boot Settings', 'Mantra', 'Project Manager', 'Shortcut Manager'];
 
 async function page(query: string) {
   const p = await preview.newPage(SIZE);
   await p.openClean(query);
   await p.workspaceOpen();
-  // the module pages of the sidebar arrive after the start; a failed start has none
+  // each module page comes to the sidebar when its file has loaded, in any order; a failed start has none
   if (!query.includes('boot=failed'))
-    await p.until(`document.body.innerText.includes('Project Manager')`, 'the module pages');
+    await p.until(
+      `${JSON.stringify(MODULE_PAGES)}.every((name) => document.body.innerText.includes(name))`,
+      'the module pages',
+    );
   await freeze(p);
   return p;
 }

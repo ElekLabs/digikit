@@ -79,6 +79,37 @@ device returns. A pass longer than a bar wraps at each bar.
 
 Preview it with no device: `mise run wb:preview`, then Mantra in the sidebar.
 
+### The Script tab
+
+The page's second tab (`workbench/script-editor/`). You write a generator in the
+[generator language](../../../../packages/script-lang/README.md) and see which steps play. It
+needs no device.
+
+- In the desktop Workbench, the editor, the compiler and the wasm load when the tab first opens.
+  The one-file page bundle (the page in a `.dkmod`) holds them from the start.
+- "Example" puts a short script or wander in the editor. It asks first when you changed the text.
+- A script chooses which trigs play. It cannot add notes: the device drops a trig that the script
+  leaves out.
+- The preview has the track length, the params and a step sequencer. Click a step to add or remove
+  a trig. Play runs pass after pass at the tempo (40 to 300 BPM). It makes no sound.
+- A change of the script, a param, a trig or the length takes effect at the next pass while it
+  plays.
+- The page does not save the text and cannot send it to a device
+  ([plan](../../../../docs/plans/generator-language.md) step 4). The preview runs on the page's
+  thread, so a very large script or a high pass number can delay the page.
+
+| File | What it does |
+| --- | --- |
+| `ScriptEditor.tsx`, `code-view.ts` | the component and the CodeMirror 6 editor |
+| `examples.ts`, `ExampleChoice.tsx` | the example scripts (wander is the module's file) and their buttons |
+| `script-check.ts` | compiles the text 300 ms after typing stops |
+| `completions.ts`, `hover-help.ts` | help from the built-in table and `namesAt` |
+| `script-run.ts` | joins the interpreter, the passes and the playback |
+| `preview-passes.ts` | makes each pass from the one before on the wasm interpreter |
+| `playback.ts` | moves the position at the tempo |
+| `preview-settings.ts` | keeps the trigs, the length, the tempo and the params |
+| `shown-steps.ts` | the state of each step: plays, rests or empty |
+
 ## Timing
 
 - Mantra sends the steps of pass N + 1 during pass N.
@@ -186,6 +217,10 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page on dk_focu
 - Integration: the device page (`page/mantra_page_*-driver.c`), and spiral, gravity and wander on
   the wasm interpreter (`generator/generators-as-scripts.integration.test.ts`).
 - Workbench page: `mantra-store.page.test.ts` and `mantra.page.test.ts`.
+- Script tab: `script-completions.test.ts`, `script-diagnostics.test.ts`,
+  `script-preview-passes.test.ts`, `script-playback.test.ts` and `script-run.test.ts` (unit), `script-editor.page.test.ts`
+  (the editor with a fake interpreter), `script-preview.integration.test.ts` (the examples on the
+  real wasm).
 - Device: `wander.device.test.ts` (the script and Freeze), `freeze.device.test.ts`, and
   `rested-steps-silent.device.test.ts` (audio: rested steps are silent).
 
