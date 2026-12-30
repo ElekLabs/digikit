@@ -1768,10 +1768,12 @@ version = "0.0.1"
 dependencies = [
  "device-profile",
  "dkprof",
+ "dksample",
  "patchkit-build",
  "patchkit-firmware",
  "patchkit-gen",
  "patchkit-module",
+ "patchkit-src-id",
  "serde",
  "serde_json",
  "sha2",

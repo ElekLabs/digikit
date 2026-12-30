@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "elektron-native-boot",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "cache": false,
+      "metadata": {
+        "features": "diagnostic-profile,diagnostic-events"
+      }
+    }
+  }
+}

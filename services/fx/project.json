@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-svc-fx",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain/module.toml",
+      "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain/src/**/*",
+      "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain/build/gen/module_ids.h",
+      "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain-b/module.toml",
+      "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain-b/src/**/*",
+      "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain-b/build/gen/module_ids.h",
+      "{workspaceRoot}/tests/fixtures/records/lowered.golden"
+    ]
+  },
+  "targets": {
+    "rust-tests": {
+      "metadata": {
+        "packs": {
+          "kind": "effect"
+        }
+      }
+    }
+  }
+}

@@ -34,7 +34,9 @@
         "{workspaceRoot}/tools/patchkit/compiler-store.mjs",
         "{workspaceRoot}/tools/patchkit/compiler-release.mjs",
         "{workspaceRoot}/tools/patchkit/process-claim.mjs",
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "outputs": ["{workspaceRoot}/dist/gcc-wasm"],
       "options": {
@@ -52,12 +54,21 @@
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/tools/patchkit/gcc_wasm_inputs.mjs",
         "{workspaceRoot}/packages/workbench-core/src/library/wasm/file-bundle.ts",
-        { "dependentTasksOutputFiles": "dist/gcc-wasm/**/*" },
-        { "runtime": "node -p 'process.version'" },
-        { "externalDependencies": [] }
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm/**/*"
+        },
+        {
+          "runtime": "node -p 'process.version'"
+        },
+        {
+          "externalDependencies": []
+        }
       ],
       "outputs": ["{workspaceRoot}/dist/gcc-wasm-inputs"],
-      "options": { "command": "node tools/patchkit/gcc_wasm_inputs.mjs", "cwd": "." }
+      "options": {
+        "command": "node tools/patchkit/gcc_wasm_inputs.mjs",
+        "cwd": "."
+      }
     },
     "objects-check": {
       "executor": "nx:run-commands",
@@ -81,15 +92,21 @@
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/patchkit" },
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/patchkit"
+        },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
-        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
+        {
+          "runtime": "node tools/nx/toolchain-pins.mjs rust"
+        },
         {
           "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": ["cli"],
       "outputs": [],
@@ -147,9 +164,15 @@
         {
           "dependentTasksOutputFiles": "dist/patchkit/patchkit"
         },
-        { "runtime": "node tools/nx/firmware-hash.mjs --stock" },
-        { "env": "DIGI_FIRMWARE_DIR" },
-        { "externalDependencies": [] }
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --stock"
+        },
+        {
+          "env": "DIGI_FIRMWARE_DIR"
+        },
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": ["cli"],
       "outputs": [],
@@ -169,7 +192,9 @@
           "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": ["cli"],
       "outputs": ["{workspaceRoot}/dist/ports/*.dkport"],
@@ -189,7 +214,9 @@
           "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": ["cli"],
       "outputs": ["{workspaceRoot}/dist/ports-test/*.dkport"],
@@ -214,7 +241,9 @@
           "dependentTasksOutputFiles": "**/*.dks",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": [
         "patchkit-tools:cli",
@@ -242,7 +271,9 @@
         "jsToolchain",
         "{workspaceRoot}/tools/nx/wasm.mjs",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --whole" },
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --whole"
+        },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         "{workspaceRoot}/sdk/decl/**/*.toml",
@@ -256,7 +287,9 @@
         {
           "runtime": "command -v wasm-opt >/dev/null && wasm-opt --version || echo no-wasm-opt"
         },
-        { "externalDependencies": ["smol-toml"] }
+        {
+          "externalDependencies": ["smol-toml"]
+        }
       ],
       "outputs": [
         "{workspaceRoot}/apps/web/public/patchkit.wasm",
@@ -267,6 +300,112 @@
         "command": "node tools/nx/wasm.mjs --patchkit-only",
         "cwd": "."
       }
+    },
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "metadata": {
+        "lib": true
+      },
+      "options": {
+        "env": {
+          "DIGI_REQUIRE_TOOLCHAINS": "1"
+        }
+      }
+    },
+    "cli": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "...",
+        "buildSources",
+        "{workspaceRoot}/config/test-source-patterns.json",
+        "{workspaceRoot}/tools/nx/test-source.mjs",
+        "{workspaceRoot}/sdk/proto/**/*",
+        "{workspaceRoot}/tools/nx/firmware-hash.mjs",
+        {
+          "env": "CF_NATIVE_DIR"
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --cf-native"
+        },
+        "notCompiled",
+        "compileSource",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/patchkit"
+        },
+        "{workspaceRoot}/.cargo/**/*",
+        "{workspaceRoot}/rust-toolchain*",
+        "rustEnv",
+        {
+          "env": "CARGO_BUILD_RUSTFLAGS"
+        },
+        {
+          "env": "CARGO_HOME"
+        }
+      ],
+      "parallelism": true,
+      "outputs": ["{workspaceRoot}/dist/patchkit/patchkit", "{workspaceRoot}/dist/bytes/patchkit-test-*.key"],
+      "options": {
+        "commands": [
+          "cargo build -p patchkit --release --offline --target-dir dist/cargo",
+          "mkdir -p dist/patchkit && cp dist/cargo/release/patchkit dist/patchkit/patchkit.tmp.$$ && mv -f dist/patchkit/patchkit.tmp.$$ dist/patchkit/patchkit",
+          "node tools/nx/patchkit-key.mjs"
+        ],
+        "parallel": false,
+        "cwd": "."
+      }
+    },
+    "pack-verdicts": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/pack-verdicts.mjs",
+        "cwd": "."
+      },
+      "cache": false,
+      "parallelism": true,
+      "description": "Writes dist/bytes/pack-verdicts.json: the `patchkit needs` verdict of each pack in tests/regression/runtime/needs-packs.json. Under a second, uncached: the file it writes is part of the key of the device tasks that read it.",
+      "inputs": [
+        "{workspaceRoot}/tools/nx/pack-verdicts.mjs",
+        "{workspaceRoot}/tests/regression/runtime/needs-packs.json",
+        {
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
+          "transitive": true
+        }
+      ],
+      "dependsOn": ["cli", "..."],
+      "metadata": {
+        "packsFrom": "tests/regression/runtime/needs-packs.json"
+      },
+      "outputs": ["{workspaceRoot}/dist/bytes/pack-verdicts.json"]
+    },
+    "device-profiles": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/device-profiles.mjs",
+        "cwd": "."
+      },
+      "cache": false,
+      "parallelism": true,
+      "description": "Writes dist/bytes/images-<stem>-profile.sha256 for every device file: the digest of each table of devices/<stem>.toml but its patch sets. No image is built, so a device task reads the profile of every device without waiting for another device's images. Under a second, uncached: the files it writes are part of the key of every device task.",
+      "inputs": [
+        "{workspaceRoot}/tools/nx/device-profiles.mjs",
+        "{workspaceRoot}/tools/nx/device-tables.mjs",
+        "{workspaceRoot}/tools/nx/device-files.mjs",
+        "{workspaceRoot}/tools/nx/graph-build.mjs",
+        "{workspaceRoot}/devices/*.toml",
+        {
+          "externalDependencies": ["smol-toml"]
+        }
+      ],
+      "outputs": ["{workspaceRoot}/dist/bytes/images-*-profile.sha256"]
     }
+  },
+  "namedInputs": {
+    "reads": ["{workspaceRoot}/modules/**/workbench/*.proto"]
+  },
+  "metadata": {
+    "deviceImages": true
   }
 }

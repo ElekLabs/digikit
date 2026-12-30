@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-svc-shortcuts",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/tests/fixtures/modules/shortcut-demo/module.toml",
+      "{workspaceRoot}/tests/fixtures/modules/shortcut-demo/src/**/*",
+      "{workspaceRoot}/tests/fixtures/modules/shortcut-demo/build/gen/module_ids.h"
+    ]
+  }
+}

@@ -70,7 +70,7 @@ describe('judge', () => {
     expect(r.fail).toBe(true);
     expect(r.out).toHaveLength(1);
     expect(r.out[0]).toMatch(
-      /^src\/lib\.rs:712: .*"sharc" of c.*TEST_FEATURES in tools\/nx\/cargo\.mjs \(\{ 'c': 'sharc' \}\)/,
+      /^src\/lib\.rs:712: .*"sharc" of c.*rust-tests\.metadata\.features in the project\.json of c/,
     );
   });
 

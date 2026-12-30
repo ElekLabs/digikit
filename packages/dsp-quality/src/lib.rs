@@ -4,6 +4,7 @@ pub(crate) mod audio;
 mod baseline;
 mod cases;
 mod context;
+mod control;
 mod fingerprint;
 mod format;
 mod fx;
@@ -19,20 +20,25 @@ mod preview;
 mod progress;
 mod py_random;
 mod report;
-mod sheet;
+mod result;
 mod source;
 mod spectrum;
 mod subject;
+mod suite;
 mod takes;
 
+pub use control::{CANCELLED, Control, RunProgress};
 pub use measure::{
     Difference, FLOOR_DB, Fault, MotionFaults, Moving, db, difference, motion_faults, peak,
     residual, rms, without,
 };
-pub use motion::ParameterPath;
+pub use motion::{ParameterPath, recording_course};
 pub use preview::render_configured_ab;
 pub use progress::{CasePlan, Progress, ProgressSink, Stage};
 pub use report::{Attachments, Format, QualityRun, run_checks, write_report};
-pub use sheet::{BaselineOptions, write_baseline};
+pub use result::{Look, Report, ReportSet, emit, read_set, text};
 pub use source::QualityModule;
+pub use suite::{
+    BaselineOptions, report_page, run_baseline, source_digest, write_baseline, write_captured,
+};
 pub use takes::{CheckResult, TAKE_RATE, Take, check_takes};

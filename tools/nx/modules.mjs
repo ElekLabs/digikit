@@ -29,7 +29,7 @@ import {
   testOnlyOwners,
 } from './module-index.mjs';
 import { createNodesV2 as deviceTargets } from './plugins/device-targets.mjs';
-import { standaloneRustTests } from './cargo.mjs';
+import { standaloneRustTests } from './rust-inputs.mjs';
 import {
   DEVICE_FACTS,
   DSP_FINGERPRINT,

@@ -1,7 +1,7 @@
 // The members of the Cargo workspace, in the order of Cargo.toml. A member written `folder/*` stands for every folder under `folder` that holds a Cargo.toml (Cargo's own glob rule,
 // the only glob the workspace uses): a service is a folder, and no line of the workspace names it.
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { read } from './toml.mjs';
 import { once } from './graph-build.mjs';
 
@@ -23,3 +23,28 @@ export const workspaceMembers = (workspaceRoot) =>
     }
     return out;
   });
+
+const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
+
+/** Normalized repo-relative roots of the path dependencies of a crate (all dependency tables). */
+export const pathDeps = (workspaceRoot, crateRoot, kinds = KINDS) => {
+  const t = read(workspaceRoot, join(crateRoot, 'Cargo.toml'));
+  const tables = [t, ...Object.values(t.target ?? {})].flatMap((s) => kinds.map((k) => s[k] ?? {}));
+  const deps = tables.flatMap((tbl) =>
+    Object.values(tbl)
+      .filter((d) => d?.path)
+      .map((d) => normalize(join(crateRoot, d.path))),
+  );
+  return [...new Set(deps)];
+};
+
+/** Package names of the path dependencies of a crate, transitively. */
+export const pathDepNames = (workspaceRoot, crateRoot, kinds = KINDS, seen = new Set()) => {
+  for (const dep of pathDeps(workspaceRoot, crateRoot, kinds)) {
+    const { name } = read(workspaceRoot, join(dep, 'Cargo.toml')).package;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    pathDepNames(workspaceRoot, dep, kinds, seen);
+  }
+  return [...seen].toSorted();
+};

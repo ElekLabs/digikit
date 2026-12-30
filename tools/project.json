@@ -161,6 +161,7 @@
         "{workspaceRoot}/tools/devtools/wb*.mjs",
         "{workspaceRoot}/tools/devtools/hooks/*.mjs",
         "{workspaceRoot}/tools/devtools/tests/*",
+        "{workspaceRoot}/tools/devtools/stock-reference/*.ts",
         "{workspaceRoot}/tools/patchkit/browser_build/id-list.mjs",
         "{workspaceRoot}/packages/workbench-core/src/**/*.ts",
         "{workspaceRoot}/packages/dk-session/src/**/*.ts",

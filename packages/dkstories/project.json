@@ -31,7 +31,9 @@
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/packages/devices/src/**/*",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/dkstories" }
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/dkstories"
+        }
       ],
       "outputs": [],
       "options": {
@@ -59,6 +61,9 @@
         "command": "node packages/dkstories/cli/stories.mjs manifest",
         "cwd": "."
       }
+    },
+    "rust-clippy": {
+      "cache": false
     }
   }
 }

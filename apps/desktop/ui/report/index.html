@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-theme="__DSP_THEME__" data-palette="__DSP_PALETTE__">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; media-src data:"
+    />
+    <title>DSP baseline</title>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="application/json" id="dsp-report-data">
+      __DSP_REPORT_DATA__
+    </script>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

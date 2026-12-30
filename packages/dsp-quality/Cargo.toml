@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 device-profile = { path = "../emulator/device-profile" }
+dksample = { path = "../dksample" }
 dkprof = { path = "../dkprof" }
 patchkit-firmware = { path = "../patchkit-firmware" }
 patchkit-build = { path = "../patchkit-build" }
@@ -20,6 +21,9 @@ sharc-native = { path = "../emulator/sharc" }
 sharc-peer = { path = "../emulator/sharc-peer", features = ["host"] }
 sharc-rig = { path = "../sharc-rig", default-features = false }
 toml = "0.9"
+
+[build-dependencies]
+patchkit-src-id = { path = "../patchkit-src-id" }
 
 [lints]
 workspace = true

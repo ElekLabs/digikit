@@ -79,6 +79,7 @@ apps/web/public/emulator-core-sharc.wasm
 # Directories here, symlinks in lane worktrees (tools/devtools/worktree-setup.sh): no trailing slash.
 apps/web/.local
 apps/web/dist
+apps/desktop/ui/dist-report/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
 
