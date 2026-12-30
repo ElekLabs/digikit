@@ -1,30 +1,16 @@
 /**
  * Sound checks of a module: `modules/<kind>/<name>/tests/rig/*.toml` (docs/TESTING.md "Sound checks").
  *
- * A file holds `[[case]]` tables. A machine case plays notes through core/dsp-voice (`[[case.step]]`: note, velocity, parameter words by
- * manifest id, blocks, trigger, release) and an effect case runs an input through core/fx (`[case.input]`, `[[case.step]]` with the effect's
- * float parameters). Every block is held to the implicit rules (the call returns, the context registers and the guard are fine, the module
+ * A file holds `[[case]]` tables of a machine: a case plays notes through core/dsp-voice (`[[case.step]]`: note, velocity, parameter words by
+ * manifest id, blocks, trigger, release). Effects have test files in TypeScript (`tests/dsp/*.dsp.ts`, packages/dsp-test). Every block is held to the implicit rules (the call returns, the context registers and the guard are fine, the module
  * wrote only its own memory, the output is finite); the `[[case.check]]` tables add the sound: level, pitch, decay, tones, the comparison
  * with a reference table. A check names its `kind` and may limit itself to `blocks = [first, end)` of the case.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
-import {
-  FS,
-  amplitudeAt,
-  decayTime,
-  maxAbsDiff,
-  mean,
-  peak,
-  phaseDrift,
-  pitchByBandpass,
-  pitchByCrossings,
-  projectTone,
-  rms,
-} from '@digi/signal';
+import { FS, decayTime, maxAbsDiff, mean, peak, pitchByBandpass, pitchByCrossings, rms } from '@digi/signal';
 import { readF32, wordsHash } from './analysis.ts';
-import { signalBlock } from './checks.ts';
 import { classify, fingerprintFile, readRef, rigKey, writeRef, cacheDir } from './fingerprint.ts';
 import {
   asV1,
@@ -37,14 +23,12 @@ import {
   type FingerprintV2,
 } from './pcmpin.ts';
 import { plotPng, writePng, writeWav } from './plot.ts';
-import { REC, RECORDS, f2w, nw } from './context.ts';
+import { REC, RECORDS, nw } from './context.ts';
 import { PLANE_L, PLANE_R, TOKEN, publish, writePlanes } from './samplepool.ts';
-import { FX_STATE_GUARD_WORDS, MIX, P0, FxRig } from './fx.ts';
 import { MachineRig } from './machine.ts';
 import type { RigOpener } from './ops.ts';
 import { linkedSha256 } from './place.ts';
-import { PyRandom } from './prng.ts';
-import { DEVICES, claimedVoiceCost, fxSpec, machineSpec, type Device } from './spec.ts';
+import { DEVICES, claimedVoiceCost, machineSpec, type Device } from './spec.ts';
 import { errorText } from '@digi/error-text';
 
 export type Toml = Record<string, unknown>;
@@ -111,13 +95,8 @@ export interface RigFile {
 
 /** What a case produced, block by block. */
 export interface Trace {
-  kind: 'machine' | 'fx';
-  /** per block: the observed output (machine: 32 samples; effect: 64, left then right, of `observe`) */
+  /** per block, the voice's 32 output samples */
   out: number[][];
-  /** per block, an effect's input (64) */
-  input: number[][];
-  /** per block, an effect's master after the hook (64) */
-  master: number[][];
   instructions: number[];
   /** a machine's voice cost in its module.toml for the device (`machines.voice_cost`), if it claims one */
   claimedCost?: number;
@@ -126,17 +105,12 @@ export interface Trace {
   /** the first break of an implicit rule, or null */
   failure: string | null;
   linkedSha256?: string;
-  /** per block, which step it belongs to */
-  stepOf: number[];
   /** a machine's odd voice (DT2, `right = true`): the right channel, 32 samples a block */
   right?: number[][];
   /** a machine with a sample pool: the six cursor words of the voice's state block after each block */
   cursor?: (number | null)[][];
   /** a machine that publishes its playhead: the word `_dk_playhead` after each block (the rig clears it afterwards, as the block tail of core/dsp-link does) */
   playhead?: number[];
-  /** an effect: the words of its `dk_fx_desc` and the first 1024 words of its state block after the last block */
-  desc?: number[];
-  state?: (number | null)[];
 }
 
 export interface CheckResult {
@@ -188,9 +162,6 @@ export interface RunOptions {
   only?: string;
 }
 
-const FX_INPUT: Toml = { kind: 'silence' };
-const FX_SEED = 0xd1617;
-
 const words = (params: Record<string, number>): [string, number][] => Object.entries(params);
 
 async function runMachine(
@@ -211,18 +182,14 @@ async function runMachine(
     open: o.open,
   });
   const trace: Trace = {
-    kind: 'machine',
     claimedCost: claimedVoiceCost(module, device),
     out: [],
     right: [],
     cursor: [],
     playhead: [],
-    input: [],
-    master: [],
     instructions: [],
     active: [],
     failure: null,
-    stepOf: [],
   };
   try {
     if (o.onCase) trace.linkedSha256 = linkedSha256(rig.built);
@@ -265,7 +232,7 @@ async function runMachine(
       extra.push([phWord, 1]);
     }
     let first = true;
-    for (const [si, step] of steps.entries()) {
+    for (const step of steps) {
       for (const [target, off, value] of step.pokes ?? []) rig.poke(poolAt(target, off), value);
       if (step.params) rig.setParams(words(step.params));
       if (step.note !== undefined || step.vel !== undefined || first) rig.setNote(step.note ?? 60, step.vel ?? 100);
@@ -288,7 +255,6 @@ async function runMachine(
           trace.failure = `${c.name} block ${trace.out.length - 1}: the pool's count word is ${b.extra[1]![0]}, not 0`;
         trace.instructions.push(b.instructions);
         trace.active.push(b.active);
-        trace.stepOf.push(si);
         trace.failure ??= implicitMachine(c.name, trace.out.length - 1, b, rig.stepLimit);
       }
     }
@@ -313,116 +279,6 @@ function implicitMachine(
   return bad < 0 ? null : `${at}: output sample ${bad} is not finite`;
 }
 
-/** The input of block k of an effect: 64 floats, left then right. */
-function inputBlock(input: Toml, k: number, table: number[] | undefined, rng: PyRandom): number[] {
-  const kind = String(input.kind);
-  if (kind === 'table') return table!.slice(k * 64, k * 64 + 64);
-  if (kind === 'sin-index') {
-    // 0.25 sin(k + i) for i = 0 .. 63: no two blocks alike, no tone
-    return Array.from({ length: 64 }, (_, i) => Math.fround(0.25 * Math.sin(k + i)));
-  }
-  if (kind === 'sine') {
-    const f = num(input, 'freq');
-    const amp = num(input, 'amp', 0.5);
-    const left = Array.from({ length: 32 }, (_, i) =>
-      Math.fround(amp * Math.sin((2 * Math.PI * f * (k * 32 + i)) / FS)),
-    );
-    return [...left, ...left];
-  }
-  if (kind === 'square-noise') {
-    // the left channel a square of 997 Hz, the right channel random signs, both at `amp`
-    const amp = num(input, 'amp', 1);
-    const left = Array.from(
-      { length: 32 },
-      (_, i) => amp * Math.sign(Math.sin((2 * Math.PI * 997 * (k * 32 + i)) / FS)),
-    );
-    const right = Array.from({ length: 32 }, () => amp * rng.choice([-1, 1]));
-    return [...left, ...right].map(Math.fround);
-  }
-  return signalBlock(kind, k, rng);
-}
-
-async function runFx(module: string, device: Device, c: RigCase, dir: string, o: RunOptions): Promise<Trace> {
-  const spec = fxSpec(module);
-  if (!spec) throw new Error(`${module} is no effect`);
-  const steps: Step[] = c.step ?? [{}];
-  const input = c.input ?? FX_INPUT;
-  const table = input.kind === 'table' ? readF32(readFileSync(path.join(dir, String(input.file)))) : undefined;
-  const mix = typeof c.mix === 'number' ? c.mix : 0x3f800000;
-  const first = (steps[0]!.params_f32 as number[] | undefined) ?? [];
-  const rig = await FxRig.open(
-    [{ pc: spec.process, state: spec.state, desc: spec.desc, params: first.map(f2w), mix }],
-    {
-      sources: spec.sources,
-      device,
-      recordStores: true,
-      open: o.open,
-    },
-  );
-  const trace: Trace = {
-    kind: 'fx',
-    out: [],
-    input: [],
-    master: [],
-    instructions: [],
-    active: [],
-    failure: null,
-    stepOf: [],
-  };
-  const observe = c.observe === 'master' ? 'master' : 'scratch';
-  const desc = rig.descWords(spec.desc);
-  trace.desc = desc;
-  const words = Math.floor(desc[3]! / 4);
-  const checkedWords =
-    words >= 1024 && c.check?.some((check) => check.kind === 'state-untouched-beyond')
-      ? words + FX_STATE_GUARD_WORDS
-      : 1024;
-  // `state_fill`: every word of the declared state starts with this value instead of the rig's poison
-  if (typeof c.state_fill === 'number') rig.fillState(0, c.state_fill, Math.floor(desc[3]! / 4));
-  const total = steps.reduce((n, st) => n + (st.blocks ?? 1), 0);
-  const rng = new PyRandom(Number(c.seed ?? FX_SEED));
-  let faults = 0;
-  try {
-    if (o.onCase) trace.linkedSha256 = linkedSha256(rig.built);
-    let k = 0;
-    for (const [si, step] of steps.entries()) {
-      ((step.params_f32 as number[] | undefined) ?? []).forEach((v, j) => rig.setRowWord(0, P0 + j, f2w(v)));
-      // `mix` of a step: a float32 word written to the row before the step's first block (the run-time change of the MIX knob)
-      if (typeof step.mix === 'number') rig.setRowWord(0, MIX, step.mix);
-      // `ramp_f32` of a step: [from, to]; parameter 0 takes a new value each block, from `from` in the first to `to` in the last of the step's blocks
-      const ramp = step.ramp_f32 as [number, number] | undefined;
-      const nb = step.blocks ?? 1;
-      for (let n = 0; n < nb; n++, k++) {
-        if (ramp) rig.setRowWord(0, P0, f2w(ramp[0] + ((ramp[1] - ramp[0]) * n) / Math.max(1, nb - 1)));
-        const x = inputBlock(input, k, table, rng);
-        const last = k === total - 1;
-        const b = await rig.block(x, 'friendly', {}, last ? [[rig.stateAddress(0), checkedWords]] : []);
-        if (last) trace.state = b.extra[0];
-        trace.input.push(x);
-        trace.master.push(b.master);
-        trace.out.push(observe === 'master' ? b.master : b.scratch);
-        trace.instructions.push(b.instructions);
-        trace.stepOf.push(si);
-        const at = `${c.name} block ${k}`;
-        if (trace.failure === null) {
-          if (!b.returned) trace.failure = `${at}: the hook did not return (halt ${b.halt})`;
-          else if (b.faults[0] !== faults) trace.failure = `${at}: the adapter refused the block`;
-          else if (b.ctxBad.length || b.regsBad.length)
-            trace.failure = `${at}: registers ${[...b.ctxBad, ...b.regsBad].join(',')} did not come back`;
-          else {
-            const stray = rig.foreignStores(desc[5]!, b.stores);
-            if (stray.length) trace.failure = `${at}: the module wrote memory it does not own (${stray.join('; ')})`;
-          }
-        }
-        faults = b.faults[0]!;
-      }
-    }
-  } finally {
-    await rig.close();
-  }
-  return trace;
-}
-
 // ---- the checks -----------------------------------------------------------------------------------------------------------------
 
 /** int16 little-endian words. */
@@ -437,12 +293,9 @@ function inRange(what: string, value: number, c: Toml): string | null {
   return null;
 }
 
-/** The signal a check looks at: the output blocks of its range, one channel of an effect (left unless `channel`). */
+/** The signal a check looks at: the output blocks of its range, the odd voice's for `channel = "right"`. */
 function signal(t: Trace, c: Check): number[] {
-  if (t.kind === 'machine') return slice(c.channel === 'right' ? (t.right ?? []) : t.out, c.blocks);
-  const ch = typeof c.channel === 'string' ? c.channel : 'left';
-  const part = (b: number[]) => (ch === 'right' ? b.slice(32) : ch === 'both' ? b : b.slice(0, 32));
-  return slice(t.out.map(part), c.blocks);
+  return slice(c.channel === 'right' ? (t.right ?? []) : t.out, c.blocks);
 }
 
 /** Writes `out.wav` and `plot.png` of a rig output that differs from its pin into `out/rig/<key>/`; returns the line that names them. */
@@ -562,19 +415,6 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
         ? null
         : `the largest difference to ${String(c.file)} is ${d} (limit ${num(c, 'atol')})`;
     }
-    case 'scales-input': {
-      // an effect's output is its input times `gain`: the largest error is within `rel_peak` (default 2**-20, the bound of tools/patchkit/hook_ab.py) of the peak of the reference
-      const ref = signal({ ...t, out: t.input }, c).map((v) => v * num(c, 'gain'));
-      const err = maxAbsDiff(x(), ref);
-      const referencePeak = peak(ref);
-      const relPeak = num(c, 'rel_peak', 2 ** -20);
-      const bound = relPeak * referencePeak;
-      observed({ maxAbsDiff: err, referencePeak });
-      expected({ rel_peak: relPeak, maxAbsDiff: bound });
-      return err <= bound
-        ? null
-        : `the output is not the input times ${num(c, 'gain')}: error ${err} is above ${bound} (${relPeak} of the reference peak ${referencePeak})`;
-    }
     case 'same-as': {
       // Tolerant pin (fingerprint v2, `exact` not set): the fingerprint with its tolerances decides. Exact pin, a v1 fingerprint or none: the hash decides.
       const samples = x();
@@ -628,49 +468,6 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       return worst <= max
         ? null
         : `${worst} instructions in a block (${typeof c.of === 'string' ? c.of : 'steady'}), limit ${max}`;
-    }
-    case 'tone': {
-      const y = x();
-      const skip = num(c, 'skip_blocks', 0) * 32;
-      const wanted = amplitudeAt(y, num(c, 'freq'), skip);
-      observed({ amplitude: wanted });
-      if (Math.abs(wanted - num(c, 'amp')) > num(c, 'tol'))
-        return `the tone at ${num(c, 'freq')} Hz has amplitude ${wanted}, wanted ${num(c, 'amp')} (tolerance ${num(c, 'tol')})`;
-      if (hasNum(c, 'image_freq')) {
-        const image = amplitudeAt(y, num(c, 'image_freq'), skip);
-        const db = 20 * Math.log10(wanted / image);
-        observed({ imageAmplitude: image, imageDbDown: db });
-        if (db < num(c, 'image_db_min'))
-          return `the image at ${num(c, 'image_freq')} Hz is only ${db.toFixed(1)} dB down (wanted ${num(c, 'image_db_min')})`;
-      }
-      return null;
-    }
-    case 'tone-stable': {
-      // the tone at `freq` keeps its level and phase over `windows` windows of `window_blocks` blocks spread over the run
-      const n = num(c, 'windows', 8);
-      const len = num(c, 'window_blocks', 400);
-      const y = signal(t, { ...c, blocks: undefined });
-      const total = y.length / 32;
-      const amps: number[] = [];
-      const phases: number[] = [];
-      for (let i = 0; i < n; i++) {
-        const b0 = Math.round((i * (total - len)) / (n - 1));
-        const p = projectTone(y.slice(b0 * 32, (b0 + len) * 32), num(c, 'freq'), b0 * 32);
-        amps.push(p.amplitude);
-        phases.push(p.phase);
-      }
-      const spread = Math.max(...amps) - Math.min(...amps);
-      observed({ amplitude: amps[0], amplitudeSpread: spread });
-      expected({ windows: n, window_blocks: len });
-      if (spread >= num(c, 'amp_spread'))
-        return `the amplitude moves by ${spread} over the run (limit ${num(c, 'amp_spread')})`;
-      if (Math.abs(amps[0]! - num(c, 'amp')) >= num(c, 'tol'))
-        return `the tone has amplitude ${amps[0]}, wanted ${num(c, 'amp')}`;
-      const drift = phaseDrift(phases);
-      observed({ phaseDriftRadians: drift });
-      return drift < num(c, 'phase_drift')
-        ? null
-        : `the phase drifts by ${drift} rad over the run (limit ${num(c, 'phase_drift')})`;
     }
     case 'cursor': {
       // a word of the voice's state block after `block`: `equals`, within `tol` (the word read as signed with `signed`)
@@ -786,27 +583,6 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
         ? null
         : `sample ${num(c, 'index', 0)} of block ${num(c, 'block')} is ${v}, limit ${num(c, 'max')}`;
     }
-    case 'description': {
-      const want = c.words as number[];
-      const got = (t.desc ?? []).slice(0, want.length);
-      observed({ words: got });
-      return JSON.stringify(got) === JSON.stringify(want)
-        ? null
-        : `the description words are ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`;
-    }
-    case 'state-word': {
-      const v = t.state?.[num(c, 'index')];
-      observed({ word: v ?? null });
-      return v === num(c, 'equals') ? null : `state word ${num(c, 'index')} is ${v}, wanted ${num(c, 'equals')}`;
-    }
-    case 'state-untouched-beyond': {
-      // every state word from the declared size on still holds the poison the rig put there: the effect wrote only its declared state
-      const from = Math.floor((t.desc?.[3] ?? 0) / 4);
-      const bad = (t.state ?? []).findIndex((w, i) => i >= from && w !== num(c, 'poison', 0x7fc00001) >>> 0);
-      observed({ declaredWords: from, firstChangedWord: bad < 0 ? null : bad, value: t.state?.[bad] ?? null });
-      expected({ poison: num(c, 'poison', 0x7fc00001) >>> 0 });
-      return bad < 0 ? null : `state word ${bad} (declared size ${from} words) was written`;
-    }
     case 'differs': {
       const a = slice(t.out, c.blocks);
       const other = slice(t.out, c.other as [number, number]);
@@ -814,23 +590,6 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       observed({ maxAbsDiff: diff });
       expected({ equal: false });
       return diff > 0 ? null : 'the two block ranges are equal';
-    }
-    case 'master-equals-input':
-    case 'master-equals-scratch': {
-      const input = c.kind === 'master-equals-input';
-      const reference = input ? t.input : t.out;
-      const from = num(c, 'from_block', 0);
-      expected({ from_block: from, equal: true });
-      for (let k = from; k < t.master.length; k++) {
-        const i = t.master[k]!.findIndex((v, i) => v !== reference[k]![i]);
-        if (i < 0) continue;
-        observed({ equal: false, block: k, sample: i, master: t.master[k]![i], reference: reference[k]![i] });
-        return input
-          ? `the master differs from the input in block ${k}`
-          : `the master differs from the effect output in block ${k} (observe = "scratch")`;
-      }
-      observed({ equal: true });
-      return null;
     }
     case 'voice-ends': {
       // the voice record's ACTIVE byte goes to 0 within `within` blocks, not before block `after`, and the mark is cleared with it
@@ -879,7 +638,7 @@ type DetailedCheck = CheckResult & CheckMeasurements;
 export interface RigCaseEvidence {
   case: string;
   device: string | null;
-  tap: 'voice' | 'voice-stereo' | 'fx-master' | 'fx-scratch';
+  tap: 'voice' | 'voice-stereo';
   status: 'pass' | 'fail' | 'skip' | 'error';
   message?: string;
   settings: Omit<RigCase, 'name' | 'check'>;
@@ -894,7 +653,7 @@ function counts(t: Trace) {
   return {
     blocks: t.out.length,
     instructionUnit: 'rig-instruction' as const,
-    instructionScope: t.kind === 'fx' ? 'FX adapter call' : t.right?.length ? 'primary voice only' : 'voice call',
+    instructionScope: t.right?.length ? 'primary voice only' : 'voice call',
     totalInstructions: instructions.reduce((total, next) => total + next, 0),
     firstBlockInstructions: instructions[0] ?? null,
     worstBlockInstructions: instructions.reduce<number | null>(
@@ -904,22 +663,17 @@ function counts(t: Trace) {
   };
 }
 
-/** Run every case of a file for the devices it names (both when it names none; an effect, on each device its manifest builds DSP for) and check it. */
+/** Run every case of a file for the devices it names (both when it names none) and check it. */
 export async function runRigFile(module: string, file: string, o: RunOptions = {}): Promise<CheckResult[]> {
   const dir = path.dirname(file);
   const results: CheckResult[] = [];
-  const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
   for (const c of selectCases(loadRigFile(file).case, o.only)) {
     const { name, check: checks, ...declared } = c;
-    const tap = isFx ? (c.observe === 'master' ? 'fx-master' : 'fx-scratch') : c.right ? 'voice-stereo' : 'voice';
-    const settings = {
-      ...declared,
-      step: c.step ?? [{}],
-      ...(isFx ? { input: c.input ?? FX_INPUT, seed: Number(c.seed ?? FX_SEED) } : {}),
-    };
+    const tap = c.right ? 'voice-stereo' : 'voice';
+    const settings = { ...declared, step: c.step ?? [{}] };
     const requested = c.device ?? [...DEVICES];
     const devices = requested.filter((d): d is Device => (DEVICES as readonly string[]).includes(d));
-    if (o.onCase && !isFx) {
+    if (o.onCase) {
       for (const device of requested.filter((d) => !(DEVICES as readonly string[]).includes(d)))
         o.onCase({ case: name, device, tap, settings, status: 'skip', message: 'Unsupported rig device.', checks: [] });
       if (requested.length === 0)
@@ -933,9 +687,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           checks: [],
         });
     }
-    // an effect runs on each device its manifest builds DSP for (its pin, if any, is one file: key device `fx`)
-    const fxDevices = isFx ? (fxSpec(module)?.devices ?? []).filter((d) => requested.includes(d)) : [];
-    for (const device of isFx ? fxDevices : devices) {
+    for (const device of devices) {
       const at = { case: name, device };
       const detail: RigCaseEvidence = { ...at, tap, settings, status: 'pass', checks: [] };
       const add = (kind: string, failure: string | null, evidence?: CheckMeasurements) => {
@@ -944,7 +696,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
         if (o.onCase && evidence) detail.checks.push({ ...result, ...evidence });
       };
       try {
-        const t = isFx ? await runFx(module, device, c, dir, o) : await runMachine(module, device, c, dir, o);
+        const t = await runMachine(module, device, c, dir, o);
         if (o.onCase) {
           detail.counts = counts(t);
           detail.linkedSha256 = t.linkedSha256;
@@ -953,7 +705,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           observed: { passed: t.failure === null },
           expected: { passed: true },
         });
-        if (!isFx && c.poison !== false) {
+        if (c.poison !== false) {
           const other = await runMachine(module, device, c, dir, o, FILL_SEED);
           const observed: Toml = {};
           if (o.onCase) detail.seededFillCounts = counts(other);
@@ -967,7 +719,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           if (evidence) delete (evidence.expected as Toml).kind;
           let failure: string | null;
           try {
-            failure = evaluate(t, check, dir, rigKey(module, isFx ? 'fx' : device, name), evidence);
+            failure = evaluate(t, check, dir, rigKey(module, device, name), evidence);
           } catch (error) {
             failure = errorText(error);
           }
@@ -991,7 +743,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
 
 /**
  * Write the pins of a file: run every case that has a `same-as` check and put the words hash of the check's signal into its `sha256` line.
- * A machine case with such a check names one device; an effect case runs once for the effect (key device `fx`, as in `runRigFile`). So the n-th `sha256 = "..."` line of the file belongs to the n-th `same-as` check in file order.
+ * A case with such a check names one device. So the n-th `sha256 = "..."` line of the file belongs to the n-th `same-as` check in file order.
  * Returns the hashes written, as `case [device] hash`. This is the only writer of a rig reference pin: a changed pin is a re-pin and needs review.
  */
 export async function pinRigFile(module: string, file: string, o: RunOptions = {}): Promise<string[]> {
@@ -999,22 +751,17 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
   const hashes: (string | null)[] = [];
   const lines: string[] = [];
   const errors: string[] = [];
-  const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
   for (const c of loadRigFile(file).case) {
     const pins = (c.check ?? []).filter((k) => k.kind === 'same-as');
     if (pins.length === 0) continue;
-    const devices: string[] = isFx
-      ? ['fx']
-      : (c.device ?? [...DEVICES]).filter((d): d is Device => (DEVICES as readonly string[]).includes(d));
+    const devices = (c.device ?? [...DEVICES]).filter((d): d is Device => (DEVICES as readonly string[]).includes(d));
     if (devices.length !== 1)
       throw new Error(`${c.name}: a machine case with a same-as check names exactly one device`);
     try {
-      const t = isFx
-        ? await runFx(module, fxSpec(module)!.devices[0]!, c, dir, o)
-        : await runMachine(module, devices[0] as Device, c, dir, o);
+      const t = await runMachine(module, devices[0]!, c, dir, o);
       if (t.failure !== null) throw new Error(t.failure);
-      if (!isFx && c.poison !== false) {
-        const why = stateDependence(t, await runMachine(module, devices[0] as Device, c, dir, o, FILL_SEED));
+      if (c.poison !== false) {
+        const why = stateDependence(t, await runMachine(module, devices[0]!, c, dir, o, FILL_SEED));
         if (why !== null) throw new Error(why);
       }
       for (const k of pins) {
@@ -1052,16 +799,13 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
 export async function reportRigFile(module: string, file: string, o: RunOptions = {}): Promise<string[]> {
   const dir = path.dirname(file);
   const lines: string[] = [];
-  const isFx = fxSpec(module) !== null && !DEVICES.some((d) => machineSpec(module, d));
   for (const c of loadRigFile(file).case) {
     const pins = (c.check ?? []).filter((k) => k.kind === 'same-as');
     if (pins.length === 0) continue;
-    const device = isFx ? 'fx' : ((c.device ?? [...DEVICES])[0] as Device);
+    const device = (c.device ?? [...DEVICES])[0] as Device;
     const key = rigKey(module, device, c.name);
     try {
-      const t = isFx
-        ? await runFx(module, fxSpec(module)!.devices[0]!, c, dir, o)
-        : await runMachine(module, device as Device, c, dir, o);
+      const t = await runMachine(module, device, c, dir, o);
       const x = signal(t, pins[0]!);
       const ref = readRef(key);
       const same = wordsHash(x) === String(pins[0]!.sha256);

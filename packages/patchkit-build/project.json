@@ -1,6 +1,8 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "patchkit-build",
+  "tags": ["test-local"],
+  "description": "test-local: CI is Linux and the build has macOS code.",
   "targets": {
     "rust-clippy": {
       "cache": false

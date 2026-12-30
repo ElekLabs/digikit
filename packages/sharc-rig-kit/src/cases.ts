@@ -33,7 +33,17 @@ export interface Case {
   setup?: string;
   /** (frames, source rate in Hz, channels) of the sample the "sample-pool" setup publishes */
   sample?: [number, number, number];
+  /** play it again over other words in `.PKBSS`: the output must be the same */
+  anyStart?: true;
 }
+
+/** The seed of the second start of a case that runs from two. */
+export const START_SEED = 0x5eed1234;
+/**
+ * The blocks that the effect chain counted before each start of the any-start case. On a device a load, or off and on, almost
+ * never comes at block 0, and `dk_fx_in.block` only counts up: an effect cannot use it to see a start.
+ */
+export const BLOCKS_BEFORE = 100_000;
 
 export const wordsAt = (c: Case, k: number): Words => (c.words.length > 1 ? c.words[k]! : c.words[0]!);
 
@@ -148,6 +158,9 @@ export function machineCases(sp: MachineSpec): Case[] {
       );
     out.push(...sampleCases(sp, dflt));
   }
+  // one case plays a second time over other words in .PKBSS, which the device does not clear: the one that plays the sound
+  const sound = sp.fixtures.includes('sample-pool') ? 'sample' : 'long';
+  out.find((c) => c.group === sound)!.anyStart = true;
   return out;
 }
 
@@ -235,6 +248,8 @@ export interface FxCase {
   blocks: number;
   words: number[][];
   toggle: number;
+  /** run twice from two different starts, and the outputs must be the same */
+  anyStart?: true;
 }
 
 export const fxWordsAt = (c: FxCase, k: number): number[] => (c.words.length > 1 ? c.words[k]! : c.words[0]!);
@@ -248,7 +263,7 @@ export function fxCases(nParams: number): FxCase[] {
   const add = (group: string, name: string, signal: FxSignal, blocks: number, words: number[][], toggle = 0): void => {
     out.push({ group, name, signal, blocks, words, toggle });
   };
-  const { signals, parameters, modulation, switching, long } = FX_BASELINE;
+  const { signals, parameters, modulation, switching, long, start } = FX_BASELINE;
   for (const input of signals.inputs) add('signals', input, input, signals.blocks, [zero]);
   for (const [tag, w] of [
     ['min', zero],
@@ -276,5 +291,7 @@ export function fxCases(nParams: number): FxCase[] {
   for (const { input, blocks, interval } of switching)
     add('switching', `toggle-every-${interval}/${input}`, input, blocks, [mid], interval);
   add('long', `long/${long.input}`, long.input, long.blocks, [mid]);
+  add('start', `any-start-state/${start.input}`, start.input, start.blocks, [mid]);
+  out.at(-1)!.anyStart = true;
   return out;
 }

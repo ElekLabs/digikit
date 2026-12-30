@@ -120,6 +120,16 @@ pub(crate) fn of_reading(reading: &Reading) -> Measurement {
     }
 }
 
+/// How the cases ended on one kind of check.
+#[derive(Default)]
+struct Kind {
+    passed: usize,
+    failed: usize,
+    not_judged: usize,
+    failure: Option<String>,
+    unjudged: Option<String>,
+}
+
 /// The failed cases of each kind of conformance check of one device.
 pub(crate) fn of_conformance(device: &str, result: &Result<Value, String>) -> Vec<Measurement> {
     let measurement = |check: &str, state, value: f64, text: String| Measurement {
@@ -139,8 +149,7 @@ pub(crate) fn of_conformance(device: &str, result: &Result<Value, String>) -> Ve
         Ok(result) => result,
         Err(message) => return vec![not_run(message)],
     };
-    // kind -> (passed, failed, the first failure)
-    let mut kinds: BTreeMap<&str, (usize, usize, String)> = BTreeMap::new();
+    let mut kinds: BTreeMap<&str, Kind> = BTreeMap::new();
     let mut errors = Vec::new();
     for case in result["cases"].as_array().into_iter().flatten() {
         if case["status"] == "error" {
@@ -152,29 +161,48 @@ pub(crate) fn of_conformance(device: &str, result: &Result<Value, String>) -> Ve
                 .or_else(|| check["name"].as_str())
                 .unwrap_or("check");
             let entry = kinds.entry(kind).or_default();
-            if check["ok"] == true {
-                entry.0 += 1;
-            } else {
-                entry.1 += 1;
-                if entry.2.is_empty() {
-                    let name = case["case"].as_str().unwrap_or("case");
-                    let why = check["message"].as_str().unwrap_or("failed");
-                    entry.2 = format!("{name}: {why}");
+            let why = || {
+                let name = case["case"].as_str().unwrap_or("case");
+                let why = check["message"].as_str().unwrap_or("failed");
+                format!("{name}: {why}")
+            };
+            match check["ok"].as_bool() {
+                Some(true) => entry.passed += 1,
+                Some(false) => {
+                    entry.failed += 1;
+                    entry.failure.get_or_insert_with(why);
+                }
+                None => {
+                    entry.not_judged += 1;
+                    entry.unjudged.get_or_insert_with(why);
                 }
             }
         }
     }
     let mut out: Vec<Measurement> = kinds
         .into_iter()
-        .map(|(kind, (passed, failed, first))| {
+        .map(|(kind, found)| {
             let mut name = kind.to_string();
             name[..1].make_ascii_uppercase();
-            let text = if failed > 0 {
-                format!("{failed} of {} cases failed. {first}", passed + failed)
-            } else {
-                format!("{passed} cases")
+            let Kind {
+                passed,
+                failed,
+                not_judged,
+                ..
+            } = found;
+            let cases = passed + failed + not_judged;
+            let (state, text) = match (found.failure, found.unjudged) {
+                (Some(first), _) => (
+                    State::Measured,
+                    format!("{failed} of {cases} cases failed. {first}"),
+                ),
+                (None, Some(first)) => (
+                    State::NotMeasured,
+                    format!("{not_judged} of {cases} cases not judged. {first}"),
+                ),
+                (None, None) => (State::Measured, format!("{passed} cases")),
             };
-            measurement(&name, State::Measured, failed as f64, text)
+            measurement(&name, state, failed as f64, text)
         })
         .collect();
     if let Some(first) = errors.first() {

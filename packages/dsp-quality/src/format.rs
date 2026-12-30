@@ -71,13 +71,17 @@ fn plot_label(path: &str) -> Option<&'static str> {
 }
 
 fn verdict(check: &Value) -> &'static str {
-    if check["ok"] == true { "pass" } else { "fail" }
+    match check.get("ok") {
+        Some(Value::Bool(true)) => "pass",
+        Some(Value::Null) => "not judged",
+        _ => "fail",
+    }
 }
 
 fn badge(text: &str, status: &str) -> String {
     let class = match status {
         "pass" => "pass",
-        "skip" => "skipped",
+        "skip" | "not judged" => "skipped",
         _ => "fail",
     };
     format!(r#"<span class="status {class}">{}</span>"#, escape(text))
@@ -429,7 +433,14 @@ fn html_case(output: &mut String, case: &Value) {
             writeln!(
                 output,
                 r#"<article class="check"><h4>{} {}</h4>"#,
-                badge(if status == "pass" { "Pass" } else { "Fail" }, status),
+                badge(
+                    match status {
+                        "pass" => "Pass",
+                        "fail" => "Fail",
+                        _ => "Not judged",
+                    },
+                    status
+                ),
                 escape(field(check, "kind"))
             )
             .unwrap();

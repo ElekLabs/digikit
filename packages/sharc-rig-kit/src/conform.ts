@@ -11,7 +11,17 @@ import {
   machineBudgetFailure,
   signalBlock,
 } from './checks.ts';
-import { fxCases, fxWordsAt, machineCases, wordsAt, type Case, type FxCase } from './cases.ts';
+import {
+  BLOCKS_BEFORE,
+  START_SEED,
+  fxCases,
+  fxWordsAt,
+  machineCases,
+  wordsAt,
+  type Case,
+  type FxCase,
+} from './cases.ts';
+import { laterStarts, firstDifference, type FxPlay } from './any-start.ts';
 import { P0, FxRig, type FxBlock, type FxRigOptions } from './fx.ts';
 import { MACHINE_BASELINE } from './machine-baseline.ts';
 import { MachineRig, type MachineBlock, type MachineRigOptions } from './machine.ts';
@@ -75,7 +85,40 @@ export async function runMachineCase(
   { onBlock, onSample, ...test }: MachineCaseOptions = {},
 ): Promise<CaseResult> {
   const t0 = performance.now();
-  const rig = await MachineRig.open(sp, { seed, recordStores: true, ...test });
+  const first = await playMachine(sp, c, bud, { seed, ...test }, { onBlock, onSample });
+  let { failure, worstSteady, worstNoteon } = first;
+  if (c.anyStart && failure === null) {
+    const over = await playMachine(sp, c, bud, { seed, fillSeed: START_SEED, ...test });
+    worstSteady = Math.max(worstSteady, over.worstSteady);
+    worstNoteon = Math.max(worstNoteon, over.worstNoteon);
+    failure = over.failure ? `over other words in .PKBSS: ${over.failure}` : null;
+    const d = over.failure ? null : firstDifference(first.outputs, over.outputs);
+    if (d)
+      failure =
+        `case ${c.group}/${c.name}: the output depends on what .PKBSS held: block ${d.block} sample ${d.sample} is ` +
+        `${d.first} on the first play and ${d.later} over other words; the device does not clear that memory (keep ` +
+        'what must start at zero in the voice state)';
+  }
+  return {
+    group: c.group,
+    name: c.name,
+    blocks: first.blocks,
+    steady: worstSteady,
+    noteon: worstNoteon,
+    failure: failure ? `${machineLabel(sp)} ${failure}` : null,
+    seconds: seconds(t0),
+  };
+}
+
+/** One play of a machine case on a new rig. */
+async function playMachine(
+  sp: MachineSpec,
+  c: Case,
+  bud: Budget,
+  options: MachineRigOptions,
+  { onBlock, onSample }: Pick<MachineCaseOptions, 'onBlock' | 'onSample'> = {},
+) {
+  const rig = await MachineRig.open(sp, { recordStores: true, ...options });
   try {
     if (c.setup === 'sample-pool') {
       const sample = publishSample(rig, sp, c);
@@ -88,6 +131,7 @@ export async function runMachineCase(
     const noteonBlocks = new Set(trig);
     if (sp.device === 'dn2') for (const k of trig) noteonBlocks.add(k + 1);
     let failure: string | null = null;
+    const outputs: number[][] = [];
     let k = 0;
     for (; k < c.blocks; k++) {
       const words = wordsAt(c, k);
@@ -103,17 +147,10 @@ export async function runMachineCase(
         failure = machineBudgetFailure(where, b.instructions, noteOn, bud);
       }
       if (failure) break;
+      outputs.push([...b.samples, ...b.right]);
       onBlock?.(b, k);
     }
-    return {
-      group: c.group,
-      name: c.name,
-      blocks: Math.min(k, c.blocks - 1) + 1,
-      steady: worstSteady,
-      noteon: worstNoteon,
-      failure: failure ? `${machineLabel(sp)} ${failure}` : null,
-      seconds: seconds(t0),
-    };
+    return { outputs, worstSteady, worstNoteon, failure, blocks: Math.min(k, c.blocks - 1) + 1 };
   } finally {
     await rig.close();
   }
@@ -222,15 +259,22 @@ export async function runFxCase(
   { onBlock, ...options }: FxCaseOptions = {},
 ): Promise<CaseResult> {
   const t0 = performance.now();
-  const rig = await FxRig.open([{ pc: sp.process, state: sp.state, desc: sp.desc }], {
-    sources: sp.sources,
-    seed,
-    recordStores: true,
-    ...options,
-  });
-  try {
+  const open = () =>
+    FxRig.open([{ pc: sp.process, state: sp.state, desc: sp.desc }], {
+      sources: sp.sources,
+      seed,
+      recordStores: true,
+      ...(c.anyStart ? { blocksBefore: BLOCKS_BEFORE } : {}),
+      ...options,
+    });
+  const stack = desc[5]!;
+  const label = `case ${c.group}/${c.name}`;
+  /** The rule that a block broke, the budget apart. `faults` is the row's fault count before the block. */
+  const broken = (rig: FxRig, b: FxBlock, where: string, faults: number): string | null =>
+    fxBlockFailure(where, b, rig.stepLimit, faults, () => rig.foreignStores(stack, b.stores));
+  const play = async (rig: FxRig, watch?: typeof onBlock): Promise<FxPlay> => {
     const rng = new PyRandom(seed);
-    const stack = desc[5]!;
+    const masters: number[][] = [];
     let worst = 0;
     let failure: string | null = null;
     let on = true;
@@ -247,19 +291,33 @@ export async function runFxCase(
       const input = signalBlock(c.signal, k, rng);
       const b = await rig.block(input);
       const where = describeFx(c.group, c.name, k, c.signal, words);
-      failure = fxBlockFailure(where, b, rig.stepLimit, faults, () => rig.foreignStores(stack, b.stores));
+      failure = broken(rig, b, where, faults);
       faults = b.faults[0]!;
       if (failure === null) {
         worst = Math.max(worst, b.instructions);
         failure = fxBudgetFailure(where, b.instructions, effectBudget);
       }
       if (failure) break;
-      onBlock?.(b, k, input);
+      masters.push(b.master);
+      watch?.(b, k, input);
     }
+    return { masters, worst, failure, blocks: Math.min(k, c.blocks - 1) + 1 };
+  };
+  const offAndOn = async (rig: FxRig): Promise<string | null> => {
+    const b = await rig.switchOffAndOn(0, signalBlock(c.signal, c.blocks, new PyRandom(seed)));
+    const where = `${label} at the block that switches off`;
+    return broken(rig, b, where, 0) ?? fxBudgetFailure(where, b.instructions, effectBudget);
+  };
+  const rig = await open();
+  try {
+    const first = await play(rig, onBlock);
+    let { failure, worst } = first;
+    if (c.anyStart && failure === null)
+      ({ failure, worst } = await laterStarts(label, rig, first, { play, offAndOn, open }));
     return {
       group: c.group,
       name: c.name,
-      blocks: Math.min(k, c.blocks - 1) + 1,
+      blocks: first.blocks,
       steady: worst,
       noteon: 0,
       failure: failure ? `${fxLabel(sp)} ${failure}` : null,

@@ -18,7 +18,8 @@ typedef struct mantra_steps {
 /* No row when the length or page is unknown: a guess can differ from the trig keys. */
 mantra_steps mantra_steps_make(const track_input *in);
 
-/* `canvas` is the full screen. */
-void mantra_steps_draw(const dk_canvas *canvas, const mantra_steps *steps, const uint8_t *mask);
+/* `canvas` is the full screen. `mask` has the picked steps, `trigs` the trigs that are not muted. */
+void mantra_steps_draw(const dk_canvas *canvas, const mantra_steps *steps, const uint8_t *mask,
+                       const uint8_t *trigs);
 
 #endif

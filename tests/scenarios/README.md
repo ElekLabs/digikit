@@ -114,8 +114,8 @@ Two guards protect against a stale hit:
 
 - Audit: `tests/devtools/test_render_inputs.py` scans the crates linked into coupled-run. Every
   environment read must be in the key, in `DENYLIST` or in `IGNORED_ENV`. Counts of computed-name reads
-  and runtime file reads are in `tests/devtools/render_inputs.json`. After review, regenerate with
-  `uv run python -m tests.devtools.test_render_inputs --scan`.
+  are in `tests/devtools/render_inputs.json`; `uv run python -m tests.devtools.test_render_inputs --scan` prints
+  the current ones. No check covers a new file read: put what it reads in the key when you add one.
 - Spot check: `DIGI_RENDER_CACHE_CHECK=p` re-renders each hit with probability p and fails on any
   difference.
 

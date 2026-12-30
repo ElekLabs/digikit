@@ -2,7 +2,10 @@
 
 use serde_json::{Value, json};
 
-use crate::machine::{MachineBlock, placement::MachineBuild, spec::MachineSpec};
+use crate::{
+    machine::{MachineBlock, placement::MachineBuild, spec::MachineSpec},
+    rule::{ANY_START, Finding, START_SEED},
+};
 
 use super::{
     SEED, TAP,
@@ -67,6 +70,9 @@ pub(super) struct Trace {
     steady: u64,
     noteon: u64,
     peak: Option<f32>,
+    outputs: Vec<[f32; 32]>,
+    /// Where a play over other words differs from this one.
+    difference: Option<String>,
 }
 
 impl Trace {
@@ -129,6 +135,7 @@ impl Trace {
             }
         }
 
+        self.outputs.push(block.samples);
         self.budget_blocks += 1;
         let (worst, limit, kind) = if note_on {
             (&mut self.noteon, budget.note_on_block, "note-on block")
@@ -145,6 +152,44 @@ impl Trace {
             return false;
         }
         true
+    }
+
+    pub(super) fn passed(&self) -> bool {
+        self.health_failure.is_none()
+            && self.peak_failure.is_none()
+            && self.budget_failure.is_none()
+    }
+
+    /// Add the play of the same case over other words: what it broke, and where its output differs.
+    pub(super) fn compare(&mut self, over: Trace) {
+        let passed = over.passed();
+        let named = |why: String| format!("over other words in .PKBSS: {why}");
+        self.steady = self.steady.max(over.steady);
+        self.noteon = self.noteon.max(over.noteon);
+        // each rule saw the blocks that both plays held to it
+        self.blocks = self.blocks.min(over.blocks);
+        self.peak_blocks = self.peak_blocks.min(over.peak_blocks);
+        self.budget_blocks = self.budget_blocks.min(over.budget_blocks);
+        if passed && self.difference.is_none() {
+            self.difference = self.outputs.iter().zip(&over.outputs).enumerate().find_map(
+                |(block, (a, b))| {
+                    let sample = (0..a.len()).find(|&i| a[i].to_bits() != b[i].to_bits())?;
+                    Some(format!(
+                        "the output depends on what .PKBSS held: block {block} sample {sample} is {} on the first play and {} over other words; the device does not clear that memory (keep what must start at zero in the voice state)",
+                        a[sample], b[sample]
+                    ))
+                },
+            );
+        }
+        self.health_failure = self
+            .health_failure
+            .take()
+            .or(over.health_failure.map(named));
+        self.peak_failure = self.peak_failure.take().or(over.peak_failure.map(named));
+        self.budget_failure = self
+            .budget_failure
+            .take()
+            .or(over.budget_failure.map(named));
     }
 
     pub(super) fn poly(&mut self, k: usize, track: u32, block: &MachineBlock) -> bool {
@@ -233,48 +278,58 @@ pub(super) fn result(
             return result;
         }
     };
-    let check = |kind, failure: Option<&str>, observed, expected| {
-        json!({
-            "case": case.name,
-            "device": spec.device,
-            "kind": kind,
-            "ok": failure.is_none(),
-            "message": failure.unwrap_or_default(),
-            "observed": observed,
-            "expected": expected,
-        })
+    let rule = |kind, failure, judged, observed, expected| {
+        Finding::of_blocks(failure, judged, case.blocks).entry(
+            &case.name,
+            &spec.device,
+            kind,
+            observed,
+            expected,
+        )
     };
-    let checks = match case.kind {
-        Kind::Voice(_) => {
-            let mut checks = vec![check(
+    let mut checks = match case.kind {
+        Kind::Voice(_) => vec![
+            rule(
                 HEALTH,
                 trace.health_failure.as_deref(),
+                trace.blocks,
                 json!({"checkedBlocks": trace.blocks}),
                 json!({"returned": true, "registersRestored": true, "guardFaults": 0, "foreignStores": 0}),
-            )];
-            if trace.peak_blocks == case.blocks || trace.peak_failure.is_some() {
-                checks.push(check(
-                    OUTPUT,
-                    trace.peak_failure.as_deref(),
-                    json!({"checkedBlocks": trace.peak_blocks, "peak": trace.peak}),
-                    json!({"bound": LEVEL_BOUND, "finite": true}),
-                ));
-            }
-            if trace.budget_blocks == case.blocks || trace.budget_failure.is_some() {
-                checks.push(check(BUDGET, trace.budget_failure.as_deref(),
-                    json!({"checkedBlocks": trace.budget_blocks, "worstSteadyInstructions": trace.steady, "worstNoteOnInstructions": trace.noteon}),
-                    json!({"voiceBlock": budget.voice_block, "noteOnBlock": budget.note_on_block}),
-                ));
-            }
-            checks
-        }
-        Kind::Poly { .. } => vec![check(
+            ),
+            rule(
+                OUTPUT,
+                trace.peak_failure.as_deref(),
+                trace.peak_blocks,
+                json!({"checkedBlocks": trace.peak_blocks, "peak": trace.peak}),
+                json!({"bound": LEVEL_BOUND, "finite": true}),
+            ),
+            rule(
+                BUDGET,
+                trace.budget_failure.as_deref(),
+                trace.budget_blocks,
+                json!({"checkedBlocks": trace.budget_blocks, "worstSteadyInstructions": trace.steady, "worstNoteOnInstructions": trace.noteon}),
+                json!({"voiceBlock": budget.voice_block, "noteOnBlock": budget.note_on_block}),
+            ),
+        ],
+        Kind::Poly { .. } => vec![rule(
             OWNERSHIP,
             trace.health_failure.as_deref(),
+            trace.blocks,
             json!({"checkedBlocks": trace.blocks, "voiceCalls": trace.calls}),
             json!({"foreignStores": 0, "returned": true}),
         )],
     };
+    if case.any_start {
+        checks.push(
+            Finding::of_starts(trace.difference.as_deref(), trace.passed()).entry(
+                &case.name,
+                &spec.device,
+                ANY_START,
+                json!({"checkedBlocks": trace.outputs.len()}),
+                json!({"outputEqual": true, "seed": START_SEED}),
+            ),
+        );
+    }
     result["status"] = json!(if checks.iter().all(|check| check["ok"] == true) {
         "pass"
     } else {
@@ -293,3 +348,6 @@ pub(super) fn result(
     });
     result
 }
+
+#[cfg(test)]
+mod tests;

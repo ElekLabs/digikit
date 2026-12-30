@@ -320,6 +320,14 @@ fn conformance_counts_failed_cases_and_a_run_that_did_not_start_is_not_measured(
             ]})),
             vec![(Measured, 0.0), (NotMeasured, 0.0)],
         ),
+        // a check that was not judged is no pass
+        (
+            Ok(json!({"cases": [
+                {"status": "pass", "checks": [{"kind": "hook health", "ok": true}]},
+                {"status": "fail", "checks": [{"kind": "hook health", "ok": null, "message": "m"}]},
+            ]})),
+            vec![(NotMeasured, 0.0)],
+        ),
     ];
     for (result, expected) in table {
         let got: Vec<(State, f64)> = of_conformance("dn2", &result)

@@ -1,6 +1,6 @@
 // Fake answers to the Mantra queries, for a preview with no device.
 // 16 tracks show each page state, with several lengths. A pass advances every few state requests.
-// The steps only look like the device's: gravity and spiral play `density` steps.
+// The steps only look like the device's: gravity and spiral pick `density` steps.
 // Wander shows gravity's steps, as its choice needs a script. Declarations are in `gen/generators.ts`.
 import { memoryQueryService, type MemoryQueryService } from '@digi/module-ui';
 import { generators } from './gen/generators';
@@ -23,6 +23,8 @@ interface FakeTrack {
   /** The chosen generator's name; undefined when the stored one is not in this build. */
   generator: string | undefined;
   length: number;
+  /** False for a track with no trigs. */
+  hasTrigs: boolean;
   /** Another module has the track. */
   blocked?: boolean;
   /** The values each generator holds for the track, by generator name. */
@@ -34,10 +36,14 @@ interface FakeTrack {
 const declared = (name: string | undefined) => generators.find((g) => g.name === name);
 const defaults = (name: string | undefined) => declared(name)?.params.map((p) => p.default) ?? [];
 
-const fakeTrack = (generator: string | undefined, length: number, on: boolean, density?: number, blocked = false): FakeTrack => ({
+/** The places of a bar with a trig: some that gravity picks, some that rest, and some with none. */
+const BAR_TRIGS = [0, 3, 4, 7, 8, 10, 12, 14, 15];
+
+const fakeTrack = (generator: string | undefined, length: number, on: boolean, density?: number, blocked = false, hasTrigs = true): FakeTrack => ({
   on,
   generator,
   length,
+  hasTrigs,
   blocked,
   revision: 1,
   saved: generator && density !== undefined ? { [generator]: defaults(generator).map((d, i) => (i === 0 ? density : d)) } : {},
@@ -56,7 +62,7 @@ function makeTracks(): FakeTrack[] {
     fakeTrack(first, 128, true, 24),
     fakeTrack(second, 16, true, 5, true),
     fakeTrack(undefined, 16, true),
-    fakeTrack(first, 16, true, 3),
+    fakeTrack(first, 16, true, 3, false, false),
     fakeTrack(second, 64, false),
     fakeTrack(third, 16, true, 7),
     fakeTrack(first, 8, true, 2),
@@ -110,6 +116,14 @@ function fakeMask(pass: number, t: FakeTrack): Uint8Array {
   for (const step of steps) mask[step >> 3]! |= 1 << (step & 7);
   for (let step = t.length; step < MAX_STEPS; step++) mask[step >> 3]! |= 1 << (step & 7);
   return mask;
+}
+
+/** The trigs of the track, all below its length. */
+function fakeTrigs(t: FakeTrack): Uint8Array {
+  const trigs = new Uint8Array(16);
+  if (!t.hasTrigs) return trigs;
+  for (let step = 0; step < t.length; step++) if (BAR_TRIGS.includes(step % BAR)) trigs[step >> 3]! |= 1 << (step & 7);
+  return trigs;
 }
 
 export default function previewQueries(): MemoryQueryService {
@@ -199,6 +213,7 @@ export default function previewQueries(): MemoryQueryService {
         blocked: tracks.reduce((bits, t, index) => (t.on && t.blocked ? bits | (1 << index) : bits), 0),
       };
     },
+    getTrigs: () => ({ tracks: tracks.map((t) => ({ steps: fakeTrigs(t) })) }),
     preview: ({ track, passes }) => {
       const t = tracks[track];
       if (!t) return { available: false, length: 0 };

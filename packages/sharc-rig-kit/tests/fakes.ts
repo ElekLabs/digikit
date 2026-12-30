@@ -121,6 +121,7 @@ export function fxBuilt(): FxBuilt {
       _fx_scratch: 0x200a0300,
       _fx_save: 0x200a0400,
       _fx_in: 0x200a0500,
+      _fx_blk: 0x200a0600,
     },
     inits: [
       { address: 0x200a0000, bytes: desc, bss: false },

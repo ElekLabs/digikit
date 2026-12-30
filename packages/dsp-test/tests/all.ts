@@ -11,19 +11,25 @@ import {
   dropout,
   dspTest,
   jump,
-  noClip,
   note,
+  inputTimes,
+  instructions,
+  matches,
   peak,
   play,
+  recording,
   safe,
+  sameChannels,
   sine,
   sineSample,
   smooth,
+  squareAndNoise,
   stability,
   stereo,
   sweep,
   tail,
   tone,
+  unrepeating,
   wiggle,
   zipper,
   type Declaration,
@@ -62,16 +68,42 @@ export default dspTest('All', ({ module }) => [
       ),
     ),
   play(chord())
-    .set(module.parameter('MODE'), 2)
+    .set({ MODE: 2 })
     .move(module.parameter('tone'), jump('min', 'max'))
     .expect(...smooth(click().below('-30 dB'))),
   play(sine('440 Hz', 0.5))
-    .set(module.parameter('MODE'), 2)
+    .set({ MODE: 2 })
     .for('1 s')
     .expect(
       tone('536 Hz', { level: 0.5, tolerance: 0.01 }).imageBelow('343 Hz', '-40 dB').from('200 ms'),
-      noClip(),
+      peak({ max: 1 }),
       peak({ min: 0.45, max: 0.55 }).from('200 ms'),
+      tone('100 Hz', { level: 0.5, tolerance: 0.01 }).steady({ level: 0.001, phase: 0.01 }),
     )
     .named('a fixed value'),
+  play(recording('ref/in.f32'))
+    .set({ TONE: 2 })
+    .mix(0.5)
+    .for('8 blocks')
+    .next()
+    .force({ TONE: 100 })
+    .mix(0)
+    .for('2 blocks')
+    .next()
+    .eachBlock('MODE', [0, 3])
+    .expect(
+      matches('ref/out.f32', { within: 0.001 }).from('1 blocks').until('8 blocks').on('left'),
+      inputTimes(1, { within: 0 }),
+      sameChannels(),
+      instructions({ atMost: 100, of: 'idle' }),
+    )
+    .named('steps'),
+  play(squareAndNoise(8))
+    .for('1 blocks')
+    .expect(peak({ max: 8 }))
+    .named('noise'),
+  play(unrepeating())
+    .for('1 blocks')
+    .expect(peak({ max: 1 }))
+    .named('unrepeating'),
 ]);

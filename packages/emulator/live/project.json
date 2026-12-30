@@ -1,0 +1,6 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "live-audio",
+  "tags": ["test-local"],
+  "description": "test-local: src/sharc_capture_tests.rs skips without the native core or a live pack under out/; CI is Linux and it has macOS code."
+}

@@ -1,6 +1,7 @@
 //! Execute the shared FX conformance matrix through the native master hook.
 
 mod matrix;
+mod starts;
 
 #[cfg(test)]
 mod tests;
@@ -12,10 +13,11 @@ use sharc_native::GenCore;
 
 use crate::{
     QualityModule,
-    fx::FxRig,
+    fx::{FxBlock, FxRig},
     placement::FxBuild,
     progress::{CasePlan, Observer, Progress, Stage, case_id},
     py_random::PyRandom,
+    rule::{ANY_START, BLOCKS_BEFORE, Finding, START_SEED},
     source::read,
 };
 use matrix::{Case, Matrix, parameter_word};
@@ -60,8 +62,10 @@ pub(crate) fn run(
                 tap: Some("fx-master".into()),
                 total_blocks: Some(case.blocks),
                 check_names: [HOOK_HEALTH, MASTER_PEAK, INSTRUCTION_BUDGET]
+                    .into_iter()
+                    .chain(case.any_start.then_some(ANY_START))
                     .map(str::to_owned)
-                    .to_vec(),
+                    .collect(),
             })
             .collect(),
     });
@@ -75,7 +79,7 @@ pub(crate) fn run(
             let rig = first_rig.take().map_or_else(open, Ok);
             let result = case_result(
                 &case,
-                rig,
+                (rig, &open),
                 &knobs,
                 effect_budget,
                 &linked,
@@ -128,7 +132,8 @@ fn effect_budget() -> Result<u64, String> {
 
 fn case_result(
     case: &Case,
-    rig: Result<FxRig, String>,
+    // the rig of the case, and how a case with more starts opens another
+    (rig, open): (Result<FxRig, String>, &dyn Fn() -> Result<FxRig, String>),
     knobs: &[[f32; 2]],
     effect_budget: u64,
     linked: &str,
@@ -152,14 +157,26 @@ fn case_result(
         "linkedSha256": linked,
         "checks": [],
     });
-    let trace = match rig.and_then(|mut rig| run_case(case, &mut rig, knobs, budget, blocks)) {
-        Ok(trace) => trace,
+    let played = rig.and_then(|mut rig| {
+        if case.any_start {
+            rig.set_blocks_before(BLOCKS_BEFORE)?;
+        }
+        let mut trace = run_case(case, &mut rig, knobs, budget, blocks)?;
+        let mut difference = None;
+        if case.any_start && trace.passed() {
+            let later = starts::play(case, &mut rig, open, knobs, budget)?;
+            difference = starts::judge(&mut trace, later);
+        }
+        Ok((trace, difference))
+    });
+    let (trace, difference) = match played {
+        Ok(played) => played,
         Err(message) => {
             result["message"] = json!(message);
             return result;
         }
     };
-    let checks = report_checks(case, device, &trace, effect_budget);
+    let checks = report_checks(case, device, &trace, difference.as_deref(), effect_budget);
     result["status"] = json!(if checks.iter().all(|check| check["ok"] == true) {
         "pass"
     } else {
@@ -178,33 +195,47 @@ fn case_result(
     result
 }
 
-fn report_checks(case: &Case, device: &str, trace: &Trace, effect_budget: u64) -> Vec<Value> {
-    let mut checks = vec![evidence(
-        case,
-        device,
-        HOOK_HEALTH,
-        trace.hook_failure.as_deref(),
-        json!({"checkedBlocks": trace.blocks}),
-        json!({"returned": true, "registersRestored": true, "guardFaults": 0, "foreignStores": 0}),
-    )];
-    if trace.master_blocks == case.blocks || trace.master_failure.is_some() {
-        checks.push(evidence(
-            case,
-            device,
+fn report_checks(
+    case: &Case,
+    device: &str,
+    trace: &Trace,
+    difference: Option<&str>,
+    effect_budget: u64,
+) -> Vec<Value> {
+    let rule = |kind, failure, judged, observed, expected| {
+        Finding::of_blocks(failure, judged, case.blocks)
+            .entry(&case.name, device, kind, observed, expected)
+    };
+    let mut checks = vec![
+        rule(
+            HOOK_HEALTH,
+            trace.hook_failure.as_deref(),
+            trace.health_blocks,
+            json!({"checkedBlocks": trace.health_blocks}),
+            json!({"returned": true, "registersRestored": true, "guardFaults": 0, "foreignStores": 0}),
+        ),
+        rule(
             MASTER_PEAK,
             trace.master_failure.as_deref(),
+            trace.master_blocks,
             json!({"checkedBlocks": trace.master_blocks, "peak": trace.master_peak}),
             json!({"bound": MASTER_BOUND, "finite": true}),
-        ));
-    }
-    if trace.budget_blocks == case.blocks || trace.budget_failure.is_some() {
-        checks.push(evidence(
-            case,
-            device,
+        ),
+        rule(
             INSTRUCTION_BUDGET,
             trace.budget_failure.as_deref(),
+            trace.budget_blocks,
             json!({"checkedBlocks": trace.budget_blocks, "worstInstructions": trace.steady}),
             json!({"limit": effect_budget + ADAPTER_BUDGET, "effect": effect_budget, "adapter": ADAPTER_BUDGET}),
+        ),
+    ];
+    if case.any_start {
+        checks.push(Finding::of_starts(difference, trace.passed()).entry(
+            &case.name,
+            device,
+            ANY_START,
+            json!({"checkedBlocks": trace.masters.len()}),
+            json!({"outputEqual": true, "seed": START_SEED}),
         ));
     }
     checks
@@ -220,9 +251,56 @@ struct Trace {
     master_blocks: usize,
     master_peak: Option<f32>,
     budget_blocks: usize,
+    /// The blocks that the hook health rule saw. Like the two counts above, the least of all starts of the case.
+    health_blocks: usize,
     hook_failure: Option<String>,
     master_failure: Option<String>,
     budget_failure: Option<String>,
+    masters: Vec<[f32; 64]>,
+}
+
+impl Trace {
+    /// Count block `k` and hold it to the rules of a case; false when it broke one.
+    fn judge(&mut self, k: usize, block: &FxBlock, budget: u64) -> bool {
+        self.blocks += 1;
+        self.health_blocks += 1;
+        self.total += block.instructions;
+        self.first.get_or_insert(block.instructions);
+        self.worst = self.worst.max(Some(block.instructions));
+        if let Some(why) = &block.implicit_failure {
+            self.hook_failure = Some(format!("Block {k} ({why})"));
+            return false;
+        }
+        self.master_blocks += 1;
+        self.masters.push(block.master);
+        for (index, &sample) in block.master.iter().enumerate() {
+            if sample.is_finite() {
+                let peak = self.master_peak.unwrap_or(0.0).max(sample.abs());
+                self.master_peak = Some(peak);
+            }
+            if !sample.is_finite() || sample.abs() > MASTER_BOUND {
+                self.master_failure =
+                    Some(format!("Master sample {index} of block {k} is {sample}"));
+                return false;
+            }
+        }
+        self.budget_blocks += 1;
+        self.steady = self.steady.max(Some(block.instructions));
+        if block.instructions > budget {
+            self.budget_failure = Some(format!(
+                "Block {k} used {} instructions with a limit of {budget}",
+                block.instructions
+            ));
+            return false;
+        }
+        true
+    }
+
+    fn passed(&self) -> bool {
+        self.hook_failure.is_none()
+            && self.master_failure.is_none()
+            && self.budget_failure.is_none()
+    }
 }
 
 fn run_case(
@@ -255,60 +333,10 @@ fn run_case(
         let input = case.signal.block(k, &mut signal_rng);
         rig.draw_hostile_context(&mut context_rng);
         let block = rig.block(&input, None, false)?;
-        trace.blocks += 1;
-        trace.total += block.instructions;
-        trace.first.get_or_insert(block.instructions);
-        trace.worst = trace.worst.max(Some(block.instructions));
-        blocks(trace.blocks);
-
-        if let Some(why) = block.implicit_failure {
-            trace.hook_failure = Some(format!("Block {k} ({why})"));
-            break;
-        }
-        trace.master_blocks += 1;
-        for (index, &sample) in block.master.iter().enumerate() {
-            if sample.is_finite() {
-                let peak = trace.master_peak.unwrap_or(0.0).max(sample.abs());
-                trace.master_peak = Some(peak);
-            }
-            if !sample.is_finite() || sample.abs() > MASTER_BOUND {
-                trace.master_failure =
-                    Some(format!("Master sample {index} of block {k} is {sample}"));
-                break;
-            }
-        }
-        if trace.master_failure.is_some() {
-            break;
-        }
-
-        trace.budget_blocks += 1;
-        trace.steady = trace.steady.max(Some(block.instructions));
-        if block.instructions > budget {
-            trace.budget_failure = Some(format!(
-                "Block {k} used {} instructions with a limit of {budget}",
-                block.instructions
-            ));
+        blocks(k + 1);
+        if !trace.judge(k, &block, budget) {
             break;
         }
     }
     Ok(trace)
-}
-
-fn evidence(
-    case: &Case,
-    device: &str,
-    kind: &str,
-    failure: Option<&str>,
-    observed: Value,
-    expected: Value,
-) -> Value {
-    json!({
-        "case": case.name,
-        "device": device,
-        "kind": kind,
-        "ok": failure.is_none(),
-        "message": failure.unwrap_or_default(),
-        "observed": observed,
-        "expected": expected,
-    })
 }

@@ -137,12 +137,10 @@ typedef struct {
     uint32_t blocked;
 } mantra_GetStateReply;
 
-/* PreviewRequest */
-#define mantra_PreviewRequest_MAX_SIZE 12u
+/* GetTrigsRequest */
+#define mantra_GetTrigsRequest_MAX_SIZE 0u
 typedef struct {
-    uint32_t track;
-    uint32_t passes;
-} mantra_PreviewRequest;
+} mantra_GetTrigsRequest;
 
 /* Mask */
 #define mantra_Mask_MAX_SIZE 18u
@@ -150,6 +148,20 @@ typedef struct {
     uint8_t steps[16];
     uint32_t steps_len;
 } mantra_Mask;
+
+/* GetTrigsReply */
+#define mantra_GetTrigsReply_MAX_SIZE 320u
+typedef struct {
+    mantra_Mask tracks[16];
+    uint32_t tracks_count;
+} mantra_GetTrigsReply;
+
+/* PreviewRequest */
+#define mantra_PreviewRequest_MAX_SIZE 12u
+typedef struct {
+    uint32_t track;
+    uint32_t passes;
+} mantra_PreviewRequest;
 
 /* PreviewReply */
 #define mantra_PreviewReply_MAX_SIZE 654u
@@ -169,7 +181,8 @@ int32_t mantra_get_tracks(dk_module_ctx *ctx, const mantra_GetTracksRequest *req
 int32_t mantra_set_track(dk_module_ctx *ctx, const mantra_SetTrackRequest *request, mantra_SetTrackReply *reply);
 int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *request, mantra_GetStateReply *reply);
 int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request, mantra_PreviewReply *reply);
+int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *request, mantra_GetTrigsReply *reply);
 
 /* The query table for dk_workbench_register_queries: method numbers are positions in the service, from 1. */
-#define DK_WORKBENCH_QUERY_COUNT 6u
+#define DK_WORKBENCH_QUERY_COUNT 7u
 extern const dk_workbench_query dk_workbench_queries[DK_WORKBENCH_QUERY_COUNT];

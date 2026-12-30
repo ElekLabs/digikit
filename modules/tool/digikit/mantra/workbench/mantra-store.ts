@@ -5,7 +5,7 @@ import type { Clock } from './clock';
 import { queryErrorText } from './device-text';
 import type { MantraService } from './mantra-service';
 import { readDeclared, type Declared } from './declared';
-import { type Driven, type GetStateReply, type PreviewReply, type Track } from './gen/mantra_pb.js';
+import { type Driven, type GetStateReply, type GetTrigsReply, type PreviewReply, type Track } from './gen/mantra_pb.js';
 import { PRIORITY, RequestQueue } from './request-queue';
 import { TrackEdits, type Field, type Notice, type Shown } from './track-edits';
 import { MAX_LENGTH } from './steps';
@@ -23,8 +23,10 @@ export interface TrackView extends Shown {
   track: number;
   /** On, but another module has the track. */
   blocked: boolean;
-  /** The steps that play, while mantra controls the track. */
+  /** The picked steps, while mantra controls the track. */
   mask: Uint8Array | undefined;
+  /** The trigs that are not muted. undefined when unknown. */
+  trigs: Uint8Array | undefined;
   /** The track's length. undefined when mantra does not control it; 0 when unknown. */
   length: number | undefined;
 }
@@ -39,7 +41,7 @@ interface Tracks {
 
 /**
  * The Mantra page's state. It reads the device and keeps the data up to date.
- * It reads the generators once, then the state, the preview and the tracks.
+ * It reads the generators once, then the state, the trigs, the preview and the tracks.
  * It reads the tracks again when the state has a new revision.
  * `TrackEdits` holds the user's edits, which the store shows over the read values.
  * `open` starts it and `close` ends it.
@@ -55,6 +57,8 @@ export class MantraStore {
   readonly #generators = cell<readonly Declared[]>([]);
   readonly #device = cell<readonly Track[]>([]);
   readonly #state = cell<GetStateReply | undefined>(undefined);
+  /** `missing`: the mantra on the device has no GetTrigs. */
+  readonly #trigs = cell<GetTrigsReply | 'missing' | undefined>(undefined);
   readonly #selected = cell(0);
   readonly #preview = cell<{ track: number; reply: PreviewReply } | undefined>(undefined);
   /** The last known length of each track; 0 is unknown. */
@@ -66,7 +70,7 @@ export class MantraStore {
   readonly #live: LiveQueries;
 
   #closed = false;
-  #reads: { tracks: LiveHandle; state: LiveHandle; preview: LiveHandle } | undefined;
+  #reads: { tracks: LiveHandle; state: LiveHandle; trigs: LiveHandle; preview: LiveHandle } | undefined;
 
   constructor(deps: { service: MantraService; clock: Clock; live: LiveQueries; retryMs?: number }) {
     this.#service = deps.service;
@@ -123,11 +127,19 @@ export class MantraStore {
     return known === undefined || known === 0 ? MAX_LENGTH : known; // 0: unknown now
   }
 
-  /** The next passes of the selected track from the current one. None when off, missing or unread. */
-  passes(): { length: number; masks: Uint8Array[] } | undefined {
+  /** The next passes of the selected track from the current one. None when off, missing, unread or with unknown trigs. */
+  passes(): { length: number; masks: Uint8Array[]; trigs: Uint8Array } | undefined {
     const shown = this.#preview.get();
     if (!shown || shown.track !== this.selected() || !shown.reply.available) return undefined;
-    return { length: shown.reply.length, masks: shown.reply.masks.slice(0, PASSES_SHOWN).map((mask) => mask.steps) };
+    const trigs = this.#trigsOf(shown.track);
+    if (!trigs) return undefined;
+    return { length: shown.reply.length, masks: shown.reply.masks.slice(0, PASSES_SHOWN).map((mask) => mask.steps), trigs };
+  }
+
+  /** Why the steps of the selected track cannot show: its trigs are not there. */
+  trigsNote(): string | undefined {
+    if (this.#trigs.get() === 'missing') return 'Update Mantra on the device to see the steps.';
+    return this.#trigsOf(this.selected()) ? undefined : 'The trigs are not known yet.';
   }
 
   /** The note for a control of `track`: what failed, or what the device changed. */
@@ -202,11 +214,29 @@ export class MantraStore {
   #view(track: Track): TrackView {
     const shown: Shown = this.#edits.shown(track);
     const driven = this.#driven(track.track);
-    return { track: track.track, ...shown, blocked: this.#blocked(track.track), mask: driven?.mask, length: driven?.length };
+    return {
+      track: track.track,
+      ...shown,
+      blocked: this.#blocked(track.track),
+      mask: driven?.mask,
+      trigs: this.#trigsOf(track.track),
+      length: driven?.length,
+    };
   }
 
   #driven(track: number): Driven | undefined {
     return this.#state.get()?.driven.find((d) => d.track === track);
+  }
+
+  #trigsOf(track: number): Uint8Array | undefined {
+    const trigs = this.#trigs.get();
+    const steps = trigs === 'missing' ? undefined : trigs?.tracks[track]?.steps;
+    return steps?.length ? steps : undefined;
+  }
+
+  #takeTrigs(out: QueryOutcome<GetTrigsReply>) {
+    if (out.ok) this.#trigs.set(out.value);
+    else if (out.error.kind === 'unknown-method') this.#trigs.set('missing');
   }
 
   #blocked(track: number): boolean {
@@ -229,10 +259,12 @@ export class MantraStore {
     if (this.#isClosed()) return undefined;
     if (!tracks.ok) return queryErrorText(tracks.error);
     this.#putTracks(tracks.value);
-    // Read the state too, so the first view has the playing steps.
-    // The live query handles a failure.
+    // Read the state and the trigs too, so the first view has the steps.
+    // The live queries handle a failure.
     const state = await this.#read(() => this.#service.getState({}));
     if (state.ok && !this.#isClosed()) this.#state.set(state.value);
+    const trigs = await this.#read(() => this.#service.getTrigs({}));
+    if (!this.#isClosed()) this.#takeTrigs(trigs);
     return undefined;
   }
 
@@ -292,6 +324,11 @@ export class MantraStore {
       },
       { everyMs: POLL_MS },
     );
+    const trigs = this.#live.add(
+      () => this.#queue.submit(PRIORITY.poll, 'trigs', () => this.#service.getTrigs({})),
+      { value: (out) => this.#takeTrigs(out) },
+      { everyMs: POLL_MS },
+    );
     const preview = this.#live.add(() => this.#readPreview(), {
       value: (out) => {
         if (!out.ok) return;
@@ -300,7 +337,7 @@ export class MantraStore {
         this.#lengths.set((now) => new Map(now).set(track, reply.length));
       },
     });
-    this.#reads = { tracks, state, preview };
+    this.#reads = { tracks, state, trigs, preview };
   }
 
   async #readPreview(): Promise<QueryOutcome<{ track: number; reply: PreviewReply }>> {
@@ -312,6 +349,6 @@ export class MantraStore {
   #stopReads() {
     const reads = this.#reads;
     this.#reads = undefined;
-    for (const read of reads ? [reads.tracks, reads.state, reads.preview] : []) read.stop();
+    for (const read of reads ? [reads.tracks, reads.state, reads.trigs, reads.preview] : []) read.stop();
   }
 }
