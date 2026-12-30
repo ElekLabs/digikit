@@ -31,6 +31,24 @@ The flashed host adds 2,320 instructions a block for one voice, before and after
 - **[D]** No other code of the peer can run between the instructions of the audio interrupt. Its start (`FUN_40000db4`) writes the address of an `rte` (`0x40000404`) into all 256 vectors, then vector 96 (first `0x40000442`, which clears a flag and returns, at the end `0x40000934`, the audio interrupt); the only unmasked source of its interrupt controller is 32, that vector (`INTC0_CIMR` at `0x40000e3a`, level 3 at `0x40000e30`); after the start the program branches to itself (`0x4000106e`). The audio interrupt saves data and address registers only.
 - Rule for our voice: set the mode, empty accumulator 0 first, restore the mode, and take every result with `movclr`. The verb of `<dk/fixed/q31.h>` does this inside its one asm statement. The flashed voice host does none of it (`runtime/platform/peer-audio/src/peer/entry.s` saves `d0`, `d1`, `a0`, `a1`).
 
+## The finer reader of the other devices, priced here and not built
+
+The reader of the Digitakt II and Digitone II (lane `loop-fade`: six points from the 256-phase table at twice the rate, then the 23-tap half-band; the frames themselves at the sample's own pitch) as a prototype for this CPU: mono, `mac.w` reads with 16-bit weights (tap 2 negated, so 32768 fits), `mac.l` half-band. Prototype and pricing script: `out/peer-dsp-reader/` (`proto.c`, `price.py`; not committed). **[D]**
+
+| Block of 32 frames | instructions of the reader alone |
+| --- | --- |
+| at the sample's own pitch (today's linear reader) | 630 |
+| pitched, every read inside the piece | 2,840 (the same from -12 to +19 semitones) |
+| a note's first pitched block, in addition | 700 to 3,500 |
+| a block with a read past an end of the piece, or in a short loop | 10,000 to 10,700 (a plain C path, not tuned) |
+| with the loop crossfade, both pieces inside | 6,800 (the second reads and a C mix) |
+
+- Difference to the model of the SHARC reader (`tests/support/fine_reader_ref.py` of that lane, version D): -151 to -152 dB on noise and on a saw with sines, at -12, -7, +1, +5, +12 and +19 semitones, forward, 20 blocks each. **[D]**
+- Size: the table is 3,072 bytes (256 x 6 x 2), the block and first-block code about 1.5 KB, the crossfade code about 1.6 KB as it stands. With the voice of today (2.4 KB) that is about 7.0 KB without the crossfade and 8.6 KB with it; `voice_code_bytes` is 8,192. A build with the crossfade must share the kernel between the two reads, or take 128 phases (not measured in dB). The table cannot lie in the state (one copy for each voice, not filled by the module) or in the pool memory (the runtime's). **[D]**/**[O]**
+- The stack of the prototype is 410 to 690 bytes; SHOT declares 204 today.
+- **[O]** Eight voices: with this reader a voice is about 3,900 instructions and the host 2,300, about 49,000 for eight, more than the 40,000 that the emulator's model leaves free; four voices fit.
+- **[O]** Reverse was not priced (the same kernel with a negative step).
+
 ## Open
 
 - **[O]** Not heard and not timed on hardware. The EMAC of the emulator follows the manual; `mac.l` with `movclr` in fractional mode has not been compared with a real peer.
