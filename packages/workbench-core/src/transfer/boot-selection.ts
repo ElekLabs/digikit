@@ -38,17 +38,16 @@ export async function readBootSelection(s: Pick<DkSession, 'info' | 'loadStates'
 }
 
 /**
- * The paths of the selection, for a caller that changes entries. Each name is mapped to the one file under `modules/` (kind subfolders included) whose
- * name as LOADS gives it (`loadsName`) is that name. Throws when the selection is unknown or a name does not fit exactly one file.
+ * The paths of the selection as LOADS names it, for a caller with its own rule for a safe boot (`wb run`). Each name is mapped to the one file under
+ * `modules/` (kind subfolders included) whose name as LOADS gives it (`loadsName`) is that name. A name that does not fit exactly one file throws.
  */
-export async function currentSelection(s: Pick<DkSession, 'info' | 'loadStates' | 'list'>): Promise<string[]> {
-  const selection = await readBootSelection(s);
-  if (selection.kind === 'unknown') throw new Error(`can't read the boot selection: ${selection.why}`);
-  if (selection.kind === 'none') return [];
+export async function currentSelection(s: Pick<DkSession, 'loadStates' | 'list'>): Promise<string[]> {
+  const states = await s.loadStates();
+  if (states.length === 0) return [];
   const card = (await s.list(MODULES_FOLDER)).map((e) => e.path);
-  return selection.names.map((name) => {
-    const hits = card.filter((c) => loadsName(c) === loadsName(name));
-    if (hits.length !== 1) throw new Error(`can't read the boot selection exactly: ${name}`);
+  return states.map((m) => {
+    const hits = card.filter((c) => loadsName(c) === loadsName(m.name));
+    if (hits.length !== 1) throw new Error(`can't read the boot selection exactly: ${m.name}`);
     return hits[0]!;
   });
 }
