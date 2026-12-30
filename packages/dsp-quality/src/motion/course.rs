@@ -3,6 +3,8 @@
 
 use std::{f64::consts::TAU, ops::Range};
 
+use serde::Serialize;
+
 pub(crate) use crate::measure::BLOCK;
 /// 0.25 s: the unit of a course and the retrigger interval of a sound that dies away.
 const UNIT: usize = 375;
@@ -17,7 +19,7 @@ const WIGGLE_HZ: f64 = 8.0;
 const ONSET_BEFORE: usize = 2;
 const ONSET_AFTER: usize = 75;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
 pub(crate) enum Motion {
     Sweep,
     Jump,
@@ -35,7 +37,7 @@ impl Motion {
 }
 
 /// Stretches are in samples, positions are one for each block.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct Course {
     pub(crate) positions: Vec<f64>,
     pub(crate) rest: Vec<Range<usize>>,

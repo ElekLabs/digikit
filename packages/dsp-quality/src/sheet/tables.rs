@@ -15,13 +15,14 @@ pub(super) fn knobs<'a>(rows: impl Iterator<Item = &'a Row>) -> String {
     for row in grouped(rows) {
         let cells = match (row.unjudged(), row.faults) {
             (None, Some(f)) => format!(
-                "<td>{:.0}</td><td>{:+.0}</td><td>{:.0}</td><td>{:+.0}</td><td>{}</td><td>{:.0}</td>",
+                "<td>{:.0}</td><td>{:+.0}</td><td>{:.0}</td><td>{:+.0}</td><td>{}</td><td>{}</td>",
                 f.click.moving_db,
                 f.click.excess_db(),
                 f.zipper.moving_db,
                 f.zipper.excess_db(),
                 f.dip_db.map_or_else(|| "-".into(), |db| format!("{db:.0}")),
                 row.change_db
+                    .map_or_else(|| "-".into(), |db| format!("{db:.0}"))
             ),
             (why, _) => format!("<td colspan=\"6\">{}</td>", why.unwrap_or_default()),
         };

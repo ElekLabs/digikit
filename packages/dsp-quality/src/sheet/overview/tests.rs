@@ -27,7 +27,8 @@ fn row(pitch: bool, struck: bool) -> Row {
             zipper: quiet,
             dip_db: Some(0.0),
         }),
-        change_db: 0.0,
+        change_db: Some(0.0),
+        refused: None,
         channel: 0,
     }
 }
