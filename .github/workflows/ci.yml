@@ -498,6 +498,11 @@ jobs:
         run: >-
           pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local,control-client --output-style=static
           -t workbench-ts-check repo-check catalog-check test-host-integration
+      - name: Summary
+        if: always()
+        run: |
+          stock="$(git ls-files '*/tests/stock_*' '*.stock.test.ts' | xargs grep -hE '^\s*#\[test\]|^\s*(test|it)(\.each\(.*)?\(' | wc -l)"
+          echo "Stay on the Mac (mise run test:integration): ${stock} tests that need a stock image, and the DSP, assembly, wasm, Python and integration-local targets." >> "$GITHUB_STEP_SUMMARY"
       - name: Save caches
         if: always()
         uses: actions/cache/save@v6.1.0
