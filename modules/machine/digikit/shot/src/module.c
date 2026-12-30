@@ -46,7 +46,7 @@ const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_
    START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
    START .. END (the glyph is the stock PLAY knob on the Digitakt II).
    PITCH: 64 is the played note unchanged, each unit is 0.375 semitones, so 0 .. 127 is -24 .. +23.6 semitones.
-   The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH. */
+   The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH, LOOP, XFD. */
 const dk_parameter_def dk_module_parameters[] = {
     {.size = sizeof(dk_parameter_def),
      .id = "smp",
@@ -98,12 +98,30 @@ const dk_parameter_def dk_module_parameters[] = {
      .max = 127 << 8,
      .def = SHOT_D_PITCH << 8,
      .role = DK_ROLE_TUNE},
+    /* LOOP: where the loop begins, 0 or before START means at START. XFD: the length of the fade, 127 is half of the loop. Only the loops that use them hear them
+       (src/shot_play.h). */
+    {.size = sizeof(dk_parameter_def),
+     .id = "loop",
+     .unit = "shot",
+     .label = "Loop start",
+     .short_label = "LOOP",
+     .glyph = &dk_glyph_play_loop_knob,
+     .max = 127 << 8,
+     .def = SHOT_D_LOOP << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "xfd",
+     .unit = "shot",
+     .label = "Crossfade",
+     .short_label = "XFD",
+     .glyph = &dk_glyph_play_crossfade,
+     .max = 127 << 8,
+     .def = SHOT_D_XFD << 8},
 };
 const uint32_t dk_module_parameters_count =
     sizeof dk_module_parameters / sizeof dk_module_parameters[0];
 
 /* the places of the parameters in the table above, for the binds of the pages */
-enum { AT_SMP, AT_START, AT_END, AT_PLAY, AT_PITCH };
+enum { AT_SMP, AT_START, AT_END, AT_PLAY, AT_PITCH, AT_LOOP, AT_XFD };
 
 const dk_page_def dk_module_pages[] = {
     {.size = sizeof(dk_page_def),
@@ -116,8 +134,10 @@ const dk_page_def dk_module_pages[] = {
      .binds = {[0] = {DK_BIND_PARAM, AT_PITCH},
                [1] = {DK_BIND_PARAM, AT_PLAY},
                [3] = {DK_BIND_PARAM, AT_SMP},
-               [4] = {DK_BIND_PARAM, AT_START},
-               [7] = {DK_BIND_PARAM, AT_END}}},
+               [SHOT_WAVE_SLOT_START] = {DK_BIND_PARAM, AT_START},
+               [SHOT_WAVE_SLOT_LOOP] = {DK_BIND_PARAM, AT_LOOP},
+               [SHOT_WAVE_SLOT_XFD] = {DK_BIND_PARAM, AT_XFD},
+               [SHOT_WAVE_SLOT_END] = {DK_BIND_PARAM, AT_END}}},
     {.size = sizeof(dk_page_def),
      .unit = "shot",
      .label = "SHOT WAVE",
@@ -125,8 +145,10 @@ const dk_page_def dk_module_pages[] = {
      .flags = DK_PAGE_WIDE_CANVAS | DK_PAGE_PLAYHEAD,
      .draw = range_draw,
      .input = range_input,
-     .binds = {[SHOT_WAVE_SLOT_START] = {DK_BIND_PARAM, AT_START},
-               [6] = {DK_BIND_LOCAL, 0},
+     .binds = {[SHOT_WAVE_SLOT_ZOOM] = {DK_BIND_LOCAL, 0},
+               [SHOT_WAVE_SLOT_START] = {DK_BIND_PARAM, AT_START},
+               [SHOT_WAVE_SLOT_LOOP] = {DK_BIND_PARAM, AT_LOOP},
+               [SHOT_WAVE_SLOT_XFD] = {DK_BIND_PARAM, AT_XFD},
                [SHOT_WAVE_SLOT_END] = {DK_BIND_PARAM, AT_END}}},
 };
 const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];

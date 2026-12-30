@@ -231,6 +231,23 @@
       },
       {
         "files": [
+          "tests/loop-words.device.test.ts"
+        ],
+        "firmwareOnly": "words 29 and 30 as LOOP and XFD: the knobs turn them, the frame builder's interrupt leaves them and the sample number alone, and the firmware locks, saves, loads and copies them",
+        "devices": ["dt2"],
+        "dsp": "link",
+        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      },
+      {
+        "files": [
           "tests/wave-fine-words.device.test.ts"
         ],
         "devices": {
