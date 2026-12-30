@@ -27,3 +27,8 @@ interval = 1
 [long]
 input = "noise"
 blocks = 2000
+
+# Run twice, from two different contents of the state and of the module's zeroed memory: the output must be the same.
+[start]
+input = "noise"
+blocks = 24

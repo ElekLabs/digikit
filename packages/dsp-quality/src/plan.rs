@@ -3,16 +3,20 @@
 
 mod case;
 mod check;
+mod input;
 mod segment;
 mod sound;
+mod step;
 
 #[cfg(test)]
 mod tests;
 
 pub(crate) use case::{Case, MoveCase, PlayCase};
 pub(crate) use check::{Expect, Measure};
+pub(crate) use input::Input;
 pub(crate) use segment::Segment;
 pub(crate) use sound::Sound;
+pub(crate) use step::Step;
 
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +35,26 @@ pub struct TestPlan {
     /// The plan of the baseline: it alone gives the levels. Another test passes or fails by itself.
     pub(crate) baseline: bool,
     pub(crate) cases: Vec<Case>,
+}
+
+impl TestPlan {
+    /// The files that the cases name, relative to the test file.
+    pub(crate) fn files(&self) -> impl Iterator<Item = &str> {
+        self.cases.iter().flat_map(|case| {
+            let Case::Play(case) = case else {
+                return Vec::new();
+            };
+            let input = match &case.play {
+                Input::Recording { file } => Some(file.as_str()),
+                _ => None,
+            };
+            let tables = case
+                .checks
+                .iter()
+                .filter_map(|check| check["file"].as_str());
+            input.into_iter().chain(tables).collect()
+        })
+    }
 }
 
 /// The plans of a run as a test file's planner writes them; refused when one is of another schema.

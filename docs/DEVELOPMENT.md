@@ -58,7 +58,7 @@ mise run wb:cli -- module quality digikit/freqshift --emit json,html --out out/r
 
 1. Open the desktop Workbench and choose **DSP → Open report folder**. Select `out/runs/shift-quality`, which contains `quality.json`.
 2. Expand a rig case and check to see its observed and expected values. In **Listening comparisons**, press Play and switch between A and B at the same playback position. The runner exports a repeatable comparison with each report. Use `--comparison PATH/TO/comparison.json` to add a previous comparison. Keep `quality-media/` with the report for WAV playback and the RMS envelope.
-3. To generate fresh declarative rig evidence from a configured checkout, choose a machine or effect from the DSP module picker and click **Run rig report**. The picker lists source machines and effects. Running a rig report requires `tests/rig/*.toml` cases. Use **Refresh modules** after adding one. The report opens even when its checks fail.
+3. For fresh results from a configured checkout, choose a machine or effect in the DSP module picker. **Run baseline (quick)** or **(full)** measures it and runs its [test files](INSTRUMENTATION.md#dsp-test-files). The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) says what the verdict means. For a machine, **Run rig report** also runs its `tests/rig/*.toml` cases. Use **Refresh modules** after adding a module. A result opens even when its checks fail.
 4. To install a built module, choose **Install .dkm in Transfer** and select the package and target in Transfer.
 
 Choose **Emulator** and click **Run target test** in **Target fixture** to boot a private
@@ -68,7 +68,7 @@ See [target fixtures and USB target tests](MODULE-AUTHORING.md#test-a-module-in-
 
 Selecting a module opens its newest report under `out/runs` when you have no report open for it. Use **Report** to select an earlier run. **Open report folder** can import a report from anywhere, and a saved session can restore its selected report.
 
-For **ASCEND**, **Run rig report** runs the shared FX baseline and the module-specific checks, then renders the configured percussion A/B. Open **Listening comparisons** to switch between takes at the same playback position, view the RMS plot, or save either WAV. The rig uses its own device profiles and seeded input. The target picker controls live audition and transfer. [Native rig CLI and preview configuration](INSTRUMENTATION.md#render-a-configured-preview-with-the-native-rig)
+For **ASCEND**, **Run rig report** runs the shared FX baseline, then renders the configured percussion A/B. Open **Listening comparisons** to switch between takes at the same playback position, view the RMS plot, or save either WAV. The rig uses its own device profiles and seeded input. The target picker controls live audition and transfer. [Native rig CLI and preview configuration](INSTRUMENTATION.md#render-a-configured-preview-with-the-native-rig)
 
 During a native run, Workbench shows each phase and fills in case verdicts and nested measurements as they become available. Long cases show block progress. You can browse another module while the run continues and return to its live view. The new report opens for that module after the files are ready.
 

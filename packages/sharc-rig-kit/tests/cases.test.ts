@@ -113,7 +113,7 @@ describe('the groups the suite asserts', () => {
   });
 
   it('asserts the groups of the effect cases', () => {
-    expect(fxGroups()).toEqual(['signals', 'params', 'modulation', 'switching', 'long']);
+    expect(fxGroups()).toEqual(['signals', 'params', 'modulation', 'switching', 'long', 'start']);
   });
 
   it('names a generated group that has no result', () => {

@@ -3,7 +3,7 @@ the data that the old Python tests compared the routine with.
 
     uv run python -m tools.devtools.rig_refs MODULE_DIR [--check]
 
-Runs `generate(check)` of `MODULE_DIR/tests/rig_refs_gen.py`, which writes `MODULE_DIR/tests/rig/ref/*.f32` (and, for a module with many cases, the toml).
+Runs `generate(check)` of `MODULE_DIR/tests/rig_refs_gen.py`, which writes `MODULE_DIR/tests/rig/ref/*.f32` (a machine) or `tests/dsp/ref/*.f32` (an effect) and, for a module with many cases, the toml.
 With --check it only compares the files with what the model gives now. The tables are the pin once the model is retired; changing one is a re-pin
 (review as for a PCM pin of tests/scenarios).
 """

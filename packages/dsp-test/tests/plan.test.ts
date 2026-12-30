@@ -13,16 +13,20 @@ import {
   clipping,
   dc,
   dspTest,
+  instructions,
   jump,
-  noClip,
   note,
+  peak,
   planFor,
   plansFor,
   play,
   sine,
+  unrepeating,
   smooth,
   sweep,
+  tone as toneAt,
   type Declaration,
+  type Listed,
   type Module,
   type MoveCase,
   type PlayCase,
@@ -73,24 +77,49 @@ describe('planFor', () => {
 
   it('fills the parameters before a set one with their defaults', () => {
     const cases = planFor(all, declared, false).cases;
-    expect(cases.find((c): c is PlayCase => c.kind === 'play')!.values).toEqual([1, 2]);
+    expect(cases.find((c): c is PlayCase => c.kind === 'play')!.steps.map((step) => step.values)).toEqual([[1, 2]]);
     expect(cases.filter((c): c is MoveCase => c.kind === 'move').map((c) => c.values)).toEqual([undefined, [1, 2]]);
   });
 
   it('makes two cases from one play without one changing the other', () => {
-    const two = dspTest('Two', ({ module }) => {
+    const two = dspTest('Two', () => {
       const base = play(sine('220 Hz', 0.5)).for('1 s');
-      const mode = module.parameter('MODE');
       return [
-        base.set(mode, 1).expect(noClip()).named('one'),
-        base.set(mode, 2).expect(noClip()).named('two').expect(noClip()),
+        base
+          .set({ MODE: 1 })
+          .expect(peak({ max: 1 }))
+          .named('one'),
+        base
+          .set({ MODE: 2 })
+          .expect(peak({ max: 1 }))
+          .named('two')
+          .expect(peak({ max: 1 })),
       ];
     });
     const made = planFor(two, declared, false).cases as PlayCase[];
-    expect(made.map((c) => [c.name, c.values[1], c.checks.length])).toEqual([
+    expect(made.map((c) => [c.name, c.steps[0]!.values[1], c.checks.length])).toEqual([
       ['one', 1, 1],
       ['two', 2, 2],
     ]);
+  });
+
+  it('keeps the values that are set in the steps after, and each mix in its own step', () => {
+    const steps = dspTest('Steps', () => [
+      play(sine('220 Hz', 0.5))
+        .set({ TONE: 2 })
+        .mix(1)
+        .for('2 blocks')
+        .next()
+        .set({ MODE: 3 })
+        .for('1 s')
+        .expect(peak({ max: 1 }).from('2 blocks')),
+    ]);
+    const [made] = planFor(steps, declared, false).cases as PlayCase[];
+    expect(made!.steps).toEqual([
+      { blocks: 2, values: [2], mix: 1 },
+      { blocks: 1500, values: [2, 3] },
+    ]);
+    expect(made!.checks[0]).toEqual({ kind: 'peak', max: 1, blocks: [2, 1502] });
   });
 
   it('gives each module the baseline and then the tests of its folder', () => {
@@ -109,8 +138,11 @@ describe('planFor', () => {
   });
 
   it('asks a module that could not be declared for no test of its own, and goes on to the next', () => {
-    const own = dspTest('Own', ({ module }) => [
-      play(sine('220 Hz', 0.5)).set(module.parameter('TONE'), 1).for('1 s').expect(noClip()),
+    const own = dspTest('Own', () => [
+      play(sine('220 Hz', 0.5))
+        .set({ TONE: 1 })
+        .for('1 s')
+        .expect(peak({ max: 1 })),
     ]);
     const failed = { ...declared, parameters: [], folder: 'modules/fx/a/b', error: 'no build' };
     const plans = plansFor(
@@ -129,6 +161,7 @@ describe('planFor', () => {
 });
 
 describe('a wrong test', () => {
+  const steady = () => toneAt('1 kHz', { level: 0.5, tolerance: 0.01 }).steady({ level: 1, phase: 1 });
   const tone = (m: Module) => m.parameter('TONE');
   const short = () => play(sine('1 kHz', 0.5)).for('1 s');
   const cases: [string, (module: Module) => unknown, RegExp][] = [
@@ -136,14 +169,59 @@ describe('a wrong test', () => {
     ['note', () => note('H2'), /"H2" is not a note/],
     ['level', () => click().below('-30'), /"-30" is not a level/],
     ['parameter', (m) => m.parameter('NONE'), /test\/all has no parameter "NONE"\. It has TONE, MODE\./],
-    ['range', (m) => play(chord()).set(tone(m), 64), /64 is outside Tone: -64 to 63\./],
-    ['set twice', (m) => play(chord()).set(tone(m), 1).set(tone(m), 2), /Tone is set\(\) twice/],
-    ['set and moved', (m) => play(chord()).set(tone(m), 1).move(tone(m), jump('min', 'max')), /do not set\(\) it/],
-    ['length of a move', (m) => play(chord()).for('1 s').move(tone(m), jump('min', 'max')), /Leave for\(\) out/],
+    [
+      'range',
+      () =>
+        short()
+          .set({ TONE: 64 })
+          .expect(peak({ max: 1 })),
+      /64 is outside Tone: -64 to 63\./,
+    ],
+    ['set twice', () => play(chord()).set({ TONE: 1 }).set({ tone: 2 }), /tone is set\(\) twice/],
+    ['set and moved', (m) => play(chord()).set({ TONE: 1 }).move(tone(m), jump('min', 'max')), /do not set\(\) it/],
+    ['length of a move', (m) => play(chord()).for('1 s').move(tone(m), jump('min', 'max')), /Leave for\(\)/],
     ['length twice', () => short().for('2 s'), /for\(\) is given twice/],
+    ['step with no length', () => play(chord()).next(), /needs a length before next\(\)/],
+    [
+      'set and each block',
+      () =>
+        play(sine('1 kHz', 0.5))
+          .set({ TONE: 1 })
+          .eachBlock('TONE', [1])
+          .expect(peak({ max: 1 })),
+      /a value each block/,
+    ],
+    ['moved input', (m) => play(unrepeating()).move(tone(m), jump('min', 'max')), /does not take a stored input/],
+    [
+      'fixed chord',
+      () =>
+        play(chord())
+          .for('1 s')
+          .expect(peak({ max: 1 })),
+      /takes a sine or a stored input/,
+    ],
+    ['after the end', () => short().expect(peak({ max: 1 }).from('2 s')), /after the end of the play/],
+    [
+      'short steady',
+      () => play(sine('1 kHz', 0.5)).for('799 blocks').expect(steady()),
+      /steady\(\) needs a play of at least 800 blocks, not 799\./,
+    ],
+    ['narrowed steady', () => short().expect(steady().from('1 s')), /steady\(\) is of the whole play/],
+    [
+      'cost of no block',
+      () =>
+        play(sine('1 kHz', 0.5))
+          .for('1 blocks')
+          .expect(instructions({ atMost: 1, of: 'steady' })),
+      /instructions\(\) needs a play of at least 2 blocks, not 1\./,
+    ],
+    [
+      'narrowed cost',
+      () => short().expect(instructions({ atMost: 1, of: 'idle' }).from('2 blocks')),
+      /instructions\(\) is of the whole play/,
+    ],
     ['no bound', (m) => check(m).expect(), /at least one bound/],
     ['no check', () => short().expect(), /at least one check/],
-    ['no sine', () => play(chord()).for('1 s').expect(noClip()), /takes a sine/],
     ['moving bound in check', (m) => check(m).expect(...smooth(click().below('-30 dB'))), /click needs a knob/],
     [
       'module bound in move',
@@ -165,8 +243,9 @@ describe('a wrong test', () => {
 
   it.each(cases)('%s fails with a message', (_, wrong, message) => {
     const wrongTest = dspTest('Wrong', ({ module }) => {
-      wrong(module);
-      return [];
+      const made = wrong(module) as { toCase?: unknown } | undefined;
+      // a value is judged when its case is made
+      return typeof made?.toCase === 'function' ? [made as Listed] : [];
     });
     expect(() => planFor(wrongTest, declared, false)).toThrow(message);
   });
