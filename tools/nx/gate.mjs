@@ -369,9 +369,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     let status = 0;
     for (const args of host.commands) {
       console.log(`gate: pnpm nx:pilot ${args.join(' ')}`);
-      // `--explain` is an `affected` option: `run-many` would run its tasks
-      if (args[0] === 'affected' || tier.runMany)
-        status ||= await spawnTagged('pnpm', ['nx:pilot', ...args], process.env);
+      // only `affected` knows `--explain`; `run-many` would run its tasks, so those are listed from the task graph
+      if (args[0] === 'affected') status ||= await spawnTagged('pnpm', ['nx:pilot', ...args], process.env);
+      else for (const id of Object.keys(graphOf(args).tasks.tasks)) console.log(`gate: task ${id}`);
     }
     if (runsDevice) printSelection(device);
     if (host.ciLine) console.log(`gate: ${host.ciLine}`);

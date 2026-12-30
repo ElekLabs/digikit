@@ -42,6 +42,7 @@ A test says by its name what keeps it on a developer's machine:
 | `tests/stock_*.rs` (patchkit) | a test in the file needs a stock image; never in CI |
 | `tests/artifact_*.rs` (patchkit) | needs something we build (objects, the ColdFire toolchain, the wasm), no firmware |
 | project tag `integration-local` | the project's integration tests cannot run on a runner: a browser, the SHARC generated core, or stock images that the tests skip without, or no value there; `description` says which (`control-client`, which builds the emulator daemon, is excluded by name in `ci.yml`: device tests hash every file of its folder) |
+| project tag `test-local` | unlike `integration-local`, CI still runs what it runs for the project; `mise run test:all` runs all of the project's tests again here, because CI's pass does not cover them: they skip on a runner, or the code is for macOS |
 
 CI runs these, when their project is affected:
 
