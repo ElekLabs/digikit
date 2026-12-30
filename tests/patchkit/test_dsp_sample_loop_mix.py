@@ -1,4 +1,4 @@
-"""The mixer of a loop's fade (sdk/dsp/sample/loop_mix.inc) on the concrete core against a model: frames and cost."""
+"""The mixers of a loop's fade (sdk/dsp/sample/loop_mix.inc) on the concrete core against a model: samples and cost."""
 
 import numpy as np
 import pytest
@@ -60,28 +60,14 @@ def mix(linked, routine, planes, weights):
 
 
 @pytest.mark.parametrize("frames", [2, 128])
-def test_equal_gain(linked, frames):
-    planes = [noise(frames, seed) for seed in range(4)]
-    step = Q31 // (frames + 1)
-    weights = {"R8": step, "S8": 2 * step, "R9": 2 * step, "S9": 2 * step}
-    left, right, _ = mix(linked, "_dk_loop_mix_gain", planes, weights)
-    for got, out, in_ in ((left, *planes[0:2]), (right, *planes[2:4])):
-        want = [
-            out[i] + rounded(2 * int(in_[i] - out[i]) * (step * (i + 1)))
-            for i in range(frames)
-        ]
-        assert got.tolist() == want
-
-
-@pytest.mark.parametrize("frames", [2, 128])
-def test_power_clips_at_full_scale(linked, frames):
+def test_frames_clip_at_full_scale(linked, frames):
     planes = [noise(frames, seed) for seed in range(4)]
     planes[0][:2] = planes[1][:2] = 32767
     a, b = int(0.707 * Q31), int(0.707 * Q31)
     weights = {name: 0 for name in ("R9", "R10", "R12", "R13")}
     weights |= {"S" + name[1:]: 0 for name in list(weights)}
     weights |= {"R8": a, "S8": a, "R11": b, "S11": b, "S14": 32767}
-    left, right, _ = mix(linked, "_dk_loop_mix_power", planes, weights)
+    left, right, _ = mix(linked, "_dk_loop_mix_frames", planes, weights)
     for got, out, in_ in ((left, *planes[0:2]), (right, *planes[2:4])):
         want = [
             max(-32767, min(32767, rounded(2 * (int(out[i]) * a + int(in_[i]) * b))))
@@ -90,15 +76,43 @@ def test_power_clips_at_full_scale(linked, frames):
         assert got.tolist() == want
 
 
-@pytest.mark.parametrize(
-    "routine,a_pair", [("_dk_loop_mix_gain", 13), ("_dk_loop_mix_power", 18)]
-)
-def test_cost(linked, routine, a_pair):
+def test_frames_cost(linked):
     counts = []
     for frames in (64, 128):
         planes = [noise(frames, seed) for seed in range(4)]
         names = ("8", "9", "10", "11", "12", "13")
         weights = {kind + n: 0 for kind in "RS" for n in names}
-        counts.append(mix(linked, routine, planes, weights)[2])
-    assert counts[1] - counts[0] == 32 * a_pair
-    print(routine, counts)
+        counts.append(mix(linked, "_dk_loop_mix_frames", planes, weights)[2])
+    assert counts[1] - counts[0] == 32 * 18
+
+
+def test_reads(linked):
+    outputs = 32
+    rng = np.random.default_rng(5)
+    out, in_ = (rng.integers(-(2**30), 2**30, (2 * outputs, 2)) for _ in range(2))
+    session = pk_sharc.CallSession([linked], 0xB9F000)
+    for words, base in ((out, OUT_L), (in_, IN_L)):
+        for i, word in enumerate(words.ravel()):
+            session.poke(base + i, int(word) & 0xFFFFFFFF)
+    a, b, step = 0x7000_0001, 0x1000_0003, 0x0123_4567  # no ties to round
+    regs = dict(CONSTS, R15=outputs, I0=OUT_L, I1=IN_L)
+    regs.update(R8=a, R9=-step & 0xFFFFFFFF, R11=b, R12=step)
+    result = session.call(
+        "_dk_loop_mix_reads", regs, max_steps=2000, read_regs=("MODE1",)
+    )
+    assert result["halt"]["reason"] == "breakpoint", result["halt"]
+    assert result["regs"]["MODE1"] == CONSTS["MODE1"]
+    want = [
+        rounded(
+            2
+            * (
+                int(out[n, c]) * (a - n // 2 * step)
+                + int(in_[n, c]) * (b + n // 2 * step)
+            )
+        )
+        & 0xFFFFFFFF
+        for n in range(2 * outputs)
+        for c in range(2)
+    ]
+    assert [session.peek(OUT_L + i) for i in range(4 * outputs)] == want
+    print("reads", result["instructions"])

@@ -15,6 +15,8 @@ from support import fine_reader_ref as ref
 ONE = 65536
 # how far a curve bends from equal gain: the weights at the middle of the fade are 0.5 + bend / 4
 BENDS = {"equal gain": 0.0, "middle": 0.4, "equal power": 0.828}
+# the product's curve; the others are kept to compare
+BEND = BENDS["equal power"]
 
 
 def weights(t, bend):
@@ -75,7 +77,7 @@ def faded_reads(x, start, first, end, fade, rate, count, reverse, bend):
     return np.where(t > 0, mixed, main)
 
 
-def play(x, start, first, end, fade, rate, outputs, reverse=False, bend=0.4):
+def play(x, start, first, end, fade, rate, outputs, reverse=False, bend=BEND):
     """A note: int16 source to float outputs in int16 units. At the original pitch the frames are exact outside the fade."""
     if rate == 1:
         at = path(start, first, end, 1, outputs, reverse).astype(np.int64)
