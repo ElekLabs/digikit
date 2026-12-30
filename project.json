@@ -49,7 +49,7 @@
         "command": "node tools/nx/layercheck.mjs",
         "cwd": "."
       },
-      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks the packed `patchkit build --paths` (patchkit:cli, replayed from the cache) where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
+      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks the packed `patchkit build --paths` (patchkit:cli, replayed from the cache) where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
     },
     "ui-layers": {
       "executor": "nx:run-commands",
@@ -270,27 +270,6 @@
       },
       "description": "The current slot byte and slot table offset of every project-flow.toml table equal the port file's cf.project.value.slot_byte and rec_base (the Workbench copies follow the port)."
     },
-    "vitest-host": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "{workspaceRoot}/vitest.host/*.json",
-        "{workspaceRoot}/**/project.json",
-        "{workspaceRoot}/**/package.json",
-        "{workspaceRoot}/nx.json",
-        "{workspaceRoot}/tools/nx/*.mjs",
-        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
-        "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
-        "{workspaceRoot}/**/Cargo.toml",
-        { "externalDependencies": [] }
-      ],
-      "outputs": [],
-      "options": {
-        "command": "node tools/nx/check-vitest-host.mjs",
-        "cwd": "."
-      },
-      "description": "Every target that runs a Vitest project of vitest.host/ names that project's file in its inputs, and every file has a target (reads the resolved project graph, so generated targets count)."
-    },
     "test-levels": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -423,7 +402,7 @@
       "description": "Every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once). The tests of tools/nx run in tools:test-host."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "import-order", "key-slots", "test-source", "vitest-host", "test-levels", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }, { "projects": ["@digi/script-lang"], "target": "check-generated" }],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "import-order", "test-levels", "key-slots", "test-source", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }, { "projects": ["@digi/script-lang"], "target": "check-generated" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

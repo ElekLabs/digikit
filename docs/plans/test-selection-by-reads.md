@@ -28,7 +28,7 @@ Done means:
 - **Smoke set**: the `gate-device-smoke` project's fixed halves (about 17).
 - **Primary device**: the gate runs most halves on DN2 only, plus a rotation slice of other devices
   (`tools/nx/primary-device.mjs`). It's a cost choice and unrelated to the target being an emulator or hardware.
-- **Full tier**: `mise run test:full` or `test:all -- --all-affected`: every affected half.
+- **Full tier**: `mise run test:full`: every half.
 - **Read audit**: `tests/regression/read-audit-setup.ts`, switched on by `DIGI_READ_AUDIT=<dir>` (the gate sets it
   per run). It wraps Node `fs` in the test process and writes one JSON per test file to
   `out/runs/gate/<stamp>/reads/`: `{testFile, project, target, device, reads: [repo paths]}`.
@@ -389,7 +389,7 @@ duplicate or undo them.
     shared ABI, #943).
 - **Product code isn't reshaped only to shrink a selection.**
 - Follow AGENTS.md: one concept per file; device data only in devices/*.toml; tests at the lowest level; run what
-  `mise run test:changed` prints; `mise run test:ledger` before and after for moves; replay `mise run test:plans`
+  `mise run test:changed` prints; `mise run test:ledger` before and after for moves,
   and diff for changes to targets or gate rules (docs/TESTING.md "Test ledger").
 
 ## 10. Open cases (add new ones here)

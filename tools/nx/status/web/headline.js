@@ -1,4 +1,4 @@
-// The headline of the page: one verdict sentence and four stat tiles, derived from the latest sample. Pure.
+// The headline of the page: one verdict sentence and three stat tiles, derived from the latest sample. Pure.
 import { blockingSummary, reasonCounts } from './reasons.js';
 import { duration } from './layout.js';
 
@@ -6,10 +6,8 @@ export const FREE_BUDGET_MIN = 4; // cores of unused budget (and idle machine) t
 export const LONG_WAIT_S = 600;
 export const CPU_WARN = 0.7;
 export const CPU_BAD = 0.9;
-export const MERGE_HELD_WARN_S = 1200;
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const laneName = (lane) => (lane ? lane.split('/').pop() : '?');
 
 // { state: 'idle' | 'healthy' | 'contended' | 'underused', text }
 export const verdict = (s) => {
@@ -34,8 +32,8 @@ export const verdict = (s) => {
   };
 };
 
-// Four tiles: { id, label, value, detail, state } with state 'ok' | 'warn' | 'bad' | 'idle'.
-export const tiles = (s, { mergeSlot, now }) => {
+// Three tiles: { id, label, value, detail, state } with state 'ok' | 'warn' | 'bad' | 'idle'.
+export const tiles = (s) => {
   const used = (s.cores * s.busy) / 100;
   const share = s.busy / 100;
   const cpu = {
@@ -67,26 +65,7 @@ export const tiles = (s, { mergeSlot, now }) => {
     detail: s.waiting.length ? `longest ${duration(longest)}; ${cause}` : 'nobody waits for a slot',
     state: s.waiting.length === 0 ? 'ok' : longest >= LONG_WAIT_S ? 'bad' : 'warn',
   };
-  const m = mergeSlot ?? { state: 'unknown' };
-  const heldS = m.since ? Math.max(0, (now - m.since) / 1000) : undefined;
-  const merge =
-    m.state === 'held'
-      ? {
-          id: 'merge',
-          label: 'Merge slot',
-          value: laneName(m.holder),
-          detail: `${m.pr ? `PR #${m.pr}` : 'no PR'}${heldS === undefined ? '' : `, held ${duration(heldS)}`}${m.queue.length ? `, ${m.queue.length} queued` : ''}`,
-          state: heldS !== undefined && heldS >= MERGE_HELD_WARN_S ? 'warn' : 'ok',
-        }
-      : {
-          id: 'merge',
-          label: 'Merge slot',
-          value: m.state === 'free' ? 'free' : 'unknown',
-          detail:
-            m.state === 'free' ? (m.queue.length ? `${m.queue.length} queued` : 'nobody queued') : 'no merge-slot.json',
-          state: 'idle',
-        };
-  return [cpu, emu, waiting, merge];
+  return [cpu, emu, waiting];
 };
 
 export { reasonCounts };
