@@ -28,7 +28,7 @@ zero observer writes. The observer covers only these three snapshots and audited
 quiet output is not health, cache-history, full fault coverage or DMA-drain proof.
 
 The compiled-source owner test is `packages/patchkit/tests/artifact_storage_fault_observer.rs`:
-`cargo test -p patchkit --test storage_fault_observer` with an installed ColdFire
+`cargo test -p patchkit --test artifact_storage_fault_observer` with an installed ColdFire
 toolchain, under the shared benchlock and an isolated host target. It assembles and
 links this actual source, then uses Cpu/custom Bus checks for MMIO-read count,
 context/exception frame, exact write footprint, sticky union and observer nesting
@@ -151,7 +151,7 @@ DIGI_STORAGE_FAULT_ISR_SYX="$PWD/firmware/Digitakt_II_OS1.17.syx" \
 DIGI_STORAGE_FAULT_ISR_DN2_SYX="$PWD/firmware/Digitone_II_OS1.12.syx" \
 uv run python -m tools.devtools.benchlock run --shared \
   --label storage-pair-firmware-tests -- rustup run 1.98.1 cargo test --offline --locked \
-  -p patchkit --test storage_fault_isr \
+  -p patchkit --test stock_storage_fault_isr \
   --target-dir out/native/target-wt/digikit-dsp-sampler/nogen/storage-fault-proof \
   > out/runs/storage-fault-proof/stage-b-pair-firmware-tests.log 2>&1
 ```
