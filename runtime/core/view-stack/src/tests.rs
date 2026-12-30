@@ -85,12 +85,7 @@ const OTHER: u32 = 0x400;
 /// A stack of views of these classes from the top down. `SUBPAGE` derives from a class that derives from `PAGE`.
 fn pages(classes: &[u32]) -> Memory {
     let mut m = Memory::default();
-    for (vtable, info) in [
-        (COVER, 0x10),
-        (PAGE, 0x20),
-        (SUBPAGE, 0x30),
-        (OTHER, 0x40),
-    ] {
+    for (vtable, info) in [(COVER, 0x10), (PAGE, 0x20), (SUBPAGE, 0x30), (OTHER, 0x40)] {
         m.0.insert(vtable - 4, info);
     }
     m.0.insert(0x30 + 8, 0x50);
@@ -159,8 +154,14 @@ fn under_named(classes: &[u32], views: &[(usize, u32, bool)]) -> u32 {
 fn a_transparent_view_of_a_module_is_known_by_its_name_and_its_opaque_byte() {
     let m = named(&[OTHER], &[(0, OUR_NAME, false)]);
     assert!(is_module_overlay(0x8000, &m));
-    assert!(!is_module_overlay(0x8000, &named(&[OTHER], &[(0, OUR_NAME, true)])));
-    assert!(!is_module_overlay(0x8000, &named(&[OTHER], &[(0, STOCK_NAME, false)])));
+    assert!(!is_module_overlay(
+        0x8000,
+        &named(&[OTHER], &[(0, OUR_NAME, true)])
+    ));
+    assert!(!is_module_overlay(
+        0x8000,
+        &named(&[OTHER], &[(0, STOCK_NAME, false)])
+    ));
     assert!(!is_module_overlay(0x8000, &pages(&[OTHER])), "no name");
     assert!(!is_module_overlay(0, &m));
 }
@@ -179,4 +180,12 @@ fn a_page_of_a_module_and_a_popup_of_the_firmware_over_the_cover_hide_it() {
     assert_eq!(under_named(&[OTHER, COVER, PAGE], &[full]), 0);
     let popup = [(0, STOCK_NAME, false), (1, OUR_NAME, false)];
     assert_eq!(under_named(&[OTHER, OTHER, COVER, PAGE], &popup), 0);
+}
+
+#[test]
+fn a_list_that_runs_in_a_circle_ends() {
+    let mut m = pages(&[COVER, OTHER, OTHER]);
+    // the third node leads back to the second: the sentinel is never reached again
+    m.0.insert(0x2200 + PREV, 0x2100);
+    assert_eq!(view_under(BRAIN, &m, COVER, PAGE), 0);
 }

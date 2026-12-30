@@ -131,9 +131,10 @@ pub fn is_module_overlay(view: u32, words: &impl Words) -> bool {
 /// Whether the text at `address`, which need not be on a word, is `text`.
 fn names(address: u32, text: &[u8], words: &impl Words) -> bool {
     address != 0
-        && text.iter().zip(address..).all(|(&c, at)| {
-            words.word_or_zero(at & !3).to_be_bytes()[(at & 3) as usize] == c
-        })
+        && text
+            .iter()
+            .zip(address..)
+            .all(|(&c, at)| words.word_or_zero(at & !3).to_be_bytes()[(at & 3) as usize] == c)
 }
 
 /// The most views [`view_under`] looks at: more than a stack of the firmware holds, so that a damaged list ends.

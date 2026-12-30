@@ -126,7 +126,7 @@ pub fn build(env: &Env, parts: &[PathBuf]) -> Result<Dko> {
     let mut toolchain: std::collections::BTreeMap<String, String> =
         env.toolchain_version()?.into_iter().collect();
     toolchain.remove("cflags");
-    super::cf::dko_from_proto(&proto, toolchain)
+    super::cf::dko_from_proto(&proto, toolchain, None)
 }
 
 #[cfg(test)]

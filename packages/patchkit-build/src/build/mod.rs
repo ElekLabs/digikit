@@ -45,6 +45,7 @@ pub use workbench::{GenFile, Generated, generate as workbench_generate};
 use crate::dko::{Dko, Names, Origin, Provenance, names_path, provenance_path};
 use crate::error::*;
 use built_objects::BuiltObjects;
+use patchkit_object::interrupt::{Interrupt, InterruptDef};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -133,6 +134,9 @@ pub struct ModuleToml {
     /// The system package's shared object (`[package_shared]`, `shared.rs`): its sources are the part objects, and it is the compiler helpers they leave undefined.
     #[serde(default)]
     package_shared: Option<ObjectToml>,
+    /// The interrupt handler of the module (`[[interrupt]]`, at most one).
+    #[serde(default)]
+    interrupt: Vec<InterruptDef>,
 }
 
 #[derive(Deserialize)]
@@ -227,6 +231,11 @@ impl ModuleToml {
 
     pub fn id(&self) -> &str {
         &self.module.id
+    }
+
+    /// The interrupt handler that an object for `o` may define; refused when the module may not have one.
+    fn interrupt<'a>(&'a self, o: &'a ObjectToml) -> Result<Option<(Interrupt<'a>, &'a [String])>> {
+        Ok(Interrupt::of(self.id(), &self.interrupt)?.map(|i| (i, o.devices.as_slice())))
     }
 
     /// `[module] name`, the name the device shows.
@@ -665,7 +674,7 @@ fn build_object(
                 }
                 let (canonical, sha, toolchain) =
                     rust::object_proto(env, &paths[0], &o.cargo_flags())?;
-                let dko = cf::dko_from_proto(&canonical.proto, toolchain)?;
+                let dko = cf::dko_from_proto(&canonical.proto, toolchain, m.interrupt(o)?)?;
                 // the names belong to this very text of the object: another build's file beside them is no match
                 let names = canonical.names.tied_to(&to_text(&dko)?);
                 Ok(Built {
@@ -684,7 +693,10 @@ fn build_object(
                     sdk,
                     header,
                     m.generated_glyphs(o, header),
-                    &m.role(o),
+                    cf::Part {
+                        role: &m.role(o),
+                        interrupt: m.interrupt(o)?,
+                    },
                 )?;
                 Ok(Built {
                     dko,

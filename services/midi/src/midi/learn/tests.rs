@@ -2,10 +2,14 @@
 use super::*;
 use crate::fake::{FakeFirmware, KEYS};
 use crate::learn::{NO_SLOT, TIMEOUT};
-use crate::mappings::{CC, STOCK};
+use crate::mappings::{CC, SLOTS, STOCK};
+use crate::midi::calls::ANY_SLOT;
+use crate::stock_call::Set;
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::profiles;
 use dkrt_sdk::input::{INPUT_FLAG_DOWN, INPUT_FLAG_TAP};
 use dkrt_sdk::proto::E_STATE;
+use dkrt_sdk::E_TABLE_FULL;
 use dkrt_test_support::FakeCore;
 
 fn setup() -> (FakeCore, Midi<FakeFirmware>) {
@@ -100,4 +104,81 @@ fn a_release_of_no_that_began_before_learn_does_not_end_it() {
     midi.learn_start(&core).expect("start");
     midi.learn_key(&core, KEYS.no, INPUT_FLAG_TAP);
     assert_eq!(stage(&core, &midi), Stage::Knob);
+}
+
+/// A press and release of data knob `knob`.
+fn tap_knob(core: &FakeCore, midi: &mut Midi<FakeFirmware>, knob: u32) {
+    assert!(push(core, midi, knob));
+    midi.learn_key(core, KEYS.first_push + knob, INPUT_FLAG_TAP);
+}
+
+#[test]
+fn a_push_of_another_knob_drops_the_control_that_came_for_the_one_before() {
+    let (core, mut midi) = setup();
+    midi.host.knob(37, 7);
+    midi.host.codes.borrow_mut()[1] = 37;
+    midi.learn_start(&core).expect("start");
+    tap_knob(&core, &mut midi, 0);
+    assert!(midi.host.word.catch([0xb0, 20, 1]), "caught for knob A");
+    tap_knob(&core, &mut midi, 1);
+    midi.learn_tick(&core);
+    let state = *midi.learn_state(&core).expect("state");
+    assert_eq!(
+        (state.stage, state.slot, state.mapping.code),
+        (Stage::Control, NO_SLOT, 37)
+    );
+    assert!(midi.host.mappings.record(0).is_empty(), "nothing saved");
+}
+
+#[test]
+fn a_second_start_keeps_the_tap_of_no() {
+    let (core, mut midi) = setup();
+    midi.learn_start(&core).expect("start");
+    midi.learn_key(&core, KEYS.no, INPUT_FLAG_DOWN);
+    midi.learn_start(&core).expect("start again");
+    midi.learn_key(&core, KEYS.no, INPUT_FLAG_TAP);
+    assert_eq!(stage(&core, &midi), Stage::Off);
+}
+
+#[test]
+fn a_module_that_goes_between_the_push_and_the_control_keeps_the_mapping_dead() {
+    let (core, mut midi) = setup();
+    let param = TargetId::new(10, 20);
+    midi.host.codes.borrow_mut()[1] = 300;
+    midi.host.sets.borrow_mut().insert(300, Set::Sound);
+    midi.host.parameters.borrow_mut().push(param);
+    core.parameter_codes.borrow_mut().insert((10, 20, 0), 300);
+    midi.learn_start(&core).expect("start");
+    tap_knob(&core, &mut midi, 1);
+    core.parameter_codes.borrow_mut().clear();
+    assert!(midi.host.word.catch([0xb0, 20, 1]));
+    midi.learn_tick(&core);
+    let state = *midi.learn_state(&core).expect("state");
+    assert_eq!((state.stage, state.reason), (Stage::Knob, 0));
+    assert_eq!(
+        midi.host.mappings.record(usize::from(state.slot)).param,
+        param
+    );
+    midi.refresh(&core);
+    assert_eq!(midi.host.mappings.live(usize::from(state.slot)), 0);
+}
+
+#[test]
+fn a_full_table_is_told_and_learn_goes_on() {
+    let (core, mut midi) = setup();
+    midi.learn_start(&core).expect("start");
+    tap_knob(&core, &mut midi, 0);
+    let mut mapping = midi.learn_state(&core).expect("state").mapping;
+    mapping.source = CC << 4;
+    for number in 0..SLOTS as u16 {
+        mapping.number = number;
+        midi.save(&core, &mapping, ANY_SLOT).expect("a free slot");
+    }
+    assert!(midi.host.word.catch([0xb1, 20, 1]));
+    midi.learn_tick(&core);
+    let state = *midi.learn_state(&core).expect("state");
+    assert_eq!(
+        (state.stage, state.reason, state.slot),
+        (Stage::Knob, E_TABLE_FULL, NO_SLOT)
+    );
 }

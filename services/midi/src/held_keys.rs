@@ -21,17 +21,17 @@ pub struct KeyIds {
 pub enum Press {
     /// Nothing of LEARN.
     Other,
-    /// A new press of data knob N.
+    /// A new plain press of data knob N: no other key is down.
     Knob(u32),
     /// NO was tapped: pressed alone, released without a hold and without another key.
     No,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct HeldKeys {
-    /// The keys other than NO that are down, a bit for each id below 64.
+    /// The keys that are down, a bit for each id below 64.
     down: [u32; 2],
-    /// NO is down and nothing else was pressed since: its release can be a tap.
+    /// NO was pressed alone and nothing was pressed since: its release can be a tap.
     tap: bool,
 }
 
@@ -52,10 +52,26 @@ impl HeldKeys {
     pub fn event(&mut self, ids: KeyIds, code: u32, flags: u32) -> Press {
         let press = flags & INPUT_FLAG_DOWN != 0;
         let new_down = press && flags & INPUT_FLAG_REPEAT == 0;
-        if code == ids.no {
-            if new_down {
-                self.tap = flags & INPUT_FLAG_FUNC == 0 && self.down == [0; 2];
-            } else if flags & (INPUT_FLAG_HOLD | INPUT_FLAG_LONG_HOLD) != 0 {
+        let mut own = [0u32; 2];
+        if code < 64 {
+            let word = (code >> 5) as usize & 1;
+            own[word] = 1 << (code & 31);
+            if press {
+                self.down[word] |= own[word];
+            } else {
+                self.down[word] &= !own[word];
+            }
+        }
+        if new_down {
+            // no other key is down, and no FUNC
+            let plain = self.down == own && flags & INPUT_FLAG_FUNC == 0;
+            self.tap = plain && code == ids.no;
+            let knob = code.wrapping_sub(ids.first_push);
+            if plain && knob < KNOBS {
+                return Press::Knob(knob);
+            }
+        } else if code == ids.no {
+            if flags & (INPUT_FLAG_HOLD | INPUT_FLAG_LONG_HOLD) != 0 {
                 self.tap = false;
             } else if !press {
                 // a release without the tap flag: another key was pressed after NO
@@ -63,22 +79,6 @@ impl HeldKeys {
                 if tap && flags & INPUT_FLAG_TAP != 0 {
                     return Press::No;
                 }
-            }
-            return Press::Other;
-        }
-        if code < 64 {
-            let word = &mut self.down[(code >> 5) as usize & 1];
-            if press {
-                *word |= 1 << (code & 31);
-            } else {
-                *word &= !(1 << (code & 31));
-            }
-        }
-        if new_down {
-            self.tap = false;
-            let knob = code.wrapping_sub(ids.first_push);
-            if knob < KNOBS {
-                return Press::Knob(knob);
             }
         }
         Press::Other

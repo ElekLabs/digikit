@@ -6,7 +6,6 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { For, Show, createMemo, onCleanup, untrack, type JSX } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
-import { requireInstalled } from '@digi/workbench-core/transfer/transfer-core.ts';
 import {
   buildRows,
   dspText,
@@ -26,6 +25,7 @@ import { createEmulatorNames, createDeviceNames } from '../log/log-names-backend
 import { deviceNameOf, deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { createRecorder } from './recorder';
 import { createProfileSession } from './session';
+import { installDebugModule } from '../live/install-debug';
 import HistoryGraph from './HistoryGraph';
 import HotspotTable from './HotspotTable';
 import { fmtPct, resolveSavedHotspots } from './hotspots';
@@ -48,8 +48,6 @@ import {
 import type { CalibrationHub } from './calibration/calibration-hub';
 import '../card/card-panel.css';
 import './profile-panel.css';
-
-const DEBUG_MODULE = 'digikit/debug';
 
 export default function ProfilePanel(props: {
   visible: boolean;
@@ -102,14 +100,7 @@ export default function ProfilePanel(props: {
       calibrating: () => props.hub.calibrating(),
       noteReply,
       save: host ? ({ text, name }) => host.fs.saveLog(new TextEncoder().encode(text), name, 'profile') : undefined,
-      installDebug: (current) =>
-        app.jobs.runJob('Install debug module', { group: 'target' }, async () => {
-          source.check();
-          requireInstalled(await app.backend.install([DEBUG_MODULE], () => {}));
-          if (!current()) return;
-          source.check();
-          await app.backend.restart(() => {});
-        }),
+      installDebug: (current) => installDebugModule(app, () => source.check(), current),
     });
   untrack(() => props.onSpanRecording?.(recording));
   onCleanup(() => props.onSpanRecording?.(undefined));

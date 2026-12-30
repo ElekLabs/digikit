@@ -9,10 +9,12 @@ const ARMED: u32 = 1;
 #[derive(Default)]
 pub struct ControlWord(AtomicU32);
 
-/// Whether a control change number is a knob of a controller: not the numbers of NRPN and RPN (98 to 101) and not the mode messages (120 to 127).
+/// Whether LEARN may take a control change number for the knob of a controller. Not data entry (6, 38) and its steps (96, 97), not the numbers of NRPN and RPN
+/// (98 to 101) and not the mode messages (120 to 127): a knob that sends NRPN would else be learned as CC 6, and the data entry of its channel would be lost to the
+/// firmware. A mapping saved by hand may use them.
 #[inline(always)]
 pub fn is_knob_number(number: u8) -> bool {
-    !(98..=101).contains(&number) && number < 120
+    !matches!(number, 6 | 38 | 96..=101 | 120..)
 }
 
 impl ControlWord {

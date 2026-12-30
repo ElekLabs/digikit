@@ -22,18 +22,21 @@ _Static_assert(offsetof(MainScreenViewPages, key_view) == 0x124, "MainScreenView
 _Static_assert(offsetof(MainScreenViewPages, fx_view) == 0x13c, "MainScreenViewPages.fx_view offset");
 _Static_assert(offsetof(MainScreenViewPages, master_view) == 0x144, "MainScreenViewPages.master_view offset");
 
-/* `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220). */
+/* `ParameterPageView` prefix: the track reference of the page (the argument of `cf.page.fn.view_track`), the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220). */
 typedef struct ParameterPageView {
     uint32_t vptr;
-    uint8_t _pad0[120];
+    uint8_t _pad0[112];
+    uint32_t track_ref;
+    uint8_t _pad1[4];
     uint32_t pages_begin;
     uint32_t pages_end;
     uint32_t pages_cap;
-    uint8_t _pad1[8];
+    uint8_t _pad2[8];
     uint32_t page_index;
 } ParameterPageView;
 _Static_assert(sizeof(ParameterPageView) == 0x94, "ParameterPageView size");
 _Static_assert(offsetof(ParameterPageView, vptr) == 0x0, "ParameterPageView.vptr offset");
+_Static_assert(offsetof(ParameterPageView, track_ref) == 0x74, "ParameterPageView.track_ref offset");
 _Static_assert(offsetof(ParameterPageView, pages_begin) == 0x7c, "ParameterPageView.pages_begin offset");
 _Static_assert(offsetof(ParameterPageView, pages_end) == 0x80, "ParameterPageView.pages_end offset");
 _Static_assert(offsetof(ParameterPageView, pages_cap) == 0x84, "ParameterPageView.pages_cap offset");

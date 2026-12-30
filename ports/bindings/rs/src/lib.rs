@@ -1499,21 +1499,24 @@ pub mod view {
         assert!(core::mem::offset_of!(MainScreenViewPages, master_view) == 0x144);
     };
 
-    /// `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).
+    /// `ParameterPageView` prefix: the track reference of the page (the argument of `cf.page.fn.view_track`), the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).
     #[repr(C)]
     pub struct ParameterPageView {
         pub vptr: u32,
-        pub _pad0: [u8; 120],
+        pub _pad0: [u8; 112],
+        pub track_ref: u32,
+        pub _pad1: [u8; 4],
         pub pages_begin: u32,
         pub pages_end: u32,
         pub pages_cap: u32,
-        pub _pad1: [u8; 8],
+        pub _pad2: [u8; 8],
         pub page_index: u32,
     }
     #[cfg(target_arch = "m68k")]
     const _: () = {
         assert!(core::mem::size_of::<ParameterPageView>() == 0x94);
         assert!(core::mem::offset_of!(ParameterPageView, vptr) == 0x0);
+        assert!(core::mem::offset_of!(ParameterPageView, track_ref) == 0x74);
         assert!(core::mem::offset_of!(ParameterPageView, pages_begin) == 0x7c);
         assert!(core::mem::offset_of!(ParameterPageView, pages_end) == 0x80);
         assert!(core::mem::offset_of!(ParameterPageView, pages_cap) == 0x84);

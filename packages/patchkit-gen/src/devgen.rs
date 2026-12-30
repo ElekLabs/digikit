@@ -130,9 +130,6 @@ struct InputDoc {
     /// <dk/shared/key_labels.h>.
     #[serde(default)]
     key_labels: BTreeMap<String, String>,
-    /// `[input.leds]`: LED name = the id the firmware's LED calls take for it (the panel LED's index + 1; finding 250).
-    #[serde(default)]
-    leds: BTreeMap<String, u64>,
     /// `[input.key_flags]`: the bits of the key event's flags word (+0x10), named by meaning.
     #[serde(default)]
     key_flags: Option<KeyFlagsDoc>,
@@ -589,12 +586,12 @@ struct Entry {
     key_labels: BTreeMap<String, String>,
     /// The key id of encoder A's push (`[input.click] first_encoder`); 0: the device names none.
     click_first: u64,
-    /// The panel code of each key, by the name of `[keys] order`: what `dk_input_key` takes, from the key table beside the device file
-    /// (`devices/<file>-leds.toml`). The ids of `[input.keys]` are those of the firmware's key events and need not match. Empty without the table.
+    /// The panel code of each key, by the name of `[keys] order`: what `dk_input_key` takes, from the key table of the device (`<device>-leds.toml`). The ids of
+    /// `[input.keys]` are those of the firmware's key events and need not match. Empty without the table.
     panel_codes: BTreeMap<String, u64>,
-    /// The names of `[input.leds]`: the keys that have a light.
+    /// The names of `[keys] order` of the keys that have a light, from the same table.
     lit_keys: Vec<String>,
-    /// `[input.leds] NO`; 0: the device names none.
+    /// The id the firmware's LED calls take for NO, from the same table; 0: it has none.
     no_led: u64,
     fx: FxF,
     rows: RowsF,
@@ -1025,17 +1022,6 @@ impl Facts {
             let keys = key_facts(&short, d.input.as_ref().map(|i| &i.keys))?;
             let click_first = click_facts(&short, d.input.as_ref())?;
             let key_labels = key_label_facts(&short, d.input.as_ref())?;
-            let lit_keys = d
-                .input
-                .as_ref()
-                .map(|i| i.leds.keys().cloned().collect())
-                .unwrap_or_default();
-            let no_led = d
-                .input
-                .as_ref()
-                .and_then(|i| i.leds.get("NO"))
-                .copied()
-                .unwrap_or(0);
             swallowed_release_facts(&short, d.input.as_ref())?;
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.get("fx_slots")?, l.get("send_slots")?)?;
@@ -1110,8 +1096,8 @@ impl Facts {
                         input,
                         keys,
                         click_first,
-                        no_led,
-                        lit_keys,
+                        no_led: 0,
+                        lit_keys: Vec::new(),
                         key_labels,
                         panel_codes: BTreeMap::new(),
                         fx,
@@ -1164,57 +1150,39 @@ impl Facts {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn from_dir(dir: &std::path::Path) -> Result<Facts> {
         let mut texts = vec![];
-        let mut tables = vec![];
+        let mut paths = vec![];
         if let Ok(rd) = std::fs::read_dir(dir) {
-            let mut paths: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+            paths = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
             paths.sort();
-            for p in paths {
-                if p.extension().is_some_and(|e| e == "toml") {
-                    let text =
-                        std::fs::read_to_string(&p).map_err(|e| err!("{}: {e}", p.display()))?;
-                    let stem = p.file_stem().unwrap_or_default().to_string_lossy();
-                    let table = p.with_file_name(format!("{stem}-leds.toml"));
-                    if let Ok(table) = std::fs::read_to_string(table) {
-                        tables.push((text.clone(), table));
-                    }
-                    texts.push(text);
-                }
-            }
+        }
+        paths.retain(|p| p.extension().is_some_and(|e| e == "toml"));
+        for p in &paths {
+            texts.push(std::fs::read_to_string(p).map_err(|e| err!("{}: {e}", p.display()))?);
         }
         let mut facts = Facts::from_texts(texts.iter().map(|s| s.as_str()))?;
-        for (device, table) in tables {
-            let device: toml::Table = toml::from_str(&device)?;
-            let short = device.get("device").and_then(|d| d.get("short"));
-            if let Some(entry) = short
-                .and_then(|s| s.as_str())
-                .and_then(|s| facts.docs.get_mut(s))
-            {
-                entry.panel_codes = panel_codes(&table)?;
+        // a device file's LED table is its sidecar `<name>-leds.toml`, which names no device itself
+        for (path, text) in paths.iter().zip(&texts) {
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            let Some(at) = paths.iter().position(|p| {
+                p.file_stem()
+                    .is_some_and(|s| *s.to_string_lossy() == format!("{stem}-leds"))
+            }) else {
+                continue;
+            };
+            let table: toml::Table = toml::from_str(text)?;
+            let short = table
+                .get("device")
+                .and_then(|d| d.get("short"))
+                .and_then(|s| s.as_str());
+            if let Some(device) = short.and_then(|short| facts.docs.get_mut(short)) {
+                device.no_led = crate::led_table::led_id(&texts[at], "NO")?;
+                let keys = crate::led_table::panel_keys(&texts[at])?;
+                device.panel_codes = keys.codes;
+                device.lit_keys = keys.lit;
             }
         }
         Ok(facts)
     }
-}
-
-/// The panel code of every key of a key table (`[[key]] code, label`) whose label is a name of `[keys] order`.
-#[cfg(not(target_arch = "wasm32"))]
-fn panel_codes(text: &str) -> Result<BTreeMap<String, u64>> {
-    #[derive(serde::Deserialize)]
-    struct Key {
-        code: u64,
-        label: String,
-    }
-    #[derive(serde::Deserialize)]
-    struct Table {
-        #[serde(default)]
-        key: Vec<Key>,
-    }
-    let table: Table = toml::from_str(text)?;
-    let codes = table.key.into_iter().filter_map(|k| {
-        let name = crate::stock_keys::logical_key(&k.label).and_then(crate::stock_keys::key_name);
-        name.map(|name| (name, k.code))
-    });
-    Ok(codes.collect())
 }
 
 /// A device's capacity limits against the contract maxima of `sdk/decl` `[limits.max]`: a value above its maximum is refused, and no
@@ -2813,7 +2781,7 @@ pub fn keys_h(facts: &Facts) -> Result<String> {
 }
 
 /// `sdk/include/dk/shared/key_labels.h`: `dk_key_label`, from the `[input.key_labels]` of every device file, one `if` for each key and label with the numbers of
-/// the devices that print it. And `dk_key_has_light`, from `[input.leds]`: the keys that the firmware can light.
+/// the devices that print it. And `dk_key_has_light` and `dk_key_code`, from the key tables of the devices (`*-leds.toml`).
 pub fn key_labels_h(facts: &Facts) -> String {
     let mut rows: BTreeMap<(usize, &str), Vec<u64>> = BTreeMap::new();
     let order = crate::sdkgen::key_order();
@@ -2836,7 +2804,7 @@ pub fn key_labels_h(facts: &Facts) -> String {
         }
     }
     let mut s = String::from(
-        "/**\n * @file dk/shared/key_labels.h\n *\n * What differs between the panels of the devices. It has the printed key names that differ from <dk/shared/keys.h>. It also has the key lights and the key codes. */\n/* Generated by `patchkit gen` from the device files ([input.key_labels], [input.leds] and the key tables *-leds.toml). Do not edit. */\n#ifndef DK_GEN_KEY_LABELS_H\n#define DK_GEN_KEY_LABELS_H\n\n#include <dk/shared/keys.h>\n\n/**\n * Gives what the panel of a device prints on a key, where that is not the name of the key. Use it in text that the user reads.\n *\n * @param device the device number, from `dk_module_ctx_device`\n * @param key a DK_KEY_* number\n * @return the printed name, or 0 when the panel prints the name of the key\n */\nstatic inline const char *dk_key_label(uint32_t device, dk_key key)\n{\n",
+        "/**\n * @file dk/shared/key_labels.h\n *\n * What differs between the panels of the devices. It has the printed key names that differ from <dk/shared/keys.h>. It also has the key lights and the key codes. */\n/* Generated by `patchkit gen` from the device files ([input.key_labels] and the key tables *-leds.toml). Do not edit. */\n#ifndef DK_GEN_KEY_LABELS_H\n#define DK_GEN_KEY_LABELS_H\n\n#include <dk/shared/keys.h>\n\n/**\n * Gives what the panel of a device prints on a key, where that is not the name of the key. Use it in text that the user reads.\n *\n * @param device the device number, from `dk_module_ctx_device`\n * @param key a DK_KEY_* number\n * @return the printed name, or 0 when the panel prints the name of the key\n */\nstatic inline const char *dk_key_label(uint32_t device, dk_key key)\n{\n",
     );
     for ((i, label), mut ids) in rows {
         ids.sort_unstable();
@@ -3303,8 +3271,8 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     )
 }
 
-/// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (`[input.leds]`;
-/// 0: none) and the cached DDR window that the view stack is read in. A device without the two keys has no entry.
+/// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (the LED table of the
+/// device; 0: none) and the cached DDR window that the view stack is read in. A device without the two keys has no entry.
 fn rust_midi_panel(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
     let mut n = 0;

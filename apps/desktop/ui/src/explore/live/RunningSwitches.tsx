@@ -10,7 +10,7 @@ export default function RunningSwitches(props: { running: Running }): JSX.Elemen
         type="button"
         class="explore-chip"
         aria-pressed={props.running.on()}
-        title="Measure the code that runs on the target"
+        title="Measure the code that runs on the target. Click again to stop."
         onClick={() => props.running.toggle()}
       >
         Running now
@@ -20,7 +20,7 @@ export default function RunningSwitches(props: { running: Running }): JSX.Elemen
           type="button"
           class="explore-chip"
           aria-pressed={props.running.cost()}
-          title="Sample instructions per function (slower target)"
+          title="Show the share of each function"
           onClick={() => props.running.toggleCost()}
         >
           Cost
