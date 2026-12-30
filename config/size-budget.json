@@ -30,7 +30,7 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 534528,
+      "limit": 533504,
       "reason": "2026-12-30: smooth effect knobs, a run of live words in one link transfer (+1.6 KB)"
     },
     "service/fx": {

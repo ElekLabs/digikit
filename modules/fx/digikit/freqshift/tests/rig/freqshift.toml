@@ -415,7 +415,7 @@ words = [0x444B4658, 1, 5, 22356, 2, 0]
 kind = "instructions"
 of = "idle"
 min = 3001
-max = 4960
+max = 4880
 
 [[case]]
 name = "the state is the description state and nothing else"
