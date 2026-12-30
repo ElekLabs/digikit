@@ -6,7 +6,7 @@ mod knob;
 mod machine;
 mod stimulus;
 
-use crate::QualityModule;
+use crate::{QualityModule, machine::spec::Voice};
 
 pub(crate) use drive::{Drive, Feed};
 pub(crate) use knob::Knob;
@@ -32,6 +32,10 @@ pub(crate) trait Subject: Sync {
     fn kind(&self) -> Kind;
     fn knobs(&self) -> &[Knob];
     fn stimuli(&self) -> &[Stimulus];
+    /// How a machine is played on this device.
+    fn voice(&self) -> Option<Voice> {
+        None
+    }
     /// A machine that plays samples of the pool.
     fn plays_samples(&self) -> bool {
         false

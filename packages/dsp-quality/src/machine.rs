@@ -4,15 +4,14 @@ pub(crate) mod baseline;
 mod block;
 mod block_hook;
 mod call_registers;
-pub(crate) mod cases;
 pub(crate) mod placement;
-pub(crate) mod preview;
-pub(crate) mod report;
+mod conformance;
 mod sample_pool;
 pub(crate) mod spec;
 mod standins;
 mod writes;
 
+pub(crate) use self::conformance::conformance;
 use sharc_native::GenCore;
 use sharc_rig::{Call, CallResult, Op, Request, Session};
 
@@ -24,7 +23,7 @@ pub(crate) use self::block::MachineBlock;
 use self::block_hook::BlockHook;
 use self::call_registers::CallRegisters;
 use self::placement::{BLOCK_BP, FRAME, MachineBuild, RELEASE, TYPE_CACHE, UNPACK_BP};
-pub(crate) use self::sample_pool::sine_sample;
+pub(crate) use self::sample_pool::{publish, sine_sample};
 use self::spec::{Layout, MachineSpec};
 
 const RECORDS: u32 = 0x2009_3000;
@@ -61,15 +60,6 @@ impl<'a> MachineRig<'a> {
         Self::open_with_fill(core, spec, built, track, |address| {
             fill_seed.map_or(NAN, |seed| fill_word(address, seed))
         })
-    }
-
-    pub(crate) fn open_zeroed(
-        core: &'static GenCore,
-        spec: &'a MachineSpec,
-        built: &'a MachineBuild,
-        track: u32,
-    ) -> Result<Self, String> {
-        Self::open_with_fill(core, spec, built, track, |_| 0)
     }
 
     fn open_with_fill(

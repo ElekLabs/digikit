@@ -10,6 +10,8 @@ pub(crate) enum Status {
     Pass,
     Fail,
     NotJudged,
+    /// A case that the device cannot run; the case says why.
+    NotRun,
     Stepped,
     Pitch,
     Exempt,

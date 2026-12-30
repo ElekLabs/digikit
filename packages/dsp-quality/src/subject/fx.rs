@@ -29,6 +29,8 @@ impl FxSubject {
             default,
             grid: (hi - lo) / 127.0,
             stepped: false,
+            unit: 1.0,
+            stock_tune: false,
         };
         let mut knobs: Vec<Knob> = module
             .knobs()?

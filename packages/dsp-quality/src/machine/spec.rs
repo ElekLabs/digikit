@@ -16,6 +16,44 @@ pub(crate) enum Layout {
     Slot,
 }
 
+/// How a machine's voice is played.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub(crate) struct Voice {
+    pub(crate) channels: u32,
+    /// Blocks that the voice puts out before the first block of a note.
+    pub(crate) delay: u32,
+}
+
+impl Layout {
+    pub(crate) fn voice(self) -> Voice {
+        Voice {
+            channels: self.channels(),
+            delay: self.delay() as u32,
+        }
+    }
+
+    /// A track has a voice for each channel; a slot has one.
+    pub(crate) fn channels(self) -> u32 {
+        match self {
+            Self::Track => 2,
+            Self::Slot => 1,
+        }
+    }
+
+    /// The voice of a slot puts out its block in the call after the one that made it.
+    pub(crate) fn delay(self) -> usize {
+        match self {
+            Self::Track => 0,
+            Self::Slot => 1,
+        }
+    }
+
+    /// A track voice has a record word that says whether it sounds.
+    pub(crate) fn has_record(self) -> bool {
+        self == Self::Track
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Frame {
     base: u32,
@@ -65,6 +103,8 @@ pub(crate) struct MachineSpec {
     pub(crate) desc: Option<String>,
     pub(crate) fixtures: Vec<String>,
     pub(crate) sample_records: Option<String>,
+    /// The data symbol of the control sets of the sample pool.
+    pub(crate) sample_control: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +136,7 @@ struct Conformance {
     #[serde(default)]
     fixtures: Vec<String>,
     sample_records: Option<String>,
+    sample_control: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -248,6 +289,7 @@ impl MachineSpec {
             desc,
             fixtures: manifest.conformance.fixtures,
             sample_records: manifest.conformance.sample_records,
+            sample_control: manifest.conformance.sample_control,
         }))
     }
 }
@@ -403,4 +445,11 @@ fn device_layout(root: &Path, device: &str) -> Result<(Layout, Frame), String> {
         };
     }
     Err(format!("no device file for {device}"))
+}
+
+impl MachineSpec {
+    /// The parameter word of a knob value as a test file writes it, where 64 is the middle.
+    pub(crate) fn word(&self, value: f32) -> u32 {
+        (f64::from(value) * 256.0).round() as u32
+    }
 }

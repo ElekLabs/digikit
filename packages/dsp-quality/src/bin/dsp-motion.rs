@@ -2,7 +2,8 @@
 //! test files (`packages/dsp-test`); the rig plays and measures them. It prints the verdict and the failures; with `--out` it
 //! also writes the result as files. `--course` prints the course for a recorder of another target;
 //! `--judge CAPTURES --out DIR` judges what it recorded. `--tests` runs only the cases of the modules' own test files;
-//! `--plans FILE` runs plans that are already made.
+//! `--plans FILE` runs plans that are already made. `--tests --pin` also writes the pins of the cases that compare with one:
+//! for each the sound and a plot in `out/dsp-pins`, and a report of what changed.
 
 use std::{
     env,
@@ -12,11 +13,11 @@ use std::{
 };
 
 use dsp_quality::{
-    BaselineOptions, Control, Declaration, Format, Look, ParameterPath, ReportSet, TestPlan,
+    BaselineOptions, Control, Declaration, Format, Look, ParameterPath, Pinned, ReportSet, TestPlan,
 };
 
 const USAGE: &str = "usage: dsp-motion [--out DIR [--emit json,html]] [--quick] [--raw] [--modules N] [--jobs N] [MODULE ...]
-       dsp-motion --tests [--plans FILE] MODULE ...
+       dsp-motion --tests [--plans FILE] [--pin] MODULE ...
        dsp-motion --course
        dsp-motion --judge CAPTURES --out DIR";
 
@@ -48,11 +49,41 @@ fn plans(root: &Path, declared: &[Declaration], quick: bool) -> Result<Vec<TestP
     dsp_quality::read_plans(&out.stdout)
 }
 
+/// Write each pin from the sound of its case. The pin writer prints the numbers and what differs from the pin it replaces.
+fn write_pins(root: &Path, pins: &[Pinned]) -> Result<(), String> {
+    if pins.is_empty() {
+        return Err("No case of these modules compares with a pin.".into());
+    }
+    let out = root.join("out/dsp-pins");
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    for pinned in pins {
+        let name = pinned.pin.file_stem().ok_or("a pin has no name")?;
+        let wav = out.join(name).with_extension("wav");
+        std::fs::write(&wav, dsp_quality::mono_wav(&pinned.samples))
+            .map_err(|e| format!("{}: {e}", wav.display()))?;
+        println!("\n{}", pinned.pin.display());
+        let status = Command::new("node")
+            .arg(root.join("packages/sharc-rig-kit/src/pin-cli.ts"))
+            .args(["write", "--rig", "--wav"])
+            .arg(&wav)
+            .arg("--pin")
+            .arg(&pinned.pin)
+            .arg("--plot")
+            .arg(wav.with_extension("png"))
+            .status()
+            .map_err(|e| format!("node: {e}"))?;
+        if !status.success() {
+            return Err("A pin was not written.".into());
+        }
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     let (mut out, mut modules, mut options) = (None, Vec::new(), BaselineOptions::default());
     let (mut captures, mut emit, mut course) = (None, None, false);
-    let (mut tests, mut made) = (false, None);
+    let (mut tests, mut pin, mut made) = (false, false, None);
     while let Some(arg) = args.next() {
         let mut number = || args.next().and_then(|n| n.parse().ok()).ok_or(USAGE);
         match arg.as_str() {
@@ -71,6 +102,7 @@ fn run() -> Result<(), String> {
             "--raw" => options.path = ParameterPath::Raw,
             "--course" => course = true,
             "--tests" => tests = true,
+            "--pin" => pin = true,
             "--plans" => made = Some(PathBuf::from(args.next().ok_or(USAGE)?)),
             "--judge" => captures = args.next().map(PathBuf::from),
             flag if flag.starts_with('-') => return Err(USAGE.into()),
@@ -114,6 +146,9 @@ fn run() -> Result<(), String> {
         let found = dsp_quality::run_cases(&root, &modules, &plans, options.jobs, &control)?;
         for line in found.lines() {
             println!("{line}");
+        }
+        if pin {
+            return write_pins(&root, found.pins());
         }
         return if found.passed() {
             Ok(())

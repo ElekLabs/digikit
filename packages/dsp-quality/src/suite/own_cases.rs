@@ -22,7 +22,7 @@ pub(super) struct OwnCases<'a> {
     pub(super) subject: Result<&'a dyn Subject, &'a str>,
     /// What the baseline measured on this device: a `check` of a test judges these values.
     pub(super) measured: &'a [Measurement],
-    /// Plays one sine with fixed values and returns the failed checks; an error when it cannot run.
+    /// Plays a case with fixed values and returns the failed checks; an error when it cannot run.
     pub(super) play: &'a dyn Fn(&PlayCase) -> Result<Vec<String>, String>,
     pub(super) path: ParameterPath,
     pub(super) threads: usize,
@@ -46,6 +46,13 @@ impl OwnCases<'_> {
                         .map(|bounds| self.judged(self.measured, &bounds)),
                 ),
                 Case::Move(case) => (format!("move {}", case.parameter), self.moved(case)),
+                Case::Play(case) if case.not_run.is_some() => (
+                    case.name.clone(),
+                    Ok((
+                        Status::NotRun,
+                        case.not_run.iter().cloned().collect::<Vec<_>>(),
+                    )),
+                ),
                 Case::Play(case) => {
                     let found = (self.play)(case).map(|failures| {
                         let failed = !failures.is_empty();
@@ -84,13 +91,18 @@ impl OwnCases<'_> {
 
     fn moved(&self, case: &MoveCase) -> Result<(Status, Vec<String>), String> {
         let subject = self.subject?;
+        let mut case = case.clone();
+        // a file writes the values of the knobs, the rig takes their words
+        for (value, knob) in case.values.iter_mut().zip(subject.knobs()) {
+            *value *= knob.unit;
+        }
         let rows = motion::run(
             subject,
             &motion::Plan {
                 module: self.module,
                 device: self.device,
                 path: self.path,
-                moves: slice::from_ref(case),
+                moves: slice::from_ref(&case),
                 threads: self.threads,
                 control: self.control,
             },
