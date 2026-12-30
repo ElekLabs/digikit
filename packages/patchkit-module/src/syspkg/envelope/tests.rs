@@ -1,5 +1,5 @@
 use super::*;
-use patchkit_contract::flash_floor::FlashFloor;
+use patchkit_contract::core_list::{CoreList, CoreLists};
 
 #[test]
 fn the_package_is_found_with_and_without_facts() {
@@ -10,13 +10,12 @@ fn the_package_is_found_with_and_without_facts() {
 }
 
 #[test]
-fn the_facts_are_the_packages_table_and_each_devices_revision() {
-    let record = FlashFloor {
-        revision: 3,
-        ..FlashFloor::default()
+fn the_facts_are_each_devices_cores() {
+    let record = CoreList {
+        cores: vec!["0.21.7".into()],
+        ..CoreList::default()
     };
-    let floors = FlashFloors::from([("dt2".to_string(), record)]);
-    let read: PackageFacts = serde_json::from_str(&facts(&floors, (5, 14)).unwrap()).unwrap();
-    assert_eq!(read.table, (5, 14));
-    assert_eq!(read.revision["dt2"], 3);
+    let lists = CoreLists::from([("dt2".to_string(), record)]);
+    let read: PackageFacts = serde_json::from_str(&facts(&lists).unwrap()).unwrap();
+    assert_eq!(read.cores["dt2"], ["0.21.7"]);
 }

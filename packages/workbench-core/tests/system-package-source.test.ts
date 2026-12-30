@@ -17,7 +17,7 @@ test('a missing or truncated envelope is refused', async () => {
 });
 
 test("an envelope with the package's flash facts gives them beside the package", async () => {
-  const facts = '{"table":[5,13],"revision":{}}';
+  const facts = '{"cores":{}}';
   const text = (s: string) => [...new TextEncoder().encode(s)];
   const sealed = envelope(0, 31, 2, 7, ...text('DKFL'), 0, 0, 0, facts.length, ...text(facts), 0x44, 0x4b);
   const pkg = await readSystemPackage(async () => sealed, plan);

@@ -222,16 +222,12 @@ fn install<T: PackageTransport>(
             .ok_or_else(|| Error("the target INFO has no stamped image id".into()))?,
         runtime: initial.runtime(),
     };
+    let name = initial.core_name.map(patchkit::core_name::text);
     let core = syspkg::Core {
         version: initial.runtime(),
-        revision: initial.core_revision,
-        table: initial.core_table,
+        name: name.as_deref(),
     };
-    let flash = syspkg::flash_advice_for(
-        package.facts(),
-        &initial.port,
-        Some(core),
-    )?;
+    let flash = syspkg::flash_advice(core, package.facts(), &initial.port)?;
     identity.confirm(&initial)?;
     let repair = prepared.is_none();
     let module_support = upload(module_support(&mut session, &initial), "checking MODULES")?;

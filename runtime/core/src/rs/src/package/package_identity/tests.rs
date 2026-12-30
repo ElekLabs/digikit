@@ -6,11 +6,11 @@ use super::PackageIdentity;
 fn the_identity_after_an_empty_page_is_the_fixture_the_host_decoder_reads() {
     let mut reply = std::vec![0u8; 18];
     let mut identity = [0u8; PackageIdentity::BYTES];
-    PackageIdentity::new(0x0001_0203, 0xd18b_84d6, 0x0005_000d).write(&mut identity);
+    PackageIdentity::new(0x0001_0203, 0xd18b_84d6).write(&mut identity);
     reply.extend_from_slice(&identity);
     let hex: std::string::String = reply.iter().map(|b| std::format!("{b:02x}")).collect();
     let want = std::format!(
-        "{{\n  \"body\": \"{hex}\",\n  \"identity\": {{ \"runtime\": 66051, \"svcAbi\": 3515581654, \"table\": {{ \"major\": 5, \"minor\": 13 }} }}\n}}\n"
+        "{{\n  \"body\": \"{hex}\",\n  \"identity\": {{ \"runtime\": 66051, \"svcAbi\": 3515581654 }}\n}}\n"
     );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../../tests/fixtures/protocol/modules-reply-identity.json");

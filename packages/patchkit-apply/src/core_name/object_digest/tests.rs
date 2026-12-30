@@ -17,7 +17,7 @@ fn of(callee: &str, body: &str, identity: &str) -> Print {
         "relocs": [{ "section": ".text.entry", "offset": 2, "type": "cf.32", "symbol": callee, "addend": 0 }],
     }))
     .unwrap();
-    digest(&obj)
+    digest(&obj, &|_| None)
 }
 
 #[test]
@@ -33,5 +33,21 @@ fn a_change_of_what_is_called_changes_the_digest() {
     assert_ne!(
         of(".text.@0011", "4e75", "0000150700000000"),
         of(".text.@0011", "4e71", "0000150700000000")
+    );
+}
+
+#[test]
+fn a_stock_address_that_moves_changes_the_digest() {
+    let obj: Dko = serde_json::from_value(serde_json::json!({
+        "format": 1,
+        "arch": "cf",
+        "sections": [{ "name": ".text.entry", "kind": "text", "align": 2, "size": 6, "hex": "4eb900000000" }],
+        "symbols": [{ "name": "entry", "section": ".text.entry", "value": 0, "global": true }],
+        "relocs": [{ "section": ".text.entry", "offset": 2, "type": "cf.32", "symbol": "cf.stock", "addend": 0 }],
+    }))
+    .unwrap();
+    assert_ne!(
+        digest(&obj, &|_| Some(0x4000_1000)),
+        digest(&obj, &|_| Some(0x4000_1002))
     );
 }

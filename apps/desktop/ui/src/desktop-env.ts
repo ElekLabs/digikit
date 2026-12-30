@@ -6,7 +6,7 @@ import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import type { SamplesSlot, TransferEnv, TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { bumpCardRefresh } from './card/card-state';
-import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
+import { hostSystemPackage } from '@digi/workbench-core/runtime/host-system-package.ts';
 import { portAddressesOf } from './target/usb-port-data';
 import type { FlashStatus } from './firmware/emulator-flash';
 import { hostWasmSource } from './desktop-wasm';

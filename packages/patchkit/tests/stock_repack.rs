@@ -70,6 +70,7 @@ fn run(raw: &[u8], mods: Vec<Module>, cap: bool) -> patchkit::Result<apply::Appl
     lib.modules.extend(mods);
     // no record: a set of synthetic modules without an object has nowhere to put it
     let opts = Options {
+        core_name: true,
         flash_cap: cap,
         record: false,
     };

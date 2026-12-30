@@ -6,6 +6,7 @@
 
 pub mod cli_args;
 pub use patchkit_apply::apply;
+pub use patchkit_apply::core_name;
 pub use patchkit_apply::dspscan;
 pub use patchkit_apply::explain;
 pub use patchkit_apply::fit;
@@ -16,6 +17,7 @@ pub use patchkit_apply::imageid;
 pub use patchkit_apply::live;
 pub use patchkit_apply::portfile;
 pub use patchkit_apply::preflight;
+pub use patchkit_apply::resident;
 pub use patchkit_build::build;
 pub use patchkit_contract::abigen;
 pub use patchkit_contract::catalogue;

@@ -21,8 +21,7 @@ mod envelope;
 mod install_plan;
 pub use envelope::{PackageFacts, package_of};
 pub use install_plan::{
-    Core, FlashAdvice, FlashNeed, InstallAction, InstallRefusal, flash_advice, flash_advice_for,
-    install_plan,
+    Core, FLASH_NEEDED, FlashAdvice, InstallAction, InstallRefusal, flash_advice, install_plan,
 };
 
 /// The entry function the package exports.
@@ -318,11 +317,11 @@ pub const PACKAGE_PARTS: [&str; 3] = [
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact> {
     let parts: Vec<PathBuf> = PACKAGE_PARTS.iter().map(|p| root.join(p)).collect();
-    let (bytes, major, minor) = build_files(object, parts.iter().map(PathBuf::as_path))?;
+    let (bytes, _, _) = build_files(object, parts.iter().map(PathBuf::as_path))?;
     let decl = dkdecl::Decl::read(root).map_err(|e| err!("sdk/decl: {e}"))?;
-    let floors = patchkit_contract::flash_floor::read(&decl).map_err(|e| err!("{e}"))?;
+    let cores = patchkit_contract::core_list::read(&decl).map_err(|e| err!("{e}"))?;
     let mut artifact = Artifact::from_bytes(bytes)?;
-    artifact.facts = envelope::facts(&floors, (major, minor));
+    artifact.facts = envelope::facts(&cores);
     Ok(artifact)
 }
 

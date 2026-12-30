@@ -352,7 +352,7 @@
       },
       "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against the limits of config/size-budget.json; a size over its limit fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; CI runs it as a step of test shard 1; no other task depends on it; `mise run size:budget` builds the objects and runs it."
     },
-    "flash-floor": {
+    "core-list": {
       "executor": "nx:run-commands",
       "cache": false,
       "dependsOn": ["patchkit:cli", "patchkit-tools:cli"],
@@ -360,20 +360,31 @@
       "options": {
         "commands": [
           { "command": "dist/patchkit/patchkit --root . objects fetch", "forwardAllArgs": false },
-          "dist/patchkit-tools/patchkit-tools --root . flash-floor check"
+          "dist/patchkit-tools/patchkit-tools --root . core-list check"
         ],
         "parallel": false,
         "cwd": "."
       },
-      "description": "The flash floor (docs/DEVELOPMENT.md \"When the flashed part changes\"): the built flashed part of each device without its version words against the record in sdk/decl/runtime.toml; another hash fails until `flash-floor declare` says whether an update needs a flash. Reads the built objects, no firmware and no toolchain; CI runs it beside the size budget."
+      "description": "The core list (docs/DEVELOPMENT.md \"When the flashed part changes\"): each device's flashed part against its record in sdk/decl/runtime.toml; a change fails until `mise run cores:declare` says whether an update needs a flash. Reads the built objects and no toolchain; without the stock files (CI) it compares the hash of the inputs only."
     },
-    "flash-floor-proof": {
+    "core-list-proof": {
       "executor": "nx:run-commands",
       "cache": false,
       "dependsOn": ["patchkit:cli", "patchkit-tools:cli"],
       "outputs": [],
-      "options": { "command": "tools/ci/flash-floor-proof.sh", "forwardAllArgs": false, "cwd": "." },
-      "description": "Builds the runtime's objects as another release and checks the flash floor again: it fails when a version or service ABI word is in the flashed part outside the core's identity record. Needs the ColdFire toolchain."
+      "options": { "command": "tools/ci/core-list-proof.sh", "forwardAllArgs": false, "cwd": "." },
+      "description": "Builds the runtime's objects as another release and checks the core list again: it fails when a version or service ABI word is in the flashed part outside the core's identity record. Needs the ColdFire toolchain."
+    },
+    "oldest-core-image": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/sdk/decl/runtime.toml",
+        "{workspaceRoot}/tools/nx/oldest-core-image.mjs"
+      ],
+      "outputs": ["{workspaceRoot}/dist/bytes/oldest-core/*"],
+      "options": { "command": "node tools/nx/oldest-core-image.mjs", "forwardAllArgs": false, "cwd": "." },
+      "description": "The oldest core image (docs/DEVELOPMENT.md \"The oldest core image\"): from the store out/oldest-core/, built there when missing, copied to dist/bytes/oldest-core/. Needs the stock files."
     },
     "port-users": {
       "executor": "nx:run-commands",

@@ -236,40 +236,34 @@ pub unsafe extern "C" fn pk_apply(
     set(apply_bundle(fw, bundle, &ids))
 }
 
-/// The flash advice of a system package for a core, from two ranges: the device's short name and the package's flash facts (empty: none).
+/// The flash advice of a system package for a core, from three ranges: the device's short name, the package's flash facts and the name of
+/// the core (each of the last two empty: none).
 ///
 /// # Safety
-/// The two ranges must be readable.
+/// The three ranges must be readable.
 unsafe fn advice(
     device: (*const u8, usize),
     facts: (*const u8, usize),
-    core: u32,
-    revision: u32,
-    table: u32,
+    name: (*const u8, usize),
+    version: u32,
 ) -> Result<crate::syspkg::FlashAdvice> {
     let text = |(ptr, len): (*const u8, usize)| {
         core::str::from_utf8(unsafe { core::slice::from_raw_parts(ptr, len) })
             .map_err(|e| err!("system package facts: {e}"))
     };
-    let facts = text(facts)?;
     let core = crate::syspkg::Core {
-        version: core,
-        revision,
-        // 0: a core that does not report its table
-        table: (table != 0).then_some(((table >> 16) as u16, table as u16)),
+        version,
+        name: Some(text(name)?).filter(|n| !n.is_empty()),
     };
-    crate::syspkg::flash_advice_for(
-        Some(facts).filter(|f| !f.is_empty()),
-        text(device)?,
-        Some(core),
-    )
+    let facts = Some(text(facts)?).filter(|f| !f.is_empty());
+    crate::syspkg::flash_advice(core, facts, text(device)?)
 }
 
-/// System package installation actions as JSON in `pk_plan_*`, or a refusal in `pk_err_*`. `core`, `revision` and `table` are the flashed
-/// core's version, revision and resident table version (`major << 16 | minor`; 0 when it does not say).
+/// System package installation actions as JSON in `pk_plan_*`, or a refusal in `pk_err_*`. `core` is the flashed core's version and `name`
+/// the name of its identity record.
 ///
 /// # Safety
-/// The two ranges must be readable.
+/// The three ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_system_package_plan(
     repair: i32,
@@ -279,17 +273,16 @@ pub unsafe extern "C" fn pk_system_package_plan(
     device_len: usize,
     facts: *const u8,
     facts_len: usize,
+    name: *const u8,
+    name_len: usize,
     core: u32,
-    revision: u32,
-    table: u32,
 ) -> i32 {
     set(unsafe {
         advice(
             (device, device_len),
             (facts, facts_len),
+            (name, name_len),
             core,
-            revision,
-            table,
         )
     }
     .and_then(|flash| {

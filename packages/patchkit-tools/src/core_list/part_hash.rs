@@ -1,8 +1,8 @@
-//! The hash of one device's flashed part: the content of its objects without the core's identity record ([`object_digest`](super::object_digest)), what the module manifests say
+//! The hash of one device's flashed part: the content of its objects without the core's identity record (`patchkit::core_name`), what the module manifests say
 //! about placing and patching them, and the firmware addresses those names resolve to in the port files. No path and no time goes in.
 
-use super::object_digest::{IDENTITY, digest};
 use crate::flashed;
+use patchkit::core_name::{IDENTITY, digest};
 use patchkit::devdata::DeviceInfo;
 use patchkit::error::*;
 use patchkit::module::Library;
@@ -122,7 +122,7 @@ pub(super) fn of(
                     }),
             );
             identity |= o.symbols.iter().any(|s| s.name == IDENTITY && s.size > 0);
-            objects.push(digest(o));
+            objects.push(digest(o, &|_| None));
         }
         objects.sort();
         hash.update(objects.concat());

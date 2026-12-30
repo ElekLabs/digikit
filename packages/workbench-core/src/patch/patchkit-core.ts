@@ -255,12 +255,13 @@ export class PatchKit {
 
   /** The ranges and words that name a core and a package to the flash rule. */
   private subject<T>(input: SystemPackagePlanInput, call: (args: number[]) => T): T {
+    const name = this.put(new TextEncoder().encode(input.name));
     const device = this.put(new TextEncoder().encode(input.device));
     const facts = this.put(new TextEncoder().encode(input.facts));
     try {
-      return call([...device, ...facts, input.core, input.revision, input.table]);
+      return call([...device, ...facts, ...name, input.core]);
     } finally {
-      this.free([device, facts]);
+      this.free([device, facts, name]);
     }
   }
 

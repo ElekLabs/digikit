@@ -135,9 +135,10 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
         }
         n += 4 * selected;
     }
-    // the core revision and the resident table version end the reply, after whatever it holds (CAP_CORE_IDENTITY)
-    wr32(rb.add(n), crate::build_identity::revision());
-    wr32(rb.add(n + 4), crate::build_identity::table());
+    // the core's name ends the reply, after whatever it holds (CAP_CORE_IDENTITY)
+    let name = crate::build_identity::name();
+    wr32(rb.add(n), name[0]);
+    wr32(rb.add(n + 4), name[1]);
     n += 8;
     reply(CMD_INFO, seq, OK, n)
 }

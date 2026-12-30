@@ -1,7 +1,7 @@
 //! `ObjectDigest`: a hash of one object's content that no name, section order or version word changes. A Rust object names its sections by
 //! their content, so a change of one renames it: the digest follows the relocations instead of the names.
 
-use patchkit::dko::{Dko, DkoSection};
+use patchkit_object::dko::{Dko, DkoSection};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
@@ -9,10 +9,10 @@ use std::collections::HashMap;
 /// the first round, whatever this is.
 const ROUNDS: usize = 16;
 
-type Print = [u8; 32];
+pub type Print = [u8; 32];
 
 /// The one symbol of the resident core that a release changes (`runtime/core/src/rs/src/build_identity.rs`): its bytes are not hashed.
-pub(super) const IDENTITY: &str = "DKRT_IDENTITY";
+pub const IDENTITY: &str = "DKRT_IDENTITY";
 fn hash(parts: &[&[u8]]) -> Print {
     let mut h = Sha256::new();
     for p in parts {
@@ -58,8 +58,9 @@ fn own(obj: &Dko, s: &DkoSection) -> Print {
 /// A relocation of a section: offset, type, addend and the target, a section of the same object or a name outside it.
 type Link<'a> = (u64, &'a str, i64, Result<usize, &'a str>);
 
-/// The digest of `obj`.
-pub(super) fn digest(obj: &Dko) -> Print {
+/// The digest of `obj`. `stock` gives the address of a name outside it when the firmware defines it: a port that names another site is
+/// another core.
+pub fn digest(obj: &Dko, stock: &dyn Fn(&str) -> Option<u64>) -> Print {
     let index: HashMap<&str, usize> = obj
         .sections
         .iter()
@@ -104,7 +105,10 @@ pub(super) fn digest(obj: &Dko) -> Print {
                     h.update(addend.to_be_bytes());
                     h.update(match to {
                         Ok(section) => prints[*section],
-                        Err(name) => hash(&[b"extern", name.as_bytes()]),
+                        Err(name) => match stock(name) {
+                            Some(at) => hash(&[b"stock", name.as_bytes(), &at.to_be_bytes()]),
+                            None => hash(&[b"extern", name.as_bytes()]),
+                        },
                     });
                 }
                 h.finalize().into()

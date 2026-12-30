@@ -2,5 +2,3 @@
 
 // 0.21.7
 pub const RUNTIME_VERSION: u32 = 0x001507;
-/// The core revision (`[flash.DEVICE]` of runtime.toml).
-pub const CORE_REVISION: u32 = 0;

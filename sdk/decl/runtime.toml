@@ -175,16 +175,19 @@ FAILED = { code = 6, text = "loading failed after the plan accepted it; the resu
 SKIPPED = { code = 7, text = "not loaded on purpose: this boot is in safe mode" }
 UNLOADED = { code = 8, text = "taken down at run time by an unload (it can be loaded again)" }
 
-# The flash floor (docs/DEVELOPMENT.md "When the flashed part changes"). Written by `patchkit-tools flash-floor declare`; do not edit by hand.
-[flash.dn2]
-revision = 0
-hash = "a69eedf821d6c0b893552f8df9b66170bbfe2ce15f847e779051e7c05e21d40c"
-images = { "dn2-1.11" = "not built for this firmware", "dn2-1.12" = "64ed1469c32d1bb5e71faee10db3522b4a5a94457f07ea6e7980fb50b6826221" }
-[flash.dt2]
-revision = 0
-hash = "775ac071f6f2c4139ef3aa2b81ddf0a3b6fb7ae5fde29665bb2985fc5d2c6e0c"
-images = { "dt2-1.17" = "f904581cf0f144a5645f1eab686a968e2d8fb52ded7d1a393f2945cec076d973" }
-[flash.st]
-revision = 0
-hash = "202c86a751eb293c046bad72afb11b16b2a0f193dc3d0bc99daf44b93395fdee"
-images = { "st-1.42" = "899fa328ad24dd54df3f7c4207de3b3783764437f4c8989d0fb506b2b4124980" }
+# The cores that the system package runs on (docs/DEVELOPMENT.md "When the flashed part changes"). Written by `mise run cores:declare`; do not edit by hand.
+[cores.dn2]
+oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
+cores = ["0.21.7", "1ec70f61420e3224"]
+hash = "5d6516faa79f19681f01e99f0a2148e73a0bd09c641b9f6b0253bd12f66b4963"
+reason = "the core gains its identity record; today's package still runs on 0.21.7"
+[cores.dt2]
+oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
+cores = ["0.21.7", "46d4161f672793d5"]
+hash = "91ad95145fa72b3741584d368fb02761deac4b5b7fc79928c13274779dfff79b"
+reason = "the core gains its identity record; today's package still runs on 0.21.7"
+[cores.st]
+oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
+cores = ["0.21.7", "678f9e11e3396640"]
+hash = "f85bc3f620deb82d92f356a70ad080b604347f88063202c4d54920c704ac1d43"
+reason = "the core gains its identity record; today's package still runs on 0.21.7"

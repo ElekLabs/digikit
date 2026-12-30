@@ -12,7 +12,7 @@
 /// DSP diagnostics with the guard's fault words, the log events `MACHINE_FAULT` and `MACHINE_DISABLED`.
 /// Versions 1 to 5 were plain integers (they read as 0.0.1 to 0.0.5 packed).
 /// 0.1.0 = semantic version (a module needs the same major and minor and at most this patch); LOGCFG, log levels and sources, `dk_log` with a level.
-pub use gen_sdk::{CORE_REVISION, RUNTIME_VERSION};
+pub use gen_sdk::RUNTIME_VERSION;
 
 /// The structs, constants and function types of the runtime's C ABI, written by `patchkit gen` from `core/runtime/abi.toml` (also the C header
 /// `core/runtime/include/dkrt.h`): `OK`, `LOADING`, `Dkrt*`, `HEALTH_*`, `SAFE_*`, `CARD_*`, `SCAN_*`, `sig`.

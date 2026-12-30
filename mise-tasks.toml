@@ -360,6 +360,23 @@ run = [
 ]
 description = "Slow pytest runs and the ignored Rust gates that have private fixtures (coupled_ready_exactness)"
 
+["cores:check"]
+run = [
+  "pnpm nx:pilot run patchkit:cli",
+  "dist/patchkit/patchkit --root . build --tree runtime",
+  "pnpm nx:pilot run workspace:core-list",
+]
+description = "Is today's flashed part declared? (docs/DEVELOPMENT.md When the flashed part changes)"
+
+["cores:declare"]
+run = [
+  "pnpm nx:pilot run patchkit:cli",
+  "pnpm nx:pilot run patchkit-tools:cli",
+  "dist/patchkit/patchkit --root . build --tree runtime",
+  "dist/patchkit-tools/patchkit-tools --root . core-list declare",
+]
+description = "Declare a changed flashed part: `still-runs \"REASON\"` or `needs-this-core` (needs the stock files in firmware/)"
+
 ["size:budget"]
 run = [
   "pnpm nx:pilot run patchkit:cli",

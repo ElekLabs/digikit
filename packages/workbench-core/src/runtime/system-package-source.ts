@@ -1,4 +1,3 @@
-import type { FirmwareHost } from '../host/host.ts';
 import type { SystemPackage } from './activate-system-package.ts';
 
 /** The bytes that follow the version in an envelope with flash facts (patchkit `syspkg/envelope.rs`). */
@@ -26,11 +25,4 @@ export async function readSystemPackage(
     at = 12 + length;
   }
   return { runtime: view.getUint32(0), bytes: new Uint8Array(buffer, at), facts, plan };
-}
-
-/** The desktop host's package source, when the host offers both the package and its planner. */
-export function hostSystemPackage(firmware: FirmwareHost): (() => Promise<SystemPackage>) | undefined {
-  const { systemPackage, systemPackagePlan } = firmware;
-  if (!systemPackage || !systemPackagePlan) return undefined;
-  return () => readSystemPackage(() => systemPackage.call(firmware), systemPackagePlan.bind(firmware));
 }

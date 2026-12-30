@@ -145,8 +145,7 @@ pub struct PlanInput {
     verified_package_on_card: bool,
     device: String,
     core: u32,
-    revision: u32,
-    table: u32,
+    name: String,
     facts: String,
 }
 
@@ -155,13 +154,10 @@ pub struct PlanInput {
 pub fn system_package_plan(input: PlanInput) -> Result<&'static [InstallAction], String> {
     let core = syspkg::Core {
         version: input.core,
-        revision: input.revision,
-        // 0: a core that does not report its table
-        table: (input.table != 0).then_some(((input.table >> 16) as u16, input.table as u16)),
+        name: Some(input.name.as_str()).filter(|n| !n.is_empty()),
     };
     let facts = Some(input.facts.as_str()).filter(|f| !f.is_empty());
-    let flash =
-        syspkg::flash_advice_for(facts, &input.device, Some(core)).map_err(|e| e.to_string())?;
+    let flash = syspkg::flash_advice(core, facts, &input.device).map_err(|e| e.to_string())?;
     syspkg::install_plan(
         flash,
         input.repair,

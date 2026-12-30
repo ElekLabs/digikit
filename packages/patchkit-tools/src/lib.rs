@@ -12,11 +12,10 @@ pub mod catalog_check;
 pub mod coverage_cli;
 #[cfg(feature = "midi")]
 pub mod flash_cli;
-pub mod flash_floor;
+pub mod core_list;
 pub mod flashed;
 pub mod record_rules;
 pub mod records_check;
-pub mod resident;
 pub mod size_budget;
 pub mod size_cli;
 pub mod storedump;

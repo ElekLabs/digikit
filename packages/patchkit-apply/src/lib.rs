@@ -5,6 +5,7 @@
 extern crate patchkit_firmware;
 
 pub mod apply;
+pub mod core_name;
 pub mod dspscan;
 pub mod explain;
 pub mod fit;
@@ -15,6 +16,7 @@ pub mod imageid;
 pub mod live;
 pub mod portfile;
 pub mod preflight;
+pub mod resident;
 pub mod ship_map;
 pub mod verify;
 pub(crate) use patchkit_build::build;

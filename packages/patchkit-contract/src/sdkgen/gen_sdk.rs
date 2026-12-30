@@ -136,7 +136,7 @@ fn barrel() -> String {
             "#[path = \"gen_sdk/{surface}/{file}.rs\"]\n{vis}mod {name};"
         );
     }
-    s.push_str("\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::{CORE_REVISION, RUNTIME_VERSION};\n");
+    s.push_str("\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n");
     s
 }
 
@@ -144,12 +144,11 @@ fn barrel() -> String {
 fn runtime_version(sdk: &Sdk) -> String {
     let rv = runtime_parts(sdk).expect("parse checked the runtime version");
     format!(
-        "// {}.{}.{}\npub const RUNTIME_VERSION: u32 = {:#08x};\n/// The core revision (`[flash.DEVICE]` of runtime.toml).\npub const CORE_REVISION: u32 = {};\n",
+        "// {}.{}.{}\npub const RUNTIME_VERSION: u32 = {:#08x};\n",
         rv.0,
         rv.1,
         rv.2,
-        pack_runtime(rv),
-        crate::flash_floor::core_revision(&sdk.flash)
+        pack_runtime(rv)
     )
 }
 

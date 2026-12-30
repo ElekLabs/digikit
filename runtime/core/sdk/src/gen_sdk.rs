@@ -40,4 +40,4 @@ pub mod settings;
 pub mod shortcuts;
 
 pub use optional::OPTIONAL_COUNT;
-pub use runtime_version::{CORE_REVISION, RUNTIME_VERSION};
+pub use runtime_version::RUNTIME_VERSION;

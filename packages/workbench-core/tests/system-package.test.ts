@@ -315,8 +315,7 @@ test('core-only activation verifies before restarting and waits for module suppo
     verifiedPackageOnCard: false,
     device: info.port,
     core: info.runtime,
-    revision: 0,
-    table: 0,
+    name: '',
     facts: '',
   });
   expect(session.modules).toHaveBeenCalledTimes(3);

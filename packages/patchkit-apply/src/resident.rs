@@ -1,9 +1,9 @@
 //! The resident module set of an image: a patch set's roots with their `requires`, plus what a device rule adds. `size` and
 //! `size-budget` measure the same set.
 
-use patchkit::devdata::DeviceInfo;
-use patchkit::error::Result;
-use patchkit::module::Library;
+use patchkit_firmware::devdata::DeviceInfo;
+use patchkit_firmware::error::Result;
+use patchkit_module::module::Library;
 
 /// The `requires` closure of `ids`, plus the modules a device rule (`needed_when`) makes mandatory beside a module of it
 /// (`apply` only checks that rule, it does not add the modules).

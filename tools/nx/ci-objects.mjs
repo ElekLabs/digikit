@@ -4,7 +4,7 @@
 //
 //   node tools/nx/ci-objects.mjs [--manifest FILE] [--pack FILE] [--skip-toolchains] [--proof]
 //
-// --proof runs tools/ci/flash-floor-proof.sh after the build (a pull request or merge group).
+// --proof runs tools/ci/core-list-proof.sh after the build (a pull request or merge group).
 //
 // Env: DIGI_CI_CACHE   directory holding the restorable state: `tools/` (becomes out/tools: the m68k GCC, the pinned nightly's
 //                      codegen-gcc back end and its sources) and `target/` (cargo target of the patchkit binary). Unset: the
@@ -163,8 +163,8 @@ function main() {
     timed('patchkit-tools binary', () =>
       run('cargo', ['build', '-p', 'patchkit-tools', '--release', '--locked', '--target-dir', targetDir]),
     );
-    timed('flash floor proof', () =>
-      run('tools/ci/flash-floor-proof.sh', [], {
+    timed('core list proof', () =>
+      run('tools/ci/core-list-proof.sh', [], {
         env: {
           ...process.env,
           DIGI_OBJECT_STORE: 'off',

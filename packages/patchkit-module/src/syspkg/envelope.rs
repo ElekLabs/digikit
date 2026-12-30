@@ -4,32 +4,30 @@
 //! u32be package version  "DKFL"  u32be length  the package's flash facts (JSON)  the package file
 //! ```
 //!
-//! The facts are what the package needs of a flashed core: the resident table version it was built against (from its header) and, per device,
-//! the lowest core revision (`[flash.DEVICE]` of sdk/decl/runtime.toml of the same tree). A host older than the package so decides by the
-//! package. An envelope without them (the older form) has the package right after the version: a flash is needed.
+//! The facts are the cores that the package runs on, per device (`[cores.DEVICE]` of sdk/decl/runtime.toml of the same tree). A host older
+//! than the package so decides by the package. An envelope without them (the older form) has the package right after the version: a flash is
+//! needed.
 
-use patchkit_contract::flash_floor::FlashFloors;
+use patchkit_contract::core_list::CoreLists;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// What a system package needs of a flashed core.
+/// What a system package says of the flashed cores.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct PackageFacts {
-    /// The resident table version the package was built against: (major, minor).
-    pub table: (u16, u16),
-    /// The lowest core revision, by device short name.
-    pub revision: BTreeMap<String, u32>,
+    /// The cores it runs on, by device short name.
+    pub cores: BTreeMap<String, Vec<String>>,
 }
 
 const MAGIC: &[u8; 4] = b"DKFL";
 
-/// The facts of a package built against the resident table `table` from the records `floors`, as JSON.
-pub fn facts(floors: &FlashFloors, table: (u16, u16)) -> Option<String> {
-    let revision = floors
+/// The facts of a package of the tree with the records `lists`, as JSON.
+pub fn facts(lists: &CoreLists) -> Option<String> {
+    let cores = lists
         .iter()
-        .map(|(device, f)| (device.clone(), f.revision))
+        .map(|(device, list)| (device.clone(), list.cores.clone()))
         .collect();
-    serde_json::to_string(&PackageFacts { table, revision }).ok()
+    serde_json::to_string(&PackageFacts { cores }).ok()
 }
 
 /// The envelope of `package`.

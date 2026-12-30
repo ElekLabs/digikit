@@ -25,6 +25,6 @@ MODULE_SECTIONS = 21 # a MODULES record ends with `u8 n_sections` and the sectio
 MODULE_QUERIES = 22 # the MODULE_UI call verb: a loaded module answers read-only queries from its page (runtime 0.13.5)
 SERVICE_LIST = 24    # MODULES takes a second body byte (flags, bit 0: services) and then lists the loaded services after the modules, as records of index SERVICE_RECORD_BASE and up (PROVIDER_BASE and up in the kinds form, capability PAGED_LISTS)
 POOLS = 23           # the CAPACITY reply is the v2 reply: every pool of the resource ledger and the core pools, paged by start index (runtime 0.16.0)
-CORE_IDENTITY = 26  # the INFO reply ends with `core_revision`: u32 and `core_table`: u32 (resident table major << 16 | minor), after everything else; a core without the bit reports neither
+CORE_IDENTITY = 26  # the INFO reply ends with `core_name`: 8 bytes, what the flashed core is by content (patchkit `core_name`), after everything else; a core without the bit reports none
 PAGED_LISTS = 25     # memory is the only module limit, so the lists page: MODULES takes flag bit 1 (the kinds form: every module record, each with its kind, the index the record number) and LOADS takes a start byte and answers version 3
 
