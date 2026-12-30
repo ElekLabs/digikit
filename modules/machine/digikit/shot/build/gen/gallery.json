@@ -7,7 +7,7 @@
           "knobs": [
             null,
             {
-              "param": "sample",
+              "param": "smp",
               "slot": 26
             },
             {
@@ -43,11 +43,11 @@
           "clone_of": 0,
           "knobs": [
             {
-              "slot": 0,
-              "stock": 202
+              "param": "pitch",
+              "slot": 0
             },
             {
-              "param": "sample",
+              "param": "smp",
               "slot": 1
             },
             {
@@ -63,10 +63,7 @@
               "param": "play",
               "slot": 5
             },
-            {
-              "param": "pitch",
-              "slot": 6
-            },
+            null,
             {
               "slot": 7,
               "stock": 209
@@ -91,7 +88,7 @@
     "dn2": [
       {
         "default": 0,
-        "id": "sample",
+        "id": "smp",
         "latched_word": 0,
         "max": 3840,
         "min": 0,
@@ -144,7 +141,7 @@
     "dt2": [
       {
         "default": 0,
-        "id": "sample",
+        "id": "smp",
         "latched_word": 0,
         "max": 3840,
         "min": 0,
@@ -186,12 +183,12 @@
       {
         "default": 16384,
         "id": "pitch",
-        "max": 32512,
-        "min": 0,
+        "max": 31744,
+        "min": 1024,
         "name": "Pitch",
         "short": "TUNE",
-        "slot": 6,
-        "template": 204
+        "slot": 0,
+        "template": 202
       }
     ]
   }

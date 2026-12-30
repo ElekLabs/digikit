@@ -37,9 +37,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools import python_env  # noqa: E402
+from tools.control import emu_session as H  # noqa: E402
 from tools.firmware import device as device_files  # noqa: E402
 from tools.patchkit import hook_ab, pk_device  # noqa: E402
-from tools.patchkit import pk_harness as H  # noqa: E402
 
 FW = {"dt2": "1.17", "dn2": "1.12"}
 # DlLink field offsets (runtime/platform/dsp-link/src/cf/dsp-link.c, struct DlLink)

@@ -39,7 +39,7 @@ fn positional(rest: &[String], valued: &[&str]) -> Vec<String> {
 
 /// (the name the caller used, the module directory) of the modules `build` was asked for: the positional ones, else every module (of `--tree`).
 fn named_dirs(root: &Path, rest: &[String]) -> Result<Vec<(String, PathBuf)>> {
-    let valued = ["--define", "--out", "--tree"];
+    let valued = ["--define", "--out", "--tree", "--plan", "--device"];
     let args = positional(rest, &valued);
     let tree = flag(rest, "--tree").map(PathBuf::from);
     Ok(if args.is_empty() {
@@ -60,8 +60,18 @@ pub fn module_dirs(root: &Path, rest: &[String]) -> Result<Vec<PathBuf>> {
 }
 
 pub fn build(root: &Path, rest: &[String]) -> Result<()> {
-    const KNOWN: [&str; 9] = [
-        "--check", "--force", "--define", "--out", "--status", "--paths", "--tree", "--all", "--",
+    const KNOWN: [&str; 11] = [
+        "--check",
+        "--check-hash",
+        "--keys",
+        "--force",
+        "--define",
+        "--out",
+        "--status",
+        "--paths",
+        "--tree",
+        "--all",
+        "--",
     ];
     if let Some(f) = rest
         .iter()
@@ -85,14 +95,35 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
         println!("{}", serde_json::Value::Object(m));
         return Ok(());
     }
+    if has("--keys") {
+        // path of each core object (repository-relative) to the hash of its sources now, null where it cannot be computed here
+        let mut m = serde_json::Map::new();
+        for (_, d) in &dirs {
+            for (path, key) in build::object_keys::module_keys(root, d)? {
+                m.insert(path, key.map_or(serde_json::Value::Null, Into::into));
+            }
+        }
+        println!("{}", serde_json::Value::Object(m));
+        return Ok(());
+    }
+    if has("--check-hash") {
+        return check_hash(root, &dirs);
+    }
     if has("--paths") {
+        // module to the cache file of each object for the sources now; null where a hash cannot be computed here (the toolchain is
+        // missing), as `--keys` says it: the caller names that module as not checked, it never reads an object of other sources
         let mut m = serde_json::Map::new();
         for (name, d) in &dirs {
-            let files: serde_json::Map<String, serde_json::Value> = build::object_files(root, d)?
-                .into_iter()
-                .map(|(p, f)| (p, f.display().to_string().into()))
-                .collect();
-            m.insert(name.clone(), files.into());
+            let files = match build::object_files(root, d) {
+                Ok(files) => serde_json::Value::Object(
+                    files
+                        .into_iter()
+                        .map(|(p, f)| (p, f.display().to_string().into()))
+                        .collect(),
+                ),
+                Err(_) => serde_json::Value::Null,
+            };
+            m.insert(name.clone(), files);
         }
         println!("{}", serde_json::Value::Object(m));
         return Ok(());
@@ -115,6 +146,78 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// `build --check-hash`: the hash of the sources of each core object now against the index of the merge base with main, with no compiler
+/// (`build::hashcheck`). A changed hash is the change of this branch (CI builds it): it is listed, not an error. ColdFire C and assembly
+/// objects are not judged here (their hash reads the compiler). Never fails for a missing index.
+fn check_hash(root: &Path, dirs: &[(String, PathBuf)]) -> Result<()> {
+    use build::hashcheck::{Verdict, check_module};
+    let store = patchkit::objstore::Store::for_dir(root).ok_or_else(|| {
+        Error("--check-hash needs a git repository with the objects store".into())
+    })?;
+    // a listing only: with no index to compare with (a push to main before its publish) nothing is listed, and nothing fails
+    let index = match store.base_index() {
+        Ok(i) => i,
+        Err(e) => {
+            println!("check-hash: no objects index to compare with: {e}");
+            return Ok(());
+        }
+    };
+    let base: std::collections::BTreeMap<String, String> = index
+        .objects
+        .iter()
+        .map(|(p, e)| (p.clone(), e.source_sha256.clone()))
+        .collect();
+    let (mut same, mut skipped, mut changed) = (0, 0, vec![]);
+    for (name, d) in dirs {
+        for c in check_module(root, d, &base)? {
+            match c.verdict {
+                None => skipped += 1,
+                Some(Verdict::Current) => same += 1,
+                Some(Verdict::Stale { want, have }) => changed.push(format!(
+                    "{name}: {}: {have} in the index, {want} now",
+                    c.path
+                )),
+                Some(Verdict::NoSidecar { want }) => {
+                    changed.push(format!("{name}: {}: new, {want}", c.path))
+                }
+            }
+        }
+    }
+    for c in &changed {
+        println!("changed: {c}");
+    }
+    println!(
+        "{same} object(s) unchanged since {}, {} changed (judged by source hash), {skipped} ColdFire C/asm object(s) left to build --check",
+        index.commit,
+        changed.len()
+    );
+    Ok(())
+}
+
+/// `patchkit lines MODULE... [--device D] --out DIR` and `patchkit lines --plan PLAN... --out DIR` (the library is `build::module_lines`).
+pub fn lines(root: &Path, rest: &[String]) -> Result<()> {
+    let out = PathBuf::from(flag(rest, "--out").ok_or_else(|| Error("lines: --out DIR".into()))?);
+    let env = build::toolchain::Env::new(root);
+    let plans = flags(rest, "--plan");
+    let device = flag(rest, "--device");
+    for plan in &plans {
+        println!(
+            "{}",
+            build::module_lines::write_plan(&env, Path::new(plan), &out)?.display()
+        );
+    }
+    if !plans.is_empty() {
+        return Ok(());
+    }
+    for (_, dir) in named_dirs(root, rest)? {
+        println!(
+            "{}",
+            build::module_lines::write(&env, &dir, &out, device.as_deref())?.display()
+        );
+    }
+    Ok(())
+}
+
 /// The instructions of one `.dko.json` (ColdFire), ELF object or `ar` archive, checked against the ColdFire V4e ISA; `None` for an
 /// object that is not ColdFire.
 fn isa_check_file(file: &str) -> Result<Option<u32>> {
@@ -123,8 +226,10 @@ fn isa_check_file(file: &str) -> Result<Option<u32>> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if file.ends_with(".json") {
-        let o =
-            Dko::parse(&std::fs::read_to_string(file).map_err(|e| Error(format!("{file}: {e}")))?)?;
+        let o = Dko::parse(&patchkit::dko::read_object_with(
+            Path::new(file),
+            &build::object_keys::BuildKeys::new(),
+        )?)?;
         if o.arch != "cf" {
             return Ok(None);
         }
@@ -192,7 +297,8 @@ pub fn dko(rest: &[String]) -> Result<()> {
         };
     }
     let file = &files[0];
-    let text = std::fs::read_to_string(file).map_err(|e| Error(format!("{file}: {e}")))?;
+    let text =
+        patchkit::dko::read_object_with(Path::new(file), &build::object_keys::BuildKeys::new())?;
     let o = Dko::parse(&text)?;
     if cmd == Some("isa-digest") {
         println!("{}", o.isa_digest()?);

@@ -19,19 +19,28 @@ dkrt-fit = { path = "../../fit" }
 dkrt-link = { path = "../../link" }
 dkrt-lifecycle = { path = "../../lifecycle" }
 dkrt-tables = { path = "../../tables" }
+dkrt-focus = { path = "../../focus" }
+dkcontrols = { path = "../../../../packages/dkcontrols" }
+dkrt-menu-list = { path = "../../menu-list" }
 dkheader = { path = "../../../../packages/dkheader" }
+module-tables = { path = "../../../../packages/module-tables", features = ["entries"] }
 dkfw = { path = "../../../../ports/bindings/rs" }
+dkrt-view-stack = { path = "../../view-stack" }
+dkrt-parameters = { path = "../../parameters" }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../test-support" }
 dkrt-lifecycle = { path = "../../lifecycle", features = ["fake"] }
 dkrt-svc-rt = { path = "../../svc-rt" }
 toml = "0.9.12"
+# the one loader of sdk/decl/ (std only; no patchkit)
+dkdecl = { path = "../../../../packages/dkdecl" }
 serde_json = "1"
 dkrt-svc-lfo = { path = "../../../../services/lfo" }
 dkrt-svc-fx = { path = "../../../../services/fx" }
 dkrt-svc-rows = { path = "../../../../services/rows" }
-dkrt-svc-machines = { path = "../../../../services/machines" }
+dkrt-svc-machines = { path = "../../../../services/machines", features = ["test-support"] }
+dkrt-svc-shortcuts = { path = "../../../../services/shortcuts" }
 dkrt-svc-machines-dks = { path = "../../../../services/machines/dks" }
 dkrt-svc-fx-dks = { path = "../../../../services/fx/dks" }
 dkrt-svc-lfo-dks = { path = "../../../../services/lfo/dks" }

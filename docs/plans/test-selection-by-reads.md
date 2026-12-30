@@ -3,6 +3,7 @@
 Status: draft for Em's decision, 2026-12-03 (updated 2026-12-05). Written by the workbench-lifecycle session
 (digitakt2-f3) from three read-only investigations and the test-architecture session's own issue list. A fresh
 session actions it; read this file, AGENTS.md "Checks", and docs/TESTING.md before changing anything.
+Note, deleted 2026-12-14 (chore/test-plan-finish): the rotation slice and the rotating extra runs mentioned below no longer exist; the milestone full run is the safety net.
 Updated 2026-12-05 by the test-speed session (digitakt2-e1), which actions it. Em agreed the order in section 7a.
 
 ## 1. Goal
@@ -27,7 +28,7 @@ Done means:
 - **Smoke set**: the `gate-device-smoke` project's fixed halves (about 17).
 - **Primary device**: the gate runs most halves on DN2 only, plus a rotation slice of other devices
   (`tools/nx/primary-device.mjs`). It's a cost choice and unrelated to the target being an emulator or hardware.
-- **Full tier**: `mise run test:full` or `test:all -- --all-affected`: every affected half.
+- **Full tier**: `mise run test:full`: every half.
 - **Read audit**: `tests/regression/read-audit-setup.ts`, switched on by `DIGI_READ_AUDIT=<dir>` (the gate sets it
   per run). It wraps Node `fs` in the test process and writes one JSON per test file to
   `out/runs/gate/<stamp>/reads/`: `{testFile, project, target, device, reads: [repo paths]}`.
@@ -105,7 +106,7 @@ Three selectors combine:
    `pins` and whether the smoke set joins (`smokeSelected`, `tools/nx/test-subset.mjs` ~142).
 2. **`test:subset --gate`** (`baseSelection`, `tools/nx/test-subset.mjs` ~318), in order:
    - drop docs, provenance-only `.dko.json` diffs (`tools/nx/object-hash.mjs`), and files that only feed unchanged
-     committed objects (`tools/nx/object-feeds.mjs`);
+     committed objects (`tools/nx/object-feeds.mjs`, now `explain.mjs`);
    - area selection (runtime-areas.json);
    - ownership (`tools/nx/device-owners.mjs`): owner project → its records and projects naming it in
      `implicitDependencies`; records listing a changed fixture; test files whose TypeScript import closure holds
@@ -204,7 +205,7 @@ dependency edge itself narrows.
   It holds no sources and no other device's files. A byte-identical regenerated artifact changes no key.
 - **Producers are content-addressed and cached**: pack, device-images, device-bytes and the bindings generator. They
   reach consumers through `dependentTasksOutputFiles`, so identical outputs mean downstream replays.
-- **Selection = recorded read sets.** The read audit's per-test reads, extended with the digests of the artifacts
+- **Selection = recorded read sets.** (Superseded 2026-12-23 by folder placement, see [test-structure-conventions](test-structure-conventions.md).) The read audit's per-test reads, extended with the digests of the artifacts
   read, are stored per test and device outside git, beside the snapshot store (`out/` or a shared local store). A
   change selects the tests whose recorded set contains a changed file or a changed artifact digest.
 - **A fallback only for the unknown**: a test with no recording yet, or a changed file no recording has seen.
@@ -261,6 +262,8 @@ against section 3 before starting the next phase. Commits and PR titles follow C
 
 ### P2: Recorded read sets (4–6 days, medium confidence)
 
+Superseded in part (2026-12-23): selection by folder placement, in [test-structure-conventions](test-structure-conventions.md), replaces the selection and the retirement of `runtime-areas.json` and the hub rule below; the read audit as `fail` and the cost guard stay here.
+
 - Extend the read audit to store, per test and device: the files read plus the content digest of every artifact
   read (packs, images, bindings, runtime packages). Put the store outside git and key it by test id and device.
 - Selection: a change selects the halves whose stored set intersects the changed files or artifacts. A half with no
@@ -302,7 +305,7 @@ time is queueing.
 3. **Nx hygiene, the cheap half of P1:** cache the producers (cli, daemons, device-images, device-bytes, pack) on
    their inputs; replace the blanket implicit edges with edges to the artifacts a test loads; mark hermetic Rust
    crates so their unit cases run at the `test` level; remove `rust-tests` targets with no tests
-   (`--no-tests=pass` on core/services/*, test/local-*, dkrt-fixture-local-count) and the duplicate
+   (`--no-tests=pass` on core/services/*, test/local-*, dkrt-svc-local-count) and the duplicate
    elektron-native-boot run in gate-rust-modules; cache fmt-check, python-checks and python-tests on their inputs.
    3 to 4 days, high confidence. The daemon targets, `emud_key.py` and `device-test-keys.mjs` wait for, or are agreed with, c0's guest/plumbing crate split (step 3), which changes them.
 4. **SHARC link replay spike** (section 7b). 1 to 2 days on its own lane, measurement only, not merged.
@@ -360,7 +363,7 @@ Items 1 to 3 ship as one PR through the merge queue; the spike stays on its lane
     additions.
 - **test-performance session (digitakt2-c0):**
   - #939 merged: emu-slot admission; scheduling only.
-  - #941: the contract suite `emulator-contract-tests`, plus `contract-pins.mjs` pinning the RPC surface to
+  - #941: the contract suite `emulator-daemon-tests`, plus `contract-pins.mjs` pinning the RPC surface to
     SCHEMA_VERSION and the snapshot code to SNAPSHOT_FORMAT. It's the proof for plumbing-only changes.
   - #945: LED state in snapshots, SNAPSHOT_FORMAT in snapshot keys.
   - #946: the boot lock answers Ready only after waiting on another process's lock.
@@ -386,7 +389,7 @@ duplicate or undo them.
     shared ABI, #943).
 - **Product code isn't reshaped only to shrink a selection.**
 - Follow AGENTS.md: one concept per file; device data only in devices/*.toml; tests at the lowest level; run what
-  `mise run test:changed` prints; `mise run test:ledger` before and after for moves; replay `mise run test:plans`
+  `mise run test:changed` prints; `mise run test:ledger` before and after for moves,
   and diff for changes to targets or gate rules (docs/TESTING.md "Test ledger").
 
 ## 10. Open cases (add new ones here)

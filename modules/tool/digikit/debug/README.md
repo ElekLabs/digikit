@@ -29,6 +29,39 @@ Start registers the span sink and the clock (`dk_span_sink_set`); stop and fini 
 Start trace also starts aggregate profiling if needed. It records up to 256 completed spans, ordered by start time after stopping. Spans beyond capacity and spans already in flight at the start of the capture increment the dropped count. A new aggregate-only run discards the previous trace. Reset clears both the aggregate counters and the trace, and starts a new generation if a trace exists. A trace read returns `DK_E_STATE` while profiling runs, before the first capture, or when the requested generation is stale. Trace needs a span clock and runtime 0.11.3 or newer.
 
 
+## Sampler
+
+A sampling profiler of the main processor, part of this module and off until a computer starts it. While off it reads and writes nothing. A
+run takes PIT1 and interrupts at level 6, above the audio handler, so that handlers are seen too. Digitakt II and Digitone II only: on the
+Syntakt PIT1 configures the FPGA, the code is not in that file, and every operation answers "not available".
+
+It is inside PROFILE_STATE and PROFILE_READ; there is no command number of its own.
+
+| Command | Body | Reply |
+| --- | --- | --- |
+| PROFILE_STATE start | u8 5, u16 samples a second (100 to 4000) | state; starts a run, or changes the rate of the one that runs |
+| PROFILE_STATE stop | u8 6 | state |
+| PROFILE_STATE get | u8 7 | state |
+| PROFILE_READ | u32 the newest window the reader has whole, u16 first row (a body of 6 bytes) | state, u32 taken, idle, handler, outside, dropped, u16 rows of the window, u16 first row, then at most 105 rows of u32 address, u32 count |
+
+The state is u8 version (1), u8 state (0 off, 1 running, 2 ended: not read, 3 ended: timer lost, 4 not available), u16 rate, u32 the last
+closed window. A first row of 0 with the number of the newest window ends the running one, so that a repeat with an
+older number answers the same window. A number above the newest one is from before a reload and closes nothing. The close takes at most 300
+rows a request (at most 36,000 instructions): until it is done the reply holds the same number and no rows, and the reader asks again. Start
+answers DK_E_BUSY when the vector is not the firmware's or the timer runs, DK_E_NOMEM without memory for the table (32 KiB, held only while a
+run is on), E_PROTO for a rate out of range.
+
+A run ends at stop, at the unload of the module, and when nothing asks for 5 s. If the UI task stops and cannot end it, the handler stops
+the timer after 6 s of samples with no request. The order is: source masked, timer stopped, flag cleared, the
+firmware's vector word back, only when the word is ours (else it stays and the module logs a warning).
+
+The handler (`src/c/sampler/sampler-isr.s`, at most 52 instructions a sample) counts the interrupted address. Idle loops and addresses outside
+RAM are sorted out when a window closes. `[[interrupt]]` of `module.toml` allows its `rte` ([privileged forms](../../../../docs/PATCHING.md)).
+
+The Workbench measures through it on every target (Explore, "Running now") at 1000 samples a second. The status line shows the rate.
+"Cost" off hides the shares. On a device the sampler keeps running at 250 a second; only "Running now" off stops it. On the emulator "Cost" off
+stops the sampler, because the outside view goes on. Host side: `@digi/dk-session/sampler`.
+
 ## Observe firmware views
 
 The optional `ui.view` observer reads the top of the firmware's input view
@@ -114,6 +147,6 @@ LOGCFG op 2 (get, no more body) and op 3 (set, body u8 on) reply with 16 bytes: 
 (this boot, both kinds), i32 last status, u32 ms since the last write (0xffffffff: none yet). An op 3 applies at once; the tick saves the setting. A debug module without the card
 log answers op 2 with an error status.
 
-The commands lie in the `debug` range of `sdk/sdk.toml`. INFO reports the capabilities LOG, PEEK and LOGCFG only while the module is loaded. The levels are in RAM and start again
-at each boot. Host side: `tools/device/dklog.py`, `packages/dk-session` (`logPage`, `logConfig`, `setLogConfig`), the Log drawer of the desktop workbench.
-Tests: `tests/debug.test.ts` compiles `src/c/debug.c` (`tests/debug-host.c`) with a fake runtime and drives the sink and the commands. Facts and sizes: `docs/findings/46-digikit-debug.md`.
+The commands lie in the `debug` range of `sdk/decl`. INFO reports the capabilities LOG, PEEK and LOGCFG only while the module is loaded. The levels are in RAM and start again
+at each boot. Host side: `mise run dk:log` (`wb log`), `packages/dk-session` (`logPage`, `logConfig`, `setLogConfig`), the Log drawer of the desktop workbench.
+Tests: `tests/sampler.test.ts` compiles the sampler over fake registers (`tests/sampler-host.c`), and `packages/patchkit/tests/sampler_handler.rs` runs the handler on the ColdFire decoder. `tests/debug.test.ts` compiles `src/c/debug.c` (`tests/debug-host.c`) with a fake runtime and drives the sink and the commands. Facts and sizes: `docs/findings/46-digikit-debug.md`.

@@ -18,19 +18,19 @@ fn a_pending_attach_is_stepped_to_active_one_pass_at_a_time() {
     assert!(pm.live().contains(id(2)));
     // the services of the walk are the same on each call
     probe.clear();
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(r.attaching().as_slice(), ids(&[2]));
     assert!(r.brought_up().is_empty());
     assert_eq!(probe.walk_of(id(2)), ids(&[1]));
     assert_eq!(pm.state_of(id(2)), Some(State::Attaching));
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(brought(&r), ids(&[2]));
     assert!(r.attaching().is_empty());
     assert_eq!(pm.state_of(id(2)), Some(State::Active));
     assert_eq!(probe.calls(), [Attach(id(2)), Attach(id(2))]);
     // nothing waits any more: a pass does nothing
     probe.clear();
-    assert_eq!(pm.step(), crate::OperationReport::default());
+    assert!(pm.step().is_none(), "no report is built");
     assert!(probe.calls().is_empty());
 }
 
@@ -54,7 +54,7 @@ fn a_refused_attach_takes_the_package_down_inside_the_manager_and_leaves_its_nei
     probe.clear();
     // the second call of the attach is refused: nothing is attached, so no `Detach`
     probe.fail(Attach(id(2)), E_INIT);
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     let refused = r.refused();
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].package, id(2));
@@ -89,7 +89,7 @@ fn a_refused_attach_takes_the_consumers_of_the_package_down_with_it_but_not_its_
     assert_eq!(pm.state_of(id(2)), Some(State::Attaching));
     assert_eq!(pm.state_of(id(3)), Some(State::Active));
     probe.fail(Attach(id(2)), E_INIT);
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(taken(&r), ids(&[3, 2]));
     assert_eq!(live(&pm, &[1, 2, 3]), [1]);
     assert_eq!(r.refused()[0].package, id(2));
@@ -102,11 +102,11 @@ fn an_attach_that_does_not_end_in_time_takes_the_closure_down_and_detaches_it() 
     pm.load(id(2)).unwrap();
     probe.clear();
     for pass in 0..ATTACH_LIMIT {
-        let r = pm.step();
+        let r = pm.step().expect("something waits");
         assert_eq!(r.attaching().as_slice(), ids(&[2]), "pass {pass}");
     }
     // the next pass is over the limit
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(
         r.refused()[0].reason,
         LifecycleError::AttachTimeout { package: id(2) }
@@ -149,15 +149,9 @@ fn a_detach_that_answers_pending_keeps_the_take_down_waiting_and_a_retry_resumes
         LifecycleError::RestorePending { package: id(2) }
     );
     // the second detach still answers pending, the third is done
-    assert_eq!(
-        err(pm.retry_pending()),
-        LifecycleError::Busy {
-            package: id(2),
-            task: None
-        }
-    );
+    still_pending(&mut pm, id(2));
     probe.clear();
-    let r = pm.retry_pending().unwrap();
+    let r = ended(&mut pm);
     assert_eq!(taken(&r), ids(&[2]));
     let calls = probe.calls();
     assert_eq!(
@@ -178,7 +172,7 @@ fn a_take_down_the_manager_started_waits_at_its_pending_detach_and_a_step_finish
         pm.step();
     }
     // over the limit: the closure goes down, and the detach answers pending once
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(
         r.refused()[0].reason,
         LifecycleError::AttachTimeout { package: id(2) }
@@ -192,7 +186,7 @@ fn a_take_down_the_manager_started_waits_at_its_pending_detach_and_a_step_finish
         LifecycleError::RestorePending { .. } | LifecycleError::AlreadyLive { .. }
     ));
     // the next pass resumes at the detach: it is done now and the take-down ends
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(taken(&r), ids(&[2]));
     assert!(r.pending().is_none());
     assert!(!pm.live().contains(id(2)));
@@ -210,14 +204,14 @@ fn a_second_failed_attach_waits_for_the_take_down_that_is_pending() {
     }
     // both are over the limit on this pass; package 2's take-down waits at its detach, so package 3 stays attaching
     probe.pending_detach(id(2), 1);
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(r.refused().len(), 1);
     assert_eq!(r.refused()[0].package, id(2));
     assert_eq!(r.pending(), Some(id(2)));
     assert_eq!(r.attaching().as_slice(), ids(&[3]));
     assert_eq!(pm.state_of(id(3)), Some(State::Attaching));
     // the next pass finishes package 2's take-down and then gives up package 3
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(taken(&r), ids(&[2, 3]));
     assert_eq!(r.refused()[0].package, id(3));
     assert_eq!(live(&pm, &[1, 2, 3]), [1]);
@@ -247,11 +241,11 @@ fn an_attach_that_fails_while_another_take_down_is_pending_is_not_attached_again
     pm.load(id(3)).unwrap();
     pm.load(id(2)).unwrap();
     // package 2's take-down waits at its detach
-    probe.pending_detach(id(2), 1);
+    probe.pending_detach(id(2), 2);
     pm.unload(id(2)).ok();
     probe.clear();
     probe.fail(Attach(id(3)), E_INIT);
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert!(
         r.refused().is_empty(),
         "the failed attach waits for the take-down"
@@ -266,10 +260,27 @@ fn an_attach_that_fails_while_another_take_down_is_pending_is_not_attached_again
     };
     assert_eq!(attaches(&probe), 1);
     // the other take-down ends; package 3 is taken down without a second attach call
-    pm.retry_pending().unwrap();
-    let r = pm.step();
+    let r = pm.step().expect("something waits");
     assert_eq!(attaches(&probe), 1, "{:?}", probe.calls());
     assert_eq!(r.refused().len(), 1);
     assert_eq!(r.refused()[0].package, id(3));
     assert!(pm.state_of(id(3)).is_none());
+}
+
+#[test]
+fn a_pass_with_nothing_attaching_builds_no_report() {
+    let (mut pm, probe) = world(&[reference(), user(2)]);
+    assert!(pm.step().is_none(), "nothing is loaded");
+    pm.load(id(2)).unwrap();
+    probe.clear();
+    assert!(pm.step().is_none(), "what was loaded is up already");
+    assert!(probe.calls().is_empty());
+    // a package that leaves is stepped until it is out, and then a pass does nothing again
+    probe.pending_stop(id(2), 2);
+    assert!(pm.unload(id(2)).is_err());
+    assert!(pm.step().is_some(), "it leaves");
+    assert!(pm.step().is_some());
+    probe.clear();
+    assert!(pm.step().is_none(), "nothing leaves any more");
+    assert!(probe.calls().is_empty());
 }

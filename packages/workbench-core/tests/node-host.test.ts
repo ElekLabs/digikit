@@ -12,13 +12,6 @@ let dir: string;
 const at = (...p: string[]) => path.join(dir, ...p);
 const text = (b: ArrayBuffer) => Buffer.from(b).toString('utf8');
 
-/** A program that stands in for a bridge binary. */
-function program(name: string, source: string): string {
-  const file = at(name);
-  fs.writeFileSync(file, `#!/usr/bin/env node\n${source}`, { mode: 0o755 });
-  return file;
-}
-
 beforeAll(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-node-host-'));
   fs.mkdirSync(at('samples/drums'), { recursive: true });
@@ -84,53 +77,10 @@ test('the wasm files come from the checkout, and a missing one names the build',
   await expect(fw.sampleWasm()).rejects.toThrow(/mise run wasm:patchkit/);
 });
 
-test('the MIDI bridge: ports, then whole messages out and back', async () => {
-  const bin = program(
-    'dkmidi',
-    `const [cmd] = process.argv.slice(2);
-if (cmd === 'ports') console.log('Fake A\\nFake B');
-else { process.stdin.on('data', (d) => process.stdout.write(d)); process.stdin.on('end', () => process.exit(0)); }`,
-  );
-  const { midi } = createNodeHost({ root: dir, dkmidiBin: bin }).ports;
-  expect(await midi.ports()).toEqual(['Fake A', 'Fake B']);
-  await midi.open('Fake A');
-  const msg = Uint8Array.from([0xf0, 0x7d, 1, 2, 3, 0xf7]);
-  await midi.send(msg);
-  expect(new Uint8Array(await midi.recv(2000))).toEqual(msg);
-  // nothing more arrives: the wait ends at its time with an empty buffer, and `cancel` ends it at once
-  expect((await midi.recv(50)).byteLength).toBe(0);
-  const long = midi.recv(60000);
-  await midi.cancel();
-  expect((await long).byteLength).toBe(0);
-  await midi.close();
-  await expect(midi.send(msg)).rejects.toThrow(/no MIDI port is open/);
-});
-
 test('a missing bridge binary says which one', async () => {
   const host = createNodeHost({ root: dir, dkmidiBin: at('nope') });
   await expect(host.ports.midi.ports()).rejects.toThrow(/no dkmidi binary at/);
   await expect(createNodeHost({ root: dir }).ports.bulk.list()).rejects.toThrow(/no dkbulk binary given/);
-});
-
-test('the bulk bridge: the list marks the OUT-only interfaces and an OUT-only link writes frames to the bridge', async () => {
-  const sink = at('bulk-out.bin');
-  const bin = program(
-    'dkbulk',
-    `const fs = require('node:fs');
-const args = process.argv.slice(2);
-if (args[0] === 'list') process.stdout.write('1:2\\tPair\\tx\\t\\n3:4\\tAudio\\tx\\tout-only\\n');
-else { process.stdin.on('data', (d) => fs.appendFileSync(${JSON.stringify(sink)}, d)); process.stdin.on('end', () => process.exit(0)); }`,
-  );
-  const { bulk } = createNodeHost({ root: dir, dkbulkBin: bin }).ports;
-  expect(await bulk.list()).toEqual([
-    { id: '1:2', name: 'Pair', out_only: false },
-    { id: '3:4', name: 'Audio', out_only: true },
-  ]);
-  await bulk.openOutOnly('3:4');
-  await bulk.sendOutOnly(Uint8Array.from([1, 2, 3]));
-  await bulk.closeOutOnly();
-  assert.deepEqual([...fs.readFileSync(sink)], [1, 2, 3]);
-  await expect(bulk.sendOutOnly(new Uint8Array(1))).rejects.toThrow(/no OUT-only link/);
 });
 
 test('the emulator RPC goes over the control socket, and without one it says so', async () => {
@@ -153,7 +103,7 @@ test('the emulator RPC goes over the control socket, and without one it says so'
   try {
     expect(await host.rpc.call('status', { a: 1 }, 7)).toEqual({ method: 'status', params: { a: 1 } });
   } finally {
-    host.close();
+    await host.close();
     server.close();
   }
   await expect(createNodeHost({ root: dir }).rpc.call('status')).rejects.toThrow(/no control socket/);

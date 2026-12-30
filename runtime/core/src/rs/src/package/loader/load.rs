@@ -203,6 +203,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             None => records::provider_cells(rec),
         };
+        records::bump_load_generation(rec);
         m.used = 1;
         let mut i = 0;
         while i < dkheader::NAME_LEN as usize {
@@ -277,6 +278,51 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
+    /// Read the tables of the module in `rec`, before its code runs. Its shortcut tables go into the directory until it goes live (`bindings::admit`: `go_live` publishes them);
+    /// its declaration tables are read, checked and held (`declarations::admit`: the services are given their entries from here). `fail` and `stop_record` withdraw both.
+    /// `Err`: the module is refused with this status, and the reason is logged.
+    unsafe fn admit_tables(&self, rec: usize, place: &PlaceArgs) -> Result<(), i32> {
+        let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
+        let exports = self.module_exports(rec, &mut exports);
+        let module = records::module(rec);
+        let name =
+            core::slice::from_raw_parts(module.name.as_ptr(), cstr_len(module.name.as_ptr(), 31));
+        // the image stays in its block until the record is released, after `fail` or `stop_record` withdrew it
+        let image = core::ptr::NonNull::new_unchecked(place.mem);
+        let len = place.image_size + place.bss;
+        crate::package::bindings::admit(
+            &crate::package::core_api::REAL_CORE,
+            rec,
+            name,
+            image,
+            place.base,
+            len,
+            exports,
+        )
+        .map_err(|refusal| refusal.status())?;
+        crate::package::declarations::admit(
+            &crate::package::core_api::REAL_CORE,
+            rec,
+            image,
+            place.base,
+            len,
+            exports,
+        )
+    }
+
+    /// The `EXPORTS` items of the header table of module record `rec`, copied into `out`: the table is kept under the selection index; a module with none has no exports.
+    pub(super) unsafe fn module_exports<'a>(
+        &self,
+        rec: usize,
+        out: &'a mut [u8; dkheader::table::BOOT_TABLE_MAX],
+    ) -> &'a [u8] {
+        let at = u32::from(self.sel_of(rec));
+        let n = self
+            .header_items(at, dkheader::tag::EXPORTS, out)
+            .unwrap_or(0);
+        &out[..n * 8]
+    }
+
     /// The first part of `complete`: the role's place step, `init` with the builder calls collected, then the commit. A failure undoes what was done (`fail`) and is the result.
     #[allow(clippy::too_many_arguments)]
     pub(super) unsafe fn init_and_commit(
@@ -292,6 +338,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let r = (steps.place)(self, rec, &place);
         if r != OK {
             return self.fail(rec, r);
+        }
+        // a module's tables (actions, bindings, its declaration) are read before its code runs: a damaged table, or one the shortcuts have no room for, refuses this module and nothing else
+        if rec < PROVIDER_BASE {
+            if let Err(status) = self.admit_tables(rec, &place) {
+                return self.fail(rec, status);
+            }
+        }
+        if let Err(status) = self.admit_menu_row(rec, &place) {
+            return self.fail(rec, status);
         }
         // the services' scratch for the builder calls comes first: a block the arena cannot give refuses the load before `init` ran or anything of the services changed
         let bytes = self.r.module_scratch_bytes(keys);
@@ -342,6 +397,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             &*(block as *const crate::package::collect::Collect),
             keys,
             image_size,
+            &place,
         );
         self.m.free(blk.addr);
         // the last phase of the commit has returned (or a phase refused): the services' collections are closed, the block goes back
@@ -363,19 +419,22 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             crate::package::entry::publish_tick(rec, tick);
         }
         crate::package::files::ready(rec);
+        crate::package::menu_rows::publish(rec);
+        self.changes = self.changes.wrapping_add(1);
         if module {
             s.loads = s.loads.wrapping_add(1);
             crate::package::resident::intro::commit(rec);
             crate::package::module_ui::publish(rec);
+            crate::package::bindings::publish(rec);
         }
     }
 
     /// `fail` for a record whose `init` returned `OK` and whose commit or entry derivation then refused: a provider file's `fini` runs first, so what `init` made (its owner
     /// object, `Owner::stop`) is given back, as the unload does. A content module's `fini` does not run (it never did on this path).
     ///
-    /// The other steps of `release_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
+    /// The other steps of `stop_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
     /// rows) and is not attached, so no tick, no intro, no unload observer and no resident entry point at it. The listing client, the SDK jobs, the commands and sinks, and the
-    /// role's undo are `fail`'s own, the same ones `release_record` runs.
+    /// role's undo are `fail`'s own, the same ones `stop_record` runs.
     pub(super) unsafe fn fail_started(&mut self, rec: usize, r: i32) -> i32 {
         let fini = records::module(rec).fini;
         if self.roles[rec] == 1 && fini != 0 {
@@ -391,7 +450,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if module {
             crate::package::resident::intro::discard(rec);
             crate::package::module_ui::withdraw(rec);
+            crate::package::bindings::withdraw(rec);
+            crate::package::declarations::withdraw(rec);
         }
+        crate::package::menu_rows::withdraw(rec);
         let held = !retire_jobs(rec);
         let m: &Module = records::module(rec);
         drop_registrations(rec, m.base, m.size);
@@ -405,6 +467,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// A file or I/O step of the record still runs, or the DSP loader keeps a module's rows: the record must not be freed yet.
     pub(super) unsafe fn cannot_retire(&mut self, rec: usize) -> bool {
-        (rec < PROVIDER_BASE && dsp::retained()) || !retire_jobs(rec)
+        (rec < PROVIDER_BASE && dsp::keeps(rec)) || !retire_jobs(rec)
     }
 }

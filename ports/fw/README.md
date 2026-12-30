@@ -15,12 +15,9 @@ users = ["core/digikit-menu"]
 ```
 
 `users` is a hand-kept declaration: `patchkit gen` reads it to tell the service names (`core/services/*`) a port file lists and the image
-hooks from the rest, so editing it changes boot bytes. Test selection never reads it: it uses the use index (`tools/nx/port-uses.mjs`),
-derived from the committed objects, the `module.toml` files and every tracked file that holds the name as a literal (a test reading
-`anchorAddress(name)` counts). `node tools/nx/check-port-users.mjs --report` prints where the derived users and `users` differ and which
-entries would change service membership, without failing. An entry that no object, manifest or file names, or that only a file no project owns names, is listed in
-`tools/nx/port-uses.baseline.json` (`--write` regenerates it): use it or delete it; a new such entry fails the `port-users` lint check. A declaration file whose
-entries a project produces and no file names (the parameter rows of `param.toml`) is mapped to that project in `tools/nx/port-uses.generated.json`.
+hooks from the rest, so editing it changes boot bytes. The device test selection does not read it.
+`workspace:port-users` (`tools/nx/check-port-users.mjs`) fails when a service names an entry in `[object.externs]` and is not in its
+`users`.
 
 `tools/patchkit/port_resolve.py` reads these files (`mise run patch:port`) and writes `ports/`. Names follow
 `<cpu>.<subsystem>.<kind>.<name>`: `cpu` is `cf` or `dsp`, `subsystem` is a word from [subsystems.toml](subsystems.toml)
@@ -49,6 +46,12 @@ A raw hook (mode `replace`, no `handler`) may name the places a service leaves i
 `tail = true` (the displaced instructions, then the end of the site) and `exits = ["cf.machine.site.clone.5 + 12", "cf.machine.site.clone.5.alt"]`
 (anchor names with an optional offset, evaluated on the port of the bound firmware; the first is exit 1). A service reaches them with the imports
 `dk_tail_<hook>` and `dk_exit_<hook>_<n>` (n = 0 is the end of the site); see "Firmware references" in docs/PATCHING.md.
+
+A raw hook may set `relay = true` (mode `replace`, cpu cf, an explicit `context`: interrupt, above_ui, ui or task) and `policy = "single" | "chain" | "all"` (default `single`; the rows of a chain or all site run in the services' `callback_order`): the loader installs the site once per session through the resident core stub, which calls the service entries
+bound to the hook as `extern "C" fn(frame, arg) -> action`. It implies the tail (the port file lists the site as kind `tail`, like `tail = true`) and refuses `stock`, `patch`, `exits` and `handler`.
+The port file stores it as site flag bit 3 and the policy as bits 4 and 5. The tail is not stored as bytes, and the port holds no firmware bytes: patchkit decides a recipe of offsets and addresses when `port_resolve` runs (`jsr (d16,pc)` and `bsr` become `jsr <address>`, `bra` becomes `jmp <address>`, instructions with no PC dependence are `copy <offset> <len>`; any other PC-dependent instruction is refused), the committed port carries it as `tail = ["jsr 0x...", "jmp 0x..."]` and `resume`, the port file carries it in its `TAILS` entry, and the runtime builds the tail (at most 80 bytes) into the pool entry from the live firmware at claim.
+
+`consumes = true` (relay hooks only) declares that the first displaced instruction is a call that the `Consumed` action replaces: patchkit refuses the hook when the first instruction is not a `jsr` or `bsr`, and records the offset right after the call in the built tail as the resume offset. A service that answers `Consumed(d0)` skips the call and the firmware continues there with `d0`; a hook that does not consume resumes at the start of its tail, so `Consumed` acts as `Continue` there. The callback contract is in [docs/plans/site-relay.md](../../docs/plans/site-relay.md).
 
 A raw hook (mode `replace`, no handler, no `tail`, `stock` or `exits`) may instead be a patch site: `patch = 2` (1, 2 or 4) with the `site` and `offset` of plain bytes, for example the operand
 of an instruction or a table word. The port file lists it as kind `patch` with that length and the check value of the stock bytes; no jump is written there. A service takes it with

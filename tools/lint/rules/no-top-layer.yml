@@ -1,0 +1,44 @@
+# The browser's top layer (a popover or a modal dialog) paints over everything, including the menus that must open above a panel. Only the
+# components whose role is a transient overlay use it: the menu Popover and its button, the log level menu, the default-modules popover and the
+# New Workspace dialog. A banner or a panel stays in the page's flow and stacks normally. A new overlay of that kind adds its file to `ignores`.
+id: no-top-layer
+language: Tsx
+severity: error
+message: Only menus, tooltips and dialogs use the top layer (popover, popovertarget, showPopover, showModal); banners and panels stay in page flow.
+files:
+  - 'apps/desktop/ui/src/**/*.tsx'
+  - 'apps/desktop/ui/src/**/*.ts'
+  - 'packages/workbench-core/ui/**/*.tsx'
+  - 'packages/workbench-core/ui/**/*.ts'
+ignores:
+  - '**/node_modules/**'
+  - 'packages/workbench-core/ui/menu/Popover.tsx'
+  - 'packages/workbench-core/ui/menu/MenuButton.tsx'
+  - 'packages/workbench-core/ui/firmware/DefaultModules.tsx'
+  - 'apps/desktop/ui/src/log/LogLevelMenu.tsx'
+  - 'apps/desktop/ui/src/workspace/WorkspaceDraftDialog.tsx'
+rule:
+  any:
+    # A call that opens, closes or toggles the top layer.
+    - kind: property_identifier
+      regex: '^(showPopover|hidePopover|togglePopover|showModal)$'
+    # A JSX attribute `popover`, `popovertarget` or `popovertargetaction` (an object key of that name is not one).
+    - kind: jsx_attribute
+      has:
+        kind: property_identifier
+        regex: '^popover(target(action)?)?$'
+    # `el.setAttribute('popover', ...)` and its target attributes.
+    - kind: string_fragment
+      regex: '^popover(target(action)?)?$'
+      inside:
+        kind: string
+        nthChild: 1
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              has:
+                field: property
+                regex: '^setAttribute$'

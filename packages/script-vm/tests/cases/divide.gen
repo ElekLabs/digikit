@@ -1,0 +1,6 @@
+// Divides by the number of the pass, which is 0 at the start.
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.none();
+  play[0] = 10 / ctx.pass > 1;
+  return play;
+}

@@ -2,13 +2,56 @@
 
 use super::*;
 
+/// The most longwords one `mem.cf.peek` reads: the request is answered between two run chunks.
+const MAX_PEEK_WORDS: u64 = 4096;
+
 impl Controller {
-    /// `mem.cf.peek {addr}`: one guest longword, read without side effects.
+    /// `mem.cf.peek {addr, words?}`: one guest longword, or `words` of them from `addr` on, read without side effects.
     pub(super) fn rpc_mem_peek(&mut self, p: &Params) -> RpcResult {
         let addr = u32::try_from(p.u64("addr")?)
             .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
-        let value = self.engine.peek32(addr)?;
-        Ok(json!({"addr": addr, "value": value}))
+        let Some(words) = p.opt_u64("words")? else {
+            let value = self.engine.peek32(addr)?;
+            return Ok(json!({"addr": addr, "value": value}));
+        };
+        if !(1..=MAX_PEEK_WORDS).contains(&words) {
+            return Err(RpcError::bad_params(format!(
+                "words is 1 to {MAX_PEEK_WORDS}, not {words}"
+            )));
+        }
+        let values = (0..words as u32)
+            .map(|word| self.engine.peek32(addr.wrapping_add(4 * word)))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(json!({"addr": addr, "values": values}))
+    }
+
+    /// `mem.cf.sample {addrs, every, count, timeout_wall_s?}`: a job that reads the guest longwords at `addrs` `count` times, the first
+    /// read now and then one every `every` base-rate instructions of emulated time (132000 a millisecond), and answers with the series
+    /// `{addrs, samples: [{at, values: [longword | null]}]}` (`at` in the same unit). The reads are taken inside the run, with no round trip
+    /// between them.
+    pub(super) fn rpc_mem_sample(
+        &mut self,
+        p: &Params,
+        reply: &RpcReply,
+    ) -> Result<Option<Value>, RpcError> {
+        if !self.engine.has_runtime() {
+            return no_firmware();
+        }
+        let addrs = p
+            .get("addrs")
+            .and_then(Value::as_array)
+            .ok_or_else(|| RpcError::bad_params("addrs is an array of 32-bit byte addresses"))?
+            .iter()
+            .map(|a| a.as_u64().and_then(|a| u32::try_from(a).ok()))
+            .collect::<Option<Vec<u32>>>()
+            .ok_or_else(|| RpcError::bad_params("addrs is an array of 32-bit byte addresses"))?;
+        let every = p.u64("every")?;
+        let count = p.u64("count")?;
+        let wall = p.opt_f64("timeout_wall_s")?;
+        self.start_job(reply, |engine| {
+            engine.start_sampling(addrs, every, count, wall)
+        })?;
+        Ok(None)
     }
 
     /// `mem.peer.peek {addr, len}`: bytes of the peer CPU's private memory (its SDRAM or SRAM), read without side effects, as hex.
@@ -22,6 +65,19 @@ impl Controller {
         let bytes = self.engine.peer_peek(addr, len)?;
         let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         Ok(json!({"addr": addr, "len": len, "hex": hex}))
+    }
+
+    /// `mem.peer.write {addr, hex}`: write bytes into the peer CPU's private memory (its SDRAM or SRAM), at most 64 KiB per call like
+    /// `mem.peer.peek`. Not part of the replay record.
+    pub(super) fn rpc_mem_peer_write(&mut self, p: &Params) -> RpcResult {
+        let addr = u32::try_from(p.u64("addr")?)
+            .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
+        let bytes = decode_hex(p.str("hex")?).map_err(RpcError::bad_params)?;
+        if bytes.is_empty() || bytes.len() > 65_536 {
+            return Err(RpcError::bad_params("hex is 1 to 65536 bytes"));
+        }
+        self.engine.peer_write(addr, &bytes)?;
+        Ok(json!({"addr": addr, "len": bytes.len()}))
     }
 
     /// `flash.status`: what the guest wrote to the container area of the flash since the boot (the OS upgrade): `{erases, programs, bytes}`.

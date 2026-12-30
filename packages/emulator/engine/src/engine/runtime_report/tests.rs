@@ -51,7 +51,7 @@ fn a_patch_record_without_a_build_report_does_not_name_a_recipe() {
         let stock = std::fs::read(path)
             .ok()
             .filter(|_| path.extension().is_some_and(|e| e == "syx"))?;
-        let flash = patchkit::flash::prepare_in_repo(&root, &stock, false, "device").ok()?;
+        let flash = patchkit_apply::flash::prepare_in_repo(&root, &stock, false, "device").ok()?;
         flash.ok().then_some((stock, flash))
     });
     let Some((stock, flash)) = patched else {

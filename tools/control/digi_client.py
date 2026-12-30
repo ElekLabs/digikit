@@ -20,7 +20,8 @@ In a script:
     print(emu.inject("out/patched.syx")["start_used"])
 
 `Emu.spawn(...)` starts a private daemon (the binary from DIGI_EMUD, or the
-launcher's build) and quits it on exit.
+launcher's build) and quits it on exit; a daemon nobody sends a request to for 30 minutes ends by itself
+(`--idle-exit never` in the arguments keeps it).
 """
 
 from __future__ import annotations

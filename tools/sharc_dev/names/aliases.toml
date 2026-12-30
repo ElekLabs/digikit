@@ -1,0 +1,11 @@
+# Words people search for that the descriptor table does not use. Read by tools/sharc_dev/sharc_params.py.
+
+[[alias]]
+page = "Filter"
+parameter = "Frequency"
+alias = "cutoff"
+
+[[alias]]
+page = "Filter"
+parameter = "Q"
+alias = "resonance"

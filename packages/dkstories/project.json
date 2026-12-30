@@ -1,0 +1,69 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "tags": ["contract-suite"],
+  "targets": {
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The story goldens (`mise run stories:check`): renders every story of sdk/stories on the host reference canvas for each device with a screen and compares the pixels with sdk/stories/golden. Cached on the stories, the SDK headers, the folders that hold screen files (tools/lint/ui-layers/screen-dirs.txt; the check fails a `*_screen.c` that no story draws), the renderer and the canvas code it links.",
+      "inputs": [
+        "hostTests",
+        "jsToolchain",
+        "{projectRoot}/{src,cli,preview}/**/*",
+        "{projectRoot}/{build.rs,Cargo.toml}",
+        "{workspaceRoot}/sdk/stories/**/*",
+        "{workspaceRoot}/runtime/apps/ui-components/{src,focus,stories}/**/*",
+        "{workspaceRoot}/sdk/include/**/*",
+        "{workspaceRoot}/sdk/design/**/*",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/**/*.{c,h}",
+        "{workspaceRoot}/runtime/core/include/dkrt.h",
+        "{workspaceRoot}/modules/*/*/*/src/c/**/*.{c,h}",
+        "{workspaceRoot}/tools/lint/ui-layers/screen-dirs.txt",
+        "{workspaceRoot}/sdk/src/chooser/screen.{c,h}",
+        "{workspaceRoot}/tests/fixtures/modules/{demo-fx,demo-machine}/src/*.{c,h}",
+        "{workspaceRoot}/runtime/core/menu-list/{src,Cargo.toml}/**/*",
+        "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
+        "{workspaceRoot}/{services/machines,services/bitmap}/{src,Cargo.toml,build.rs}",
+        "{workspaceRoot}/packages/dkcontrols/src/**/*",
+        "{workspaceRoot}/packages/dkcontrols/Cargo.toml",
+        "{workspaceRoot}/runtime/core/{abi,sdk}/{src,Cargo.toml}/**/*",
+        "{workspaceRoot}/packages/{patchkit-contract,patchkit-firmware}/{src,Cargo.toml,build.rs}",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/packages/devices/src/**/*",
+        "{workspaceRoot}/tools/nx/rust-env.mjs",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/dkstories"
+        }
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "commands": ["node packages/dkstories/cli/stories.mjs check"],
+        "parallel": false,
+        "cwd": "."
+      }
+    },
+    "manifest": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The stories' facts as data (dist/stories/manifest.json): name, component, section, caption, contract, showcase, canvas and the golden path per device. Read by the SDK docs.",
+      "inputs": [
+        "jsToolchain",
+        "{projectRoot}/cli/**/*",
+        "{workspaceRoot}/sdk/stories/**/*",
+        "{workspaceRoot}/sdk/include/dk/ui/**/*",
+        "{workspaceRoot}/services/machines/src/native_page/canvas.rs",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/packages/devices/src/**/*"
+      ],
+      "outputs": ["{workspaceRoot}/dist/stories"],
+      "options": {
+        "command": "node packages/dkstories/cli/stories.mjs manifest",
+        "cwd": "."
+      }
+    },
+    "rust-clippy": {
+      "cache": false
+    }
+  }
+}

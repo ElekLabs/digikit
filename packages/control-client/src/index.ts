@@ -1,3 +1,3 @@
 export * from './client.ts';
-export * from './daemon.ts';
+export * from './supervisor.ts';
 export * from './types.ts';

@@ -1,0 +1,15 @@
+[package]
+name = "dkrt-view-stack"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The walk of the firmware's view stack, once: the Brain, its controller, the list sentinel, the node before it and the view in the node. The runtime's debug read and core/ui's page scope both call it; the reading of a word is theirs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dkfw = { path = "../../../ports/bindings/rs" }
+
+[lints]
+workspace = true

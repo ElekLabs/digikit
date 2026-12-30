@@ -1,6 +1,6 @@
 """The machine-type machinery of each known MAIN OS image.
 
-`tools/patchkit/machinepatch.py` installs an extra machine on Digitakt II by patching a
+`machinepatch.py` (deleted 2026-12-25, see git history) installed an extra machine on Digitakt II by patching a
 dozen bounds and tables. Every address in it is a Digitakt II 1.15C address,
 so it cannot run against any other image. This module holds the same addresses
 for each image we have mapped, keyed by the SHA-256 of the MAIN OS image, so a
@@ -47,7 +47,7 @@ Anchor keys:
   clone_sites       `type == 6` (SLICE) tests that a cloned machine must also
                     match, each `(function, site)`, the mask test
                     `(type & ~2) == 4` last. The shim bytes are decoded from
-                    the site by tools/patchkit/machinepatch.py decode_clone_site; the
+                    the site by machinepatch.py's decode_clone_site; the
                     order sets the shim layout in the cave.
   cave_a, cave_b    free space. cave_b needs at least 0x400 bytes.
   flash_cave        (address, size) of cave space that survives a cold boot,
@@ -61,7 +61,7 @@ docs/findings/02-machines-and-parameters.md for which of
 those are believed genuinely absent rather than merely unfound.
 
 `checks` are byte preconditions at fixed addresses, in the shape
-`tools/patchkit/machinepatch.py` already uses. They are what makes a wrong address
+`machinepatch.py` used. They are what makes a wrong address
 fail loudly instead of corrupting an image. Digitone II has none yet: its
 anchors were found by pattern and call-graph work but no byte precondition
 has been pinned down, so `verify` reports it as unchecked rather than as
@@ -140,7 +140,7 @@ DT2_115C = {
     # loop's start (0x402fa000). cave_b is zeroed at reset, as on 1.16.
     "flash_cave": (0x402F9C14, 1004),
     "missing": (),
-    # Byte preconditions, copied from tools/patchkit/machinepatch.py's *_WANT
+    # Byte preconditions, copied from machinepatch.py's *_WANT
     # constants, which were verified against this image.
     "checks": (
         (0x400CAF48, "7206202f0004", "dispatch head"),

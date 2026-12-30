@@ -55,7 +55,7 @@ SHARED_GENERATED = ROOT / "out" / "native" / "shared-core" / "gen"
 DEFAULT_SYX = config.stock("Digitone_II_OS1.12.syx")
 FAST_TABLE = ROOT / "config" / "emulator.json"
 TOOLCHAIN: str = tomllib.loads((ROOT / "mise.toml").read_text())["tools"]["rust"]
-TRIPLE = "aarch64-apple-darwin"
+TRIPLE: str = json.loads((ROOT / "config" / "rust-host.json").read_text())["triple"]
 
 Environ = dict[str, str] | os._Environ[str]
 
@@ -407,6 +407,15 @@ def toolchain_rustc() -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
+def rustc_version() -> str:
+    """`rustc -vV` of the pinned toolchain: part of the build keys."""
+    done = subprocess.run(
+        ["rustup", "run", TOOLCHAIN, "rustc", "-vV"],
+        check=True, capture_output=True, text=True,
+    )  # fmt: skip
+    return done.stdout
+
+
 def rust_env(environ: Environ | None = None) -> dict[str, str]:
     """A copy of the environment with RUSTC/RUSTDOC pinned to the toolchain."""
     environ = os.environ if environ is None else environ
@@ -417,8 +426,8 @@ def rust_env(environ: Environ | None = None) -> dict[str, str]:
     rustc = toolchain_rustc()
     if rustc:
         env["RUSTC"] = rustc
-        env["RUSTDOC"] = str(pathlib.Path(rustc).with_name("rustdoc"))
-        env["PATH"] = f"{pathlib.Path(rustc).parent}:{env.get('PATH', '')}"
+        env["RUSTDOC"] = str(pathlib.Path(rustc).with_name(exe_name("rustdoc")))
+        env["PATH"] = f"{pathlib.Path(rustc).parent}{os.pathsep}{env.get('PATH', '')}"
     else:
         print(
             f"WARNING: rustup toolchain {TOOLCHAIN} not found; cargo will use the "
@@ -459,7 +468,11 @@ def run_dir(kind: str, stamp: str | None = None) -> pathlib.Path:
     link = base / f".latest-{os.getpid()}"
     link.unlink(missing_ok=True)
     link.symlink_to(path.name)
-    link.replace(base / "latest")
+    try:
+        link.replace(base / "latest")
+    except PermissionError:  # Windows: os.replace cannot replace an existing symlink
+        (base / "latest").unlink(missing_ok=True)
+        link.replace(base / "latest")
     _prune_runs(base, path)
     return path
 

@@ -3,7 +3,7 @@ import { slotsFor } from './device-data.ts';
 import { evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { GAIN, SINE } from './fixtures.ts';
 import { expectSafetyReport } from './lifetime-safety.ts';
-import { runtimeRig } from './rig/runtime-rig.ts';
+import { runtimeRig } from '../device/runtime-rig.ts';
 
 export interface GainFxSessionOptions {
   initial?: 'dry' | 'wet';
@@ -36,7 +36,7 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     safety: { policy: 'default', onClose: expectSafetyReport },
     evidence: { caseEnd: (runtime, tag) => collectEvidence(runtime, tag) },
   });
-  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, rig.rememberEpoch);
+  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays);
   const reusable = rig.reusable();
   return {
     fixture: reusable.fixture,
@@ -55,7 +55,6 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     get wet() {
       return reusable.baseline('wet');
     },
-    rememberEpoch: rig.rememberEpoch,
     evidence: collectEvidence,
   };
 }

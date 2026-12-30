@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { trackSetup, withViewObserver } from '@digi/dk-session';
 import { landOnPage, viewWatch } from '@digi/regression/runtime/machine-list.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -11,7 +11,7 @@ import { neededServices, cardPortFile, servicePath } from '@digi/regression/runt
 import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { area, found, glyphById, glyphSet, picture, settledGlyph } from '@digi/regression/runtime/glyph-screen.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { repoRoot, scheduledTurns } from '@digi/test-support';
@@ -19,9 +19,11 @@ import { afterAll, expect, test } from 'vitest';
 
 /** The width of one knob cell of the stock grid. */
 const CELL = 26;
+/** the stock knob picture a glyph is centred on: 19 columns from the cell paint's x, centred on x + 9 */
+const PICTURE = 19;
 const FIXTURE = 'test/glyph-params';
 
-// The peer-audio half of glyph.device.test.ts: the machines service of this device is the peer-audio file (a peer voice, no DSP part), loaded from the card with the fixture. Only the
+// The peer-audio half of glyph-set.device.test.ts (the former glyph.device.test.ts, one glyph and a plain cell): the machines service of this device is the peer-audio file (a peer voice, no DSP part), loaded from the card with the fixture. Only the
 // firmware's own knob draw call and its frames show the hook working on this device's cell paint (finding 189); the table and blit have unit tests.
 describeOn('st', 'a parameter glyph is drawn in its cell on a peer-audio device', () => {
   const device = 'st' as const;
@@ -35,7 +37,6 @@ describeOn('st', 'a parameter glyph is drawn in its cell on a peer-audio device'
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: {
       async cardImage() {
@@ -85,7 +86,7 @@ describeOn('st', 'a parameter glyph is drawn in its cell on a peer-audio device'
     const { frame: frame0, x, y } = before[0]!;
 
     // the frame follows the value: the encoder under the glyph's column turns LEVEL (a label column, then one encoder per cell)
-    const column = (cellX: number) => Math.round((cellX - (CELL - glyph.w) / 2) / CELL) - 1;
+    const column = (cellX: number) => Math.round((cellX - (PICTURE - glyph.w) / 2) / CELL) - 1;
     const encoder = (cellX: number) => `ENC ${'ABCDEFGH'[column(cellX)]}`;
     const turns = scheduledTurns(session, rt.clock);
     await turns.burst(encoder(x), 40, 4, 7.5);

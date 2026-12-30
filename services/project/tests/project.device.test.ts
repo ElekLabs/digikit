@@ -32,7 +32,7 @@ import {
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
  * The `project` service on a card (docs/design/digikit-project.md): the file of a project follows the stock project menus. `test/project-user` keeps one setting that the test
@@ -140,7 +140,7 @@ cardRigs(
     }
     /** The module was (re)loaded and its `init` read `value` under its key: the project's own value is in the overlay. */
     async function expectSeen(rt: TestRuntime, value: number, why: string): Promise<void> {
-      const s = await pollUntil(rt.clock, () => userState(rt), (v) => v !== null && v.initRc === 4 && v.value === value, {
+      const s = await pollUntil(rt.clock, () => userState(rt), (v) => v?.initRc === 4 && v.value === value, {
         withinMs: WITHIN_MS,
         message: `${why}: ${USER} read 0x${value.toString(16)}`,
       });
@@ -180,7 +180,9 @@ cardRigs(
 
         await rt.session.expectNoFault('after case C');
         // A: the first save gives the project its slot (a value put before that is the settings record's alone); a value, a second save: the file of the slot holds it
-        expectSaved((await savePanelProject(rt, { events: log, from: SLOT_FIRST }))!, SLOT_FIRST, 'A first save');
+        // the first save of the new project takes its name from the name editor: the file has the name that the save wrote, not the one the project had before
+        expectSaved((await saveProjectAs(rt, SLOT_FIRST, { events: log, randomName: true }))!, SLOT_FIRST, 'A first save');
+        expect(nameOfFile(slotFile(await dkpPaths(rt), SLOT_FIRST)!), 'A: the file has the name from the editor').not.toBe('NEW PROJECT');
         await putValue(rt, VALUE_A);
         expectSaved((await savePanelProject(rt, { events: log, from: SLOT_FIRST }))!, SLOT_FIRST, 'A save with the value');
         await snap('a-saved');
@@ -242,6 +244,17 @@ cardRigs(
         expectNoIgnored(log, sinceF, 'F');
 
         await rt.session.expectNoFault('after case F');
+        // I: load the open project again (slot 2, saved by F): the stock load gives it a new live stamp with the same slot, so the service reads its file again. The value put since
+        // the save differs from the file's, so the fixture is reloaded and its `init` reads the saved one. The reload is waited for first: `init` reads nothing at a put, so the
+        // value it holds before the load is the saved one already
+        await putValue(rt, VALUE_A);
+        const reloadsI = await reloadsAt(rt);
+        const loadedI = await loadProject(rt, SLOT_SECOND, { events: log, from: SLOT_SECOND, saved: [SLOT_FIRST, SLOT_SECOND] });
+        expect(loadedI!.args[0], 'I: slot 2 was loaded again').toBe(SLOT_SECOND);
+        await pollUntil(rt.clock, () => reloadsAt(rt), (n) => n > reloadsI, { withinMs: WITHIN_MS, message: 'I: the fixture is reloaded' });
+        await expectSeen(rt, VALUE_B, 'I: the saved value is back');
+
+        await rt.session.expectNoFault('after case I');
         // E: copy slot 1 to slot 3: a file with the same sections; clear slot 3: its file moves to the archive
         await copyPasteProject(rt, SLOT_FIRST, SLOT_COPY);
         const copyPath = (
@@ -393,6 +406,35 @@ cardRigs(
       },
       1_800_000,
     );
+
+    // that an unload reaches the open project's list, and that the stock save and load carry the shorter list, only the firmware shows; the rules are host tests (tests/service/removals.rs)
+    test('a module the user unloads stays out of the saved project', async () => {
+      const rt = await run.load('project-removal', spec());
+      const usb = usbOf(rt);
+      const log = await ProjectLog.openBoot(usb, rt.clock, [USER]);
+      await log.until('STABLE', () => true, { what: 'STABLE at the start' });
+      const loaded = async () => (await usb((dk) => dk.modules())).map((m) => m.name);
+      const unload = (id: string) => unloadLive(rt, usb, run.plan, run.mod(id).name);
+
+      // project A lists both modules; SINE is unloaded and A saved again
+      await saveProjectAs(rt, SLOT_FIRST, { events: log });
+      await unload(SINE);
+      await savePanelProject(rt, { events: log, from: SLOT_FIRST });
+      expect(await loaded(), 'the unloaded module did not come back').not.toContain(SINE);
+      const path = slotFile(await projectPaths(usb), SLOT_FIRST)!;
+      const file = dkpOf(await usb((dk) => readStoreFile(dk, path)));
+      expect(file.sections.includes(Buffer.from(SINE)), 'the saved list does not name it').toBe(false);
+      expect(file.sections.includes(Buffer.from(USER)), 'the saved list names the other').toBe(true);
+
+      // project B, then A again with the other module unloaded too: only that one is loaded
+      await saveProjectAs(rt, SLOT_SECOND, { events: log, from: SLOT_FIRST });
+      await unload(USER);
+      const since = await log.mark();
+      await loadProject(rt, SLOT_FIRST, { events: log, from: SLOT_SECOND, saved: [SLOT_FIRST, SLOT_SECOND], dirty: 'discard' });
+      await log.until('PROJECT_MODULE', (e) => e.args[1] === 2 && e.args[4]! >>> 0 === idHash(USER), { since, what: 'the module of A is loaded again' });
+      expect(await loaded()).toContain(USER);
+      expect(await loaded()).not.toContain(SINE);
+    }, 1_800_000);
 
     // No device case for the first bind at a start: the emulator's restart does not keep the firmware's persisted project record (the slot byte reads -1 after it, no
     // project is current), so the precondition cannot be made here. The first bind is covered by the service's unit tests; what the slot byte holds at a real boot stays [D].

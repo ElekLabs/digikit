@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { MS, stepWithProgress, type Device, type Session } from '@digi/test-support';
+import { MS, type Device } from '@digi/test-support';
+import { stepWithProgress, type Session } from '@digi/test-support/device';
 import {
   checkCapture,
   deviceBlockFrames,
@@ -16,20 +17,14 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { moduleResultsNote } from '@digi/regression/runtime/runtime-menu.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { frames, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
 import { peak } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { pickSine, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
-import {
-  decodeTables,
-  diffTables,
-  dynType,
-  FREE_TYPE,
-  selectType,
-  voiceRows,
-} from '@digi/regression/runtime/project-kit.ts';
+import { dynType } from '@digi/regression/runtime/machine-type.ts';
+import { decodeTables, diffTables, FREE_TYPE, selectType, voiceRows } from '@digi/regression/runtime/project-kit.ts';
 
 /**
  * A run-time module set against a boot of no module (port of tools/patchkit/pk_digikit_scen.py `run_equiv`).
@@ -62,6 +57,8 @@ export interface Equiv {
   sine?: SineLimits;
 }
 
+/** DSP blocks the start of a note may move: the main loop reads the key on its next pass. Measured over 36 notes on three builds (docs/TESTING.md "PCM pins"). */
+const ONSET_BLOCKS = 4;
 const PIN_FRAMES = 12000; // stereo frames a new PCM pin covers from the onset (0.25 s)
 const PRESS_OFFSET = 44_000; // ColdFire instructions after the block boundary (a block is 88 000)
 const NOTE_FRAMES = 1500; // 1 s of audio, captured from the trig on
@@ -88,13 +85,13 @@ async function playNote(session: Session, file: string, trigFrame: number): Prom
   await runToFrame(session, trigFrame);
   await stepWithProgress(session.client, PRESS_OFFSET);
   await rpc(session, 'pcm.tap', { action: 'capture', path: file });
-  await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
+  await session.client.inputButton(session.key('TRIG 1'), true);
   // the key stays down for the whole capture: nothing time-dependent is left in the comparison
   await runToFrame(session, trigFrame + NOTE_FRAMES);
   await rpc(session, 'pcm.tap', { action: 'capture_stop' });
-  await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
+  await session.client.inputButton(session.key('TRIG 1'), false);
   await stepWithProgress(session.client, 50 * MS);
-  await bounded(() => session.expectNoFault('note'));
+  await session.expectNoFault('note');
   return readFloatWav(file);
 }
 
@@ -176,6 +173,7 @@ export function defineEquiv(scenarios: Equiv[]): void {
               channels: 2,
               windowFrames: PIN_FRAMES,
               block: deviceBlockFrames(device), // the onset moves by whole device blocks (docs/TESTING.md "PCM pins")
+              onsetBlocks: ONSET_BLOCKS,
               outDir: run.artifacts,
             });
             const problems = sc.sine ? sineProblems(got.fp, sc.sine) : [];

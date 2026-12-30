@@ -26,7 +26,7 @@ export const render = (s) => {
   const split = m.cores.efficiency > 0 ? ` (${m.cores.performance} P + ${m.cores.efficiency} E)` : '';
   const out = [
     `digikit status ${time}  ${m.cores.total} cores${split}  load ${m.load.toFixed(1)}  busy ${m.busy.overall}%${busy}`,
-    `emulator budget ${m.emulatorCores.used}/${m.emulatorCores.budget} cores in use  (reserve ${m.reserve} cores)  admit: idle >= ${m.admit.zero} for zero, ${m.admit.sharc} for coupled`,
+    `emulator budget ${m.emulatorCores.used}/${m.emulatorCores.budget} cores in use`,
     '',
     'RUNS        lane / command / age / tasks ok fail cached',
     ...table(
@@ -56,6 +56,11 @@ export const render = (s) => {
     ...table([
       ...s.locks.holders.map((h) => ['holds', h.mode, h.label ?? '', `pid ${h.pid}`, dur(h.ageS)]),
       ...s.locks.waiting.map((w) => ['waits', '', w.command.slice(0, 60), `pid ${w.pid}`, dur(w.ageS)]),
+    ]),
+    'HEAVY RUNS  whole device or integration runs: holders and queue',
+    ...table([
+      ...s.locks.heavy.holders.map((h) => ['holds', h.label ?? '', `pid ${h.pid}`, dur(h.ageS)]),
+      ...s.locks.heavy.waiting.map((w) => ['queued', w.command.slice(0, 60), `pid ${w.pid}`, dur(w.ageS)]),
     ]),
     'OTHER LOAD  cargo/rustc, other processes above 50%',
     ...table(

@@ -66,6 +66,7 @@ Targets: Syntakt OS 1.42 (`firmware/Syntakt_OS1.42.syx`, sha256 `ded3c59f…37c1
 - [x] The peer gets section 7 from MAIN: DSPI2 slave + eDMA ch 29 stream NOR ids 6/7 (finding 136 corrected, 646a6cdb).
 - [x] Ready snapshot for st: `out/ready/st-1.42/main.state` from `panel_drive --save-state` (finding 70 "Mailbox responder").
 - [x] EPORT IRQ4 and the mailbox window at 0x10000000 (responder, no audio).
+- [x] DSP modes `link` (default) and `zero` on the Syntakt: the audio frame clock without the peer program, `link` with the receiver's mailbox answered by a model, replayed against recordings of the real peer ([finding 209](../findings/209-syntakt-link-mode.md)). `cold` keeps the peer program; moving its tests is a later step.
 
 ### P2 Workbench and faceplate
 

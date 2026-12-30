@@ -2,6 +2,7 @@
 //! class that the machine parameters reach the address of `dks_knob`; the cell paint's call (docs/findings/189) then lands here with `(this, code, value, fd, value2, bitmap, x, y+7)`. A code
 //! with a glyph of its own is drawn, every other code (the stock parameters, the send knobs) takes the stock knob function. The drawing is `dkrt-svc-bitmap::glyph`, shared with the fx service.
 //! The glyph is looked up in the owner, then read and drawn outside it.
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_bitmap::glyph::{knob, BlitFn, KnobCall, StockKnobFn};
 use dkrt_svc_machines::machines::Machines;
 
@@ -63,5 +64,5 @@ pub unsafe extern "C" fn dks_knob(
 
 /// The value of the patch: the address of `dks_knob`.
 pub fn knob_word(_: &Machines) -> u32 {
-    dks_knob as *const () as usize as u32
+    DevAddr::of_code(dks_knob as *const ()).get()
 }

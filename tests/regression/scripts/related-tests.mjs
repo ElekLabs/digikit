@@ -17,7 +17,7 @@ try {
     context.config.related = [resolve(root, '../..', source)];
     files[source] = (await context.getRelevantTestSpecifications())
       .map((specification) => relative(root, specification.moduleId).replaceAll('\\', '/'))
-      .sort();
+      .toSorted();
   }
   process.stdout.write(`${JSON.stringify(files)}\n`);
 } finally {

@@ -1,7 +1,7 @@
 [module]
 id = "digikit/remote"
 version = "0.1.0"
-name = "Remote control"
+name = "Remote Control"
 category = "tools"
 type = "tool"
 author = "digikit"

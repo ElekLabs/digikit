@@ -11,6 +11,10 @@ export interface RuntimeModule {
   type: 'machine' | 'fx' | 'tool' | 'lfo-shape';
   /** Follow the owning module's pack devices; absent or empty means both. */
   ports?: string[];
+  /** `[conformance] patch_set` of module.toml: the patch set of the device image the cell boots; absent means the default (`emulator`). */
+  patchSet?: string;
+  /** `[conformance] upload = true` of module.toml: the cell sends this module over USB; every other cell starts on a card that holds it (tests/conformance/load-card.ts). One module of the repository sets it. */
+  upload?: boolean;
 }
 
 /** The `[module]` table of a module.toml as flat key -> raw value text (only the keys read below). */
@@ -27,6 +31,17 @@ function moduleTable(text: string): Map<string, string> {
     if (pair) out.set(pair[1]!, pair[2]!);
   }
   return out;
+}
+
+/**
+ * `[conformance] patch_set` of a parsed module.toml: the one reader, for this loader and for the cell key (tools/nx/modules.mjs, which
+ * checks the name against devices/*.toml). It stays a field because `requires` does not imply it: the `emulator` set carries core/usb-bulk
+ * too, and what sets the `device` set apart (core/plusdrive-write) is no `requires` of usb-fast.
+ */
+export function conformancePatchSet(doc: Record<string, unknown>, manifest: string): string | undefined {
+  const value = (doc.conformance as { patch_set?: unknown } | undefined)?.patch_set;
+  if (value !== undefined && typeof value !== 'string') throw new Error(`${manifest}: [conformance] patch_set must be a string`);
+  return value;
 }
 
 function readModule(manifest: string, scoped = false): RuntimeModule | undefined {
@@ -56,22 +71,28 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
   if (ports !== undefined && (!Array.isArray(ports) || !ports.every((port) => typeof port === 'string'))) {
     throw new Error(`${manifest}: ports must be an array of strings`);
   }
+  const doc = parse(text);
+  const patchSet = conformancePatchSet(doc, manifest);
+  const upload = (doc.conformance as { upload?: unknown } | undefined)?.upload;
+  if (upload !== undefined && typeof upload !== 'boolean') throw new Error(`${manifest}: [conformance] upload must be a boolean`);
   return {
     id,
     type,
     contract: type === 'machine' ? 1 : type === 'fx' ? 2 : 3,
     dsp: dynamic === true && !shipsCode,
-    ports: (ports as string[] | undefined) ?? [],
+    ports: (ports) ?? [],
+    patchSet,
+    ...(upload === true ? { upload } : {}),
   };
 }
 
 /** Production upload candidates, matching isUploadable in tools/nx/module-manifests.mjs. */
 export function scanRuntimeModules(root: string): RuntimeModule[] {
   const found: RuntimeModule[] = [];
-  for (const kind of fs.readdirSync(root).sort()) {
+  for (const kind of fs.readdirSync(root).toSorted()) {
     const kindDir = path.join(root, kind);
     if (!fs.statSync(kindDir).isDirectory()) continue;
-    const manifests = fs.globSync('*/*/module.toml', { cwd: kindDir }).sort((a, b) => {
+    const manifests = fs.globSync('*/*/module.toml', { cwd: kindDir }).toSorted((a, b) => {
       const leafA = path.basename(path.dirname(a));
       const leafB = path.basename(path.dirname(b));
       return leafA === leafB ? a.localeCompare(b) : leafA < leafB ? -1 : 1;

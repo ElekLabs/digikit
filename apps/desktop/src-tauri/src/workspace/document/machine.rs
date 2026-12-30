@@ -12,7 +12,7 @@ use serde_json::Value;
 const CHECKPOINT: &[&str] = &["emulator", "card", "checkpoint"];
 
 /// The one list of machine-owned fields, as paths in the serialized document. `Machine` holds the first three, which a capture writes;
-/// `hardware.lastSeen` and `emulator.card.setUp` are written by the page (what the device shows; the card's setup), and Rust never invents them. The page keeps the same list
+/// `hardware.lastSeen` and `emulator.card.setUp` are written by the page (what the device shows; the card's setup; `create` also writes `setUp` for a card it prepared, which no capture touches). The page keeps the same list
 /// (`workspace-document.ts`); `ui/tests/fixtures/workspace-documents.json` pins both. Every other field is the user's.
 const MACHINE_PATHS: [&[&str]; 5] = [
     CHECKPOINT,

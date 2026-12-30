@@ -38,7 +38,7 @@ pub use install::{
     Cpu, Entry, InstallError, Installer, Installers, PatchBytes, SiteRef, SlotRef, MAX_PATCH,
 };
 pub use live::LiveSet;
-pub use manager::{LifecycleError, OperationReport, PackageManager, Refused};
+pub use manager::{LifecycleError, OperationReport, PackageManager, Refused, HELD_ASK_EVERY};
 pub use node::{Api, Need, Node};
 pub use package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 pub use refusal::Refusal;

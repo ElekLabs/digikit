@@ -280,6 +280,51 @@ fn workbench_reads_the_overlay_but_edits_require_device_scope() {
 }
 
 #[test]
+fn workbench_edits_save_the_record_as_a_module_write_does() {
+    let _guard = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
+    unsafe {
+        use crate::settings;
+        settings::tests::setup(false);
+        locked(|_| ui(0).descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap());
+        publish(0);
+        let token = instance(0);
+        let (_, rev, _) = perform(token, 1, GET, 0, b"");
+        // time has passed since the setup, so the 2 s delay counts from this edit only when the edit starts it
+        settings::DKRT_SET.passes += 5;
+        assert_ne!(settings::DKRT_SET.changed_pass, settings::DKRT_SET.passes);
+        let (status, rev, _) = perform(token, 2, PUT, rev, b"ab");
+        assert_eq!(status, OK);
+        let record = |dirty: u32| {
+            let (_, _, seq, bytes) = settings::snapshot().unwrap();
+            assert_eq!(settings::DKRT_SET.dirty, dirty);
+            let mut a = std::vec![0u8; dkrt_sdk::settings::AREA];
+            dkrt_sdk::settings::init(&mut a, 0);
+            (seq, bytes.to_vec(), a)
+        };
+        let (seq, bytes, mut a) = record(1);
+        dkrt_sdk::settings::put(&mut a, b"test/m/k", b"ab").unwrap();
+        dkrt_sdk::settings::seal(&mut a, seq);
+        assert_eq!(bytes, a[..dkrt_sdk::settings::used(&a)].to_vec());
+        assert_eq!(settings::DKRT_SET.changed_pass, settings::DKRT_SET.passes);
+        // the value the record holds is no change: nothing is marked for the write
+        settings::DKRT_SET.dirty = 0;
+        assert_eq!(perform(token, 3, PUT, rev, b"ab").0, OK);
+        assert_eq!(settings::DKRT_SET.dirty, 0);
+        let (status, rev, value) = perform(token, 4, RESET, rev, b"");
+        assert_eq!((status, value), (OK, None));
+        let (seq, bytes, mut a) = record(1);
+        dkrt_sdk::settings::seal(&mut a, seq);
+        assert_eq!(bytes, a[..dkrt_sdk::settings::used(&a)].to_vec());
+        let _ = rev;
+        withdraw(0);
+        settings::tests::teardown();
+    }
+}
+
+#[test]
 fn workbench_file_edits_require_an_ascii_leaf_in_the_modules_own_data_directory() {
     use crate::store_tests::{upload, Fixture};
     let _card = Fixture::new();
@@ -292,7 +337,7 @@ fn workbench_file_edits_require_an_ascii_leaf_in_the_modules_own_data_directory(
         locked(|_| ui(0).descriptor = Descriptor::parse(b"test/m", FILE_SCHEMA).unwrap());
         publish(0);
         let token = instance(0);
-        let (_, rev, _) = perform(token, 1, GET, 0, b"");
+        let (status, rev, stored) = perform(token, 1, GET, 0, b"");
         for value in [
             &b""[..],
             b".dkbs",
@@ -311,6 +356,11 @@ fn workbench_file_edits_require_an_ascii_leaf_in_the_modules_own_data_directory(
                 Err(E_SET_VALUE)
             );
         }
+        assert_eq!(
+            perform(token, 2, GET, 0, b""),
+            (status, rev, stored),
+            "the refused puts left the revision and the value as they were"
+        );
         assert_eq!(
             perform(token, 3, PUT, rev, b"foreign.dkbs"),
             (E_NOT_FOUND, rev, None)
@@ -468,7 +518,7 @@ fn a_module_without_settings_registers_queries_and_answers_a_setting_as_unknown(
     }
     static TABLE: [Query; 2] = [Query::new(1, call), Query::new(2, call)];
     let _guard = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     enroll_blocks();
     let mut reg = Registry::EMPTY;

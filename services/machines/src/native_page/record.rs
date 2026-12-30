@@ -1,11 +1,12 @@
 //! The native page record (kinds `KIND` and `KIND_V2`): where each field sits in the body, `check` (the validation) and `apply` (the registration in the owner's `PageTable`).
 //! The firmware's view, bitmap and event details are the service file's (`dks/src/native.rs`).
-//! Body layout (the record without its kind and length words; every field a big endian word unless noted): `OFF_VERSION`, `OFF_TYPE` (the machine's type), `OFF_DRAW` and `OFF_EVENT` (offsets of
+//! Body layout (the record without its kind and length words; every field a big endian word unless noted): `OFF_VERSION`, `OFF_TYPE` (the machine's type), `OFF_DRAW` and `OFF_INPUT` (offsets of
 //! the callbacks in the module image), `OFF_TITLE` (`TITLE_LEN` bytes, NUL terminated), then v1: the bindings from `OFF_BINDINGS_V1`; v2: `OFF_PAGE` (0 or 1), `OFF_FLAGS`, the bindings from `OFF_BINDINGS_V2`.
 //! A binding is `BINDING_BYTES` long: kind (0 absent, 1 PARAM, 2 LOCAL), value, encoder position.
-use super::{PageTable, ENCODERS};
+use super::{PageTable, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
+use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_sdk::*;
 
 pub const KIND: u32 = records::KIND_NATIVE_PAGE;
@@ -16,7 +17,7 @@ pub const LEN_V2: u32 = records::LEN_NATIVE_PAGE_V2;
 pub const OFF_VERSION: usize = 0;
 pub const OFF_TYPE: usize = 4;
 pub const OFF_DRAW: usize = 8;
-pub const OFF_EVENT: usize = 12;
+pub const OFF_INPUT: usize = 12;
 pub const OFF_TITLE: usize = 16;
 pub const TITLE_LEN: usize = 24;
 pub const OFF_BINDINGS_V1: usize = 40;
@@ -56,19 +57,19 @@ pub unsafe fn check(kind: u32, body: *const u8, params: u32, image_size: u32) ->
     } else {
         0
     };
-    if flags & !3 != 0
-        || (flags & 1 != 0 && page_index(kind, body) != 0)
-        || (flags & 2 != 0 && page_index(kind, body) != 1)
+    if flags & !(FLAG_STOCK_OVERLAY | FLAG_WIDE_CANVAS | FLAG_PLAYHEAD) != 0
+        || (flags & FLAG_STOCK_OVERLAY != 0 && page_index(kind, body) != 0)
+        || (flags & FLAG_WIDE_CANVAS != 0 && page_index(kind, body) != 1)
     {
         return E_FORMAT;
     }
     let draw = rd32(body.add(OFF_DRAW));
-    let event = rd32(body.add(OFF_EVENT));
+    let input = rd32(body.add(OFF_INPUT));
     if rd32(body.add(OFF_VERSION)) != (if kind == KIND_V2 { 2 } else { 1 })
         || page_index(kind, body) > 1
         || draw >= image_size
-        || event >= image_size
-        || (draw | event) & 1 != 0
+        || input >= image_size
+        || (draw | input) & 1 != 0
     {
         return E_FORMAT;
     }
@@ -120,10 +121,11 @@ pub unsafe fn check(kind: u32, body: *const u8, params: u32, image_size: u32) ->
     }
 }
 
-/// Registers the checked record in `pages`. `arg`: Some for a page (`dk_machine_page_set_canvas`): its callbacks are `draw(arg, frame)` and `event(arg, event)`. The table refuses a page
+/// Registers the checked record in `pages` as a page of the module in record `owner - 1`. `arg`: Some for a canvas page: its callbacks are `draw(arg, canvas, state)` and `input(arg, event, state)`. The table refuses a page
 /// twice, another type bound or a mode that mixes (`E_FORMAT`); `check` has refused every record that could come to that.
 pub unsafe fn apply<C: CoreApi>(
     core: &C,
+    numbers: &crate::type_numbers::TypeNumbers,
     pages: &mut PageTable,
     kind: u32,
     body: *const u8,
@@ -131,6 +133,7 @@ pub unsafe fn apply<C: CoreApi>(
     codes: &[u32],
     words: &[u32],
     arg: Option<u32>,
+    owner: u8,
 ) -> i32 {
     if words.len() > BINDINGS {
         return E_FORMAT;
@@ -147,16 +150,16 @@ pub unsafe fn apply<C: CoreApi>(
         };
         binding[2] = rd32(b.add(8));
     }
-    let ty = crate::assign::resolve(core, rd32(body.add(OFF_TYPE))) as u32;
+    let ty = numbers.resolve(core, rd32(body.add(OFF_TYPE)));
     let (mode, index, flags) = if kind == KIND_V2 {
         (2, page_index(kind, body), rd32(body.add(OFF_FLAGS)))
     } else {
         (1, 1, 0)
     };
     let title = core::slice::from_raw_parts(body.add(OFF_TITLE), TITLE_LEN);
-    let (draw, event) = (
+    let (draw, input) = (
         base + rd32(body.add(OFF_DRAW)),
-        base + rd32(body.add(OFF_EVENT)),
+        base + rd32(body.add(OFF_INPUT)),
     );
     let result = pages.register(
         ty,
@@ -165,11 +168,12 @@ pub unsafe fn apply<C: CoreApi>(
         flags,
         title,
         draw,
-        event,
+        input,
         &bindings,
         words,
         arg.unwrap_or(0),
         arg.is_some(),
+        ModuleInstance::of(core, owner),
     );
     match result {
         Ok(()) => OK,

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Device } from '../index.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { requireDeclared } from './declared-artifacts.ts';
 import { FIRMWARE } from '../emulator/devices.ts';
 import { DSP_MODE_FACTS, isEmulatorDsp } from '../emulator/dsp-mode.ts';
@@ -24,11 +24,11 @@ export function neededServices(files: string[]): CardService[] {
     for (const line of fs.readFileSync(list, 'utf8').split('\n').filter(Boolean)) {
       const v = JSON.parse(line) as { service: string; module_id: string };
       // the card gets that service's pack (moduleArtifact checks it again when the harness loads it)
-      requireDeclared('pack', v.module_id.split('/').at(-1)!);
+      requireDeclared('pack', v.module_id.split('/').at(-1));
       found.set(v.service, { service: v.service, moduleId: v.module_id });
     }
   }
-  return [...found.values()].sort((x, y) => x.service.localeCompare(y.service));
+  return [...found.values()].toSorted((x, y) => x.service.localeCompare(y.service));
 }
 
 /** Whether `file` is a pack under dist/modules (a key input), not a module file a test built in its own directory. */

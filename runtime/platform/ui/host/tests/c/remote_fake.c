@@ -7,12 +7,11 @@ static dk_host_cmd_fn *handlers[256];
 static int key_state[128];
 static int key_calls, next_result;
 
-/* modules/tool/digikit/remote/tests/remote-pacing.c checks the INPUT_TAKEN records; the settings page test here ignores them. */
+/* modules/tool/digikit/remote/tests/remote-pacing.c checks the INPUT_TAKEN records; the settings page test here ignores them. The events are kept for the tests of core/ui's own log events (tests/c/log_record.c). */
+void log_record(uint32_t kind, uint32_t flags, const uint32_t *a);
 void dk_log_event(uint32_t kind, uint32_t flags, const uint32_t *a)
 {
-    (void)kind;
-    (void)flags;
-    (void)a;
+    log_record(kind, flags, a);
 }
 
 static int input_token;

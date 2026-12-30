@@ -94,7 +94,7 @@ def test_constants_agree_between_the_two_sides():
         area = pk_device.load(dev)["digikit"]["dsp_area_bytes"]
         assert define(d, "DL_AREA_BYTES") == area
         assert define(d, "DL_AREA_WORDS") * 4 == define(d, "DL_AREA_BYTES")
-        # the ColdFire side checks against the contract's maximum (generated from sdk.toml), which a device's area does not pass
+        # the ColdFire side checks against the contract's maximum (generated from sdk/decl), which a device's area does not pass
         h = (MOD / "build/gen/dl-limits.h").read_text()
         assert (
             define(h, "DL_AREA_MAX_BYTES")

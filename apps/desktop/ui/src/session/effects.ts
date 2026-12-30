@@ -9,8 +9,8 @@ import {
   type WorkspaceHost,
 } from '@digi/workbench-core/host/workspace.ts';
 import { markReported, type JobHandle, type JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
-import type { LeaveChoice } from '../workspace-decisions';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
+import type { LeaveChoice } from '../workspace/workspace-decisions';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
 import {
   withDsp,
   withDspModule,
@@ -23,20 +23,22 @@ import {
   withRuntime,
   withTarget,
   withoutImagePin,
-} from '../workspace-edits';
-import { startFailure } from '../workspace-failure';
-import { withMachineFields } from '../workspace-machine';
-import type { Workspaces } from '../workspaces';
+} from '../workspace/workspace-edits';
+import { startFailure } from '../workspace/workspace-failure';
+import { withMachineFields } from '../workspace/workspace-machine';
+import type { Workspaces } from '../workspace/workspaces';
 import type { DeviceTarget } from './target/device';
 import type { EmulatorTarget } from './target/emulator';
 import type { Draft } from './command';
 import { Reported, type StepContext, type StepResult } from './executor';
 import type { Answers, Edit, Inquiry, Step } from './plan';
 import { fileName } from './planner/boot';
+import type { PrepareCard } from '../firmware/card-prepare';
 import type { Staged } from './staged';
 import type { SessionView } from './view';
 import type { WorkingCopy } from './working-copy';
 import type { Writer } from './writer';
+import { errorText } from '@digi/error-text';
 
 /** The id of a new workspace: one plain folder name (the host names the working folder by it). */
 const newWorkspaceId = () => `ws-${crypto.randomUUID()}`;
@@ -71,24 +73,31 @@ export interface EffectsDeps {
   workingCopy: WorkingCopy;
   view: SessionView;
   logJob: JobLogger;
+  /** The files a new emulator workspace's card holds before its first boot. */
+  prepareCard: PrepareCard;
   announce(text: string): void;
+  /** Cancel the jobs that are to end before the app goes, and wait for them; false: they moved on since `asked` (close-guard.ts). */
+  stopWork(asked: string): Promise<boolean>;
   /** The question UI. */
   ask: {
-    confirm(message: string, action: string, signal: AbortSignal): Promise<boolean>;
-    decide(prompt: { message: string; save: string; discard: string }, signal: AbortSignal): Promise<LeaveChoice>;
+    confirm(message: string, action: string, signal: AbortSignal, stay?: string): Promise<boolean>;
+    decide(
+      prompt: { message: string; save: string; discard: string; stay?: string },
+      signal: AbortSignal,
+    ): Promise<LeaveChoice>;
     pickFirmware(start: string | null): Promise<string | null>;
     /** The New Workspace dialog: open while the question is pending; its answer is the dialog's result, an abort is a Cancel. */
     draft(signal: AbortSignal): Promise<Draft | null>;
   };
-  /** The session's `quitting` state is entered: nothing writes the workspace from here. */
-  enterQuitting(): void;
+  /** The session's `quitting` state is entered: nothing writes the workspace from here. `hostKeeps`: the host keeps the workspace. */
+  enterQuitting(hostKeeps: boolean): void;
 }
 
 export function createEffects(deps: EffectsDeps) {
   const { host, document, workspaces, emulator, device, writer, view, workingCopy } = deps;
 
   const logFailure = (text: string, e: unknown) => {
-    deps.logJob({ group: 'library', level: 'error', text, detail: e instanceof Error ? e.message : String(e) });
+    deps.logJob({ group: 'library', level: 'error', text, detail: errorText(e) });
     markReported(e);
   };
 
@@ -149,15 +158,23 @@ export function createEffects(deps: EffectsDeps) {
   }
 
   /** What a plan's `create` builds. */
-  function create(spec: Extract<Step, { kind: 'create' }>['spec']): Promise<SavedWorkspace> {
+  async function create(
+    spec: Extract<Step, { kind: 'create' }>['spec'],
+    job: JobHandle | undefined,
+  ): Promise<SavedWorkspace> {
+    const waiting = (text: string) => note(job, text);
     switch (spec.kind) {
       case 'unsaved': {
         const { kind: _kind, ...input } = spec;
-        return host.createUnsaved(input);
+        // a card the user gave is their own: nothing is prepared on it
+        const prepared =
+          input.card === undefined ? await deps.prepareCard(input.firmware, input.runtime, waiting) : undefined;
+        return host.createUnsaved({ ...input, ...(prepared && { prepared }) });
       }
       case 'folder': {
         const { kind: _kind, ...input } = spec;
-        return host.create(input);
+        const prepared = await deps.prepareCard(input.firmware, input.runtime, waiting);
+        return host.create({ ...input, ...(prepared && { prepared }) });
       }
       case 'hardware':
         return host.createHardware(spec.destination, spec.name, spec.model, spec.port);
@@ -233,7 +250,7 @@ export function createEffects(deps: EffectsDeps) {
       case 'saveAs':
         return void staged.put('saveAs', await saveAs(step));
       case 'create':
-        return void staged.put('create', await create(step.spec));
+        return void staged.put('create', await create(step.spec, job));
       case 'openSlot':
         return void staged.put('openSlot', await host.openSlot());
       case 'resetSlot':
@@ -248,18 +265,27 @@ export function createEffects(deps: EffectsDeps) {
       case 'mount':
         return startFails(emulator.mountCard(step.replacement));
       case 'boot':
-        return startFails(emulator.boot(step.why, signal, { job, notice: (text) => note(job, text) }));
+        return startFails(
+          emulator.boot(step.why, signal, { job, notice: (text) => note(job, text) }, { cold: !!step.cold }),
+        );
       case 'reboot':
         // the controller refused it: the emulator keeps what it ran, and the failure is the run's (logged once)
         return emulator.reboot(step.how, step.why, signal, { job, notice: (text) => note(job, text) });
       case 'rebuild':
         return emulator.rebuild();
+      case 'installModules':
+        return emulator.updateCardModules(step.ids, { job, notice: (text) => note(job, text) });
       case 'refollow':
         return emulator.refollow();
       case 'preserve':
         return emulator.preserve();
       case 'stop':
         return emulator.detach();
+      case 'stopWork':
+        if (await deps.stopWork(step.warned)) return;
+        throw new Error(
+          'The running job moved on while the workspace was saved. Quit again to see what quitting does now.',
+        );
       case 'selectTarget': {
         // the target that owns it opens it; a failure is the step's, so nothing after it (the document's target) is written
         const owner = [emulator, device].find((candidate) => candidate.owns(step.target));
@@ -290,11 +316,13 @@ export function createEffects(deps: EffectsDeps) {
         return workingCopy.discard(step.id, !!step.whenClean);
       case 'note':
         return note(job, step.text);
+      case 'warn':
+        return view.warn(step.text);
       case 'offerRecovery':
         return view.offerRecovery(step.offer);
       case 'hostQuit':
         // the state is `quitting` from here; the answer goes back to the host through `submit`'s result (bindQuit)
-        return deps.enterQuitting();
+        return deps.enterQuitting(!!step.hostKeeps);
       case 'clearNotice':
         return view.fail(undefined);
     }
@@ -329,13 +357,17 @@ export function createEffects(deps: EffectsDeps) {
         return { cardChange: (await emulator.change()) ?? null };
       case 'leave':
         return {
+          warned: inquiry.warned,
           leave: await deps.ask.decide(
-            { message: inquiry.message, save: inquiry.save, discard: inquiry.discard },
+            { message: inquiry.message, save: inquiry.save, discard: inquiry.discard, stay: inquiry.stay },
             signal,
           ),
         };
       case 'confirm':
-        return { confirm: await deps.ask.confirm(inquiry.message, inquiry.action, signal) };
+        return {
+          ...(inquiry.warned && { warned: inquiry.warned }),
+          confirm: await deps.ask.confirm(inquiry.message, inquiry.action, signal, inquiry.stay),
+        };
       case 'firmware':
         return { firmware: await deps.ask.pickFirmware(inquiry.start) };
       case 'input':

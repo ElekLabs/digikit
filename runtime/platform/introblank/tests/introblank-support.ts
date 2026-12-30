@@ -12,7 +12,7 @@ import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 const FILE = 'data/tools/bootscreen/test.dkbs';
 const ACTIVE = 'tools/bootscreen/active';
 
-export const IB = rootsOf('ib');
+export const IB = rootsOf('rt-ui');
 
 const noise = (seed: number) =>
   Uint8Array.from(Array.from({ length: 1024 }, (_, i) => (i * 73 + (i >> 3) * 17 + seed) % 256));

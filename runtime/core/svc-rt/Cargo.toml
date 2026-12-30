@@ -5,9 +5,20 @@ edition = "2021"
 publish = false
 description = "The support crate of a service file (.dks): ImportCore (CoreApi over the dkc_* imports), the service! macro (dk_module, dk_svc_abi, the panic handler)"
 
+# The panic handler of `service!` reads nothing of the `PanicInfo`, so a service object carries no panic messages (patchkit `quiet_panics`). A crate that
+# links this one and has a handler of its own is refused.
+[package.metadata.patchkit]
+panic-info-unused = true
+
 [lib]
 path = "src/lib.rs"
 
 [dependencies]
 dkrt-abi = { path = "../abi" }
 dkrt-sdk = { path = "../sdk" }
+
+[dev-dependencies]
+dkrt-test-support = { path = "../test-support" }
+
+[lints]
+workspace = true

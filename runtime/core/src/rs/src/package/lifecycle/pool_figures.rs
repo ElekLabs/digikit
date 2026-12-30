@@ -1,16 +1,20 @@
 //! The figures of a service's pool in the resource ledger, as CAPACITY reads them (docs/plans/extensibility.md section 6.4): the one place outside the lifecycle that looks
 //! into the manager's ledger. The lifecycle owns the ledger; this asks one pool at a time and builds no table of rows, so it is safe on a small task stack.
 
-use super::rt::get;
+use super::rt::{get, Manager};
+use crate::package::loader::{Images, Registry};
 use dkrt_abi::package::PackageId;
+use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{CORE, POOL_DSP_COST};
 use dkrt_abi::REC_MAX;
 use dkrt_fit::ledger::{Owner, OwnerId, PoolKey, PoolReport};
 
-/// The figures of the pool `name` (`name_hash`) of the service `service` (`name_hash`), when the service is loaded and declared it. `None`: no lifecycle yet, no such service up, or
-/// the service declares no such pool.
-fn service_report(service: u32, name: u32) -> Option<PoolReport> {
-    let manager = get()?.manager()?;
+/// The key of the pool `name` of the service `service` (name hashes), when the service is up.
+pub(super) fn service_pool<P: PackagePlatform, M: Images, R: Registry>(
+    manager: &Manager<P, M, R>,
+    service: u32,
+    name: u32,
+) -> Option<PoolKey> {
     let mut id = 0;
     while id < REC_MAX {
         let provides = manager
@@ -18,14 +22,26 @@ fn service_report(service: u32, name: u32) -> Option<PoolReport> {
             .node(PackageId(id as u8))
             .and_then(|n| n.provides());
         if provides.is_some_and(|api| api.name() == service) {
-            let key = PoolKey::new(Owner::Package(OwnerId(id as u8)), name);
-            if let Some(r) = manager.ledger().pool_report(key) {
-                return Some(r);
-            }
+            return Some(PoolKey::new(Owner::Package(OwnerId(id as u8)), name));
         }
         id += 1;
     }
     None
+}
+
+/// Whether the service `service` (a name hash) is up.
+pub(crate) fn service_up(service: u32) -> bool {
+    get()
+        .and_then(|rt| rt.manager())
+        .is_some_and(|m| service_pool(m, service, 0).is_some())
+}
+
+/// The figures of the pool `name` (`name_hash`) of the service `service` (`name_hash`), when the service is loaded and declared it. `None`: no lifecycle yet, no such service up, or
+/// the service declares no such pool.
+fn service_report(service: u32, name: u32) -> Option<PoolReport> {
+    let manager = get()?.manager()?;
+    let key = service_pool(manager, service, name)?;
+    manager.ledger().pool_report(key)
 }
 
 /// The DSP load the loaded packages hold, as CAPACITY's `DSP_COST` entry reports it: `used` of the core pool `core.dsp_cost` (`max(per-voice machine cost) * voices + sum(effect
@@ -49,6 +65,8 @@ pub(crate) fn pool_row_at(slot: usize) -> Option<(u32, PoolReport)> {
     let manager = get()?.manager()?;
     let row = manager.ledger().row_at(slot)?;
     let owner = match row.pool().owner() {
+        // no pool of an absent service is ever declared
+        Owner::Absent(_) => return None,
         Owner::Core => CORE,
         Owner::Package(id) => manager
             .graph()
@@ -68,6 +86,7 @@ pub(crate) fn pool_shape_at(slot: usize) -> Option<dkrt_fit::Shape> {
         None => (0, 0),
         Some(key) => {
             let owner = match key.owner() {
+                Owner::Absent(_) => return None,
                 Owner::Core => CORE,
                 Owner::Package(id) => manager
                     .graph()

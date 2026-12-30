@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.11.1"
+version = "0.15.0"
 name = "machines service"
 category = "core"
 role = "service"
@@ -10,7 +10,7 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
-summary = "The machines service of the runtime as a service file: machine types, parameters, pages, page clicks and native pages; it owns their record kinds, exports dk_machine_param_get, dk_machine_param_set and the builder calls of the machines and takes the hooks of the machine framework"
+summary = "The machines service of the runtime as a service file: machine types, parameters, pages, page clicks and native pages; it owns their record kinds, exports dk_machine_page_set_turn_scale and takes the hooks of the machine framework"
 requires = ["core/rows"]
 conflicts = []
 
@@ -19,12 +19,94 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
+# Firmware names that a device does not have (docs/design/firmware-wiring.md section 3): each resolves to 0 on the devices not listed, as the port file lists it absent. A name that a target
+# lacks and that is not here stops the build, and so does an entry that every target has.
+# Only the Digitakt II and Digitone II have them: ports/fw has no rule for the Syntakt (st-1.42) for these names yet. An entry goes when a Syntakt rule is declared (the build then says so).
+[[firmware]]
+name = "cf.machine.fn.list.entry"
+devices = ["dt2", "dn2"]
+
+# Only the Syntakt has them.
+[[firmware]]
+name = "cf.page.fn.source_multi_code"
+devices = ["st"]
+
+[[firmware]]
+name = "cf.page.site.source_pages.capacity"
+devices = ["st"]
+
+# Only the Digitakt II and the Syntakt have it.
+[[firmware]]
+name = "cf.machine.fn.current_track_type"
+devices = ["dt2", "st"]
+
+# Only the Digitakt II has it.
+[[firmware]]
+name = "cf.machine.site.clone.5.alt"
+devices = ["dt2"]
+
+# Only the Digitone II has them.
+[[firmware]]
+name = "cf.machine.site.group.alt"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.0"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.1"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.2"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.3"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.4"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.5"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.6"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.7"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.machine.site.type_reader.call.8"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.page.fn.native_library_sound"
+devices = ["dn2"]
+
+[[firmware]]
+name = "cf.page.fn.native_sound_index"
+devices = ["dn2"]
+
 # What the service owns (docs/plans/extensibility.md section 6): its record kinds and its pools. `patchkit gen` writes the kind tables of the SDK and the catalogue
 # from these lines; the packer writes the pools into the file's header table and derives the claims of a module from its records.
 [[service.record]]
 name = "param"
 kind = 1
 len = 0x50
+claims = { param_rows = 1 }
+
+# The parameter record with its role (`DK_ROW_*`, the feel its turn follows) after the texts. A file written before it has the first kind: its role is the first role that copies the row's template.
+[[service.record]]
+name = "param_v2"
+kind = 7
+len = 0x54
 claims = { param_rows = 1 }
 
 [[service.record]]
@@ -58,7 +140,7 @@ len = 0x98
 [[service.resource]]
 name = "types"          # run-time machine types (registry machine rows)
 title = "machine types"
-limit = "profile:machine_type_rows"
+limit = "device:machine_type_rows"
 limit_kind = "budget"
 label = "MACH"
 unit = "types"
@@ -66,7 +148,7 @@ unit = "types"
 [[service.resource]]
 name = "param_rows"     # parameter rows core/rows reserves for the machines (the rows of the platform table machine_param_rows)
 title = "machine parameter rows"
-limit = "table:machine_param_rows"
+limit = "device:machine_param_rows"
 limit_kind = "budget"
 label = "PARM"
 unit = "rows"
@@ -74,7 +156,7 @@ unit = "rows"
 [[service.resource]]
 name = "page_rows"      # page rows core/rows reserves (the rows of the platform table page_rows; a device without the table has none)
 title = "machine page rows"
-limit = "table:page_rows"
+limit = "device:page_rows"
 limit_kind = "budget"
 label = "PAGE"
 unit = "rows"
@@ -82,7 +164,7 @@ unit = "rows"
 [[service.resource]]
 name = "voice_rows"     # DSP voice rows
 title = "DSP voice rows"
-limit = "profile:machine_rows"
+limit = "device:machine_rows"
 limit_kind = "budget"
 label = "VOIC"
 unit = "rows"
@@ -91,7 +173,7 @@ unit = "rows"
 name = "voice_cost"     # DSP instructions per block of one voice: the largest of the machines counts for every voice
 title = "machine DSP load"
 aggregate = "max"
-scale = "profile:dsp_voices"
+scale = "device:dsp_voices"
 draws_from = "core.dsp_cost"
 unit = "instructions"
 
@@ -113,40 +195,6 @@ devices = ["dt2"]
 name = "cf.machine.hook.srcpage"
 entry = "mf_srcpage"
 devices = ["dt2"]
-
-# The machine list getter (both devices): the whole function is replaced by the service's, which builds the list from the stock order and the rows, leaving out the reserved machine rows that
-# no module has filled, in a buffer of the firmware's allocator (`cf.mem.fn.new`).
-[[hook]]
-name = "cf.machine.hook.list.getter"
-entry = "mf_list_getter"
-devices = ["dt2", "dn2"]
-
-[[hook]]
-name = "cf.page.hook.source_draw"
-entry = "mf_draw_hook"
-devices = ["dt2", "dn2"]
-
-[[hook]]
-name = "cf.page.hook.source_code"
-entry = "mf_code_hook"
-devices = ["dt2", "dn2"]
-
-# The knob method of the Sound class (finding 189): the vtable word of `ParameterSet` slot 24 takes the address of the service's method, which draws a glyph for the codes of its own parameters and
-# calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`): the class that the machine parameters reach covers the stock paint
-# and the Digitone II's multi-source page alike.
-[[patch]]
-name = "cf.page.hook.sound_param_set.knob"
-devices = ["dt2", "dn2", "st"]
-
-[[hook]]
-name = "cf.page.hook.source_key"
-entry = "mf_key_hook"
-devices = ["dt2", "dn2", "st"]
-
-[[hook]]
-name = "cf.page.hook.source_turn"
-entry = "mf_turn_hook"
-devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.machine.hook.group"
@@ -184,6 +232,51 @@ name = "cf.machine.hook.frametype"
 entry = "mf_frametype"
 devices = ["dn2"]
 
+# The machine list getter (both devices): the whole function is replaced by the service's, which builds the list from the stock order and the rows, leaving out the reserved machine rows that
+# no module has filled, in a buffer of the firmware's allocator (`cf.mem.fn.new`).
+[[hook]]
+name = "cf.machine.hook.list.getter"
+entry = "mf_list_getter"
+devices = ["dt2", "dn2"]
+
+[[hook]]
+name = "cf.page.hook.source_draw"
+entry = "mf_draw_hook"
+devices = ["dt2", "dn2", "st"]
+
+[[hook]]
+name = "cf.page.hook.source_code"
+entry = "mf_code_hook"
+devices = ["dt2", "dn2", "st"]
+
+[[hook]]
+name = "cf.page.hook.source_key"
+entry = "mf_key_hook"
+devices = ["dt2", "dn2", "st"]
+
+[[hook]]
+name = "cf.page.hook.source_turn"
+entry = "mf_turn_hook"
+devices = ["dt2", "dn2", "st"]
+
+[[hook]]
+name = "cf.page.hook.source_multi"
+entry = "mf_multi_hook"
+devices = ["st"]
+
+# A source view that serves every track with one page vector (finding 220): the page count is written live (`SourcePages`), the vector is built with room for the most
+# pages a machine has (the capacity patch) and the multi-track edit asks the code of the page for each track.
+[[patch]]
+name = "cf.page.hook.source_pages.capacity"
+devices = ["st"]
+
+# The knob method of the Sound class (finding 189): the vtable word of `ParameterSet` slot 24 takes the address of the service's method, which draws a glyph for the codes of its own parameters and
+# calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`): the class that the machine parameters reach covers the stock paint
+# and the Digitone II's multi-source page alike.
+[[patch]]
+name = "cf.page.hook.sound_param_set.knob"
+devices = ["dt2", "dn2", "st"]
+
 # The dispatch code of the machine voices (the part of core/dsp-voice behind its hook stubs: mask scan, contract adapter, output guard, breadcrumbs). The image keeps the stubs, the heartbeat and all data
 # of the adapter (on a stereo device also the stereo code, which shares data with the dispatch both ways); the object reaches them through DSP imports (the table of core/dyndsp) and fills the slots the stubs read
 # (two on the first kind of device, the render slot on the other).
@@ -210,8 +303,12 @@ kind = "sharc-adapter"
 path = "build/gen/adapter-{dev}.inc"
 
 [[gen]]
-kind = "rust-click-ids"
-path = "../src/click_ids/tables.rs"
+kind = "rust-service-device"
+path = "../src/device/service_device/tables.rs"
+
+[[gen]]
+kind = "rust-feel-rows"
+path = "../../../packages/dkcontrols/src/feel/tables.rs"
 
 [[object]]
 path = "build/machines-dsp-dt2.dko.json"
@@ -237,6 +334,7 @@ place = "cf.expansion"
 mf_stock_draw = "hook.cf.page.hook.source_draw.stock"
 mf_ret_draw = "hook.cf.page.hook.source_draw.ret"
 mf_ret_code = "hook.cf.page.hook.source_code.ret"
+mf_ret_multi = "hook.cf.page.hook.source_multi.ret"
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"
 mf_x_c5_ne = "hook.cf.machine.hook.clone.5.exit.1"
 mf_x_c5_eq = "hook.cf.machine.hook.clone.5.exit.2"
@@ -269,6 +367,10 @@ place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
 
-# The peer file takes the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+# The peer file takes the page click (hooks-click.s) and the page draw (hooks-draw.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
 [object.externs]
+mf_stock_draw = "hook.cf.page.hook.source_draw.stock"
+mf_ret_draw = "hook.cf.page.hook.source_draw.ret"
+mf_ret_code = "hook.cf.page.hook.source_code.ret"
+mf_ret_multi = "hook.cf.page.hook.source_multi.ret"
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"

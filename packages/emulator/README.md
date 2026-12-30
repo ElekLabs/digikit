@@ -142,17 +142,48 @@ device is accepted, and the engine interprets what its blocks do not cover. Exam
 the host does not have: `DIGI_SHARC_CORE_LIB_DT2: /path/dt2.dylib: core library refused: sharc-rt source sha256: library
 ..., host ...`. The loader is `sharc_native::core_lib::load`; the library is never unloaded.
 
+### Profile key, store and resolution (`wb pgo`)
+
+One TypeScript owner (`tools/devtools/pgo/`, the CLI is `tools/devtools/wb_pgo.mjs`, also reachable as `node tools/devtools/wb.mjs pgo ...`)
+computes the key of a profile, reads the store and decides which profile a build uses; the Python launchers, the daemon key
+(`tools/nx/emud-key.mjs`) and `mise run wb` ask it. From a clean checkout:
+
+```sh
+node tools/devtools/wb.mjs pgo check                      # dn2: stale changed: sources, locked   (ok <profile>, stale <what changed>, or missing (<why>))
+node tools/devtools/wb.mjs pgo status                     # per device: state, profile in use, when it was trained
+node tools/devtools/wb.mjs pgo resolve --device both --format json    # {state, detail, profile, flags, warning, error, info}
+node tools/devtools/wb.mjs pgo key --device dt2           # the key a training of dt2 would record, and its components
+node tools/devtools/wb.mjs pgo cores --device both        # {gen, gen2}: the generated cores a profile is keyed with (one rule for Python and TypeScript)
+node tools/devtools/wb.mjs pgo link-current --device both # current.profdata -> the newest stored profile (no key, no policy; removed only when none exists)
+node tools/devtools/wb.mjs pgo train --device all         # train dn2, dt2, both (see "Profile-guided libraries"); a current key is skipped, --force trains again
+node tools/devtools/wb.mjs pgo clean [--dry-run] [--days N]   # remove the experiment output (bench-*, ab-*, raw-*, train-N, target dirs) of every PGO state dir older than N days (default 14)
+```
+
+The policy is the same for every consumer: a key match is used silently; a drifted key uses the newest stored profile of the device trained from a commit on origin/main (`on_main` in its record; a branch's training is used only by an exact key match, so it never changes everyone's `-Cprofile-use` text) with one warning
+naming the changed components and `mise run perf:pgo`; no profile at all is an error naming that command and `DIGI_EMU_PGO=0`; `DIGI_EMU_PGO=0`, a host
+that is not macOS arm64 (CI) and a target without a profile (Syntakt) build plain; a stale `Cargo.lock` is an error naming `cargo update -w`; a missing
+generated core is its own error with its fix. The workbench launch (`resolve --launch`, `mise run wb`) never blocks: no profile, no core or a key
+that cannot be computed give one warning and a plain build. `resolve` returns the flag text with the content-named profile file (never the `current.profdata` link: the
+build cache keys on the flag text); `--format flags` prints only that text for a shell. Training is `wb pgo train`
+(`tools/devtools/pgo/trainer.mjs`; the preflight in `training-preflight.mjs` checks the toolchain, the generated cores, the private ready inputs, the replay fixtures and the desktop UI first and fails at once with one message naming what is missing and the fix; the build and workload output streams to stdout as it appears, so `mise run wb` Settings > Performance shows it); the profile-guided patchkit daemon is `wb pgo build --target daemon` (progress on stderr, the path on stdout). The old paired plain-versus-PGO daemon measurement (`pk_emud_pgo bench`) has no replacement: `tools/devtools/coupled_ab.py A=PLAIN_BIN B=PGO_BIN` times two `coupled-run` builds, not `digi-emud`; `verify` (crate hashes) and the `coupled-run` build are still `tools/emulator/native_pgo.py`.
+
 ### Profile-guided libraries
 
 The DSP hot loop (the generated blocks and the interpreter) runs in the library, so PGO covers it only when the library
-is profile-guided. `uv run python -m tools.emulator.native_pgo train [--device dn2|dt2|both]` (`mise run perf:pgo`, or
+is profile-guided. `node tools/devtools/wb.mjs pgo train --device dn2|dt2|both|all` (`mise run perf:pgo`, or
 `perf:pgo:dn2`, `perf:pgo:dt2`, `perf:pgo:both`) builds the host and the library of each device it runs with
 `-Cprofile-generate`, runs the workload with `DIGI_SHARC_CORE_LIB_<DEV>` naming the instrumented libraries and merges the
 host's and the libraries' `.profraw` files into one profile per training target. `mise run perf:pgo` trains `dn2`, `dt2` and then `both`
 (the two-core profile of the desktop build; the libraries of the first two trainings are restored from the store, so
-`both` costs a host build and its runs). Without a current `both` profile the two-core desktop build runs without PGO
-and prints the fallback notice. A training whose profile for the current key exists is skipped (`train --force`, or
-`mise run perf:pgo:dn2 -- --force`, trains again; a workload edit that keeps the workload name needs `--force`). The
+`both` costs a host build and its runs). With a stale `both` profile (its key drifted) the two-core desktop build uses it and prints one warning naming what changed;
+without any `both` profile the workbench launch warns and builds plain, and the gates and other launchers fail with the retrain command (`DIGI_EMU_PGO=0` builds plain). A training whose profile for the current key exists is skipped (`pgo train --force`, or
+`mise run perf:pgo:dn2 -- --force`, trains again; a workload edit that keeps the workload name needs `--force`). Trained
+profiles live in one store for all worktrees, `<git common dir>/pgo-profiles/<device>/<triple>/` (`by-key/<key>.json`,
+`profiles/<sha>.profdata`, `manifest.json` (read only: a training writes `by-key` and moves `current.profdata`), `current.profdata`); a tree finds its profile by its current key, so one
+training serves every lane, and a key that matches none is missing or stale as before. Writes are atomic (temp file and
+rename in the store directory); a training keeps the 4 newest keys per device, the key it wrote, the manifest's key and
+every record under an hour old. `DIGI_PGO_PROFILE_STORE` moves it, tests only. Experiment output (`bench-*`, `ab-*`, train
+logs, the hash cache) stays in the worktree's `out/native/pgo/<device>/<triple>/`; a training clears the old part of it (`tools/devtools/pgo/experiment-output.mjs`: names nothing reads back, older than 14 days; a failed run removes its own raw profiles). `wb pgo clean` does the same for every state dir on demand (`--dry-run` lists, `--days N` sets the age). The
 instrumented libraries are built once per key (the `-Cprofile-generate` directory is fixed per target dir and not in the
 key) and kept in `<git common dir>/sharc-core-pgo-instrument`, shared by all worktrees (the last 4 keys per device stay;
 `DIGI_SHARC_PGO_INSTRUMENT_STORE` moves it, tests only); a training restores them. Each training prints `phase <name>: N s`
@@ -193,8 +224,8 @@ cores exist (`DIGI_EMU_SECOND_CORE=0` selects one device; daemon launches (`mise
 ### Core library store
 
 A device with a fresh PGO profile gets a profile-guided library as a store entry of its own key (the profile content is in the key,
-the build is `-Cprofile-use` with `--target`, in the target dir variant `pgo-lib-use`). `native_pgo train` builds the instrumented
-libraries (variant `pgo-lib-instrument`, never stored) and loads them in the training run, so the profile covers the host and the DSP
+the build is `-Cprofile-use` with `--target`, in the target dir variant `pgo-lib-use`). `wb pgo train` builds the instrumented
+libraries (`core_store instrument`; variant `pgo-lib-instrument`, kept in the instrument store) and loads them in the training run, so the profile covers the host and the DSP
 hot loop (`packages/emulator/README.md` "Profile-guided libraries"). `verify_build cores --pgo` provides them by hand; `verify_build
 daemons` gives a PGO daemon the library built with its profile and records the plain entry as `DIGI_SHARC_CORE_LIB_<DEV>_PLAIN`
 when it is stored, so the eviction keeps both.
@@ -208,12 +239,12 @@ used within the last hour; it renames an entry to `.tmp-evict-*` before it remov
 than an hour. `DIGI_SHARC_CORE_STORE` moves the store (tests only).
 
 Key and build come from one description, `core_store.build_plan` (the argv and environment of the cargo call). The key follows the
-daemon key's scheme (`emud_key.key_of`): the content of the files in `CORE_SOURCE_GLOBS` (the three SHARC library
-crates, `Cargo.toml`, `rust-toolchain*`, and `.cargo`), every file in the gen dir, the toolchain and version, target,
-build flags and PGO profile. The pinned Cargo's `metadata --locked --offline` resolves the library manifest. If all
-reachable crates are already covered by the source key, only their checkout-independent resolution is hashed, not
-the workspace lockfile. If metadata is unavailable or the closure includes other crates, the full lockfile remains
-an input. An exact match of the old whole-lockfile key can seed the new entry without recompiling.
+daemon key's scheme (`keyOf` of `tools/nx/emud-key.mjs`): the content of the files in `CORE_SOURCE_GLOBS` (the three SHARC library
+crates, `rust-toolchain*`, and `.cargo`), every file in the gen dir, the toolchain and version, target,
+build flags and PGO profile, and the slice of `Cargo.lock` and the root `Cargo.toml` that reaches `sharc-core-lib`
+(`sliceOfPackages` of `tools/nx/cargo-lock-slice.mjs`, the same reader as the daemon key: the lock entries of its closure and the
+root `[profile]`, `[patch]`, `[replace]` and inherited fields, not the member list). A new workspace member or an unrelated lock
+entry leaves the key alone; a profile change rekeys it. No cargo call is made to compute it.
 After a build the Cargo dependency file is audited against the key: a file the build read that the key
 does not cover fails the build and stores nothing (add it to `CORE_SOURCE_GLOBS`).
 
@@ -246,6 +277,24 @@ nothing is built for that device. A library that cannot be built stops the launc
 tests of `sharc-peer` and `sharc-native`, `sharc-rig` and the browser core link it. Region lists of a DT2 run use the `_2` names
 (`digi_env.resolve_tiers`, `coupledEnv(syx, env, device)`). `tests/devtools/test_core_store.py` covers the key and the store with a
 stand-in library.
+
+## Stored initialised DSP states
+
+A firmware whose DSP section differs from the base's runs that DSP from raw reset (`cold.state` plus the diff) to idle before the ColdFire starts. The result (the exported DSP state and its instruction clock) is stored once per distinct input and reused by later cold boots, restarts and soft resets included (`sharc-peer/src/dsp_init.rs` owns the entries; `engine/src/dsp_init_store.rs` keeps them).
+
+- Entry: one file `dsp-init-<digest>.bin` in the snapshot store (`<run_dir>/patched`, or `DIGI_SNAPSHOT_DIR`), published with one rename. It is evicted with the ready pairs, least recently used first, under the same cap (`DIGI_SNAPSHOT_MAX_GB`).
+- The digest of the name holds exactly:
+  - the entry format and the rule that ends the initialisation;
+  - the SHA-256 of the bytes of the loaded core library (not its path, and not the ready pair's core identity). The loader keeps the file open, so a file renamed over the path later is not the one hashed; it stores nothing when the file at the path was replaced during the load, or when its size or modification time changed after it (`sharc/src/core_lib/library_file.rs`). Hashed once per loaded library, when a changed DSP first boots: 220 to 280 ms for the 58 MB DN2 library on a busy M-series host;
+  - the SHA-256 of the sources of `sharc-peer`, `sharc`, `sharc-rt`, `sharc-fast-cl` (with their manifests and build scripts) and of `seed_tables.py`, and the target triple (`sharc-peer/build.rs`);
+  - the Cranelift version the host was built with (`cranelift_codegen::VERSION`);
+  - the DSP image, `cold.state` and its clock, the DSP patch and the idle loop;
+  - every `SHARC_*` and `DSP_*` variable, with the content of a file its value names.
+  Not in it: the host's rustc version and build flags, other workspace crates and other third-party crates.
+- A core that is linked into the host (a `--gen` build, unit tests) has no library, so nothing is stored or reused.
+- The content is checked on read: a damaged or truncated entry is a miss and is replaced. A cancelled or failed initialisation stores nothing. A store that cannot be written only loses the reuse.
+- The load's answer has `boot.dsp_start_reused`; the `firmware.loaded` event has `dsp_start_reused`.
+- To measure or prove a raw start, set `DIGI_DSP_INIT_CACHE=0` for the daemon or the app, or use an empty snapshot directory. The `dsp_cold` example always runs from raw reset. A reused start runs no DSP instruction, so set the variable when a diagnostic (`SHARC_PCDUMP`, `SHARC_FAST_DUMP` and the like) should see the initialisation.
 
 ## Headless coupled runner (`coupled-run`) and the matrix
 

@@ -1,5 +1,5 @@
 /* test/ui-demo: every kind of row and view of <dk/platform/ui.h>, to see core/ui on the screen. A content module: in init it adds the SETTINGS row UI DEMO
- * (dk_ui_settings_row) that opens the demo menu, and registers the report command.
+ * (dk_ui_settings_row) that opens the demo menu, and registers the report command. Rows POPUP and PROGRESS open the stock Popup and Progress windows.
  *
  *   0x0f  no body: report; reply, big-endian words: 0 dk_demo_value, 4/8/12 dk_demo_checks[0..2], 16 dk_demo_events_n, 20 dk_demo_answer_v
  *         (the number is a fixture command of sdk.toml [protocol.ranges] `ui_views_test`: the two fixtures are never loaded together)
@@ -31,6 +31,65 @@ static void do_toast(void *ctx, int32_t arg)
     (void)arg;
     dk_demo_events_n++;
     dk_ui_toast(g_ui, "HELLO FROM CORE UI");
+}
+
+/* arg 0: a short message; 1: lines too long for the window (cut to the box); 2: the text of a pick that does not fit the pool (dk_sample_slot_fail_text of <dk/chooser/logic.h>). */
+static void do_message(void *ctx, int32_t arg)
+{
+    (void)ctx;
+    dk_demo_events_n++;
+    if (arg == 1)
+        dk_ui_message(g_ui, "A FIRST LINE THAT IS MUCH TOO LONG",
+                      "AND A SECOND LINE THAT IS TOO LONG");
+    else if (arg == 2)
+        dk_ui_message(g_ui, "LOAD FAILED", "NEED 3.1M MAX 1.2M");
+    else
+        dk_ui_message(g_ui, "UI DEMO", "A MESSAGE");
+}
+
+/* The stock Popup: it closes by itself after the firmware's timeout, or on NO. The handle is dropped by the firmware's sweep, so the module keeps none. */
+static void do_popup(void *ctx, int32_t arg)
+{
+    (void)ctx;
+    (void)arg;
+    dk_demo_events_n++;
+    dk_ui_popup_open(g_ui, "UI DEMO POPUP");
+}
+
+/* The stock Progress: a bar that a UI-task timer fills from 0 to PROGRESS_MAX in steps and then closes with dk_ui_progress_close; every step counts as an event. */
+#define PROGRESS_MAX 10
+#define PROGRESS_STEP_MS 400
+static dk_ui_progress *g_progress;
+static int32_t g_progress_value;
+
+static void progress_step(void *arg)
+{
+    (void)arg;
+    if (!g_progress)
+        return;
+    g_progress_value++;
+    dk_demo_events_n++;
+    dk_ui_progress_set(g_progress, g_progress_value, PROGRESS_MAX);
+    if (g_progress_value >= PROGRESS_MAX) {
+        dk_ui_progress_close(g_progress);
+        g_progress = 0;
+        dk_ui_tick(g_ui, progress_step, 0, 0);
+    }
+}
+
+static void do_progress(void *ctx, int32_t arg)
+{
+    (void)ctx;
+    (void)arg;
+    if (g_progress)
+        return;
+    g_progress = dk_ui_progress_open(g_ui, "UI DEMO PROGRESS");
+    if (!g_progress)
+        return;
+    g_progress_value = 0;
+    dk_demo_events_n++;
+    dk_ui_progress_set(g_progress, 0, PROGRESS_MAX);
+    dk_ui_tick(g_ui, progress_step, 0, PROGRESS_STEP_MS);
 }
 
 static void do_confirm(void *ctx, int32_t arg)
@@ -142,6 +201,11 @@ static void fill_main(dk_ui_menu *m, void *ctx)
     dk_ui_menu_add_submenu(m, "TEXT PAGE", g_page);
     dk_ui_menu_add_submenu(m, "LIST", g_list);
     dk_ui_menu_add_submenu(m, "EMPTY LIST", g_empty);
+    dk_ui_menu_add_action(m, "MESSAGE", do_message, 0, 0);
+    dk_ui_menu_add_action(m, "LONG MESSAGE", do_message, 0, 1);
+    dk_ui_menu_add_action(m, "TOO BIG MESSAGE", do_message, 0, 2);
+    dk_ui_menu_add_action(m, "POPUP", do_popup, 0, 0);
+    dk_ui_menu_add_action(m, "PROGRESS", do_progress, 0, 0);
     dk_ui_menu_add_text(m, "A TEXT ROW");
 }
 

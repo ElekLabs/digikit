@@ -22,7 +22,6 @@ import json
 import os
 import re
 import statistics
-import subprocess
 import sys
 import tempfile
 import time
@@ -30,18 +29,16 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from tools import python_env
 from tools.control.digi_client import ROOT, Emu
+from tools.device import dklog as L
 from tools.device import dkrun
 from tools.device import dkupload as D
 from tools.devtools import core_store
 from tools.emulator import digi_env
 from tools.firmware import device as device_files
-from tools.patchkit import modroots
-from tools.patchkit import pk_harness as H
+from tools.patchkit import modroots, pk_device
 
 STEP = 40_000_000  # ColdFire instructions per run slice (about 450 DSP frames)
-MS = H.MS  # ColdFire instructions per emulated millisecond
 DEFAULT_SHOTS = ROOT / "out" / "runs" / "lanes" / "dualcore-shots"
 
 
@@ -80,47 +77,50 @@ def phase(
     return facts
 
 
-def chord(emu: Emu, names: list[str], hold: int = 3_000_000) -> None:
+def chord(emu: Emu, device: str, names: list[str], hold: int = 3_000_000) -> None:
     """Press the buttons together, run, release them."""
     for name in names:
-        emu.button(H.button(name), True)
+        emu.button(pk_device.panel_key(device, name), True)
     emu.step(hold)
     for name in reversed(names):
-        emu.button(H.button(name), False)
+        emu.button(pk_device.panel_key(device, name), False)
     emu.step(1_000_000)
 
 
-def run_module(emu: Emu, run_dir: str, module: str) -> dict[str, Any]:
-    """`dk run MODULE --emu`: upload, select, restart (the guest's soft reset: a cold boot on this device's core),
-    and read the boot's module results from the log."""
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "tools.device.dkrun",
-            module,
-            "--emu",
-            "--run-dir",
-            run_dir,
-            "--seconds",
-            "1",
-        ],
-        cwd=ROOT,
-        env=python_env(),
-        capture_output=True,
-        text=True,
-    )
-    out = done.stdout
-    facts = {
-        "module": module,
-        "exit": done.returncode,
-        "booted": "the device booted" in out,
-        "mod_load": re.search(r"MOD_LOAD\s+index=0 result=1", out) is not None,
-        "mod_dsp_ok": re.search(r"MOD_DSP\s+index=0 result=0", out) is not None,
-    }
+def run_module(emu: Emu, device: str, module: str) -> dict[str, Any]:
+    """Upload MODULE and the debug module (the log), select the two, restart (the guest's soft reset: a cold boot on this device's
+    core), and read the boot's module results from the log."""
+    emu.subscribe()
+    up = D.Uploader(D.EmuTransport(emu))
+    done = {"n": 0}
+
+    def sleep(seconds: float) -> None:
+        emu.step(int(seconds * dkrun.EMU_IPS))
+        done["n"] += int(seconds * dkrun.EMU_IPS)
+
+    def now() -> float:
+        return done["n"] / dkrun.EMU_IPS
+
+    facts: dict[str, Any] = {"module": module, "exit": 1, "booted": False}
+    out = ""
+    try:
+        paths = []
+        for mid in dict.fromkeys((dkrun.DEBUG_MODULE, module)):
+            dkm = dkrun.build_pack(mid, device)
+            paths.append(dkrun.module_path(mid))
+            dkrun.upload_if_changed(up, paths[-1], dkm.read_bytes())
+        up.select(paths)
+        up = dkrun.restart_and_wait(up, None, dkrun.emu_boot_waiter(emu), sleep, now)
+        facts["booted"] = True
+        res = dkrun.module_results(up, sleep, 60.0, now)
+        out = "\n".join(L.text_of(d) for d in res)
+        dkrun.check_results(res)
+        facts["exit"] = 0
+    except (dkrun.RunError, D.UploadError, TimeoutError) as e:
+        print(f"error: {e}\n{out[-1500:]}", file=sys.stderr)
+    facts["mod_load"] = re.search(r"MOD_LOAD\s+index=0 result=1", out) is not None
+    facts["mod_dsp_ok"] = re.search(r"MOD_DSP\s+index=0 result=0", out) is not None
     print(json.dumps(facts), flush=True)
-    if done.returncode:
-        print(out[-1500:] + done.stderr[-1500:], file=sys.stderr)
     return facts
 
 
@@ -130,17 +130,17 @@ def module_type(mid: str) -> str:
     return tomllib.loads(toml.read_text(encoding="utf-8"))["module"]["type"]
 
 
-def play_machine(emu: Emu, downs: int = 7) -> dict[str, Any]:
+def play_machine(emu: Emu, device: str, downs: int = 7) -> dict[str, Any]:
     """The run-time machine on track 1 (FUNC+SRC, DOWN, YES) and TRIG 1 held with a PCM tap: the note must be audible."""
-    chord(emu, ["FUNC", "SRC"])
+    chord(emu, device, ["FUNC", "SRC"])
     for _ in range(downs):
-        chord(emu, ["DOWN"], 1_000_000)
+        chord(emu, device, ["DOWN"], 1_000_000)
     for _ in range(2):
-        chord(emu, ["YES"])
+        chord(emu, device, ["YES"])
     emu.pcm_start()
-    emu.button(H.button("TRIG 1"), True)
+    emu.button(pk_device.panel_key(device, "TRIG 1"), True)
     emu.step(60_000_000)
-    emu.button(H.button("TRIG 1"), False)
+    emu.button(pk_device.panel_key(device, "TRIG 1"), False)
     emu.step(10_000_000)
     report = emu.pcm_report()
     facts = {"machine_rms": report.get("rms"), "machine_peak": report.get("peak")}
@@ -150,25 +150,26 @@ def play_machine(emu: Emu, downs: int = 7) -> dict[str, Any]:
 
 
 class Panel:
-    """Keys and screenshots on the daemon: a tap runs MS emulated milliseconds, a shot saves the OLED as a PNG."""
+    """Keys and screenshots on the daemon: a tap runs 20 emulated milliseconds, a shot saves the OLED as a PNG."""
 
-    def __init__(self, emu: Emu, shots: Path, prefix: str) -> None:
-        self.emu, self.shots, self.prefix = emu, shots, prefix
+    def __init__(self, emu: Emu, device: str, shots: Path, prefix: str) -> None:
+        self.emu, self.device, self.shots, self.prefix = emu, device, shots, prefix
+        self.ms = pk_device.instructions_per_ms(device)
         shots.mkdir(parents=True, exist_ok=True)
 
     def tap(self, key: str, ms: float = 350) -> None:
-        self.emu.tap(H.button(key), hold=20 * MS)
-        self.emu.step(int(ms * MS))
+        self.emu.tap(pk_device.panel_key(self.device, key), hold=20 * self.ms)
+        self.emu.step(int(ms * self.ms))
 
     def chord(self, keys: list[str], ms: float = 400) -> None:
         for key in keys[:-1]:
-            self.emu.button(H.button(key), True)
-            self.emu.step(5 * MS)
-        self.emu.tap(H.button(keys[-1]), hold=20 * MS)
-        self.emu.step(25 * MS)
+            self.emu.button(pk_device.panel_key(self.device, key), True)
+            self.emu.step(5 * self.ms)
+        self.emu.tap(pk_device.panel_key(self.device, keys[-1]), hold=20 * self.ms)
+        self.emu.step(25 * self.ms)
         for key in reversed(keys[:-1]):
-            self.emu.button(H.button(key), False)
-        self.emu.step(int(ms * MS))
+            self.emu.button(pk_device.panel_key(self.device, key), False)
+        self.emu.step(int(ms * self.ms))
 
     def shot(self, name: str) -> str:
         path = self.shots / f"{self.prefix}-{name}.png"
@@ -177,12 +178,12 @@ class Panel:
         return str(path)
 
 
-def machine_audio(emu: Emu) -> dict[str, Any]:
+def machine_audio(emu: Emu, device: str) -> dict[str, Any]:
     """TRIG 1 held with a PCM tap: the level of the note (the track must already play the machine)."""
     emu.pcm_start()
-    emu.button(H.button("TRIG 1"), True)
+    emu.button(pk_device.panel_key(device, "TRIG 1"), True)
     emu.step(60_000_000)
-    emu.button(H.button("TRIG 1"), False)
+    emu.button(pk_device.panel_key(device, "TRIG 1"), False)
     emu.step(10_000_000)
     report = emu.pcm_report()
     return {"rms": report.get("rms"), "peak": report.get("peak")}
@@ -194,7 +195,7 @@ def menu_path(
     """The on-device path of plan item 11 on the device just opened with the runtime: upload the modules to the store, SETTINGS >
     DIGIKIT > MODULES, check them all (the list is sorted by name), NO and YES on APPLY & RESTART?, wait for the boot, read the
     boot's module results, play a machine on track 1 and look at the SEND FX pages. Screenshots go to SHOTS."""
-    panel = Panel(emu, shots, f"{device}-menu")
+    panel = Panel(emu, device, shots, f"{device}-menu")
     kinds = {module_type(m) for m in modules}
     results: list[dict[str, Any]] = []
     emu.subscribe()
@@ -260,7 +261,7 @@ def menu_path(
         for _ in range(2):
             panel.chord(["YES"])
         panel.shot("9-machine-on-track-1")
-        audio = machine_audio(emu)
+        audio = machine_audio(emu, device)
         audio["ok"] = bool((audio["peak"] or 0) > 1e-4)
         print(json.dumps({"machine": audio}), flush=True)
         results.append(audio)
@@ -556,7 +557,7 @@ def main() -> int:
                     )
                 )
             if args.module:
-                loaded = run_module(emu, keep, args.module)
+                loaded = run_module(emu, device, args.module)
                 results.append(
                     {
                         "ok": loaded["exit"] == 0
@@ -574,7 +575,7 @@ def main() -> int:
                     )
                 )
                 if args.play and device == "dt2":
-                    results.append(play_machine(emu))
+                    results.append(play_machine(emu, device))
     ok = all(r["ok"] for r in results)
     print("DUAL CORE OK" if ok else "DUAL CORE FAILED")
     return 0 if ok else 1

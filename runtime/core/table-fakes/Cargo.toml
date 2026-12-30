@@ -11,3 +11,6 @@ path = "src/lib.rs"
 [dependencies]
 dkrt-abi = { path = "../abi" }
 dkrt-tables = { path = "../tables" }
+
+[lints]
+workspace = true

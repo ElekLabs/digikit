@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# A persistent lane worktree for parallel agent work. Lanes are reused so their
-# Rust build directories stay warm (a fresh worktree pays about 25 minutes of
-# cold builds).
+# A lane worktree for parallel agent work: one new lane per branch. Compiled
+# crates come from the shared kache and Nx caches, so only what the lane
+# changes rebuilds. `--prune` removes merged lanes and their leftovers.
 #
 #   tools/devtools/lane.sh NAME [BASE]     # prints the lane's path
 #   tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...
 #                                          # removes finished lanes (lane-prune.sh)
+#   tools/devtools/lane.sh --idle [--dry-run]
+#                                          # stops the Nx daemon of idle lanes (lane-idle.sh)
 #
 # The lane lives at ../lanes/NAME next to the main tree, on branch lane/NAME.
 # On reuse it is reset to BASE (default: the main tree's current branch) when it
@@ -15,6 +17,11 @@ set -euo pipefail
 if [[ ${1:-} == --prune ]]; then
   shift
   exec "$(dirname "${BASH_SOURCE[0]}")/lane-prune.sh" "$@"
+fi
+
+if [[ ${1:-} == --idle ]]; then
+  shift
+  exec "$(dirname "${BASH_SOURCE[0]}")/lane-idle.sh" "$@"
 fi
 
 name=${1:?usage: tools/devtools/lane.sh NAME [BASE]}
@@ -37,6 +44,8 @@ else
   fi
   git -C "$lane" checkout -q -B "lane/$name" "$base"
 fi
+# The commit the lane starts from: lane-prune counts only commits past it as the lane's own work.
+git -C "$lane" rev-parse HEAD >"$(git -C "$lane" rev-parse --absolute-git-dir)/lane-base"
 (cd "$lane" && "$lane/tools/devtools/worktree-setup.sh" "$base" >&2)
-mkdir -p "$main/out/runs/lanes"
+mkdir -p "$main/out/runs/lanes/$name"
 echo "$lane"

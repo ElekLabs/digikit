@@ -5,7 +5,7 @@
 // tests/regression/read-audit-setup.ts writes <dir>/<test file>.<device>.json ({ testFile, project, target, reads, modules }); this reads the inputs
 // of that task with `nx show target inputs <project>:<target> --json` (its `files` and `depOutputs`) and reports every read or loaded module that is
 // no input. A read of a directory (`name/`) is covered when any input lies below it. Exit 1 when something is uncovered.
-// `--compact` prints one line per uncovered read (`file: half: read PATH — add to the record's sources/modules`) and one summary line;
+// `--compact` prints one line per uncovered read (`file: device run: read PATH — add to the record's sources/modules`) and one summary line;
 // `--out=FILE` (with `--compact`) also writes the lines to FILE; the gate gives <trace dir>/read-audit.txt.
 // `--warn-only` exits 0 whatever it found (the gate's passive step, tools/nx/gate.mjs: report first, switch to failing with DIGI_GATE_READ_AUDIT=fail).
 import { spawn } from 'node:child_process';
@@ -23,8 +23,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { foundationsOf } from './foundations.mjs';
 import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
-import { DRIVER_ROOTS, DRIVER_SUBJECT_DIRS, DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
 
 // Paths the run itself produces or the toolchain owns: never inputs. Narrow prefixes only: the rest of out/ (ready dirs, gen dirs, core outputs, stale
 // run outputs) is a generated input the key must hold, so it is checked (a proxy below, or a gap).
@@ -50,7 +50,7 @@ const holds = (inputs, glob) =>
 const holdsFile = (inputs, file) =>
   (inputs.depOutputs ?? []).includes(file) || (inputs.patterns ?? []).some((pattern) => matchesGlob(file, pattern));
 
-// The acceptance cells whose untracked files a half's key hashes through `device-inputs.mjs`: the cell of the device named by `--device`, every cell for the bare command.
+// The acceptance cells whose untracked files a device run's key hashes through `device-inputs.mjs`: the cell of the device named by `--device`, every cell for the bare command.
 const hashedCells = (inputs) =>
   (inputs.runtime ?? []).flatMap((command) => {
     if (!command.includes('device-inputs.mjs')) return [];
@@ -80,22 +80,32 @@ const PROXIES = [
       ),
   },
   {
+    category: 'proxy:stock-section',
+    kinds: ['reads'],
+    // The extracted stock DSP section that the stock-image rig suites load: `node tools/nx/stock-section-hash.mjs`, a `runtime` input of
+    // the `test-dsp` targets, prints its sha256.
+    match: (path, inputs) =>
+      /^out\/sections\/[^/]+\/section_7_BLOB\.bin$/.test(path) &&
+      (inputs.runtime ?? []).some((command) => command.includes('stock-section-hash.mjs')),
+  },
+  {
     category: 'proxy:images',
     kinds: ['reads'],
     // The patched images. `patchkit:device-images` (tools/nx/device-images.mjs) runs `patchkit apply` per image job and writes one line per job with the
-    // sha256 of the image, the plan and the address map, to dist/bytes/images.sha256 (all devices) and to dist/bytes/images-<device>.sha256 (the lines of
-    // that device, from the same `lines`). dist/bytes/images/<device>/ holds the files those hashes are of (`<id>.syx`, `.plan.json`, `.addrmap.json`,
+    // sha256 of the image, the plan and the address map, to dist/bytes/images-<device>.sha256 (the lines of
+    // that device; `device-images--<device>` per device, and `device-images` merges them into dist/bytes/images.sha256). dist/bytes/images/<device>/ holds the files those hashes are of (`<id>.syx`, `.plan.json`, `.addrmap.json`,
     // the `.roots.json` the job was given, and the `.info` text of a patch set's plan). The key holds images-<device>.sha256, so a changed image,
     // plan, address map or roots list of the device changes the key.
     // A narrow key holds the digests split by set (`images-<device>-set-<set>.sha256` of the sets its record declares in `patchSets`, `images-<device>-roots.sha256`
     // for the static `--modules` sets): a read of `images/<device>/set-<set>.*` is covered by that set's digest, a read of `images/<device>/<id>.*` by the roots
-    // digest, and `images.sha256` (runtime-plan.ts assertCovered) by any held set digest. A key that holds no split digest follows the per-device file.
+    // digest, and `images-<device>.sha256` (runtime-plan.ts assertCovered) by any held set digest. A key that holds no split digest follows the per-device file.
     match: (path, inputs) => {
-      if (!(path === 'dist/bytes/images.sha256' || path.startsWith('dist/bytes/images/'))) return false;
+      const lines = /^dist\/bytes\/images(-[^/.-]+)?\.sha256$/.test(path);
+      if (!(lines || path.startsWith('dist/bytes/images/'))) return false;
       const sets = holds(inputs, 'dist/bytes/images-*-set-*.sha256');
       if (!sets && !holds(inputs, 'dist/bytes/images-*-roots.sha256'))
         return holds(inputs, 'dist/bytes/images-*.sha256');
-      if (path === 'dist/bytes/images.sha256') return sets;
+      if (lines) return sets;
       const [, device, isSet, name] = /^dist\/bytes\/images\/([^/]+)\/(set-)?([^/.]+)\./.exec(path) ?? [];
       if (!device) return false;
       return holdsFile(inputs, `dist/bytes/images-${device}-${isSet ? `set-${name}` : 'roots'}.sha256`);
@@ -114,7 +124,7 @@ const PROXIES = [
     category: 'proxy:daemon',
     kinds: ['reads'],
     // dist/daemons.json (`verify_build daemons --env-out`, tools/devtools/verify_build.py) names the stored digi-emud of each device, which the run starts.
-    // Its key (dist/bytes/daemon-test-<device>.key, written by the same command from `emud_key.guest_key`) hashes the files that daemon was built from and
+    // Its key (dist/bytes/daemon-test-<device>.key, written by the same command from `guest-key` of tools/nx/emud-key.mjs) hashes the files that daemon was built from and
     // the key of its core library; a device without a DSP follows dist/bytes/daemon-nodsp.sha256, the hash of its binary. The path in daemons.json moves
     // with the build key, which holds more (patchkit sources), so the test key changes whenever the binary a test sees changes.
     match: (path, inputs) =>
@@ -126,7 +136,7 @@ const PROXIES = [
     kinds: ['reads'],
     // Every device record reads dist/bytes/daemon-guest-<device>.key (packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by it) and the key holds
     // dist/bytes/daemon-test-<device>.key. verify_build.py writes both from one run: by default daemon-test-<device>.key holds the guest key itself; under DIGI_DAEMON_KEY=full it
-    // holds the full key, which hashes all the guest key does (emud_key.guest_key_of is the full record minus the PLUMBING files plus the control SCHEMA_VERSION, a constant of
+    // holds the full key, which hashes all the guest key does (guestKeyOf of tools/nx/emud-key.mjs is the full record minus the PLUMBING files plus the control SCHEMA_VERSION, a constant of
     // packages/emulator/control/src/proto.rs, a file the full key hashes). So the key of the device moves whenever its guest key does. Only the same device's key counts.
     match: (path, inputs) => {
       const device = /^dist\/bytes\/daemon-guest-([^/]+)\.key$/.exec(path)?.[1];
@@ -138,7 +148,7 @@ const PROXIES = [
     kinds: ['reads'],
     // The stock images: `node tools/nx/device-inputs.mjs` (a `runtime` input of every device key) hashes `syxPath(cell)` of every acceptance cell (of one device with `--device`) with
     // sha256FileOrMissing, and the ready dirs and the sample card of a device; the file read is the same path.
-    // Only the device of the half counts: its runtime input names it (`--device <short>`) and a read of another device's image is a gap; the bare command (a full key) hashes every cell.
+    // Only the device of the device run counts: its runtime input names it (`--device <short>`) and a read of another device's image is a gap; the bare command (a full key) hashes every cell.
     match: (path, inputs) => hashedCells(inputs).some((cell) => path === relative(root, syxPath(cell))),
   },
   {
@@ -165,8 +175,8 @@ const PROXIES = [
     category: 'proxy:contract-pins',
     kinds: ['reads'],
     // packages/emulator/control/contract-pins.json (the snapshot format that packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by): it
-    // is under packages/emulator/**, in SOURCE_GLOBS of tools/devtools/emud_key.py and in neither PLUMBING nor the test sources, so the guest and the full daemon key hash it.
-    // The key of the device holds daemon-test-<device>.key, so the read is covered when the half holds one.
+    // is under packages/emulator/**, in SOURCE_GLOBS of tools/nx/emud-key.mjs and in neither PLUMBING nor the test sources, so the guest and the full daemon key hash it.
+    // The key of the device holds daemon-test-<device>.key, so the read is covered when the device run holds one.
     match: (path, inputs) =>
       path === 'packages/emulator/control/contract-pins.json' && holds(inputs, 'dist/bytes/daemon-test-*.key'),
   },
@@ -232,15 +242,10 @@ export const EXCLUSIONS = [
     },
   },
   {
-    category: 'driver',
+    category: 'foundation',
     kinds: ['reads', 'modules'],
-    // The code a test drives the device with (DRIVER_ROOTS): its own host tests cover it, so a merge or narrow key leaves it out on purpose
-    // (device-test-keys.mjs `withoutDriver`; full keys keep it). DRIVER_SUBJECT_FILES and HARNESS_DIRS are not driver code: they stay in the key.
-    match: (path) =>
-      DRIVER_ROOTS.some((root) => path.startsWith(root)) &&
-      !DRIVER_SUBJECT_FILES.includes(path) &&
-      !DRIVER_SUBJECT_DIRS.some((dir) => path.startsWith(dir)) &&
-      !HARNESS_DIRS.some((dir) => path.startsWith(dir)),
+    // The files that more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs).
+    match: (path, inputs) => inputs.foundations?.has(`{workspaceRoot}/${path}`) === true,
   },
   {
     category: 'run-produced',
@@ -268,7 +273,10 @@ export function uncovered(audit, inputs, ignored = IGNORED) {
     ignored.some((prefix) => path.startsWith(prefix)) ||
     known.has(path) ||
     // a built file the lane has not built is no entry of `depOutputs`: the target's own input pattern covers it
-    (inputs.patterns ?? []).some((pattern) => matchesGlob(path, pattern)) ||
+    // `**/*` (every output of the dependencies) names no repository file: it covers only what a build writes
+    (inputs.patterns ?? []).some(
+      (pattern) => (pattern !== '**/*' || path.startsWith('dist/')) && matchesGlob(path, pattern),
+    ) ||
     (path.endsWith('/') && list.some((input) => input.startsWith(path)));
   const excluded = {};
   const miss = (paths, kind) =>
@@ -281,7 +289,7 @@ export function uncovered(audit, inputs, ignored = IGNORED) {
         excluded[category][kind]++;
         return false;
       })
-      .sort();
+      .toSorted();
   return { reads: miss(audit.reads, 'reads'), modules: miss(audit.modules, 'modules'), excluded };
 }
 
@@ -289,7 +297,7 @@ export function uncovered(audit, inputs, ignored = IGNORED) {
 export const auditRecords = (dir) =>
   readdirSync(dir)
     .filter((name) => name.endsWith('.json'))
-    .sort()
+    .toSorted()
     .map((name) => ({ name, ...JSON.parse(readFileSync(join(dir, name), 'utf8')) }));
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -320,6 +328,7 @@ const nx = async (...args) => {
 };
 const projects = new Map();
 /** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the `dependentTasksOutputFiles` globs the target declares. */
+let foundations;
 const taskInputs = async (project, target) => {
   const inputs = await nx('show', 'target', 'inputs', `${project}:${target}`);
   if (!projects.has(project)) projects.set(project, nx('show', 'project', project));
@@ -327,6 +336,7 @@ const taskInputs = async (project, target) => {
   return {
     ...inputs,
     root: (await projects.get(project)).root,
+    foundations: (foundations ??= foundationsOf(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'))),
     patterns: declared.map((input) => input?.dependentTasksOutputFiles).filter(Boolean),
   };
 };
@@ -347,7 +357,7 @@ export function editHint(path, kind, projectFile) {
 }
 
 /**
- * The compact report of the records of a directory: one line per uncovered read or module, `file: half: read PATH (project, half): what to edit`
+ * The compact report of the records of a directory: one line per uncovered read or module, `file: device run: read PATH (project, device run): what to edit`
  * (a module: `module PATH`), then a summary line. `inputsOf(project, target)` gives `{ files, depOutputs, patterns, root? }` (`root`: the project's directory).
  * Records without an Nx task are counted, not listed.
  */
@@ -365,14 +375,14 @@ export function compactReport(records, inputsOf) {
     if (!cache.has(key)) cache.set(key, inputsOf(audit.project, audit.target));
     const inputs = cache.get(key);
     const miss = uncovered(audit, inputs);
-    const half = audit.device ?? 'x';
+    const deviceRun = audit.device ?? 'x';
     const projectFile = inputs.root ? `${inputs.root}/project.json` : `project.json of ${audit.project}`;
     for (const [kind, label] of [
       ['reads', 'read'],
       ['modules', 'module'],
     ])
       for (const path of miss[kind])
-        lines.push(`${audit.testFile}: ${half}: ${label} ${path} (${key}): ${editHint(path, kind, projectFile)}`);
+        lines.push(`${audit.testFile}: ${deviceRun}: ${label} ${path} (${key}): ${editHint(path, kind, projectFile)}`);
     count += miss.reads.length + miss.modules.length;
   }
   lines.push(
@@ -441,7 +451,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const path of miss.modules) console.log(`  module  ${path}`);
   }
   console.log(`${records.length} records, ${inputs.size} tasks`);
-  for (const [category, { reads, modules }] of Object.entries(excluded).sort())
+  for (const [category, { reads, modules }] of Object.entries(excluded).toSorted())
     console.log(`  excluded ${category}: ${reads} reads, ${modules} modules (paths summed over records)`);
   console.log(`  gaps: ${bad}`);
   process.exit(bad && !warnOnly ? 1 : 0);

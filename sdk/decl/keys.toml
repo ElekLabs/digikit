@@ -1,0 +1,41 @@
+# The opaque handle types of the service imports (`dk_module_ctx *ctx`, `dk_settings **out`). `patchkit gen` writes `typedef struct <name> <name>;` for each into
+# sdk/include/dk/shared/imports.h; in Rust a handle is a `u8` pointer. The runtime, or the provider module, gives one out in `init`.
+# The logical keys (`dk_key`, <dk/shared/keys.h>): the order is the ABI. A module is built with the number of a name, so the list only grows at the end: never
+# remove, rename or reorder a name. A device file maps a name to its panel code (`[input.keys]` of devices/*.toml) and may use only the names listed here;
+# `patchkit gen` numbers the names from 1 in this order (0 is DK_KEY_NONE). At most 63 names.
+[keys]
+order = [
+    "PAGE_TRIG", "SRC", "FLTR", "AMP", "FX", "MOD", "PRESET", "SETTINGS",
+    "TEMPO", "YES", "UP", "NO", "LEFT", "DOWN", "RIGHT", "TRK",
+    "FUNC", "KEYBOARD", "RECORD", "PLAY", "STOP", "PAGE", "PTN", "SONG",
+    "TRIG1", "TRIG2", "TRIG3", "TRIG4", "TRIG5", "TRIG6", "TRIG7", "TRIG8",
+    "TRIG9", "TRIG10", "TRIG11", "TRIG12", "TRIG13", "TRIG14", "TRIG15", "TRIG16",
+    "ENC1", "ENC2", "ENC3", "ENC4", "ENC5", "ENC6", "ENC7", "ENC8",
+    "LEVEL_PUSH",
+]
+# The key groups (`[[group]]` of devices/*-keys.toml) a binding can name instead of one key, `DK_KEYGROUP_<NAME>` in <dk/shared/keys.h>: number 0x100 + position + 1, the order is the ABI
+# (append only, like `order`). The keys of a group differ by device; the packer and the shortcuts service resolve a group per device.
+groups = ["track", "trig", "trig_bank", "page", "encoder", "encoder_push"]
+
+
+# The input events a module gets from the firmware (<dk/input/gen/input_consts.h>, `dkrt_sdk::gen_sdk::input`): the one declaration of these numbers. `patchkit gen` writes both;
+# the C headers <dk/platform/input_event.h> and <dk/platform/ui.h>, core/ui, core/input, the machines service and dkcontrols read the generated names.
+# The flag bits are the firmware's own flags word of a key event, the same on all three devices (docs/findings/202-stock-interaction-conventions.md section 1); the firmware stamps
+# them and nothing here times anything.
+[input]
+consts = [
+    { name = "DK_INPUT_KEY", value = 1, doc = "The kind of an input event: a key. `control` is a `DK_KEY_*` value of <dk/shared/keys.h>, and `flags` are the flags of the key event." },
+    { name = "DK_INPUT_ENCODER", value = 2, doc = "The kind of an input event: an encoder turn. `control` is the encoder or the local control, and `delta` is the number of counts." },
+    { name = "DK_INPUT_FLAG_DOWN", value = 1, doc = "Key flag: a press, also a repeat. Not set for a release." },
+    { name = "DK_INPUT_FLAG_FUNC", value = 2, doc = "Key flag: FUNC is held. A release has the flag of its press. This is the only flag of an encoder turn." },
+    { name = "DK_INPUT_FLAG_DOUBLE", value = 4, doc = "Key flag: the same key was pressed less than 267 ms before." },
+    { name = "DK_INPUT_FLAG_REPEAT", value = 8, doc = "Key flag: a repeat of a held key. The first comes 200 ms after the press, then one each 66.7 ms. Only the last pressed key repeats." },
+    { name = "DK_INPUT_FLAG_TAP", value = 16, doc = "Key flag: the release of the last pressed key, after any time. A release without it must not do anything: another key was pressed after it." },
+    { name = "DK_INPUT_FLAG_HOLD", value = 32, doc = "Key flag: set on the 6th repeat, 533 ms after the press." },
+    { name = "DK_INPUT_FLAG_LONG_HOLD", value = 64, doc = "Key flag: set on the 22nd repeat, 1.6 s after the press. It replaces DK_INPUT_FLAG_HOLD." },
+    { name = "DK_INPUT_ENCODER_LEVEL", value = 8, doc = "The `control` of a turn of the level encoder. The encoders A to H are 0 to 7." },
+    { name = "DK_UI_KEY_DOWN", value = 1, doc = "Do not use. The system uses this bit for itself. A module gets DK_INPUT_FLAG_DOWN." },
+    { name = "DK_UI_KEY_SYNTHETIC", value = 2147483648, doc = "Do not use. The system uses this bit for itself." },
+    { name = "DK_UI_VIEW_OVERLAY", value = 1, doc = "Flag of `dk_ui_view_desc.flags`: the view is drawn over the firmware screen, and each key goes to the screen below." },
+    { name = "DK_UI_VIEWS", value = 4, doc = "The number of module screens that can be open at one time, for all modules." },
+]

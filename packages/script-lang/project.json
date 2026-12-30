@@ -1,0 +1,56 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "@digi/script-lang",
+  "implicitDependencies": ["script-vm", "script-vm-wasm"],
+  "targets": {
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/script-lang.json", "{projectRoot}/decl/*.toml"],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project script-lang",
+        "cwd": "."
+      }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the seam contract of the interpreter on its wasm build.",
+      "dependsOn": [{ "projects": ["script-vm-wasm"], "target": "wasm" }],
+      "inputs": [
+        "hostCIntegration",
+        "{workspaceRoot}/vitest.host/script-lang-integration.json",
+        "{workspaceRoot}/packages/script-vm/tests/**/*",
+        { "dependentTasksOutputFiles": "dist/script-vm-wasm/**/*.wasm", "transitive": false }
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project script-lang-integration",
+        "cwd": "."
+      }
+    },
+    "check-generated": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The files scripts/generate.ts writes from decl/ and the shared limits (TypeScript, Rust, the contract's bytecode) are current.",
+      "inputs": [
+        "{projectRoot}/decl/*.toml",
+        "{projectRoot}/scripts/generate.ts",
+        "{projectRoot}/src/**/*",
+        "{workspaceRoot}/packages/script-vm/src/isa.rs",
+        "{workspaceRoot}/packages/script-vm/src/error.rs",
+        "{workspaceRoot}/packages/script-vm/tests/**/*",
+        "{workspaceRoot}/packages/patchkit-build/src/build/workbench/generators/limits.rs",
+        "{workspaceRoot}/services/sequencer/src/shaping/step_mask.rs",
+        { "externalDependencies": ["ohm-js", "smol-toml"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node packages/script-lang/scripts/generate.ts --check",
+        "cwd": "."
+      }
+    }
+  }
+}

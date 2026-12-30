@@ -167,7 +167,7 @@ DEVICES = {
         leds=SYNTAKT_LEDS,
         indicators=range(40, 44),
         header="syntakt",
-        aliases={"SRC": "SYN"},
+        aliases={"SRC": "SYN", "MOD": "LFO"},
     ),
 }
 

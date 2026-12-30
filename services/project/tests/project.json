@@ -12,6 +12,8 @@
         "plusdrive": true,
         "modules": ["digikit/debug", "test/project-user", "test/sine", "core/services/project", "core/services/machines"],
         "sources": [
+          "sdk/decl/imports/project.toml",
+          "sdk/decl/services/project.toml",
           "packages/dk-session/src/dkupload-core.ts",
           "packages/dk-session/src/gen_proto.ts",
           "packages/dk-session/src/gen_proto/*.ts"
@@ -34,6 +36,8 @@
         "plusdrive": true,
         "modules": ["digikit/debug", "test/project-user", "test/sine", "core/services/project", "core/services/machines"],
         "sources": [
+          "sdk/decl/imports/project.toml",
+          "sdk/decl/services/project.toml",
           "packages/dk-session/src/dkupload-core.ts",
           "packages/dk-session/src/gen_proto.ts",
           "packages/dk-session/src/gen_proto/*.ts"

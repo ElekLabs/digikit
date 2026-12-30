@@ -4,24 +4,28 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider};
-use dkrt_fixture_local_ping::{LocalPing, COUNTERS_LEN, OP_COUNT, OP_COUNTERS, STATE_VERSION};
+use dkrt_fixture_local_ping::{
+    LocalPing, COUNTERS_LEN, OP_ADVANCE, OP_COUNT, OP_COUNTERS, STATE_VERSION,
+};
 use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG};
+use dkrt_test_support::contract::Work;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, Driver, FakeCore, ProviderDriver, Recipe, RowBuilder};
 
-/// The parts the file adopts (`service!(LocalPing, "local-ping", &[], parts = [Tick, Query, State], ...)`).
+/// The parts the file adopts (`service!(LocalPing, "local-ping", &[], parts = [Tick, Query, Command, State], ...)`).
 struct PingRecipe;
 
 impl Recipe for PingRecipe {
     type P = LocalPing;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "local-ping";
     fn parts(b: RowBuilder<LocalPing>) -> RowBuilder<LocalPing> {
-        b.tick().query().state()
+        b.tick().query().command().state()
     }
     fn change_state(p: &mut LocalPing) -> bool {
         // a consumer attaches: the count is the state the part carries
         // SAFETY: a null section is a module with no records
-        let consumer = unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), 0) };
+        let consumer = unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), 0, 0) };
         <LocalPing as Provider<FakeCore>>::attach(p, &FakeCore::new(), &consumer).is_ok()
     }
 }
@@ -57,6 +61,7 @@ fn fixture(device: u32) -> Fixture {
         enable: &[],
         parks_rows: false,
         kept: |_, _, _| false,
+        parked: |_, _, _| false,
         kept_dsp: |_, _, _| false,
         rows: Rows::NONE,
         absent_rows: None,
@@ -101,6 +106,7 @@ fn counters(core: &FakeCore, d: &ProviderDriver<PingRecipe>) -> (u32, u32, u32) 
 #[test]
 fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_that_goes_is_counted_apart(
 ) {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     assert_eq!(
@@ -116,6 +122,7 @@ fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_
             owner: 2,
             reg: section.as_ptr(),
             base: 0x4000,
+            size: 0x100,
         };
         assert_eq!(d.apply(&core, &c), dkrt_sdk::OK);
         assert_eq!(counters(&core, &d), (2, 0, 0));
@@ -131,6 +138,7 @@ fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_
 
 #[test]
 fn the_tick_counts_in_every_phase_and_the_query_answers_what_the_instance_holds() {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     unsafe {
@@ -153,7 +161,28 @@ fn the_tick_counts_in_every_phase_and_the_query_answers_what_the_instance_holds(
 }
 
 #[test]
+fn a_command_runs_on_the_owner_and_a_refusal_leaves_it_as_it_was() {
+    let _lock = dkrt_test_support::contract::locked();
+    let core = FakeCore::new();
+    let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
+    let mut reply = [0u8; 4];
+    assert_eq!(unsafe { d.command(&core, OP_ADVANCE, &[], &mut reply) }, 4);
+    assert_eq!(u32::from_be_bytes(reply), 1);
+    // no room for the answer, and an operation that is not the service's: refused, and nothing was counted
+    assert_eq!(
+        unsafe { d.command(&core, OP_ADVANCE, &[], &mut reply[..3]) },
+        E_TOO_BIG
+    );
+    assert_eq!(
+        unsafe { d.command(&core, OP_COUNT, &[], &mut reply) },
+        E_NOT_FOUND
+    );
+    d.with_instance(|p| assert_eq!(p.count(), 1));
+}
+
+#[test]
 fn the_service_may_stop_and_its_instance_is_taken_by_stop() {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     assert_eq!(
@@ -169,6 +198,7 @@ fn the_service_may_stop_and_its_instance_is_taken_by_stop() {
 #[test]
 fn the_count_of_consumers_survives_through_the_state_part_and_a_start_without_bytes_counts_from_zero(
 ) {
+    let _lock = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     let old = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     unsafe {
@@ -258,6 +288,7 @@ mod table {
             owner,
             reg: core::ptr::null(),
             base: 0,
+            size: 0,
         };
         unsafe { d.apply(core, &c) }
     }
@@ -274,6 +305,7 @@ mod table {
 
     #[test]
     fn each_attached_consumer_leases_one_row_under_its_id_and_the_service_vacates_none() {
+        let _lock = dkrt_test_support::contract::locked();
         let (core, d) = started(4);
         unsafe {
             d.attach_without_records(&core, 1);
@@ -314,6 +346,7 @@ mod table {
 
     #[test]
     fn t3_t4_the_services_stop_vacates_what_it_wrote_and_its_memory_waits_the_grace() {
+        let _lock = dkrt_test_support::contract::locked();
         let (core, d) = started(4);
         unsafe { d.attach_without_records(&core, 1) };
         {
@@ -338,6 +371,7 @@ mod table {
 
     #[test]
     fn a_full_table_refuses_the_attach_with_its_status_and_a_core_with_no_table_runs_as_before() {
+        let _lock = dkrt_test_support::contract::locked();
         let (core, d) = started(1);
         unsafe { assert_eq!(attach(&core, &d, 1), OK) };
         unsafe { assert_eq!(attach(&core, &d, 2), E_TABLE_FULL) };

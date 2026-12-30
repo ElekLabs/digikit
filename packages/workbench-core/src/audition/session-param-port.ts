@@ -44,6 +44,6 @@ export function sessionParamPort(
         { withinMs: 500 },
       );
     },
-    settle: () => waitClock(clock, 75, { hangMs: 4_000 }),
+    settle: () => waitClock(clock, 75, { stalledPolls: 80 }),
   };
 }

@@ -3,8 +3,8 @@ import { aggregate } from '../aggregate-error.ts';
 import { record } from './artifacts.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { fxProfile, type FxProfile } from './device-data.ts';
-import { expectSafetyReport } from './lifetime-safety.ts';
-import { runtimeRig } from './rig/runtime-rig.ts';
+import { expectProjectSaveReport, expectSafetyReport, fileSectors } from './lifetime-safety.ts';
+import { runtimeRig } from '../device/runtime-rig.ts';
 import type { FxCardPreset } from '@digi/test-support/rig/fx-card-preset';
 
 export type { FxProfile, FxCardPreset };
@@ -28,9 +28,10 @@ export interface PreparedFxSessionOptions {
   initial: string;
   presets: Record<string, FxCardPreset>;
   requireAudible?: RequireAudible;
+  /** The test saves the project, so the project service adds its file to the module store: the store sectors are checked against the files of the case's card. */
+  savesProject?: boolean;
   /**
-   * `'link'` for a test whose assertions read only what the ColdFire wrote into DSP memory (rows, images) and never audio, frames or a word the DSP
-   * writes; the default `'sharc'` runs the effects.
+   * The rig's default (`link`) applies when omitted. A test that reads audio, frames or a word the DSP writes declares `'sharc'`.
    */
   dsp?: 'sharc' | 'link';
 }
@@ -45,7 +46,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
   const parts = () => reusable.parts();
   const rig = runtimeRig(device, scope, {
     image: { kind: 'listed', roots: modules, symbols: [...symbols, 'DKRT_MEM'] },
-    dsp: config.dsp ?? 'sharc', // effects run on the DSP unless the test reads only the ColdFire's writes
+    dsp: config.dsp,
     cards: {
       presets: config.presets,
       inventory: { modules: inventory, kind: 'fx-route-preset', pinImage: true },
@@ -57,7 +58,12 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
       afterClose: async () => {
         const { artifacts, watch } = parts();
         const results = await Promise.allSettled([
-          (async () => expectSafetyReport(watch!.afterClose()))(),
+          (async () => {
+            const report = watch!.afterClose();
+            if (!config.savesProject) return expectSafetyReport(report);
+            const cards = Object.keys(config.presets).map((name) => reusable.baseline(name).cardImage);
+            expectProjectSaveReport(report, await fileSectors(cards, device));
+          })(),
           (async () => record(artifacts, 'rendered-shots', renderShots(artifacts)))(),
         ]);
         const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
@@ -66,7 +72,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
       },
     },
   });
-  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, rig.rememberEpoch, evidence);
+  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, evidence);
   const reusable = rig.reusable({
     afterPrepare: ({ artifacts }) => {
       profile = fxProfile(device);
@@ -91,7 +97,6 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
       return profile.send_slots;
     },
     baseline: reusable.baseline,
-    rememberEpoch: rig.rememberEpoch,
     evidence: collectEvidence,
   };
 }

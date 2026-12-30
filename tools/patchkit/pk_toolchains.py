@@ -56,7 +56,7 @@ CG_DIR = TOOLS / "codegen-gcc"
 CG_PATCHES = pathlib.Path(__file__).resolve().parent / "toolchain"
 _PINS = tomllib.loads(
     (CG_PATCHES / "pins.toml").read_text()
-)  # also read by packages/patchkit/src/build/
+)  # also read by packages/patchkit-build/src/build/
 RUST_NIGHTLY = _PINS["rust_nightly"]
 CG_URL = "https://github.com/rust-lang/rustc_codegen_gcc"
 CG_REV = _PINS["cg_rev"]
@@ -77,14 +77,17 @@ def libgcc_cf() -> pathlib.Path | None:
     return p if p.exists() else None
 
 
+def selache_bin(name: str, root: pathlib.Path = SELACHE_DIR) -> pathlib.Path:
+    """The release binary NAME of the selache checkout ROOT: NAME, or NAME.exe on Windows."""
+    return root / "target" / "release" / (name + ".exe" if os.name == "nt" else name)
+
+
 def selache_dir() -> pathlib.Path | None:
-    return (
-        SELACHE_DIR if (SELACHE_DIR / "target" / "release" / "selas").exists() else None
-    )
+    return SELACHE_DIR if selache_bin("selas").exists() else None
 
 
 def selcc_bin() -> pathlib.Path | None:
-    p = SELACHE_DIR / "target" / "release" / "selcc"
+    p = selache_bin("selcc")
     return p if p.exists() else None
 
 
@@ -318,6 +321,10 @@ def build_libgcc_cf() -> None:
     if drop:
         run([str(M68K_PREFIX / "bin" / "m68k-elf-ar"), "d", str(out), *drop])
     run([str(M68K_PREFIX / "bin" / "m68k-elf-ranlib"), str(out)])
+    if os.environ.get("PK_NO_ISACHECK") == "1":
+        # the ISA check runs the patchkit binary, which the toolchain image build (tools/ci/toolchain.Dockerfile) does not have;
+        # every object built against this libgcc is ISA-checked by its own build
+        return
     from tools.coldfire import isacheck
 
     try:

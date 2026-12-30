@@ -1,7 +1,8 @@
 // The backend of a device whose samples are numbered slots written through the stock MidiRpc Data API (`[storage] samples = "stock-slots"`, finding 142).
 // 64 slots, no folders, no rename, no content hash in the listing, no bulk link. A sample goes into the lowest free slot or into the slot the caller names; an
 // occupied slot is never overwritten unless named. Written without TS-only runtime syntax (no parameter properties) so node can import it.
-import { DkError, fileHashHex } from './dkupload-core.ts';
+import { fileHashHex } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
 import {
   BACKUP_HEADER,
@@ -39,7 +40,7 @@ function keyed(rows: readonly SlotRow[]): { key: string; row: SlotRow }[] {
       key: row.name && count.get(row.name) === 1 ? row.name : `${row.name || 'slot'} #${row.slot}`,
       row,
     }))
-    .sort((a, b) => a.row.slot - b.row.slot);
+    .toSorted((a, b) => a.row.slot - b.row.slot);
 }
 
 export class SlotSamples implements SamplesBackend {

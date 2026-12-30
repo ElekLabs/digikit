@@ -1,0 +1,5 @@
+machine freesample
+parameter freesample pitch
+parameter freesample start
+parameter freesample reverse
+parameter freesample glide

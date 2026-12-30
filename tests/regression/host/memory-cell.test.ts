@@ -1,9 +1,18 @@
 import { describe, expect, test } from 'vitest';
-import { readMemoryCell, runtimeCode, type MemoryLayout } from '../runtime/memory-cell.ts';
+import { readMemoryCell, readRelayPool, runtimeCode, type MemoryLayout } from '../runtime/memory-cell.ts';
 
 const layout: MemoryLayout = {
   guard_bytes: 16,
-  cell: { arena_base: 0, arena_len: 4, package_base: 8, package_len: 12, broken: 16, bytes: 20 },
+  cell: {
+    arena_base: 0,
+    arena_len: 4,
+    package_base: 8,
+    package_len: 12,
+    broken: 16,
+    relay_base: 20,
+    relay_len: 24,
+    bytes: 28,
+  },
 };
 
 /** A guest memory of words by address; an address no word was given for throws like an unmapped read. */
@@ -35,6 +44,11 @@ describe('readMemoryCell', () => {
     const read = memory({ 100: -1, 104: 0, 108: 0, 112: 0, 116: 3 });
     const cell = await readMemoryCell(read, 100, layout);
     expect([cell.arenaBase, cell.broken]).toEqual([0xffff_ffff, 3]);
+  });
+
+  test('the relay pool is read at its own two offsets', async () => {
+    const read = memory({ 0x4010_0014: 0x4408_9000, 0x4010_0018: 1280 });
+    expect(await readRelayPool(read, 0x4010_0000, layout)).toEqual({ base: 0x4408_9000, len: 1280 });
   });
 
   test('an unmapped cell is an error, not zeros', async () => {

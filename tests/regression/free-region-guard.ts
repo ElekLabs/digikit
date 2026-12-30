@@ -1,4 +1,5 @@
-import type { Device, Session } from '@digi/test-support';
+import type { Device } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { portHead } from './runtime/device-data.ts';
 
 export interface FreeRegion {
@@ -19,7 +20,7 @@ export function freeRegions(device: Device, firmware: string): FreeRegion[] {
       throw new Error(`${file}: malformed region block`);
     }
     let lo = start;
-    for (const [xl, xh] of [...excludes].sort((a, b) => a[0] - b[0])) {
+    for (const [xl, xh] of [...excludes].toSorted((a, b) => a[0] - b[0])) {
       if (xl > lo) out.push({ name, lo, hi: xl });
       lo = Math.max(lo, xh);
     }

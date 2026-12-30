@@ -1,0 +1,36 @@
+# A preview test finds a control by role and accessible name and anything else by `data-testid` (apps/desktop/ui/tests/preview/locator.ts,
+# docs/TESTING.md "Selectors"). This rule finds the strings in a preview test that are used as a selector: the argument of click,
+# pointerClick and rect, and any string (an eval or until script) that calls querySelector, querySelectorAll, closest or matches.
+# tools/lint/preview-selectors.mjs reads each match, picks the selectors out of it and fails a class selector, a partial attribute match
+# (`^=`, `$=`, `*=`) or a position (`:nth-child`, `:first-child`, an index into `querySelectorAll(...)`); the files that still hold some are
+# listed in config/preview-selectors-baseline.json (ast-grep keeps no baseline).
+id: preview-selectors
+language: TypeScript
+severity: error
+message: A preview test selects by a CSS class, a position or a partial attribute match; use byRole(role, name) or byTestId(id).
+files:
+  - 'apps/desktop/ui/tests/preview/**/*.ts'
+ignores:
+  - '**/node_modules/**'
+  # the helpers that resolve a locator in the page hold the selector machinery itself
+  - 'apps/desktop/ui/tests/preview/locator.ts'
+  - 'apps/desktop/ui/tests/preview/preview.ts'
+rule:
+  all:
+    - any:
+        - kind: string
+        - kind: template_string
+    - any:
+        # a script that queries with a class, a partial attribute match or a position, or indexes the result of querySelectorAll
+        - regex: '(querySelector(All)?|closest|matches)\(\s*[''"`][^''"`]*(\.[A-Za-z_-]|\[[A-Za-z_-]+[\^$*]=|:(nth-|first-|last-))'
+        - regex: 'querySelectorAll\([^)]*\)\]?\['
+        # the selector argument of click, pointerClick and rect
+        - all:
+            - regex: '(^.[^\w$]*|[\s>+~,(])\.[A-Za-z_-]|\[[A-Za-z_-]+[\^$*]=|:(nth-|first-|last-)'
+            - inside:
+                kind: arguments
+                inside:
+                  kind: call_expression
+                  has:
+                    field: function
+                    regex: '\.(click|pointerClick|rect)$'

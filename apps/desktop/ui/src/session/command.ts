@@ -34,12 +34,16 @@ export type Command =
   | { kind: 'selectTarget'; target: Target }
   | { kind: 'setUpEmulator' }
   | { kind: 'start' }
+  /** Stop the emulator and let go of its card (the Target menu): a boot that runs is cancelled. */
+  | { kind: 'stopEmulator' }
   | { kind: 'locateFirmware' }
   | { kind: 'useCurrentFirmware' }
   | { kind: 'changeFirmware' }
   /** Reload, and Cold Boot (`cold`); `why` words the status area's line (a reset says "Reset at"). */
   | { kind: 'reload'; cold: boolean; why?: string }
   | { kind: 'rebuildModules' }
+  /** Rebuild the card's modules the runtime refused as built for another runtime or ABI, install them from the library and restart once. */
+  | { kind: 'updateCardModules' }
   /** The firmware file changed (the file watcher): a workspace that follows it reloads. */
   | { kind: 'sourceChanged' }
   | { kind: 'setRuntime'; on: boolean }

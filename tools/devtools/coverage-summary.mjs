@@ -47,12 +47,12 @@ export const summarize = (title, files, projectOf, top = 10) => {
     sources.push(f);
   }
   const lines = [`## ${title}`, ''];
-  for (const [name, p] of [...projects].sort(([a], [b]) => a.localeCompare(b)))
+  for (const [name, p] of [...projects].toSorted(([a], [b]) => a.localeCompare(b)))
     lines.push(`${name}: ${p.covered}/${p.total} lines ${pct(p.covered, p.total)}%`);
   if (!projects.size) lines.push('no covered source files');
   const gaps = sources
     .filter((f) => f.total > f.covered)
-    .sort((a, b) => b.total - b.covered - (a.total - a.covered))
+    .toSorted((a, b) => b.total - b.covered - (a.total - a.covered))
     .slice(0, top);
   if (gaps.length) {
     lines.push('', `largest uncovered files (uncovered/total):`);

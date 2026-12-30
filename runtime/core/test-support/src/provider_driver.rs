@@ -7,14 +7,16 @@ use crate::service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
 use crate::subject::SubjectGuard;
 use crate::FakeCore;
 use core::ffi::c_void;
+use core::ops::Range;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{
-    Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1, Provider,
-    ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV2, State, StateV1, Status,
-    TickV1, Ticker, DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP,
-    PART_LIFECYCLE, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
-    PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
+    Command, CommandV1, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, ParameterStore,
+    ParameterStoreV1, PartRef, Payloads, PayloadsV1, Provider, ProviderHandle, ProviderRow, Query,
+    QueryV1, Records, RecordsV2, State, StateV1, Status, TickV1, Ticker, COMMAND_NEWEST,
+    DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST, PARAMETERS_NEWEST, PART_COMMAND, PART_DESCRIBE,
+    PART_DSP, PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE,
+    PART_TICK, PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
 };
 use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{
@@ -44,7 +46,8 @@ pub struct RowBuilder<P> {
 
 unsafe fn stop_of<P: Provider<FakeCore>>(instance: *mut c_void, core: &FakeCore) {
     let mut boxed = Box::from_raw(instance as *mut P);
-    P::stop(&mut boxed, core);
+    core.within(|| P::stop(&mut boxed, core));
+    core.addresses().release(instance as *mut u8);
     // the lifecycle rewrites a stopped service's rows to the vacant values (`PlatformTables::remove_owner`)
     core.tables().vacate(SERVICE_PACKAGE, true);
 }
@@ -117,6 +120,18 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
         self
     }
 
+    pub fn command(mut self) -> Self
+    where
+        P: Command<FakeCore>,
+    {
+        self.parts.push(PartRef::new(
+            PART_COMMAND,
+            COMMAND_NEWEST,
+            leak(CommandV1::of::<P, FakeCore>()),
+        ));
+        self
+    }
+
     pub fn payloads(mut self) -> Self
     where
         P: Payloads<FakeCore>,
@@ -137,6 +152,19 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
             PART_DESCRIBE,
             DESCRIBE_NEWEST,
             leak(DescribeV1::of::<P, FakeCore>()),
+        ));
+        self
+    }
+
+    /// Adopt the parameter store part.
+    pub fn parameters(mut self) -> Self
+    where
+        P: ParameterStore<FakeCore>,
+    {
+        self.parts.push(PartRef::new(
+            PART_PARAMETERS,
+            PARAMETERS_NEWEST,
+            leak(ParameterStoreV1::of::<P, FakeCore>()),
         ));
         self
     }
@@ -192,10 +220,16 @@ pub struct Started {
 }
 
 impl Started {
-    /// The bytes of the owner object `P`: `(first, end)` addresses.
-    pub(crate) fn owner_range<P>(&self) -> (usize, usize) {
-        let at = self.instance as usize;
-        (at, at + core::mem::size_of::<P>())
+    /// The row resolved for the instance: what the runtime keeps of the service.
+    pub fn handle(&self) -> ProviderHandle {
+        self.handle
+    }
+
+    /// The device addresses of the owner object, as `core`'s map placed it at the start.
+    pub(crate) fn owner_range(&self, core: &FakeCore) -> Range<u32> {
+        core.addresses()
+            .range_of(self.instance as *const u8)
+            .expect("the owner object is placed at its start")
     }
 
     /// `Provider::stop` of the instance: it is gone after.
@@ -210,7 +244,14 @@ pub trait Recipe {
     type P: Provider<FakeCore> + 'static;
     /// The name of the service.
     const NAME: &'static str;
+    /// The name the row is made under: `NAME`, unless the recipe reads it from somewhere else than a constant (the suite macro reads it from the manifest).
+    fn name() -> &'static str {
+        Self::NAME
+    }
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P>;
+
+    /// The work of the service that goes on after a call. No default: a service whose work nobody named would be freed under it.
+    const WORK: crate::contract::Work;
 
     /// Why `import(None)` does not give the state of a fresh copy, when the service decides otherwise (it then starts from what a run-time start cannot know).
     const NONE_STARTS_DIFFERENTLY: Option<&'static str> = None;
@@ -228,22 +269,28 @@ pub trait Recipe {
 
 /// The cases of the contract for the provider `R` describes, on the profile of `f`.
 pub fn provider_contract<R: Recipe>(f: &Fixture) {
+    // each case takes the suite lock itself (`run`, `state_round_trip`, `rows_after_stop`), so none runs on the statics while another parallel test has them
     run::<Provided<R>>(f);
     state_round_trip::<R>(f);
     rows_after_stop::<R>(f);
+    crate::contract::unload_in_the_middle_of_its_work::<R>(f);
+    for line in crate::contract::take_not_applicable() {
+        std::println!("not applicable: {line}");
+    }
 }
 
 /// The state part of a service that adopts it (nothing to check otherwise): what one copy exports another takes and exports again as it was, the bytes fit the room
 /// `export_max` asked for, and `import(None)` gives the start state of a fresh copy. The runtime's own checks (name, version range) are the loader's and sit in its tests.
-fn state_round_trip<R: Recipe>(f: &Fixture) {
+pub fn state_round_trip<R: Recipe>(f: &Fixture) {
+    let _g = crate::contract::locked();
     // the core of the fixture's profile and image: a service that binds an image table at its start (lfo, machines) is refused with `E_NO_REGISTRY` on a bare core
     let mut core = FakeCore::new();
     core.device = f.device;
     (f.image)(&mut core);
     let start = |core: &FakeCore| {
-        R::parts(RowBuilder::<R::P>::new(R::NAME))
+        R::parts(RowBuilder::<R::P>::new(R::name()))
             .start(core)
-            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME))
+            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::name()))
     };
     // each copy has a core of its own: a service that takes a row of a shared table under one key cannot start twice on one image
     let mut other = FakeCore::new();
@@ -251,12 +298,17 @@ fn state_round_trip<R: Recipe>(f: &Fixture) {
     (f.image)(&mut other);
     let (old, new) = (start(&core), start(&other));
     let Some((version, from)) = old.handle.state_versions() else {
+        crate::contract::not_applicable(
+            R::name(),
+            "the state round trip",
+            "the row has no state part",
+        );
         return;
     };
     assert!(
         from <= version,
         "{}: the range of the state part is empty",
-        R::NAME
+        R::name()
     );
     let c = cptr(&core);
     let export = |s: &Started| unsafe {
@@ -268,12 +320,19 @@ fn state_round_trip<R: Recipe>(f: &Fixture) {
     let fresh = export(&new);
     let changed = R::change_state(unsafe { &mut *(old.instance as *mut R::P) });
     let bytes = export(&old);
+    if !changed {
+        crate::contract::not_applicable(
+            R::name(),
+            "a changed state exports other bytes",
+            "the recipe's `change_state` changes nothing",
+        );
+    }
     if changed {
         assert_ne!(
             bytes,
             fresh,
             "{}: `change_state` did not change what the part exports",
-            R::NAME
+            R::name()
         );
     }
     // a copy that took the old copy's bytes exports them again
@@ -281,27 +340,27 @@ fn state_round_trip<R: Recipe>(f: &Fixture) {
         unsafe { new.handle.state_import(c, Some((version, &bytes))) },
         dkrt_sdk::OK,
         "{}",
-        R::NAME
+        R::name()
     );
     assert_eq!(
         export(&new),
         bytes,
         "{}: import then export is the same bytes",
-        R::NAME
+        R::name()
     );
     // no bytes: the start state of a fresh copy
     assert_eq!(
         unsafe { new.handle.state_import(c, None) },
         dkrt_sdk::OK,
         "{}",
-        R::NAME
+        R::name()
     );
     if R::NONE_STARTS_DIFFERENTLY.is_none() {
         assert_eq!(
             export(&new),
             fresh,
             "{}: import(None) is the fresh state",
-            R::NAME
+            R::name()
         );
     }
 }
@@ -339,7 +398,16 @@ impl<R: Recipe> ProviderDriver<R> {
 
     /// The query part's call (`ProviderHandle::query`) with `core`: the length of the reply or a negative status.
     pub unsafe fn query(&self, core: &FakeCore, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
-        self.handle().query(cptr(core), op, req, reply)
+        core.within(|| self.handle().query(cptr(core), op, req, reply))
+    }
+
+    /// The command part's call (`ProviderHandle::command`) with `core`: the length of the reply or a negative status.
+    ///
+    /// # Safety
+    ///
+    /// The core and the row tables must be live for the call, as for every part call.
+    pub unsafe fn command(&self, core: &FakeCore, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
+        self.handle().command(cptr(core), op, req, reply)
     }
 
     /// `Provider::stop` (the file's `fini`): the instance is gone after.
@@ -350,18 +418,19 @@ impl<R: Recipe> ProviderDriver<R> {
 }
 
 /// Start the owner object of `P` over `core` where it lives, in a box that keeps its address (`Provider::start_in`, as the file's `init` does): for a host test that has no row.
-pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<Box<P>, Status> {
+pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<OwnerBox<P>, Status> {
     let mut slot = Box::new(core::mem::MaybeUninit::<P>::uninit());
     start_in_as_service(core, &mut slot)?;
     // SAFETY: `start_in` wrote the whole value; `MaybeUninit<T>` and `T` have one layout
-    Ok(unsafe { Box::from_raw(Box::into_raw(slot) as *mut P) })
+    let boxed = unsafe { Box::from_raw(Box::into_raw(slot) as *mut P) };
+    Ok(OwnerBox::new(boxed, core))
 }
 
 impl<R: Recipe> Driver for ProviderDriver<R> {
     fn start(core: &FakeCore) -> Self {
-        let started = R::parts(RowBuilder::<R::P>::new(R::NAME))
+        let started = R::parts(RowBuilder::<R::P>::new(R::name()))
             .start(core)
-            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME));
+            .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::name()));
         let _subject = SubjectGuard::publish(started.handle.instance() as *mut R::P);
         ProviderDriver {
             started,
@@ -369,18 +438,17 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
             _r: core::marker::PhantomData,
         }
     }
-    fn owner_range(&self) -> Option<(usize, usize)> {
-        let at = self.started.handle.instance() as usize;
-        Some((at, at + core::mem::size_of::<R::P>()))
+    fn owner(&self, core: &FakeCore) -> Option<Range<u32>> {
+        Some(self.started.owner_range(core))
     }
     fn validate_records(&self, kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
         (self.started.validate)(kind, bodies, report)
     }
     unsafe fn teardown_refusal(&self, core: &FakeCore, _owner: u8) -> i32 {
-        self.handle().can_stop(cptr(core))
+        core.within(|| self.handle().can_stop(cptr(core)))
     }
     unsafe fn live_done(&self, core: &FakeCore) {
-        self.handle().reload_done(cptr(core))
+        core.within(|| self.handle().reload_done(cptr(core)))
     }
     unsafe fn declare(&self, d: &mut Declare) {
         for &(kind, len) in self.handle().kinds() {
@@ -388,18 +456,20 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
         }
     }
     unsafe fn check(&self, core: &FakeCore, step: u32, c: &CheckCtx) -> i32 {
-        self.handle().check(cptr(core), step, c)
+        core.within(|| self.handle().check(cptr(core), step, c))
     }
     unsafe fn apply(&self, core: &FakeCore, c: &ApplyCtx) -> i32 {
-        self.handle().attach(cptr(core), c)
+        core.within(|| self.handle().attach(cptr(core), c))
     }
     unsafe fn attach_without_records(&self, core: &FakeCore, owner: u8) {
         let c = ApplyCtx {
             owner,
             reg: core::ptr::null(),
             base: 0,
+            // the module is at base 0 and its fake image is as far as a fixture puts words (`FakeCore::mem`): 1 MiB covers it
+            size: 0x10_0000,
         };
-        self.handle().attach(cptr(core), &c);
+        core.within(|| self.handle().attach(cptr(core), &c));
     }
     unsafe fn apply_record(
         &self,
@@ -408,10 +478,10 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
         body: *const u8,
         c: &ApplyCtx,
     ) -> i32 {
-        self.handle().apply_record(cptr(core), kind, body, c)
+        core.within(|| self.handle().apply_record(cptr(core), kind, body, c))
     }
     unsafe fn remove(&self, core: &FakeCore, owner: u8) {
-        self.handle().detach(cptr(core), owner);
+        core.within(|| self.handle().detach(cptr(core), owner));
         if R::VACATES_ON_DETACH {
             // the lifecycle vacates a stopped module's rows after its detach (`PlatformTables::vacate_consumer`)
             core.tables()
@@ -419,22 +489,22 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
         }
     }
     unsafe fn attribute(&self, core: &FakeCore, site: u32, id: u32) -> Option<usize> {
-        self.handle().attribute(cptr(core), site, id)
+        core.within(|| self.handle().attribute(cptr(core), site, id))
     }
     unsafe fn diag(&self, core: &FakeCore, words: &[u32; DIAG_WORDS]) {
-        self.handle().diag(cptr(core), words)
+        core.within(|| self.handle().diag(cptr(core), words))
     }
     unsafe fn table_check(&self, core: &FakeCore, used: &RecordMask, out: &mut TableFault) -> u32 {
-        self.handle().table_check(cptr(core), used, out)
+        core.within(|| self.handle().table_check(cptr(core), used, out))
     }
     unsafe fn on_loaded(&self, core: &FakeCore, rec: usize) {
-        self.handle().on_loaded(cptr(core), rec)
+        core.within(|| self.handle().on_loaded(cptr(core), rec))
     }
     unsafe fn tick(&self, core: &FakeCore, phase: u32) {
-        self.handle().tick(cptr(core), phase)
+        core.within(|| self.handle().tick(cptr(core), phase))
     }
     unsafe fn scratch_bytes(&self, core: &FakeCore, keys: &KeysCopy) -> usize {
-        self.handle().scratch_bytes(cptr(core), keys)
+        core.within(|| self.handle().scratch_bytes(cptr(core), keys))
     }
     unsafe fn module_begin(
         &self,
@@ -443,34 +513,34 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
         keys: &KeysCopy,
         scratch: &mut [u8],
     ) {
-        self.handle().module_begin(cptr(core), rec, keys, scratch)
+        core.within(|| self.handle().module_begin(cptr(core), rec, keys, scratch))
     }
     unsafe fn module_commit(&self, core: &FakeCore, rec: usize, c: &ModuleCommitCtx) -> i32 {
-        self.handle().module_commit(cptr(core), rec, c)
+        core.within(|| self.handle().module_commit(cptr(core), rec, c))
     }
     unsafe fn settle(&self, core: &FakeCore, s: &SettleCtx) {
-        self.handle().settle(cptr(core), s)
+        core.within(|| self.handle().settle(cptr(core), s))
     }
     unsafe fn dsp_check_sections(&self, core: &FakeCore, sec: &DspSec, job: &mut Job) -> i32 {
-        self.handle().dsp_check_sections(cptr(core), sec, job)
+        core.within(|| self.handle().dsp_check_sections(cptr(core), sec, job))
     }
     unsafe fn dsp_check_rows(&self, core: &FakeCore, sec: &DspSec) -> i32 {
-        self.handle().dsp_check_rows(cptr(core), sec)
+        core.within(|| self.handle().dsp_check_rows(cptr(core), sec))
     }
     unsafe fn dsp_check_types(&self, core: &FakeCore, sec: &DspSec) -> i32 {
-        self.handle().dsp_check_types(cptr(core), sec)
+        core.within(|| self.handle().dsp_check_types(cptr(core), sec))
     }
     unsafe fn dsp_admit(&self, core: &FakeCore, job: &Job) -> i32 {
-        self.handle().dsp_admit(cptr(core), job)
+        core.within(|| self.handle().dsp_admit(cptr(core), job))
     }
     unsafe fn dsp_claim(&self, core: &FakeCore, c: &mut Claim) {
-        self.handle().dsp_claim(cptr(core), c)
+        core.within(|| self.handle().dsp_claim(cptr(core), c))
     }
     unsafe fn dsp_release(&self, core: &FakeCore, rec: usize) {
-        self.handle().dsp_release(cptr(core), rec)
+        core.within(|| self.handle().dsp_release(cptr(core), rec))
     }
     unsafe fn dsp_clear(&self, core: &FakeCore, rec: usize) -> bool {
-        self.handle().dsp_clear(cptr(core), rec)
+        core.within(|| self.handle().dsp_clear(cptr(core), rec))
     }
     unsafe fn dsp_row_step(
         &self,
@@ -479,98 +549,29 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
         want: &mut u32,
         write: bool,
     ) -> Option<RowWrite> {
-        self.handle().dsp_row_step(cptr(core), rec, want, write)
+        core.within(|| self.handle().dsp_row_step(cptr(core), rec, want, write))
     }
 }
+
+mod owner_box;
+pub use owner_box::OwnerBox;
 
 #[cfg(test)]
-mod payload_tests {
-    use super::*;
-    use dkrt_abi::provider::{ConsumerId, Payloads, Step};
+mod payload_tests;
 
-    /// An owner that takes a payload over three calls (two `Pending`), keeps the first body it saw and refuses kind 9.
-    #[derive(Default)]
-    struct Slow {
-        calls: u32,
-        first_body: Vec<u8>,
-        later_bodies: u32,
-        retired: Vec<u8>,
-    }
-
-    impl Provider<FakeCore> for Slow {
-        fn start_in(_: &FakeCore, slot: &mut core::mem::MaybeUninit<Slow>) -> Result<(), Status> {
-            slot.write(Slow::default());
-            Ok(())
-        }
-    }
-
-    impl Payloads<FakeCore> for Slow {
-        fn check(
-            &mut self,
-            _: &FakeCore,
-            kind: u16,
-            _: &[u8],
-            _: ConsumerId,
-        ) -> Result<(), Status> {
-            if kind == 9 {
-                Err(dkrt_sdk::E_FORMAT)
-            } else {
-                Ok(())
-            }
-        }
-        fn install(
-            &mut self,
-            _: &FakeCore,
-            _: u16,
-            body: Option<&[u8]>,
-            _: ConsumerId,
-        ) -> Result<Step, Status> {
-            match body {
-                Some(b) => self.first_body = b.to_vec(),
-                None => self.later_bodies += 1,
-            }
-            self.calls += 1;
-            Ok(if self.calls < 3 {
-                Step::Pending
-            } else {
-                Step::Done
-            })
-        }
-        fn retire(&mut self, _: &FakeCore, who: ConsumerId) -> Step {
-            self.retired.push(who.get());
-            Step::Done
-        }
-    }
-
-    #[test]
-    fn a_payload_goes_through_the_part_table_with_its_body_on_the_first_call_only() {
-        let core = FakeCore::new();
-        let started = RowBuilder::<Slow>::new("slow")
-            .payloads()
-            .start(&core)
-            .unwrap();
-        let h = &started.handle;
-        assert!(h.has_payloads());
-        let c = cptr(&core);
-        unsafe {
-            assert_eq!(h.payload_check(c, 1, b"x", 4), 0);
-            assert_eq!(h.payload_check(c, 9, b"x", 4), dkrt_sdk::E_FORMAT);
-            assert_eq!(h.payload_install(c, 1, Some(b"abc"), 4), Ok(Step::Pending));
-            assert_eq!(h.payload_install(c, 1, None, 4), Ok(Step::Pending));
-            assert_eq!(h.payload_install(c, 1, None, 4), Ok(Step::Done));
-            assert_eq!(h.payload_retire(c, 4), Step::Done);
-            let slow = &*(h.instance() as *const Slow);
-            assert_eq!(slow.first_body, b"abc");
-            assert_eq!(slow.later_bodies, 2);
-            assert_eq!(slow.retired, [4]);
-        }
-    }
-}
-
-/// `Provider::start_in` as the lifecycle runs it: the tables hand out handles to `SERVICE_PACKAGE` for the call.
+/// `Provider::start_in` as the lifecycle runs it: the tables hand out handles to `SERVICE_PACKAGE` for the call. The slot is placed in `core`'s map first, because the service
+/// converts the addresses of its own state while it starts; `Provider::stop` of the box ends it (`RowBuilder` releases the placement); a refused start releases it here.
 pub fn start_in_as_service<P: Provider<FakeCore>>(
     core: &FakeCore,
     slot: &mut core::mem::MaybeUninit<P>,
 ) -> Result<(), Status> {
-    starting(core, || P::start_in(core, slot))
+    crate::contract::assert_locked("a service started");
+    core.addresses()
+        .place(slot.as_mut_ptr() as *mut u8, core::mem::size_of::<P>());
+    let started = core.within(|| starting(core, || P::start_in(core, slot)));
+    if started.is_err() {
+        // a refused start leaves nothing placed: the caller frees the slot
+        core.addresses().release(slot.as_mut_ptr() as *mut u8);
+    }
+    started
 }

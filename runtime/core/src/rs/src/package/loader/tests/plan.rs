@@ -1,5 +1,6 @@
 //! The boot plan: captured tables, provider search, admission and the keys the services number.
 use super::*;
+use dkrt_abi::core_api::ItemsTooSmall;
 
 #[test]
 fn a_provider_whose_table_does_not_parse_is_still_tried_and_never_meets_a_need() {
@@ -339,5 +340,81 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
             ),
             0
         );
+    }
+}
+
+/// A table with the keys of one machine and `exports` exports: what a content module that declares shortcut tables has.
+fn table_with_exports(exports: usize) -> Vec<u8> {
+    use dkheader::{write_table, Pair, Table};
+    let items: Vec<Pair> = (0..exports)
+        .map(|i| Pair {
+            a: 0x100 + i as u32,
+            b: 0x40 * i as u32,
+        })
+        .collect();
+    let t = Table {
+        groups: &[dkheader::Group::of_kind(
+            dkheader::SERVICE_MACHINE,
+            dkheader::KIND_MACHINE,
+            &[0x100],
+        )],
+        exports: &items,
+        ..Default::default()
+    };
+    let mut bytes = vec![0u8; dkheader::table_size(&t)];
+    write_table(&t, &mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+fn header_items_copies_the_items_of_a_tag_of_an_accepted_module() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    // a module with a good many exports (the shortcut tables take four) keeps them all in the kept table
+    let table = table_with_exports(24);
+    unsafe {
+        let mut l = loader(Init::Ok);
+        l.reset_plan();
+        l.tables.keep(0, &table);
+        l.tables.set_accepted(0, true);
+        let mut exports = [0u8; 24 * 8];
+        assert_eq!(
+            l.header_items(0, dkheader::tag::EXPORTS, &mut exports),
+            Ok(24)
+        );
+        let parsed = dkheader::PackageHeader::parse(&table).unwrap();
+        assert_eq!(parsed.items(dkheader::tag::EXPORTS).unwrap().1, &exports);
+        assert_eq!(&exports[..4], &0x100u32.to_be_bytes());
+    }
+}
+
+#[test]
+fn header_items_gives_nothing_for_an_absent_tag_or_a_refused_index_and_an_error_for_a_small_buffer()
+{
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let table = table_with_exports(2);
+    unsafe {
+        let mut l = loader(Init::Ok);
+        l.reset_plan();
+        l.tables.keep(0, &table);
+        l.tables.keep(1, &table);
+        l.tables.set_accepted(0, true);
+        let mut out = [0xEEu8; 2 * 8];
+        // a tag the table does not carry (the table lists no hooks), a module the plan refused, a row with no table, an index past the selection
+        assert_eq!(l.header_items(0, dkheader::tag::HOOKS, &mut out), Ok(0));
+        assert_eq!(l.header_items(1, dkheader::tag::EXPORTS, &mut out), Ok(0));
+        assert_eq!(l.header_items(2, dkheader::tag::EXPORTS, &mut out), Ok(0));
+        assert_eq!(
+            l.header_items(BOOT_ROWS as u32, dkheader::tag::EXPORTS, &mut out),
+            Ok(0)
+        );
+        // one byte short: no partial item is written
+        let mut short = [0xEEu8; 2 * 8 - 1];
+        assert_eq!(
+            l.header_items(0, dkheader::tag::EXPORTS, &mut short),
+            Err(ItemsTooSmall)
+        );
+        assert!(short.iter().all(|b| *b == 0xEE));
+        assert!(out.iter().all(|b| *b == 0xEE));
+        assert_eq!(l.header_items(0, dkheader::tag::EXPORTS, &mut out), Ok(2));
     }
 }

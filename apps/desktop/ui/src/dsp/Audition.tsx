@@ -9,7 +9,7 @@ import { deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-pro
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { FsHost } from '@digi/workbench-core/host/host.ts';
 import type { CheckTakes, TargetRunPublisher } from '@digi/workbench-core/host/target-fixture.ts';
-import type { Clock, MidiSink } from '@digi/dk-session';
+import type { Clock } from '@digi/dk-session';
 import type { TestProjectJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { ProvisionPort } from '@digi/workbench-core/audition/provision.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -19,6 +19,7 @@ import type { MonitorState } from '../remote/audio';
 import { auditionMedia } from './audition-media';
 import ComparisonAudio from './ComparisonAudio';
 import TargetTest from './TargetTest';
+import { errorText } from '@digi/error-text';
 import '../analyzer/analyzer-panel.css';
 
 const AnalyzerPlot = lazy(() => import('../analyzer/AnalyzerPlot'));
@@ -40,12 +41,11 @@ export interface AuditionTarget {
   openRunFolder?(run: string): Promise<void>;
   /** Where the target test records the project it will restore. */
   journal: TestProjectJournal;
-  /** The target's MIDI input, for the notes of a target scenario's `[stimulus]`. */
-  midi?: MidiSink;
+  /** Keeps others' MIDI off the target until the returned call: it would sound in what is recorded. `failed`: the work did not finish. */
+  quiet(): (failed?: boolean) => void;
 }
 
 const labels = ['A · Dry', 'B · Wet'] as const;
-const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 const level = (value: number) => (value ? dbfs(value).toFixed(1) : '−∞');
 type Recording = { take: EffectTake; media: ReturnType<typeof auditionMedia> };
 
@@ -62,7 +62,11 @@ export function createAuditionState(target: AuditionTarget, module: string, [bus
     beginOperation() {
       if (busy()) return;
       setBusy(true);
-      return () => setBusy(false);
+      const quiet = target.quiet();
+      return (failed?: boolean) => {
+        quiet(failed);
+        setBusy(false);
+      };
     },
     chooseInput(id: string) {
       if (id === inputId()) return;
@@ -84,14 +88,13 @@ export function createAuditionState(target: AuditionTarget, module: string, [bus
 
 type AuditionState = ReturnType<typeof createAuditionState>;
 
-type EmulatorSource = Extract<AuditionTarget['source'], { kind: 'emulator' }>;
 type UsbSource = Extract<AuditionTarget['source'], { kind: 'usb' }>;
 
 export default function Audition(props: { state: AuditionState; showEmulatorTest?: boolean }) {
   const source = props.state.target.source;
   return (
     <Show
-      when={source.kind === 'emulator' ? (source as EmulatorSource) : undefined}
+      when={source.kind === 'emulator' ? source : undefined}
       keyed
       fallback={<UsbTakes state={props.state} source={source as UsbSource} />}
     >
@@ -192,11 +195,11 @@ function Takes(props: {
         setDry(next);
       } else setWet(next);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(message(cause));
+      if (!lifetime.signal.aborted) setError(errorText(cause));
     } finally {
       batch(() => {
         setRecording(undefined);
-        release();
+        release(!!error());
       });
     }
   }
@@ -207,7 +210,7 @@ function Takes(props: {
     try {
       await target.saveWav(recording.media.wav, `${stem}-${kind}.wav`);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Could not save WAV. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Could not save WAV. ${errorText(cause)}`);
     }
   }
 

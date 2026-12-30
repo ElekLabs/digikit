@@ -3,7 +3,7 @@
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { createDkProfLoader } from '../src/dkprof-env';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
-import { createEmulatorNames } from '../src/log-names-backend';
+import { createEmulatorNames } from '../src/log/log-names-backend';
 import { PREVIEW_INDEX } from './runtime-log-mock';
 
 const entry = (addr: number, size: number, name: string, module?: string) => ({

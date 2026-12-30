@@ -101,11 +101,11 @@ def install() -> Prof:
     global PROF
     if PROF is not None:
         return PROF
+    from tools.control import emu_session as H
     from tools.patchkit import pk_digikit_project as P
     from tools.patchkit import pk_digikit_scen as S
     from tools.patchkit import pk_dkrt_boot as B
     from tools.patchkit import pk_dkrt_machine as M
-    from tools.patchkit import pk_harness as H
 
     p = PROF = Prof()
     p.wrap(B.Env, "build_image", "image build+patch")

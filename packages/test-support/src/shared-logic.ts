@@ -1,4 +1,3 @@
-// device-literals: allow
 import type { Device } from './firmware-inputs.ts';
 
 /**

@@ -18,8 +18,27 @@ export function memoryBlobStore(): BlobStore {
   };
 }
 
+/** Values by key that survive a structured clone (a File System Access handle is one), asynchronous. */
+export interface ValueStore<T> {
+  get(key: string): Promise<T | undefined>;
+  put(key: string, value: T): Promise<void>;
+}
+
 /** One IndexedDB object store (`database`, `objectStore`) of byte arrays. */
 export function indexedDbBlobStore(database: string, objectStore: string): BlobStore {
+  return indexedDbStore<Uint8Array>(database, objectStore);
+}
+
+/** One IndexedDB object store (`database`, `objectStore`) of structured-clone values. */
+export function indexedDbValueStore<T>(database: string, objectStore: string): ValueStore<T> {
+  const { get, put } = indexedDbStore<T>(database, objectStore);
+  return { get, put };
+}
+
+function indexedDbStore<T>(
+  database: string,
+  objectStore: string,
+): ValueStore<T> & { delete(key: string): Promise<void> } {
   const open = () =>
     new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(database, 1);
@@ -42,7 +61,7 @@ export function indexedDbBlobStore(database: string, objectStore: string): BlobS
     }
   };
   return {
-    get: async (key) => (await run<Uint8Array | undefined>('readonly', (s) => s.get(key))) ?? undefined,
+    get: async (key) => (await run<T | undefined>('readonly', (s) => s.get(key))) ?? undefined,
     put: async (key, value) => void (await run('readwrite', (s) => s.put(value, key))),
     delete: async (key) => void (await run('readwrite', (s) => s.delete(key))),
   };

@@ -4,13 +4,11 @@
 // section that nothing open can have. The app always has a workspace open after this.
 import { emulatorOf } from '@digi/workbench-core/host/workspace.ts';
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
-import type { DocumentFacts } from '../session-state';
+import type { DocumentFacts, SessionFacts } from '../session-state';
 import type { NativeFacts } from '../target/target';
-import { startupPlan } from '../../startup-plan';
-import { ask, cancelled, makePlan, type Outcome, type Step } from '../plan';
-import type { Answers } from '../plan';
+import { startupPlan } from '../../startup/startup-plan';
+import { ask, cancelled, makePlan, type Outcome, type Step, type Answers } from '../plan';
 import type { Command, CommandKind } from '../command';
-import type { SessionFacts } from '../session-state';
 import type { Admission } from './rule';
 import { fileName, startSteps } from './boot';
 import { replaceWithFirmware, unsavedSpec } from './create';
@@ -101,7 +99,7 @@ export function starting(facts: SessionFacts, command: Command, answers: Answers
       const boot: Step[] =
         plan.boot && document.emulator && !owned ? startSteps(emulatorOf(document).firmware.path) : [];
       return makePlan(
-        'Starting emulator',
+        boot.length ? 'Starting emulator' : 'Opening workspace',
         [
           { kind: 'setDocument', workspace: plan.workspace },
           ...recoverySteps(facts, plan.workspace),

@@ -47,9 +47,9 @@ test('a load posts the file to the runtime worker and resolves with its reply; t
     workers.made.map((w) => w.kind),
     ['runtime'],
   );
-  const posted = workers.made[0]!.posted.map((p) => p.message as Posted);
-  assert.equal(posted[0]!.type, 'load');
-  assert.equal(posted[0]!.generation, 1);
+  const posted = workers.made[0].posted.map((p) => p.message as Posted);
+  assert.equal(posted[0].type, 'load');
+  assert.equal(posted[0].generation, 1);
   assert.deepEqual(wasm.asked, [], 'a load needs no wasm from the page');
 });
 
@@ -59,7 +59,7 @@ test('updates of an older load are dropped, those of the current one reach the p
   const runtime = browserRuntime((u) => updates.push(u), { workers, wasm: memoryWasmSource() });
   await runtime.load(new Uint8Array(4), 'a.syx');
   await runtime.load(new Uint8Array(4), 'b.syx'); // generation 2
-  const worker = workers.made[0]!;
+  const worker = workers.made[0];
   worker.reply({ type: 'snapshot', snapshot: snapshot(10), generation: 1 });
   worker.reply({ type: 'snapshot', snapshot: snapshot(20), generation: 2 });
   assert.deepEqual(
@@ -87,10 +87,10 @@ test('pause, resume and stop are posted with the generation; dispose ends the wo
   runtime.resume();
   runtime.resume(); // already running: nothing is posted
   await runtime.stop();
-  const types = workers.made[0]!.posted.map((p) => (p.message as Posted).type);
+  const types = workers.made[0].posted.map((p) => (p.message as Posted).type);
   assert.deepEqual(types, ['load', 'pause', 'resume', 'stop']);
   runtime.dispose();
-  assert.equal(workers.made[0]!.terminated, true);
+  assert.equal(workers.made[0].terminated, true);
 });
 
 test('a coupled load with a core that cannot split takes the single worker: the core comes from the wasm source, the audio port goes to the worker', async () => {
@@ -108,7 +108,7 @@ test('a coupled load with a core that cannot split takes the single worker: the 
   channel.port1.close();
   channel.port2.close();
   assert.equal(got.status.icount, 2);
-  const types = workers.made[0]!.posted.map((p) => (p.message as Posted).type);
+  const types = workers.made[0].posted.map((p) => (p.message as Posted).type);
   assert.deepEqual(types, ['audio-port', 'load-coupled']);
   assert.deepEqual(
     workers.made.map((w) => w.kind),

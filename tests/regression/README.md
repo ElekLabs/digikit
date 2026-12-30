@@ -10,19 +10,18 @@ time (the stock project may run files in parallel, `REGRESSION_JOBS`, set by the
 | --- | --- | --- |
 | `dt2/` | `stock` | Stock DT2 1.17 UI and transport goldens, zero DSP |
 | `scenarios/` | `fx-dn2`, `fx-dt2` | Stock FX oracles (see [scenarios/README.md](scenarios/README.md)) |
-| `../emulator-contract/` | `emulator-contract-tests` | The controller contract suite with `emulator/checkpoint-resume`: boot and restore, input injection, events, the card mirror (one file per guarantee; [TESTING.md](../../docs/TESTING.md), "contract") |
-| `emulator/` | `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | Emulator checks that belong to no module: checkpoint resume, stock-firmware reply record, SHARC instruction semantics (one folder and `project.json` each) |
-| `runtime/` | none | Helpers only (daemon, card, UI and module-install kits) |
+| `../../packages/emulator/tests/` | `emulator-daemon-tests`, `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | The emulator's device tests, one folder and `project.json` each, owned by the emulator crates: the daemon (boot and restore, input injection, events, the card mirror), checkpoint resume, the stock-firmware reply record, SHARC instruction semantics ([TESTING.md](../../docs/TESTING.md), "Test files") |
+| `runtime/` | none | Helpers (daemon, card, UI and module-install kits) and the `*.contract.test.ts` beside each (project `regression-host`) |
 | `host/` | none (root `regression-host`) | Mocked helper tests, no daemon or firmware |
 
 Device tests for a module live in its `tests/` directory as `*.device.test.ts` (patched runtime on DT2 1.17
 and DN2 1.12). The owner's `project.json` lists them in `metadata.runtimeAcceptance`, with paths relative
 to that project. A record with `dksampleWasm: true` makes the target depend on `dksample:wasm`, which builds
-`apps/web/public/dksample.wasm`; `dkprofWasm: true` does the same with `dkprof:wasm` and `apps/web/public/dkprof.wasm`. A test whose imports reach `runtime/transfer-cli.ts` (it runs `wb transfer`) or `packages/test-support/src/module-path.ts` (`moduleStorePathOf`, which decodes the header with the wasm) depends on `patchkit:wasm` and keys on `apps/web/public/patchkit.wasm` without a flag (`PATCHKIT_WASM_USERS` in `tools/nx/device-test-keys.mjs`). Python tools a record lists in `sources` are hashed with the `tools.*` files they import (`tools/nx/py-imports.mjs`); a test that runs a new Python tool must list it there. Runtime acceptance belongs to `runtime/core/tests/project.json`
-(`core/runtime-tests`) except CF-only service commands and settings, owned by nested `service-commands/project.json`
+`apps/web/public/dksample.wasm`; `dkprofWasm: true` does the same with `dkprof:wasm` and `apps/web/public/dkprof.wasm`. A test whose imports reach `runtime/transfer-cli.ts` (it runs `wb transfer`) or `tests/regression/runtime/module-install.ts`, or whose record declares a pack and whose imports reach `packages/test-support/src/module-path.ts` (`moduleStorePathOf`, which decodes the header with the wasm), depends on `patchkit:wasm` and keys on `apps/web/public/patchkit.wasm` without a flag; a record that declares no pack but packs synthesised modules (`packSynth`) sets `patchkitWasm: true` (`PATCHKIT_WASM_USERS` and `PATCHKIT_WASM_DECODER` in `tools/nx/device-test-keys.mjs`). Python tools a record lists in `sources` are hashed with the `tools.*` files they import (`tools/nx/py-imports.mjs`); a test that runs a new Python tool must list it there. Runtime acceptance belongs to `runtime/core/tests/project.json`
+(`core/runtime-reload-tests`) except CF-only service commands and settings, owned by nested `service-commands/project.json`
 and `settings/project.json` (`core/runtime-service-tests` and `core/runtime-settings-tests`). Run an owner's
 `test-device` directly; `module:check core/runtime` discovers all owners. Checks that run over
-every shipped module live in `tests/conformance/`; its load cells (`load-dt2.device.test.ts`, `load-dn2.device.test.ts`) upload each run-time
+every shipped module live in `tests/conformance/`; its load cells (`load.device.test.ts`) upload each run-time
 module and checks persistence, contract, registration and faults. `DIGI_CONFORMANCE_MODULES` (comma-separated
 module ids) limits it; unset runs all.
 
@@ -56,7 +55,9 @@ Running `pnpm --filter @digi/regression test:*` or Vitest directly builds nothin
   `DIGI_RUNTIME_MODULES`). Runtime cases need `input-probe`, `remote`, `svc-echo` and `debug` (the log: every cell that reads it
   selects `digikit/debug` first, `installWithDebug` in `runtime/debug-install.ts`); the load cells need every run-time module. The gate packs them itself. By hand:
   `pnpm nx:pilot run digikit/pluck:pack` (artifacts in `dist/modules/<dev>/<leaf>.dkm`).
-- DT2 card samples at `out/runs/patchkit/samples` (`tools.emulator.card_check.make_samples`).
+- DT2 card samples at `out/runs/patchkit/samples` (`tools.emulator.card_check.make_samples`). The folder is for the test
+  sounds only. All lanes share it. A patchkit cell mounts its own folder, not this one
+  ([testing](../../docs/TESTING.md) "Card folders").
 - Sample cases also need `apps/web/public/dksample.wasm`. The Nx target `dksample:wasm` builds it for records with
   `dksampleWasm: true`; by hand use `mise run wasm:dksample`.
 - plusdrive is built by the Nx target `plusdrive-format:cli` into `dist/plusdrive/plusdrive` (`DIGI_PLUSDRIVE` overrides the path).
@@ -76,26 +77,26 @@ UI scenarios"). A golden changes only with a reason; review the diff.
 
 ## Runtime workflows
 
-Module device tests: `core/runtime` (`service-commands`, `transfer-live`, `samples-live` on DT2,
+Module device tests: `core/runtime` (`service-commands`, `samples-live` on DT2,
 `samples-store-live` on DN2, `modules-capacity`, upload, settings and crash tests), `core/input`
 (`input-adapter`), `modules/tool/digikit/remote` (`remote-input`), `modules/tool/digikit/debug` and `modules/tool/digikit/probe`. Those workflows use a
 fresh runtime daemon for each device case.
 
-FX route acceptance on both devices lives in `services/fx/tests/device/fx-routes-persist.device.test.ts`
-(the SETTINGS row, the stock choice popups, a pick without a restart, its persistence across a restart and PCM; the full send bus is a host test of `services/fx`), and `services/fx/tests/device/fx-track-route*.device.test.ts`
+FX route acceptance on both devices lives in `services/fx/tests/routes/route-persistence.device.test.ts`
+(the DIGIKIT menu row, the stock choice popups, a pick without a restart, its persistence across a restart and PCM; the full send bus is a host test of `services/fx`), and `services/fx/tests/send/track-send-*.device.test.ts`
 (track SEND pages, amounts, kit loads and project-byte controls). These replace the Python `fxroute` and
 `fxroutes` scenarios. Independent cases reload clean card baselines in an owned daemon; apply/restart cases
-preserve the guest's writes. Track SEND's image without the page hook closes before its image with the hook
-starts. The device profile (`fxProfile`), the settings seed of a card (`seedSettingsCard`), the project-byte controls (`lockCheck`), the send analysis (`addedFactorOf`) and the OLED frame renderer (`renderShots`) are TypeScript helpers in `tests/regression/runtime/` and `packages/test-support`; their host tests are `tests/regression/host/fx-route-data.test.ts` and `packages/test-support/tests/oled-png.test.ts`.
+preserve the guest's writes. `send-pcm.device.test.ts` there proves the sound of a send, and `stock-parity.device.test.ts` compares the
+image without a content module with the untouched firmware. The device profile (`fxProfile`), the settings seed of a card (`seedSettingsCard`), the project-byte controls (`lockCheck`), the send analysis (`addedFactorOf`) and the OLED frame renderer (`renderShots`) are TypeScript helpers in `tests/regression/runtime/` and `packages/test-support`; their host tests are `tests/regression/host/fx-route-data.test.ts` and `packages/test-support/tests/oled-png.test.ts`.
 
 The gate prepares the complete card inventories, including renamed effect packs; manual runs need those
 prepared artifacts, the plusdrive builder and the native patchkit CLI used by store dump.
 
-`emulator/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `emulator/sharc-semantics/sharc-semantics.device.test.ts`
+`packages/emulator/tests/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `packages/emulator/tests/sharc-semantics/sharc-semantics.device.test.ts`
 runs the SHARC probe modules and compares RECIPS, RSQRTS and the dsp-facts values with the device measurements
 in `tests/fixtures/sharc/`.
 
-The rig, the daemon start, the card builders, the write safety and the guest readers live in `packages/test-support/src/{emulator,rig,card,safety,guest}/` (import `@digi/test-support/<folder>/<file>`); the old paths under `tests/regression` are one-line re-exports of them, and `runtime/rig/runtime-rig.ts` is the wrapper that gives the rig the trace replay (`RigHost`), which stays here. `cards.cardImage` is a fresh rig's own first card.
+The rig, the daemon start, the card builders, the write safety and the guest readers live in `packages/test-support/src/{emulator,rig,device,card,safety,guest}/` (import `@digi/test-support/<folder>/<file>`; everything that can start a daemon or boot firmware is in `device/`, the one entry `@digi/test-support/device`, which unit and contract tests never import); the old paths under `tests/regression` are one-line re-exports of them, and `device/runtime-rig.ts` here is the wrapper that gives the rig the trace replay (`RigHost`), which stays here. `cards.cardImage` is a fresh rig's own first card.
 
 Helpers in `runtime/devices.ts`, `runtime/rig/`, `ready.ts`, `waits.ts`, `module-artifact.ts`, `module-install.ts`, `artifacts.ts`, `protocol.ts`:
 
@@ -126,8 +127,8 @@ the session ID even when they run outside the test body. Failed operations also 
 Stock restart and instruction-step waits are rejected for runtime sessions. Cleanup cancels protocol requests
 and closes the owned daemon.
 
-`transfer-live` runs `wb transfer` (`runtime/transfer-cli.ts`) for install with the services the module needs, delete and
-protocol restart, then checks the store (modules and `services/*.dks`), the mirror hash, `card.folder` metadata and the next boot.
+`transfer-live` (`packages/workbench-core/tests/transfer/transfer-live.device.test.ts`) runs `wb transfer` (`runtime/transfer-cli.ts`) for install with the services the module needs, delete and
+protocol restart, then checks the store (modules and `services/*.dks`) and that the restart ends on a new boot. The boot with a deleted selection is the runtime's: `manager_assembly_tests.rs` and `module-selection.device.test.ts`.
 
 `input-adapter` and `remote-input` check semantic KEY navigation, TURN delivery and decoder acceptance, not
 vendor parameter changes. Exact remote pacing is checked by the host C unit

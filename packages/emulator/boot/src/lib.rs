@@ -22,6 +22,7 @@ pub mod panel_leds;
 pub mod pcm_play;
 mod pcprobe;
 mod peer_service;
+mod peer_wire_log;
 mod ram_clear;
 mod runtime;
 mod softfloat;

@@ -1,0 +1,42 @@
+{
+  "effects": [
+    {
+      "id": "echo",
+      "knobs": [
+        {
+          "default": 64,
+          "display": 0,
+          "max": 127,
+          "min": 0,
+          "name": "Time",
+          "short": "TIME"
+        },
+        {
+          "default": 40,
+          "display": 0,
+          "max": 127,
+          "min": 0,
+          "name": "Feedback",
+          "short": "FDBK"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 3,
+          "min": 0,
+          "name": "Mode",
+          "short": "MODE"
+        }
+      ],
+      "mix": 127,
+      "tab": "ECH",
+      "title": "Demo Echo"
+    }
+  ],
+  "machines": [],
+  "module": "test/demo-fx",
+  "params": {
+    "dn2": [],
+    "dt2": []
+  }
+}

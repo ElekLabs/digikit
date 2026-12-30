@@ -4,6 +4,17 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module::ModuleEntry;
 use dkrt_sdk::{E_IMPORT, E_INIT};
 
+impl ModuleRecord {
+    /// A record for module `rec` that nothing frees, with no settings part (the host tests have no arena block to lay one in). The index holds records, so a
+    /// test that fills it with a bare `ModuleEntry` has the package's reads of the record's own fields run past the entry.
+    pub(crate) fn leaked_for_test(rec: usize) -> &'static mut ModuleRecord {
+        let mut r = std::boxed::Box::new(unsafe { core::mem::zeroed::<ModuleRecord>() });
+        r.entry = ModuleEntry::new();
+        r.rec = rec as u8;
+        std::boxed::Box::leak(r)
+    }
+}
+
 fn record_in(mem: &mut Vec<u64>, layout: RecordBlock) -> *mut ModuleRecord {
     *mem = vec![0u64; (layout.bytes() as usize).div_ceil(8)];
     let blk = Block {
@@ -47,7 +58,7 @@ fn the_settings_part_lies_behind_the_record_when_the_block_has_one() {
     let layout = RecordBlock::new(64, Some((100, 2)));
     let mut mem = Vec::new();
     let r = unsafe { &mut *record_in(&mut mem, layout) };
-    let (rec_at, part) = (r as *mut ModuleRecord as usize, r.ui_part() as usize);
+    let (rec_at, part) = ((r as *mut ModuleRecord).addr(), r.ui_part() as usize);
     assert_eq!(part - rec_at, layout.ui_from_record() as usize);
 }
 

@@ -1,0 +1,100 @@
+// The modules of a card that the runtime refused because they were built for another runtime or ABI, and what the workbench can do about each.
+// The runtime is the judge: this reads only the load codes it reports (`E_CONTRACT`, `E_SVC_ABI`) and the card's rows; it holds no acceptance rule of its own.
+// It also owns what "out of date" means on the Transfer page (`isOutOfDate`), over the rows of the list.
+import { E_CONTRACT, E_SVC_ABI, moduleReason, stateModule, type ModuleState } from '@digi/dk-session';
+import type { TransferRow, TransferView } from './transfer-types.ts';
+import { loadsName } from './loads-name.ts';
+
+/** The load codes of a module built for another runtime or ABI: a rebuild from the library can fix them (every other refusal needs another remedy). */
+export const STALE_CODES: readonly number[] = [E_CONTRACT, E_SVC_ABI];
+
+/** The module's load result says the runtime refused it as built for another runtime or ABI. */
+export const isStale = (state: Pick<ModuleState, 'result'>): boolean => STALE_CODES.includes(state.result);
+
+/** The stale modules of a boot: `update` the library ids that can be rebuilt and installed, `noSource` the card paths with no library entry to rebuild from. */
+export interface StaleModules {
+  update: string[];
+  noSource: string[];
+}
+
+export const NO_STALE_MODULES: StaleModules = { update: [], noSource: [] };
+
+/** The card row whose file the LOADS `name` names. */
+const rowOf = (name: string, rows: readonly TransferRow[]) =>
+  rows.find((r) => r.card_path && loadsName(r.card_path) === loadsName(name));
+
+/** A module the boot did not load. */
+export interface BootFailure {
+  label: string;
+  reason: string;
+  /** Refused as built for another runtime or ABI. */
+  stale: boolean;
+  /** The runtime word its file was built for, where the card's header gave it. */
+  built?: number;
+}
+
+/** The failed modules of `loadStates`, each with its reason. */
+export function bootFailures(loadStates: readonly ModuleState[], cardRows: readonly TransferRow[]): BootFailure[] {
+  return loadStates
+    .filter((state) => state.result < 0)
+    .map((state) => {
+      const built = rowOf(state.name, cardRows)?.built_runtime;
+      return {
+        label: stateModule(state),
+        reason: moduleReason(state) ?? `error ${state.result}`,
+        stale: isStale(state),
+        ...(built === undefined ? {} : { built }),
+      };
+    });
+}
+
+/**
+ * The refused-as-stale modules of `loadStates`, sorted by what can be done: a card file that a library module built (`id`) is to be rebuilt and installed; a file with
+ * no library entry (a card-only file, or a name no row has) cannot be rebuilt here and is named by its card path.
+ */
+export function staleModules(loadStates: readonly ModuleState[], cardRows: readonly TransferRow[]): StaleModules {
+  const update: string[] = [];
+  const noSource: string[] = [];
+  for (const state of loadStates.filter(isStale)) {
+    const row = rowOf(state.name, cardRows);
+    // by the header id, also when the refused file is a second copy
+    const id = row?.id ?? row?.second_copy;
+    if (id) {
+      if (!update.includes(id)) update.push(id);
+    } else {
+      const path = row?.card_path ?? `modules/${state.name}`;
+      if (!noSource.includes(path)) noSource.push(path);
+    }
+  }
+  return { update, noSource };
+}
+
+/**
+ * The card file of this row is out of date: this runtime does not load it because it was built for another one, or it differs from a library build that
+ * could replace it (one that is not older than it, and that the runtime loads).
+ */
+export const isOutOfDate = (
+  r: Pick<TransferRow, 'on_card' | 'other_runtime' | 'card_newer' | 'library_old'>,
+): boolean => r.other_runtime !== undefined || (r.on_card === 'other version' && !r.card_newer && !r.library_old);
+
+/** Whether an install of the library row would update an out-of-date file: the type is known, the service check passes, and it neither downgrades nor
+ * puts back a build the runtime does not load. */
+const replaceable = (r: TransferRow): boolean =>
+  r.group !== null && !r.service_refusal && !r.card_newer && !r.library_old;
+
+/** The out-of-date modules of the list: `replace` the library rows an install can update, `kept` how many it cannot, `notInLibrary` the card files with no library module. */
+export interface OutOfDate {
+  replace: TransferRow[];
+  kept: number;
+  notInLibrary: number;
+}
+
+export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only'>): OutOfDate {
+  const old = view.modules.filter(isOutOfDate);
+  const replace = old.filter(replaceable);
+  return {
+    replace,
+    kept: old.length - replace.length,
+    notInLibrary: view.card_only.filter((r) => r.not_in_library && isOutOfDate(r)).length,
+  };
+}

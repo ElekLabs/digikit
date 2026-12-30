@@ -3,18 +3,25 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <dk/platform/ui.h>
+#include "../../../include/dk_ui_core.h"
 #include "../../../src/tick.h"
+
+/* the runtime's running source (tests/c/owner_runtime.c) */
+uint32_t rt_source(void);
+void rt_set_source(uint32_t s);
 
 /* ---- part 1: the table ---- */
 
 static ui_ticks ts;
 static int calls[6];
+static uint32_t seen[6]; /* the running source inside the callback */
 static uint32_t stop_after[6];
 
 static void cb(void *ctx)
 {
     int id = (int)(intptr_t)ctx;
     calls[id]++;
+    seen[id] = rt_source();
     if (stop_after[id] && calls[id] >= (int)stop_after[id])
         ui_ticks_set(&ts, 0, cb, ctx, 0, 0);
 }
@@ -56,6 +63,16 @@ int tk_calls(int id)
 void tk_stop_after(int id, uint32_t n)
 {
     stop_after[id] = n;
+}
+/* The running source inside the callback of timer `id`. */
+uint32_t tk_seen(int id)
+{
+    return seen[id];
+}
+/* A timer of the core modules' handle (no module behind it). */
+int tk_set_core(int id, uint32_t ms, uint32_t now)
+{
+    return ui_ticks_set(&ts, (uintptr_t)dk_ui_core_handle(), cb, (void *)(intptr_t)id, ms, now);
 }
 /* A timer of `owner` (the id as the context). */
 int tk_set_owned(uintptr_t owner, int id, uint32_t ms, uint32_t now)

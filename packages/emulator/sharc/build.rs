@@ -34,7 +34,7 @@ fn seed_tables() {
             })
             .collect();
         assert_eq!(vals.len(), 128, "{name} must have 128 entries");
-        let _ = write!(out, "pub static {name}: [u8; 128] = {vals:?};\n");
+        let _ = writeln!(out, "pub static {name}: [u8; 128] = {vals:?};");
     }
     let dest = Path::new(&env::var("OUT_DIR").expect("out dir")).join("seed_tables.rs");
     std::fs::write(dest, out).expect("write seed_tables.rs");

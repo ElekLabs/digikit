@@ -529,6 +529,8 @@ def test_sharc_batch_routes_semantic_names_and_keeps_the_db_read_only(
     )
     inventory = sharc_catalog.DspImg()
     inventory.fn = {a: (a + 0x10, 1, f"fn_{a:x}", "") for a in (0x10, 0x20, 0x30)}
+    # The committed names are of the real image; this database is made up.
+    monkeypatch.setattr(sharc_catalog.sharc_names, "finding_names", lambda _: {})
     with db:
         db.execute("BEGIN IMMEDIATE")
         sharc_catalog.write_function_index(image, "peer", inventory, {}, db)
@@ -545,7 +547,7 @@ def test_sharc_batch_routes_semantic_names_and_keeps_the_db_read_only(
     row = db.execute(
         "SELECT name FROM function_names WHERE entry=?", (0x10,)
     ).fetchone()
-    assert row == (name,)
+    assert row == ("~" + name,)  # the anchor is not marked V: a guess
     assert path.read_bytes() == published
     assert not list(path.parent.glob("*.notes.sqlite"))
 
@@ -614,4 +616,28 @@ def test_build_uses_the_profile_programs_and_legacy_pair(monkeypatch):
     assert calls == [
         (("dt2-1.17", "dn2-1.12"), {"peer": False}),
         (("dt2-1.17", "dn2-1.12"), {}),
+    ]
+
+
+def test_an_ai_note_is_a_line_of_its_own_and_no_part_of_a_name(store_db, monkeypatch):
+    db, path, _, _, _ = store_db
+    image = path.stem
+    monkeypatch.setattr(dsp_query, "port_anchors", lambda _: [])
+    db.execute(
+        "CREATE TABLE function_notes (image TEXT, function_sw INTEGER, role TEXT, "
+        "summary TEXT, reads TEXT, writes TEXT, confidence TEXT, evidence TEXT, "
+        "author TEXT, created TEXT)"
+    )
+    db.execute(
+        "INSERT INTO function_notes(image, function_sw, role, summary) "
+        "VALUES (?, 16, 'made-up mixer', 'adds')",
+        (image,),
+    )
+    db.execute("UPDATE functions SET n_insns=1, is_leaf=0")
+    db.commit()
+    img = fw.Sharc(image)
+    assert "mixer" not in img.label(0x10)
+    lines = dsp_query.cmd_fn(img, "000010")
+    assert [line for line in lines if "mixer" in line] == [
+        "AI note, not checked: made-up mixer: adds"
     ]

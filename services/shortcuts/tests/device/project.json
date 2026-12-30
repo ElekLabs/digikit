@@ -15,7 +15,8 @@
         "modules": [
           "test/shortcut-demo",
           "core/services/shortcuts"
-        ]
+        ],
+        "sources": ["sdk/decl/services/shortcuts.toml"]
       }
     ]
   }

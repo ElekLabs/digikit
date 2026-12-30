@@ -1,7 +1,7 @@
 [module]
 id = "test/project-user"
 version = "0.1.0"
-name = "Project service user"
+name = "Project user"
 category = "test"
 type = "raw"
 author = "digikit"

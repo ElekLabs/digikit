@@ -11,7 +11,7 @@ await useFitWasm();
 // The pure logic of the Transfer page (packages/workbench-core/src/transfer/transfer-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { PROVIDER_MAX } from '@digi/workbench-core/modules/services.ts';
+import { PROVIDER_MAX } from '@digi/dk-session';
 import {
   DONE_ON_CARD,
   applyEvent,
@@ -47,7 +47,8 @@ import {
 
 const row = (id: string | null, group: Group, extra: Partial<TransferRow> = {}): TransferRow => ({
   id,
-  path: `modules/${(id ?? 'x').split('/').pop()}.dkm`,
+  target_path: `modules/${(id ?? 'x').split('/').pop()}.dkm`,
+  ...(extra.on_card && extra.on_card !== 'no' ? { card_path: `modules/${(id ?? 'x').split('/').pop()}.dkm` } : {}),
   name: id ?? 'x',
   group,
   test: !!id && id.startsWith('test/'),
@@ -68,14 +69,27 @@ const view: TransferView = {
     row('test/dyn-demo', 'Tools', { warnings: ['arena: needs 5, largest free 1'], fits: false }),
   ],
   card_only: [
-    { ...row(null, 'Effects', { loaded: true, on_card: 'yes', name: 'someone/effect' }), path: 'modules/effect.dkm' },
-    { ...row(null, 'Tools', { name: 'junk' }), path: 'modules/junk.dkm' },
+    row(null, 'Effects', {
+      loaded: true,
+      on_card: 'yes',
+      name: 'someone/effect',
+      card_path: 'modules/effect.dkm',
+      target_path: undefined,
+      not_in_library: true,
+    }),
+    row(null, 'Tools', {
+      on_card: 'yes',
+      name: 'junk',
+      card_path: 'modules/junk.dkm',
+      target_path: undefined,
+      not_in_library: true,
+    }),
   ],
 };
 
 test('the lists: on device is every card file, available is the repo in four groups', () => {
   assert.deepEqual(
-    onDevice(view).map((r) => r.path),
+    onDevice(view).map((r) => r.card_path),
     ['modules/effect.dkm', 'modules/junk.dkm', 'modules/machine.dkm'],
   );
   const a = available(view, false);
@@ -169,11 +183,11 @@ test('a file row: upload bar, verifying, then verified or failed; a pending row 
   assert.deepEqual(rowStatus(p, {}, 'modules/sine.dkm'), { kind: 'uploading', sent: 0, bytes: 700 });
   // the file is not on the card yet: the On device list gets a pending row for it
   const rows = onDeviceWithPending(view, p);
-  const pending = rows.find((r) => r.path === 'modules/sine.dkm');
+  const pending = rows.find((r) => r.target_path === 'modules/sine.dkm');
   assert.ok(pending);
   assert.equal(pending.id, 'test/sine');
   assert.equal(pending.file_size, 700);
-  assert.equal(rows.filter((r) => r.path === 'modules/machine.dkm').length, 1); // no double rows
+  assert.equal(rows.filter((r) => r.card_path === 'modules/machine.dkm').length, 1); // no double rows
   p = applyEvent(p, { event: 'progress', id: 'test/sine', sent: 350, bytes: 700 });
   assert.deepEqual(rowStatus(p, {}, 'modules/sine.dkm'), { kind: 'uploading', sent: 350, bytes: 700 });
   p = applyEvent(p, { event: 'progress', id: 'test/sine', sent: 700, bytes: 700 });
@@ -265,7 +279,7 @@ test('the tags: only what says something; the usual state has none', () => {
   // On your computer: what the device holds of a module, a test build, a fit warning
   assert.deepEqual(texts(localTags({ ...sine, on_card: 'no' })), [], 'not on the device is the usual state');
   assert.deepEqual(texts(localTags({ ...sine, on_card: 'yes' })), ['on device']);
-  assert.deepEqual(texts(localTags({ ...sine, on_card: 'other version' })), ['differs']);
+  assert.deepEqual(texts(localTags({ ...sine, on_card: 'other version' })), ['out of date']);
   assert.match(localTags({ ...sine, on_card: 'other version' })[0].title!, /Install replaces it/);
   assert.deepEqual(texts(localTags({ ...sine0, test: true, on_card: 'yes' })), ['test', 'on device']);
   assert.deepEqual(
@@ -286,7 +300,7 @@ test('the tags: only what says something; the usual state has none', () => {
   // On device: loaded first, then how the file stands against the library
   assert.deepEqual(texts(deviceTags(machine)), ['loaded'], 'the same as the library is not said');
   assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'yes' })), []);
-  assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'other version' })), ['differs']);
+  assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'other version' })), ['out of date']);
   // a file the library does not have sits in the "Not in library" group, whose heading says so: no tag of its own
   assert.deepEqual(texts(deviceTags(view.card_only[1])), []);
   assert.deepEqual(texts(deviceTags(view.card_only[0])), ['loaded']);
@@ -388,8 +402,8 @@ test('services: refusal texts, the service mismatch tag, the needs tag', () => {
     'pluck not installed. It needs the fx service, which this workbench does not have.',
   );
   assert.equal(
-    serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'unknown-hash' }),
-    'pluck not installed. It needs the fx service, which this workbench does not have.',
+    serviceRefusalText({ module: 'pluck', service: 'sequencer', kind: 'unknown-hash' }),
+    'pluck not installed. It needs the sequencer service, which this workbench does not have.',
   );
   assert.equal(
     serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'version', need: '1.3', have: '1.2' }),
@@ -458,11 +472,11 @@ test('services: the install progress runs the service phase first and names refu
   ]);
   assert.equal(modulesBar(p).message, p.message);
   assert.equal(progressFailed(p), false);
-  // every ticked module refused: the bar fails and says no files went up
+  // every ticked module refused: the bar fails; why is in the banner and the Log (the refusal's warning), not in a second text of the bar
   let q = startProgress(['a/pluck'], false, {}, []);
   q = applyEvent(q, { event: 'refuse', refusal });
   assert.equal(progressFailed(q), true);
-  assert.equal(modulesBar(q).message, 'Install failed: no files uploaded');
+  assert.equal(modulesBar(q).message, q.message);
   assert.deepEqual(installResultLines(startProgress(['a/x'], false), ['a/x']), []);
 });
 

@@ -6,12 +6,12 @@
 // link between tries, so no page needs to know about it.
 import { batch, createSignal } from 'solid-js';
 import type { DkSession, DkTransport } from '@digi/dk-session';
-import { NoRuntimeError } from '../modules/backend';
-import type { KeyValue } from '../storage';
-import { instrument } from './activity';
-import type { ConnectionApp } from './connection-state';
-import type { TransferEnv } from './env';
-import { targetKey, type SessionHub } from './session-core';
+import { NoRuntimeError } from '../modules/backend.ts';
+import type { KeyValue } from '../storage.ts';
+import { instrument } from './activity.ts';
+import type { ConnectionApp } from './connection-state.ts';
+import type { TransferEnv } from './env.ts';
+import { targetKey, type SessionHub } from './session-core.ts';
 
 /** `none`: the site before any MIDI port is there (it has no emulator); a request on it fails with a message that says what to do. */
 export type Target = { kind: 'emulator' } | { kind: 'midi'; port: string } | { kind: 'none' };
@@ -43,7 +43,7 @@ export interface TargetDeps {
   env: Pick<TransferEnv, 'targets'>;
   storage: KeyValue;
   sessions: SessionHub;
-  connection: Pick<ConnectionApp, 'noteConnection' | 'noteReply' | 'connection'>;
+  connection: Pick<ConnectionApp, 'noteConnection' | 'noteReply' | 'connection' | 'owed'>;
 }
 
 /** The target state of one app: the selected target, the sessions of the targets in use, and the transports under them. */
@@ -87,6 +87,8 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
    */
   let emulatorLink: Promise<DkTransport> | undefined;
   let midiLink: { port: string; transport: Promise<DkTransport> } | undefined;
+  /** The port of `midiLink`: the MIDI port the app has open itself. */
+  const [openPort, setOpenPort] = createSignal<string>();
 
   /** Start on this target without opening it or keeping the choice (the site picks its first target when the ports are known). */
   function startOn(t: Target): void {
@@ -102,6 +104,7 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
     if (!old) return closingMidi;
     // forgotten at once (not after an await), so a caller that comes next opens a new link
     midiLink = undefined;
+    setOpenPort(undefined);
     const key = targetKey({ kind: 'midi', port: old.port });
     // requests still waiting on the dropped link end as cancelled
     sessions.cancel(key);
@@ -125,8 +128,11 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
       const closing = dropMidi();
       const entry = { port: t.port, transport: closing.then(() => env.targets.open(t)).then(instrument) };
       midiLink = entry;
+      setOpenPort(t.port);
       entry.transport.catch(() => {
-        if (midiLink === entry) midiLink = undefined;
+        if (midiLink !== entry) return;
+        midiLink = undefined;
+        setOpenPort(undefined);
       });
       return entry.transport;
     }
@@ -215,7 +221,8 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
       }
       const state = connection.connection().state;
       // noteReply asks INFO on the same session: its own reply must not start another one
-      if (noting || !made || state === 'connected' || state === 'noruntime') return;
+      // a target that owes an answer is asked for INFO again, whatever the indicator still shows
+      if (noting || !made || ((state === 'connected' || state === 'noruntime') && !connection.owed())) return;
       noting = true;
       void connection.noteReply(made, () => sameTarget(t, target())).finally(() => (noting = false));
     };
@@ -310,6 +317,7 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
   return {
     target,
     lastMidiPort,
+    openPort,
     portScan,
     rescanTargets,
     emulatorRuntime,

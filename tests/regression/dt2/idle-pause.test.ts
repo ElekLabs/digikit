@@ -1,15 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import {
-  emulatorRead,
-  freeClock,
-  pollUntil,
-  readViewStack,
-  viewStackFacts,
-  waitClock,
-  type Device,
-  type Session,
-} from '@digi/test-support';
-import { withSession } from '../session-handle.ts';
+import { freeClock, pollUntil, readViewStack, viewStackFacts, waitClock } from '@digi/test-support';
+import { emulatorRead, type Session, usesRealDspFor } from '@digi/test-support/device';
+import { withSession } from '../device/session-handle.ts';
+
+usesRealDspFor('the idle gate reads the peak of the rendered audio');
 
 // dsp 'sharc': the gate reads the peak of the audio the DSP renders; a zero or link responder produces none, so it would never sleep.
 // A stock session stands paused at the ready point, so each test decides when the guest runs.
@@ -142,7 +136,7 @@ describe.each([
   // firmware; the end of the save is the firmware's own view change (its dialog closes), as no runtime is loaded to log PROJECT_SAVED.
   test('the gate does not sleep while a project save runs, and sleeps after it', async () => {
     const { session } = h;
-    const facts = viewStackFacts(device as Device);
+    const facts = viewStackFacts(device);
     const read = emulatorRead(session);
     const stack = async () =>
       (facts ? await readViewStack(read, facts) : []).map((v) => `${v.view}:${v.vptr}`).join(',');

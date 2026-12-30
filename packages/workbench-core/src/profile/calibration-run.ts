@@ -1,7 +1,15 @@
 // One calibration run of the Profile pane: the rig of a session (MIDI, counters, clock, log events, modules), the shared runner
 // (calibration/runner.ts, the code `wb profile calibrate run` plays) and a Stop that ends the run at its next wait and lets the runner's teardown play.
-// No module state: the session, the MIDI sink and the modules are arguments, so a test gives fakes. Host tests: tests/calibration-run.test.ts.
-import { hexOf, MidiOut, RuntimeEvents, wallClock, type Clock, type DkSession, type MidiSink } from '@digi/dk-session';
+// No module state: the session (its MIDI too) and the modules are arguments, so a test gives fakes. Host tests: tests/calibration-run.test.ts.
+import {
+  hexOf,
+  MidiOut,
+  RuntimeEvents,
+  sessionMidiSink,
+  wallClock,
+  type Clock,
+  type DkSession,
+} from '@digi/dk-session';
 import { SPAN_PHASES } from '@digi/dk-session/gen_proto';
 import { deviceOfInfoPort, registry } from '../data/device-profiles.ts';
 import { restartDevice } from '../modules/dktransfer.ts';
@@ -20,6 +28,7 @@ import { sessionStatsSource } from '../calibration/stats.ts';
 import { resolveRef, type Op } from '../calibration/steps.ts';
 import { runId } from './profile-artifact.ts';
 import { parseRunLine, type CalFiles, type RunEvent } from './calibration-view.ts';
+import { errorText } from '@digi/error-text';
 
 /** The module files of the library for the target: what the runner installs and selects. */
 export interface RunModules {
@@ -30,11 +39,8 @@ export interface RunModules {
 
 export interface RunDeps {
   session: DkSession;
-  /** The target is the emulator: its clock, its MIDI input drain. */
+  /** The target is the emulator: its clock. */
   emulator: boolean;
-  sink: MidiSink;
-  /** The emulator's controller call (`midi.usb.in`), for the wait until the firmware has taken the MIDI bytes. */
-  call?: <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
   files: CalFiles;
   modules?: RunModules;
   now?: () => Date;
@@ -126,8 +132,8 @@ export async function runCalibrationOnTarget(deps: RunDeps, opts: RunOptions): P
     pause: (ms) => (tripped ? Promise.resolve() : stoppable(base.pause(ms))),
     ...(base.pauseEmulated
       ? {
-          pauseEmulated: (ms: number, hangMs?: number) =>
-            tripped ? Promise.resolve() : stoppable(base.pauseEmulated!(ms, hangMs)),
+          pauseEmulated: (ms: number, stalledPolls?: number) =>
+            tripped ? Promise.resolve() : stoppable(base.pauseEmulated!(ms, stalledPolls)),
         }
       : {}),
   };
@@ -197,24 +203,14 @@ export async function runCalibrationOnTarget(deps: RunDeps, opts: RunOptions): P
     };
   }
 
-  const call = deps.call;
-  const drained =
-    emulator && call
-      ? async () => {
-          for (let waited = 0; ; waited += 20) {
-            const { queued } = await call<{ queued: number }>('midi.usb.in', { bytes: '' });
-            if (queued === 0) return;
-            if (waited >= 1000) throw new Error('USB MIDI input not taken by the firmware');
-            await clock.pause(20);
-          }
-        }
-      : undefined;
+  // the emulator's send returns when the firmware has taken the bytes (`EmuUsbTransport.sendMidi`): nothing more to wait for
+  const drained = emulator ? () => Promise.resolve() : undefined;
 
   // SETUP (the debug module): a track's machine or filter type through the firmware's own setter, awaited on its SETUP_DONE
   const setup = events ? sessionSetup(session, events, clock) : undefined;
 
   const rig: Rig = {
-    midi: new MidiOut(deps.sink),
+    midi: new MidiOut(sessionMidiSink(session)),
     stats: sessionStatsSource(session, nameOf, opts.trace),
     effect: sessionEffects(session),
     dispatch: async (ids) => moduleDispatch(await session.modules(), ids),
@@ -298,7 +294,7 @@ export async function runCalibrationOnTarget(deps: RunDeps, opts: RunOptions): P
   } catch (e) {
     const cause = e instanceof CalibrationRunError ? e.cause : e;
     if (cause instanceof Stopped) out.stopped = true;
-    else out.error = e instanceof Error ? e.message : String(e);
+    else out.error = errorText(e);
   }
   return out;
 }

@@ -32,6 +32,6 @@ export const Input = {
   panel: (port: PanelPort, clock: Clock, keys: KeyNames, options: PanelOptions): Input =>
     panelInput(port, clock, keys, options),
   /** digikit/remote through the session: works on the emulator and on hardware. */
-  remote: (session: RemotePort, clock: Clock, keys: KeyNames, options: { hangMs?: number } = {}): Input =>
+  remote: (session: RemotePort, clock: Clock, keys: KeyNames, options: { stalledPolls?: number } = {}): Input =>
     remoteInput(session, clock, keys, options),
 };

@@ -1,4 +1,27 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "name": "digikit/pluck"
+  "name": "digikit/pluck",
+  "targets": {
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the host test that reads the real packed pluck (dist/modules/dt2/pluck.dkm); the pack needs the SHARC+ toolchain, which the `test` level has not.",
+      "dependsOn": [
+        "pack"
+      ],
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/module-pack-tests.json",
+        {
+          "dependentTasksOutputFiles": "dist/modules/dt2/pluck.dkm",
+          "transitive": false
+        }
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/machine/digikit/pluck/",
+        "cwd": "."
+      }
+    }
+  }
 }

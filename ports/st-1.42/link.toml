@@ -9,3 +9,19 @@ len = 4
 sha256 = "90f8a652ed6f1611cfbe2316ffde0a2d0e96394a48486575b9a83357c0e45fea"
 mark = "D"
 rule = "fw/link:cf_func"
+
+[[anchor]]
+name = "cf.link.site.block_isr.pump"
+cpu = "cf"
+kind = "code"
+addr = 0x400a54be
+len = 6
+sha256 = "a7c8b9b5f4592d781e365724c39375ef0fd56be5b71d81cf5ea90ee32f48d2c9"
+mark = "D"
+rule = "fw/link:cf_func"
+
+[[hook]]
+name = "cf.link.hook.block_isr.pump"
+site = "cf.link.site.block_isr.pump"
+mode = "before"
+clobbers = ["ccr"]

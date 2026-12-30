@@ -7,9 +7,22 @@
 /firmware/*
 !/firmware/README.md
 out/
+# Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"); their provenance sidecars next to them are build output too (the key comes from a build or the objects index).
+**/build/*.dko.json
+**/build/*.dko.names.json
+**/build/*.dko.origin.json
+**/build/*.dko.prov.json
+# The one committed sidecar: patchkit's objects-store tests fetch this fixture's object by it, with no toolchain.
+!tests/fixtures/modules/storage-fault-proof/build/storage-fault.dko.prov.json
+# the temporary file of an atomic write of any of them (`x.dko.prov.tmp123`, `x.dko.json.tmp-123-0`)
+**/build/*.dko.*.tmp*
 venv/
 __pycache__/
 *.pyc
+# Each tool ignores its own cache through a file it writes inside it; until that exists the objects store reads the cache as changed sources
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
 vendor/
 # Firmware-derived data, never committed; it lives under out/ (sections, snapshots).
 *.snap
@@ -41,7 +54,8 @@ samples/
 # the samples service crate is code
 !services/samples/
 !services/samples/src/samples/
-!apps/desktop/ui/src/samples/
+!packages/workbench-core/src/transfer/samples/
+!packages/workbench-core/ui/transfer/samples/
 # Local folder of user sample audio; never committed
 sample-test/
 plus_drive/
@@ -65,6 +79,7 @@ apps/web/public/emulator-core-sharc.wasm
 # Directories here, symlinks in lane worktrees (tools/devtools/worktree-setup.sh): no trailing slash.
 apps/web/.local
 apps/web/dist
+apps/desktop/ui/dist-report/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
 
@@ -89,7 +104,8 @@ apps/web/public/modules/
 *.img.gz
 .pi/
 
-# cargo build output of the runtime crate (built in place by module:build)
-runtime/core/src/rs/target/
+# cargo build output of every runtime or service crate (built in place by module:build)
+runtime/**/src/rs/target/
+services/**/src/rs/target/
 runtime/core/scenarios/target/
 runtime/platform/dsp-link/host/target/

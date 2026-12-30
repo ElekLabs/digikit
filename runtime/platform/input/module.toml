@@ -8,7 +8,7 @@ type = "framework"
 author = "digikit"
 status = "experimental"
 summary = "Presses keys and turns encoders from software through the firmware's own panel decoders: dk_input_key(code, down) and dk_input_turn(encoder, delta) for modules"
-requires = ["core/runtime"]
+requires = ["core/runtime", "core/platform"]
 conflicts = []
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 
@@ -56,11 +56,17 @@ place = "cf.expansion"
 devices = ["st"]
 
 # The key subscribers: every key event of the panel passes the firmware's key walker once, in the UI task, before any view. This module takes the entry of the walker (`cf.input.hook.key_event`,
-# ports/fw/input.toml) to `input_key_walk_hook` (src/cf/key-walk.s), which offers the event to the subscribers of `key_subscribers.c` in slot order: the first that
-# returns nonzero consumes it, else the stock walker runs through the tail of the site. A service file subscribes its routine through `input_keys_info` (below) instead of taking the site.
+# ports/fw/input.toml) to `input_key_walk_hook` (src/cf/key-walk.s, the one shim: exact stock registers), which calls `key_walk` of the Rust object below. That object (src/rs, the crate `dkrt-input`) holds the statics of the image and
+# the C seams over the rules of the crate `dkrt-input-keys` (keys/): every subscriber is offered every event in slot order; a nonzero answer on a new down claims the key; KeyCapture then decides who receives the event: the claimant,
+# a module view of core/ui, or the stock walker through the tail of the site. A service file subscribes its routine through the platform table `key_subscribers` instead of taking the site.
 [[object]]
-path = "build/key-subscribers.dko.json"
-sources = ["src/cf/key_subscribers.c", "src/cf/key-walk.s"]
+path = "build/key-capture.dko.json"
+sources = ["src/rs/Cargo.toml"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/key-walk.dko.json"
+sources = ["src/cf/key-walk.s"]
 place = "cf.expansion"
 
 [object.externs]
@@ -71,16 +77,41 @@ op = "hook"
 hook = "cf.input.hook.key_event"
 to = "input_key_walk_hook"
 
+# The releases the firmware drops (finding 220, docs/plans/shortcuts.md 8.5b): the decoder's swallow branch queues a record of the type 0x80 (src/cf/key-release.s, the one shim: it takes a slot of
+# `key_dropped`, fills it and pushes it with the decoder's own push), and the UI loop of core/platform hands it back to `key_dropped_take` through the registry `ui_record_consumers`, which this
+# module fills with its one row. The records live in `key_dropped` (src/rs/src/image.rs) until the pop frees them.
+[[object]]
+path = "build/key-release.dko.json"
+sources = ["src/cf/key-release.s"]
+place = "cf.expansion"
+
+[object.externs]
+input_release_tail = "hook.cf.input.site.key_release_dropped.tail"
+input_queue_lit = "cf.view.site.ui_loop.queue_lit"
+
+[[op]]
+op = "hook"
+hook = "cf.input.hook.key_release_dropped"
+to = "input_release_hook"
+
+[[claim]]
+resource = "cf.input.site.key_release_dropped"
+
+[[entry]]
+registry = "ui_record_consumers"
+id = "dropped"
+consumer = "key_dropped_take"
+
 [[claim]]
 resource = "cf.input.site.key_event_walk"
 
-# The calls and the size of the table, for the services that subscribe (CoreApi::info "input_keys_info"; key_subscribers.h: 'KEYS', version 1, slots, subscribe, unsubscribe).
+# The calls and the tables (src/rs/src/keys_info.rs: 'KEYS', version 3: slots, subscribe, unsubscribe, the seams of core/ui, the capture table and the counters, the counters of the dropped releases).
 [[info]]
 name = "input_keys_info"
 symbol = "input_keys_info"
 
 # The key subscribers as a platform table (docs/plans/extensibility.md section 3.3): the platform's one shared table. The firmware's key walker reads it in the UI task only, so a service's
-# rows never wait: a row is one routine pointer, null when free. The memory is `key_slots` of key_subscribers.c; its capacity, `KEY_SUBSCRIBER_SLOTS`, is the device's `[limits]
+# rows never wait: a row is one routine pointer, null when free. The memory is `key_slots` of src/rs/src/image.rs; its capacity, `SLOTS` of keys/src/subscribers.rs, is the device's `[limits]
 # key_subscribers` (tools/nx/key-slots.mjs checks that they are one number).
 [[table]]
 name = "key_subscribers"

@@ -11,6 +11,7 @@ use crate::dev;
 use crate::state::{State, DKRT_STATE};
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::platform::{DeviceProfile, Platform, SamplePool, StagedWriter, Tasking};
 use dkrt_sdk::proto::{E_AGAIN, E_STATE};
 use dkrt_sdk::*;
@@ -83,7 +84,8 @@ pub const PLATFORM: RealPlatform = RealPlatform;
 
 /// Host tests: the info tables of the test image, `None` for a name the tests have no table for. A test setup gives it once (`test_lock`).
 #[cfg(test)]
-pub(crate) static TEST_INFO: std::sync::OnceLock<unsafe fn(u32) -> Option<*const u32>> = std::sync::OnceLock::new();
+pub(crate) static TEST_INFO: std::sync::OnceLock<unsafe fn(u32) -> Option<*const u32>> =
+    std::sync::OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
@@ -129,9 +131,9 @@ pub(crate) fn test_forget_staged_writer() {
     unsafe { write_volatile(addr_of_mut!(PD_STATE), 0) }
 }
 
-/// The word a firmware code literal points to, when the literal is a DDR address (a misplaced anchor reads nothing).
+/// The word at `offset` bytes behind the address a firmware code literal holds, when that is a DDR address (a misplaced anchor reads nothing).
 #[cfg(not(test))]
-unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
+unsafe fn word_behind_literal(lit: *const u32, offset: u32) -> Option<u32> {
     let l = core::hint::black_box(lit as usize) as u32;
     if l == 0 {
         return None;
@@ -140,7 +142,13 @@ unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
     if !PLATFORM.ddr_contains(a) || a & 3 != 0 {
         return None;
     }
-    Some(read_volatile(a as *const u32))
+    Some(read_volatile((a + offset) as *const u32))
+}
+
+/// The word a firmware code literal points to, when the literal is a DDR address (a misplaced anchor reads nothing).
+#[cfg(not(test))]
+unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
+    word_behind_literal(lit, 0)
 }
 
 impl Platform for RealPlatform {
@@ -167,9 +175,17 @@ impl Platform for RealPlatform {
                 dyn_type_first: dev::dyn_type_first(),
                 dyn_types: dev::dyn_types(),
                 // a build-time fact of the device file, not a word of the device object: the table of profiles has it
-                stock_machine_types: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id))).map_or(0, |p| p.stock_machine_types),
+                stock_machine_types: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(0, |p| p.stock_machine_types),
                 tracks: dev::tracks(),
+                sound_tracks: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(0, |p| p.sound_tracks),
+                fx_track: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .and_then(|p| p.fx_track),
                 key_codes: dev::key_codes(),
+                // a build-time fact of the device's keys file, like `stock_machine_types`: the table of profiles has it
+                key_groups: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(&[], |p| p.key_groups),
                 key_flags: dev::key_flags(),
             }
         }
@@ -177,7 +193,9 @@ impl Platform for RealPlatform {
     /// A host test runs as the first device file's device, or as the profile `with_profile` sets.
     #[cfg(test)]
     fn profile(&self) -> DeviceProfile {
-        TEST_PROFILE.with(|p| p.get()).unwrap_or(dkrt_abi::profiles::DT2)
+        TEST_PROFILE
+            .with(|p| p.get())
+            .unwrap_or(dkrt_abi::profiles::DT2)
     }
 
     // The facts one word each: a caller that needs one fact does not read the others (the reads are volatile and stay).
@@ -314,13 +332,22 @@ impl Platform for RealPlatform {
         if let Some(t) = TEST_INFO.get().and_then(|f| f(name_hash)) {
             return t;
         }
-        dkrt_abi::platform::info_find(dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32, name_hash)
+        dkrt_abi::platform::info_find(
+            dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32,
+            name_hash,
+        )
     }
     unsafe fn info_slot(&self, name_hash: u32) -> dkrt_abi::dev_addr::DevAddr {
-        dkrt_abi::dev_addr::DevAddr::of_ptr(dkrt_abi::platform::info_find_slot(dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32, name_hash))
+        dkrt_abi::dev_addr::DevAddr::of_ptr(dkrt_abi::platform::info_find_slot(
+            dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32,
+            name_hash,
+        ))
     }
     unsafe fn info_dsp_slot(&self, name_hash: u32) -> Option<u32> {
-        dkrt_abi::platform::info_find_dsp_slot(dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32, name_hash)
+        dkrt_abi::platform::info_find_dsp_slot(
+            dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32,
+            name_hash,
+        )
     }
 
     unsafe fn block_read(&self, sector: u32, bytes: u32, buf: *mut u8) -> i32 {
@@ -358,7 +385,9 @@ impl Platform for RealPlatform {
     /// anchor does not point at a DDR object, so the caller then acts as before.
     #[cfg(not(test))]
     fn os_upgrade_active(&self) -> bool {
-        unsafe { matches!(word_at_literal(addr_of!(dkfw::midi::OS_UPGRADE_STATE_LIT) as *const u32), Some(w) if w >> 24 != 0) }
+        unsafe {
+            matches!(word_at_literal(addr_of!(dkfw::midi::OS_UPGRADE_STATE_LIT) as *const u32), Some(w) if w >> 24 != 0)
+        }
     }
     #[cfg(test)]
     fn os_upgrade_active(&self) -> bool {
@@ -374,7 +403,10 @@ impl Platform for RealPlatform {
         if track >= 16 {
             return Some(-1);
         }
-        Some(dkfw::project::track_type(dkfw::project::active_kit(p), track as i32))
+        Some(dkfw::project::track_type(
+            dkfw::project::active_kit(p),
+            track as i32,
+        ))
     }
     /// The KitActive commits of the machine chooser and the filter chooser (finding 150): `(KitActive *, track, type, 1, 1)`. The track object is the Sound value
     /// object of `native_track_sound`; the filter getter reads the type back from it. The commits are optional anchors (a device without them answers `E_STATE`).
@@ -390,9 +422,15 @@ impl Platform for RealPlatform {
                 return E_STATE;
             }
             dkfw::machine::set_kit(kit, t, want, 1, 1);
-            return if dkfw::project::track_type(kit, t) == want { 0 } else { E_STATE };
+            return if dkfw::project::track_type(kit, t) == want {
+                0
+            } else {
+                E_STATE
+            };
         }
-        if core::hint::black_box(dkfw::filter::set_kit as usize) == 0 || core::hint::black_box(dkfw::filter::get as usize) == 0 {
+        if core::hint::black_box(dkfw::filter::set_kit as usize) == 0
+            || core::hint::black_box(dkfw::filter::get as usize) == 0
+        {
             return E_STATE;
         }
         dkfw::filter::set_kit(kit, t, want, 1, 1);
@@ -445,10 +483,21 @@ impl Tasking for RealPlatform {
     unsafe fn sem_post(&self, sem: *mut u32) {
         dkfw::rtos::sem_post(sem)
     }
+    #[cfg(not(test))]
     unsafe fn sleep_us(&self, us: u32) {
         dkfw::rtos::sleep_us(us)
     }
-    unsafe fn task_create(&self, tcb: u32, entry: u32, priority: u32, stack: u32, stack_bytes: u32) -> bool {
+    /// A host build has no firmware task to sleep (`cf.rtos.fn.sleep_us` is not linked): `restart::run` over this platform settles the card without waiting.
+    #[cfg(test)]
+    unsafe fn sleep_us(&self, _us: u32) {}
+    unsafe fn task_create(
+        &self,
+        tcb: u32,
+        entry: u32,
+        priority: u32,
+        stack: u32,
+        stack_bytes: u32,
+    ) -> bool {
         dkfw::rtos::task_create(tcb, entry, priority, stack, stack_bytes) == 1
     }
     unsafe fn task_start(&self, tcb: u32) {
@@ -471,32 +520,61 @@ impl SamplePool for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(POOL_STATE)) == 0 {
-                let here = core::hint::black_box(dkpool_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_load as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_release as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_check as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_free_frames as *const () as usize) != 0;
-                write_volatile(addr_of_mut!(POOL_STATE), if here && dkpool_version() == DKPOOL_VERSION { 1 } else { 2 });
+                let here = !core::hint::black_box(DevAddr::of_code(dkpool_version as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_load as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_release as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_check as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_free_frames as *const ()))
+                        .is_null();
+                write_volatile(
+                    addr_of_mut!(POOL_STATE),
+                    if here && dkpool_version() == DKPOOL_VERSION {
+                        1
+                    } else {
+                        2
+                    },
+                );
             }
             read_volatile(addr_of!(POOL_STATE)) == 1
         }
     }
     unsafe fn worker(&self) -> u32 {
-        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there): nothing is queued
-        if core::hint::black_box(dkfw::samples::worker_get as usize) == 0 || core::hint::black_box(dkfw::samples::worker_queue as usize) == 0 {
+        if !self.worker_declared() {
             return 0;
         }
         dkfw::samples::worker_get()
     }
-    unsafe fn worker_queue(&self, worker: u32, name: *const u8, job: *mut c_void, done: *mut c_void) {
+    unsafe fn worker_queue(
+        &self,
+        worker: u32,
+        name: *const u8,
+        job: *mut c_void,
+        done: *mut c_void,
+    ) {
         dkfw::samples::worker_queue(worker, name, job, done);
+    }
+}
+
+impl RealPlatform {
+    /// Does the port declare the firmware's sample worker for this image? The one fact that decides which task runs the job queue
+    /// (`worker/executor.rs`).
+    pub fn worker_declared(&self) -> bool {
+        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there)
+        core::hint::black_box(dkfw::samples::worker_get as usize) != 0
+            && core::hint::black_box(dkfw::samples::worker_queue as usize) != 0
     }
 }
 
 impl RealPlatform {
     /// The profile facts the storage routes need.
     fn storage_facts(&self) -> crate::storage::route::Facts {
-        crate::storage::route::Facts { in_store: Platform::samples_in_store(self), sample_path_max: Platform::sample_path_max(self) }
+        crate::storage::route::Facts {
+            in_store: Platform::samples_in_store(self),
+            sample_path_max: Platform::sample_path_max(self),
+        }
     }
 }
 
@@ -512,7 +590,12 @@ impl dkrt_abi::storage::Storage for RealPlatform {
     unsafe fn stat(&self, root: u32, path: &[u8]) -> Result<dkrt_abi::storage::Stat, i32> {
         crate::storage_adapter::stat(root, &self.storage_facts(), path)
     }
-    unsafe fn stat_head(&self, root: u32, path: &[u8], out: &mut [u8; 64]) -> Result<(dkrt_abi::storage::Stat, usize), i32> {
+    unsafe fn stat_head(
+        &self,
+        root: u32,
+        path: &[u8],
+        out: &mut [u8; 64],
+    ) -> Result<(dkrt_abi::storage::Stat, usize), i32> {
         crate::storage_adapter::stat_head(root, &self.storage_facts(), path, out)
     }
     unsafe fn read_all(&self, root: u32, path: &[u8], dst: *mut u8, cap: u32) -> Result<u32, i32> {
@@ -524,7 +607,11 @@ impl dkrt_abi::storage::Storage for RealPlatform {
     unsafe fn list_open(&self, root: u32, dir: &[u8], state: *mut u8) -> Result<(), i32> {
         crate::storage_adapter::list_open(root, &self.storage_facts(), dir, state)
     }
-    unsafe fn list_next(&self, state: *mut u8, out: &mut dkrt_abi::storage::DirEntry) -> Result<dkrt_abi::storage::ListStep, i32> {
+    unsafe fn list_next(
+        &self,
+        state: *mut u8,
+        out: &mut dkrt_abi::storage::DirEntry,
+    ) -> Result<dkrt_abi::storage::ListStep, i32> {
         crate::storage_adapter::list_next(state, out)
     }
 }
@@ -534,16 +621,27 @@ impl StagedWriter for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(PD_STATE)) == 0 {
-                let here = core::hint::black_box(dkpw_begin as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_write as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_close as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_abort as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_delete as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_recover as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_commit as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_staging as *const () as usize) != 0;
-                write_volatile(addr_of_mut!(PD_STATE), if here && dkpw_version() == DKPW_VERSION { 1 } else { 2 });
+                let here = !core::hint::black_box(DevAddr::of_code(dkpw_begin as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_write as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_close as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_abort as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_delete as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_recover as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_commit as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_version as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_staging as *const ()))
+                        .is_null();
+                write_volatile(
+                    addr_of_mut!(PD_STATE),
+                    if here && dkpw_version() == DKPW_VERSION {
+                        1
+                    } else {
+                        2
+                    },
+                );
             }
             read_volatile(addr_of!(PD_STATE)) == 1
         }
@@ -581,16 +679,19 @@ pub unsafe fn selected_sound() -> Option<(u32, u32)> {
         return None;
     }
     let track = dkfw::page::view_track(dkfw::project::settings(p) as *const u8).min(15);
-    let sound = dkfw::page::native_track_sound(dkfw::project::active_kit(p) as *mut u8, track) as u32;
+    let sound =
+        dkfw::page::native_track_sound(dkfw::project::active_kit(p) as *mut u8, track) as u32;
     Some((track, sound))
 }
 
 /// The active view's object and class pointers, read on the UI task. A null
-/// output only probes whether this port describes the view stack.
+/// output only probes whether this port describes the view stack. The walk is
+/// `dkrt_view_stack::top_view`, shared with core/ui; this adds the DDR check on each word.
 pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
-    use core::mem::offset_of;
-    use dkfw::view::{View, ViewStackBrain, ViewStackController, ViewStackNode, BRAIN};
+    use dkfw::view::BRAIN;
+    use dkrt_view_stack::Words;
 
+    // ast-grep-ignore: no-raw-device-address -- the address of the firmware view-stack symbol BRAIN (device only): through DevAddr the function frame is 4 bytes larger
     let slot = core::hint::black_box(addr_of!(BRAIN) as u32);
     if slot == 0 {
         return E_NOT_FOUND;
@@ -598,49 +699,19 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     if out.is_null() {
         return OK;
     }
-
-    let Some(mut view) = firmware_view_word(slot) else {
+    use dkrt_view_stack::Words as _;
+    let ddr = dkrt_view_stack::DdrWords::new(dev::ddr_base(), dev::ddr_bytes());
+    let Some(brain) = ddr.word(slot) else {
         return E_AGAIN;
     };
-    let mut class = 0;
-    if view != 0 {
-        let mgr = view.wrapping_add(offset_of!(ViewStackBrain, controller) as u32);
-        let list = mgr.wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
-        let Some(top) = firmware_view_word(list.wrapping_add(offset_of!(ViewStackNode, prev) as u32))
-        else {
-            return E_AGAIN;
-        };
-        if top == list {
-            view = 0;
-        } else {
-            let Some(object) = firmware_view_word(top.wrapping_add(offset_of!(ViewStackNode, view) as u32))
-            else {
-                return E_AGAIN;
-            };
-            let Some(vptr) = firmware_view_word(object.wrapping_add(offset_of!(View, vptr) as u32))
-            else {
-                return E_AGAIN;
-            };
-            if vptr == 0 {
-                return E_AGAIN;
-            }
-            view = object;
-            class = vptr;
+    match dkrt_view_stack::top_view(brain, &ddr) {
+        Ok(top) => {
+            out.write(top.map_or(0, |t| t.view()));
+            out.add(1).write(top.map_or(0, |t| t.class()));
+            OK
         }
+        Err(_) => E_AGAIN,
     }
-    out.write(view);
-    out.add(1).write(class);
-    OK
-}
-
-/// The known slots and heap objects are in cached DDR. Reject an invalid
-/// link without turning a temporarily incomplete view into a device fault.
-unsafe fn firmware_view_word(address: u32) -> Option<u32> {
-    let offset = address.checked_sub(dev::ddr_base())?;
-    if address & 3 != 0 || offset.checked_add(4)? > dev::ddr_bytes() {
-        return None;
-    }
-    Some(read_volatile(address as *const u32))
 }
 
 /// `body` over the firmware heap's allocator descriptor while the heap's mutex is held (the literals of operator new, `cf.mem.site.heap.*`). `None` when a literal is 0.
@@ -706,6 +777,20 @@ pub fn image_id() -> [u8; 8] {
     PLATFORM.image_id()
 }
 
+/// The size in bytes of the firmware's heap: the allocator descriptor's count of 16-byte blocks (+0x14; anchor `cf.mem.site.heap.desc_lit`, finding 218). `None` when the anchor does not point at a
+/// descriptor, and in a host test. The runtime reads this one word itself because core/health, which also walks the descriptor, is not in every image (the project device tests link
+/// without it): the heap size must be known at the arena claim whatever else is linked.
+pub fn fw_heap_bytes() -> Option<u32> {
+    #[cfg(not(test))]
+    unsafe {
+        word_behind_literal(addr_of!(dkfw::mem::HEAP_DESC_LIT) as *const u32, 0x14)
+            .and_then(|blocks| blocks.checked_mul(16))
+            .filter(|bytes| *bytes != 0)
+    }
+    #[cfg(test)]
+    None
+}
+
 /// The firmware's DSP block counter: `None` when it is not available.
 pub fn fw_blocks() -> Option<u32> {
     PLATFORM.blocks()
@@ -743,3 +828,35 @@ pub unsafe fn midi_send(len: u32, msg: *const u8, port: u32) {
 }
 
 pub use dkrt_abi::mem::{cstr_eq, cstr_len, rd32, wr32};
+
+impl crate::restart_note::ResetStatus for RealPlatform {
+    fn reset_status(&self) -> Option<u8> {
+        // MCF5441x RCM.RSR (finding 36): the register sits in the peripheral window of every device
+        Some(unsafe { core::ptr::read_volatile(0xEC09_0001 as *const u8) })
+    }
+}
+
+/// A function that only the device image has: a host test links none of them.
+macro_rules! device_fn {
+    ($f:path) => {{
+        #[cfg(test)]
+        {
+            None
+        }
+        #[cfg(not(test))]
+        {
+            Some($f)
+        }
+    }};
+}
+
+/// The firmware functions of a parameter call, which the resident table passes to the package. A function the device's firmware does not have links as 0, which is
+/// `None`.
+pub(crate) const PARAMETER_FNS: dkrt_abi::resident::ParameterFns =
+    dkrt_abi::resident::ParameterFns {
+        project: device_fn!(dkfw::project::singleton),
+        object_of: device_fn!(dkfw::param::object_of),
+        set_value: device_fn!(dkfw::param::set_value),
+        key_down: device_fn!(dkfw::input::key_down),
+        invalidate: device_fn!(dkfw::view::invalidate),
+    };

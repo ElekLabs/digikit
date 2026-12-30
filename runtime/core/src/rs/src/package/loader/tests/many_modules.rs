@@ -3,6 +3,7 @@
 //! record and the settle block fit what is free. The loader is the real one over the fakes (`FakeImages` hands out arena blocks and can refuse the n-th).
 use super::fit_check::{arena_limit, arena_used, settle};
 use super::*;
+use crate::package::reload::Change;
 
 /// Module `k` (1 and up): store path, a name no other module has and a key of its own (module 0 has the keys 1 and 2).
 fn path_of(k: usize) -> Vec<u8> {
@@ -79,7 +80,7 @@ fn a_load_whose_memory_is_refused_leaves_nothing_whichever_step_it_was() {
         l.m.fail_alloc = None;
         l.p.clock.set(None);
         assert_eq!(l.reload_quiesce(12), OK);
-        assert_eq!(rt.unload(12), OK);
+        assert_eq!(rt.unload(12), Change::Over(OK));
         l.retire_index(12);
         for step in 1..=steps {
             let (held, live) = (l.m.held(), set_of(l.live_at(BOOT_ROWS)));
@@ -124,7 +125,7 @@ fn one_of_twelve_modules_is_unloaded_and_loaded_again_and_the_others_are_not_tou
             .collect();
         l.p.clock.set(None);
         assert_eq!(l.reload_quiesce(7), OK);
-        assert_eq!(rt.unload(7), OK);
+        assert_eq!(rt.unload(7), Change::Over(OK));
         l.retire_index(7);
         assert_eq!(
             (records::module(7).used, set_of(l.live_at(BOOT_ROWS))),
@@ -155,7 +156,7 @@ fn the_fit_of_the_tenth_module_counts_the_records_of_the_nine() {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
         let limit = arena_limit(&mut rt);
-        let share = limit / 16;
+        let share = (limit / 16) & !15; // claims are placed in 16-byte units
         for k in 1..10 {
             put_module(&mut l, k, share);
             assert_eq!(rt.live_load(k, path_of(k).as_ptr()), OK, "module {k}");

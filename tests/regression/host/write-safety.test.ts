@@ -3,8 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Device } from '@digi/test-support';
-import { cardStore, uploadStore } from '../runtime/device-data.ts';
-import { kitAreas } from '../runtime/device-data.ts';
+import { cardStore, uploadStore, kitAreas } from '../runtime/device-data.ts';
 import { encodeOverlay, layOver, overlayWrites, runtimeSafety, type SafetyPolicy } from '../runtime/write-safety.ts';
 
 const directories: string[] = [];
@@ -86,6 +85,27 @@ describe.each(['dt2', 'dn2'] as const)('runtime safety on %s', (device) => {
     const stray = log([0x4500_be68, 0x4011_0000]);
     expect(runtimeSafety(device, stray.output, [stray.overlay], 1, 'default', [], [], code).write_events).toBe(1);
     expect(runtimeSafety(device, stray.output, [stray.overlay], 1, 'default', [], []).write_events).toBe(2);
+  });
+
+  test('dma events count toward the summary and are not stray stores; a missing store fails', () => {
+    const code: [number, number][] = [[0x4500_0000, 0x4510_0000]];
+    const store = JSON.stringify({ t: 'w', pc: '0x45000000', addr: '0x47ec0000' });
+    const dma = JSON.stringify({ t: 'dma', src: 'sd', addr: '0x47ec0000', size: 512 });
+    const log = (lines: string[], summary: object) => {
+      const { output, overlay } = run([], 1, { events: 3, flush_hits: [], cpushl: 1, ...summary });
+      fs.writeFileSync(output.replace('.jsonl', '-0.jsonl'), lines.join('\n'));
+      return { output, overlay };
+    };
+    const ok = log([store, dma, store], {});
+    expect(runtimeSafety(device, ok.output, [ok.overlay], 1, 'default', [], [], code).write_events).toBe(0);
+    const capped = log([store, dma], { logged: 500_000 });
+    expect(() => runtimeSafety(device, capped.output, [capped.overlay], 1, 'default', [], [], code)).toThrow(
+      'reached DIGI_WRITE_WATCH_LIMIT',
+    );
+    const lost = log([store, dma], { logged: 2 });
+    expect(() => runtimeSafety(device, lost.output, [lost.overlay], 1, 'default', [], [], code)).toThrow(
+      'incomplete or inconsistent',
+    );
   });
 
   test('fails when fewer emulators than the minimum left a summary', () => {

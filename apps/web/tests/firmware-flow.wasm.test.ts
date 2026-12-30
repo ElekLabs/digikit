@@ -115,7 +115,7 @@ test(
     // the messages are the image's, in order
     assert.deepEqual(Buffer.concat(f.sent.map((s) => s.msg)), Buffer.from(p.image));
     for (let i = 1; i < f.sent.length; i++)
-      assert.ok(f.sent[i]!.at - f.sent[i - 1]!.at >= 2, `message ${i} comes 2 ms after the one before`);
+      assert.ok(f.sent[i].at - f.sent[i - 1].at >= 2, `message ${i} comes 2 ms after the one before`);
     assert.ok(f.wasReleased());
     // the states go sending, rebooting (leaving, returning, asking), done
     const phases = [...new Set(states.map((s) => (s.phase === 'rebooting' ? `rebooting:${s.stage}` : s.phase)))];

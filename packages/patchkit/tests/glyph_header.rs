@@ -158,3 +158,26 @@ fn a_glyph_named_only_by_a_later_object_is_linked_and_an_unused_one_is_not() {
         .expect("another glyph that differs from the knob");
     assert!(!first.contains(&other), "a glyph no source names is pruned");
 }
+
+/// A module that draws `tone/sub-fold`, whose pixel words read as a protected window start, packs: the pack guard leaves the generated frames
+/// out of its scan (`protect`). The same guard still refuses a real window address in ordinary data (the unit tests of `protect`).
+#[test]
+fn a_module_that_draws_tone_sub_fold_packs() {
+    use patchkit::module::{LibrarySource, selected_library};
+    use patchkit::pack::{PackOptions, pack_module};
+    let env = Env::new(&root());
+    if !env.m68k_or_skip() {
+        return;
+    }
+    let ids = ["test/glyph-set".to_string()];
+    let lib = selected_library(&root(), &LibrarySource::default(), false, &ids, &ids).unwrap();
+    pack_module(
+        &lib,
+        &ids[0],
+        &PackOptions {
+            device: Some(patchkit::devdata::all()[0].short.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+}

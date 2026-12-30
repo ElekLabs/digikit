@@ -1,0 +1,2 @@
+# The ids of this module's declaration tables. Saved projects name a value by its id: add new ids, never remove, rename or reorder one.
+effect facts

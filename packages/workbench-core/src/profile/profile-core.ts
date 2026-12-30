@@ -131,7 +131,7 @@ export function buildRows(snap: Snapshot, modules: ModuleRef[]): Row[] {
       hot: isHot(meanUs, maxUs),
     });
   }
-  return rows.sort((a, b) => (a.sumTicks === b.sumTicks ? 0 : a.sumTicks > b.sumTicks ? -1 : 1));
+  return rows.toSorted((a, b) => (a.sumTicks === b.sumTicks ? 0 : a.sumTicks > b.sumTicks ? -1 : 1));
 }
 
 /** The rows by group, in the panel's order; a group without rows is left out. */

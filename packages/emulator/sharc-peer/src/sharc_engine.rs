@@ -394,7 +394,9 @@ pub fn open_engine_patched(
         .map_err(|c| format!("state import error {c}"))?;
     // 4 runtime decode, 5 instruction clock, 6 clock base, 9 software IRQs,
     // 10 explicit memory model off, 12 assume NW32,
-    // 21 core timer, 22 peripheral model (19/20 come from the state).
+    // 21 core timer, 22 peripheral model (19/20 come from the state),
+    // 27 mark whole blocks written: nothing here reads which bytes a run
+    // wrote except a snapshot, and stores take the direct path sooner.
     let mut options = vec![
         (4, 1),
         (5, 1),
@@ -404,6 +406,7 @@ pub fn open_engine_patched(
         (12, 1),
         (21, 1),
         (22, 1),
+        (27, 1),
     ];
     // 23-25 idle-loop skip (exact: see docs/findings/07-emulator.md);
     // DSP_IDLE_SKIP=0 turns it off.

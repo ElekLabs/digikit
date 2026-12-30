@@ -1,0 +1,236 @@
+/* The docs pages (Starlight): only what Starlight has no setting for, each block with its reason. Starlight's own rules are in cascade layers, so
+   these win without !important. Select our own classes or plain elements; a selector that depends on Starlight's markup goes in
+   starlight-selectors.mjs too. */
+
+/* Starlight is themed through these variables: they take the site's tokens. */
+:root,
+:root[data-theme='dark'] {
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink-2);
+  --sl-color-gray-3: var(--ink-3);
+  --sl-color-gray-4: var(--line-2);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--panel);
+  --sl-color-black: var(--ground);
+  --sl-color-accent-low: var(--action-soft);
+  --sl-color-accent: var(--action);
+  --sl-color-accent-high: var(--action-hover);
+  --sl-color-text-accent: var(--action);
+  --sl-color-text-invert: var(--action-ink);
+  --sl-color-bg-nav: var(--site-header-fill);
+  --sl-color-bg-sidebar: var(--ground);
+  --sl-color-bg-inline-code: var(--panel-2);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-color-backdrop-overlay: var(--scrim);
+  --sl-font: var(--font-body);
+  --sl-font-mono: var(--font-mono);
+  --sl-text-xs: var(--t-xs);
+  --sl-text-sm: var(--t-sm);
+  --sl-text-base: var(--t-base);
+  --sl-text-lg: var(--t-md);
+  --sl-text-h1: var(--t-xl);
+  --sl-text-h2: var(--t-lg);
+  --sl-text-h3: var(--t-md);
+  /* the header is the site's top bar, which has its own height; 1px is the header's line */
+  --sl-nav-height: calc(var(--sitenav-h) + 1px);
+  --sl-nav-pad-x: var(--gutter);
+  --sl-nav-pad-y: 0px;
+}
+
+/* Headings in the site's display face, signatures in mono: Starlight has no heading font. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-stretch: 118%;
+  letter-spacing: -0.02em;
+}
+.docs-content h3 {
+  font-family: var(--font-mono);
+  font-stretch: 100%;
+}
+.docs-content h3 code {
+  background: none;
+  padding: 0;
+}
+/* the matches in a search result in the action colour: Starlight has no variable for them */
+mark {
+  color: var(--action);
+}
+/* C code: `->` stays two characters; inline code moves to the next line whole and breaks only when it is longer than a line */
+code {
+  font-variant-ligatures: none;
+}
+.docs-content :not(pre) > code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* long function names wrap in "On this page" (Starlight cuts them off) */
+nav a span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The site's top bar inside Starlight's header, which already sticks, draws the line and keeps the room for its menu button. */
+.docs-bar .sitenav {
+  position: static;
+  border: 0;
+}
+.docs-bar .wrap {
+  max-width: none;
+  padding: 0;
+}
+.docs-search-slot {
+  display: flex;
+  flex: 1 0 auto;
+  justify-content: flex-end;
+}
+.docs-search-slot + .nav-source {
+  margin-left: 0;
+}
+/* On a narrow screen the bar also holds search and Starlight's menu button: the mark stands for the brand, and the Source link is in the menu. */
+@media (max-width: 50rem) {
+  .docs-bar .wrap {
+    gap: 10px;
+  }
+  .docs-bar .brand {
+    gap: 0;
+    font-size: 0;
+  }
+  .docs-bar .nav-links {
+    gap: 10px;
+  }
+  .docs-bar .nav-links a {
+    font-size: var(--t-sm);
+  }
+  .docs-bar .nav-source {
+    display: none;
+  }
+}
+
+.docs-crumbs {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+
+/* The story screenshots are 1-bit pixel art, generated at 2x and shown at that size; scale them without smoothing. The edge: the screen is black
+   on a dark page. Starlight knows neither. */
+.docs-content img {
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid var(--line-2);
+}
+
+/* an overview: its lists are galleries of cards (picture, name, one line), which Starlight's Markdown has not. The name's link covers the whole card. */
+.docs-gallery ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 284px), 1fr));
+  gap: var(--t-sm);
+  padding: 0;
+  list-style: none;
+}
+.docs-gallery li {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+}
+.docs-gallery li:hover {
+  border-color: var(--line-2);
+}
+.docs-gallery li p {
+  margin: 0;
+}
+/* every card has a picture area of one size, a whole screen, with the picture centred in it */
+.docs-gallery li p:has(> img) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 130px;
+  margin-bottom: 10px;
+}
+.docs-gallery li strong a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+/* the summary under the name; its own links stay above the card's link */
+.docs-gallery li p:not(:has(> strong, > img)) {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.docs-gallery li p:not(:has(> strong)) a {
+  position: relative;
+  z-index: 1;
+}
+
+/* a header page: the summary, the captions, the examples in two columns, names over their text. `:is(x, :has(> x))` is the heading or what wraps it. */
+.docs-header > div > p:first-child {
+  color: var(--ink-2);
+  font-size: var(--t-md);
+}
+.docs-header p:has(> img) {
+  margin-bottom: 4px;
+}
+.docs-header p:has(> img) + p {
+  margin-top: 0;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+.docs-header :is(#examples, :has(> #examples)) + ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr));
+  gap: 0 var(--t-md);
+  padding: 0;
+  list-style: none;
+}
+.docs-header :is(#examples, :has(> #examples)) + ul > li {
+  margin: 0;
+}
+.docs-header h4 {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.docs-header :is(h4, :has(> h4)) + ul {
+  padding: 0;
+  list-style: none;
+}
+.docs-header :is(h4, :has(> h4)) + ul > li > p {
+  margin: 0;
+}
+.docs-header :is(h4, :has(> h4)) + ul > li > p + p {
+  padding-left: var(--t-md);
+}
+.docs-header h2#test-picture {
+  color: var(--ink-3);
+  font-size: var(--t-md);
+}
+
+/* The menu's levels, each heading of one level alike: the sections, then their groups, then the folders. Starlight has no setting for this.
+   `.docs-menu` is our wrapper around its menu (starlight/Sidebar.astro). */
+.docs-menu summary span {
+  font-size: var(--t-md);
+  font-weight: 700;
+  color: var(--ink);
+}
+.docs-menu ul ul summary span {
+  font-size: var(--t-sm);
+}
+.docs-menu ul ul ul summary span {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+/* on a narrow screen Starlight's links grow past the group headings */
+.docs-menu ul ul a {
+  font-size: var(--t-sm);
+}

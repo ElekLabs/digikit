@@ -16,7 +16,7 @@ So a module hands everything about its machine (description, controls, voice cod
 
 ## Facts this design rests on
 
-- The SDK machine contract is plain C: `dk_machine_desc`, `dk_voice_in`, `note_on(state, in, params)`, `render(state, in, params)` (`sdk/include/dk/gen/machine.h:12-47`). Only the calling convention is SHARC-specific.
+- The SDK machine contract is plain C: `dk_machine_desc`, `dk_voice_in`, `note_on(state, in, params)`, `render(state, in, params)` (`sdk/include/dk/machines/gen/machine.h:12-47`). Only the calling convention is SHARC-specific.
 - On DT2/DN2, `core/dsp-voice` clears voice state, calls `note_on` and `render` with the voice input and the 8 parameter words, applies the guard and handles stereo (`runtime/platform/dsp-voice/README.md`).
 - The voice reads samples through `dk_sample_pool_entry` (`sdk/include/dk/sample/pool.h:43-53`), addresses in the backend's address space.
 - On Syntakt today, `core/peer-audio`'s `peer/frame.c` owns machine work: note detection, cursor, gain, one selected track. The module's "renderer" is `render(pcm, out, n, gain)` and SHOT's version equals the resident fallback.
@@ -30,7 +30,7 @@ So a module hands everything about its machine (description, controls, voice cod
 
 1. The module file carries a DSP section (`shot.s`, place `dsp.l2`) and machine records from its `init` builder calls.
 2. `runtime/core` (`package/dsp/`) owns a SHARC-specific load pipeline (`DspSec`, `Job`, `dsp::check`), places the code in SHARC memory, and owns `core.dsp_area` and `core.dsp_cost`.
-3. During that pipeline the loader calls the machines service's `DspPart` (`check_sections`, `check_rows`, `check_types`, `admit`, `claim`, `release`, `clear`, `row_step`). The service picks voice rows and returns `RowWrite`s; the loader writes them. The row layout is declared by `core/dsp-voice` (`[[registry]]`) but read and written by the service (`services/machines/src/dsp/`).
+3. During that pipeline the loader calls the machines service's `DspPart` (`check_sections`, `check_rows`, `check_types`, `admit`, `claim`, `release`, `clear`, `row_step`). The service picks voice rows and returns `RowWrite`s; the loader writes them. The row layout is declared by `core/dsp-voice` (`[[registry]]`) but read and written by the service (`services/machines/src/voices/dsp/`).
 4. `core/dsp-voice`, patched into the firmware render entry, reads the rows each block and calls the module's `note_on` and `render`.
 
 ## Target
@@ -252,7 +252,7 @@ Effort: B about 4 days of agent time, C about half a day. Confidence medium. B0 
 
 | Step | Content | Proof |
 |---|---|---|
-| F1 | SHARC voice code becomes a `machines.voice` payload; `core/dsp-voice` + `dsp-link` implement `VoiceHost`; the row code moves from `services/machines/src/dsp/` into the host next to its `[[registry]]` | SHARC memory after load byte-identical (dump compare, both devices); golden hashes unchanged |
+| F1 | SHARC voice code becomes a `machines.voice` payload; `core/dsp-voice` + `dsp-link` implement `VoiceHost`; the row code moves from `services/machines/src/voices/dsp/` into the host next to its `[[registry]]` | SHARC memory after load byte-identical (dump compare, both devices); golden hashes unchanged |
 | F2 | `runtime/core` drops `DspPart`, `DspSec`, `Job`, `package/dsp/` and the DSP-specific take-down states; `core.dsp_area` and `core.dsp_cost` become host resources | Assembly cases; `check:layers` |
 | F3 | FX: effect code becomes an `fx.effect` payload owned by the fx service; an `FxHost` API on the SHARC host | FX conformance and goldens unchanged |
 | F4 | Samples: remaining storage writers behind `SampleStore` | Host and assembly tests |

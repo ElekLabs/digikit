@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, test, vi } from 'vitest';
-import { EmuUsbTransport, EMU_RPC_CHUNK, type EmuRpcCall } from '../src/index.ts';
+import {
+  DkSession,
+  EmuUsbTransport,
+  EMU_RPC_CHUNK,
+  MIDI_TAKEN_POLLS,
+  type DkTransport,
+  type EmuRpcCall,
+} from '../src/index.ts';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -87,5 +94,46 @@ test('a paused daemon is stepped on an empty poll instead of waited for', async 
     calls.map((c) => c.method),
     ['midi.usb.out', 'step', 'midi.usb.out', 'step', 'midi.usb.out'],
   );
-  assert.deepEqual(calls[1].params, { instructions: 400_000 });
+  assert.deepEqual(calls[1]?.params, { instructions: 400_000 });
+});
+
+test('sendMidi ends when the firmware has taken the bytes, and gives up on a queue that does not move', async () => {
+  let left = 2;
+  const calls: string[] = [];
+  let waits = 0;
+  const transport = new EmuUsbTransport(
+    async <T>(_method: string, params?: Record<string, unknown>) => {
+      const bytes = String(params?.bytes);
+      calls.push(bytes);
+      return { queued: bytes ? 1 : left } as T;
+    },
+    { wait: async () => void (++waits === 2 && (left = 0)) },
+  );
+  await transport.sendMidi([Uint8Array.of(0xfa), Uint8Array.of(0xfc)]);
+  assert.deepEqual(calls, ['fafc', '', '', '']);
+  left = 1;
+  waits = 2;
+  await transport.sendMidi([Uint8Array.of(0xfa)]);
+  assert.equal(waits, 2 + MIDI_TAKEN_POLLS);
+});
+
+test('a session sends the MIDI that came first before it gives its link away, and takes none while it is away', async () => {
+  const done: string[] = [];
+  let take = () => {};
+  const link: DkTransport = {
+    send: () => {},
+    recv: async () => null,
+    sendMidi: () => new Promise<void>((resolve) => (take = () => (done.push('sent'), resolve()))),
+  };
+  const session = new DkSession(link);
+  const sent = session.sendMidi([Uint8Array.of(0xfa)]);
+  const reserved = session.reserveTransport().then((release) => (done.push('reserved'), release));
+  await assert.rejects(session.sendMidi([Uint8Array.of(0xfc)]), { kind: 'cancelled' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(done, []);
+  take();
+  const release = await reserved;
+  await sent;
+  assert.deepEqual(done, ['sent', 'reserved']);
+  release();
 });

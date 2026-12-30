@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dksample",
+  "targets": {
+    "wasm": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/wasm.mjs --dksample-only",
+        "cwd": "."
+      },
+      "cache": false,
+      "description": "Builds the dksample wasm that sample device tests load.",
+      "outputs": ["{workspaceRoot}/apps/web/public/dksample.wasm"]
+    }
+  }
+}

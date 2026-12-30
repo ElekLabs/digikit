@@ -2,18 +2,18 @@
 // progress bar or verified/failed chip, the breadcrumb, and the two-click Delete button.
 import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, onMount, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import TargetSelect from './TargetSelect';
-import { useTransferApp } from '../../src/transfer/app-context';
-import type { CancelledRun } from '../../src/transfer/run-transfer';
-import { fmtRate } from '../../src/transfer/rate-core';
-import { createCheckingHint } from '../../src/transfer/checking-hint';
-import type { PaneSelect } from '../../src/transfer/pane-select';
-import { dragKind, selectState, toggleAll } from '../../src/transfer/select-core';
-import { linkHint, linkTag } from '../../src/transfer/link-core';
-import type { LiveResult } from '../../src/transfer/live-ops';
-import { deleteLabel, freeLine, tickCountText, writing, type RowTag } from '../../src/transfer/transfer-core';
+import TargetSelect from './TargetSelect.tsx';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import type { CancelledRun } from '../../src/transfer/run-transfer.ts';
+import { fmtRate } from '../../src/transfer/rate-core.ts';
+import { createCheckingHint } from '../../src/transfer/checking-hint.ts';
+import type { PaneSelect } from '../../src/transfer/pane-select.ts';
+import { dragKind, selectState, toggleAll } from '../../src/transfer/select-core.ts';
+import { linkHint, linkTag } from '../../src/transfer/link-core.ts';
+import type { LiveResult } from '../../src/transfer/live-ops.ts';
+import { deleteLabel, freeLine, tickCountText, writing, type RowTag } from '../../src/transfer/transfer-core.ts';
 
-export type { CancelledRun } from '../../src/transfer/run-transfer';
+export type { CancelledRun } from '../../src/transfer/run-transfer.ts';
 
 /** What the page gives each mode: the one busy action, and the error line. */
 export interface PageCtx {
@@ -164,6 +164,7 @@ const [dropHover, setDropHover] = createSignal<string>();
  * it (a checklist), a double click opens a folder, and the text is not selectable. */
 export function ListRow(props: ListRowProps): JSX.Element {
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- a click on the row selects; its button and checkbox are the keyboard path
     <li
       data-key={props.rowKey}
       data-drop={props.dropPath}
@@ -171,11 +172,10 @@ export function ListRow(props: ListRowProps): JSX.Element {
       draggable={props.drag ? true : undefined}
       onDragStart={(e) => props.drag?.(e)}
       onClick={(e) => {
-        if (props.onSelect && !(e.target as Element).closest('input, button')) props.onSelect(e);
+        if (props.onSelect && !e.target.closest('input, button')) props.onSelect(e);
       }}
       onDblClick={(e) => {
-        if (props.folder && !props.folder.disabled && !(e.target as Element).closest('input, button'))
-          props.folder.onOpen();
+        if (props.folder && !props.folder.disabled && !e.target.closest('input, button')) props.folder.onOpen();
       }}
     >
       <Show when={props.phase}>
@@ -381,6 +381,7 @@ function DependencyTooltip(props: {
 export function UpRow(props: { disabled: boolean; onUp: () => void; dropPath?: string; title: string }): JSX.Element {
   return (
     <ul class="rows uprows">
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the Up button inside takes the keyboard; its click bubbles to this row */}
       <li
         class="uprow"
         data-drop={props.dropPath}
@@ -706,6 +707,31 @@ export function DevicePane(props: {
                   <span class="meta">{freeLine(d().free)}</span>
                 </Show>
                 <Show when={activeMode() === 'samples' && linkTag(sampleLink())}>{(t) => <Tag tag={t()} />}</Show>
+                <Show when={activeMode() === 'samples' && sampleLink()?.needsAccess ? app.env.bulk : undefined}>
+                  {(bulk) => (
+                    <button
+                      type="button"
+                      class="act small"
+                      disabled={writing(props.ctx.busy())}
+                      onClick={() => {
+                        // the click is the gesture the chooser needs; the page's busy action then reads again, which chooses the link again
+                        const asked = bulk()
+                          .requestAccess?.()
+                          .then(
+                            () => undefined,
+                            (e: unknown) => e,
+                          );
+                        void props.ctx.run('Allowing USB access', async () => {
+                          const e = await asked;
+                          // a closed chooser rejects with NotFoundError: nothing changed
+                          if (e && (e as { name?: string }).name !== 'NotFoundError') throw e;
+                        });
+                      }}
+                    >
+                      Allow Fast USB…
+                    </button>
+                  )}
+                </Show>
                 <Show when={activeMode() === 'samples' && linkHint(sampleLink())}>
                   {(h) => <span class="meta link-hint">{h()}</span>}
                 </Show>

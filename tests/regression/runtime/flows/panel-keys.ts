@@ -19,5 +19,10 @@ export function panelKeys({ ui }: { ui: Ui }) {
     await ui.turn(name, detents, { until: { drained: true } });
     await settle(200);
   }
-  return { tap, chord, turn, settle };
+  /** A key put down or let up while the flow goes on to read the page. */
+  async function hold(name: string, down: boolean): Promise<void> {
+    await ui.hold(name, down, { drained: true });
+    await settle(200);
+  }
+  return { tap, chord, turn, hold, settle };
 }

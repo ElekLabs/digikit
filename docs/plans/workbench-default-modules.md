@@ -15,8 +15,8 @@ A **Default modules (N) ▾** drop-down stands in two places: in the Firmware pa
 ## Files
 
 - `apps/web/src/firmware/default-modules-core.ts` (pure: the unticked choices, `installDefaults` over `DefaultOps`), `default-modules-state.ts` (signals, the run after a flash), `DefaultModules.tsx` and `default-modules.css` (the drop-down); `FirmwareEnv.defaultModules` (`env.ts`) is the slot the site leaves empty.
-- `apps/desktop/ui/src/default-modules-data.ts` (list from the device files, `waitForRuntime`), `default-modules.ts` (the install over a `DkSession` and the library).
-- Tests: `apps/web/tests/default-modules.test.ts`, `apps/desktop/ui/tests/default-modules.test.ts`.
+- `apps/desktop/ui/src/modules/default-modules-data.ts` (list from the device files, `waitForRuntime`), `default-modules.ts` (the install over a `DkSession` and the library).
+- Tests: `apps/web/tests/default-modules.test.ts`, `apps/desktop/ui/tests/modules/default-modules.test.ts`.
 - Screenshots: scenes `defaults-*` in `tools/devtools/firmware_shots.mjs` and `emulator-defaults-open` in `tools/devtools/ui_shots.mjs` (the preview installs on a fake device: `?defmods=ok|slow|fail`).
 
 ## Open
@@ -24,3 +24,4 @@ A **Default modules (N) ▾** drop-down stands in two places: in the Firmware pa
 - **[O]** The restart after SELECT on a real device: Transfer's Restart button does the same call, but the flash has just restarted the device once. Check the port stays or comes back (`waitForBoot` reads the log through the same session).
 - **[O]** The selection record is replaced by SELECT. The runtime has no command to read it, so the list sent is the loaded modules (found in the library by id) plus the defaults. A selected module that failed to load is dropped from it.
 - The `.dkm` files come from `mise run module:pack-all` (`out/modules/`). Without them the run fails with that hint.
+- **[O]** One restart for package and modules (follow-up to the `wb flash` fixes, 21 Dec). `patchkit flash` still installs the system package and restarts, then the workbench installs the modules and restarts again. Moving the package step out of `patchkit flash` and installing package and modules with one restart needs this checked first: that the resident core accepts module and service uploads without the package on the card, on the emulator and on a Syntakt (the 21 Dec Syntakt run only showed the order package, restart, modules).

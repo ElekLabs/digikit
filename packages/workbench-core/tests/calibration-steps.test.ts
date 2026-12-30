@@ -9,7 +9,7 @@ import {
   resolveSteps,
   substitute,
   type StepLibrary,
-} from '../src/calibration/steps';
+} from '../src/calibration/steps.ts';
 
 const midi = (channels: number[]): MidiMap => ({
   trackChannels: channels,

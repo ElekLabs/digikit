@@ -6,9 +6,8 @@ pub(super) enum Op {
     Reload,
 }
 
-/// A take-down that stopped at a busy restore and waits for [`PackageManager::retry_pending`](super::PackageManager::retry_pending): what is left to take
-/// down, in order, and for a reload what to bring back. A failed bring-up whose unwind stopped at a busy restore leaves one too (the failed package, then
-/// its orphans).
+/// A take-down that stopped at a step that answered "not yet" and goes on in [`PackageManager::step`](super::PackageManager::step): what is left to take down,
+/// in order, and for a reload what to bring back. A failed bring-up whose unwind stopped leaves one too (the failed package, then its orphans).
 #[derive(Clone, Copy)]
 pub(super) struct PendingTakeDown {
     pub(super) op: Op,
@@ -17,6 +16,17 @@ pub(super) struct PendingTakeDown {
     pub(super) down: Steps,
     /// The packages of `down` whose memory is retained until restart (their rows are stuck).
     pub(super) retained: Steps,
-    /// The manager started it (a failed or timed-out attach): nobody else knows it waits, so [`PackageManager::step`](super::PackageManager::step) goes on with it.
-    pub(super) by_manager: bool,
+}
+
+impl PendingTakeDown {
+    /// An unload of `todo`.
+    pub(super) fn unload(todo: Steps) -> PendingTakeDown {
+        PendingTakeDown {
+            op: Op::Unload,
+            todo,
+            rebuild: Steps::new(),
+            down: Steps::new(),
+            retained: Steps::new(),
+        }
+    }
 }

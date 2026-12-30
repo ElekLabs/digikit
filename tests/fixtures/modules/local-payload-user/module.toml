@@ -1,7 +1,7 @@
 [module]
 id = "test/local-payload-user"
 version = "0.1.0"
-name = "Local payload client"
+name = "Payload client"
 category = "test"
 type = "raw"
 author = "digikit"

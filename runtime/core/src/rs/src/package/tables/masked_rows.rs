@@ -213,6 +213,7 @@ impl<M: FwMem, R: ModuleMemory, X: IrqMask> RowWriter for MaskedRows<'_, M, R, X
         let t = self.table(d)?;
         let number = (d.first() + row) as usize;
         let r = self.under(t, || unsafe {
+            // ast-grep-ignore: no-raw-device-address -- a buffer address handed to a firmware call: through DevAddr the package object moves by a few bytes
             self.mem.call(t.fill, &[number, bytes.as_ptr() as usize])
         });
         if (r as i32) < 0 {

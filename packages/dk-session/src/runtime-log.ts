@@ -3,8 +3,12 @@
 // (`event_dict`, `text_of`, `crash_text`, `hang_text`), which tests/digikit/test_dklog.py checks; apps/desktop/ui/src/log-follow*.ts follows the log with it.
 import { GUARD_KINDS, LOAD_STATUS, LOG_FLAGS, LOG_KIND, LOG_KINDS, LOG_LEVELS } from './gen_proto.ts';
 import type { DkLogEvent } from './dkupload-core.ts';
-import { faultRows, type Fault } from './fault.ts';
+import { faultRows, SITE_RUNNING, type Fault } from './fault.ts';
 import { lifecycleFields } from './lifecycle-event.ts';
+import type { AddrCpu } from './dkprof.ts';
+import type { CodeAddress } from './code-address.ts';
+import { PEER_STEP_ENTERED, peerEventFields, peerStageFields } from './peer-event.ts';
+import { recordStart } from './crash-record.ts';
 
 /** LOG time is in audio blocks of the device. */
 export const BLOCKS_PER_SECOND = 1500;
@@ -33,6 +37,7 @@ const REFUSAL: Record<number, string> = {
   2: 'card read-only',
   3: 'claim failed',
   4: 'card too small',
+  5: 'card driver not ready',
 };
 const REGS = [...Array.from({ length: 8 }, (_, i) => `d${i}`), ...Array.from({ length: 8 }, (_, i) => `a${i}`)];
 const VECTORS: Record<number, string> = {
@@ -172,8 +177,19 @@ export function fieldsOf(kindId: number, a: number[]): Record<string, FieldValue
       f.name = asciiOf(a[2]!, a[3]!, a[4]!);
       if (name === 'MOD_LOAD') f.result = signed(a[1]!);
       break;
+    case 'SEQ_CLAIM_REFUSED':
+    case 'SEQ_MASK_LATE':
+      f = Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith('name')));
+      f.name = asciiOf(a[2]!, a[3]!, a[4]!);
+      break;
     case 'LIFECYCLE':
       f = lifecycleFields(a);
+      break;
+    case 'PEER_STAGE':
+      f = peerStageFields(a);
+      break;
+    case 'PEER_EVENT':
+      f = peerEventFields(a);
       break;
     case 'SETUP_DONE':
       f.status = signed(a[4]!);
@@ -366,7 +382,7 @@ export function loadFailures(events: DkLogEvent[]): LoadFailure[] {
       else out.delete(key);
     } else if (e.kind === LOG_KIND.MOD_NEEDS) {
       const f = out.get(String(e.args[0]!));
-      if (f && f.result === E_IMPORT) f.needs = asciiOf(e.args[1]!, e.args[2]!, e.args[3]!);
+      if (f?.result === E_IMPORT) f.needs = asciiOf(e.args[1]!, e.args[2]!, e.args[3]!);
     }
   }
   return [...out.values()];
@@ -408,27 +424,39 @@ export const moduleOf = (source: number, names: ReadonlyMap<number, string>): st
  * holds it. `ret`: the address is a return address, looked up one instruction earlier. The workbench makes it from the address maps and the
  * load table (packages/dk-session/src/log-names.ts); without one every address stays hex.
  */
-export type AddrNamer = (cpu: 'cf' | 'sharc', addr: number, ret?: boolean) => string | null;
+export type AddrNamer = (cpu: AddrCpu, addr: number, ret?: boolean) => string | null;
 
 /**
  * A name for an address of a record from an earlier boot (a crash, a fault): code of a module is placed by the load addresses of the boot that
  * reads the record, so a module name is marked `unverified` (the crash boot may have loaded the modules elsewhere; docs/ADDRMAP.md). The
  * runtime's and the firmware's names do not move and are not marked.
  */
-function recordName(resolve: AddrNamer, cpu: 'cf' | 'sharc', addr: number, ret = false): string | null {
+function recordName(resolve: AddrNamer, cpu: AddrCpu, addr: number, ret = false): string | null {
   const n = resolve(cpu, addr, ret);
-  return n && n.includes(': ') ? `${n}, unverified` : n;
+  return n?.includes(': ') ? `${n}, unverified` : n;
 }
 
-/** A crash PC is an address. The last word of a DSP fault is a packed breadcrumb. */
-function addressNames(d: RuntimeEvent, resolve?: AddrNamer): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!resolve) return out;
+/**
+ * The code addresses an event carries. A crash PC is an address; the last word of a DSP fault is a packed breadcrumb and is none.
+ * Each comes with the name the maps give it, when they give one.
+ */
+export function eventAddresses(d: RuntimeEvent, resolve?: AddrNamer): CodeAddress[] {
   if (d.kind === 'CRASH_FOUND') {
-    const n = recordName(resolve, 'cf', d.args[0]!);
-    if (n) out.pc = n;
+    const name = resolve && recordName(resolve, 'cf', d.args[0]!);
+    return [{ label: 'pc', cpu: 'cf', addr: d.args[0]!, ...(name ? { name } : {}) }];
   }
-  return out;
+  // step 1 of a peer boot records the program counter of the peer's entry: the peer's own address space (docs/INSTRUMENTATION.md "Peer events")
+  if (d.kind === 'PEER_STAGE' && d.args[1] === PEER_STEP_ENTERED) {
+    const name = resolve?.('peer', d.args[2]!);
+    return [{ label: 'peer entry', cpu: 'peer', addr: d.args[2]!, ...(name ? { name } : {}) }];
+  }
+  return [];
+}
+
+/** The names after the fields of an event: an event carries at most one address, the `pc` of a crash or the peer's `detail`. */
+function addressNames(d: RuntimeEvent, resolve?: AddrNamer): Record<string, string> {
+  const name = eventAddresses(d, resolve)[0]?.name;
+  return name ? { [d.kind === 'CRASH_FOUND' ? 'pc' : 'detail']: name } : {};
 }
 
 const fieldText = (v: FieldValue): string => (v === null ? '-' : Array.isArray(v) ? v.join(',') : String(v));
@@ -455,6 +483,10 @@ export function eventLine(
   const mark = d.error ? '!' : ' ';
   return `${String(d.seq).padStart(6)} ${d.t.toFixed(3).padStart(10)}s ${d.level.padEnd(5)} ${who.padEnd(10)}${mark}${d.kind.padEnd(13)} ${pairs(d.fields, addressNames(d, resolve)).join(' ')}`;
 }
+
+/** The note of events the ring dropped before they were read; `heldFrom`: the sequence number of the first one it still has. */
+export const logGapText = (lost: number, heldFrom: number): string =>
+  `${lost} events lost (the ring held from ${heldFrom})`;
 
 /** Device time as the detail of a row shows it: `12.410s`. */
 export const deviceTime = (blocks: number): string => `${(blocks / BLOCKS_PER_SECOND).toFixed(3)}s`;
@@ -511,6 +543,136 @@ function followers(events: DkLogEvent[], at: number, parts: ReadonlySet<number>)
 
 const hexWords = (words: number[]) => words.map(hex8).join(' ');
 
+/** The parts of a record that follow its first event. */
+const recordParts = (events: DkLogEvent[], at: number): DkLogEvent[] =>
+  followers(
+    events,
+    at,
+    new Set([LOG_KIND.CRASH_MOD, LOG_KIND.CRASH_REG, LOG_KIND.CRASH_STACK, LOG_KIND.CRASH_TAIL, LOG_KIND.DSP_DIAG]),
+  );
+
+/** The registers a crash record holds, by name. */
+function crashRegisters(parts: DkLogEvent[]): Map<string, number> {
+  const regs = new Map<string, number>();
+  for (const e of parts.filter((x) => x.kind === LOG_KIND.CRASH_REG))
+    e.args.slice(1).forEach((w, j) => e.args[0]! + j < 16 && regs.set(REGS[e.args[0]! + j]!, w));
+  return regs;
+}
+
+/** The stack words a crash or panic record holds, from a7. */
+function crashStack(parts: DkLogEvent[]): number[] {
+  const stack = new Map<number, number>();
+  for (const e of parts.filter((x) => x.kind === LOG_KIND.CRASH_STACK))
+    e.args.slice(1).forEach((w, j) => stack.set(e.args[0]! + j, w));
+  return stack.size ? Array.from({ length: Math.max(...stack.keys()) + 1 }, (_, i) => stack.get(i) ?? 0) : [];
+}
+
+const stackOffset = (word: number) => `+${(4 * word).toString(16).padStart(3, '0')}`;
+
+/** The address registers that name code. */
+const codeRegisters = (regs: ReadonlyMap<string, number>, resolve: AddrNamer): (CodeAddress & { label: string })[] =>
+  REGS.slice(8).flatMap((reg) => {
+    const addr = regs.get(reg);
+    const name = addr === undefined ? null : recordName(resolve, 'cf', addr);
+    return name ? [{ label: reg, cpu: 'cf', addr: addr!, name }] : [];
+  });
+
+/** A stack word that names code is probably a return address: the call is the instruction before it. */
+const codeOnStack = (words: number[], resolve: AddrNamer): (CodeAddress & { label: string })[] =>
+  words.flatMap((addr, i) => {
+    const name = addr % 2 === 0 ? recordName(resolve, 'cf', addr, true) : null;
+    return name ? [{ label: stackOffset(i), cpu: 'cf', addr, ret: true, name }] : [];
+  });
+
+/** The DSP diagnostic words of a record (DSP_DIAG events), `name=hex`. */
+function dspWords(events: DkLogEvent[]): string[] {
+  const words = new Map<number, number>();
+  for (const e of events)
+    if (e.kind === LOG_KIND.DSP_DIAG) e.args.slice(1).forEach((w, j) => words.set((e.args[0]! & 0xff) * 4 + j, w));
+  return [...words].flatMap(([i, w]) => (DIAG_NAMES[i] === undefined ? [] : [`${DIAG_NAMES[i]}=${hex8(w)}`]));
+}
+
+/**
+ * What the events of a boot say about the record that starts at `events[at]` (CRASH_FOUND for `cpu`, FAULT_FOUND for `dsp` and `panic`): the
+ * vector, the registers and the stack of a crash, the stack of a panic, the site and DSP words of a stopped DSP, the module, and the events
+ * before the stop. `events` is an ordered run of the log.
+ */
+export function recordLines(
+  kind: Fault['kind'],
+  events: DkLogEvent[],
+  at: number,
+  names: ReadonlyMap<number, string> = new Map(),
+  resolve?: AddrNamer,
+): string[] {
+  const first = events[at]!;
+  const rest = recordParts(events, at);
+  const a = first.args;
+  const lines = [`found at the boot, log event ${first.seq}`];
+  if (kind === 'cpu') {
+    const vec = a[1]! & 0xff;
+    lines.push(
+      `vector ${vec} (${VECTORS[vec] ?? '?'}), format ${a[1]! >>> 8}, sr ${hex4(a[2]!)}`,
+      `pc ${hex8(a[0]!)}   a7 ${hex8(a[3]!)}   crashed ${(a[4]! / BLOCKS_PER_SECOND).toFixed(1)} s after the boot before started`,
+    );
+    const where = resolve && recordName(resolve, 'cf', a[0]!);
+    if (where) lines.push(`in ${where}`);
+  } else if (kind === 'panic') {
+    lines.push(`a7 ${hex8(a[1]!)}; the file and line are not kept, the stack holds the way to it`);
+  } else {
+    const site = SITES[(a[0]! >>> 8) & 0xff] ?? '?';
+    const what =
+      site === 'voice'
+        ? `machine type ${a[1]}`
+        : site.startsWith('fx')
+          ? `effect table row ${Math.floor(a[1]! / FX_ROW_BYTES)}`
+          : 'no site';
+    lines.push(`site ${site}, ${what}`);
+    lines.push(`core step ${coreStep((a[0]! >>> 16) & 0xff)}, module step ${a[2]}, last word ${hex8(a[3]!)}`);
+  }
+  const mod = rest.find((e) => e.kind === LOG_KIND.CRASH_MOD && e.args[0] !== 0x100);
+  // the crashed module is named by its CRASH_MOD event: use it for the lines below, but keep the names of the current boot's list
+  const known = new Map(names);
+  if (mod && mod.args[0] !== NONE && !known.has(mod.args[0]! + 1))
+    known.set(mod.args[0]! + 1, asciiOf(mod.args[2]!, mod.args[3]!, mod.args[4]!));
+  if (mod) {
+    const m = fieldsOf(mod.kind, mod.args);
+    // the last word of the second CRASH_MOD event is the record's site
+    const running = rest.some(
+      (e) => e.kind === LOG_KIND.CRASH_MOD && e.args[0] === 0x100 && e.args[4] === SITE_RUNNING,
+    );
+    const who = `module '${m.name}' (index ${m.module})`;
+    lines.push(
+      m.module === null
+        ? `outside any module, '${m.name}'`
+        : `${running ? `while ${who} was running` : `in ${who}`}; during ${CRASH_PHASES[Number(m.phase)] ?? `phase ${m.phase}`}; the boot had ${m.boot_was_stable ? 'already' : 'not yet'} reached its stable period`,
+    );
+  }
+  const regs = crashRegisters(rest);
+  if (regs.size)
+    for (let i = 0; i < 16; i += 4)
+      lines.push(
+        REGS.slice(i, i + 4)
+          .map((r) => `${r} ${hex8(regs.get(r) ?? 0)}`)
+          .join('  '),
+      );
+  if (resolve) for (const r of codeRegisters(regs, resolve)) lines.push(`  ${r.label} points into ${r.name}`);
+  const words = crashStack(rest);
+  if (words.length) {
+    lines.push('stack from a7:');
+    for (let i = 0; i < words.length; i += 8) lines.push(`  ${stackOffset(i)}  ${hexWords(words.slice(i, i + 8))}`);
+    const code = resolve ? codeOnStack(words, resolve).map((c) => `  ${c.label}  ${hex8(c.addr)}  ${c.name}`) : [];
+    if (code.length) lines.push('stack words that point into code (return addresses?):', ...code);
+  }
+  const diag = dspWords(rest);
+  if (diag.length) lines.push(`DSP words: ${diag.join(' ')}`);
+  const tail = tailEvents(rest);
+  if (tail.length) {
+    lines.push('', `events before the ${kind === 'dsp' ? 'stop' : 'crash'} (oldest first):`);
+    for (const e of tail) lines.push(`  ${eventLine(runtimeEvent(e), known)}`);
+  }
+  return lines;
+}
+
 /**
  * The text that goes under a fault entry: the ABOUT rows, where the record is kept, what the log of the boot after the fault says about
  * it (the vector, the registers and the stack of a crash; the stack of a panic; the place of a stopped DSP), and the events before the stop.
@@ -523,76 +685,23 @@ export function faultDetail(
   resolve?: AddrNamer,
 ): string {
   const lines = [...faultRows(f), '', 'kept on the card as dk/fault (survives power cycles)'];
-  const want = (e: DkLogEvent) =>
-    f.kind === 'cpu'
-      ? e.kind === LOG_KIND.CRASH_FOUND && e.args[4] !== 0xbad
-      : e.kind === LOG_KIND.FAULT_FOUND && (e.args[0]! & 0xff) === (f.kind === 'dsp' ? 2 : 3);
-  const at = events.map(want).lastIndexOf(true);
-  if (at >= 0) {
-    const first = events[at]!;
-    const rest = followers(
-      events,
-      at,
-      new Set([LOG_KIND.CRASH_MOD, LOG_KIND.CRASH_REG, LOG_KIND.CRASH_STACK, LOG_KIND.CRASH_TAIL, LOG_KIND.DSP_DIAG]),
-    );
-    const a = first.args;
-    lines.push('', `found at the boot, log event ${first.seq}`);
-    if (f.kind === 'cpu') {
-      const vec = a[1]! & 0xff;
-      lines.push(
-        `vector ${vec} (${VECTORS[vec] ?? '?'}), format ${a[1]! >>> 8}, sr ${hex4(a[2]!)}`,
-        `pc ${hex8(a[0]!)}   a7 ${hex8(a[3]!)}   crashed ${(a[4]! / BLOCKS_PER_SECOND).toFixed(1)} s after the boot before started`,
-      );
-      const at = resolve && recordName(resolve, 'cf', a[0]!);
-      if (at) lines.push(`in ${at}`);
-    } else if (f.kind === 'panic') {
-      lines.push(`a7 ${hex8(a[1]!)}; the file and line are not kept, the stack holds the way to it`);
-    } else {
-      lines.push(`core step ${coreStep((a[0]! >>> 16) & 0xff)}, module step ${a[2]}, last word ${hex8(a[3]!)}`);
-    }
-    const mod = rest.find((e) => e.kind === LOG_KIND.CRASH_MOD && e.args[0] !== 0x100);
-    // the crashed module is named by its CRASH_MOD event: use it for the lines below, but keep the names of the current boot's list
-    const known = new Map(names);
-    if (mod && mod.args[0] !== NONE && !known.has(mod.args[0]! + 1))
-      known.set(mod.args[0]! + 1, asciiOf(mod.args[2]!, mod.args[3]!, mod.args[4]!));
-    if (mod) {
-      const m = fieldsOf(mod.kind, mod.args);
-      lines.push(
-        m.module === null
-          ? `outside any module, '${m.name}'`
-          : `in module '${m.name}' (index ${m.module}); during ${CRASH_PHASES[Number(m.phase)] ?? `phase ${m.phase}`}; the boot had ${m.boot_was_stable ? 'already' : 'not yet'} reached its stable period`,
-      );
-    }
-    const regs = new Map<string, number>();
-    for (const e of rest.filter((x) => x.kind === LOG_KIND.CRASH_REG))
-      e.args.slice(1).forEach((w, j) => e.args[0]! + j < 16 && regs.set(REGS[e.args[0]! + j]!, w));
-    if (regs.size)
-      for (let i = 0; i < 16; i += 4)
-        lines.push(
-          REGS.slice(i, i + 4)
-            .map((r) => `${r} ${hex8(regs.get(r) ?? 0)}`)
-            .join('  '),
-        );
-    const stack = new Map<number, number>();
-    for (const e of rest.filter((x) => x.kind === LOG_KIND.CRASH_STACK))
-      e.args.slice(1).forEach((w, j) => stack.set(e.args[0]! + j, w));
-    if (stack.size) {
-      const words = Array.from({ length: Math.max(...stack.keys()) + 1 }, (_, i) => stack.get(i) ?? 0);
-      lines.push('stack from a7:');
-      for (let i = 0; i < words.length; i += 8)
-        lines.push(`  +${(4 * i).toString(16).padStart(3, '0')}  ${hexWords(words.slice(i, i + 8))}`);
-      // a stack word that names code is probably a return address: the call is the instruction before it
-      const code = words.flatMap((w, i) => {
-        const n = w % 2 === 0 && resolve ? recordName(resolve, 'cf', w, true) : null;
-        return n ? [`  +${(4 * i).toString(16).padStart(3, '0')}  ${hex8(w)}  ${n}`] : [];
-      });
-      if (code.length) lines.push('stack words that point into code (return addresses?):', ...code);
-    }
-    const tail = tailEvents(rest);
-    if (tail.length) {
-      lines.push('', `events before the ${f.kind === 'dsp' ? 'stop' : 'crash'} (oldest first):`);
-      for (const e of tail) lines.push(`  ${eventLine(runtimeEvent(e), known)}`);
-    }
-  }
+  const at = recordAt(f, events);
+  if (at >= 0) lines.push('', ...recordLines(f.kind, events, at, names, resolve));
   return lines.join('\n');
+}
+
+/** Where the last record of this fault starts in `events`, or -1. */
+const recordAt = (f: Fault, events: DkLogEvent[]): number =>
+  events.map((e) => recordStart(e) === f.kind).lastIndexOf(true);
+
+/** The code addresses of a fault, the PC first: what `faultDetail` names, for a view that links them. */
+export function faultAddresses(f: Fault, events: DkLogEvent[], resolve?: AddrNamer): CodeAddress[] {
+  if (f.kind === 'dsp') return [];
+  const at = recordAt(f, events);
+  const parts = at < 0 ? [] : recordParts(events, at);
+  const pcName = f.kind === 'cpu' && resolve ? recordName(resolve, 'cf', f.at) : null;
+  const pc: CodeAddress[] =
+    f.kind === 'cpu' ? [{ label: 'pc', cpu: 'cf', addr: f.at, ...(pcName ? { name: pcName } : {}) }] : [];
+  if (!resolve) return pc;
+  return [...pc, ...codeRegisters(crashRegisters(parts), resolve), ...codeOnStack(crashStack(parts), resolve)];
 }

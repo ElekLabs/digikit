@@ -43,8 +43,14 @@ pub trait PackageCode {
     /// `Pending`); repeating it is harmless. `Step::Pending` means a service is not done giving back (a payload retire): the take-down waits and calls `detach` again.
     fn detach(&mut self, consumer: PackageId, services: &[PackageId]) -> dkrt_abi::provider::Step;
 
-    /// Whether `package` may go down now (the service's `can_stop`).
+    /// Whether `package` may go down now (the service's `can_stop`). A service is asked again, until it says yes, after its consumers have left and before
+    /// `deactivate`: its work may end only through its tick.
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status>;
+
+    /// Whether the service `package` may go when nothing needs it (`Provider::can_leave`).
+    fn can_leave(&mut self, _package: PackageId) -> bool {
+        true
+    }
 
     /// A reload of `package` is about to stop it: its entries are restored and nothing enters the service any more, so its state is final. The host takes the
     /// service's state aside for the new copy (`PackageCode::import_state`). Called only for a reload, once for each package of the reload's take-down (also after
@@ -62,12 +68,16 @@ pub trait PackageCode {
     /// restored; repeating it is harmless. The default does nothing (no platform tables).
     fn vacate(&mut self, _package: PackageId) {}
 
-    /// Last call before the entries are restored and the package is freed.
-    fn stop(&mut self, package: PackageId);
+    /// End the package's code (its `fini` and what it registered). Called once its entries are restored and its rows are idle ([`quiet`](PackageCode::quiet)):
+    /// a reader of an old row may still be in the code until then. `Step::Pending` means work of its own has not ended; the manager calls again on later passes.
+    /// After `Done` it is not called again.
+    #[must_use]
+    fn stop(&mut self, package: PackageId) -> dkrt_abi::provider::Step;
 
-    /// After `stop`: whether the rows `package` wrote are idle, so its memory may be freed (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`. For a service `Wait`
-    /// keeps the take-down pending (it asks again on a retry, after the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)). On `Stuck`
-    /// the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
+    /// Before `stop`: whether the rows `package` wrote are idle (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`, or `Wait` while a service has
+    /// another task inside its rows (`Provider::let_go`). For a service `Wait` keeps it
+    /// leaving (it is asked again after the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)) after the stop. On
+    /// `Stuck` the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
     fn quiet(&mut self, _package: PackageId) -> Quiet {
         Quiet::Yes
     }

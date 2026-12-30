@@ -7,7 +7,7 @@ export const releaseProfileEnv = (env = process.env) =>
   JSON.stringify(
     Object.keys(env)
       .filter((key) => key.startsWith('CARGO_PROFILE_RELEASE_') && env[key] !== undefined)
-      .sort()
+      .toSorted()
       .map((key) => [key, env[key]]),
   );
 

@@ -1,5 +1,5 @@
 import { createUniqueId, For, Show, type JSX } from 'solid-js';
-import type { Key, Knob, Panel } from '../../src/data/faceplates';
+import type { Key, Knob, Panel } from '../../src/data/faceplates.ts';
 import './panel.css';
 
 const iconPaths: Record<string, string> = {

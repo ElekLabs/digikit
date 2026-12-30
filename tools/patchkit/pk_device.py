@@ -5,17 +5,23 @@
     pk_device.runtime_devices()  # short names of the runtime targets (`[digikit]`)
     pk_device.store_devices()    # the ones of them that have a module store
     pk_device.dsp_devices()      # the ones of them that have a module store and a DSP
+    pk_device.panel_key(DEV, "TRIG 1")  # the wire code of a panel key (label or alias of devices/<stem>-leds.toml)
+    pk_device.encoder_code(DEV, "ENC A")  # the rotation code of an encoder
+    pk_device.instructions_per_ms(DEV)  # ColdFire instructions per emulated millisecond
 
 The store area is per device (docs/design/digikit-store.md): the runtime reads it from its device object (`devices/*.toml [card.store]`).
 """
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any
+
+from tools.patchkit import pk_sdk_decl
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,10 +30,16 @@ ROOT = Path(__file__).resolve().parents[2]
 def load_all(root: Path = ROOT) -> dict[str, dict]:
     """short name -> the parsed device file (files without a `[device]` table, the LED maps, are skipped)."""
     out = {}
+    # the effect places of each runtime device, which `patchkit gen` writes from the chain files (their one home)
+    chain = root / "devices" / "chain-numbers.toml"
+    numbers = tomllib.loads(chain.read_text()) if chain.exists() else {}
     for f in sorted((root / "devices").glob("*.toml")):
         d = tomllib.loads(f.read_text())
-        if "device" in d:
-            out[d["device"]["short"]] = d
+        if "device" not in d:
+            continue
+        if "digikit" in d:
+            d.setdefault("limits", {}).update(numbers[f.stem])
+        out[d["device"]["short"]] = d
     return out
 
 
@@ -66,7 +78,7 @@ class Store:
     header_b: int  # store header copy B (absolute); the store's files end before it
     set_a: int = 0  # settings record copy A (absolute first sector); copy B follows `set_copy_sectors` sectors later
     set_b: int = 0
-    set_copy_sectors: int = 16  # sectors of one settings copy (sdk/sdk.toml [settings])
+    set_copy_sectors: int = 16  # sectors of one settings copy (sdk/decl [settings])
 
     @property
     def limit(self) -> int:
@@ -85,7 +97,7 @@ def store_of(short: str) -> Store:
     sel = s.get("selection_sectors", 2)
     settings = s.get(
         "settings_sectors", 32
-    )  # two copies of sdk/sdk.toml [settings] sectors, before the selection record
+    )  # two copies of sdk/decl [settings] sectors, before the selection record
     set_a = end - sel - settings
     return Store(
         first,
@@ -116,15 +128,15 @@ class Limits:
 
 @cache
 def contract_max() -> dict[str, int]:
-    """`[limits.max]` of `sdk/sdk.toml`: the contract maxima the device limits may not pass."""
-    m = tomllib.loads((ROOT / "sdk" / "sdk.toml").read_text())["limits"]["max"]
+    """`[limits.max]` of `sdk/decl/limits.toml`: the contract maxima the device limits may not pass."""
+    m = pk_sdk_decl.read(ROOT, "limits.toml")["limits"]["max"]
     return dict(m)
 
 
 @cache
 def format_limits() -> dict[str, int]:
-    """`[limits.format]` of `sdk/sdk.toml`: the format limits every tool and the runtime share (the card selection record's `sel_v1_paths`, the old MODULES form's `service_record_base`)."""
-    m = tomllib.loads((ROOT / "sdk" / "sdk.toml").read_text())["limits"]["format"]
+    """`[limits.format]` of `sdk/decl/limits.toml`: the format limits every tool and the runtime share (the card selection record's `sel_v1_paths`, the old MODULES form's `service_record_base`)."""
+    m = pk_sdk_decl.read(ROOT, "limits.toml")["limits"]["format"]
     return dict(m)
 
 
@@ -245,3 +257,58 @@ def ready_dir(short: str, version: str) -> str:
     if acc.get("firmware") == version and "ready_dir" in acc:
         return acc["ready_dir"]
     return f"out/ready-{short}-{version.replace('.', '')}"
+
+
+@cache
+def _key_table(short: str) -> dict[str, int]:
+    """Normalised label or alias -> wire code, from the key map next to the device file (`devices/<stem>-leds.toml`: the one
+    place that names the panel keys; `@digi/devices` reads the same table)."""
+    path = _device_file(short).with_name(_device_file(short).stem + "-leds.toml")
+    doc = tomllib.loads(path.read_text())
+    table = {_norm(k["label"]): int(k["code"]) for k in doc.get("key", [])}
+    for alias, label in doc.get("key_aliases", {}).items():
+        table[_norm(alias)] = table[_norm(label)]
+    return table
+
+
+@cache
+def _device_file(short: str) -> Path:
+    for f in sorted((ROOT / "devices").glob("*.toml")):
+        d = tomllib.loads(f.read_text())
+        if d.get("device", {}).get("short") == short:
+            return f
+    raise KeyError(f"no device file for {short!r}")
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[\s_]+", " ", name.strip().upper())
+
+
+def panel_key(short: str, name: str | int) -> int:
+    """The wire code of a panel key of a device: a label or alias of its key map (case and spacing do not matter), or a code."""
+    if isinstance(name, int):
+        return name
+    try:
+        return _key_table(short)[_norm(name)]
+    except KeyError:
+        raise KeyError(
+            f"{short}: unknown key {name!r} (labels: {sorted(_key_table(short))})"
+        ) from None
+
+
+def encoder_code(short: str, name: str | int) -> int:
+    """The rotation code of an encoder: `ENC A` to `ENC H` are 1 to 8 and `LEVEL` is the last (`[panel] encoders`)."""
+    if isinstance(name, int):
+        return name
+    norm = _norm(name)
+    if norm == "LEVEL":
+        return int(load(short)["panel"]["encoders"])
+    m = re.fullmatch(r"ENC ([A-H])", norm)
+    if m is None:
+        raise KeyError(f"{short}: unknown encoder {name!r}")
+    return ord(m.group(1)) - 64
+
+
+def instructions_per_ms(short: str) -> int:
+    """ColdFire instructions per emulated millisecond (the oracle clock): the profiling clock of `[digikit] span_clock_hz`."""
+    return int(load(short)["digikit"]["span_clock_hz"]) // 1000

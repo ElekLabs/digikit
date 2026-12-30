@@ -79,8 +79,25 @@ impl InterpKernel {
                 return;
             }
         }
-        // A flat access (Lower::flat_access): the base is a page of the engine's
-        // memory, found in the page table the context points to.
+        // A flat access (Lower::flat_access) through a direct entry: the base
+        // is the entry of the block of OFF, or (the entry's own load) a table.
+        let size = std::mem::size_of::<usize>();
+        for slot in [CTX_DIRECT_LOAD, CTX_DIRECT_STORE] {
+            let table = unsafe { (ctx.add(slot as usize) as *const u64).read_unaligned() };
+            if table == 0 {
+                continue;
+            }
+            if base == table {
+                return;
+            }
+            let at = table as usize + size * (off >> crate::mem::BLOCK_BITS) as usize;
+            let e = unsafe { (at as *const usize).read_unaligned() as u64 };
+            if e != 0 && base == e {
+                return;
+            }
+        }
+        // Else by the rules: the base is a page of the engine's memory, found
+        // in the page table the context points to.
         let eff = unsafe { (ctx.add(CTX_FLAT_EFF as usize) as *const u64).read_unaligned() };
         // The lookups themselves read the page table and the code-watch bytes
         // through their own pointers (`Lower::flat_access`).
@@ -159,6 +176,7 @@ impl InterpKernel {
                                 Un::Zext => a as u32 as u64,
                                 Un::Not => (!(a as u32)) as u64,
                                 Un::Clz => (a as u32).leading_zeros() as u64,
+                                Un::IsZero64 => (a == 0) as u64,
                             }
                         }
                         Op::Bin(b, x, y) => {

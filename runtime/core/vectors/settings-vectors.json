@@ -1,5 +1,5 @@
 {
- "about": "Test vectors of the settings record (docs/design/digikit-store.md, 'The settings record'): dkrt_sdk::settings (Rust), `patchkit store dump` and tools/device/dksettings.py read this file and must agree. valid: a record as hex bytes (the record's own bytes; a real copy has more bytes after `used`, which are ignored), its seq, its used bytes and its entries as [key, value hex] in order; the encoder (init, put in order, seal) must give the same bytes. invalid: a record that every reader refuses; why: the first rule it breaks (magic, version, used, crc, entry).",
+ "about": "Test vectors of the settings record (docs/design/digikit-store.md, 'The settings record'): dkrt_sdk::settings (Rust), `patchkit-tools store dump` and tools/device/dksettings.py read this file and must agree. valid: a record as hex bytes (the record's own bytes; a real copy has more bytes after `used`, which are ignored), its seq, its used bytes and its entries as [key, value hex] in order; the encoder (init, put in order, seal) must give the same bytes. invalid: a record that every reader refuses; why: the first rule it breaks (magic, version, used, crc, entry).",
  "area_bytes": 8192,
  "key_max": 47,
  "value_max": 1024,

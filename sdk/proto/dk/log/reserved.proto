@@ -1,0 +1,9 @@
+// The numbers of log kinds that are not in use. A retired kind keeps its number here and it is never given again.
+
+syntax = "proto3";
+
+package dk.log;
+
+message Reserved {
+  reserved 50, 51;
+}

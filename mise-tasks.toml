@@ -7,9 +7,10 @@
 run = [
   "uv sync",
   "pnpm install --frozen-lockfile",
-  "git config core.hooksPath .githooks",
+  "git config --unset core.hooksPath || true",
+  "lefthook install",
 ]
-description = "Install the Python and web dependencies and the commit-msg hook"
+description = "Install the Python and web dependencies and the git hooks (lefthook.yml)"
 
 # --- desktop emulator ---
 
@@ -25,9 +26,11 @@ ORIG="${MISE_ORIGINAL_CWD:-$PWD}"
 cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
-PROFDATA="$PWD/out/native/pgo/both/aarch64-apple-darwin/current.profdata"
-if [ "$(uname -sm)" = "Darwin arm64" ] && [ -e "$PROFDATA" ]; then
-  export RUSTFLAGS="-Cprofile-use=$PROFDATA -Cllvm-args=-no-pgo-warn-mismatch"
+# the profile of the two-core build (`--launch`: a stale profile is used with a warning; no profile, no DT2 core or a key that cannot be computed
+# give one warning and a plain build; DIGI_EMU_PGO=0 or a host without PGO builds plain); the flag text names the content-named profile file, which the build cache keys on.
+# The flags are RUSTFLAGS of the app build alone (the `exec` below), never exported: the background asset build must not get them
+PGO_FLAGS="$(node tools/devtools/wb.mjs pgo resolve --device both --launch --format flags)"
+if [ -n "$PGO_FLAGS" ]; then
   VARIANT=pgo-use-both
   TARGET="--target aarch64-apple-darwin"
 fi
@@ -40,20 +43,12 @@ for a in "$@"; do
     *) if [ -e "$ORIG/$a" ]; then set -- "$@" "$ORIG/$a"; else set -- "$@" "$a"; fi ;;
   esac
 done
-PENDING=out/native/run/wb-assets.pending
 if [ "$ASSETS" = 1 ]; then
-  if [ -f "$PENDING" ] && kill -0 "$(cat "$PENDING")" 2>/dev/null; then
-    echo "assets already building in the background: out/native/run/wb-assets.log"
-  else
-    mkdir -p out/native/run
-    ( pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream > out/native/run/wb-assets.log 2>&1; rm -f out/native/run/wb-assets.pending ) &
-    echo $! > "$PENDING"
-    echo "assets building in the background: out/native/run/wb-assets.log"
-  fi
+  node tools/nx/wb-assets.mjs &
 fi
-exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
+exec env ${PGO_FLAGS:+"RUSTFLAGS=$PGO_FLAGS"} node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
 '''
-description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (out/native/pgo/both/<triple>/current.profdata, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, skipped by mise when its sources are unchanged) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO on macOS arm64 (`wb pgo resolve --device both --launch`: the profile of the shared store `<git common dir>/pgo-profiles`; a stale one is used with a warning; none, no DT2 core or a key that cannot be computed print one warning naming the fix and build plain; DIGI_EMU_PGO=0 builds plain), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, a cache hit in the core store when nothing changed, so it always runs) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services, the system package with its parts, and the module toolchain) build in the background; app files first, then the toolchain; a module build waits for the toolchain (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
 
 ["icons"]
 run = '''
@@ -64,13 +59,11 @@ rm -rf apps/desktop/src-tauri/icons/android apps/desktop/src-tauri/icons/ios app
 description = "Regenerate the desktop app icons (apps/desktop/src-tauri/icons) from packages/workbench-core/ui/brand/digikit.svg."
 
 ["emu:cores"]
-sources = ["out/native/*-audio/gen/**", "out/native/gen-index.json", "packages/emulator/sharc-core-lib/**", "packages/emulator/sharc-gen/**", "packages/emulator/sharc-rt/**", "Cargo.lock", "mise.toml", "out/native/pgo/*/*/profiles/*.profdata"]
-outputs = ["out/native/run/cores.json"]
 run = [
   "uv run python -m tools.devtools.verify_build cores --pgo --env-out out/native/run/cores.json",
-  "uv run python -m tools.emulator.native_pgo link-current --device both",
+  "node tools/devtools/wb.mjs pgo link-current --device both",
 ]
-description = "Build or restore each device's SHARC core library from the core store and record the paths in out/native/run/cores.json; also point the PGO profile link. mise skips it when no source changed."
+description = "Build or restore each device's SHARC core library from the core store and record the paths in out/native/run/cores.json; also point the PGO profile link. It always runs; an unchanged core is a store hit."
 
 ["wb:app"]
 depends = ["workbench:inputs"]
@@ -83,16 +76,16 @@ run = "pnpm nx:pilot run @digi/desktop:workbench-inputs --output-style=stream"
 description = "Build everything the production-mode app reads: the desktop UI, patchkit wasm, ports, services and the module toolchain."
 
 ["wb:assets"]
-run = "pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream"
+run = "node tools/nx/wb-assets.mjs --foreground"
 description = "Build the files the Workbench reads on demand: patchkit wasm, port files, services and the module toolchain."
 
 ["wb:compiler"]
-run = "pnpm nx:pilot run patchkit:gcc-wasm-inputs --output-style=stream"
+run = "node tools/nx/wb-assets.mjs --foreground compiler"
 description = "Build the in-app module compiler (gcc-wasm and its SDK inputs); slow on a cold cache."
 
 ["emu:serve"]
 run = "uv run python -m tools.emulator.native_emu --daemon"
-description = "Run the emulator without a window, paused, serving the control socket (out/native/run/current.json); drive it with tools/control/digi_client.py. --free runs it live."
+description = "Run the emulator without a window, paused, serving the control socket (out/native/run/current.json); drive it with tools/control/digi_client.py. --free runs it live. It ends after 30 minutes with no request: add `--idle-exit never` to keep it."
 
 ["emu:ctl"]
 run = "uv run python -m tools.control.digi_client"
@@ -123,9 +116,8 @@ run = [
 description = "Run the Workbench preview with executable content-module packs built by patchkit"
 
 [web]
-dir = "{{config_root}}/apps/web"
-run = "node scripts/prebuild.mjs && pnpm exec astro dev"
-description = "Serve the site on the dev server (builds its assets first)"
+run = "pnpm nx:pilot run @digi/web:dev"
+description = "Serve the site on the dev server through Nx, so its dependencies (the wasm assets, the module data, the SDK docs) are built first"
 
 ["site:shots"]
 dir = "{{config_root}}"
@@ -182,6 +174,11 @@ env = { DIGI_WB_MISE = "1" }
 run = "node tools/devtools/wb.mjs"
 description = "Workbench CLI: workspace inspect FOLDER | profile report FILE | module render ID --device ID --case GROUP/NAME --out DIR | audio compare A B --out DIR | audio reference prepare/prepare-project/inspect/inputs/run/compare | samples ls/put | store ls/put/rm | transfer install/restart/delete | info | ports"
 
+["plusdrive:cli"]
+hide = true
+run = "pnpm nx:pilot run plusdrive-format:cli --output-style=stream"
+description = "Build the card builder (dist/plusdrive/plusdrive); the PGO trainings that boot a card need it"
+
 ["wb:reference-card-inputs"]
 hide = true
 run = [
@@ -193,7 +190,7 @@ description = "Prepare the card builder and runtime packs for an emulator refere
 
 ["wb:device-inputs"]
 hide = true
-depends = ["dkmidi:build", "dkbulk:build", "services:pack"]
+depends = ["dkmidi:build", "dkbulk:build", "services:pack", "ports:pack", "wasm:patchkit"]
 description = "Prepare the MIDI and USB bridges and Transfer service packs for device-facing wb:cli commands"
 
 ["bootscreen"]
@@ -219,6 +216,26 @@ description = "Write a glyph contact sheet PNG (default out/glyphs/<set>.png)"
 ["glyphs:json"]
 run = "node packages/dkglyph/cli/glyphs.mjs json"
 description = "Print the built glyph set as JSON"
+
+["glyphs:font"]
+run = "node packages/dkglyph/cli/glyphs.mjs font data -o sdk/include/dk/ui/metrics"
+description = "Regenerate the data files font_metrics.h includes (sdk/include/dk/ui/metrics/font_*.inc: the width tables and constants of the digikit font) from the default set's fonts/metrics.mjs"
+
+["stories"]
+run = "node packages/dkstories/cli/stories.mjs"
+description = "Live preview of the SDK stories (sdk/stories) per device: golden, current and difference image; reloads when a story, a component header or a golden changes; builds no site (--no-open, --port N). Compare and accept with stories:check and stories:update"
+
+["stories:check"]
+run = "node packages/dkstories/cli/stories.mjs check"
+description = "Render the SDK stories per device on the host reference canvas and compare them with the goldens; writes out/stories (actual and diff images) and exits 1 on a difference (--device ID, --story NAME). A host test target (@digi/dkstories:test-host), so test:changed and the gate run it"
+
+["stories:update"]
+run = "node packages/dkstories/cli/stories.mjs update"
+description = "Write the goldens of the SDK stories (sdk/stories/golden/<device>/<story>.png): the explicit step that accepts a changed image (--device ID, --story NAME)"
+
+["runtime-abi:check"]
+run = "node packages/runtime-abi/cli/runtime-abi.mjs check"
+description = "Class of the runtime's interface change: none, additive or breaking (mise run runtime-abi:check -- --base REF [--head REF]; packages/runtime-abi/README.md)"
 
 # --- scenarios (tests/scenarios/README.md) ---
 
@@ -250,40 +267,54 @@ run = "node tools/nx/layercheck.mjs"
 description = "Check the module layering (docs/ARCHITECTURE.md): roles match folders, apps and content modules include only the SDK, no firmware anchors outside adapters, apps have no [[op]]/[[claim]]; no builds"
 
 [test]
+quiet = true
 run = "node tools/nx/gate.mjs --level test"
 description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default origin/main); no builds, devices or emulator (docs/TESTING.md Levels)"
 
 ["test:changed"]
 run = "node tools/nx/changed-tests.mjs"
-description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device halves the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one primary-device command, not run; the merge gate's extra halves and smoke set print as one information line. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
+description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device runs the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one primary-device command, not run; the merge gate's extra device runs and basic device check print as one information line. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
 
 ["test:integration"]
+quiet = true
 run = "node tools/nx/gate.mjs --level integration"
 description = "Level integration: affected assembly, wasm, SHARC-rig DSP and Rust integration tests (real built artifacts, no firmware boot)"
 
 ["test:e2e"]
 run = "node tools/nx/gate.mjs --level e2e"
-description = "Level e2e: the device tests of the changed areas plus the smoke set and the other affected firmware-in-the-emulator targets; -- --all runs every e2e target (docs/TESTING.md Levels)"
+description = "Level e2e: the device tests of the changed areas plus the basic device check and the other affected firmware-in-the-emulator targets; -- --all runs every e2e target (docs/TESTING.md Levels)"
 
 ["test:all"]
+quiet = true
 run = "node tools/nx/gate.mjs --level all"
-description = "Merge gate against DIGI_GATE_BASE (default origin/main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
+description = "Merge gate against DIGI_GATE_BASE (default origin/main): every affected target, then the device tests of the changed areas plus the basic device check; the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
 
 ["test:plan"]
 run = "node tools/nx/gate.mjs --level all --explain"
 description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
+["tia:explain"]
+run = "node tools/nx/tia-explain.ts"
+description = "Test impact analysis (shadow): the device runs the coverage map says a change from the map's commit to HEAD reaches, with the reason per run; -- --base SHA --record FILE --map DIR. Runs nothing"
+
+["tia:record"]
+quiet = true
+env = { DIGI_GATE_COVERAGE = "1" }
+# a new DIGI_FRESH_PROOF makes every device run fresh (a replay records nothing); builds still come from the cache
+run = "DIGI_FRESH_PROOF=tia-$(date +%s) node tools/nx/gate.mjs --level all"
+description = "test:all with guest coverage recording, for the test impact analysis: slower than a normal gate; writes the per-test coverage map out/coverage-map/<worktree>/ (raw files in dist/coverage). Every selected device run runs again. Takes the arguments of test:all"
+
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
 description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. Writes dist/test-ledger/before.json of this worktree (--after: after.json; --out FILE: elsewhere); --diff [OLD NEW] [--allow FILE] compares before and after (or two files) and exits 1 on a removed case that is not allowed. Runs no test"
 
-["test:plans"]
-run = "node tools/nx/test-plans.mjs"
-description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, replayed with the current gate on synthetic commits; no worktrees) into dist/test-ledger/plans (per worktree); --diff OLD_DIR NEW_DIR compares two. Runs no test"
+["test:fresh"]
+run = "node tools/nx/fresh-proof.mjs"
+description = "Fresh proof: run named device runs (-- PROJECT:TARGET ...) for real, bypassing their cached passes, by salting only their keys (DIGI_FRESH_PROOF). For a foundation change that alters behaviour specific tests rely on; docs/TESTING.md Foundations"
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
-description = "Device tests of the named Nx projects and of the projects that name them (core/runtime-lfo-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-smoke; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
+description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic (which holds gate-smoke) and the emulator suites: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"
@@ -329,6 +360,15 @@ run = [
 ]
 description = "Slow pytest runs and the ignored Rust gates that have private fixtures (coupled_ready_exactness)"
 
+["size:budget"]
+run = [
+  "pnpm nx:pilot run patchkit:cli",
+  "dist/patchkit/patchkit --root . build --tree runtime",
+  "dist/patchkit/patchkit --root . build --tree services",
+  "pnpm nx:pilot run workspace:size-budget",
+]
+description = "The size budget (docs/ENGINEERING.md Size budget): flashed part per device, system package and each service file against config/size-budget.json; `-- --write` lowers slack limits"
+
 # --- lint ---
 
 ["lint:py"]
@@ -346,9 +386,27 @@ description = "The SHARC core's tests under PyPy 3.11 (slow; needs uv and a PyPy
 run = ["pnpm nx:pilot run workspace:rust-fmt", "pnpm nx:pilot run-many -t rust-clippy"]
 description = "cargo fmt --check on the crates listed in the workspace rust-fmt target and cargo clippy on every workspace crate (the per-crate rust-clippy target)"
 
+# One fix task per language: each is the command of CI's check in fix mode (fmt-check, lint:py, workspace:rust-fmt).
+# The pre-commit hook runs the same commands over the staged files.
+["fmt:js"]
+run = "pnpm fmt"
+description = "prettier --write over the web files (fmt-check fails on a difference)"
+
+["fmt:py"]
+run = "uv run python -m ruff format --no-cache"
+description = "ruff format on the files of [tool.ruff].include in pyproject.toml (lint:py checks)"
+
+["fmt:rust"]
+run = "node tools/nx/rust-fmt.mjs"
+description = "cargo fmt on the crates of tools/nx/rust-fmt.mjs and the runtime crate (workspace:rust-fmt checks)"
+
 ["fmt:c"]
 run = "pnpm fmt:c"
 description = "Format the hand-written C with the pinned clang-format (fmt-check fails on a difference)"
+
+[fmt]
+depends = ["fmt:js", "fmt:py", "fmt:rust", "fmt:c"]
+description = "Fix the formatting of every language: prettier, ruff format, cargo fmt, clang-format"
 
 [lint]
 depends = ["lint:py", "lint:rust"]
@@ -378,11 +436,12 @@ run = "uv run python -m tools.devtools.rt_matrix"
 description = "RT (emulated audio per wall second) of the daemon per machine, activity and SHARC_FAST_AUTO setting, with tier shares and PCM parity; also `stall` (audio gap in free mode) and `gaps` (interpreted work by function from a capture): mise run perf:rt-matrix -- run --cells fmtone:aud --setting base --setting 4,2,0 (DIGI_EMUD_DN2 or --binary names the daemon)"
 
 ["perf:pgo:dn2"]
-run = "uv run python -m tools.emulator.native_pgo train"
+run = "node tools/devtools/wb.mjs pgo train --device dn2"
 description = "Retrain the DN2 PGO profile against the current code and generated core"
 
 ["perf:pgo:dt2"]
-run = "uv run python -m tools.emulator.native_pgo train --device dt2"
+depends = ["plusdrive:cli"]
+run = "node tools/devtools/wb.mjs pgo train --device dt2"
 description = "Retrain the DT2 PGO profile against the current code and generated core"
 
 ["perf:fixture"]
@@ -390,19 +449,17 @@ run = "node tools/devtools/runtime_fixture.ts"
 description = "Cold-boot the patched runtime of one device and save it as a replay fixture in out/fixtures/runtime/<dev>/ (use: mise run perf:fixture -- --device dn2|dt2). Two-core PGO training and timing cells read it."
 
 ["perf:pgo:both"]
-depends = ["workbench:inputs"]
-run = "uv run python -m tools.emulator.native_pgo train --device both"
+depends = ["workbench:inputs", "plusdrive:cli"]
+run = "node tools/devtools/wb.mjs pgo train --device both"
 description = "Retrain the two-core PGO profile (the desktop build with both generated cores). Needs the runtime fixtures of both devices (out/fixtures/runtime/<dev>/). Until it runs, the two-core desktop/workbench build runs without PGO and prints the fallback notice."
 
 ["perf:pgo"]
-depends = ["workbench:inputs"]
+depends = ["workbench:inputs", "plusdrive:cli"]
 run = [
-  "uv run python -m tools.emulator.native_pgo train --set-current-at-main",
-  "uv run python -m tools.emulator.native_pgo train --device dt2 --set-current-at-main",
-  "uv run python -m tools.emulator.native_pgo train --device both --set-current-at-main",
+  "node tools/devtools/wb.mjs pgo train --device all",
   "uv run python -m tools.emulator.native_emu --build-only",
 ]
-description = "Retrain the DN2, DT2 and two-core (`both`) PGO profiles in that order (a training whose profile key is current is skipped; `both` reuses the instrumented libraries of the first two and needs the runtime fixtures of both devices), then rebuild the launcher with PGO. For --force use perf:pgo:dn2 / perf:pgo:dt2 / perf:pgo:both -- --force. Run after core or engine changes, when `mise run workbench` reports a stale profile. In a lane the profiles become current for the launcher only when HEAD is origin/main's commit; otherwise they stay by-key and each training prints the `--set-current` command."
+description = "Retrain the DN2, DT2 and two-core (`both`) PGO profiles in that order (a training whose profile key is current is skipped; `both` reuses the instrumented libraries of the first two and needs the runtime fixtures of both devices), then rebuild the launcher with PGO. For --force use perf:pgo:dn2 / perf:pgo:dt2 / perf:pgo:both -- --force. Run after core or engine changes, when `mise run workbench` reports a stale profile. A profile trained from a commit on origin/main is the one a stale key falls back to; a lane's training is used only for its own key (`wb pgo train` records `on_main`)."
 
 ["perf:aot"]
 run = "uv run python -m tools.sharc_dev.aot_gen"
@@ -412,7 +469,7 @@ description = "Generate a firmware block library (AOT core) and register it by D
 
 ["gen:modules"]
 run = "uv run python -m tools.patchkit.patchkit gen"
-description = "Write the generated module sources from devices/*.toml and sdk/sdk.toml (runtime device.rs and .inc files, gen_sdk.rs, tools/device/dklog_kinds.py): mise run gen:modules [-- --check]"
+description = "Write the generated module sources from devices/*.toml and sdk/decl (runtime device.rs and .inc files, gen_sdk.rs, tools/device/dklog_kinds.py): mise run gen:modules [-- --check]"
 
 ["fw:reference"]
 run = "uv run python -m tools.patchkit.patchkit reference"
@@ -448,12 +505,12 @@ description = "Build or inspect a standalone +Drive image"
 # --- modules (docs/plans/patchkit.md) ---
 
 ["module:new"]
-run = "uv run python -m tools.patchkit.pk_new"
-description = "Create a run-time module from a template in sdk/templates and build it: mise run module:new -- machine|fx|tool AUTHOR/NAME [--dir DIR], or a service crate of the runtime: module:new -- service NAME (docs/MODULE-AUTHORING.md)"
+run = "node tools/generators/module/module-new.ts"
+description = "Create a module from a template in sdk/templates and build it: mise run module:new -- machine|fx|tool|lfo-shape AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--no-build], or a service crate of the runtime: module:new -- service NAME (docs/MODULE-AUTHORING.md)"
 
 ["module:build"]
 run = "uv run python -m tools.patchkit.patchkit build"
-description = "Compile module sources to objects (core/* modules: build/*.dko.json, committed; every other module: the cache out/cache/dko): mise run module:build [-- modules/fx/OWNER/NAME] [--check]. Pack, dk:run and the Rust tests build stale objects themselves"
+description = "Compile module sources to objects (core/* modules: build/*.dko.json, ignored build output kept in the objects store with the committed sidecar as key; every other module: the cache out/cache/dko): mise run module:build [-- modules/fx/OWNER/NAME] [--check]. Pack, dk:run and the Rust tests build stale objects themselves"
 
 ["module:check"]
 run = "uv run python -m tools.patchkit.pk_modcheck"
@@ -475,7 +532,7 @@ description = "What one voice of a module costs: mise run module:cost -- <author
 
 ["module:pack"]
 run = "uv run python -m tools.patchkit.patchkit pack"
-description = "Build the stale objects and pack a run-time module as a .dkm in one command: mise run module:pack -- <author/name> --device dt2 [--trace] [-o FILE] (default out/patch/<name>-<device>.dkm; --trace defines DK_TRACE for the module's C and DSP sources and sets the trace bit)"
+description = "Build the stale objects and pack a run-time module as a .dkm in one command: mise run module:pack -- <author/name> --device dt2 [--trace] [-o FILE] [--write-ids] (default out/patch/<name>-<device>.dkm; --trace defines DK_TRACE for the module's C and DSP sources and sets the trace bit; --write-ids writes declared_ids.txt, the ids of the module's declaration tables, anew)"
 
 ["module:export"]
 usage = '''
@@ -483,7 +540,7 @@ arg "<id>" help="module id (author/name)"
 flag "-o --out <file>" help="where to write the .dkmod (default dist/dkmod/ID-VERSION.dkmod)"
 '''
 run = 'pnpm nx:pilot run "${usage_id}:dkmod-export" --output-style=stream ${usage_out:+"--args=--out=$usage_out"}'
-description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (default dist/dkmod/ID-VERSION.dkmod; no build/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
+description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (default dist/dkmod/ID-VERSION.dkmod; no build/ or tests/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
 
 ["module:import"]
 run = "pnpm nx:pilot run patchkit:cli --output-style=stream && dist/patchkit/patchkit --root . dkmod import"
@@ -491,34 +548,28 @@ description = "Import a .dkmod: mise run module:import -- FILE [--dir DIR] [--re
 
 ["dk:dev-inputs"]
 hide = true
-run = [
-  "pnpm nx:pilot run patchkit:cli",
-  "pnpm nx:pilot run patchkit:ports",
-  "pnpm nx:pilot run plusdrive-format:cli",
-  "pnpm nx:pilot run core/runtime:package",
-  "pnpm nx:pilot run digi-control:daemons",
-]
-description = "Build what dk:dev needs: patchkit, the port files, plusdrive, the system package and the emulator daemons (cached: seconds when current)"
+run = "pnpm nx:pilot run-many -t cli,ports,package,daemons,daemon-nodsp -p patchkit,plusdrive-format,core/runtime,digi-control"
+description = "Build what dk:dev needs in one Nx run: patchkit and its port files, plusdrive, the system package and the emulator daemons, the Syntakt's no-DSP one included (cached: seconds when current). dk:dev itself runs it only when a file it builds from changed (DK_DEV_PRELUDE=full forces it)"
 
 ["dk:dev"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs"
-description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step"
+description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop] [--dsp link|zero|sharc --why TEXT] | --test FILE [--device ID] [--stop]; the emulator runs DSP mode link (no DSP code) unless --dsp sharc is given with a reason; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step. --test FILE runs one device test file against the kept daemon (a debugging path, gates start fresh daemons)"
 
 ["dk:menu"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --menu"
 description = "dk:dev preset: the DIGIKIT menu in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 
 ["dk:module"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --module"
 description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
+["dk:stories"]
+run = "node tools/devtools/dk-dev.mjs --module test/design-stories-components"
+description = "dk:dev preset: the design-stories viewer, components section (`dk:dev -- --module test/design-stories-widgets` for the widgets; the SDK contract stories drawn by the firmware's own dk_canvas) in a visible browser faceplate on the kept DN2 emulator; RIGHT or DOWN shows the next story, LEFT or UP the previous one (--device dt2); Ctrl-C stops the browser server"
+
 ["dk:ui-demo"]
-depends = ["dk:dev-inputs"]
-run = "node tools/devtools/dk-dev.mjs --ui-demo"
-description = "dk:dev preset: the SDK UI component demo in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
+run = "node tools/devtools/dk-dev.mjs --module test/ui-demo"
+description = "dk:dev preset: the SDK UI component demo (core/ui rows and the firmware components: confirm, choice, toast) in a visible browser faceplate on the kept DN2 emulator (--device dt2); Ctrl-C stops the browser server"
 
 ["module:dev"]
 run = "uv run python -m tools.patchkit.pk_dev"
@@ -571,17 +622,25 @@ description = "Resolve the anchors and regions of a firmware into the port folde
 
 # --- dk: the digikit runtime on a device or the emulator ---
 
+["wb:run-inputs"]
+hide = true
+depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
+run = "pnpm nx:pilot run patchkit:cli"
+description = "What wb run needs: the MIDI bridge, the service packs, the port files and the packer"
+
 ["dk:run"]
-run = "uv run --with python-rtmidi python -m tools.device.dkrun"
-description = "Build, pack, upload, select, restart and follow the log of a run-time module on a device with runtime 0.0.4 or newer or the emulator: mise run dk:run -- <author/name> --port Digitakt [--seconds 30] (the target is --emu or --port NAME)"
+depends = ["wb:run-inputs"]
+run = "node tools/devtools/wb.mjs run"
+description = "Build, pack, install, select, restart, check and follow the log of a run-time module on a device or the emulator (wb run): mise run dk:run -- <author/name> --port Digitakt [--only] [--no-restart] [--force] [--seconds 10] [--out FILE] (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["dk:probe"]
 run = "uv run --with python-rtmidi python -m tools.device.dkprobe run"
 description = "One command from a clean device to a probe capture and back: mise run dk:probe -- --port Digitakt --modules test/dsp-facts --capture out/probe/facts.json [--compare REF.json] [--keep] (packs the probe modules and digikit/remote and digikit/probe, uploads what changed, selects, restarts, checks for faults, captures, compares, restores the old selection; the target is --port NAME, --emu or --spawn dt2|dn2)"
 
 ["dk:log"]
-run = "uv run --with python-rtmidi python -m tools.device.dklog"
-description = "The digikit runtime's debug log over USB: mise run dk:log -- --port Digitakt follow (or --emu follow; the target is --emu or --port NAME; also crash, peek ADDR LEN, info; `level` prints the log levels, `level debug` sets the default, `level --module NAME=trace` one module; `follow --level L --module NAME` filters)"
+depends = ["dkmidi:build", "wasm:dkprof"]
+run = "node tools/devtools/wb.mjs log"
+description = "The digikit runtime's debug log (wb log): mise run dk:log -- --port Digitakt follow [--level L] [--module NAME] | crash [--image X.syx] | level [L] [--module NAME=L] | peek ADDR LEN | card [on|off|get] (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
 
 ["dk:screen"]
 run = "node tools/devtools/wb.mjs screen"
@@ -593,17 +652,50 @@ description = "Press keys through the digikit remote, record the device's USB au
 
 ["services:pack"]
 hide = true
-run = "pnpm nx:pilot run-many -t pack -p core/services/machines,core/services/fx,core/services/lfo,core/services/samples,core/services/project --output-style=stream"
+run = "pnpm nx:pilot run-many -t pack -p tag:release-service --output-style=stream"
 description = "Pack the services (dist/modules/<device>/*.dks) from the committed objects; Transfer and wb:cli read them there"
 
 [transfer]
-depends = ["dkmidi:build", "services:pack"]
+depends = ["dkmidi:build", "services:pack", "ports:pack", "wasm:patchkit"]
 run = "node tools/devtools/wb.mjs transfer"
-description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME, default Digitakt, or --emu [--run-dir DIR]; the services a module needs go on the card as built, with the port file of the device's firmware)"
+description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME or --emu [--run-dir DIR], one of them is required; the services a module needs go on the card as built, with the port file of the device's firmware)"
+
+["ports:pack"]
+hide = true
+run = "pnpm nx:pilot run patchkit:ports"
+description = "Build the port files (dist/ports/<device>-<version>.dkport) a service install needs; Transfer and wb flash read them there"
+
+["flash:inputs"]
+hide = true
+depends = ["wasm:patchkit", "ports:pack"]
+run = "pnpm nx:pilot run-many -t pack -p digikit/debug,digikit/remote --output-style=stream"
+description = "Pack the default modules from this checkout (dist/modules/<device>/*.dkm); wb flash installs them, never an older build"
+
+[flash]
+env = { DIGI_WB_MISE = "1" } # wb.mjs prepares the device tools and, when modules will be installed, packs them (flash:inputs)
+run = "node tools/devtools/wb.mjs flash"
+description = "Flash a device or the emulator and set it up like the workbench (wb flash): mise run flash -- FIRMWARE (--port NAME | --emu [--run-dir DIR]) [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]; packs the services and (unless --dry-run or --restore) the default modules from this checkout first, then flashes, installs them, restarts once and confirms they load. Modules named with --modules need their own pack (nx run ID:pack)"
 
 ["dk:store"]
-run = "uv run --with python-rtmidi python -m tools.device.dkupload"
-description = "The module store on the card: mise run dk:store -- --port Digitakt info | ls | modules | put FILE.dkm modules/NAME.dkm | rm PATH | clear (or --emu; the target is --emu or --port NAME)"
+depends = ["dkmidi:build"]
+run = "node tools/devtools/wb.mjs store"
+description = "The module store on the card (wb store): mise run dk:store -- --port Digitakt info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST (the target is --port NAME or --emu [--run-dir DIR]; one of them is required)"
+
+["sdk:docs"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs"
+description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to dist/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
+
+["sdk:docs:view"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs && cd apps/web && pnpm exec astro dev --open /docs/sdk/"
+description = "Browse the SDK documentation as the site shows it: regenerates dist/sdk-docs, then runs the site dev server on /docs/sdk/ (mise run sdk:docs:view -- --port 4400; search needs a built site: sdk:docs:preview). Details: packages/sdkdocs/README.md"
+
+["sdk:docs:preview"]
+run = "pnpm nx:pilot run @digi/web:build && cd apps/web && pnpm exec astro preview --open /docs/sdk/"
+description = "The built site on /docs/sdk/, with search (mise run sdk:docs:preview -- --port 4500). Details: packages/sdkdocs/README.md"
+
+["sdk:docs:check"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"
+description = "Lists public SDK symbols without a doc comment, @param names that match no parameter, parse errors and what the extractor skipped; exits 1 on @param mismatches and parse errors (missing docs are reported, not failed). Details: packages/sdkdocs/README.md"
 
 ["sdk:hashes"]
 run = "node tools/devtools/sdk_hashes.mjs"
@@ -614,3 +706,12 @@ run = "node tools/devtools/coverage.mjs"
 # the coverage tool belongs to this task only: in the global [tools] every `mise run` (CI's `mise run test` too) installed it
 tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
 description = "Line coverage of the test level (or --level integration) per project as lcov plus out/coverage/summary.md: Rust (cargo llvm-cov + nextest), TypeScript (Vitest v8), Python (coverage.py). -- --lang rust,ts,py --project NAME... narrows it. A report, no gate, no Nx target"
+
+["coverage:html"]
+run = "node tools/devtools/coverage_html.ts"
+tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
+description = "HTML coverage report with source pages: the guest code lines the device tests ran (profiles of DIGI_COVERAGE=1 runs under dist/coverage) merged with the lower levels as dist/coverage/lcov.info and dist/coverage/html/index.html, plus the test audit (unique lines per device test, overlap with unit and integration). -- --host --level test --lang rust,ts --project NAME... runs the host coverage first; --lcov unit=FILE takes an earlier one"
+
+["test:fanout"]
+run = "node tools/nx/test-fanout.mjs"
+description = "Fan-out report: per source file changed in 90 days, the device runs a change selects by Nx and by the coverage map's executed lines, weighted by churn, classed (over-coupled, central hot or cold, unattributed); -- --map DIR --top N --json. Runs nothing"

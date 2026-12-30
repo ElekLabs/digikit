@@ -115,6 +115,20 @@ impl Controller {
     }
 
     /// `card.sync`: mirror the store now (no wait for the quiet period); the answer is `card.folder`'s.
+    /// `card.mirror_hold {hold}`: hold the mirror's own passes (a test that must see a change waiting), or release them. A flush at the
+    /// end of a session or a device switch, and `card.sync`, still run.
+    pub(super) fn rpc_card_mirror_hold(&mut self, p: &Params) -> RpcResult {
+        let hold = p
+            .get("hold")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| RpcError::bad_params("hold must be a boolean"))?;
+        match self.folder_state.mirror_mut() {
+            Some(m) => m.hold(hold),
+            None => return Err(RpcError::bad_params("no mirror is running")),
+        }
+        Ok(json!({"hold": hold}))
+    }
+
     pub(super) fn rpc_card_sync(&mut self) -> RpcResult {
         self.mirror_pass().map_err(RpcError::io)?;
         self.rpc_card_folder()

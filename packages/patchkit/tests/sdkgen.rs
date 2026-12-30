@@ -1,4 +1,4 @@
-//! The module contract: the files `patchkit gen` writes from `sdk/sdk.toml` are current (a stale one fails here as it fails
+//! The module contract: the files `patchkit gen` writes from `sdk/decl` are current (a stale one fails here as it fails
 //! `patchkit gen --check`).
 
 use patchkit::sdkgen;
@@ -8,14 +8,19 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The outputs of `text` (a changed `sdk/sdk.toml`) with the record kinds of the service manifests of the repository.
+/// The contract of `sdk/decl/` as one document.
+fn sdk_text() -> String {
+    sdkgen::decl::Decl::read(&root()).unwrap().text().unwrap()
+}
+
+/// The outputs of `text` (a changed contract text (`sdk/decl`)) with the record kinds of the service manifests of the repository.
 fn render(text: &str) -> patchkit::error::Result<Vec<(String, String)>> {
     sdkgen::render(text, &patchkit::service_catalogue::read(&root())?)
 }
 
 #[test]
 fn a_bad_type_or_view_is_refused() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     // an import signature with a type the contract does not know
     let bad = text.replacen(
         "i32 (dk_module_ctx *ctx, dk_settings **out)",
@@ -32,7 +37,7 @@ fn a_bad_type_or_view_is_refused() {
 
 #[test]
 fn bad_protocol_ranges_commands_and_core_pools_are_refused() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     // a command range a module may register that overlaps a command or leaves the 6-bit numbers is refused
     for bad in [
         "remote = [0x38, 0x40]",
@@ -73,7 +78,7 @@ fn under(files: &[(String, String)], dir: &str) -> String {
 
 #[test]
 fn imports_of_other_modules_get_stubs_from_absent() {
-    let text = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
+    let text = sdk_text();
     let files = render(&text).unwrap();
     let rs = &under(&files, "runtime/core/sdk/src/gen_sdk/");
     // the ui calls are linked by name and have a failure value as a stub; the table lists the address the resident table's row gives and the stub's
@@ -119,21 +124,21 @@ fn imports_of_other_modules_get_stubs_from_absent() {
 
 #[test]
 fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
-    let text = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
+    let text = sdk_text();
     let files = render(&text).unwrap();
     let rs = &under(&files, "runtime/core/sdk/src/gen_sdk/");
-    let h = &under(&files, "sdk/include/dk/gen/imports/");
+    let h = &files
+        .iter()
+        .filter(|f| f.0.ends_with("/gen/imports.h") || f.0 == "sdk/include/dk/shared/handles.h")
+        .map(|f| f.1.as_str())
+        .collect::<String>();
     // the prototype, the context and the minor come from the toml; a handle is an opaque type
     assert!(h.contains("typedef struct dk_settings dk_settings;"));
     assert!(h.contains("int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out);"));
     assert!(h.contains("typedef int32_t dk_io_step_fn(void *arg);"));
-    assert!(h.contains("typedef struct dk_page_frame dk_page_frame;"));
-    assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_page_frame *frame);"));
-    assert!(h.contains("Context: init. Since runtime 0.7.0."));
-    assert!(h.contains("Context: io-step. Since runtime 0.7.0."));
-    assert!(h.contains(
-        "Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING."
-    ));
+    assert!(h.contains("typedef struct dk_page_state dk_page_state;"));
+    assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);"));
+    assert!(h.contains("Needs core/usb-bulk: without it, the call returns DK_E_MISSING."));
     // a module that is not in the image gives DK_E_MISSING (E_MISSING of [load.status]) from `_open`; the accessor's stub records its provider as the module's need before it returns DK_E_MISSING; a void call does nothing
     assert!(rs.contains(
         "pub unsafe extern \"C\" fn dk_usb_bulk_open(_a0: *mut u8, _a1: *mut *mut u8) -> i32 { crate::loader::stub_missing(\"core/usb-bulk\"); -73 as _ }"
@@ -147,7 +152,7 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     assert!(!rs.contains("pub struct Api"));
     // only a compiler helper may have no service: an import without one is refused
     let broken = text.replacen(
-        "name = \"dk_alloc\"\nservice = \"runtime\"\nsince = \"0.7.0\"\ncontext = \"any\"\n",
+        "name = \"dk_alloc\"\nservice = \"runtime\"\nat = \"resident\"\nsince = \"0.7.0\"\ncontext = \"any\"\n",
         "name = \"dk_alloc\"\n",
         1,
     );
@@ -184,10 +189,11 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
         assert!(render(&broken).is_err(), "{from}");
     }
     // a void call has no `missing` stub
-    let broken = text.replacen(
-        "doc = \"Close a menu.\"\nrequires = \"core/ui\"\nabsent = \"void\"",
-        "doc = \"Close a menu.\"\nrequires = \"core/ui\"\nabsent = \"missing\"",
-        1,
+    let at = text.find("name = \"dk_ui_menu_close\"").unwrap();
+    let broken = format!(
+        "{}{}",
+        &text[..at],
+        text[at..].replacen("absent = \"void\"", "absent = \"missing\"", 1)
     );
     assert_ne!(broken, text);
     assert!(
@@ -201,11 +207,11 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
 #[test]
 fn the_span_owners_are_the_runtimes_phases_and_poll_slots() {
     // `[spans]` of the contract names what the debug module's span table and the host show: it must match the runtime's own constants
-    let toml = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let toml = sdk_text();
     let line = |key: &str| {
         toml.lines()
             .find(|l| l.starts_with(key))
-            .unwrap_or_else(|| panic!("sdk.toml has no {key}"))
+            .unwrap_or_else(|| panic!("sdk/decl has no {key}"))
             .split('#')
             .next()
             .unwrap()
@@ -254,20 +260,12 @@ fn the_service_abi_hash_follows_every_byte_and_the_file_name_and_is_never_zero()
 
 #[test]
 fn a_bad_wrapper_is_refused() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
-    // a pure wrapper cannot convert a callback: the function must name its hand-written module (`wrapper = "builder"` on a callback import, dropped)
-    let marks = text.matches("wrapper = \"builder\"\n").count();
-    let refused = (0..marks).any(|k| {
-        let at = text
-            .match_indices("wrapper = \"builder\"\n")
-            .nth(k)
-            .unwrap()
-            .0;
-        let bad = format!(
-            "{}{}",
-            &text[..at],
-            &text[at + "wrapper = \"builder\"\n".len()..]
-        );
+    let text = sdk_text();
+    // a pure wrapper cannot convert a callback: the function must name its hand-written module (the `wrapper` of a callback import, dropped)
+    let refused = text.match_indices("\nwrapper = \"").any(|(at, _)| {
+        let line = at + 1;
+        let end = line + text[line..].find('\n').expect("the line ends") + 1;
+        let bad = format!("{}{}", &text[..line], &text[end..]);
         render(&bad)
             .err()
             .is_some_and(|e| e.0.contains("pure wrapper cannot take the callback"))
@@ -286,7 +284,7 @@ fn a_bad_wrapper_is_refused() {
 
 #[test]
 fn the_processor_part_floor_has_the_major_and_minor_of_the_runtime_version() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     // the checked-in file passes (every parse in this file already needs that); a MINOR bump of `version` without `processor_part` is refused
     let version = text
         .lines()
@@ -312,7 +310,7 @@ fn the_processor_part_floor_has_the_major_and_minor_of_the_runtime_version() {
 #[test]
 fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     // One number per limit: a changed `[limits.max]` value reaches the services (`gen_sdk.rs`), the hosts (`gen_proto/limits.ts`, `gen_limits.rs`) and the C header.
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     let max = sdkgen::limits_max();
     let changed = text
         .replacen(
@@ -343,7 +341,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
             .unwrap_or_else(|| panic!("no output {path}"))
             .1
     };
-    let sdk = get("gen_sdk/limits.rs");
+    let sdk = get("gen_sdk/shared/limits.rs");
     assert!(sdk.contains("MACHINE_TYPES: usize = 33;"));
     assert!(sdk.contains("SHORTCUT_BINDINGS: usize = 17;"));
     assert!(sdk.contains("MACHINE_PAGES: usize = 15;"));
@@ -365,24 +363,63 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     assert!(ts.1.contains(&format!("REC_CEIL = {};", max.modules - 1)));
 }
 
+/// The first import of a new service is written before its generated `[[service]]` row exists: with no row of a service that has a manifest, the contract still renders, and the
+/// row of the service of an import (the sequencer's `dk_sequencer_open`, whose service has a manifest) comes back.
+#[test]
+fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_row_exists() {
+    let text = sdk_text();
+    let mut bare = String::new();
+    for c in dkdecl::chunk::chunks(&text) {
+        if c.top() != "service" || c.name() == Some("svc-test") {
+            bare.push_str(&c.text);
+        }
+    }
+    assert!(
+        bare.contains("dk_sequencer_open") && !bare.contains("name = \"sequencer\"\n"),
+        "the import is written, its row is not"
+    );
+    let out = render(&bare).expect("the file renders with no generated rows");
+    assert_eq!(
+        out,
+        render(&text).unwrap(),
+        "the rows come back as committed"
+    );
+}
+
 #[test]
 fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
     let dir = tempfile::tempdir().unwrap();
     for f in [
-        "sdk/include/dk/gen/imports/ui.h",
-        "sdk/include/dk/gen/imports/old.h",
-        "runtime/core/sdk/src/gen_sdk/api/gone.rs",
+        "sdk/include/dk/ui/gen/imports.h",
+        "sdk/include/dk/ui/gen/old.h",
+        "sdk/include/dk/shared/keys.h",
+        "runtime/core/sdk/src/gen_sdk/ui/gone.rs",
     ] {
         let p = dir.path().join(f);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, "").unwrap();
     }
-    let emitted = vec!["sdk/include/dk/gen/imports/ui.h".to_string()];
+    let emitted = vec!["sdk/include/dk/ui/gen/imports.h".to_string()];
     assert_eq!(
         sdkgen::orphans(dir.path(), &emitted),
         [
-            "runtime/core/sdk/src/gen_sdk/api/gone.rs",
-            "sdk/include/dk/gen/imports/old.h"
+            "runtime/core/sdk/src/gen_sdk/ui/gone.rs",
+            "sdk/include/dk/shared/keys.h",
+            "sdk/include/dk/ui/gen/old.h"
         ]
     );
+}
+
+#[test]
+fn a_params_key_that_is_no_parameter_and_a_comment_end_in_a_text_are_refused() {
+    let text = sdk_text();
+    let stray = text.replacen(", text = \"the message", ", nope = \"the message", 1);
+    assert_ne!(stray, text);
+    assert!(render(&stray).unwrap_err().0.contains("not a parameter"));
+    // the text of the first import, whatever its words are
+    let (before, imports) = text.split_once("[[import]]").unwrap();
+    let closed = imports.replacen("\ndoc = \"", "\ndoc = \"*/ ", 1);
+    assert_ne!(closed, imports);
+    let closing = format!("{before}[[import]]{closed}");
+    assert!(render(&closing).unwrap_err().0.contains("comment end"));
 }

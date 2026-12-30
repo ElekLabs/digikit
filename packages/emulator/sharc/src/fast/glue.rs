@@ -360,6 +360,9 @@ fn advance_last(s: &mut St, len_bytes: u8) -> R<()> {
 /// in [0x90000, 0x18000000)), and clear of the core MMRs (normal-word
 /// 0x30000..0x32000) and the peripheral space (0x30000000..0x40000000), which
 /// the memory windows refuse anyway.
+///
+/// The first range is the one the generated kernels test (`tools/sharc_dev/
+/// sharc_lowergen.py` reads it from here: keep its form `(lo, hi)` first).
 pub(super) const NW_PLAIN: [(i64, i64); 5] = [
     (0xE_8000, 0x400_0000),
     (0, 0x3_0000),
@@ -1407,6 +1410,9 @@ fn set_flat(ctx: &mut Ctx, s: &St) {
     ctx.set64(CTX_FLAT_EFF, eff as u64);
     ctx.set64(CTX_FLAT_WATCH, watch as u64);
     ctx.set64(CTX_FLAT_DEC, dec as u64);
+    let (load, store) = s.mem.direct_tables();
+    ctx.set64(CTX_DIRECT_LOAD, load as u64);
+    ctx.set64(CTX_DIRECT_STORE, store as u64);
 }
 
 fn note_window(ctx: &mut Ctx, w: usize, lo: u32, hi: u32) {

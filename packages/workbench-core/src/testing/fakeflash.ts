@@ -16,12 +16,18 @@ const TABLE = Array.from({ length: 256 }, (_, n) => {
 /** zlib's `crc32(data, 0xffffffff)`, the check the device makes. */
 export function crc32(data: Iterable<number>): number {
   let c = 0;
-  for (const b of data) c = TABLE[(c ^ b) & 255] ^ (c >>> 8);
+  for (const b of data) c = (TABLE[(c ^ b) & 255] ?? 0) ^ (c >>> 8); // the index is masked to the 256 entries
   return ~c >>> 0;
 }
 
+/** The byte at `at` of a request; a request too short for the field read is a fake-device error, not a 0. */
+const byteAt = (b: Uint8Array, at: number): number => {
+  const v = b[at];
+  if (v === undefined) throw new RangeError(`fake upgrade: request has no byte ${at} (length ${b.length})`);
+  return v;
+};
 const u32 = (b: Uint8Array, at: number): number =>
-  ((b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]) >>> 0;
+  ((byteAt(b, at) << 24) | (byteAt(b, at + 1) << 16) | (byteAt(b, at + 2) << 8) | byteAt(b, at + 3)) >>> 0;
 const cstr = (s: string): number[] => [...new TextEncoder().encode(s), 0];
 
 export interface FakeUpgradeOptions {
@@ -59,9 +65,10 @@ export class FakeUpgrade {
   }
   /** Is this message one of the three requests? */
   static is(msg: Uint8Array): boolean {
-    if (msg[1] !== 0x00 || msg[2] !== 0x20) return false;
+    if (msg[1] !== 0x00 || msg[2] !== 0x20) return false; // a short message has no such bytes
     const body = decode8in7(msg.subarray(6, msg.length - 1));
-    return body[4] >= RPC_START && body[4] <= RPC_END;
+    const ty = body[4];
+    return ty !== undefined && ty >= RPC_START && ty <= RPC_END;
   }
   reply(seq: number, ty: number, payload: Iterable<number>): Uint8Array {
     const body = Uint8Array.from([0, ++this.counter & 255, seq >> 8, seq & 255, ty | 0x80, ...payload]);
@@ -70,8 +77,8 @@ export class FakeUpgrade {
   /** `{message, delayMs, commit}` for a request (`commit`: 1 or 0 for End), or null for a message that is not one of the three. */
   handle(msg: Uint8Array): FakeUpgradeAnswer | null {
     const body = decode8in7(msg.subarray(6, msg.length - 1));
-    const seq = (body[0] << 8) | body[1];
-    const ty = body[4];
+    const seq = (byteAt(body, 0) << 8) | byteAt(body, 1);
+    const ty = byteAt(body, 4);
     const p = body.subarray(5);
     if (ty === RPC_START) {
       this.total = u32(p, 0);
@@ -94,7 +101,7 @@ export class FakeUpgrade {
       };
     }
     if (ty === RPC_END) {
-      const commit = p[0];
+      const commit = byteAt(p, 0);
       this.ends.push(commit);
       return { message: this.reply(seq, ty, [commit ? 0 : 2, 0]), delayMs: this.endMs, commit };
     }

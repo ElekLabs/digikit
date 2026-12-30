@@ -1,0 +1,148 @@
+# The signal chain (packages/chain, docs/plans/signal-chain-model.md): the stages of the stock path, the buses between them, and the sites where digikit takes
+# over. A site names its firmware anchor (ports/fw/dsp/fx.toml), never an address; only sites that work today are listed, so a missing route means "not here"
+# (no track insert on this device). The slot counts repeat [limits] fx_slots and send_slots until they move here.
+[chain]
+frames = 32 # a block: the buses hold 64 floats, 32 left and 32 right [D: finding 62]
+
+[[chain.bus]]
+id = "tracks" # 16 track buses of 64 floats, 0x100 bytes apart [D: finding 62]; the stereo planar pairs count as 32 channels
+format = "f32"
+layout = "planar"
+channels = 32
+
+[[chain.bus]]
+id = "return" # the FX return bus the sends driver writes and the master function mixes [D: finding 62]
+format = "f32"
+layout = "planar"
+channels = 2
+
+[[chain.bus]]
+id = "master"
+format = "f32"
+layout = "planar"
+channels = 2
+
+[[chain.stage]]
+id = "tracks"
+cpu = "sharc"
+writes = "tracks"
+
+[[chain.stage.part]] # the frame copy, the per-track unpack and the block head; fns are anchors of ports/fw/dsp/stage.toml
+id = "frame"
+fns = [
+  "dsp.stage.fn.frame_driver",
+  "dsp.stage.fn.track_unpack",
+  "dsp.stage.fn.frame_records",
+  "dsp.stage.fn.frame_record_setup",
+]
+
+[[chain.stage.part]] # the voice drivers and the machine engines; fns are anchors of ports/fw/dsp/stage.toml
+id = "voice"
+fns = [
+  "dsp.stage.fn.voice_driver",
+  "dsp.stage.fn.voice_driver_ool",
+  "dsp.stage.fn.pitch_rate",
+  "dsp.stage.fn.voice_render",
+]
+
+[[chain.stage.part]] # the filter coefficients and process; fns are anchors of ports/fw/dsp/stage.toml
+id = "filter"
+fns = [
+  "dsp.stage.fn.filter_process",
+  "dsp.stage.fn.filter_coef",
+]
+
+[[chain.stage.part]] # the voice chain: saturator, gain, sample-rate reducer, level; fns are anchors of ports/fw/dsp/stage.toml
+id = "chain"
+fns = [
+  "dsp.stage.fn.saturator",
+  "dsp.stage.fn.gain_stage",
+  "dsp.stage.fn.gain_stage_tail",
+  "dsp.stage.fn.held_sample",
+  "dsp.stage.fn.level",
+]
+
+[[chain.stage]]
+id = "sends" # the sends driver: sums the track buses by their amounts into the return bus
+cpu = "sharc"
+reads = "tracks"
+writes = "return"
+
+[[chain.stage.part]] # the sends driver and the effect trees; fns are anchors of ports/fw/dsp/stage.toml
+id = "sends"
+fns = [
+  "dsp.stage.fn.sends_driver",
+  "dsp.stage.fn.fx_a_entry",
+  "dsp.stage.fn.fx_a_body",
+  "dsp.stage.fn.fx_a_part",
+  "dsp.stage.fn.fx_b_part_1",
+  "dsp.stage.fn.fx_b_part_2",
+  "dsp.stage.fn.fx_b_part_3",
+  "dsp.stage.fn.fx_b_part_4",
+  "dsp.stage.fn.fx_b_lead",
+  "dsp.stage.fn.fx_c_part_1",
+  "dsp.stage.fn.fx_c_entry",
+  "dsp.stage.fn.fx_c_part_2",
+  "dsp.stage.fn.fx_c_part_3",
+]
+
+[[chain.stage]]
+id = "master" # the master function mixes the track buses and the return
+cpu = "sharc"
+reads = "return"
+writes = "master"
+
+[[chain.stage.part]] # the master mix and the master dynamics; fns are anchors of ports/fw/dsp/stage.toml
+id = "master"
+fns = [
+  "dsp.stage.fn.master_mix",
+  "dsp.stage.fn.master_mix_tail",
+  "dsp.stage.fn.dynamics_entry",
+  "dsp.stage.fn.dynamics_tree",
+  "dsp.stage.fn.dynamics_part",
+  "dsp.stage.fn.dynamics_lead",
+]
+
+[[chain.stage.part]] # the post-master functions and the block tail; fns are anchors of ports/fw/dsp/stage.toml
+id = "output"
+fns = [
+  "dsp.stage.fn.usb_pack",
+  "dsp.stage.fn.post_master",
+  "dsp.stage.fn.block_tail",
+]
+
+[[chain.stage]]
+id = "shared" # cost only: helpers that several stages call, so every row of the stage profile has an owner; the planner does not see it
+cpu = "sharc"
+cost_only = true
+
+[[chain.stage.part]] # helpers that several stages call (powf, log, divide, recurrences); never split by a guess; fns are anchors of ports/fw/dsp/stage.toml
+id = "maths"
+fns = [
+  "dsp.stage.fn.powf",
+  "dsp.stage.fn.powf_tail",
+  "dsp.stage.fn.log",
+  "dsp.stage.fn.divide",
+  "dsp.stage.fn.divide64",
+]
+
+[[chain.site]]
+id = "send"
+stage = "sends"
+anchor = "dsp.fx.fn.send"
+serves = "send"
+context = "task"
+bus = "return"
+
+[[chain.site]]
+id = "master"
+stage = "master"
+anchor = "dsp.fx.fn.entry"
+serves = "master"
+context = "task"
+bus = "master"
+# [open] no `budget`: the SHARC cost of an effect is not measured per site. [open] the boundary of the "sends" and "master" stages inside the master function.
+
+[chain.slots]
+total = 3
+send = 2

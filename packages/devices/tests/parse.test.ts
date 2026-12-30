@@ -1,4 +1,3 @@
-// device-literals: allow (the last test checks the repository's own device files)
 import { describe, expect, test } from 'vitest';
 import { loadDevices, parse } from '../src/node.ts';
 import { registry as bundled } from '../src/vite.ts';
@@ -6,6 +5,8 @@ import { registry as bundled } from '../src/vite.ts';
 const CAPS = '[capabilities]\ndsp = "none"\nseal = "none"\nsample_pool = "none"\ncard = "unknown"\n';
 const identity = (short: string, extra = '') =>
   `[device]\nname = "Dev ${short}"\nshort = "${short}"\n${CAPS}[container]\nmain = 1\nreadonly = [2]\n${extra}`;
+
+const NUMBERS = { 'chain-numbers.toml': '[x]\nfx_slots = 0\nsend_slots = 0\n' };
 
 describe('parse', () => {
   test('a device file with only an identity is a device of level identity', () => {
@@ -18,9 +19,10 @@ describe('parse', () => {
   test('levels follow the tables that are present', () => {
     const base = identity('x').replace('short = "x"', 'short = "x"\nsyx_id = 0x30');
     expect(parse({ 'x.toml': base + '[patch]\ncontainer_max = 1\n' }).get('x').level).toBe('patchable');
-    expect(parse({ 'x.toml': base + '[patch]\ncontainer_max = 1\n[digikit]\nid = 1\n' }).get('x').level).toBe(
-      'runtime',
-    );
+    const runtime = base + '[patch]\ncontainer_max = 1\n[digikit]\nid = 1\n';
+    expect(parse({ 'x.toml': runtime, ...NUMBERS }).get('x').level).toBe('runtime');
+    // a runtime device's effect places come from the generated file: none is not 0
+    expect(() => parse({ 'x.toml': runtime })).toThrow(/chain-numbers\.toml: a runtime device needs \[x\]/);
     expect(parse({ 'x.toml': identity('x') }).get('x').level).toBe('identity');
   });
 
@@ -102,8 +104,8 @@ describe('parse', () => {
     const withDefaults =
       identity('x').replace('short = "x"', 'short = "x"\nsyx_id = 0x30') +
       '[patch]\ncontainer_max = 1\n[digikit]\nid = 1\n';
-    expect(parse({ 'x.toml': withDefaults }).get('x').dspAreaBytes).toBeUndefined();
-    expect(parse({ 'x.toml': withDefaults + 'dsp_area_bytes = 4096\n' }).get('x').dspAreaBytes).toBe(4096);
+    expect(parse({ 'x.toml': withDefaults, ...NUMBERS }).get('x').dspAreaBytes).toBeUndefined();
+    expect(parse({ 'x.toml': withDefaults + 'dsp_area_bytes = 4096\n', ...NUMBERS }).get('x').dspAreaBytes).toBe(4096);
     expect(
       parse({ 'x.toml': identity('x', '[patch_sets]\ndevice = ["core/a", "core/b"]\n') }).get('x').patchSets,
     ).toEqual({ device: ['core/a', 'core/b'] });

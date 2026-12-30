@@ -6,7 +6,7 @@ test('Transfer hides dependency refusals using the test module row metadata', ()
   const row = (id: string, test: boolean): TransferRow => ({
     id,
     test,
-    path: `modules/${id}.dkm`,
+    target_path: `modules/${id}.dkm`,
     name: id,
     group: 'Tools',
     version: '1.0.0',

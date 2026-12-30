@@ -12,5 +12,5 @@ the callback keeps diagnostic word 25 (the module step) in a ring of 24,576 word
 | READ | 0x33 | u32 first word, u16 count (at most 200) | u32 words in the ring, u32 first, the words |
 | RESET | 0x34 | none | status 0 |
 
-The commands lie in the `probe` range of `sdk/sdk.toml`. STATUS checks the frames (header, size, frame number, checksum) a bounded number of words per request.
+The commands lie in the `probe` range of `sdk/decl`. STATUS checks the frames (header, size, frame number, checksum) a bounded number of words per request.
 The host tool is `tools/device/dkprobe.py`. Unloading the module clears the callback.

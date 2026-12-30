@@ -12,9 +12,10 @@
 //! code set it. A second owner gets `E_BUSY`. The channel is cleared after its owner's `fini` (`release_sinks`). With no sink set a producer pays one test.
 //!
 //! Appends mask interrupts for a few instructions: the UI task, the MIDI task and the crash handler all append.
-use dkrt_abi::module::Ctx;
+use crate::module_call::ModuleCall;
 use crate::{platform::fw_blocks, platform::irq_mask, platform::irq_restore};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::module::Ctx;
 use dkrt_sdk::*;
 
 /// Events of the small ring.
@@ -29,7 +30,13 @@ pub struct Ev {
     pub flags: u16,
     pub a: [u32; 5],
 }
-const EMPTY: Ev = Ev { seq: 0, time: 0, kind: 0, flags: 0, a: [0; 5] };
+const EMPTY: Ev = Ev {
+    seq: 0,
+    time: 0,
+    kind: 0,
+    flags: 0,
+    a: [0; 5],
+};
 
 #[no_mangle]
 pub static mut DKRT_LOG: [Ev; RING] = [EMPTY; RING];
@@ -84,7 +91,8 @@ pub use dkrt_abi::log::{PHASE_CALLBACK, PHASE_FINI, PHASE_INIT, PHASE_NONE, PHAS
 /// Module code is about to run in `phase`: events it logs carry its source. Returns the previous source and phase for `leave_module`.
 pub fn enter_module(idx: usize, phase: u8) -> u16 {
     unsafe {
-        let prev = u16::from(read_volatile(addr_of!(CURRENT_SRC))) | u16::from(read_volatile(addr_of!(CURRENT_PHASE))) << 8;
+        let prev = u16::from(read_volatile(addr_of!(CURRENT_SRC)))
+            | u16::from(read_volatile(addr_of!(CURRENT_PHASE))) << 8;
         write_volatile(addr_of_mut!(CURRENT_SRC), idx as u8 + 1);
         write_volatile(addr_of_mut!(CURRENT_PHASE), phase);
         prev
@@ -115,10 +123,12 @@ pub fn current_phase() -> u8 {
 }
 
 /// Call a module's `init` (record `idx`, context `ctx`) with its source set.
-pub unsafe fn call_init(idx: usize, f: unsafe extern "C" fn(*const Ctx) -> i32, ctx: *const Ctx) -> i32 {
-    let prev = enter_module(idx, PHASE_INIT);
-    let r = f(ctx);
-    leave_module(prev);
+pub unsafe fn call_init(
+    idx: usize,
+    f: unsafe extern "C" fn(*const Ctx) -> i32,
+    ctx: *const Ctx,
+) -> i32 {
+    let r = ModuleCall::run(idx, PHASE_INIT, || f(ctx));
     if r != OK {
         release_sinks(idx);
     }
@@ -127,9 +137,7 @@ pub unsafe fn call_init(idx: usize, f: unsafe extern "C" fn(*const Ctx) -> i32, 
 
 /// Call a module's `fini` (record `idx`, context `ctx`) with its source set.
 pub unsafe fn call_fini(idx: usize, f: unsafe extern "C" fn(*const Ctx), ctx: *const Ctx) {
-    let prev = enter_module(idx, PHASE_FINI);
-    f(ctx);
-    leave_module(prev);
+    ModuleCall::run(idx, PHASE_FINI, || f(ctx));
     release_sinks(idx);
 }
 
@@ -161,7 +169,10 @@ fn keeps(kind: u16, flags: u16) -> bool {
         return true; // the producer marked it notable: any kind, any level
     }
     if flags & logk::F_ERROR != 0 {
-        return kind != logk::CRASH_REG && kind != logk::CRASH_STACK && kind != logk::CRASH_TAIL && kind != logk::DSP_DIAG;
+        return kind != logk::CRASH_REG
+            && kind != logk::CRASH_STACK
+            && kind != logk::CRASH_TAIL
+            && kind != logk::DSP_DIAG;
     }
     if kind == logk::LIFECYCLE {
         return false; // a stream for a sink; it would push the boot's events out of the ring
@@ -169,7 +180,9 @@ fn keeps(kind: u16, flags: u16) -> bool {
     if crate::boot::info().ui_reached == 0 {
         return true;
     }
-    kind == logk::SETTINGS_LOAD || kind == logk::FW_READY || (kind < 32 && (BOOT_KINDS >> kind) & 1 != 0)
+    kind == logk::SETTINGS_LOAD
+        || kind == logk::FW_READY
+        || (kind < 32 && (BOOT_KINDS >> kind) & 1 != 0)
 }
 
 /// Set (or, with 0, clear) the sink and its tick. The events of the small ring, oldest first, are handed to a new sink at once, so it starts with the boot.
@@ -181,7 +194,7 @@ pub unsafe extern "C" fn dk_debug_log_sink_set(f: *mut u8, tick: *mut u8) {
     write_volatile(addr_of_mut!(TICK), tick as usize);
     let sr = irq_mask();
     if f != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = core::mem::transmute(f);
+        let call: unsafe extern "C" fn(*const Ev) = dkrt_abi::dev_fn!(f);
         let (oldest, newest) = range();
         let mut s = oldest;
         while s != 0 && s <= newest {
@@ -202,7 +215,11 @@ pub unsafe extern "C" fn dk_debug_log_sink_set(f: *mut u8, tick: *mut u8) {
 /// `dk_log_event(kind, flags, a)`: the import of a module that logs a kind of its own, and the call of the adapters that link to the runtime. `a` points to five words.
 #[no_mangle]
 pub unsafe extern "C" fn dk_log_event(kind: u32, flags: u32, a: *const u32) {
-    ev(kind as u16, flags as u16, [*a, *a.add(1), *a.add(2), *a.add(3), *a.add(4)]);
+    ev(
+        kind as u16,
+        flags as u16,
+        [*a, *a.add(1), *a.add(2), *a.add(3), *a.add(4)],
+    );
 }
 
 /// `dk_sink_set(channel, sink)`, an import of the modules (sdk/sdk.toml): set (or, with 0, clear) the sink of `channel` for the module that is running.
@@ -221,7 +238,10 @@ pub unsafe extern "C" fn dk_sink_set(channel: u32, sink: *mut u8) -> i32 {
     let r = if c.owner != 0 && c.owner != owner {
         E_BUSY
     } else {
-        write_volatile(addr_of_mut!(c.owner), if sink.is_null() { 0 } else { owner });
+        write_volatile(
+            addr_of_mut!(c.owner),
+            if sink.is_null() { 0 } else { owner },
+        );
         write_volatile(addr_of_mut!(c.f), sink as usize);
         if channel == SINK_SPAN {
             // The old API leaves no clock behind: a span sink set this way measures nothing.
@@ -246,9 +266,15 @@ pub unsafe extern "C" fn dk_span_sink_set(emit: *mut u8, clock: *mut u8) -> i32 
     let r = if c.owner != 0 && c.owner != owner {
         E_BUSY
     } else {
-        write_volatile(addr_of_mut!(c.owner), if emit.is_null() { 0 } else { owner });
+        write_volatile(
+            addr_of_mut!(c.owner),
+            if emit.is_null() { 0 } else { owner },
+        );
         write_volatile(addr_of_mut!(c.f), emit as usize);
-        write_volatile(addr_of_mut!(SPAN_CLOCK), if emit.is_null() { 0 } else { clock as usize });
+        write_volatile(
+            addr_of_mut!(SPAN_CLOCK),
+            if emit.is_null() { 0 } else { clock as usize },
+        );
         OK
     };
     irq_restore(sr);
@@ -296,6 +322,11 @@ pub fn span_owner() -> u8 {
     unsafe { read_volatile(addr_of!((*addr_of!(CHAN))[SINK_SPAN as usize].owner)) }
 }
 
+/// Does anything take the log's events (the legacy sink or the `SINK_LOG` channel)? A producer of an optional stream asks this first and builds nothing when not.
+pub fn log_on() -> bool {
+    sink_present() || sink_on(SINK_LOG)
+}
+
 /// Is a sink set on `channel`? (The one flag test of a producer.)
 #[inline]
 pub extern "C" fn sink_on(channel: u32) -> bool {
@@ -310,8 +341,12 @@ unsafe fn span_emit(owner: u32, cycles: u32, start_tick: u32) {
     let sr = irq_mask();
     let f = read_volatile(addr_of!((*addr_of!(CHAN))[SINK_SPAN as usize].f));
     if f != 0 {
-        let call: unsafe extern "C" fn(*const Span) = core::mem::transmute(f);
-        call(&Span { owner, cycles, start_tick });
+        let call: unsafe extern "C" fn(*const Span) = dkrt_abi::dev_fn!(f);
+        call(&Span {
+            owner,
+            cycles,
+            start_tick,
+        });
     }
     irq_restore(sr);
 }
@@ -335,7 +370,7 @@ fn clock_slow() -> Option<u32> {
         if k == 0 {
             return None;
         }
-        let clock: unsafe extern "C" fn() -> u32 = core::mem::transmute(k);
+        let clock: unsafe extern "C" fn() -> u32 = dkrt_abi::dev_fn!(k);
         Some(clock())
     }
 }
@@ -348,7 +383,7 @@ pub unsafe extern "C" fn span_end(owner: u32, t0: u32) {
     if k == 0 {
         return;
     }
-    let clock: unsafe extern "C" fn() -> u32 = core::mem::transmute(k);
+    let clock: unsafe extern "C" fn() -> u32 = dkrt_abi::dev_fn!(k);
     span_emit(owner, clock().wrapping_sub(t0), t0);
 }
 
@@ -398,10 +433,8 @@ pub unsafe fn run_tick() {
     let t = read_volatile(addr_of!(TICK));
     let src = read_volatile(addr_of!(TICK_SRC));
     if t != 0 && src != 0 {
-        let call: unsafe extern "C" fn() = core::mem::transmute(t);
-        let prev = enter_module(src as usize - 1, PHASE_CALLBACK);
-        call();
-        leave_module(prev);
+        let call: unsafe extern "C" fn() = dkrt_abi::dev_fn!(t);
+        ModuleCall::run(src as usize - 1, PHASE_CALLBACK, || call());
     }
 }
 
@@ -421,13 +454,25 @@ pub unsafe fn ev(kind: u16, flags: u16, a: [u32; 5]) {
     let sr = irq_mask();
     let sink = read_volatile(addr_of!(SINK));
     if sink != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = core::mem::transmute(sink);
-        call(&Ev { seq: 0, time, kind, flags, a });
+        let call: unsafe extern "C" fn(*const Ev) = dkrt_abi::dev_fn!(sink);
+        call(&Ev {
+            seq: 0,
+            time,
+            kind,
+            flags,
+            a,
+        });
     }
     let chan = read_volatile(addr_of!((*addr_of!(CHAN))[SINK_LOG as usize].f));
     if chan != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = core::mem::transmute(chan);
-        call(&Ev { seq: 0, time, kind, flags, a });
+        let call: unsafe extern "C" fn(*const Ev) = dkrt_abi::dev_fn!(chan);
+        call(&Ev {
+            seq: 0,
+            time,
+            kind,
+            flags,
+            a,
+        });
     }
     if keep {
         let n = read_volatile(addr_of!(DKRT_LOG_COUNT)).wrapping_add(1);
@@ -461,7 +506,11 @@ pub fn range() -> (u32, u32) {
     if n == 0 {
         return (0, 0);
     }
-    let oldest = if n as usize > RING { n - RING as u32 + 1 } else { 1 };
+    let oldest = if n as usize > RING {
+        n - RING as u32 + 1
+    } else {
+        1
+    };
     (oldest, n)
 }
 
@@ -492,148 +541,4 @@ pub unsafe fn copy_event(seq: u32, dst: *mut u8) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_lock::LOCK;
-
-    static mut LOGGED: u32 = 0;
-    static mut LAST_KIND: u16 = 0;
-    static mut SPANS: u32 = 0;
-    static mut LAST_SPAN: (u32, u32, u32) = (0, 0, 0);
-
-    unsafe extern "C" fn fake_log(e: *const Ev) {
-        LOGGED += 1;
-        LAST_KIND = (*e).kind;
-    }
-    /// An event with the keep flag is in the small ring after the first UI frame, at any level and of any kind; one without it is not (an info-level event of an ordinary kind).
-    #[test]
-    fn the_small_ring_keeps_an_event_with_the_keep_flag() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        crate::boot::info().ui_reached = 1;
-        assert!(keeps(logk::HEALTH, logk::F_KEEP));
-        assert!(keeps(logk::MOD_LOG, logk::F_KEEP | (logk::L_DEBUG << logk::LEVEL_SHIFT)));
-        assert!(!keeps(logk::HEALTH, 0));
-        crate::boot::info().ui_reached = 0;
-    }
-
-    unsafe extern "C" fn fake_span(s: *const Span) {
-        SPANS += 1;
-        LAST_SPAN = ((*s).owner, (*s).cycles, (*s).start_tick);
-    }
-
-    /// Holds the test lock; the channels a test set are cleared when it ends, so the next test of any file starts without an owner.
-    struct Fresh(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
-
-    impl Drop for Fresh {
-        fn drop(&mut self) {
-            unsafe { test_reset_sinks() }
-        }
-    }
-
-    /// A clean channel table and counters; the guard serializes the tests that share the statics.
-    unsafe fn fresh() -> Fresh {
-        let g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        test_reset_sinks();
-        LOGGED = 0;
-        SPANS = 0;
-        Fresh(g)
-    }
-
-    unsafe fn set_as(idx: usize, channel: u32, f: usize) -> i32 {
-        let prev = enter_module(idx, PHASE_INIT);
-        let r = dk_sink_set(channel, f as *mut u8);
-        leave_module(prev);
-        r
-    }
-
-    #[test]
-    fn set_refuse_a_second_owner_and_clear() {
-        unsafe {
-            let _g = fresh();
-            assert_eq!(set_as(2, SINK_LOG, fake_log as *const () as usize), OK);
-            assert_eq!(set_as(3, SINK_LOG, fake_span as *const () as usize), E_BUSY);
-            assert_eq!(set_as(3, SINK_LOG, 0), E_BUSY, "another module cannot clear it either");
-            assert!(sink_on(SINK_LOG));
-            // the other channel is free, and the owner may replace or clear its own
-            assert_eq!(set_as(3, SINK_SPAN, fake_span as *const () as usize), OK);
-            assert_eq!(set_as(2, SINK_LOG, fake_log as *const () as usize), OK);
-            assert_eq!(set_as(2, SINK_LOG, 0), OK);
-            assert!(!sink_on(SINK_LOG));
-            assert_eq!(set_as(3, SINK_LOG, fake_log as *const () as usize), OK);
-            assert_eq!(set_as(0, 9, fake_log as *const () as usize), E_RANGE);
-            // no module code is running: no owner
-            release_sinks(3);
-            assert_eq!(dk_sink_set(SINK_LOG, fake_log as *const () as usize as *mut u8), E_CONTEXT);
-        }
-    }
-
-    #[test]
-    fn freeing_a_range_drops_the_channels_that_point_into_it() {
-        unsafe {
-            let _g = fresh();
-            let f = fake_log as *const () as usize;
-            assert_eq!(set_as(2, SINK_LOG, f), OK);
-            assert_eq!(set_as(3, SINK_SPAN, fake_span as *const () as usize), OK);
-            // a range that holds only the log sink: the span sink stays
-            sink_drop(f as u32, f as u32 + 1);
-            assert!(!sink_on(SINK_LOG));
-            assert!(sink_on(SINK_SPAN));
-            // its owner can set it again: the owner slot was cleared too
-            assert_eq!(set_as(3, SINK_LOG, f), OK);
-        }
-    }
-
-    #[test]
-    fn log_events_reach_the_log_sink_and_the_ring_is_unchanged() {
-        unsafe {
-            let _g = fresh();
-            let before = read_volatile(addr_of!(DKRT_LOG_COUNT));
-            ev(logk::CRASH_TAIL, INFO, [0; 5]); // not kept by the ring (no error flag)
-            assert_eq!(LOGGED, 0);
-            assert_eq!(set_as(1, SINK_LOG, fake_log as *const () as usize), OK);
-            ev(logk::SETTINGS_LOAD, INFO, [1, 2, 3, 4, 5]);
-            ev(logk::CRASH_TAIL, INFO, [0; 5]);
-            assert_eq!(LOGGED, 2);
-            assert_eq!(LAST_KIND, logk::CRASH_TAIL);
-            // the old sink still works beside the channel
-            *addr_of_mut!(SINK) = fake_log as *const () as usize;
-            ev(logk::SETTINGS_LOAD, INFO, [0; 5]);
-            assert_eq!(LOGGED, 4);
-            assert!(read_volatile(addr_of!(DKRT_LOG_COUNT)) >= before);
-        }
-    }
-
-    #[test]
-    fn the_sink_is_cleared_after_fini_and_a_failed_init() {
-        unsafe {
-            let _g = fresh();
-            assert_eq!(set_as(4, SINK_LOG, fake_log as *const () as usize), OK);
-            assert_eq!(set_as(4, SINK_SPAN, fake_span as *const () as usize), OK);
-            unsafe extern "C" fn fini(_: *const Ctx) {}
-            call_fini(4, fini, core::ptr::null());
-            assert!(!sink_on(SINK_LOG) && !sink_on(SINK_SPAN));
-            ev(logk::SETTINGS_LOAD, INFO, [0; 5]);
-            assert_eq!(LOGGED, 0);
-            // another module may own it now
-            assert_eq!(set_as(5, SINK_LOG, fake_log as *const () as usize), OK);
-            unsafe extern "C" fn bad_init(_: *const Ctx) -> i32 { -1 }
-            call_init(5, bad_init, core::ptr::null());
-            assert!(!sink_on(SINK_LOG));
-        }
-    }
-
-    #[test]
-    fn span_without_a_sink_calls_nothing() {
-        unsafe {
-            let _g = fresh();
-            span_emit(7, 100, 123);
-            assert_eq!(SPANS, 0);
-            assert_eq!(set_as(1, SINK_SPAN, fake_span as *const () as usize), OK);
-            span_emit(7, 100, 123);
-            assert_eq!((SPANS, LAST_SPAN), (1, (7, 100, 123)));
-            assert_eq!(set_as(1, SINK_SPAN, 0), OK);
-            span_emit(8, 5, 223);
-            assert_eq!(SPANS, 1);
-        }
-    }
-}
+mod tests;

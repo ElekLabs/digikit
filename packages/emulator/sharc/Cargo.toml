@@ -49,3 +49,6 @@ required-features = ["c-abi"]
 name = "sharc-frames"
 path = "src/bin/sharc_frames.rs"
 required-features = ["c-abi"]
+
+[lints]
+workspace = true

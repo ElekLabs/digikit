@@ -1,0 +1,16 @@
+id: no-device-cfg
+valid:
+  - |
+    #[cfg(test)]
+    fn a() {}
+  - |
+    #[cfg(feature = "peer-audio")]
+    fn a() {}
+invalid:
+  - |
+    #[cfg(feature = "dn2")]
+    fn a() {}
+  - |
+    #[cfg(all(test, feature = "dt2"))]
+    fn a() {}
+  - let n = if cfg!(feature = "st") { 1 } else { 2 };

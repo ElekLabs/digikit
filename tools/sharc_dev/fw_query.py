@@ -65,9 +65,9 @@ class Sharc:
     cpu = "sharc"
     address_width = 6
 
-    def __init__(self, image: str):
+    def __init__(self, image: str, path: str | None = None):
         self.image = short_image(image)
-        self.path = database_path(image, "sharc", SHARC_DIR)
+        self.path = path or database_path(image, "sharc", SHARC_DIR)
         self.db = open_ro(self.path)
         self.meta = (
             dict(self.db.execute("SELECT key, value FROM meta").fetchall())
@@ -219,12 +219,7 @@ class Sharc:
         row = self.db.execute(
             "SELECT name, label FROM functions WHERE entry_sw=?", (entry,)
         ).fetchone()
-        n = self.note(entry)
-        extra = ""
-        if n:
-            extra = " {%s}" % n[0]
-        elif row and row[1]:
-            extra = " (%s)" % row[1]
+        extra = " (%s)" % row[1] if row and row[1] else ""
         names = [
             name
             for name, pc, _mark, _doc in self.anchors.get(entry, [])
@@ -594,7 +589,7 @@ def cmd_fn(img: Sharc, token: str) -> list[str]:
     ]
     n = img.note(entry)
     if n:
-        out.append("note: %s: %s" % (n[0], clip(n[1] or "", 140)))
+        out.append("AI note, not checked: %s: %s" % (n[0], clip(n[1] or "", 140)))
     callers = img.db.execute(
         "SELECT DISTINCT from_function FROM edges WHERE to_function=? AND from_function IS NOT NULL "
         "AND from_function<>? AND kind IN ('call','jump','indirect')",
@@ -697,14 +692,21 @@ def cmd_cost(
             % (lp.do_sw, lp.trip, lp.body_insns, lp.depth)
         )
     out.append("  dm loads %s stores %s" % (c.dm_loads, c.dm_stores))
-    for (callee, mult, tail), sub in zip(c.calls, c.call_totals, strict=True):
+    for index, ((callee, mult, tail), sub) in enumerate(
+        zip(c.calls, c.call_totals, strict=True)
+    ):
+        choice = ""
+        if index in c.choices:
+            count, counted = c.choices[index]
+            choice = " (one of %d%s)" % (count, "" if counted else ", not counted")
         out.append(
-            "  -> 0x%x x %s  total %s%s"
+            "  -> 0x%x x %s  total %s%s%s"
             % (
                 callee,
                 mult,
                 "cut" if sub is None else sub,
                 " (tail alternative)" if tail else "",
+                choice,
             )
         )
     if c.unknown_calls:
@@ -913,7 +915,9 @@ def cmd_atlas(
         if anchors:
             out.append("    anchors: " + anchors)
         if summary:
-            out.append(f"    note [{confidence or '?'}]: {clip(summary, 110)}")
+            out.append(
+                f"    AI note, not checked [{confidence or '?'}]: {clip(summary, 110)}"
+            )
     return out
 
 
@@ -976,14 +980,14 @@ def cmd_search(img: Sharc, term: str, where: str | None, cap: int) -> list[str]:
 def build_images(
     image: str, other: str | None, *, report: Callable[[str], None] = print
 ) -> None:
-    from tools.sharc_dev import sharc_catalog, sharcdb
+    from tools.sharc_dev import sharc_catalog
 
-    for name in filter(None, (image, other)):
+    names = [name for name in (image, other) if name]
+    for name in names:
         blob = os.path.join(ROOT, "out", "sections", name, "section_7_BLOB.bin")
         if not os.path.isfile(blob):
             raise FwError(f"no SHARC blob for {name}: expected {blob}")
-        artifacts = FirmwareArtifacts(name, "sharc")
-        sharcdb.build_database(blob, str(artifacts.database), name=name)
-        artifacts.publish_legacy_alias()
     if sharc_catalog.catalog(image, other, report=report):
         raise FwError("SHARC catalog build failed")
+    for name in names:
+        FirmwareArtifacts(name, "sharc").publish_legacy_alias()

@@ -23,12 +23,10 @@ export class Grid {
   private readonly usable: Uint8Array;
   private usableCount = 0;
   private coveredCount = 0;
+  readonly pitch: number;
 
-  constructor(
-    width: number,
-    height: number,
-    readonly pitch: number,
-  ) {
+  constructor(width: number, height: number, pitch: number) {
+    this.pitch = pitch;
     this.cols = Math.max(1, Math.floor(width / pitch));
     this.rows = Math.max(1, Math.floor(height / pitch));
     this.originX = (width - this.cols * pitch) / 2;

@@ -36,10 +36,10 @@ if (!isMainThread) {
   const names = fs
     .readdirSync(dir)
     .filter((n) => n.startsWith('kernel-') && n.endsWith('.wasm'))
-    .sort();
+    .toSorted();
   const limit = Number(limitArg ?? names.length);
   const files = names.slice(0, limit).map((n) => fs.readFileSync(`${dir}/${n}`));
-  const q = (xs, p) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))];
+  const q = (xs, p) => [...xs].toSorted((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))];
   const bytes = files.reduce((a, f) => a + f.length, 0);
   console.log(
     `${files.length} modules, ${(bytes / 1e6).toFixed(1)} MB, mean ${(bytes / files.length / 1024).toFixed(1)} KB`,

@@ -75,7 +75,7 @@ class Shot:
         r = self.rig
         r.set_params(
             {
-                "sample": self.index << 8,
+                "smp": self.index << 8,
                 "start": 0,
                 "end": 0x7F00,
                 "play": FWD,
@@ -110,12 +110,24 @@ class Shot:
         return self.step(blocks)
 
 
-def model(plane, start, end, rate, reverse, blocks, schedule=None, loop=False):
+def model(
+    plane,
+    start,
+    end,
+    rate,
+    reverse,
+    blocks,
+    schedule=None,
+    loop=False,
+    moved=None,
+):
     """The reader's output for one plane: split cursor, linear interpolation in float32, a zero tail after the end.
     Every block is multiplied by the stock gain G; the block in which the cursor passes the end by the running float32 gain G - k * G / 31.
-    `schedule` maps a block index to the (reverse, start, end) or (reverse, start, end, loop) in frames that hold from that block on; the
+    When looping, a cursor behind the region (below it forward, above it in reverse) plays on into it, unless the block can reach the far end.
+    `schedule` maps a block index to the (reverse, start, end), with loop after it, in frames that hold from that block on; the
     cursor continues. The range is [0, end) forward and [start, end) in reverse and when looping. A cursor outside it renders the block over
     the whole sample and ends the voice; when looping it moves into the region (START forward, END - 1 in reverse) instead.
+    `moved` (a list) collects the frames of output at which a looping cursor was moved: by the region length, or into the region at a block's start.
     A looping cursor wraps by the region length (once; still outside: the voice ends); a forward cursor at END - 1 interpolates toward START."""
     out = np.zeros(32 * blocks, dtype=np.float32)
     mag = abs(rate)
@@ -130,8 +142,17 @@ def model(plane, start, end, rate, reverse, blocks, schedule=None, loop=False):
             continue
         step = -mag if reverse else mag
         lo, hi = (start, end) if reverse or loop else (0, end)
+        if loop:
+            travel = (mag >> 11) + 1
+            index = pos // 65536
+            if not reverse and index < lo and index + travel + 1 < hi:
+                lo = index
+            elif reverse and index >= hi and index - travel >= lo:
+                hi = min(index + 2, len(plane))
         forced = not lo <= pos // 65536 < hi
         if forced and loop and lo < hi:
+            if moved is not None:
+                moved.append(blk * 32)
             pos = (hi - 1 if reverse else lo) * 65536 + pos % 65536
             forced = False
         elif forced:
@@ -151,6 +172,8 @@ def model(plane, start, end, rate, reverse, blocks, schedule=None, loop=False):
             pos += step
             if not lo * 65536 <= pos < hi * 65536:
                 if loop and hi - lo >= 2 and not forced:
+                    if moved is not None:
+                        moved.append(n + 1)
                     pos += (
                         -(hi - lo) * 65536 if pos >= hi * 65536 else (hi - lo) * 65536
                     )
@@ -173,6 +196,19 @@ def frames_of(word, frames):
     return min(int(np.rint(f)), frames)
 
 
+def region(start_word, end_word, frames):
+    """The frames a note plays (src/shot_piece.h). An END at or before START gives the piece between them, never shorter than the frames of the knobs'
+    closest gap of 16 words (at least 2, at most the sample), moved back at the end of the sample."""
+    start, end = frames_of(start_word, frames), frames_of(end_word, frames)
+    if end <= start + 1:
+        least = min(max(frames_of(16, frames), 2), frames)
+        start, end = min(start, end), max(start, end)
+        if end - start < least:
+            end = min(start + least, frames)
+            start = end - least
+    return start, end
+
+
 def expected_rate(note, pitch_word, src_rate=RATE_HZ, reverse=False):
     x = ((note - 60) + (pitch_word - 0x4000) * 3 / 2048) / 12
     r = round(src_rate / 48000 * 2**x * 65536)
@@ -191,8 +227,7 @@ def check(s, note=60, blocks=8, **params):
     got_l, got_r = s.play(note, blocks, params)
     reverse = p["play"] >> 8 <= 1
     loop = p["play"] >> 8 in (1, 2)
-    start = frames_of(p["start"], s.frames)
-    end = frames_of(p["end"], s.frames)
+    start, end = region(p["start"], p["end"], s.frames)
     cur = s.cursor()
     rate = cur[4] - (1 << 32) if cur[4] >= 1 << 31 else cur[4]
     want = expected_rate(note, p["pitch"], s.src_rate, reverse)

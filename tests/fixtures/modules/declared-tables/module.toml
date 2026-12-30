@@ -1,0 +1,22 @@
+[module]
+id = "test/declared-tables"
+version = "0.1.0"
+name = "Declared tables"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: a parameter table of module settings as the ColdFire compiler lays it out; no behaviour."
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# C, built by `patchkit build`. It includes <dk/platform/declaration.h>, so the header's layout checks compile here; packages/patchkit/tests/module_declaration.rs packs it.
+[[object]]
+path = "build/declared-tables.dko.json"
+sources = ["src/c/declared_tables.c"]
+place = "cf.expansion"

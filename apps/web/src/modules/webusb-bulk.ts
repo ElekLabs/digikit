@@ -5,6 +5,7 @@
 import { BULK_CLASS, BULK_VID } from '@digi/dk-session/gen_bulk';
 import { BulkFrames, sendWithZlp, type BulkLink } from '@digi/dk-session/bulk';
 import { SysExReplyLink, type BulkCandidate, type BulkOpener } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
 
 /** The parts of the WebUSB API this file uses. */
 export interface UsbEndpointLike {
@@ -122,7 +123,7 @@ export class WebUsbBulkLink implements BulkLink {
       if (found.alt) await dev.selectAlternateInterface?.(found.interfaceNumber, found.alt);
     } catch (e) {
       await dev.close().catch(() => {});
-      throw new Error(`Could not claim the bulk interface: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`Could not claim the bulk interface: ${errorText(e)}`, { cause: e });
     }
     const link = new WebUsbBulkLink(dev, found);
     if (!link.outOnly) void link.pump();

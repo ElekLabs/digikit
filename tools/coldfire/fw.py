@@ -213,8 +213,10 @@ def cmd_catalog(
     group: int | None = None,
     groups: bool = False,
     cpu: str = "cf",
+    every: bool = False,
 ) -> list[str]:
-    """Rows of the firmware database's catalog, best score first."""
+    """Rows of the firmware database's catalog, best score first. A SHARC catalog holds every function;
+    without `every` or `group` only its candidates are listed."""
     short = short_image(image)
     if cpu == "sharc":
         path = database_path(short, "sharc", SHARC_DIR)
@@ -232,10 +234,19 @@ def cmd_catalog(
             "no catalog groups for %s: re-run %s (e.g. dt2-1.17 dn2-1.12)"
             % (short, build)
         )
+    candidates = not every and any(
+        row[1] == "candidate" for row in con.execute("PRAGMA table_info(catalog)")
+    )
     if groups:
+        of_candidates = (
+            'WHERE id IN (SELECT "group" FROM catalog WHERE candidate=1) '
+            if candidates
+            else ""
+        )
         grows = con.execute(
             "SELECT id, size, anchored, grade, top_classes, top_strings, top_tags, best "
-            "FROM catalog_groups ORDER BY size DESC, id LIMIT %d" % top
+            "FROM catalog_groups %sORDER BY size DESC, id LIMIT %d"
+            % (of_candidates, top)
         ).fetchall()
         out = ["catalog groups %s: %d shown" % (short, len(grows))]
         for gid, size, anc, gr, tcl, tst, ttg, best in grows:
@@ -258,6 +269,8 @@ def cmd_catalog(
     if group is not None:
         where.append('"group"=?')
         args.append(group)
+    elif candidates:
+        where.append("candidate=1")
     if term:
         cls_col, hint_col = ("role", "hints") if cpu == "sharc" else ("class", "hint")
         where.append(
@@ -445,14 +458,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp = common(sub.add_parser("atlas", help="semantic lookup for ColdFire or SHARC"))
     sp.add_argument("term", nargs="+")
     sp = common(
-        sub.add_parser(
-            "catalog", help="candidate anchor functions (atlas.py catalog), best first"
-        )
+        sub.add_parser("catalog", help="candidate anchor functions, best first")
     )
     sp.add_argument("term", nargs="*", help="substring of name, class, hint or tags")
     sp.add_argument("--tag", help="tag prefix, e.g. near:cf.menu, role:model, term:fx")
     sp.add_argument("--top", type=int, default=30)
     sp.add_argument("--grade", action="store_true", help="only anchor_grade=1")
+    sp.add_argument(
+        "--all",
+        action="store_true",
+        help="SHARC: every function, not only the candidates",
+    )
     sp.add_argument("--group", type=int, help="only rows of this group id")
     sp.add_argument(
         "--groups", action="store_true", help="list the groups (top N by size)"
@@ -613,6 +629,7 @@ def run(
                 args.group,
                 args.groups,
                 img.cpu,
+                args.all,
             ),
             cap,
         )

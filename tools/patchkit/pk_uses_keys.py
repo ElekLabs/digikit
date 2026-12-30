@@ -17,7 +17,7 @@ COUNTED = (PARAM_ROWS, PAGE_ROWS, ARENA)
 # the rows of an effect module's knobs and send knobs, from the `MODULE_FX_ROWS` event of its commit; written only for a module that declares an effect with a page
 FX_ROWS = (FX_PARAM_ROWS, FX_SEND_ROWS)
 
-# the `patchkit uses set` flag that carries each measured cost
+# the `patchkit-tools uses set` flag that carries each measured cost
 COST_FLAGS = {VOICE_COST: "--dsp-cost-voice", FX_COST: "--dsp-cost-fx"}
 
 # the counts of `patchkit records --json`, by the pool each is a claim on

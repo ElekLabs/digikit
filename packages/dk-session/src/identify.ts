@@ -1,6 +1,7 @@
 // Which device is on the link, without the digikit runtime: the stock MidiRpc Ping names the model and SoftwareVersion gives the OS
 // (docs/findings/144-stock-device-identity.md). The runtime's INFO then only says whether the runtime is there and which version it is.
-import { fmtVersion, INFO_PROBE_TIMEOUT_MS, type DkInfoFull, type DkSession } from './dkupload-core.ts';
+import { INFO_PROBE_TIMEOUT_MS, type DkInfoFull, type DkSession } from './dkupload-core.ts';
+import { fmtVersion } from './fmt-version.ts';
 
 /** The stock MidiRpc type of Ping (docs/MIDI-SYSEX-RPC.md): no payload. */
 export const RPC_PING = 0x01;
@@ -14,7 +15,7 @@ export const RPC_SOFTWARE_VERSION = 0x02;
  * - length-prefixed: `u8 rest`, then the plain layout, where `rest` is the number of bytes after the `blobLen` byte (the Syntakt 1.42 reply,
  *   `1e 16 <22 types> "Syntakt" 00`, finding 144). A payload whose first byte is two less than its length is this one.
  * Undefined when the payload is empty, cut short, or the first string is not printable ASCII. The vectors are `tests/fixtures/ping-vectors.json`, shared with `parse_ping` of
- * `packages/patchkit/src/flash_rpc.rs`.
+ * `packages/patchkit-firmware/src/flash_rpc.rs`.
  */
 export function parsePing(payload: Uint8Array): string | undefined {
   const body = payload.length >= 2 && payload[0] === payload.length - 2 ? payload.subarray(1) : payload;

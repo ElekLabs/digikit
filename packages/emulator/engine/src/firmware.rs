@@ -53,7 +53,7 @@ impl Roles {
             return Roles::of_device(device);
         }
         // a digikit-patched image names its stock base in its patch record (its MAIN is not stock, so the MAIN lookup below cannot find it)
-        if let Ok(Some(record)) = patchkit::verify::patch_record(syx)
+        if let Ok(Some(record)) = patchkit_apply::verify::patch_record(syx)
             && let Ok((device, _)) = registry.identify(&record.base_sha256)
         {
             return Roles::of_device(device);
@@ -107,7 +107,7 @@ impl Analysis {
             );
             if roles.dsp == Some(section.id) {
                 // The emulator flattens the stream and never runs the boot ROM: refuse here what the ROM would.
-                patchkit::bootrom::require(&section.bytes).map_err(|e| e.to_string())?;
+                patchkit_firmware::bootrom::require(&section.bytes).map_err(|e| e.to_string())?;
                 dsp = Some(section.bytes.clone());
             }
         }

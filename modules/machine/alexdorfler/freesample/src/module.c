@@ -1,20 +1,29 @@
-/* The machine of alexdorfler/freesample: the sample part of a classic groovebox, in its ranges. It plays the sample its track's own sample slot
+/* The machine of alexdorfler/freesample, declared by tables: the sample part of a classic groovebox, in its ranges. It plays the sample its track's own sample slot
    selects (knob D of the stock SRC page, from the project's pool) with PITCH (the original's table), START POINT, REVERSE and GLIDE on knobs
    B C E F; A stays the stock TUNE and H the stock LEV (the part's LEVEL). A second page follows the knob page: the waveform of that sample
    with its START POINT and a ZOOM, PITCH, and STRT, REV and GLID along the bottom.
    The parameter words are those of src/freesample.h; the DSP is src/dsp/freesample.s. */
 #include <dk/core/module.h>
-#include <dk/gen/imports/samples.h>
-#include <dk/gen/machine.h>
-#include <dk/gen/page_consts.h>
-#include <dk/platform/param.h>
-#include <dk/platform/ui.h>
-#include <dk/page/preset_list.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk/page/page.h>
-#include <dk/sample/view.h>
+#include <dk/page/preset_list.h>
+#include <dk/platform/declaration.h>
+#include <dk/platform/parameters.h>
+#include <dk/platform/sub_canvas.h>
+#include <dk/sample/frame_window.h>
+#include <dk/sample/pool.h>
+#include <dk/ui/components/waveform.h>
+#include <dk/ui/controls/sample_viewport.h>
 #include <dk_glyphs.h>
 #include "freesample.h"
-#include "module_ids.h"
+
+/* The samples service's stock-slot track table (the DSP's `_dv_strk_rec` record reads it): the track's own
+   sample slot (knob D of the stock SRC page). No header of the current SDK declares these yet. */
+int32_t dk_sample_stock_open(dk_module_ctx *ctx);
+int32_t dk_sample_stock_info(uint32_t track, void *out);
+int32_t dk_sample_stock_peaks_window(uint32_t track, uint32_t token, uint32_t first,
+                                     uint32_t frames, uint32_t columns, void *out,
+                                     uint32_t capacity);
 
 static unsigned unit(int32_t raw)
 {
@@ -23,7 +32,7 @@ static unsigned unit(int32_t raw)
 }
 
 /* A signed number, right of x: "-63" .. "63". */
-static void number(const dk_page_canvas_v1 *c, int x, int y, int v)
+static void number(const dk_canvas *c, int x, int y, int v)
 {
     char text[5];
     unsigned at = 0, a = (unsigned)(v < 0 ? -v : v);
@@ -35,39 +44,27 @@ static void number(const dk_page_canvas_v1 *c, int x, int y, int v)
         text[at++] = (char)('0' + a / 10 % 10);
     text[at++] = (char)('0' + a % 10);
     text[at] = 0;
-    c->text(x, y, text);
+    c->text(c, x, y, text);
 }
 
 /* Page 2: the waveform of the sample the track's own slot selects (knob D of page 1), read from the card in the background
    (dk_sample_stock_peaks_window), with the START POINT mark; ZOOM on knob B (2^(z/8), one detent a step, up to one frame per column),
-   PITCH on C, STRT, REV and GLID on E, F and G. A zoom keeps START where it is on the screen; a turned START pans it into sight. */
+   PITCH on C, STRT, REV and GLID on E, F and G. A zoom keeps START where it is on the screen; a turned START pans it into sight.
+   The zoom and the scroll are the runtime's dk_sample_viewport (one state per track). */
 #define PLOT_LEFT 0
 #define PLOT_RIGHT 98
 #define PLOT_WIDTH (PLOT_RIGHT - PLOT_LEFT + 1)
-#define ZOOM_STEPS_MAX 128 /* 16 doublings */
-#define ZOOM_CONTROL 0     /* the local control on knob B */
+#define ZOOM_CONTROL 0 /* the local control on knob B */
 
-static int32_t zoom_step[16];
-static uint32_t view_first[16], view_span[16], view_frames[16], view_token[16], seen_start[16];
+static dk_sample_viewport viewports[16];
+static uint32_t view_frames[16], view_token[16];
 /* The last window that came back (one for every track: the service keeps one window): drawn, rescaled, until the asked one is ready. */
 static dk_sample_peak shown[PLOT_WIDTH], asked[PLOT_WIDTH];
 static uint32_t shown_token, shown_first, shown_span;
 static unsigned shown_cols;
 
-static uint32_t fraction(uint32_t value, uint32_t n, uint32_t d)
-{
-    return dk_sample_view_fraction(value, n, d);
-}
-
-/* Q8 ratio of zoom step z: 2^(z/8). */
-static unsigned zoom_ratio(unsigned z)
-{
-    static const uint16_t eighth[8] = {256, 279, 304, 332, 362, 395, 431, 470};
-    return (unsigned)eighth[z % 8] << (z / 8);
-}
-
 /* "x" and the ratio: one decimal below 10 (x1.4), none from 10 (x512). */
-static void zoom_text(const dk_page_canvas_v1 *c, int x, int y, unsigned ratio)
+static void zoom_text(const dk_canvas *c, int x, int y, unsigned ratio)
 {
     char text[7];
     unsigned at = 0, tenths = (ratio * 10u + 128u) / 256u;
@@ -86,59 +83,47 @@ static void zoom_text(const dk_page_canvas_v1 *c, int x, int y, unsigned ratio)
             text[at++] = (char)('0' + v / d % 10);
     }
     text[at] = 0;
-    c->text(x, y, text);
+    c->text(c, x, y, text);
 }
 
-static void sample_draw(void *arg, const dk_page_frame *f)
+static void sample_draw(void *arg, const dk_canvas *canvas, const dk_page_state *f)
 {
-    const dk_page_canvas_v1 *c = &f->canvas;
-    unsigned start, t;
-    dk_sample_info info;
     (void)arg;
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < FSMP_P_COUNT)
         return;
-    t = f->track;
-    start = unit(f->word_values[FSMP_P_START]);
+    uint32_t t = f->track;
+    unsigned start = unit(f->word_values[FSMP_P_START]);
+    dk_sample_info info;
     int have = dk_sample_stock_info(t, &info) == 0 && info.frames > 0;
     uint32_t frames = have ? info.frames : 127; /* no sample: the line and the mark over a normalized region */
-    unsigned ratio = zoom_ratio((unsigned)zoom_step[t]);
-    uint32_t least = frames < PLOT_WIDTH ? frames : PLOT_WIDTH;
-    uint32_t cap = fraction(frames, DK_SAMPLE_ZOOM_ONE, least); /* at most one frame per column */
-    if (ratio > cap)
-        ratio = cap;
-    uint32_t start_frame = fraction(frames, start << 8, 32512); /* the DSP's mapping */
-    if (start_frame > frames)
-        start_frame = frames;
-    uint32_t first, span;
-    dk_sample_view_viewport(frames, 0, ratio, PLOT_WIDTH, &first, &span); /* the span only */
     uint32_t token = have ? info.token : 0;
+    dk_sample_viewport *vp = &viewports[t];
+    dk_sample_viewport_in in = {
+        .frames = frames,
+        .width = PLOT_WIDTH,
+        .start_frame = dk_frame_window_frame_of_word(frames, start << 8), /* the DSP's mapping */
+        .end_frame = frames - 1};
+    dk_sample_viewport_out out;
     if (view_frames[t] != frames || view_token[t] != token) {
-        view_first[t] = 0;
-        view_span[t] = frames;
+        /* a new sample: the viewport starts over on the whole sample, START active */
+        dk_sample_viewport_init(vp);
+        dk_sample_viewport_enter(vp, &in);
+        view_frames[t] = frames;
+        view_token[t] = token;
     }
-    if (view_span[t] != span)
-        view_first[t] = dk_sample_view_zoom(frames, view_first[t], view_span[t], span, start_frame);
-    if (seen_start[t] != start + 1u) {
-        if (seen_start[t])
-            view_first[t] = dk_sample_view_follow(frames, view_first[t], span, start_frame);
-        seen_start[t] = start + 1u;
-    }
-    view_frames[t] = frames;
-    view_token[t] = token;
-    view_span[t] = span;
-    first = span >= frames ? 0 : view_first[t];
+    dk_sample_viewport_sync(vp, &in, &out);
 
     const dk_sample_peak *columns = 0, *prev = 0;
     unsigned ncols = 0;
     if (have) {
-        int32_t r = dk_sample_stock_peaks_window(t, info.token, first, span, PLOT_WIDTH, asked,
-                                                 sizeof(asked));
+        int32_t r = dk_sample_stock_peaks_window(t, info.token, out.window.first, out.window.span,
+                                                 PLOT_WIDTH, asked, sizeof(asked));
         if (r == (int32_t)PLOT_WIDTH) {
             for (unsigned i = 0; i < PLOT_WIDTH; i++)
                 shown[i] = asked[i];
             shown_token = info.token;
-            shown_first = first;
-            shown_span = span;
+            shown_first = out.window.first;
+            shown_span = out.window.span;
             shown_cols = PLOT_WIDTH;
             columns = shown;
             ncols = PLOT_WIDTH;
@@ -146,37 +131,48 @@ static void sample_draw(void *arg, const dk_page_frame *f)
             prev = shown;
         }
     }
-    dk_sample_view_rect plot = {PLOT_LEFT, 9, PLOT_RIGHT, 38};
-    dk_sample_view_draw_detail(c, plot, frames, first, span, 0, 0, columns, ncols, prev,
-                               shown_first, shown_span, prev ? shown_cols : 0, start_frame,
-                               frames, 2048);
+    dk_sub_canvas box = dk_canvas_sub(canvas, PLOT_LEFT, 9, PLOT_WIDTH, 30);
+    dk_waveform_view w = dk_waveform_view_make();
+    w.status = !have    ? DK_WAVEFORM_EMPTY
+               : ncols  ? DK_WAVEFORM_READY
+                        : DK_WAVEFORM_NO_DETAIL;
+    w.frames = frames;
+    w.window = out.window;
+    w.start_frame = in.start_frame;
+    w.end_frame = in.end_frame;
+    w.active = DK_RANGE_START;
+    w.exact = columns;
+    w.exact_cols = ncols;
+    w.held = prev;
+    w.held_first = shown_first;
+    w.held_span = shown_span;
+    w.held_cols = prev ? shown_cols : 0;
+    dk_waveform_draw(&box.canvas, &w, 0);
     if (!have)
-        c->text(36, 27, "NO SAMPLE");
-    zoom_text(c, 26, 6, ratio);
-    c->text(52, 6, "P");
-    number(c, 57, 6, (int)unit(f->word_values[FSMP_P_PITCH]) - 64);
-    c->text(5, 52, "STRT");
-    number(c, 8, 46, (int)start);
-    c->text(30, 52, "REV");
-    c->text(31, 46, unit(f->word_values[FSMP_P_REV]) ? "ON" : "OFF");
-    c->text(55, 52, "GLID");
-    number(c, 58, 46, (int)unit(f->word_values[FSMP_P_GLIDE]));
+        canvas->text(canvas, 36, 27, "NO SAMPLE");
+    zoom_text(canvas, 26, 6, out.ratio_q8);
+    canvas->text(canvas, 52, 6, "P");
+    number(canvas, 57, 6, (int)unit(f->word_values[FSMP_P_PITCH]) - 64);
+    canvas->text(canvas, 5, 52, "STRT");
+    number(canvas, 8, 46, (int)start);
+    canvas->text(canvas, 30, 52, "REV");
+    canvas->text(canvas, 31, 46, unit(f->word_values[FSMP_P_REV]) ? "ON" : "OFF");
+    canvas->text(canvas, 55, 52, "GLID");
+    number(canvas, 58, 46, (int)unit(f->word_values[FSMP_P_GLIDE]));
 }
 
-/* ZOOM: the turns of knob B on page 2. */
-static void sample_event(void *arg, const dk_page_event *event)
+/* ZOOM: the turns of knob B on page 2 (the local control); the viewport keeps the steps. */
+static void sample_event(void *arg, const dk_input_event *event, const dk_page_state *f)
 {
     (void)arg;
-    if (event->version != 1 || event->size < sizeof(*event) || event->track >= 16 ||
-        event->control != ZOOM_CONTROL)
+    if (event->control != ZOOM_CONTROL || f->track >= 16)
         return;
-    int32_t d = event->delta, z;
+    int32_t d = event->delta;
     if (d < -16)
         d = -16;
     if (d > 16)
         d = 16;
-    z = zoom_step[event->track] + d;
-    zoom_step[event->track] = z < 0 ? 0 : z > ZOOM_STEPS_MAX ? ZOOM_STEPS_MAX : z;
+    dk_sample_viewport_zoom(&viewports[f->track], d);
 }
 
 /* The presets: ways to play the track's sample. A click on PTCH lists them, YES sets the four controls (units, in the order of
@@ -226,49 +222,30 @@ static const char *preset_name(int32_t i)
     return presets[i].name;
 }
 
+/* The ids of the four parameters, in the order of FSMP_P_*: a preset sets every control. */
+static const char *const preset_ids[FSMP_P_COUNT] = {"pitch", "start", "reverse", "glide"};
+
 static void preset_pick(int32_t index)
 {
-    for (uint32_t w = 0; w < FSMP_P_COUNT; w++)
-        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
+    for (uint32_t w = 0; w < FSMP_P_COUNT; w++) {
+        dk_param_id p;
+        if (dk_param_find("alexdorfler/freesample", preset_ids[w], &p) == DK_OK)
+            dk_param_turn(p, click_track, (int32_t)presets[index].value[w] << 8);
+    }
 }
 
 static dk_preset_list preset_list = DK_PRESET_LIST("FREESAMPLE PRESET", FSMP_PRESETS, preset_name, preset_pick);
 
-static void pitch_click(void *arg, uint32_t track)
+static void pitch_click(void *arg, uint32_t track, int32_t value)
 {
     (void)arg;
+    (void)value;
     click_track = track;
     dk_preset_list_open(&preset_list);
 }
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_FREESAMPLE, "Freesample", "FSMP");
-    dk_machine_show_sample_slot(m);
-    dk_page *p = dk_machine_add_page(m, "Freesample", "FSMP");
-    /* DK_ROW_FADER: a fader is an LFO destination on the MOD page, the plain encoder is not (finding 196) */
-    dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", FSMP_D_PITCH);
-    dk_machine_param_set_row(pitch, DK_ROW_FADER);
-    dk_machine_param_set_range(pitch, 1, 127);
-    dk_machine_param_on_click(pitch, pitch_click, 0); /* a click lists the presets */
-    dk_param *start = dk_machine_page_add_param(p, "Start", "STRT", FSMP_D_START);
-    dk_machine_param_set_row(start, DK_ROW_FADER);
-    dk_machine_param_set_glyph(start, &dk_glyph_play_start_knob);
-    dk_param *rev = dk_machine_page_add_param(p, "Reverse", "REV", FSMP_D_REV);
-    dk_machine_param_set_row(rev, DK_ROW_FADER);
-    dk_machine_param_set_range(rev, 0, 1);
-    dk_machine_param_set_row(rev, DK_ROW_ONOFF);
-    dk_param *glide = dk_machine_page_add_param(p, "Glide", "GLID", FSMP_D_GLIDE);
-    dk_machine_param_set_row(glide, DK_ROW_FADER);
-
-    /* Page 2, after the knob page: ZOOM B, PITCH C, STRT E, REV F, GLID G; the slot is the stock knob D of page 1. */
-    dk_page *view = dk_machine_add_page(m, "Freesample WAVE", "FSMP");
-    dk_machine_page_set_canvas(view, 0, sample_draw, sample_event, 0);
-    dk_machine_page_bind_local(view, ZOOM_CONTROL, 1);
-    dk_machine_page_bind(view, pitch, 2);
-    dk_machine_page_bind(view, start, 4);
-    dk_machine_page_bind(view, rev, 5);
-    dk_machine_page_bind(view, glide, 6);
     /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
     (void)dk_sample_stock_open(ctx);
     /* without core/ui a click on PTCH does nothing: the machine plays as before */
@@ -283,3 +260,72 @@ static void fini(dk_module_ctx *ctx)
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
+
+/* the places of the parameters in the table below, for the binds of the canvas page */
+enum { AT_PITCH, AT_START, AT_REV, AT_GLIDE };
+
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def),
+     .id = "freesample",
+     .label = "Freesample",
+     .short_label = "FSMP"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
+
+/* DK_ROW_FADER: a fader is an LFO destination on the MOD page, the plain encoder is not (finding 196); REV is a switch.
+   The words are in the order of FSMP_P_* (src/freesample.h); the stock TUNE (A) and the stock sample slot (D) stay. */
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "pitch",
+     .unit = "freesample",
+     .label = "Pitch",
+     .short_label = "PTCH",
+     .min = 1 << 8,
+     .max = 127 << 8,
+     .def = FSMP_D_PITCH << 8,
+     .feel = DK_ROW_FADER,
+     .on_click = pitch_click}, /* a click lists the presets */
+    {.size = sizeof(dk_parameter_def),
+     .id = "start",
+     .unit = "freesample",
+     .label = "Start",
+     .short_label = "STRT",
+     .glyph = &dk_glyph_play_start_knob,
+     .max = 127 << 8,
+     .def = FSMP_D_START << 8,
+     .feel = DK_ROW_FADER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "reverse",
+     .unit = "freesample",
+     .label = "Reverse",
+     .short_label = "REV",
+     .max = 1 << 8,
+     .def = FSMP_D_REV << 8,
+     .feel = DK_ROW_ONOFF},
+    {.size = sizeof(dk_parameter_def),
+     .id = "glide",
+     .unit = "freesample",
+     .label = "Glide",
+     .short_label = "GLID",
+     .max = 127 << 8,
+     .def = FSMP_D_GLIDE << 8,
+     .feel = DK_ROW_FADER},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];
+
+/* Page 2, after the knob page: ZOOM B, PITCH C, STRT E, REV F, GLID G; the slot is the stock knob D of page 1. */
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def),
+     .unit = "freesample",
+     .label = "Freesample WAVE",
+     .short_label = "FSMP",
+     .draw = sample_draw,
+     .input = sample_event,
+     .binds = {[1] = {DK_BIND_LOCAL, ZOOM_CONTROL},
+               [2] = {DK_BIND_PARAM, AT_PITCH},
+               [4] = {DK_BIND_PARAM, AT_START},
+               [5] = {DK_BIND_PARAM, AT_REV},
+               [6] = {DK_BIND_PARAM, AT_GLIDE}}},
+};
+const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];

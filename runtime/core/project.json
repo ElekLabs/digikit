@@ -1,53 +1,84 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "core/runtime",
-  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-svc-*", "dkrt-fixture-local-*", "dkrt-svc-project", "dkheader", "dkfw", "core/services/project"],
+  "tags": ["rust-cached"],
+  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkrt-svc-project", "dkheader", "module-tables", "dkfw", "core/services/project"],
   "metadata": {
     "runtimeAcceptance": [{ "modules": ["test/svc-test", "test/svc-test-user", "test/project-user", "core/services/project"] }]
+  },
+  "namedInputs": {
+    "rustTestSources": [
+      "{workspaceRoot}/runtime/core/**/*",
+      "!{workspaceRoot}/runtime/core/**/*.md",
+      "{workspaceRoot}/.cargo/**/*",
+      "{workspaceRoot}/rust-toolchain*",
+      { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
+      "{workspaceRoot}/.config/nextest.toml",
+      "{workspaceRoot}/tools/nx/{rust-env,cargo,cargo-depfiles}.mjs",
+      "{workspaceRoot}/packages/{chain,dkcontrols,dkdecl,dkheader,module-tables,service-declarations}/{Cargo.toml,build.rs,src/**/*}",
+      "{workspaceRoot}/ports/bindings/rs/**/*",
+      "{workspaceRoot}/services/*/{Cargo.toml,build.rs,src/**/*}",
+      "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
+      "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
+      "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,module.toml,src/**/*}",
+      "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/{module.toml,src/**/*}",
+      "{workspaceRoot}/tests/fixtures/protocol/*.json",
+      "{workspaceRoot}/sdk/decl/**/*.toml",
+      "{workspaceRoot}/sdk/proto/**/*",
+      "{workspaceRoot}/sdk/include/**/*",
+      "{workspaceRoot}/runtime/apps/ui-components/{focus,src}/**/*",
+      { "env": "UPDATE_GOLDENS" },
+      { "env": "DK_BLESS" },
+      { "env": "CC" },
+      { "env": "CFLAGS" },
+      { "env": "AR" },
+      { "env": "ARFLAGS" },
+      { "env": "HOST_CC" },
+      { "env": "HOST_CFLAGS" },
+      { "env": "HOST_AR" },
+      { "env": "HOST_ARFLAGS" },
+      { "env": "CRATE_CC_NO_DEFAULTS" },
+      { "env": "CC_ENABLE_DEBUG_OUTPUT" },
+      { "env": "CC_FORCE_DISABLE" },
+      { "env": "MACOSX_DEPLOYMENT_TARGET" },
+      { "externalDependencies": ["smol-toml"] }
+    ]
   },
   "targets": {
     "rust-tests": {
       "executor": "nx:run-commands",
-      "cache": false,
-      "inputs": [
-        "{workspaceRoot}/runtime/core/src/rs/**/*",
-        {
-          "input": "production",
-          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-svc-*", "dkrt-fixture-local-*", "dkheader", "dkfw"]
-        },
-        "{workspaceRoot}/.cargo/**/*",
-        "{workspaceRoot}/rust-toolchain*",
-        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
-        "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
-        "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/runtime/core/tests/platform/contract.toml",
-        "{workspaceRoot}/runtime/core/tests/storage/contract.toml",
-        "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/module.toml",
-        "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/src/**/*",
-        { "dependentTasksOutputFiles": "dist/modules/*/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}.*", "transitive": false }, { "externalDependencies": ["smol-toml"] }],
-      "dependsOn": ["test/dyn-dn2:pack", "test/entry-demo:pack", "test/dyn-fx-gain:pack", "test/sine:pack", "test/svc-test:pack", "test/svc-test-user:pack"],
+      "cache": true,
+      "description": "The unit tests of the runtime, each in its own process (cargo nextest): no pack, no firmware, no built object, so level test and CI run them. The *assembly_tests modules are test-assembly.",
+      "inputs": ["rustTestSources"],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- --skip assembly_tests",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo nextest run --manifest-path runtime/core/src/rs/Cargo.toml --config-file .config/nextest.toml --lib --offline --locked -E 'not test(assembly_tests)' && node tools/nx/cargo-depfiles.mjs runtime",
+        "cwd": "."
+      }
+    },
+    "rust-tests-integration": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The same tests in one process (cargo test), which finds tests that depend on shared statics or a lock another test poisoned.",
+      "inputs": ["rustTestSources"],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- --skip assembly_tests && node tools/nx/cargo-depfiles.mjs runtime",
         "cwd": "."
       }
     },
     "package": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The system package artifact: dist/syspkg/runtime/system.dksp, the card file digikit/system.dksp (`patchkit syspkg build` of the committed [system_package] object build/package.dko.json and the DIGIKIT menu's [package_part] object: header, image, bss size, relocations). A stale object is the failure of patchkit:objects-check.",
+      "description": "The system package artifact: dist/syspkg/runtime/system.dksp, the card file digikit/system.dksp (`patchkit syspkg build` of the committed [system_package] object build/package.dko.json and the DIGIKIT menu's and the UI components' [package_part] objects: header, image, bss size, relocations). A stale object is the failure of patchkit:objects-check.",
       "inputs": [
-        { "dependentTasksOutputFiles": "runtime/core/build/package.dko.json", "transitive": false },
-        { "dependentTasksOutputFiles": "runtime/apps/digikit-menu/build/digikit-menu.dko.json", "transitive": false },
+        { "dependentTasksOutputFiles": "**/*.dko.json", "transitive": false },
         { "dependentTasksOutputFiles": "dist/patchkit/patchkit" }, { "externalDependencies": [] }
       ],
-      "dependsOn": ["patchkit:cli", "build-objects", "core/digikit-menu:build-objects"],
-      "outputs": ["{workspaceRoot}/dist/syspkg/runtime"],
+      "dependsOn": ["patchkit:cli", "build-objects", "core/digikit-menu:build-objects", "core/ui-components:build-objects", "core/package-shared:build-objects"],
+      "outputs": ["{workspaceRoot}/dist/syspkg/runtime/system.dksp"],
       "options": {
-        "command": "dist/patchkit/patchkit --root . syspkg build runtime/core/build/package.dko.json --part runtime/apps/digikit-menu/build/digikit-menu.dko.json --out dist/syspkg/runtime/system.dksp",
+        "command": "dist/patchkit/patchkit --root . syspkg build runtime/core/build/package.dko.json --repo-parts --out dist/syspkg/runtime/system.dksp",
         "cwd": "."
       }
     },
@@ -59,25 +90,23 @@
         "{workspaceRoot}/runtime/core/src/rs/**/*",
         {
           "input": "production",
-          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-svc-*", "dkrt-fixture-local-*", "dkheader", "dkfw"]
+          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkheader", "module-tables", "dkfw"]
         },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/runtime/core/build/runtime.dko.json",
+        "{workspaceRoot}/.config/nextest.toml",
         "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
         "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/services/*/dks/build/*.dko.json",
         "{workspaceRoot}/tools/nx/device-images.mjs",
-        "{workspaceRoot}/runtime/core/src/rs/src/package/loader/tests/snapshots/*.txt",
         { "dependentTasksOutputFiles": "dist/modules/*/*", "transitive": false },
         { "dependentTasksOutputFiles": "dist/syspkg/*/*", "transitive": false },
         { "dependentTasksOutputFiles": "dist/ports-test/*", "transitive": false },
-        { "dependentTasksOutputFiles": "dist/bytes/images/*/*.info", "transitive": false },
-        { "dependentTasksOutputFiles": "dist/bytes/images/*/*.tables.json", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/bytes/images/*/*.info", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/bytes/images/*/*.tables.json", "transitive": true },
         "{workspaceRoot}/firmware/Digitakt_II_OS1.17.syx",
         "{workspaceRoot}/firmware/Digitone_II_OS1.12.syx", { "externalDependencies": ["smol-toml"] }],
       "dependsOn": [
@@ -89,6 +118,8 @@
         "test/lfo-shape:pack",
         "test/lfo-shape-b:pack",
         "test/shortcut-demo:pack",
+        "test/action-tables:pack",
+        "test/declared-tables:pack",
         "test/svc-test-user:pack",
         "test/svc-test:pack",
         "test/syspkg:pack",
@@ -98,6 +129,7 @@
         "test/local-ping-user:pack",
         "test/local-ping-user-b:pack",
         "test/local-ping-old-user:pack",
+        "test/native-page:pack",
         "test/local-payload:pack",
         "test/local-payload-user:pack",
         "test/local-step:pack",
@@ -105,8 +137,18 @@
         "test/local-patch:pack",
         "test/local-patch-user:pack",
         "test/project-user:pack",
+        "test/shortcut-calls:pack",
+        "test/relay-chain-first:pack",
+        "test/relay-chain-second:pack",
+        "test/relay-chain-user:pack",
+        "test/relay-task:pack",
+        "test/relay-task-user:pack",
+        "test/sequencer-skip:pack",
         "test/settings-a:pack",
         "test/track-select:pack",
+        "test/sample-table:pack",
+        "test/design-stories-components:pack",
+        "test/focus-page:pack",
         "test/settings-page:pack",
         "digikit/debug:pack",
         "patchkit:ports-test",
@@ -115,7 +157,7 @@
       ],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked assembly_tests",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo nextest run --manifest-path runtime/core/src/rs/Cargo.toml --config-file .config/nextest.toml --lib --offline --locked -E 'test(assembly_tests)'",
         "cwd": "."
       }
     }

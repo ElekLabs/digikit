@@ -1,4 +1,4 @@
-// A schema in the shape `patchkit workbench-ts` generates (`as const`).
+// A schema in the shape `patchkit-tools workbench-ts` generates (`as const`).
 export const schema = {
   module: 'test/typed',
   name: 'Typed',

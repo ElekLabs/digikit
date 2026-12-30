@@ -100,6 +100,7 @@ export async function untilBootStable(
   } catch (e) {
     throw new Error(
       `the boot was not seen stable (${e instanceof Error ? e.message.split('\n')[0] : e}): the run stops here, because a restart now could start a safe-mode boot with no module loaded`,
+      { cause: e },
     );
   }
 }

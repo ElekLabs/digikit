@@ -1,0 +1,25 @@
+# An unknown device is an error, not the Digitakt II: a fallback to a default device makes a new device silently behave like the old one.
+id: no-default-device
+language: Rust
+severity: error
+message: A fallback to a default device; an unknown device is an error (return it as one).
+files:
+  - 'apps/**/*.rs'
+  - 'packages/**/*.rs'
+  - 'runtime/**/*.rs'
+  - 'services/**/*.rs'
+  - 'sdk/**/*.rs'
+  - 'modules/**/*.rs'
+ignores:
+  - '**/tests/**'
+  - '**/tests.rs'
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: field_expression
+        has: { field: field, regex: '^unwrap_or(_else)?$' }
+    - has:
+        field: arguments
+        regex: '\bprofiles::(DT2|DN2|ST)\b'

@@ -21,6 +21,44 @@ mark = "D"
 devices = ["dt2", "dn2"]
 doc = "The descriptor row (60 bytes) of that parameter: mirror index 66, range 0..0x7f00, default 0x5000."
 
+# Slot 13 (+0x34) of the parameter set's vtable, the function stock's CC handling ends in: `(set, code, raw16, track, lock)`, raw = value << 8. It clamps to the row's range, records
+# the lock in live recording when `lock` is 1, writes the live word and sends nothing. The Trig and MIDI sets have a stub in the slot, so the midi service calls a set's slot only when
+# it is one of these two (finding 249).
+[[fn]]
+name = "cf.param.fn.receive_sound"
+cpu = "cf"
+sig = "void (u8 *set, u32 code, i32 raw, u32 track, u32 lock)"
+devices = ["dt2", "dn2", "st"]
+rule.dt2 = { kind = "cf_func", hash = "746ef2954d9ea0ac100fbd3feb9a4989", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "20880dfa0febf1912c7fb1d97cf95dee", ordinal = 0, offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "53518caec80be48c645721f77393869f", ordinal = 0, offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/midi"]
+doc = "Slot 13 of the Sound parameter set: sets one parameter of a track as a received CC does (DT2 1.17 0x4003d212, DN2 0x40038e88, Syntakt 0x40014086)."
+
+[[fn]]
+name = "cf.param.fn.receive_fx"
+cpu = "cf"
+sig = "void (u8 *set, u32 code, i32 raw, u32 track, u32 lock)"
+devices = ["dt2", "dn2", "st"]
+rule.dt2 = { kind = "cf_func", hash = "53518caec80be48c645721f77393869f", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "20880dfa0febf1912c7fb1d97cf95dee", ordinal = 1, offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "53518caec80be48c645721f77393869f", ordinal = 1, offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/midi"]
+doc = "Slot 13 of the FX parameter set, as cf.param.fn.receive_sound (DT2 1.17 0x4003d3fc, DN2 0x40038f78, Syntakt 0x40014176)."
+
+[[fn]]
+name = "cf.param.fn.object_of"
+cpu = "cf"
+sig = "u8 *(u8 *project, u32 code, u32 track)"
+rule.dt2 = { kind = "cf_func", hash = "13dc4d13298311f792ae7a517c649bb1", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "13dc4d13298311f792ae7a517c649bb1", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "a7f9e81dce2db9d8c69470f91ac5b364", offset = 0x0, len = 4, mark = "O" }
+mark = "D"
+users = ["core/runtime", "core/services/midi"]
+doc = "The parameter object of (project, code, track), the first argument of cf.param.fn.set_value, without a page: what the views' vtable 0xc4 jumps to with view+0x68. Picks the sound, FX, trig or MIDI set by the code's owner class."
+
 [[fn]]
 name = "cf.param.fn.set_value"
 cpu = "cf"
@@ -30,7 +68,7 @@ rule.dn2 = { kind = "cf_func", hash = "89d965df70565c490efde3016d66a843", offset
 rule.st = { kind = "cf_func", hash = "88d9b1f3648a5f06762e48e5f2470ea7", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
 users = ["core/runtime", "core/services/machines"]
-doc = "The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326."
+doc = "The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it and posts the change event. The last three arguments are: record a step lock during live recording, send MIDI, post the event (finding 238 section 7). obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326."
 
 [[fn]]
 name = "cf.param.fn.value_class"

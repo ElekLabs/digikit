@@ -8,6 +8,9 @@ dkrt_sdk::optional_links!();
 extern "C" {
     fn dl_stats_hook();
     fn dl_tick_cb_drop();
+    fn dl_playhead();
+    fn peer_audio_playhead_select();
+    fn peer_audio_playhead();
 }
 
 #[cfg(not(test))]
@@ -38,7 +41,10 @@ pub(super) static ROWS: Group<LinkRows> = Group::new(LinkRows {
     dl_send_win: device_row!(dl_send_win),
     dl_poll: device_row!(dl_poll),
     dyndsp_info: device_row!(dyndsp_info),
-    // the host tests give these two themselves (`package/cleanup_tests.rs`)
+    // the host tests give these themselves (`package/cleanup_tests.rs`)
     dl_stats_hook: dl_stats_hook as *const (),
     dl_tick_cb_drop: dl_tick_cb_drop as *const (),
+    dl_playhead: dl_playhead as *const (),
+    peer_audio_playhead_select: peer_audio_playhead_select as *const (),
+    peer_audio_playhead: peer_audio_playhead as *const (),
 });

@@ -22,7 +22,7 @@ fn record(mem: &mut Vec<u64>, rec: usize) -> *mut ModuleRecord {
 #[test]
 fn an_enrolled_record_is_found_by_number_and_a_free_slot_is_not() {
     let _g = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     let mut slots = [core::ptr::null_mut(); REC_CEIL];
     let (mut index, mut mem) = (ModuleIndex::over(&mut slots), Vec::new());
@@ -39,7 +39,7 @@ fn an_enrolled_record_is_found_by_number_and_a_free_slot_is_not() {
 #[test]
 fn a_released_record_is_gone_and_its_magic_is_cleared() {
     let _g = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     let mut slots = [core::ptr::null_mut(); REC_CEIL];
     let (mut index, mut mem) = (ModuleIndex::over(&mut slots), Vec::new());
@@ -56,7 +56,7 @@ fn a_released_record_is_gone_and_its_magic_is_cleared() {
 #[test]
 fn enrolling_over_a_slot_replaces_the_record() {
     let _g = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     let mut slots = [core::ptr::null_mut(); REC_CEIL];
     let (mut index, mut a, mut b) = (ModuleIndex::over(&mut slots), Vec::new(), Vec::new());
@@ -71,7 +71,7 @@ fn enrolling_over_a_slot_replaces_the_record() {
 #[test]
 fn each_visits_the_enrolled_records_in_order() {
     let _g = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     let mut slots = [core::ptr::null_mut(); REC_CEIL];
     let (mut index, mut a, mut b) = (ModuleIndex::over(&mut slots), Vec::new(), Vec::new());
@@ -88,7 +88,7 @@ fn each_visits_the_enrolled_records_in_order() {
 #[test]
 fn a_record_that_lost_its_magic_is_not_given_out() {
     let _g = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     let mut slots = [core::ptr::null_mut(); REC_CEIL];
     let (mut index, mut mem) = (ModuleIndex::over(&mut slots), Vec::new());
@@ -124,7 +124,7 @@ fn imageless(mem: &mut Vec<u64>, rec: usize) -> *mut ModuleRecord {
 #[test]
 fn enrolling_over_an_image_less_record_gives_its_block_back_and_ends_it() {
     let _g = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     let mut slots = [core::ptr::null_mut(); REC_CEIL];
     let (mut index, mut a, mut b) = (ModuleIndex::over(&mut slots), Vec::new(), Vec::new());

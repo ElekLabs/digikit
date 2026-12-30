@@ -2,17 +2,17 @@
 
 /// The glue of a service file: `service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS, parts = [Records, Tick], hooks = [...], fills = [...], exports = ..., tick = f)` for an owner object
 /// `Shortcuts: Provider<ImportCore>` that also implements the traits of the parts it names. `parts` lists the optional parts the object adopts (`Records`, `Dsp`, `Processor`, `Tick`, `Query`,
-/// `Describe`, `State`, `Payloads`; the lifecycle part is always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
+/// `Command`, `Describe`, `State`, `Payloads`, `ParameterStore`; the lifecycle and leave parts are always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
 /// need the `Records` part. The macro emits the part tables, the row, the cell `DK_SVC_OWNER` (`Owner<Shortcuts>`: `init` makes the instance with `Provider::start_in` before the declarations,
-/// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part.
+/// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part (`Command` has no entry of the file: the core reaches its table through the service's row).
 ///
 /// An entry of `hooks`, `fills` or `patches` takes a filter after its function: `(name, entry, sample_pool = "ddr")` is for the devices whose `[capabilities]` key has the word,
 /// and `(name, entry, optional)` (hooks only) is a hook that installs where the device's port declares its site. The filter is not evaluated on the device: `patchkit` resolves it
-/// at pack time into the device mask of the entry in the header table (`when = { sample_pool = "ddr" }` / `optional = true` of the `module.toml`, which `patchkit service-check`
+/// at pack time into the device mask of the entry in the header table (`when = { sample_pool = "ddr" }` / `optional = true` of the `module.toml`, which `patchkit-tools service-check`
 /// compares), and the commit drops the declarations of entries that are not this device's. An unknown key or word is refused at pack time.
 ///
 /// After `parts`: `hooks = [...]`, `fills = [...]`, `patches = [...]`, `exports = gen_exports::exports()` (the list `patchkit gen` writes for a service with `provided` imports in `sdk/sdk.toml`:
-/// `[(name hash, entry); N]`) or, only in tests (`patchkit service-check` refuses it in a service crate), `exports = [("dk_machine_param_get", fw::dk_machine_param_get), ...]` (name, function: declared with the
+/// `[(name hash, entry); N]`) or, only in tests (`patchkit-tools service-check` refuses it in a service crate), `exports = [("dk_machine_page_set_turn_scale", fw::dk_machine_param_get), ...]` (name, function: declared with the
 /// hash of the name) and `tick = f` (`unsafe extern "C" fn(*mut u8)`, the file's `tick`: once per UI pass, with the module context; only after `exports`), each optional list in this order.
 /// `patches = [("name", 4, f), ...]` lists the patches of the service (`[[patch]]` of its module.toml): the name of the patch, its length (1, 2 or 4, the length of the site in the port file) and
 /// `f`, a `fn(&Service) -> u32` that gives the bytes (the low `len` of the value) from the instance `Provider::start_in` made, so a table address or a count computed in `start` goes in.
@@ -58,6 +58,18 @@ macro_rules! service {
     ($svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),* $(,)?], hooks = [$($hook:tt)*], fills = [$($fill:tt)*], patches = [$($patch:tt)*], exports = $exports:expr, tick = $tick:path $(,)?) => {
         $crate::service!(@provider $svc, $name, $kinds, parts = [$($part),*], hooks = [$($hook)*], fills = [$($fill)*], patches = [$($patch)*], exports = $exports, tick = Some($tick as $crate::TickFn));
     };
+    // the hooks as a generated function: `hooks = [..gen_hooks::hook_words]` (`fn() -> [(u32, *const u8); N]`, written by `patchkit gen` from the `[[hook]]` entries of module.toml)
+    (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
+     hooks = [.. $words:path],
+     fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
+     patches = [$(($pname:literal, $plen:literal, $pfn:path $(, $pk:ident $(= $pv:literal)?)?)),* $(,)?],
+     exports = $exports:expr, tick = $tick:expr) => {
+        $crate::service!(@provider_rows $svc, $name, $kinds, parts = [$($part),*],
+            hooks = ($words()),
+            fills = [$(($slot, $fill $(, $flk $(= $flv)?)?)),*],
+            patches = [$(($pname, $plen, $pfn $(, $pk $(= $pv)?)?)),*],
+            exports = $exports, tick = $tick);
+    };
     (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
      hooks = [$(($site:literal, $entry:path $(, $fk:ident $(= $fv:literal)?)?)),* $(,)?],
      fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
@@ -67,6 +79,17 @@ macro_rules! service {
         $($crate::service!(@filter hook $($fk $(= $fv)?)?);)*
         $($crate::service!(@filter fill $($flk $(= $flv)?)?);)*
         $($crate::service!(@filter patch $($pk $(= $pv)?)?);)*
+        $crate::service!(@provider_rows $svc, $name, $kinds, parts = [$($part),*],
+            hooks = ($crate::service!(@hooks $(($site, $entry)),*)),
+            fills = [$(($slot, $fill)),*],
+            patches = [$(($pname, $plen, $pfn)),*],
+            exports = $exports, tick = $tick);
+    };
+    (@provider_rows $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
+     hooks = ($hooks:expr),
+     fills = [$(($slot:literal, $fill:path)),* $(,)?],
+     patches = [$(($pname:literal, $plen:literal, $pfn:path)),* $(,)?],
+     exports = $exports:expr, tick = $tick:expr) => {
         const DK_SVC_KINDS: &[(u32, u32)] = $kinds;
         const DK_SVC_PARTS_ADOPTED: &[&str] = &[$(stringify!($part)),*];
         const _: () = assert!(
@@ -76,6 +99,10 @@ macro_rules! service {
 
         static DK_SVC_LIFECYCLE: $crate::dkrt_abi::provider::LifecycleV1 =
             $crate::dkrt_abi::provider::LifecycleV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+        static DK_SVC_LEAVE: $crate::dkrt_abi::provider::LeaveV1 =
+            $crate::dkrt_abi::provider::LeaveV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+        static DK_SVC_LET_GO: $crate::dkrt_abi::provider::LetGoV1 =
+            $crate::dkrt_abi::provider::LetGoV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
         $($crate::service!(@part_table $part, $svc, DK_SVC_KINDS);)*
 
         static DK_SVC_PARTS: &[$crate::dkrt_abi::provider::PartRef] = &$crate::service!(@part_refs [
@@ -83,6 +110,16 @@ macro_rules! service {
                 $crate::dkrt_abi::provider::PART_LIFECYCLE,
                 $crate::dkrt_abi::provider::LIFECYCLE_NEWEST,
                 &DK_SVC_LIFECYCLE as *const _ as *const (),
+            ),
+            $crate::dkrt_abi::provider::PartRef::new(
+                $crate::dkrt_abi::provider::PART_LEAVE,
+                $crate::dkrt_abi::provider::LEAVE_NEWEST,
+                &DK_SVC_LEAVE as *const _ as *const (),
+            ),
+            $crate::dkrt_abi::provider::PartRef::new(
+                $crate::dkrt_abi::provider::PART_LET_GO,
+                $crate::dkrt_abi::provider::LET_GO_NEWEST,
+                &DK_SVC_LET_GO as *const _ as *const (),
             ),
         ] [$($part),*]);
         static DK_SVC_ROW: $crate::dkrt_abi::provider::ProviderRow =
@@ -122,7 +159,7 @@ macro_rules! service {
                 &DK_SVC_ROW,
                 DK_SVC_OWNER.instance() as *mut u8,
                 dk_svc_init as *const () as *const u8,
-                &$crate::service!(@hooks $(($site, $entry)),*),
+                &$hooks,
                 &$crate::service!(@hooks $(($slot, $fill)),*),
                 &$exports,
             );
@@ -146,15 +183,26 @@ macro_rules! service {
         /// What `init` does before the declarations: make the instance (`Provider::start_in`) and keep it in `DK_SVC_OWNER`. `E_LOADED` when there is one.
         pub fn dk_svc_start() -> Result<*mut u8, i32> {
             DK_SVC_OWNER
-                .start(|slot| <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot))
+                .start(|slot| {
+                    // the instance is built in the file's static cell: its fields have device addresses before `start_in` converts any (the host's map places the cell; on the device
+                    // this is no code)
+                    let _ = $crate::dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
+                    <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::start_in(&$crate::ImportCore, slot)
+                })
                 .map(|instance| instance as *mut u8)
         }
 
         /// What `fini` does: `Provider::stop` on the instance, once.
         pub fn dk_svc_stop() {
-            DK_SVC_OWNER.stop(|instance| {
+            let live = !DK_SVC_OWNER.instance().is_null();
+            let stopped = DK_SVC_OWNER.stop(|instance| {
                 <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::stop(instance, &$crate::ImportCore)
             });
+            // The invariant of the take-down: the manager stops a package only when its readers are gone, so no call into a live instance runs here. A refusal
+            // would skip `Provider::stop` before the memory goes, so a debug build stops on it. It holds because the manager asks `can_stop` through the owner's gate
+            // right before, and a taken gate answers busy. An export that does not take the gate (a `Shared` table, the effect of `Owner::step`) is not seen by it, and
+            // must not sleep.
+            ::core::debug_assert!(stopped || !live);
         }
 
         unsafe extern "C" fn dk_svc_init(ctx: *mut u8) -> i32 {
@@ -186,10 +234,18 @@ macro_rules! service {
         #[cfg_attr(target_arch = "m68k", no_mangle)]
         pub static dk_svc_abi: u32 = $crate::dkrt_abi::service::SVC_ABI;
 
+        // Required by `no_std`: a panic in a service file calls the import `dkc_panic` (the runtime's panic). Nothing of the `PanicInfo` is read, so the
+        // build sends core's reporting functions straight to `dk_panic_without_info` (patchkit `quiet_panics`); it refuses a crate without it.
+        #[cfg(target_arch = "m68k")]
+        #[no_mangle]
+        pub extern "C" fn dk_panic_without_info() -> ! {
+            unsafe { $crate::sys::dkc_panic() }
+        }
+
         #[cfg(target_arch = "m68k")]
         #[panic_handler]
         fn dk_svc_panic(_: &core::panic::PanicInfo) -> ! {
-            unsafe { $crate::sys::dkc_panic() }
+            dk_panic_without_info()
         }
     };
     // the part list of the row: the lifecycle entry and one entry for each adopted part with a table; `Reentry` has none (it only gives the owner its event queue)
@@ -246,6 +302,10 @@ macro_rules! service {
         static DK_SVC_QUERY: $crate::dkrt_abi::provider::QueryV1 =
             $crate::dkrt_abi::provider::QueryV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
     };
+    (@part_table Command, $svc:ty, $kinds:expr) => {
+        static DK_SVC_COMMAND: $crate::dkrt_abi::provider::CommandV1 =
+            $crate::dkrt_abi::provider::CommandV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+    };
     (@part_table Describe, $svc:ty, $kinds:expr) => {
         static DK_SVC_DESCRIBE: $crate::dkrt_abi::provider::DescribeV1 =
             $crate::dkrt_abi::provider::DescribeV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
@@ -253,6 +313,14 @@ macro_rules! service {
     (@part_table Payloads, $svc:ty, $kinds:expr) => {
         static DK_SVC_PAYLOADS: $crate::dkrt_abi::provider::PayloadsV1 =
             $crate::dkrt_abi::provider::PayloadsV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+    };
+    (@part_table ParameterStore, $svc:ty, $kinds:expr) => {
+        static DK_SVC_PARAMETERS: $crate::dkrt_abi::provider::ParameterStoreV1 =
+            $crate::dkrt_abi::provider::ParameterStoreV1::of_in::<
+                $svc,
+                $crate::ImportCore,
+                DkSvcEnter,
+            >();
     };
     (@part_table State, $svc:ty, $kinds:expr) => {
         static DK_SVC_STATE: $crate::dkrt_abi::provider::StateV1 =
@@ -300,11 +368,25 @@ macro_rules! service {
             &DK_SVC_QUERY as *const _ as *const (),
         )
     };
+    (@part_ref Command) => {
+        $crate::dkrt_abi::provider::PartRef::new(
+            $crate::dkrt_abi::provider::PART_COMMAND,
+            $crate::dkrt_abi::provider::COMMAND_NEWEST,
+            &DK_SVC_COMMAND as *const _ as *const (),
+        )
+    };
     (@part_ref Describe) => {
         $crate::dkrt_abi::provider::PartRef::new(
             $crate::dkrt_abi::provider::PART_DESCRIBE,
             $crate::dkrt_abi::provider::DESCRIBE_NEWEST,
             &DK_SVC_DESCRIBE as *const _ as *const (),
+        )
+    };
+    (@part_ref ParameterStore) => {
+        $crate::dkrt_abi::provider::PartRef::new(
+            $crate::dkrt_abi::provider::PART_PARAMETERS,
+            $crate::dkrt_abi::provider::PARAMETERS_NEWEST,
+            &DK_SVC_PARAMETERS as *const _ as *const (),
         )
     };
     (@part_ref State) => {
@@ -360,7 +442,7 @@ macro_rules! service {
     };
     (@hooks $(($site:literal, $entry:path)),*) => {
         [$((
-            $crate::name_hash($site),
+            const { $crate::name_hash($site) },
             $entry as *const () as *const u8,
         )),*]
     };
@@ -371,9 +453,9 @@ macro_rules! service {
         let at = DK_SVC_OWNER.instance();
         // SAFETY: the instance made by `start`, alive until `fini`; `init` runs on the one task that makes and drops it
         let value = if at.is_null() { 0 } else { $pfn(unsafe { &*at }) };
-        unsafe { $crate::declare_patch($ctx, $crate::name_hash($pname), $crate::Patch::new(value, $plen)) }
+        unsafe { $crate::declare_patch($ctx, const { $crate::name_hash($pname) }, $crate::Patch::new(value, $plen)) }
     }};
     (@exports $(($ename:literal, $efn:path)),* $(,)?) => {
-        [$(($crate::name_hash($ename), $efn as usize as *const u8)),*]
+        [$((const { $crate::name_hash($ename) }, $efn as usize as *const u8)),*]
     };
 }

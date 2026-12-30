@@ -6,6 +6,13 @@
 const N = 624;
 const M = 397;
 
+/** `a[i]`, which must exist: an index outside the array is a bug here, never a value to carry on with. */
+function at<T>(a: ArrayLike<T>, i: number): T {
+  const v = a[i];
+  if (v === undefined) throw new RangeError(`PyRandom: index ${i} is outside 0..${a.length - 1}`);
+  return v;
+}
+
 export class PyRandom {
   private readonly mt = new Uint32Array(N);
   private index = N;
@@ -30,7 +37,8 @@ export class PyRandom {
   private initGenrand(s: number): void {
     this.mt[0] = s >>> 0;
     for (let i = 1; i < N; i++) {
-      const prev = this.mt[i - 1] ^ (this.mt[i - 1] >>> 30);
+      const w = at(this.mt, i - 1);
+      const prev = w ^ (w >>> 30);
       this.mt[i] = (Math.imul(1812433253, prev) + i) >>> 0;
     }
     this.index = N;
@@ -41,22 +49,24 @@ export class PyRandom {
     let i = 1;
     let j = 0;
     for (let k = Math.max(N, key.length); k > 0; k--) {
-      const prev = this.mt[i - 1] ^ (this.mt[i - 1] >>> 30);
-      this.mt[i] = ((this.mt[i] ^ Math.imul(prev, 1664525)) + key[j] + j) >>> 0;
+      const w = at(this.mt, i - 1);
+      const prev = w ^ (w >>> 30);
+      this.mt[i] = ((at(this.mt, i) ^ Math.imul(prev, 1664525)) + at(key, j) + j) >>> 0;
       i++;
       j++;
       if (i >= N) {
-        this.mt[0] = this.mt[N - 1];
+        this.mt[0] = at(this.mt, N - 1);
         i = 1;
       }
       if (j >= key.length) j = 0;
     }
     for (let k = N - 1; k > 0; k--) {
-      const prev = this.mt[i - 1] ^ (this.mt[i - 1] >>> 30);
-      this.mt[i] = ((this.mt[i] ^ Math.imul(prev, 1566083941)) - i) >>> 0;
+      const w = at(this.mt, i - 1);
+      const prev = w ^ (w >>> 30);
+      this.mt[i] = ((at(this.mt, i) ^ Math.imul(prev, 1566083941)) - i) >>> 0;
       i++;
       if (i >= N) {
-        this.mt[0] = this.mt[N - 1];
+        this.mt[0] = at(this.mt, N - 1);
         i = 1;
       }
     }
@@ -68,12 +78,12 @@ export class PyRandom {
     if (this.index >= N) {
       const mt = this.mt;
       for (let k = 0; k < N; k++) {
-        const y = (mt[k] & 0x80000000) | (mt[(k + 1) % N] & 0x7fffffff);
-        mt[k] = mt[(k + M) % N] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
+        const y = (at(mt, k) & 0x80000000) | (at(mt, (k + 1) % N) & 0x7fffffff);
+        mt[k] = at(mt, (k + M) % N) ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
       }
       this.index = 0;
     }
-    let y = this.mt[this.index++];
+    let y = at(this.mt, this.index++);
     y ^= y >>> 11;
     y ^= (y << 7) & 0x9d2c5680;
     y ^= (y << 15) & 0xefc60000;
@@ -107,6 +117,6 @@ export class PyRandom {
   }
 
   choice<T>(items: readonly T[]): T {
-    return items[this.randBelow(items.length)]!;
+    return at(items, this.randBelow(items.length));
   }
 }

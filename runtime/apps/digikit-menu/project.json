@@ -7,8 +7,9 @@
         "files": [
           "tests/apply-live.device.test.ts"
         ],
-        "firmwareOnly": "the real MODULES page applies a change without a boot, and a playing transport refuses it",
+        "firmwareOnly": "the real MODULES view reads a module's INFO facts from the card and loader, applies a change without a boot, and a playing transport refuses it",
         "modules": [],
+        "patchkitWasm": true,
         "plusdrive": true
       }
     ]

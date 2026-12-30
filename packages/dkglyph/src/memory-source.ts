@@ -39,7 +39,8 @@ export function memorySource(tree: FileTree): FileSource {
       const url = dataUrl(resolve(file, spec), [...chain, file]);
       return `${head}${quote}${url}${quote}`;
     });
-    return `data:text/javascript;charset=utf-8,${encodeURIComponent(linked)}`;
+    // encodeURIComponent leaves `'` alone, and a helper's URL sits inside a quoted import specifier of its importer.
+    return `data:text/javascript;charset=utf-8,${encodeURIComponent(linked).replace(/'/g, '%27')}`;
   }
   return {
     text: read,

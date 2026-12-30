@@ -1,10 +1,11 @@
 import { Show, type JSX } from 'solid-js';
+import { ASSET_TEXT, type AssetGroups } from '@digi/workbench-core/assets/asset-status.ts';
 import type { Job } from '@digi/workbench-core/jobs/jobs-core.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
-import { percent, type DeviceHealth } from '../device-health';
+import { percent, type DeviceHealth } from '../target/device-health';
 import { Icon, SPEAKER, WARNING } from '../icons';
-import { pgoWarning, type BuildInfo } from '../pgo-warning';
-import { formatUnderrunRate } from '../underrun-rate';
+import { pgoWarning, type BuildInfo } from '../emulator/pgo-warning';
+import { formatUnderrunRate } from '../profile/underrun-rate';
 
 function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber'; indeterminate?: boolean }) {
   const pct = (v: number) => `${Math.max(0, Math.min(100, v))}%`;
@@ -18,11 +19,28 @@ function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber'; 
   );
 }
 
+const GROUPS = ['app', 'compiler'] as const;
+const assetsBuilding = (assets?: AssetGroups): string | undefined => {
+  const group = GROUPS.find((g) => assets?.[g].state === 'building');
+  return group && ASSET_TEXT[group].building;
+};
+/** The warning of the status bar: a failed build first, then a group that is not built. */
+const assetsProblem = (assets?: AssetGroups): { text: string; title: string } | undefined => {
+  for (const group of GROUPS) {
+    const status = assets?.[group];
+    if (status?.state === 'failed') return { text: ASSET_TEXT[group].failed, title: `See ${status.log}` };
+  }
+  const group = GROUPS.find((g) => assets?.[g].state === 'missing');
+  return group && { text: ASSET_TEXT[group].missing, title: `Run ${ASSET_TEXT[group].build}` };
+};
+
 export default function StatusBar(props: {
   isEmulator: boolean;
   inactive: boolean;
   label: string;
   remoteAudio: JSX.Element;
+  /** Shown while something measures the target (`MeasuringStatus`). */
+  measuring?: JSX.Element;
   outputDevice?: NativeAudioStatus['output_device'];
   dspOff: boolean;
   rate?: number;
@@ -34,18 +52,22 @@ export default function StatusBar(props: {
   load?: NativeAudioStatus['load'];
   remoteHealth?: Pick<DeviceHealth, 'cpu' | 'dsp'>;
   currentJob?: Job;
+  /** The background asset build (`createAssetStatus`); it is no job. */
+  assets?: AssetGroups;
   jobCount: number;
-  reloadNote: string;
+  statusMessage: string;
   unreadErrors: number;
   /** The readings are buttons: they open the Performance instrument in the dock, on its Metrics view (the rate, the underruns) or on the utilization. */
   onShowPerformance(view: 'Utilization' | 'Metrics'): void;
-  /** The job and the new errors open the Log in the dock. */
+  /** The job, the new errors and the asset build open the Log in the dock. */
   onShowLog(): void;
+  /** A click on a job that writes a flash opens the Firmware page instead. */
+  onOpenFlash(): void;
   /** The PGO warning opens Settings at the PGO profile. */
   onShowPgo(): void;
 }) {
   return (
-    <footer class="statusbar">
+    <footer class="statusbar" data-testid="status-bar">
       <div class="status-readings">
         <span>
           <i
@@ -57,6 +79,7 @@ export default function StatusBar(props: {
           {props.label}
         </span>
         {props.remoteAudio}
+        {props.measuring}
         <Show when={props.isEmulator && props.outputDevice}>
           <span>
             <Icon d={SPEAKER} />
@@ -141,15 +164,33 @@ export default function StatusBar(props: {
             DSP {percent(props.remoteHealth?.dsp)}
           </button>
         </Show>
+        <Show when={assetsProblem(props.assets)}>
+          {(problem) => (
+            <button type="button" class="reading warn" title={problem().title} onClick={props.onShowLog}>
+              <Icon d={WARNING} />
+              {problem().text}
+            </button>
+          )}
+        </Show>
         <span class="sp" />
         <Show
           when={props.currentJob}
           fallback={
-            <Show when={props.isEmulator && props.reloadNote}>
-              <span class="muted" title={props.reloadNote}>
-                {props.reloadNote}
-              </span>
-            </Show>
+            <>
+              <Show when={props.statusMessage}>
+                <span class="muted" title={props.statusMessage}>
+                  {props.statusMessage}
+                </span>
+              </Show>
+              {/* the background asset build is no job: it has a meter only while no job shows one */}
+              <Show when={assetsBuilding(props.assets)}>
+                {(text) => (
+                  <button type="button" class="job" title={text()} aria-label={text()} onClick={props.onShowLog}>
+                    <Meter value={0} tone="amber" indeterminate />
+                  </button>
+                )}
+              </Show>
+            </>
           }
         >
           {(job) => (
@@ -157,8 +198,8 @@ export default function StatusBar(props: {
               type="button"
               class="job"
               title={job().label}
-              aria-label={`${job().label}, open the Log`}
-              onClick={props.onShowLog}
+              aria-label={`${job().label}, open ${job().writesFlash ? 'the Firmware page' : 'the Log'}`}
+              onClick={() => (job().writesFlash ? props.onOpenFlash() : props.onShowLog())}
             >
               <Meter value={(job().progress ?? 0) * 100} tone="amber" indeterminate={job().progress === undefined} />
               <Show when={job().progress !== undefined}>
@@ -171,15 +212,13 @@ export default function StatusBar(props: {
           )}
         </Show>
       </div>
-      <button type="button" class="sb" title="Show the Log" onClick={props.onShowLog}>
-        Log
-        <Show when={props.unreadErrors > 0}>
-          {' '}
-          <b class="badge" aria-label={`${props.unreadErrors} new error${props.unreadErrors === 1 ? '' : 's'}`}>
-            {props.unreadErrors}!
+      <Show when={props.unreadErrors > 0}>
+        <button type="button" class="sb" title="Show the Log" onClick={props.onShowLog}>
+          <b class="badge">
+            {props.unreadErrors} error{props.unreadErrors === 1 ? '' : 's'}
           </b>
-        </Show>
-      </button>
+        </button>
+      </Show>
     </footer>
   );
 }

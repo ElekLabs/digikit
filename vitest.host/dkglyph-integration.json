@@ -1,0 +1,6 @@
+{
+  "name": "dkglyph-integration",
+  "dir": "packages/dkglyph",
+  "include": "tests/*.integration.test.ts",
+  "testTimeout": 300000
+}

@@ -25,6 +25,16 @@
     jmp     \next
 .endm
 
+/* cf.link.hook.block_isr.pump: Interrupt context (vector 191, the audio frame). The handler copies words into the mailbox and moves a ring index: no call out, no card I/O, no module code. */
+.macro dk_fw_link_block_isr_pump_hook handler, next
+    lea     -16(%sp),%sp
+    movem.l %d0-%d1/%a0-%a1,(%sp)
+    jsr     \handler
+    movem.l (%sp),%d0-%d1/%a0-%a1
+    lea     16(%sp),%sp
+    jmp     \next
+.endm
+
 /* cf.link.hook.boot_wire_size: Private boot-only replacement for the wire-length getter call. */
 .macro dk_fw_link_boot_wire_size_hook handler, next
     lea     -16(%sp),%sp

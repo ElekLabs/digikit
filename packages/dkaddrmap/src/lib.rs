@@ -15,7 +15,10 @@ use std::collections::BTreeMap;
 
 pub mod gen_host_dir;
 pub mod host_dir;
+mod names;
 pub mod snapshot;
+
+pub use names::{AddrNames, NAMES_FORMAT, names_path};
 
 pub const FORMAT: &str = "dk-addrmap";
 pub const VERSION: u32 = 1;
@@ -38,11 +41,10 @@ pub struct Key {
     /// The modules the patch placed, `id@source-hash`, in plan order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modules: Vec<String>,
-    /// A module map (`patchkit pack`): the module name the runtime reports, the SHA-256 of the object it was built from and of the `.dkm`.
+    /// A module map (`patchkit pack`): the module name the runtime reports and the SHA-256 of the `.dkm`. What follows the sources and not the
+    /// bytes (the hash of the sources of the object) is in the names file beside the map, which is no input of a key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dkm_sha256: Option<String>,
     /// A ship map: what a host needs to read the load table of the running image (slots, L2 bases).
@@ -55,6 +57,8 @@ pub struct Key {
 pub enum Cpu {
     Cf,
     Sharc,
+    /// The peer CPU's ColdFire program (a two-CPU device): it shares MAIN's address range, so an address alone does not say which image it is in.
+    Peer,
 }
 
 impl Cpu {
@@ -62,6 +66,7 @@ impl Cpu {
         match s {
             "cf" => Some(Cpu::Cf),
             "sharc" => Some(Cpu::Sharc),
+            "peer" => Some(Cpu::Peer),
             _ => None,
         }
     }
@@ -235,6 +240,15 @@ impl Index {
     }
 }
 
+/// The address to look up for a return address: the call before it, on ColdFire.
+pub fn call_site(cpu: Cpu, ret: u64) -> u64 {
+    if cpu == Cpu::Cf {
+        ret.wrapping_sub(2)
+    } else {
+        ret
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Resolver {
     index: BTreeMap<(Cpu, Layer), Index>,
@@ -272,6 +286,8 @@ impl Resolver {
                             (Cpu::Cf, _) => l.base + e.addr,
                             (Cpu::Sharc, Some(b)) => b + e.addr,
                             (Cpu::Sharc, None) => continue,
+                            // the peer program is not loaded at run time: an entry of it has no module
+                            (Cpu::Peer, _) => continue,
                         },
                         None => {
                             if !unloaded.contains(id) {
@@ -317,14 +333,7 @@ impl Resolver {
 
     /// The name of a return address: the call may be the last instruction of its function, so look at the address minus 2 (ColdFire).
     pub fn lookup_return(&self, cpu: Cpu, addr: u64) -> Option<Hit> {
-        self.lookup(
-            cpu,
-            if cpu == Cpu::Cf {
-                addr.wrapping_sub(2)
-            } else {
-                addr
-            },
-        )
+        self.lookup(cpu, call_site(cpu, addr))
     }
 
     pub fn is_empty(&self) -> bool {

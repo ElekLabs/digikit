@@ -26,12 +26,14 @@ impl Want {
     }
 }
 
-/// One row of the claims table. The pool index and the consumer are bytes (the bounds are checked below), so a row with its `Option` tag is 8 bytes.
+/// One row of the claims table. The pool index, the consumer and the place are bytes (the bounds are checked below), so a row with its `Option` tag is 8 bytes.
 #[derive(Clone, Copy)]
 pub(super) struct Claim {
     consumer: u8,
     /// The pool index plus one, so that `Option<Claim>` needs no tag.
     pool: NonZeroU8,
+    /// Which one of a resource the consumer claimed while it runs, plus one (0: what its header claims).
+    pub(super) place: u8,
     pub(super) units: u32,
 }
 
@@ -43,6 +45,7 @@ impl Claim {
         Claim {
             consumer: consumer.0,
             pool: NonZeroU8::new(pool as u8 + 1).unwrap(),
+            place: 0,
             units,
         }
     }

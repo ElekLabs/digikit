@@ -1,5 +1,12 @@
 use super::*;
 
+/// The tests share the statics of the stubs (what was declared, the starts and stops of the files, the context `init` stored): one runs at a time.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 // the imports a service file makes are the runtime's; this test binary links none, so each answers OK
 mod stubs {
     /// How many hooks, slot fills and exports were declared, in that order.
@@ -83,7 +90,7 @@ mod ticked {
         tick = tick
     );
     pub unsafe fn init(ctx: *mut u8) -> i32 {
-        dk_svc_init(ctx)
+        dkrt_test_support::address_map::AddressMap::new().with_addresses(|| dk_svc_init(ctx))
     }
 }
 mod unticked {
@@ -104,6 +111,7 @@ mod unticked {
 
 #[test]
 fn tick_puts_the_entry_in_the_module_record_and_the_context_reaches_start() {
+    let _serial = serial();
     let t = ticked::dk_module.tick.expect("tick = f sets the entry");
     unsafe { t(5 as *mut u8) };
     assert_eq!(ticked::TICKS.load(core::sync::atomic::Ordering::Relaxed), 5);
@@ -115,6 +123,7 @@ fn tick_puts_the_entry_in_the_module_record_and_the_context_reaches_start() {
 
 #[test]
 fn the_module_record_is_four_words_and_a_missing_entry_is_zero() {
+    let _serial = serial();
     // the packer reads `dk_module` as four words (init, fini, tick, menu) and takes a zero word for no entry
     assert_eq!(
         core::mem::size_of::<ModuleDef>(),
@@ -126,6 +135,7 @@ fn the_module_record_is_four_words_and_a_missing_entry_is_zero() {
         tick: None,
         menu: None,
     };
+    // ast-grep-ignore: no-raw-device-address -- the bytes of a struct of options, read as words: no address
     let words: [usize; 4] = unsafe { core::mem::transmute(none) };
     assert_eq!(words, [0; 4]);
 }
@@ -188,7 +198,7 @@ mod provided {
         exports = []
     );
     pub unsafe fn init(ctx: *mut u8) -> i32 {
-        dk_svc_init(ctx)
+        dkrt_test_support::address_map::AddressMap::new().with_addresses(|| dk_svc_init(ctx))
     }
     pub unsafe fn fini(ctx: *mut u8) {
         (dk_module.fini.unwrap())(ctx)
@@ -237,6 +247,8 @@ mod patched {
         ]
     );
     pub fn declare() -> i32 {
+        let map = dkrt_test_support::address_map::AddressMap::new();
+        let _space = map.install();
         let _ = dk_svc_start();
         let r = unsafe { dk_svc_declare(core::ptr::null_mut()) };
         dk_svc_stop();
@@ -247,6 +259,7 @@ mod patched {
 #[test]
 fn the_patches_of_service_are_declared_with_the_values_start_computed_and_a_filtered_entry_like_any_other(
 ) {
+    let _serial = serial();
     let h = |n: &str| name_hash(n);
     let take = || std::mem::take(&mut *stubs::PATCHES.lock().unwrap());
     take();
@@ -268,6 +281,7 @@ fn whole() -> core::ops::Range<usize> {
 
 #[test]
 fn the_macro_emits_exactly_the_adopted_parts_and_the_lifecycle() {
+    let _serial = serial();
     use dkrt_abi::provider::*;
     // SAFETY: the row and its tables are statics of this binary.
     let row = unsafe { check(provided::row(), whole()) }.unwrap();
@@ -290,6 +304,7 @@ fn the_macro_emits_exactly_the_adopted_parts_and_the_lifecycle() {
 
 #[test]
 fn init_starts_the_instance_before_the_row_and_a_hook_and_the_parts_reach_that_instance() {
+    let _serial = serial();
     use core::sync::atomic::Ordering::SeqCst;
     use dkrt_abi::provider::ProviderHandle;
     assert_eq!(provided::hook(), None, "nothing before start");
@@ -371,13 +386,16 @@ mod exportless {
         fills = [("x_slot", fill, card = "slots")]
     );
     pub fn init(ctx: *mut u8) -> i32 {
-        unsafe { dk_svc_init(ctx) }
+        unsafe {
+            dkrt_test_support::address_map::AddressMap::new().with_addresses(|| dk_svc_init(ctx))
+        }
     }
 }
 
 #[test]
 fn the_provider_form_without_exports_declares_the_hooks_and_fills_with_their_filters_and_no_export()
 {
+    let _serial = serial();
     use core::sync::atomic::Ordering::SeqCst;
     let before = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
     assert_eq!(exportless::init(0x1234 as *mut u8), 0);
@@ -434,7 +452,11 @@ mod pretick {
         exports = []
     );
     pub unsafe fn start() {
-        assert_eq!(dk_svc_init(0x1234 as *mut u8), 0);
+        assert_eq!(
+            dkrt_test_support::address_map::AddressMap::new()
+                .with_addresses(|| dk_svc_init(0x1234 as *mut u8)),
+            0
+        );
     }
     pub fn stop() {
         dk_svc_stop();
@@ -446,6 +468,7 @@ mod pretick {
 
 #[test]
 fn the_pre_tick_step_runs_before_the_owner_is_entered_so_its_events_come_before_the_tick() {
+    let _serial = serial();
     use core::sync::atomic::Ordering::SeqCst;
     use dkrt_abi::provider::ProviderHandle;
     unsafe { pretick::start() };
@@ -516,7 +539,11 @@ mod described {
         exports = []
     );
     pub unsafe fn start() {
-        assert_eq!(dk_svc_init(0x1234 as *mut u8), 0);
+        assert_eq!(
+            dkrt_test_support::address_map::AddressMap::new()
+                .with_addresses(|| dk_svc_init(0x1234 as *mut u8)),
+            0
+        );
     }
     pub fn row() -> &'static dkrt_abi::provider::ProviderRow {
         &DK_SVC_ROW
@@ -525,6 +552,7 @@ mod described {
 
 #[test]
 fn describe_answers_while_the_owner_is_busy_and_while_there_is_none() {
+    let _serial = serial();
     use dkrt_abi::provider::ProviderHandle;
     let handle = unsafe {
         ProviderHandle::resolve(described::row(), whole(), 0x1234 as *mut core::ffi::c_void)
@@ -597,7 +625,11 @@ mod stateful {
         exports = []
     );
     pub unsafe fn start() {
-        assert_eq!(dk_svc_init(0x1234 as *mut u8), 0);
+        assert_eq!(
+            dkrt_test_support::address_map::AddressMap::new()
+                .with_addresses(|| dk_svc_init(0x1234 as *mut u8)),
+            0
+        );
     }
     pub fn row() -> &'static dkrt_abi::provider::ProviderRow {
         &DK_SVC_ROW
@@ -606,6 +638,7 @@ mod stateful {
 
 #[test]
 fn the_state_part_exports_and_imports_through_the_owner() {
+    let _serial = serial();
     use dkrt_abi::provider::ProviderHandle;
     let handle = unsafe {
         ProviderHandle::resolve(stateful::row(), whole(), 0x1234 as *mut core::ffi::c_void)
@@ -628,4 +661,55 @@ fn the_state_part_exports_and_imports_through_the_owner() {
     unsafe { handle.state_import(core, Some((3, &[5]))) };
     unsafe { handle.state_export(core, &mut out) };
     assert_eq!(out, [0]);
+}
+
+/// A file whose hooks come from a generated function (`hooks = [..words]`): every word is declared; `patchkit` resolves the filters at pack time.
+mod generated {
+    use dkrt_abi::provider::{Provider, Status};
+
+    pub struct S;
+    impl Provider<crate::ImportCore> for S {
+        fn start_in(
+            _: &crate::ImportCore,
+            slot: &mut core::mem::MaybeUninit<S>,
+        ) -> Result<(), Status> {
+            slot.write(S);
+            Ok(())
+        }
+    }
+    pub extern "C" fn first() {}
+    pub extern "C" fn second() {}
+    pub fn words() -> [(u32, *const u8); 2] {
+        [
+            (
+                crate::name_hash("cf.t.hook.first"),
+                first as *const () as *const u8,
+            ),
+            (
+                crate::name_hash("cf.t.hook.second"),
+                second as *const () as *const u8,
+            ),
+        ]
+    }
+    crate::service!(
+        S,
+        "generated",
+        &[],
+        parts = [],
+        hooks = [..words],
+        fills = []
+    );
+    pub unsafe fn declare() -> i32 {
+        dkrt_test_support::address_map::AddressMap::new()
+            .with_addresses(|| dk_svc_declare(core::ptr::null_mut()))
+    }
+}
+
+#[test]
+fn a_generated_word_list_is_declared_like_a_literal_one() {
+    use core::sync::atomic::Ordering::SeqCst;
+    let _serial = serial();
+    let before = stubs::COUNTS[0].load(SeqCst);
+    assert_eq!(unsafe { generated::declare() }, 0);
+    assert_eq!(stubs::COUNTS[0].load(SeqCst) - before, 2);
 }

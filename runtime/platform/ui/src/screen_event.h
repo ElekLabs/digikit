@@ -2,7 +2,7 @@
 #ifndef DK_UI_SCREEN_EVENT_H
 #define DK_UI_SCREEN_EVENT_H
 #include <stdint.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 
 /* A runtime log event of a module screen (`dk_log_event`); the owner handle is the first word. */
 static inline void emit_event(uint32_t kind, uint32_t flags, uintptr_t owner, uint32_t a,

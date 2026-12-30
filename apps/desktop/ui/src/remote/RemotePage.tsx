@@ -21,7 +21,7 @@ import {
   remoteStateWanted,
   stateProbeKey,
 } from './session';
-import { windowShown } from '../log-follow-core';
+import { windowShown } from '../log/log-follow-core';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
 import { failureLine } from '@digi/workbench-core/transfer/wait-core.ts';
@@ -130,7 +130,7 @@ export default function RemotePage(props: { source: TargetBinding }): JSX.Elemen
           stock = !identity.info;
           stockOs = identity.os;
           if (stock) {
-            noteConnection({ type: 'noruntime', reason: 'Stock firmware', os: identity.os });
+            app.connection.identified(identity);
             setStateError('Remote keys need the digikit runtime.');
           }
         }

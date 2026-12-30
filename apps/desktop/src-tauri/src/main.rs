@@ -14,6 +14,7 @@ mod analyzer;
 mod app_icon;
 mod assets;
 mod audio_inputs;
+mod boot_log;
 mod bulk_port;
 mod desktop_runtime;
 mod dsp_capture;
@@ -27,12 +28,13 @@ mod local;
 mod log_save;
 mod log_sink;
 mod midi_port;
+mod native_menu;
+mod pgo_training;
 mod remote_audio;
 mod state_dirs;
 mod symbols;
 mod toolchain;
 mod workspace;
-mod workspace_menu;
 use dsp_fixture::call_method;
 use serde_json::Value;
 use std::sync::mpsc;
@@ -45,7 +47,7 @@ struct Host {
     /// Where firmware files picked with Open... are put for `firmware.load` (`<run dir>/open`).
     open_dir: PathBuf,
     /// The firmware file the console shows, reloads and watches: the startup file, or the file set with `emu_set_source`
-    /// (Open, Auto-load firmware).
+    /// (Open, Start emulator when the app opens).
     source: std::sync::Mutex<Option<PathBuf>>,
     launch: Launch,
 }
@@ -189,7 +191,7 @@ fn device_of_file(path: &std::path::Path) -> Option<String> {
     }
     match bytes.get(..5)? {
         [0xf0, 0x00, 0x20, 0x3c, id] => {
-            patchkit::devdata::by_syx_id(*id).map(|d| d.short.to_string())
+            patchkit_firmware::devdata::by_syx_id(*id).map(|d| d.short.to_string())
         }
         _ => None,
     }
@@ -690,6 +692,7 @@ fn main() {
     });
     let has_scenario = config.scenario.is_some();
     let (handle, _controller) = spawn(config);
+    boot_log::follow(&handle);
     if has_scenario {
         exit_on_scenario_done(&handle, startup.report.clone());
     }
@@ -747,11 +750,12 @@ fn main() {
         },
     };
     let builder = tauri::Builder::default();
-    // the native menu carries the workspace shortcuts on macOS only; elsewhere the app handles them (ui/src/shortcuts.ts)
+    // the native menu (macOS only) is drawn from the page's spec; elsewhere the app handles the keys (ui/src/commands/shortcuts.ts)
     #[cfg(target_os = "macos")]
     let builder = builder
-        .menu(workspace_menu::build)
-        .on_menu_event(workspace_menu::dispatch);
+        .manage(native_menu::State::default())
+        .menu(native_menu::build)
+        .on_menu_event(native_menu::dispatch);
     let app = builder
         // the frame's close button (Windows and Linux; the red button on macOS): the page decides (workspace/quit.rs)
         .on_window_event(|window, event| {
@@ -780,6 +784,8 @@ fn main() {
         .manage(workspace::Tracked::default())
         .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
+        .manage(dsp_quality::baseline::BaselineJob::default())
+        .manage(pgo_training::Training::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
         )
@@ -817,8 +823,7 @@ fn main() {
             workspace::workspace_open,
             workspace::workspace_create,
             workspace::workspace_mount,
-            workspace_menu::workspace_set_action_states,
-            workspace_menu::workspace_set_view_checks,
+            native_menu::workbench_menu_set,
             workspace::workspace_release,
             workspace::workspace_persist,
             workspace::workspace_save_as,
@@ -835,6 +840,7 @@ fn main() {
             workspace::workspace_card_owner,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
+            workspace::workspace_drive_selection,
             workspace::workspace_open_slot,
             workspace::workspace_reset_slot,
             workspace::workspace_card_digest,
@@ -857,6 +863,12 @@ fn main() {
             dsp_quality::dsp_quality_modules,
             dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
+            dsp_quality::baseline::dsp_baseline_run,
+            dsp_quality::baseline::dsp_baseline_cancel,
+            dsp_quality::baseline::dsp_baseline_load,
+            dsp_quality::baseline::dsp_baseline_open,
+            dsp_quality::baseline::dsp_baseline_export,
+            pgo_training::dev_pgo_train,
             dsp_quality::dsp_target_scenarios,
             dsp_quality::target_fixture::dsp_fixture_prepare,
             dsp_quality::target_fixture::dsp_run_reserve,
@@ -884,6 +896,7 @@ fn main() {
             app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
+            firmware::firmware_identity,
             firmware::system_package_plan,
             firmware::firmware_save,
             symbols::symbols_pick,
@@ -891,6 +904,13 @@ fn main() {
             symbols::symbols_releases,
             symbols::catalog::symbols_open_review,
             symbols::catalog::symbols_catalog_frame,
+            symbols::index::commands::firmware_index_databases,
+            symbols::index::commands::firmware_index_code_map,
+            symbols::index::commands::firmware_index_matches,
+            symbols::index::commands::firmware_index_list,
+            symbols::index::commands::firmware_index_function,
+            symbols::index::commands::firmware_index_locate,
+            symbols::index::commands::firmware_index_parameter,
             log_save::log_save,
             files_save::files_save_with_dialog,
             imported::app_edition,
@@ -907,9 +927,10 @@ fn main() {
             library::lib_services,
             library::lib_maps,
             library::lib_store_map,
+            library::lib_store_module,
             library::sample_wasm,
             toolchain::toolchain_file,
-            toolchain::assets_building,
+            toolchain::asset_status,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,
@@ -921,6 +942,10 @@ fn main() {
             midi_port::midi_send,
             midi_port::midi_recv,
             midi_port::midi_cancel,
+            midi_port::midi_inputs,
+            midi_port::midi_listen,
+            midi_port::midi_unlisten,
+            midi_port::midi_listen_recv,
             bulk_port::bulk_list,
             bulk_port::bulk_open,
             bulk_port::bulk_close,
@@ -936,7 +961,8 @@ fn main() {
     // The window closed: let the controller end the session (`quit`: the module store is mirrored once more and the card's changes
     // are exported to the +Drive folder) before the process goes. Without it the controller thread is cut off mid-export.
     app.run(move |app, event| {
-        // Cmd+Q on macOS: a quit with no code of ours. The page decides; app.exit(0) after its answer comes back here with a code.
+        // A quit with no code of ours (the last window ended). The page decides; app.exit(0) after its answer comes back here with a code.
+        // Cmd+Q on macOS does not come here: it is the host's own menu item (native_menu), and `terminate:` raises only `Exit`.
         if let tauri::RunEvent::ExitRequested {
             api, code: None, ..
         } = &event
@@ -948,9 +974,12 @@ fn main() {
         }
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
-            // the unsaved workspace keeps its card for the next start, before the controller ends
-            app.state::<workspace::Tracked>()
-                .checkpoint(&app.state::<Host>(), &app.state::<state_dirs::StateDirs>());
+            // a quit the page did not decide keeps the workspace for the next start, before the controller ends
+            app.state::<workspace::Tracked>().checkpoint(
+                &app.state::<Host>(),
+                &app.state::<state_dirs::StateDirs>(),
+                &app.state::<workspace::Quit>(),
+            );
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();

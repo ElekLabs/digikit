@@ -195,7 +195,7 @@ fn link_refuses_what_it_cannot_resolve() {
 #[test]
 fn the_object_carries_its_isa_record() {
     let p = elf::proto_from_elf(&tiny()).unwrap();
-    let o = cf::dko_from_proto(&p, "ab".repeat(32), Default::default()).unwrap();
+    let o = cf::dko_from_proto(&p, Default::default(), None).unwrap();
     assert_eq!(o.arch, "cf");
     assert_eq!(o.toolchain["isa_check"], o.isa_digest().unwrap());
     assert!(
@@ -240,7 +240,10 @@ fn isa_check_of_blobs_and_archives() {
     let ok = vec![(".text".to_string(), vec![0x4e, 0x75])];
     assert_eq!(cf::check_text(&ok, "").unwrap().values().sum::<u32>(), 1);
     let Some(env) = toolchain() else { return };
-    let Some(lib) = env.libgcc_cf() else { return };
+    let Some(lib) = env.libgcc_cf() else {
+        patchkit::test_input::skip("libgcc-cf54418.a of the m68k-elf toolchain");
+        return;
+    };
     let members = elf::ar_members(&std::fs::read(lib).unwrap()).unwrap();
     assert!(members.len() > 50, "{} members", members.len());
     for (name, body) in members {
@@ -264,11 +267,45 @@ fn a_68020_form_is_refused() {
         .unwrap();
     assert!(st.success());
     let p = elf::proto_from_elf(&std::fs::read(&o).unwrap()).unwrap();
-    let e = cf::dko_from_proto(&p, "00".repeat(32), Default::default())
+    let e = cf::dko_from_proto(&p, Default::default(), None)
         .err()
         .unwrap();
     assert!(e.0.contains("outside ISA_A/B/C+EMAC"), "{e}");
     assert!(e.0.contains("illegal encoding"), "{e}");
+}
+
+/// The build allows the `rte` of the declared handler only in an object for devices that have its source.
+#[test]
+fn an_rte_is_built_only_in_the_declared_handler() {
+    use patchkit_object::interrupt::{Interrupt, InterruptDef};
+    let Some(env) = toolchain() else { return };
+    let d = build_dir("interrupt");
+    let (s, o) = (d.join("isr.s"), d.join("isr.o"));
+    let source = ".text\n.globl isr\n.type isr, @function\nisr:\n  rte\n  .size isr, . - isr\n";
+    std::fs::write(&s, source).unwrap();
+    let st = std::process::Command::new(env.m68k("as").unwrap())
+        .args(["-mcpu=54418", "-o"])
+        .arg(&o)
+        .arg(&s)
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let p = elf::proto_from_elf(&std::fs::read(&o).unwrap()).unwrap();
+    let defs = [InterruptDef {
+        source: "cf.rtos.interrupt.pit1".into(),
+        handler: "isr".into(),
+    }];
+    let declared = Interrupt::of("digikit/debug", &defs).unwrap().unwrap();
+    let both = ["dt2".to_string(), "dn2".to_string()];
+    let built = |interrupt| cf::dko_from_proto(&p, Default::default(), interrupt);
+    built(Some((declared, &both[..]))).unwrap();
+    let st = ["st".to_string()];
+    for devices in [&[][..], &st[..]] {
+        let e = built(Some((declared, devices))).err().unwrap();
+        assert!(e.0.contains("only"), "{e}");
+    }
+    let e = built(None).err().unwrap();
+    assert!(e.0.contains("declared interrupt handler"), "{e}");
 }
 
 fn build_dir(name: &str) -> PathBuf {
@@ -308,7 +345,7 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
     let d = build_dir("sdk-prune");
     std::fs::write(
         d.join("t.c"),
-        "#include <dk/core/text.h>\nvoid f(char *out, const char *name) { dk_text_trunc(out, name, 5); }\n",
+        "#include <stdint.h>\nstruct dk_settings_field;\nint32_t dk_settings_field_clamp(const struct dk_settings_field *f, int32_t value);\nint32_t f(const struct dk_settings_field *x) { return dk_settings_field_clamp(x, 5); }\n",
     )
     .unwrap();
     let inc = [root().join("sdk/include")];
@@ -323,22 +360,20 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
     };
     let without = defined(false);
     assert!(
-        !without.iter().any(|n| n.contains("dk_text_")),
+        !without.iter().any(|n| n.contains("dk_settings_")),
         "{without:?}"
     );
     let with = defined(true);
-    // the function it calls, and its callee in the SDK
+    // the function it calls
     assert!(
-        with.iter().any(|n| n.ends_with("dk_text_trunc")),
+        with.iter().any(|n| n.ends_with("dk_settings_field_clamp")),
         "{with:?}"
     );
-    assert!(with.iter().any(|n| n.ends_with("dk_text_len")), "{with:?}");
     // an SDK function nothing reaches is not there
     for unused in [
-        "dk_text_secs",
-        "dk_text_size",
-        "dk_text_itoa",
-        "dk_path_join",
+        "dk_settings_fields_check",
+        "dk_settings_field_encode",
+        "dk_settings_field_row",
     ] {
         assert!(
             !with.iter().any(|n| n.ends_with(unused)),
@@ -396,12 +431,13 @@ fn sharc_sources_given_as_texts_make_the_object_of_the_files() {
 fn coldfire_rust_endian_conversions_return_without_recursive_helpers() {
     use coldfire::{Bus, BusError, Cpu};
     let Some(env) = toolchain() else { return };
-    if !env.codegen_gcc_ready() {
+    if !env.codegen_gcc_or_skip() {
         return;
     }
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-endian-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-endian-proof");
     std::fs::write(
         &manifest,
         r#"
@@ -435,7 +471,8 @@ pub unsafe extern "C" fn endian_write(value: u32, p: *mut u32) {
 "#,
     )
     .unwrap();
-    let (proto, hash, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
+    let (canonical, _, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
+    let proto = canonical.proto;
     let helper = proto
         .symbols
         .iter()
@@ -452,7 +489,7 @@ pub unsafe extern "C" fn endian_write(value: u32, p: *mut u32) {
             .all(|r| Some(&r.section) != helper.section.as_ref()),
         "the target helper must have no calls, including self recursion"
     );
-    let object = cf::dko_from_proto(&proto, hash, info).unwrap();
+    let object = cf::dko_from_proto(&proto, info, None).unwrap();
     let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
     assert!(linked.image.len() < 0x6000);
 
@@ -561,6 +598,10 @@ fn the_source_hash_of_a_crate_covers_the_sources_of_its_path_dependencies() {
     );
     write("svc/src/lib.rs", "pub fn f() {}\n");
     write(
+        "svc/Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"abi\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"svc\"\nversion = \"0.1.0\"\ndependencies = [\"abi\"]\n",
+    );
+    write(
         "abi/Cargo.toml",
         "[package]\nname = \"abi\"\nversion = \"0.1.0\"\n",
     );
@@ -579,4 +620,205 @@ fn the_source_hash_of_a_crate_covers_the_sources_of_its_path_dependencies() {
         write(file, &old);
         assert_eq!(rust::source_sha256(&manifest, &[]).unwrap(), before);
     }
+}
+
+/// A selection is its modules and their `requires` (plus the expansion module): the service that owns a record kind a module uses is no part of it. Lowering has nothing to
+/// resolve there (it marks the typed sections), and the module's needs on the owning service come from the static kind tables when it is packed, so a module with a record
+/// of `local-count`'s kind loads and lowers without `local-count` in the library.
+#[test]
+fn a_selection_does_not_pull_in_the_service_that_owns_its_record_kinds() {
+    let root = root();
+    let Some(lib) = patchkit::module::Library::scan_repo_selected_or_skip(
+        &root,
+        &["test/local-count-user".to_string()],
+    ) else {
+        return;
+    };
+    assert!(lib.get("test/local-count-user").is_some());
+    assert!(
+        lib.get("test/local-count").is_none(),
+        "the owner of the record kind is not in the closure"
+    );
+}
+
+/// The object of a small ColdFire Rust crate whose body is `lib` (a staged copy in its own directory), as `patchkit build` writes it, and
+/// the bytes the linker lays out from it.
+fn rust_object_of(env: &Env, lib: &str) -> (String, Vec<u8>) {
+    let (object, image, _) = rust_object_and_map_of(env, lib);
+    (object, image)
+}
+
+/// [`rust_object_of`] and the text of the module map of the object (what `patchkit pack --addrmap` writes, which a test key holds).
+fn rust_object_and_map_of(env: &Env, lib: &str) -> (String, Vec<u8>, String) {
+    let dir = patchkit::build::toolchain::TempDir::new("pk-rust-canon-test-").unwrap();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-canon-proof");
+    std::fs::write(
+        &manifest,
+        r#"
+[package]
+name = "cf-canon-proof"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["staticlib"]
+[workspace]
+[profile.release]
+panic = "abort"
+opt-level = "s"
+"#,
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("src/lib.rs"), lib).unwrap();
+    let (canonical, _, info) = rust::object_proto(env, &manifest, &[]).unwrap();
+    let object = cf::dko_from_proto(&canonical.proto, info, None).unwrap();
+    let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
+    let map = patchkit::addrmap::module_map(Some(&object), None, "test/canon", "00")
+        .unwrap()
+        .to_json();
+    (build::to_text(&object).unwrap(), linked.image, map)
+}
+
+/// The address of a static with no bytes (an empty array, a unit struct) is a relocation to a section that the object does not keep (the
+/// build drops sections of size 0). That never built (the link of the object stopped on the missing section); now the build says why.
+#[test]
+fn coldfire_rust_object_that_takes_the_address_of_an_empty_static_is_refused_with_the_reason() {
+    let Some(env) = toolchain() else { return };
+    if !env.codegen_gcc_or_skip() {
+        return;
+    }
+    let dir = patchkit::build::toolchain::TempDir::new("pk-rust-empty-test-").unwrap();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    let manifest = dir.path().join("Cargo.toml");
+    write_solo_lock(dir.path(), "cf-empty-proof");
+    std::fs::write(
+        &manifest,
+        "[package]\nname = \"cf-empty-proof\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[lib]\ncrate-type = [\"staticlib\"]\n[workspace]\n[profile.release]\npanic = \"abort\"\nopt-level = \"s\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("src/lib.rs"),
+        r#"
+#![no_std]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! { loop {} }
+static EMPTY: [u8; 0] = [];
+#[no_mangle]
+pub extern "C" fn empty_address() -> usize { &EMPTY as *const [u8; 0] as usize }
+"#,
+    )
+    .unwrap();
+    let e = rust::object_proto(&env, &manifest, &[])
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("empty") && e.contains("EMPTY"), "{e}");
+}
+
+/// Moving a function to another module and renaming it and a static gives the same object and the same laid-out bytes (so the packed
+/// file and every key that holds them stay); changing one instruction gives another.
+#[test]
+fn coldfire_rust_object_is_the_same_after_a_move_and_a_rename() {
+    let Some(env) = toolchain() else { return };
+    if !env.codegen_gcc_or_skip() {
+        return;
+    }
+    let crate_with = |module: &str, function: &str, table: &str, addend: u32| {
+        format!(
+            r#"
+#![no_std]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
+pub mod {module} {{
+    pub static {table}: [u8; 4] = [1, 2, 3, 4];
+    #[inline(never)]
+    pub fn {function}(x: u32) -> u32 {{ x.wrapping_mul(3).wrapping_add({addend}) }}
+}}
+#[no_mangle]
+pub extern "C" fn entry(x: u32) -> u32 {{
+    {module}::{function}(x) + {module}::{table}[(x & 3) as usize] as u32
+}}
+"#
+        )
+    };
+    let (object, image) = rust_object_of(&env, &crate_with("a", "bump", "TABLE", 1));
+    let (moved, moved_image) = rust_object_of(
+        &env,
+        &crate_with("deeper_module", "bump_it_up", "TABLE_OF_FOUR", 1),
+    );
+    assert_eq!(object, moved, "a move and a rename changed the object");
+    assert_eq!(image, moved_image);
+    assert!(
+        !object.contains("_RNv") && !object.contains("bump"),
+        "a compiler name is left in the object"
+    );
+    let (changed, changed_image) = rust_object_of(&env, &crate_with("a", "bump", "TABLE", 2));
+    assert_ne!(object, changed, "one instruction did not change the object");
+    assert_ne!(image, changed_image);
+}
+
+/// The address map of a pack is an input of a device test key: a move leaves it as it was, and a change of a name a test looks up (an
+/// exported function or a `no_mangle` static, read by name from the map) changes it, though the bytes of the pack may not.
+#[test]
+fn coldfire_rust_address_map_follows_the_names_that_stay_not_the_ones_that_move() {
+    let Some(env) = toolchain() else { return };
+    if !env.codegen_gcc_or_skip() {
+        return;
+    }
+    let crate_with = |module: &str, function: &str, slot_a: &str, slot_b: &str, written: &str| {
+        format!(
+            r#"
+#![no_std]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
+pub mod {module} {{
+    #[inline(never)]
+    pub fn {function}(x: u32) -> u32 {{ x.wrapping_mul(3).wrapping_add(1) }}
+}}
+#[no_mangle]
+pub static mut {slot_a}: u32 = 0;
+#[no_mangle]
+pub static mut {slot_b}: u32 = 0;
+#[no_mangle]
+pub extern "C" fn entry(x: u32) -> u32 {{
+    unsafe {{ {written} = {module}::{function}(x); {written} }}
+}}
+"#
+        )
+    };
+    let map_of = |lib: String| rust_object_and_map_of(&env, &lib).2;
+    let map = map_of(crate_with("a", "bump", "SLOT_A", "SLOT_B", "SLOT_A"));
+    // a move and a rename of what the compiler names: the same map, byte for byte
+    assert_eq!(
+        map,
+        map_of(crate_with(
+            "deeper_module",
+            "bump_it_up",
+            "SLOT_A",
+            "SLOT_B",
+            "SLOT_A"
+        ))
+    );
+    assert!(!map.contains("bump"), "a compiler name is in the map");
+    assert!(map.contains("SLOT_A") && map.contains("entry"));
+    // a `no_mangle` static with another name
+    assert_ne!(
+        map,
+        map_of(crate_with("a", "bump", "SLOT_X", "SLOT_B", "SLOT_X"))
+    );
+    // two equal statics that trade names: what `entry` writes is the other one now, though the two sections are alike
+    assert_ne!(
+        map,
+        map_of(crate_with("a", "bump", "SLOT_A", "SLOT_B", "SLOT_B"))
+    );
+}
+
+/// The `Cargo.lock` of a crate with no dependencies, as a Rust object builds from it.
+fn write_solo_lock(dir: &std::path::Path, name: &str) {
+    std::fs::write(
+        dir.join("Cargo.lock"),
+        format!("version = 4\n\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
+    )
+    .unwrap();
 }

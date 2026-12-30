@@ -13,7 +13,7 @@ import {
   filled,
   planes,
 } from '../src/stereo.ts';
-import { DN2_112, stockPath, stockSkipReason } from '../src/stock.ts';
+import { DN2_112, requireStock, stockPath } from '../src/stock.ts';
 
 describe('StereoSession', () => {
   it('reads a range word by word (an address this large is a byte address) and keeps a stopped call resumable', async () => {
@@ -164,8 +164,20 @@ describe('the engine data', () => {
 });
 
 describe('the stock image', () => {
-  it('names the extracted section and the reason a test is skipped without it', () => {
+  it('names the extracted section', () => {
     expect(stockPath(DN2_112)).toMatch(/out\/sections\/dn2-1\.12\/section_7_BLOB\.bin$/);
-    expect(stockSkipReason(DN2_112)).toContain('requires the original dn2-1.12 section 7');
+  });
+  it('skips a test with a note when the image is missing, and runs it when present', () => {
+    const skipped: string[] = [];
+    const context = {
+      skip: (note?: string): never => {
+        skipped.push(note ?? '');
+        throw new Error('skipped');
+      },
+    };
+    requireStock(DN2_112, true)(context);
+    expect(skipped).toEqual([]);
+    expect(() => requireStock(DN2_112, false)(context)).toThrow('skipped');
+    expect(skipped).toHaveLength(1);
   });
 });

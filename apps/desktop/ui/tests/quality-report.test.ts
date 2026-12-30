@@ -6,6 +6,7 @@ import {
   readQualityMedia,
   readQualityReport,
 } from '../src/dsp/quality-report';
+import { at } from '@digi/workbench-core/testing';
 
 const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer;
 const wavPath = `quality-media/audio-${'a'.repeat(64)}.wav`;
@@ -37,7 +38,7 @@ test('loads failed evidence and preserves the check measurements without followi
     ],
   };
 
-  expect(parseQualityReport(json(report)).files[0].cases[0].checks).toEqual([check]);
+  expect(at(at(parseQualityReport(json(report)).files, 0).cases, 0).checks).toEqual([check]);
   expect(() => parseQualityReport(json({ ...report, schema: 'dk.module-quality/2' }))).toThrow('dk.module-quality/1');
   expect(() => parseQualityReport(json({ ...report, files: [{ file: 'case.toml', cases: [null] }] }))).toThrow(
     'invalid report fields',

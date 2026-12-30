@@ -1,12 +1,13 @@
 {
   "name": "desktop-host",
   "dir": "apps/desktop",
-  "include": "ui/tests/*.test.{ts,tsx}",
+  "include": "ui/tests/{*,*/*,*/*/*}.test.{ts,tsx}",
   "conditions": [
     "browser"
   ],
   "solid": true,
   "exclude": [
-    "**/*.integration.test.ts"
+    "**/*.integration.test.ts",
+    "**/tests/preview/**"
   ]
 }

@@ -1,9 +1,9 @@
-//! `patchkit dkmod`: export is deterministic, and import restores the exported folder (without `build/` and junk files).
+//! `patchkit dkmod`: export is deterministic, and import restores the exported folder (without `build/`, `tests/` and junk files).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const MODULE: &str = "[module]\nid = \"em/demo\"\nversion = \"0.1.0\"\nname = \"Demo\"\ntype = \"machine\"\nauthor = \"em\"\n";
+const MODULE: &str = "[module]\nid = \"em/demo\"\nversion = \"0.1.0\"\nname = \"Demo\"\ncategory = \"test\"\nstatus = \"experimental\"\nsummary = \"s\"\ntype = \"machine\"\nauthor = \"em\"\n";
 
 fn patchkit(root: &Path, modules: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_patchkit"))
@@ -46,6 +46,11 @@ fn export_is_deterministic_and_import_restores_the_folder() {
     std::fs::write(demo.join("README.md"), "# Demo\n").unwrap();
     std::fs::write(demo.join("build/demo.dko.json"), "{}").unwrap();
     std::fs::write(demo.join(".DS_Store"), "junk").unwrap();
+    // only the module's own `tests/` stays out; a folder of that name further down is source
+    std::fs::create_dir_all(demo.join("tests/rig")).unwrap();
+    std::fs::create_dir_all(demo.join("src/tests")).unwrap();
+    std::fs::write(demo.join("tests/rig/demo.toml"), "").unwrap();
+    std::fs::write(demo.join("src/tests/table.h"), "// table\n").unwrap();
 
     let (a, b) = (tmp.path().join("a.dkmod"), tmp.path().join("b.dkmod"));
     for f in [&a, &b] {
@@ -65,7 +70,8 @@ fn export_is_deterministic_and_import_restores_the_folder() {
         .into_iter()
         .filter_map(|(p, d)| {
             let rel = p.strip_prefix(&demo).unwrap().to_path_buf();
-            let skip = rel.starts_with("build") || rel.ends_with(".DS_Store");
+            let skip =
+                rel.starts_with("build") || rel.starts_with("tests") || rel.ends_with(".DS_Store");
             (!skip).then_some((rel, d))
         })
         .collect();

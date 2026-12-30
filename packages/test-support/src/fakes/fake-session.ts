@@ -1,4 +1,4 @@
-import type { Session, SessionOptions } from '../session.ts';
+import type { Session, SessionOptions } from '../device/session.ts';
 
 /** The parts of a `Session` that a host test fakes; what a test leaves out is absent (a read of it is `undefined`). */
 export interface FakeSessionParts {

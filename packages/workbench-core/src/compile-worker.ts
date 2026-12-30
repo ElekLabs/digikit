@@ -6,19 +6,22 @@ import { readFileBundle } from './library/wasm/file-bundle.ts';
 import type { CompileReply, CompileRequest } from './library/wasm/compile-protocol.ts';
 import { ROOT, buildDkm } from './library/wasm/module-build.ts';
 import { patchkitTools } from './library/wasm/patchkit-tools.ts';
+import { SdkObject } from './library/wasm/sdk-object.ts';
 import { wasiToolRunner, wasiTree } from './library/wasm/wasi-tools.ts';
 import type { PatchkitTools, ToolName } from './library/wasm/tools.ts';
+import { errorText } from '@digi/error-text';
 
 interface Ready {
   tools: Record<ToolName, WebAssembly.Module>;
   patchkit: PatchkitTools;
   inputs: Map<string, Uint8Array>;
+  sdk: SdkObject;
 }
 
 const reply = (message: CompileReply, transfer: Transferable[] = []) => postMessage(message, { transfer });
 
 function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 function start(): (request: CompileRequest) => Promise<void> {
@@ -27,7 +30,7 @@ function start(): (request: CompileRequest) => Promise<void> {
     if (request.type === 'init') {
       try {
         const patchkit = patchkitTools(await WebAssembly.instantiate(request.patchkit, {}));
-        ready = { tools: request.tools, patchkit, inputs: readFileBundle(request.inputs) };
+        ready = { tools: request.tools, patchkit, inputs: readFileBundle(request.inputs), sdk: new SdkObject() };
         reply({ type: 'ready' });
       } catch (e) {
         reply({ type: 'init-failed', error: messageOf(e) });
@@ -47,6 +50,7 @@ function start(): (request: CompileRequest) => Promise<void> {
         tools: wasiToolRunner(ready.tools, tree),
         patchkit: ready.patchkit,
         tree,
+        sdk: ready.sdk,
       });
       reply({ type: 'built', id: request.id, dkm, addrmap, log }, [dkm.buffer]);
     } catch (e) {

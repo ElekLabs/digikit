@@ -33,7 +33,7 @@
 //   and restores the saved values before the stock epilogue runs. So a routine may use M5/M6/M7 as the constants above and
 //   JUMP (M13, I13) as written, and it must leave them pinned. The wrapper's own code before the pin (the type read and the
 //   registry scan) uses immediate offsets and no modify register; I4's L register is zeroed for it and put back on the stock path.
-//   The routine may read the frame copy at _fw_frame (512 short words: pitch word 0x02 + 2t = note << 8; velocity
+//   The routine may read the frame copy at _fw_frame (1024 short words: pitch word 0x02 + 2t = note << 8; velocity
 //   0x34 + 2t = velocity << 8; machine parameters from 0xda + 0x60 t + 2 (mirror index - 25)).
 //
 // Note-on: the firmware's arm routine stores the short 1 at record +0x1b8, which clears byte +0x1b9. A routine marks
@@ -1214,7 +1214,7 @@ _dv_gloc:
     R9 = R9 + R10;
     R10 = FEXT R9 BY 0:1;
     R10 = LSHIFT R10 BY 4;
-    R11 = 0x1fe;
+    R11 = 0x3fe;                          // track 15 ends at halfword 0x346
     R9 = R9 AND R11;
     R9 = LSHIFT R9 BY 1;
     R11 = _fw_frame;
@@ -1503,7 +1503,9 @@ _dv_rback:
     DM(0, I1) = R2;
     // DT2 1.17: the stock pan stage (FUN_1c642a, loop 0x1c7040) reads its per-pair gate (1: stereo pair, pan = balance; 0: matrix, both
     // voices summed into both planes) from the even voice's param record word +0xd8 (byte _fw_param_rec + 0xdc * 2t + 0xd8, the base 0x2506ec on 1.17),
-    // one frame late (copy at 0x1c7158). Only the stock sample note-on (0x1c335b) writes it. A stereo machine sets it every block.
+    // one frame late (copy at 0x1c7158). The stock sample note-on (0x1c335b) writes it, 0 for our tracks. A stereo machine sets it here every block, which covers the note
+    // that first shows that it is stereo (and an image whose block hook does not set it), and marks its row (DK_ROW_STEREO), so that the block hook of core/dsp-voice sets
+    // the gate before the first voice of every later note: the same value from both, for the same reason (docs/findings/112).
     R2 = PASS R2;
     IF EQ JUMP _dv_nogate;
     R3 = DM(_dv_g + 12);
@@ -1516,6 +1518,12 @@ _dv_rback:
     I1 = R3;
     R4 = 1;
     DM(0, I1) = R4;
+    R3 = DM(_dv_g + 0);                   // the matching row's end
+    I1 = R3;
+    R3 = DM(-1, I1);                      // row word DK_ROW_STATE: the zeroed tracks stay
+    R4 = DK_ROW_STEREO;
+    R3 = R3 OR R4;
+    DM(-1, I1) = R3;
 _dv_nogate:
     R1 = NOT R1;
     R0 = R0 AND R1;

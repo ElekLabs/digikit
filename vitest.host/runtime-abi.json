@@ -1,0 +1,5 @@
+{
+  "name": "runtime-abi",
+  "dir": "packages/runtime-abi",
+  "include": "tests/*.test.ts"
+}

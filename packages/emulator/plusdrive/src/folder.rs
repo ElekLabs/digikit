@@ -212,6 +212,29 @@ fn scan_mmcfs(dir: &Path, layout: &CardLayout, out: &mut FolderScan) -> Result<(
 }
 
 /// `digikit/` into the store files (paths relative to it).
+/// The selection of a `plus_drive/<device>/` folder: its `digikit/selection.txt`, nothing when the file is not there or the device has no module
+/// store (the scan leaves the store out then). The card build and the desktop's new-workspace plan both read it here.
+pub fn folder_selection(folder: &Path, layout: &CardLayout) -> Result<Vec<String>, String> {
+    if layout.store.is_none() {
+        return Ok(Vec::new());
+    }
+    let path = folder.join("digikit").join(crate::SELECTION_FILE);
+    Ok(read_selection(&path)?.unwrap_or_default())
+}
+
+fn read_selection(path: &Path) -> Result<Option<Vec<String>>, String> {
+    let name = format!("digikit/{}", crate::SELECTION_FILE);
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{name}: {e}")),
+    };
+    let text = String::from_utf8(bytes).map_err(|_| format!("{name}: not UTF-8 text"))?;
+    crate::parse_selection_txt(&text)
+        .map(Some)
+        .map_err(|e| format!("{name}: {e}"))
+}
+
 fn scan_store(dir: &Path, layout: &CardLayout, out: &mut FolderScan) -> Result<(), String> {
     let mut stack = vec![(dir.to_path_buf(), String::new())];
     while let Some((here, prefix)) = stack.pop() {
@@ -240,16 +263,12 @@ fn scan_store(dir: &Path, layout: &CardLayout, out: &mut FolderScan) -> Result<(
                         .push(format!("digikit/{rel} (this device has no module store)"));
                     continue;
                 }
-                let bytes = fs::read(entry.path()).map_err(|e| format!("digikit/{rel}: {e}"))?;
                 if rel == crate::SELECTION_FILE {
                     // the runtime's selection record, not a store file
-                    let text = String::from_utf8(bytes)
-                        .map_err(|_| format!("digikit/{rel}: not UTF-8 text"))?;
-                    let paths = crate::parse_selection_txt(&text)
-                        .map_err(|e| format!("digikit/{rel}: {e}"))?;
-                    out.tree.selection = Some(paths);
+                    out.tree.selection = read_selection(&entry.path())?;
                     continue;
                 }
+                let bytes = fs::read(entry.path()).map_err(|e| format!("digikit/{rel}: {e}"))?;
                 out.tree.store.push(StoreFile {
                     dir: false,
                     path: rel,

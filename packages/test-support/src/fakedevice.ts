@@ -1,9 +1,18 @@
 // A fake digikit device that speaks the SysEx protocol of docs/design/digikit-upload.md byte for byte (framing included), as a `DkTransport` for
 // `DkSession`: files, a selection, a log, modules, and a RESTART that is silent for a while and then boots again. Shared by the site's dktransfer.test.ts and
 // the screenshot runs of the site's Transfer page (tools/devtools/web_transfer_shots.mjs).
-import { be32, concat, decode8in7, encode8in7, fileHash, hexOf, serviceHash, type DkTransport } from '@digi/dk-session';
+import {
+  be32,
+  concat,
+  decode8in7,
+  encode8in7,
+  fileHash,
+  hexOf,
+  poolHash,
+  serviceHash,
+  type DkTransport,
+} from '@digi/dk-session';
 import { CAP, CMD, LIMIT_KIND, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
-import { poolHash } from '@digi/dk-session';
 
 export const cs = (s: string): Uint8Array => concat(Buffer.from(s), Uint8Array.of(0));
 
@@ -48,6 +57,21 @@ export class FakeDevice implements DkTransport {
   infoStatus: number | null = null; // INFO answers this error status (null: INFO is answered)
   infoBusy = 0; // INFO answers E_BUSY this many times, then normally
   pingSilent = false; // the stock Ping gets no answer (the firmware intro), whatever pingName says
+  logConfig = [2, 255, 255, 255, 255, 255, 255, 255, 255]; // LOGCFG: the default level, then the 8 module records (0xff: the default)
+  logSink = false; // INFO flag bit 3: the debug module set its log sink (RuntimeEvents.listen waits on it)
+  job: { phase: number; result: number; unloaded: boolean; op: number } = {
+    phase: 0,
+    result: 0,
+    unloaded: false,
+    op: 0,
+  }; // the live job RELOAD_STATE reports
+  changes = 0; // the change number of the module set that RELOAD_STATE ends with
+  blocks = 0; // its audio block clock; a test sets it (a reboot sets it back)
+  jobPolls = 1; // RELOAD_STATE answers phase 1 (running) this many times before the finished job
+  jobResult = 0; // the result the next live job ends with (0 ok; else the job fails and the module stays as it was)
+  bootReports = false; // INFO carries the resident core's boot report (counter of the boots so far, stable only on the first), as a runtime does; a restart is judged from it
+  boots = 1;
+  bootResults: number[] = []; // the report's results per selected module (1: LOADING); a test changes them between INFO reads
   pending = 0; // after a RESTART: requests that are still answered by the old boot before the reset
   reply(cmd: number, seq: number, status: number, body: Uint8Array = new Uint8Array()): Uint8Array {
     const packed = encode8in7(concat(Uint8Array.of(status & 255), body));
@@ -87,7 +111,28 @@ export class FakeDevice implements DkTransport {
     if (r) this.queue.push(r);
     if (this.pending > 0 && cmd !== CMD.RESTART && --this.pending === 0) this.silent = 2; // the guest is resetting: two requests get no answer
   }
+  /** INFO's tail after the caps: image id, ABI, firmware id, card sectors and state, the empty card guard, then the DKB1 boot report. */
+  private bootReportBytes(): Uint8Array {
+    return concat(
+      this.imageId ? [] : new Uint8Array(8),
+      this.imageId && this.svcAbi !== null ? [] : be32(0),
+      this.imageId && this.svcAbi !== null && this.fwId ? [] : new Uint8Array(8),
+      be32(0),
+      be32(0),
+      new Uint8Array(24),
+      be32(0x444b4231),
+      be32(1),
+      be32(this.boots),
+      be32(0),
+      be32(0),
+      be32(this.boots === 1 ? 1 : 0),
+      be32(this.bootResults.length),
+      be32(this.bootResults.filter((r) => r !== 1).length),
+      ...this.bootResults.map((r) => be32(r >>> 0)),
+    );
+  }
   boot(): void {
+    this.boots++;
     this.log = bootLog();
   }
   async recv(_timeoutMs?: number): Promise<Uint8Array | null> {
@@ -107,7 +152,7 @@ export class FakeDevice implements DkTransport {
           this.infoBusy--;
           return err(ST.E_BUSY);
         }
-        const flags = this.staged ? 2 : 0;
+        const flags = (this.staged ? 2 : 0) | (this.logSink ? 8 : 0);
         return ok(
           concat(
             Uint8Array.of(0, 1, 0x02, 0x04),
@@ -122,6 +167,7 @@ export class FakeDevice implements DkTransport {
             this.imageId ? Uint8Array.from(Buffer.from(this.imageId, 'hex')) : [],
             this.imageId && this.svcAbi !== null ? be32(this.svcAbi) : [],
             this.imageId && this.svcAbi !== null && this.fwId ? Uint8Array.from(Buffer.from(this.fwId, 'hex')) : [],
+            this.bootReports ? this.bootReportBytes() : [],
           ),
         );
       }
@@ -133,7 +179,7 @@ export class FakeDevice implements DkTransport {
           ...[...this.dirs].map((d): [string, Uint8Array, boolean] => [d, new Uint8Array(0), true]),
         ]
           .filter(([p]) => p.startsWith(prefix))
-          .sort(([a], [b]) => (a < b ? -1 : 1));
+          .toSorted(([a], [b]) => (a < b ? -1 : 1));
         const page = all.slice(first, first + this.pageSize);
         return ok(
           concat(
@@ -233,6 +279,32 @@ export class FakeDevice implements DkTransport {
         this.pending = 1;
         this.loaded = this.selection.map((p) => `mod:${p}`);
         return ok();
+      case CMD.LOAD:
+      case CMD.UNLOAD:
+      case CMD.RELOAD: {
+        // the live jobs: queued at once, finished after `jobPolls` RELOAD_STATE polls; E_BUSY while one runs, E_LOADED for a load of a loaded path, E_NOT_FOUND for an unload or reload of one that is not
+        if (this.job.phase === 1) return err(ST.E_BUSY);
+        const [path] = this.pathOf(body);
+        const name = `mod:${path}`;
+        const isLoaded = this.loaded.includes(name);
+        if (cmd === CMD.LOAD && isLoaded) return err(-10);
+        if (cmd !== CMD.LOAD && !isLoaded) return err(-1);
+        const ok0 = this.jobResult === 0;
+        if (ok0 && cmd === CMD.LOAD) this.loaded.push(name);
+        if (ok0 && cmd === CMD.UNLOAD) this.loaded = this.loaded.filter((n) => n !== name);
+        if (ok0) this.changes++;
+        const op = cmd === CMD.LOAD ? 1 : cmd === CMD.UNLOAD ? 2 : 3;
+        this.job = { phase: 1, result: this.jobResult, unloaded: cmd !== CMD.LOAD && (ok0 || op === 3), op };
+        this.jobPolls = Math.max(this.jobPolls, 1);
+        return ok();
+      }
+      case CMD.RELOAD_STATE: {
+        if (this.job.phase === 1 && --this.jobPolls <= 0) this.job.phase = 2;
+        const j = this.job;
+        return ok(
+          concat([j.phase], be32(j.result >>> 0), [0, j.unloaded ? 1 : 0, j.op], be32(this.changes), be32(this.blocks)),
+        );
+      }
       case CMD.MODULES: {
         // the second body byte: bit 1 asks for the kinds form (a kind byte after the index; the record number is the index), as a device with PAGED_LISTS answers it
         const kinds = ((body[1] ?? 0) & 2) !== 0;
@@ -304,6 +376,11 @@ export class FakeDevice implements DkTransport {
         ];
         const u16 = (n: number) => [n >> 8, n & 255];
         return ok(concat(u16(pools.length), u16(0), u16(pools.length), ...pools));
+      }
+      case SERVICE_CMD.LOGCFG: {
+        // op 0 reads, op 1 sets the default level and the 8 module records; the reply is the state after it
+        if (body[0] === 1) this.logConfig = [...body.subarray(1, 10)];
+        return ok(Uint8Array.from([...this.logConfig, 1]));
       }
       case SERVICE_CMD.LOG: {
         const from = new DataView(body.buffer, body.byteOffset).getUint32(0);

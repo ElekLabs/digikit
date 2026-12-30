@@ -16,13 +16,18 @@ struct FlatBitmap {
     mask: u32,
 }
 
-/// The cell paint's bitmap as the destination of the blit.
-struct Canvas {
+/// A firmware bitmap as the destination of a blit: the cell paint's bitmap, or the clipped bitmap of a native page.
+pub struct BitmapStock {
     bitmap: *mut u8,
     blit: BlitFn,
 }
+impl BitmapStock {
+    pub fn new(bitmap: *mut u8, blit: BlitFn) -> Self {
+        BitmapStock { bitmap, blit }
+    }
+}
 
-impl Stock for Canvas {
+impl Stock for BitmapStock {
     fn blit(&mut self, b: &Blit<'_>) {
         // the source is a one-band bitmap, of the canvas's own vtable
         let vptr = unsafe { core::ptr::read_volatile(self.bitmap as *const u32) };
@@ -31,10 +36,16 @@ impl Stock for Canvas {
             width: b.columns.len() as u32,
             height: b.height,
             bands: 1,
+            // ast-grep-ignore: no-raw-device-address -- device only: the frames are in a module image for the firmware blit; bitmap takes no dkrt-abi edge (it would move the constants of the objects)
             pixels: b.columns.as_ptr() as usize as u32,
+            // ast-grep-ignore: no-raw-device-address -- device only, as above
             mask: b.mask.as_ptr() as usize as u32,
         };
         // a firmware that has no such function leaves its address 0 (the black box keeps the test: the address of a linked function is never 0 to the compiler)
+        #[allow(
+            clippy::fn_to_numeric_cast_any,
+            reason = "the address of a function the firmware may not have, as the word the linker left (0 or not); a pointer cast moves the objects of the services that blit"
+        )]
         if core::hint::black_box(self.blit as usize) != 0 {
             unsafe {
                 (self.blit)(
@@ -74,10 +85,7 @@ pub struct KnobCall {
 pub unsafe fn knob(call: KnobCall, entry: Option<Entry>, blit: BlitFn, stock: StockKnobFn) {
     if let Some(entry) = entry {
         if let Some(shape) = Shape::read(entry.glyph) {
-            let mut canvas = Canvas {
-                bitmap: call.bitmap,
-                blit,
-            };
+            let mut canvas = BitmapStock::new(call.bitmap, blit);
             draw(
                 &shape,
                 entry.min,
@@ -91,6 +99,10 @@ pub unsafe fn knob(call: KnobCall, entry: Option<Entry>, blit: BlitFn, stock: St
         }
     }
     // a firmware that has no such function leaves its address 0
+    #[allow(
+        clippy::fn_to_numeric_cast_any,
+        reason = "the address of a function the firmware may not have, as the word the linker left (0 or not); a pointer cast moves the objects of the services that blit"
+    )]
     if core::hint::black_box(stock as usize) != 0 {
         stock(
             call.this,

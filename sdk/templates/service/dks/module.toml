@@ -5,56 +5,43 @@ name = "__NAME__ service"
 category = "core"
 role = "service"
 service = "__NAME__"
+# No `callback_order` here: the service comes after every service that has one. Set it only when the service must come before another: it
+# places the service in the attach of a module's records (detach runs the other way round) and in a hook chain that two services share.
+# A wrong number attaches a service before one it reads from, or runs the steps of a chain in the wrong order. Taken: samples 100,
+# machines 200, fx 300, lfo 400, shortcuts 500, project 600, sequencer 700 (docs/ARCHITECTURE.md "Callback order").
 type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "The __NAME__ service of the runtime as a service file"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
-# What the service owns (docs/plans/extensibility.md section 6): the record kinds it checks, applies and removes, and the pools modules claim from. A service with none says so.
-# `patchkit gen` writes the kind tables of the SDK and the catalogue (sdk/gen/catalogue.json) from these lines; the packer writes the pools into the header table of the file and derives the
-# claims of a module from its records (`claims`: units of a pool of this service that one record takes).
-#
-# [[service.record]]
-# name = "thing"          # the kind is named by it in a module's `[[record]]` (`generic = true`) and in the generated tables
-# kind = 1                # a number of this service: each service numbers its kinds from 1
-# len = 24                # the whole record, the 8-byte head included
-# claims = { things = 1 }
-# dsp = "voice"          # optional: the DSP code of a module binds to this kind ("voice": its voices name a key of it; "fx": it has one effect record per key)
-#
-# [[service.resource]]
-# name = "things"
-# limit = "profile:thing_slots"   # a number, `profile:<key>` (a key of `[limits]` in devices/*.toml), `table:<name>` (a platform table) or `init` (the service reports it from `declare`)
-# limit_kind = "budget"           # why the limit is what it is: format, physical, budget or slots
-# label = "THNG"                  # at most 4 characters, for the device menu
-# unit = "things"                 # what one unit is, for the catalogue
-#
-# `aggregate = "max"` with `scale` and `draws_from = "core.dsp_cost"` make a pool counted by the largest claim and charged to the core's DSP time (see services/machines).
+# What the service owns (docs/plans/extensibility.md section 6): the record kinds it checks, applies and removes, and the pools that modules claim from.
+[[service.record]]
+name = "__NAME___item"   # one big-endian key word (not 0); a module emits it with `dk_record_add`
+kind = 1                 # a number of this service: each service numbers its kinds from 1
+len = 12                 # the whole record, the 8-byte head included
+generic = true
+claims = { items = 1 }
 
-# The functions the file exports to other modules are not listed here: they are the `provided = true` imports of the service in sdk/sdk.toml (`patchkit gen` writes
-# `dks/src/gen_exports.rs`, and `service!` takes `exports = gen_exports::exports()`).
-#
-# A hook (ports/fw/*.toml) for each device that has it: `entry` is the routine of `dks/src/hooks.rs`; without `devices` the hook is for every device; `when = { sample_pool = "ddr" }` limits it to the devices whose `[capabilities]` key has the word, and
-# `optional = true` marks a hook only some firmwares have (it installs where the port declares its site). Each [[hook]]
-# is also an entry of the `hooks = [...]` list of `service!`, with the same filter (`patchkit service-check` compares both per device).
-#
-# [[hook]]
-# name = "cf.x.hook.y"
-# entry = "x_hook_y"
-# devices = ["dt2"]
-#
-# A fill: the pointer slot of a fixed firmware site (an adapter's `[[slot]]`); a loaded file fills it with the address of its routine. `devices` limits it to one
-# device. Each [[fill]] is an entry of the `fills = [...]` list of `service!`.
-#
-# [[fill]]
-# slot = "x_slot"
-# entry = "x_fill"
-# devices = ["dn2"]
+[[service.resource]]
+name = "items"           # items the modules hold together
+title = "items the modules hold together"
+limit = 4                # or "device:NAME", "chain:PLACE" (docs/design/module-limits.md); the code holds it too (`ITEMS`), the suite compares
+limit_kind = "budget"    # why the limit is what it is: format, physical, budget or slots
+label = "ITEM"           # at most 4 characters, for the device menu
+unit = "items"
+
+# The resident query entry (the `Query` part of `service!`): a resident app lists what the service holds. It is no SDK call. `patchkit gen` needs it for a service that
+# `sdk/decl` does not name yet.
+[[export]]
+name = "dk_service_query_v1"
 
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack __ID__`): the file is `__NAME__.dks`.
 [[object]]

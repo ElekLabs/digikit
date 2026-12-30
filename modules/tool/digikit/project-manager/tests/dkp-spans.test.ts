@@ -82,7 +82,7 @@ describe('the project file highlighter against the dkp vectors', () => {
     expect(kindAt(spans, 0)).toBe('magic');
     expect(kindAt(spans, 38)).toBe('crc');
     expect(kindAt(spans, 42)).toBe('section');
-    expect(spans[spans.length - 1].end).toBe(50);
+    expect(spans.at(-1)?.end).toBe(50);
     expect(kindAt(spans, 60)).toBeUndefined();
   });
 
@@ -93,7 +93,7 @@ describe('the project file highlighter against the dkp vectors', () => {
     new DataView(lying.buffer).setUint32(34, lying.length);
     const spans = dkpSpans(lying)!;
     const owner = of(spans, 'owner')[0];
-    expect(owner.end).toBeLessThanOrEqual(42 + 3 + 4);
+    expect(owner?.end).toBeLessThanOrEqual(42 + 3 + 4);
     let at = 42;
     let seed = 7;
     const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8;
@@ -155,7 +155,7 @@ describe('the decoded fields and checksum against the dkp vectors', () => {
       const original = bytesOf(vector.hex);
       for (const at of [0x09, 30, 38, original.length - 1].filter((i) => i < vector.used)) {
         const bytes = original.slice();
-        bytes[at] ^= 0x01;
+        bytes[at] = (bytes[at] ?? 0) ^ 0x01;
         const decoded = decodeDkp(bytes);
         // a flipped magic or version byte is no known file at all; the others decode and fail the checksum
         if (decoded) expect(decoded.checksum, `${vector.name} at ${at}`).toBe('mismatch');

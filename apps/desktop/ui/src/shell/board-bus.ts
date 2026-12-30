@@ -114,7 +114,7 @@ export function routeBuses(
         }
       }
     }
-    return choices.sort((a, b) => a.cost - b.cost);
+    return choices.toSorted((a, b) => a.cost - b.cost);
   };
   /** Routes the whole bus to the best window of `choices`; false when none of the nearest parts can be reached. */
   const attempt = (pinIndex: number, choices: Choice[], maxParts: number, limit: number): boolean => {
@@ -171,7 +171,7 @@ export function routeBuses(
   route(
     pins
       .map((_, i) => ({ i, d: nearest(i) }))
-      .sort((a, b) => a.d - b.d)
+      .toSorted((a, b) => a.d - b.d)
       .map(({ i }) => i),
   );
 }

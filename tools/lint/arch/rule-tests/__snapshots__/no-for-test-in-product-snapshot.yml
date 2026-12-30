@@ -1,0 +1,22 @@
+id: no-for-test-in-product
+snapshots:
+  'fn make_for_test() -> u32 { 0 }':
+    labels:
+      - source: fn make_for_test() -> u32 { 0 }
+        style: primary
+        start: 0
+        end: 31
+      - source: make_for_test
+        style: secondary
+        start: 3
+        end: 16
+  "impl Owner {\n    pub fn open_row_for_test(&mut self) {}\n}\n":
+    labels:
+      - source: pub fn open_row_for_test(&mut self) {}
+        style: primary
+        start: 17
+        end: 55
+      - source: open_row_for_test
+        style: secondary
+        start: 24
+        end: 41

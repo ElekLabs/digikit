@@ -104,12 +104,13 @@ impl Engine {
                 JobKind::Until(Until::Elapsed(n)) => runtime.instructions_until(*n),
                 JobKind::Until(Until::Icount(n)) => n.saturating_sub(icount),
                 JobKind::Until(Until::Frames(_)) => budget,
+                JobKind::Sample(sampler) => runtime.instructions_until(sampler.next_at()),
                 JobKind::Boot { limit, .. } => limit.saturating_sub(icount),
                 JobKind::Checkpoint(job) => job.budget(icount),
             });
         }
         if let Some(next) = self.schedule.first() {
-            budget = budget.min(runtime.instructions_until(next.at));
+            budget = budget.min(next.icount.saturating_sub(icount));
         }
         let snapshot = runtime.step_chunk(budget.max(1) as u32);
         self.watch(&snapshot.status, patch_booting, observe);

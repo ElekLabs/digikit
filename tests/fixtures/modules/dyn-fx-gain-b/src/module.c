@@ -1,17 +1,31 @@
-/* The effect of test/dyn-fx-gain-b: one effect `gain` with one knob, declared with builder calls in init.
+/* The effect of test/dyn-fx-gain-b: one effect `gain` with one knob, declared by tables.
    Tab GNB. GAIN is p0, 0 to 1.27: the shown value 0 .. 127 is the gain in percent, so the default 25 is 0.25.
    The MIX knob starts at 64. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
-#include "module_ids.h"
+#include <dk/platform/declaration.h>
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_GAIN, "Test Gain B", "GNB");
-    dk_fx_set_mix(fx, 64);
-    dk_page *p = dk_fx_add_page(fx, "Test Gain B", "GNB");
-    dk_fx_page_add_param(p, "Gain", "GAIN", DK_PERCENT, 0.0f, 1.27f, 0.25f);
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def),
+     .id = "gain",
+     .label = "Test Gain B",
+     .short_label = "GNB",
+     .mix_def = 64,
+     .flags = DK_EFFECT_MIX_SET},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "gain",
+     .unit = "gain",
+     .label = "Gain",
+     .short_label = "GAIN",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.27f,
+     .dsp_def = 0.25f},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];

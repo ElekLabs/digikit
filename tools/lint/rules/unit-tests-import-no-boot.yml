@@ -1,0 +1,48 @@
+# A unit or contract test runs without firmware, so it imports nothing that can start a daemon or boot firmware. Each package keeps that code behind
+# one entry point: `@digi/test-support/device` (the sub-paths `device/*`, and the directory `src/device/`), `@digi/control-client/daemon` (and the
+# directory `src/daemon/`), and `tests/regression/device/`. A `*.device.test.ts`, a `*.rig.test.ts` (the SHARC rig) and a `*.integration.test.ts`
+# (built artifacts) may import them; any other `*.test.ts` fails, whether it imports statically, with `import()`, with `export ... from` or mocks the
+# module with `vi.mock`. A type-only import loads nothing and stays. The owner packages' own `tests/` are exempt (they test the helpers behind the entry with fakes), and a test of one helper is dropped by tools/lint/test-contract.mjs, which
+# counts the rest against config/test-contract-baseline.json (ast-grep keeps no baseline). docs/TESTING.md "Test files".
+id: unit-tests-import-no-boot
+language: TypeScript
+severity: error
+message: A unit or contract test imports a device or daemon entry point; only a `*.device.test.ts`, `*.rig.test.ts` or `*.integration.test.ts` may.
+files:
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+ignores:
+  - '**/*.device.test.ts'
+  - '**/*.rig.test.ts'
+  - '**/*.integration.test.ts'
+  # the owners' own tests of the helpers they keep behind the entry (fakes, no firmware)
+  - 'packages/test-support/tests/**'
+  - 'packages/control-client/tests/**'
+  - '**/node_modules/**'
+  - 'dist/**'
+  - 'out/**'
+rule:
+  kind: string_fragment
+  regex: '^(@digi/test-support/device(/.*)?|@digi/control-client/daemon|(.*/)?device/[^/]+|(.*/)?daemon/(index|daemon|supervisor)(\.ts)?|(.*/)?device)$'
+  inside:
+    kind: string
+    stopBy: end
+    any:
+      - inside:
+          kind: import_statement
+          not:
+            regex: '^import type\b'
+      - inside:
+          kind: export_statement
+          not:
+            regex: '^export type\b'
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            any:
+              - pattern: import($$$)
+              - pattern: vi.mock($$$)
+              - pattern: vi.doMock($$$)
+              - pattern: vi.importActual($$$)
+              - pattern: vi.importMock($$$)

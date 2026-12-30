@@ -3,7 +3,7 @@ use crate::package::module_ui::{QUERIES_MAX, WIRE_ENTRY_SIZE, WIRE_METHOD_OFFSET
 use crate::transport::{DKRT_UPLOAD_LAST, RBODY};
 use core::ptr::{addr_of, null_mut, read_volatile};
 use core::slice;
-use dkrt_sdk::proto::{CMD_MODULES, CMD_MODULE_UI, E_SET_VALUE};
+use dkrt_sdk::proto::{CMD_MODULES, CMD_MODULE_UI, CMD_RELOAD_STATE, E_SET_VALUE};
 
 // The MODULE_UI verbs (the registry keeps them private).
 const GET: u8 = 1;
@@ -11,7 +11,7 @@ const PUT: u8 = 2;
 
 const PATH: &[u8] = b"modules/settings-a.dkm\0";
 // V2: the text setting boot, the integer gain (0 to 100, 2 decimals, "dB", default 50), the boolean enabled and the choice mode (Off, Soft, Hard; default Soft).
-const SCHEMA: &[u8] = b"\x02\x0dBoot settings\x04\x04boot\x0aBoot value\x10\x00\x00\x04gain\x04Gain\x04\x02\x00\x00\x00\x00\x00\x00\x00\x00d\x00\x00\x00\x01\x02\x00\x00\x002\x02dB\x07enabled\x07Enabled\x01\x03\x00\x01\x04mode\x04Mode\x01\x04\x00\x03\x01\x03Off\x04Soft\x04Hard";
+const SCHEMA: &[u8] = b"\x02\x0dBoot Settings\x04\x04boot\x0aBoot value\x10\x00\x00\x04gain\x04Gain\x04\x02\x00\x00\x00\x00\x00\x00\x00\x00d\x00\x00\x00\x01\x02\x00\x00\x002\x02dB\x07enabled\x07Enabled\x01\x03\x00\x01\x04mode\x04Mode\x01\x04\x00\x03\x01\x03Off\x04Soft\x04Hard";
 const GAIN: u8 = 1;
 const MODE: u8 = 3;
 
@@ -132,11 +132,23 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
         );
         loader.phase = Phase::Boot;
         unsafe {
+            let empty = loader.changes;
             assert_eq!(
                 loader.load(PATH.as_ptr()),
                 OK,
                 "{}: load settings-a",
                 dev.name
+            );
+
+            let loaded = loader.changes;
+            assert_ne!(loaded, empty, "{}: a load moves the number", dev.name);
+            // the reply a host reads the number from (the device's loader is not this one: its words are the boot's)
+            crate::hooks::command_run(CMD_RELOAD_STATE, 9, null_mut(), [].as_ptr(), 0);
+            assert_eq!(read_volatile(addr_of!(DKRT_UPLOAD_LAST)), OK);
+            let reply = slice::from_raw_parts((addr_of!(RBODY) as *const u8).add(1 + 8), 8);
+            assert_eq!(
+                reply[..4],
+                crate::package::loader::change_number().to_be_bytes()
             );
 
             // The same MODULES entry Workbench uses to address DESCRIBE.
@@ -164,9 +176,15 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
             assert_eq!(slice::from_raw_parts(body, SCHEMA.len()), SCHEMA);
 
             assert_eq!(
-                loader.release_record(0),
+                loader.package_stop(dkrt_abi::package::PackageId(0)),
                 OK,
                 "{}: unload settings-a",
+                dev.name
+            );
+            assert!(loader.package_free(dkrt_abi::package::PackageId(0)));
+            assert_ne!(
+                loader.changes, loaded,
+                "{}: an unload moves the number",
                 dev.name
             );
             crate::hooks::command_run(
@@ -272,11 +290,12 @@ fn the_packed_typed_settings_accept_a_valid_write_refuse_an_invalid_one_and_flag
                 dev.name
             );
             assert_eq!(
-                loader.release_record(0),
+                loader.package_stop(dkrt_abi::package::PackageId(0)),
                 OK,
                 "{}: unload settings-a",
                 dev.name
             );
+            assert!(loader.package_free(dkrt_abi::package::PackageId(0)));
         }
     }
 }
@@ -343,17 +362,18 @@ fn the_packed_settings_fixture_registers_its_query_table_in_init() {
                 dev.name
             );
             assert_eq!(
-                loader.release_record(0),
+                loader.package_stop(dkrt_abi::package::PackageId(0)),
                 OK,
                 "{}: unload settings-a",
                 dev.name
             );
+            assert!(loader.package_free(dkrt_abi::package::PackageId(0)));
         }
     }
 }
 
-// V1, name "Project service user" (test/project-user), no settings.
-const USER_DESCRIPTOR: &[u8] = b"\x01\x14Project service user\x00";
+// V1, name "Project user" (test/project-user), no settings.
+const USER_DESCRIPTOR: &[u8] = b"\x01\x0cProject user\x00";
 
 /// What Workbench discovery reads: the MODULES record carries a UI instance, DESCRIBE of that instance returns the descriptor, and the query table is registered.
 unsafe fn assert_discoverable(dev: Dev, leaf: &str, descriptor: &[u8], queries: usize) {

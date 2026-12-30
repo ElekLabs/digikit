@@ -3,9 +3,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { budget, coreCounts, reserve, workCores } from '../resources.mjs';
+import { coreCounts, emulatorBudget, workCores } from '../resources.mjs';
 import { busyShare } from './machine.mjs';
-import { parseWorktreeBranches } from './mergelane.mjs';
 import { isClaudeSession, parseLsofCwd, parsePs, parsePsEnv, subtree, wantsCwd } from './processes.mjs';
 
 const SHELL = /^(\/bin\/|\/usr\/bin\/)?(zsh|bash|sh)(\s|$)/;
@@ -65,17 +64,20 @@ export const listWorktrees = () =>
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice(9));
 
-// Worktrees with their branches (the merge gate's lane is found by the PR's head branch).
-export const listWorktreeBranches = () => parseWorktreeBranches(git('worktree', 'list', '--porcelain') ?? '');
+// Branches of the worktrees from `git worktree list --porcelain`: [{ path, branch }] (detached ones have no branch).
+export const parseWorktreeBranches = (text) =>
+  text
+    .split('\n\n')
+    .map((block) => {
+      const lines = block.split('\n');
+      const dir = lines.find((l) => l.startsWith('worktree '))?.slice(9);
+      const ref = lines.find((l) => l.startsWith('branch '))?.slice(7);
+      return dir ? { path: dir, branch: ref?.replace(/^refs\/heads\//, '') } : undefined;
+    })
+    .filter(Boolean);
 
-// Head branch of a PR (`gh pr view`), undefined when gh is missing or fails.
-export const ghHeadRef = (pr) => {
-  const done = spawnSync('gh', ['pr', 'view', String(pr), '--json', 'headRefName', '-q', '.headRefName'], {
-    encoding: 'utf8',
-    timeout: 8000,
-  });
-  return done.status === 0 && done.stdout.trim() ? done.stdout.trim() : undefined;
-};
+// Worktrees with their branches (the lane labels).
+export const listWorktreeBranches = () => parseWorktreeBranches(git('worktree', 'list', '--porcelain') ?? '');
 
 // Working directories of the pids not in `cache` yet (a process keeps its cwd for the cases we read), one batched lsof.
 // Pids that left the process table are dropped from the cache.
@@ -138,8 +140,7 @@ export const collectDeps = async (
     cores,
     load: os.loadavg()[0],
     busy: busyShare(before, os.cpus(), cores),
-    capacity: budget(workCores(), process.env.DIGI_BUDGET).budget,
-    reserve: reserve(),
+    capacity: emulatorBudget(workCores(), process.env.DIGI_BUDGET).budget,
   };
 };
 

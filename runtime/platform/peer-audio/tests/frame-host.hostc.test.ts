@@ -1,40 +1,26 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { buildCHarness } from "@digi/test-support/c-harness";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
 const directory = import.meta.dirname;
 
 test("the peer plays voices from the stock frame, guards them, and acknowledges the submitting ticket", () => {
-  const build = mkdtempSync(join(tmpdir(), "peer-audio-host-"));
-  try {
-    const binary = join(build, "frame-host");
-    execFileSync(
-      "cc",
-      [
-        "-std=c11",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-DPEER_AUDIO_HOST_TEST",
-        "-I",
-        join(directory, "../../../../sdk/include"),
-        "-I",
-        join(directory, "../../../../ports/bindings/include"),
-        join(directory, "frame-host.c"),
-        join(directory, "../src/peer/frame.c"),
-        join(directory, "../src/main/transport.c"),
-        // the native square-wave voice with fault triggers that this host test drives
-        join(directory, "square-voice.c"),
-        "-o",
-        binary,
-      ],
-    );
-    execFileSync(binary, { timeout: 120_000 });
-  } finally {
-    rmSync(build, { recursive: true, force: true });
-  }
+  buildCHarness({
+    sources: [
+      join(directory, "frame-host.c"),
+      join(directory, "../src/peer/frame.c"),
+      join(directory, "../src/main/transport.c"),
+      join(directory, "../src/main/pump.c"),
+      join(directory, "../src/main/peer_link.c"),
+      join(directory, "../src/main/peer_heartbeat.c"),
+      join(directory, "../src/main/playhead.c"),
+      // the native square-wave voice with fault triggers that this host test drives
+      join(directory, "square-voice.c"),
+    ],
+    includes: [join(directory, "../../../../sdk/include"), join(directory, "../../../../ports/bindings/include")],
+    defines: ["PEER_AUDIO_HOST_TEST"],
+  }).run({ timeoutMs: 120_000 });
 });
 
 test("the copied receiver refers only to symbols relative to itself", () => {

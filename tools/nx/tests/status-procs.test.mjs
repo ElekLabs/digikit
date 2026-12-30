@@ -1,41 +1,15 @@
-// Process grouping and attribution, the outside-load alert rules, the "other" CPU split and the merge slot queue text,
+// Process grouping and attribution, the outside-load alert rules, and the "other" CPU split,
 // over fake process tables and samples. No process is read.
 import { describe, expect, it } from 'vitest';
 import { AlertState } from '../status/alerts.mjs';
-import { queueEntry } from '../status/mergeslot.mjs';
 import { parsePs, parsePsEnv } from '../status/processes.mjs';
 import { groupProcesses, outsideGroups } from '../status/proctop.mjs';
 import { splitOther } from '../status/web/layout.js';
-import { formatQueue, formatQueueEntry } from '../status/web/queue.js';
 import { topRow } from '../status/web/topprocs.js';
 import { alertCards } from '../status/web/alertcards.js';
 
 const A = '/lanes/alpha';
 const proc = (pid, ppid, cpu, command, ageS = 100) => ({ pid, ppid, cpu, rssKb: 0, ageS, command });
-
-describe('merge slot queue text', () => {
-  it('formats objects, strings and numbers', () => {
-    expect(formatQueueEntry({ by: 'digitakt2-c0', pr: 913, paused: true })).toBe('#913 (digitakt2-c0) paused');
-    expect(formatQueueEntry({ by: 'test-architecture', pr: null, branch: 'fix/x' })).toBe('fix/x (test-architecture)');
-    expect(formatQueueEntry({ by: 'someone' })).toBe('someone');
-    expect(formatQueueEntry({ pr: 7 })).toBe('#7');
-    expect(formatQueueEntry('plain')).toBe('plain');
-    expect(formatQueueEntry(912)).toBe('#912');
-    expect(formatQueue([{ by: 'a', pr: 1 }, 2, 'c'])).toBe('#1 (a), #2, c');
-    expect(formatQueue(undefined)).toBe('');
-  });
-
-  it('reads the writer entries as objects and tolerates strings and numbers', () => {
-    expect(queueEntry({ by: 'a', pr: 1, paused: true, extra: 1 })).toEqual({
-      by: 'a',
-      pr: 1,
-      branch: undefined,
-      paused: true,
-    });
-    expect(queueEntry(5)).toEqual({ pr: 5 });
-    expect(queueEntry('s')).toEqual({ by: 's' });
-  });
-});
 
 describe('ps environment', () => {
   it('reads the tty and the Nx task of each process', () => {
@@ -125,24 +99,16 @@ describe('outside load alerts', () => {
 
   it('fires after a minute at 2 cores or more, naming the process, and resets below 2', () => {
     const state = new AlertState();
-    const waiting = [{ lane: A, target: 't', reason: 'idle 1.0 < 7' }];
-    expect(ids(state.observe(sample(T0, [group('yes', 6.9)], waiting)))).toEqual([]);
-    expect(ids(state.observe(sample(T0 + 60_000, [group('yes', 6.9)], waiting)))).toEqual([]);
-    const fired = state.observe(sample(T0 + 61_000, [group('yes', 6.9)], waiting));
+    expect(ids(state.observe(sample(T0, [group('yes', 6.9)])))).toEqual([]);
+    expect(ids(state.observe(sample(T0 + 60_000, [group('yes', 6.9)])))).toEqual([]);
+    const fired = state.observe(sample(T0 + 61_000, [group('yes', 6.9)]));
     expect(fired).toHaveLength(1);
     expect(fired[0]).toMatchObject({
       id: 'outside-cpu',
-      text: 'yes ×11 uses 6.9 cores outside any lane; gate tasks wait on machine busy',
+      text: 'yes ×11 uses 6.9 cores outside any lane',
     });
     expect(ids(state.observe(sample(T0 + 70_000, [group('yes', 1.9)])))).toEqual([]);
     expect(ids(state.observe(sample(T0 + 140_000, [group('yes', 6.9)])))).toEqual([]);
-  });
-
-  it('leaves out the gate clause when nothing waits on the machine', () => {
-    const state = new AlertState();
-    state.observe(sample(T0, [group('yes', 3)]));
-    const [a] = state.observe(sample(T0 + 90_000, [group('yes', 3)]));
-    expect(a.text).toBe('yes ×11 uses 3.0 cores outside any lane');
   });
 
   it('gives Spotlight indexers their own softer card above one core, with no wait', () => {

@@ -1,4 +1,4 @@
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { rigPlan, type RigPlan } from '../emulator/devices.ts';
 import type { PatchExec } from './runtime-plan.ts';
 import type { RigImageRequest } from './rig-options.ts';

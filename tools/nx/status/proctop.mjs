@@ -54,7 +54,7 @@ export const groupProcesses = ({ procs, worktrees, roots, exclude = [], extra = 
         tty: extra[best.pid]?.tty,
       };
     })
-    .sort((a, b) => b.cores - a.cores);
+    .toSorted((a, b) => b.cores - a.cores);
 };
 
 export const topProcesses = (input, count = TOP_ROWS) => groupProcesses(input).slice(0, count);

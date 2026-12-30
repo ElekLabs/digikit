@@ -14,10 +14,9 @@ import pytest
 from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
+from tools.control import emu_session as pk_harness  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.device.dkupload import EmuTransport, Uploader  # noqa: E402
-from tools.emulator import card_check  # noqa: E402
-from tools.patchkit import pk_harness  # noqa: E402
 
 pytestmark = pytest.mark.integration
 
@@ -41,9 +40,8 @@ def test_the_runtime_boots_and_answers_info(device, version):
             "auto_no": True,
         }
         if device == "dt2":
-            samples = pk_harness.OUT / "samples"
-            card_check.make_samples(samples)
-            params["card"] = emu.call("card.load", dir=str(samples))["card"]
+            folder = pk_harness.cell_card_folder(device)
+            params["card"] = emu.call("card.load", dir=str(folder))["card"]
         started = time.monotonic()
         report = emu.call("firmware.load", **params)
         load_s = time.monotonic() - started

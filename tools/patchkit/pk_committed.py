@@ -1,24 +1,23 @@
 """The records a module committed on the emulated device, as `module:check` and conformance use them (docs/plans/sdk.md 6.4).
 
-A module declares its machines, parameters and pages with builder calls in `init`, so nothing in the repository lists them. The
+A module declares its machines, parameters and pages in tables, so nothing in the repository lists them. The
 runtime's `MODULE_COMMIT` event names the record block it wrote; `tools/devtools/commit_records.ts` boots a device, reads that block from
-emulator memory and decodes it with `patchkit records --json` (the one decoder of the record format). This file runs that tool and turns its
+emulator memory and decodes it with `patchkit records --json`, `patchkit-tools records --problems` judges it (the one decoder of the record format). This file runs that tool and turns its
 output into what the callers need:
 
   * `committed(mid, device)`: the decoded records of module MID on DEVICE;
   * `uses(per_device)`: the `[uses.<device>]` counts, one table per device;
-  * `gallery(mid, machine_ids, per_device)`: `build/gen/gallery.json` in the schema `patchkit gen` writes for a major-2 module;
+  * `gallery(mid, machine_ids, knob_ids, per_device)`: `build/gen/gallery.json` in the schema `patchkit gen` writes for a major-2 module;
 
 Conformance (`pk_conform._params`) reads that gallery.json, so it gets its cases (slot, min, max, default) from the committed rows too.
 
-The rows carry names, not the ids of the old declarations, so a parameter's id here is its name in lower case (`Detune` is `detune`), with
-the slot appended when two share a name.
+The rows carry names and no ids, so the ids of the knobs come from the declaration: the module's `declared_ids.txt`, which the pack of the
+module has just held against its table. The rows are in the order of the machines, and the knobs of one machine in table order.
 """
 
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -34,6 +33,7 @@ def committed(
     device: str,
     dkm: Path,
     patchkit: str,
+    patchkit_tools: str,
     binary: str | None = None,
     debug_dkm: Path | None = None,
     services: list[Path] | None = None,
@@ -42,7 +42,7 @@ def committed(
     DEBUG_DKM is the packed debug module the device boots with; without it the tool reads `dist/modules/<device>/debug.dkm`.
     SERVICES are the files the module needs on the card: the packed `.dks` files go to `services/<name>.dks` and a `.dkport` file to `ports/<name>.dkport`."""
     cmd = [
-        "node", CLI, "--device", device, "--module", mid, "--dkm", str(dkm), "--patchkit", patchkit,
+        "node", CLI, "--device", device, "--module", mid, "--dkm", str(dkm), "--patchkit", patchkit, "--patchkit-tools", patchkit_tools,
         *(["--binary", binary] if binary else []),
         *(["--debug-dkm", str(debug_dkm)] if debug_dkm else []),
         *[a for s in services or [] for a in (("--port", str(s)) if s.suffix == ".dkport" else ("--service", str(s)))],
@@ -81,17 +81,6 @@ def _fx_rows(d: dict[str, Any]) -> dict[str, int]:
     }
 
 
-def _ids(params: list[dict[str, Any]]) -> list[str]:
-    base = [
-        re.sub(r"[^a-z0-9]+", "_", p["name"].lower()).strip("_") or "param"
-        for p in params
-    ]
-    return [
-        b if base.count(b) == 1 else f"{b}_{p['slot']}"
-        for b, p in zip(base, params, strict=True)
-    ]
-
-
 PARAM_CODE = 0x80000000  # a knob code with this bit set names parameter row `code & 0x7fffffff`; any other nonzero code is a stock parameter
 
 
@@ -112,9 +101,21 @@ def _knobs(
     return out
 
 
+def knob_ids(declared_ids: str, machine_ids: list[str]) -> list[str]:
+    """The ids of the knobs of MACHINE_IDS in the order of their parameter rows, from the text of `declared_ids.txt`."""
+    lines = [line.split() for line in declared_ids.splitlines()]
+    return [
+        words[2]
+        for machine in machine_ids
+        for words in lines
+        if words[:2] == ["parameter", machine]
+    ]
+
+
 def gallery(
     module: str,
     machine_ids: list[str],
+    ids: list[str],
     per_device: dict[str, dict[str, Any]],
     models: dict[str, dict[str, int]],
     fx_ids: list[str] | None = None,
@@ -122,12 +123,12 @@ def gallery(
     """`build/gen/gallery.json` of a module from its committed rows. MACHINE_IDS are the `[[machine]]` ids of module.toml, in the order of the
     machine rows; MODELS gives per device the knob (`slot_base`, `count` and `to`, devices/*.toml `[modules.knobs]`). FX_IDS are the `[[fx]]`
     ids in the order of the effect records; the effects of the first device (a record is the same on both) are listed under `effects`.
+    IDS are the knob ids in row order (`knob_ids`), one for each parameter row.
     A parameter the machine latches at note-on gets `latched_word` (its word in the machine), from the `latched` masks `commit_records.ts` reads."""
     machines: list[dict[str, Any]] = []
     params_out: dict[str, list[dict[str, Any]]] = {}
     for dev, data in per_device.items():
         rec = data["records"]
-        ids = _ids(rec["params"])
         params_out[dev] = [
             {
                 "id": i,

@@ -28,7 +28,7 @@ def test_smp_is_latched_but_other_parameter_words_remain_live(device):
     s.start(params={"play": FWD_L})
     s.step(1)
     changed = {
-        "sample": 5 << 8,
+        "smp": 5 << 8,
         "start": 12 << 8,
         "end": 100 << 8,
         "play": REV_L,
@@ -40,7 +40,9 @@ def test_smp_is_latched_but_other_parameter_words_remain_live(device):
     called = nw(r.built.data["_dv_call_params"])
     assert r.sess.peek(live) == 5 << 8
     assert r.sess.peek(called) == 2 << 8
-    for word, pid in enumerate(("start", "end", "play", "pitch"), 1):
+    # PITCH rides the stock TUNE knob (knob 0) on a device that has one: its word is pinned there, not live.
+    live_ids = ("start", "end", "play") + (("pitch",) if r.by_id["pitch"].knob else ())
+    for word, pid in enumerate(live_ids, 1):
         assert r.sess.peek(called + word) == changed[pid]
     # Entry 5 is empty: the new trigger latches SMP 5 and plays the nearest published entry below it (entry 2),
     # so its first block equals a fresh trigger on entry 2. Silence for no published entry is a rig case.

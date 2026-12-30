@@ -202,6 +202,19 @@ impl Lower {
         Some((t.src as u32, t.iv, addr == t.iv))
     }
 
+    /// The byte address of an absolute normal-word access to the word
+    /// address ADDR, known when the access is lowered (a 14a field): the
+    /// mapped byte address of a mapped word address, ADDR elsewhere. The
+    /// access itself then takes the path of every other constant address
+    /// (`mem_xfer_w`: the same windows, stores and decode watch).
+    pub fn g_abs_nw(&mut self, addr: Val) -> LR<Val> {
+        let Some(a) = self.konst_of(addr) else {
+            return refuse("absolute address not constant");
+        };
+        let byte = super::super::helper::map_address(a as u32);
+        Ok(self.ci(byte))
+    }
+
     /// A load of BYTES bytes (4: a normal word) at byte address ADDR.
     pub fn g_load(&mut self, addr: Val, bytes: u8, signed: bool) -> LR<Val> {
         let w = Width { bytes, signed };

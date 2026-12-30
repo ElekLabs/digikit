@@ -32,7 +32,7 @@ export const SAMPLES_DIR = 'out/runs/patchkit/samples';
 const filesUnder = (dir) =>
   walkFiles(dir)
     .map((p) => relative(dir, p))
-    .sort();
+    .toSorted();
 
 const isFile = (p) => {
   try {

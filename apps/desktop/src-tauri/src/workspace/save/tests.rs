@@ -6,9 +6,9 @@ use crate::workspace::{
         tests::{Card, base_sha, controller_checkpoint, document, edited, fixture},
     },
     location::Location,
-    resume::{Declined, QUIT_PATIENCE},
+    resume::{Declined, Monotonic, QUIT_PATIENCE},
 };
-use digi_control::firmware::sha256_hex;
+use digi_control::{cards::RESUME_KEY, firmware::sha256_hex};
 use serde_json::json;
 use std::{cell::RefCell, fs, path::Path, rc::Rc};
 
@@ -346,27 +346,27 @@ fn work_goes_to_the_working_folder_and_the_saved_folder_does_not_change_until_a_
 }
 
 #[test]
-fn a_quit_asks_only_for_the_overlay_and_ends_by_its_deadline() {
+fn a_quit_whose_checkpoint_runs_late_keeps_the_card_alone() {
     let app = App::new();
     let folder = fixture();
     let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
-    let started = std::time::Instant::now();
-    app.save(
+    *card.checkpoint.borrow_mut() = Some(Box::new(|_| Err(Declined::TimedOut)));
+    let mount = tempfile::tempdir().unwrap();
+    quit_save(
         &card,
-        folder.path(),
-        Target::Working,
-        &document(),
-        Mode::Overlay,
-        Some(QUIT_PATIENCE),
+        &app.workspaces(),
+        &app.slot(),
+        folder.path().into(),
+        document(),
+        Some(mount.path().join("card.img")),
+        QUIT_PATIENCE,
+        &Monotonic,
     )
     .unwrap();
-    assert!(started.elapsed() < QUIT_PATIENCE.total);
-    assert_eq!(card.asked.get(), 0);
-    let working = Location::working(&app.workspaces(), "fixture").unwrap();
-    let doc = working.read_document().unwrap();
-    assert!(working.has(&Blob::Overlay(
-        doc.emulator().unwrap().checkpoint().unwrap().into()
-    )));
+    assert_eq!(card.asked.get(), 1, "the running state is asked for");
+    let kept = working_of(&app, "fixture");
+    assert!(kept.read_document().unwrap().resume().is_none());
+    assert_eq!(overlay_of(kept.root()), [1, 2, 3]);
 }
 
 fn quit(app: &App, root: &Path, doc: &Document, card: Option<&Card>) -> Result<Written, String> {
@@ -379,11 +379,54 @@ fn quit(app: &App, root: &Path, doc: &Document, card: Option<&Card>) -> Result<W
         doc.clone(),
         card.map(|_| "live".into()),
         QUIT_PATIENCE,
+        &Monotonic,
     )
 }
 
 fn working_of(app: &App, id: &str) -> Location {
     Location::working(&app.workspaces(), id).unwrap()
+}
+
+#[test]
+fn a_quit_that_cannot_write_the_running_state_keeps_the_overlay_and_the_card_names_no_checkpoint() {
+    let app = App::new();
+    let folder = fixture();
+    let mount = tempfile::tempdir().unwrap();
+    let store = tempfile::tempdir().unwrap();
+    let card = Card::new(&"1".repeat(64), &[9, 9]);
+    let (m, s) = (mount.path().to_path_buf(), store.path().to_path_buf());
+    let identity = Rc::new(RefCell::new(String::new()));
+    *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
+        Ok(controller_checkpoint(
+            &m,
+            &s,
+            &[1, 2, 3],
+            (b"cf-state", b"dsp-state"),
+            &identity,
+        ))
+    }));
+    // the working folder has no place for the pair: a file is where its folder goes
+    let working = working_of(&app, "fixture");
+    working.create().unwrap();
+    fs::write(working.root().join("snapshots"), b"").unwrap();
+    quit_save(
+        &card,
+        &app.workspaces(),
+        &app.slot(),
+        folder.path().into(),
+        document(),
+        Some(mount.path().join("card.img")),
+        QUIT_PATIENCE,
+        &Monotonic,
+    )
+    .unwrap();
+    let kept = working.read_document().unwrap();
+    assert!(kept.resume().is_none());
+    assert!(
+        kept.emulator().unwrap().checkpoint().is_some(),
+        "the overlay is kept, not the document alone"
+    );
+    assert!(!mount.path().join(RESUME_KEY).exists());
 }
 
 #[test]

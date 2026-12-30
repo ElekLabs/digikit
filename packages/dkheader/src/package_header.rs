@@ -3,12 +3,13 @@
 
 use crate::{
     firmware::bind_entry_ok,
+    identity::{item_ok as item_ok_identity, DisplayName},
     keys::groups_ok,
     labels::label_ok,
     needs::flags_ok,
     resources::resource_ok,
     table::{item_bytes, tag, valid_tag, ENTRY_HEAD, HEAD, MAGIC, VERSION},
-    HeaderError, Resource,
+    HeaderError, Resource, TailRecipe, TAIL_BYTES,
 };
 
 pub(crate) fn u16_at(b: &[u8], at: usize) -> u16 {
@@ -42,6 +43,12 @@ impl<'a> PackageHeader<'a> {
             at += ENTRY_HEAD + len;
         }
         None
+    }
+
+    /// The items of the entry `t` as the table holds them: (item count, payload bytes); `None` when the table has no such entry. The bytes are the format's, read by whoever
+    /// owns the tag (`item_bytes` gives the size of a fixed item): the runtime's `CoreApi::header_items` copies them and parses nothing.
+    pub fn items(&self, t: u16) -> Option<(usize, &'a [u8])> {
+        self.entry(t)
     }
 
     /// The bytes of the whole table.
@@ -154,6 +161,12 @@ fn item_ok(tg: u16, body: &[u8], g: usize) -> bool {
             limit_kind: body[g + 11],
             ..Resource::default()
         })
+    } else if tg == tag::TAILS {
+        TailRecipe::read(&body[g + 4..g + TAIL_BYTES]).is_some()
+    } else if tg == tag::IDENTITY {
+        item_ok_identity(body, g)
+    } else if tg == tag::NAME {
+        DisplayName::read(&body[g..]).is_some()
     } else if tg == tag::LABELS {
         label_ok(&[body[g + 4], body[g + 5], body[g + 6], body[g + 7]])
     } else {

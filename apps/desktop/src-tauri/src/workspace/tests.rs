@@ -4,11 +4,15 @@ use super::{
         tests::{Card, edited},
     },
     capture::Mode,
+    commands::{discard_working, preserve},
     create::create_hardware,
     document::{Document, TargetKind},
+    location::Location,
+    mount::mount,
     save::{Save, Target, save},
     save_as::{SaveAs, save_as},
     unsaved::create_unsaved,
+    working::Places,
 };
 use digi_control::firmware::sha256_hex;
 use serde_json::json;
@@ -18,10 +22,10 @@ use std::{fs, path::Path};
 /// but does not run it.
 pub(super) fn tiny_firmware() -> Vec<u8> {
     let registry = device_profile::Registry::load().unwrap();
-    let info = patchkit::devdata::all()
+    let info = patchkit_firmware::devdata::all()
         .iter()
         .find(|d| {
-            patchkit::syx::Device::from_id(d.syx_id).is_ok()
+            patchkit_firmware::syx::Device::from_id(d.syx_id).is_ok()
                 && registry
                     .devices()
                     .iter()
@@ -79,7 +83,7 @@ fn fork(doc: &Document, id: &str, name: &str) -> Document {
 }
 
 #[test]
-fn a_workspace_keeps_its_fields_and_card_through_save_as_edit_save_and_open() {
+fn a_workspace_keeps_its_fields_and_card_through_save_as_save_open_and_revert() {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("state")).unwrap();
     let app = App { dir };
@@ -123,6 +127,43 @@ fn a_workspace_keeps_its_fields_and_card_through_save_as_edit_save_and_open() {
     let opened = open(written.root()).unwrap();
     assert_eq!(opened.document.name(), "Lifecycle");
     assert_eq!(opened.document.id(), "lifecycle");
+
+    // mount as `workspace_mount` does: the saved card, then an autosave of the firmware's changed card (`workspace_preserve`, then a save to
+    // the working folder); a mount of the document `workspace_read_working` answers prefers it, and Revert (`workspace_discard_working`)
+    // brings the saved card back
+    let places = |doc: &Document| {
+        Places::for_document(&app.workspaces(), &app.slot(), &opened.root, doc).unwrap()
+    };
+    let overlay = |doc: &Document| {
+        let mounted = mount(
+            &OpenWorkspace::new(opened.root.clone(), doc.clone()),
+            &places(doc),
+        )
+        .unwrap();
+        fs::read(mounted.dir.path().join("overlay.bin")).unwrap()
+    };
+    assert_eq!(overlay(&opened.document), [1, 2, 3]);
+    let running = Card::new(&fw_sha, &[4, 4]);
+    let mounted = mount(&opened, &places(&opened.document)).unwrap();
+    preserve(&running, &mounted.image).unwrap();
+    assert_eq!(
+        fs::read(mounted.dir.path().join("overlay.bin")).unwrap(),
+        [4, 4]
+    );
+    app.save(
+        &running,
+        &opened.root,
+        Target::Working,
+        &opened.document,
+        Mode::Overlay,
+    );
+    let working = Location::working(&app.workspaces(), "lifecycle")
+        .unwrap()
+        .read_document()
+        .unwrap();
+    assert_eq!(overlay(&working), [4, 4]);
+    discard_working(&app.workspaces(), "lifecycle").unwrap();
+    assert_eq!(overlay(&opened.document), [1, 2, 3]);
 
     // edit the document in memory (target, name); nothing reaches the folder until the save, which reads the card again
     let held = edited(&opened.document, |v| {

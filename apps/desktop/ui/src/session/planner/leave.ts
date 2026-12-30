@@ -2,11 +2,11 @@
 // the existing pure ones (`closePrompt`, `closeAsks` in workspace-decisions.ts); this turns the answer into steps. Save leaves only by the
 // persist step succeeding, so a failed save leaves the workspace open: no step after it runs. The plan commits at the step that makes the
 // transition (`setDocument`, or `hostQuit`): what `after` holds (the deletion of the working folder) runs only once it has.
+import { closeQuestion, type CloseQuestion } from '@digi/workbench-core/jobs/close-guard.ts';
 import { isEmpty } from '@digi/workbench-core/host/workspace.ts';
-import { closePrompt, type LeaveAction } from '../../workspace-decisions';
-import { ask, cancelled, makePlan, type Inquiry, type Refusal, type Step } from '../plan';
+import { closePrompt, type LeaveAction } from '../../workspace/workspace-decisions';
+import { ask, cancelled, makePlan, type Inquiry, type Refusal, type Step, type Answers } from '../plan';
 import type { DocumentFacts, SessionFacts } from '../session-state';
-import type { Answers } from '../plan';
 import { captureNow } from './capture';
 import { persistStep } from './persist-step';
 import { recoverySteps } from './recovery';
@@ -32,6 +32,18 @@ export interface Departure {
 /** The unsaved slot holds something to lose: a target, or an edit since it was opened. */
 const slotHolds = (doc: DocumentFacts) => !isEmpty(doc.doc) || doc.openedEdited;
 
+const inquiry = (question: CloseQuestion, warned: string | undefined): Inquiry =>
+  question.kind === 'confirm'
+    ? ask({ ask: 'confirm', message: question.message, action: question.quit, stay: question.stay, warned })
+    : ask({
+        ask: 'leave',
+        message: question.message,
+        save: question.save,
+        discard: question.discard,
+        stay: question.stay,
+        warned,
+      });
+
 /** The emulator stops when its target has a card that runs or starts (a start that is interrupted lets go of what it began). */
 export const stopSteps = (facts: SessionFacts, text?: string): Step[] =>
   facts.targets.emulator.active ? [{ kind: 'stop', ...(text && { text }) }] : [];
@@ -39,7 +51,8 @@ export const stopSteps = (facts: SessionFacts, text?: string): Step[] =>
 /**
  * The question of leaving, and what the answer makes of the leave. The unsaved slot is written when it is left for another workspace or by
  * a quit (with its running state), so only a Close of it asks, and only when it holds something; a new firmware replacing it asks only when
- * its card changed, and writes nothing. Any other workspace asks when its card is mounted or its document has changes.
+ * its card changed, and writes nothing. Any other workspace asks when its card is mounted or its document has changes. A quit asks the same
+ * one question about a running job that warns (`closeQuestion`), and asks again when that warning changed while the user decided.
  */
 export function departure(read: LeaveRead, action: LeaveAction, label?: string): Inquiry | Refusal | Departure {
   const { facts, doc, answers } = read;
@@ -59,12 +72,18 @@ export function departure(read: LeaveRead, action: LeaveAction, label?: string):
     { mounted, slot: doc.slot, changed: doc.edited, holds: slotHolds(doc), name: doc.doc.name },
     action,
   );
+  const warning = action === 'quit' ? facts.closeWarning : undefined;
+  // an answer that stays holds also when what was asked about has ended since
+  if (answers.leave === 'cancel' || (action === 'quit' && answers.confirm === false)) return cancelled();
+  const question = closeQuestion(warning, prompt);
+  if (question) {
+    const answered = question.kind === 'confirm' ? answers.confirm !== undefined : !!answers.leave;
+    if (!answered || (warning && answers.warned !== warning.message)) return inquiry(question, warning?.message);
+  }
   const before: Step[] = [];
   const after: Step[] = [];
   let copied = false;
   if (prompt) {
-    if (!answers.leave) return ask({ ask: 'leave', ...prompt });
-    if (answers.leave === 'cancel') return cancelled();
     if (answers.leave === 'discard') after.push({ kind: 'discardWorking', id: doc.doc.id });
     else if (doc.slot) {
       // the unsaved slot has no folder to save to: Save asks where, as Save As does
@@ -82,6 +101,8 @@ export function departure(read: LeaveRead, action: LeaveAction, label?: string):
   if (doc.slot && (action === 'open' || action === 'quit') && !copied && (mounted || doc.edited)) {
     before.push(persistStep({ target: 'folder', capture: captureNow(facts), quiet: true, background: false }));
   }
+  // last before the app goes: a step that fails before this leaves the running job as it was
+  if (warning?.stop) before.push({ kind: 'stopWork', warned: warning.message });
   return { kind: 'departure', before, after };
 }
 
@@ -139,8 +160,13 @@ export const leaveRules = {
     plan(ctx) {
       const left = departure(ctx, 'quit');
       if (left.kind !== 'departure') return left;
+      // a mounted card that cannot be read now (it boots, or another owner holds the emulator) is in nothing the steps before keep: the
+      // host keeps it. Don't Save keeps nothing.
+      const unread = ctx.facts.card === 'mounted' && captureNow(ctx.facts) === 'none';
+      const hostKeeps = unread && ctx.answers.leave !== 'discard';
+      const quit: Step = { kind: 'hostQuit', ...(hostKeeps && { hostKeeps }) };
       // the app is going away only when everything before it worked: a failed or cancelled leave stays open
-      return makePlan('Quitting', [...left.before, { kind: 'hostQuit' }, ...left.after], {
+      return makePlan('Quitting', [...left.before, quit, ...left.after], {
         leaves: true,
         job: false,
         commit: 'hostQuit',

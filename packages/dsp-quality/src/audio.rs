@@ -47,8 +47,8 @@ pub(crate) fn write_comparison(
         return Err("quality-media must be a directory inside the report folder.".into());
     }
     let input_sha256 = input.input_sha256();
-    let (baseline_name, baseline_hash) = save(&dir, "audio", "wav", &wav(baseline))?;
-    let (candidate_name, candidate_hash) = save(&dir, "audio", "wav", &wav(candidate))?;
+    let (baseline_name, baseline_hash) = save(&dir, "audio", "wav", &wav(baseline, CHANNELS))?;
+    let (candidate_name, candidate_hash) = save(&dir, "audio", "wav", &wav(candidate, CHANNELS))?;
     let side = |name: &str, hash: &str, samples: &[f32], (peak, rms)| {
         json!({
             "file": name,
@@ -98,8 +98,9 @@ fn save(dir: &Path, stem: &str, extension: &str, bytes: &[u8]) -> Result<(String
     Ok((name, digest))
 }
 
-fn wav(samples: &[f32]) -> Vec<u8> {
-    let frame_bytes = (CHANNELS * size_of::<f32>()) as u16;
+/// A float32 WAV of interleaved `samples` at the rig rate.
+pub(crate) fn wav(samples: &[f32], channels: usize) -> Vec<u8> {
+    let frame_bytes = (channels * size_of::<f32>()) as u16;
     let data_bytes = size_of_val(samples) as u32;
     let mut wav = Vec::with_capacity(44 + data_bytes as usize);
     wav.extend_from_slice(b"RIFF");
@@ -107,7 +108,7 @@ fn wav(samples: &[f32]) -> Vec<u8> {
     wav.extend_from_slice(b"WAVEfmt ");
     wav.extend_from_slice(&16u32.to_le_bytes());
     wav.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
-    wav.extend_from_slice(&(CHANNELS as u16).to_le_bytes());
+    wav.extend_from_slice(&(channels as u16).to_le_bytes());
     wav.extend_from_slice(&RATE.to_le_bytes());
     wav.extend_from_slice(&(RATE * u32::from(frame_bytes)).to_le_bytes());
     wav.extend_from_slice(&frame_bytes.to_le_bytes());

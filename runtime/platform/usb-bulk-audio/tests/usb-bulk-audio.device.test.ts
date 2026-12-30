@@ -69,7 +69,7 @@ for (const device of selectDevices(devicesOf(hasUsbAudio))) {
       for (let i = 0; i < length; i += 4) desc.writeUInt32BE(await word(d + i), i);
       expect(desc.readUInt16LE(2), 'wTotalLength').toBe(0x0158);
       expect(desc[4], 'bNumInterfaces').toBe(6);
-      expect(desc.subarray(0x148).toString('hex'), 'interface 5: vendor class, EP2 OUT bulk 512').toBe('09040500' + '01ff000000' + '07050202000200');
+      expect(desc.subarray(0x148).toString('hex'), 'interface 5: vendor class, EP2 OUT bulk 512').toBe('0904050001ff00000007050202000200');
 
       const r = await kit.usb(rt, (dk) => dk.request(ECHO_CMD));
       expect(r.status).toBe(0);

@@ -9,6 +9,9 @@ import type { RulesOf } from './rule';
 /** The refusal of a DSP module that is not an ID like `author/name`. */
 const BAD_MODULE = 'Use a lowercase module ID like author/name.';
 
+/** The refusal of the restore choice in a workspace with no emulator section. */
+const NO_EMULATOR = 'This workspace has no emulator.';
+
 export const editRules = {
   rename: {
     admission: 'edit',
@@ -16,18 +19,18 @@ export const editRules = {
     plan: ({ command }) =>
       makePlan('Renaming workspace', [{ kind: 'edit', edit: { edit: 'name', name: command.name } }], { job: false }),
   },
-  // the restore choice is the emulator section's: none without one
+  // the restore choice is the emulator section's: without one the menu item is grey and says why
   setRestoreCheckpoint: {
     admission: 'edit',
-    applies: hasEmulator,
-    plan: ({ command }) =>
-      makePlan(
-        'Saving restore choice',
-        [{ kind: 'edit', edit: { edit: 'restoreCheckpoint', restore: command.restore } }],
-        {
-          job: false,
-        },
-      ),
+    applies: () => true,
+    plan: (ctx) =>
+      hasEmulator(ctx)
+        ? makePlan(
+            'Saving restore choice',
+            [{ kind: 'edit', edit: { edit: 'restoreCheckpoint', restore: ctx.command.restore } }],
+            { job: false },
+          )
+        : invalid(NO_EMULATOR),
   },
   dspModule: {
     admission: 'edit',

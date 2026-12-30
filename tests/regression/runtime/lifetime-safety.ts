@@ -1,27 +1,42 @@
-import { type Device } from '@digi/test-support';
+import type { Device } from '@digi/test-support';
+import { storeList } from '@digi/test-support/card/card-store';
+import { cardStore } from '@digi/test-support/emulator/device-data';
 import { expect } from 'vitest';
-import { record } from './artifacts.ts';
-import { type RuntimeClaims } from './runtime-claims.ts';
-import { runtimeSafety, type SafetyPolicy } from './write-safety.ts';
-
-/** After the owned emulators exit: every watch log and exported overlay meets the safety policy of the card's services. One call site for every session kind. */
-export function expectLifetimeSafety(run: {
-  device: Device;
-  watchOutput: string;
-  overlays: string[];
-  epochs: Set<number>;
-  artifacts: string;
-  policy: SafetyPolicy;
-  cardServices: Iterable<string>;
-  claims: RuntimeClaims;
-}) {
-  const { device, watchOutput, overlays, epochs, artifacts, policy, cardServices, claims } = run;
-  const report = runtimeSafety(device, watchOutput, overlays, epochs.size, policy, [], [...cardServices], claims.all());
-  record(artifacts, 'lifetime-safety', report);
-  expectSafetyReport(report);
-}
 
 /** The pass check of a recorded report. */
 export function expectSafetyReport(report: { pass: boolean }) {
   expect(report.pass, 'every emulator and exported overlay meets the write-safety policy').toBe(true);
+}
+
+/** The card sectors of the files that the cards' stores hold. */
+export async function fileSectors(cards: readonly string[], device: Device): Promise<Set<number>> {
+  const { first } = cardStore(device);
+  const sectors = new Set<number>();
+  for (const card of cards)
+    for (const entry of (await storeList(card, device)).entries)
+      if (!entry.dir && entry.firstSector)
+        for (let at = 0; at * 512 < entry.size; at++) sectors.add(first + entry.firstSector + at);
+  return sectors;
+}
+
+/** The pass check of a run that saves a project: the service adds the project's file to the module store (with its header and directory), in free space. So no
+ * store write may hit a sector of a file that the case's card held; every other rule of the report holds. */
+export function expectProjectSaveReport(
+  report: {
+    write_events: number;
+    flush_hits: number;
+    overlays: readonly { path: string; invalid_low: number[]; invalid_store: number[] }[];
+  },
+  held: ReadonlySet<number>,
+) {
+  expect(report.write_events, 'write-watch on cf.expansion over every boot: no stray write').toBe(0);
+  expect(report.flush_hits, 'flush check over every boot: no hit').toBe(0);
+  expect(held.size, 'the cards hold files').toBeGreaterThan(0);
+  for (const card of report.overlays) {
+    expect(card.invalid_low, `card writes of ${card.path} outside the module store`).toEqual([]);
+    expect(
+      card.invalid_store.filter((sector) => held.has(sector)),
+      `card writes of ${card.path} into a file the card held`,
+    ).toEqual([]);
+  }
 }

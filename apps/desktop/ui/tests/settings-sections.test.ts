@@ -20,3 +20,8 @@ test('at the very bottom the last section is active, even when short sections ne
   expect(activeSection(ids, state(600, [0, 700, 850]))).toBe('c');
   expect(activeSection(ids, state(400, [0, 700, 850]))).toBe('a');
 });
+
+test('a section whose heading is not measured is never the active one', () => {
+  expect(activeSection(ids, state(510, [0, 300]))).toBe('b');
+  expect(activeSection(ids, state(510, []))).toBe('a');
+});

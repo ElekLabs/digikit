@@ -1,0 +1,6 @@
+effect fshift
+parameter fshift shift
+parameter fshift spread
+parameter fshift drift
+parameter fshift rate
+parameter fshift feedback

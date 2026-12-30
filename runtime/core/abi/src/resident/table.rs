@@ -4,9 +4,9 @@ use super::*;
 /// "DKRT" with the high bit of the first byte set: no other word of the runtime has this value.
 pub const RESIDENT_MAGIC: u32 = 0xc44b_5254;
 /// Raised when an entry is removed, reordered or changed, or the layout of a shared view changes (rules in `resident.rs`).
-pub const RESIDENT_MAJOR: u16 = 4;
+pub const RESIDENT_MAJOR: u16 = 5;
 /// Raised when an entry is added at the end of a group, or a group at the end of the table.
-pub const RESIDENT_MINOR: u16 = 8;
+pub const RESIDENT_MINOR: u16 = 13;
 
 /// The first words of the table: what it is, which version and how many bytes the producer built.
 #[repr(C)]
@@ -72,6 +72,7 @@ groups! {
     links: LinkRows,
     host_dir: HostDirFns,
     exports: ExportFns,
+    parameters: ParameterFns,
 }
 
 // The table holds pointers to groups of function pointers and to the resident statics: it is built once and only read.

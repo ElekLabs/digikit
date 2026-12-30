@@ -1,0 +1,1095 @@
+{
+  "graph": {
+    "nodes": {
+      "core/runtime-settings-tests": {
+        "name": "core/runtime-settings-tests",
+        "type": "lib",
+        "data": {
+          "targets": {
+            "test-device--settings--dn2": {
+              "executor": "nx:run-commands",
+              "cache": true,
+              "inputs": [
+                "{workspaceRoot}/tests/regression/runtime/install.ts",
+                "{workspaceRoot}/ports/dn2-1.12/port.toml",
+                "{workspaceRoot}/ports/dn2-1.12/draw.toml",
+                "{workspaceRoot}/ports/dn2-1.12/dsp/cache.toml",
+                "{workspaceRoot}/ports/dn2-1.12/dsp/filter.toml",
+                "{workspaceRoot}/ports/dn2-1.12/dsp/frame.toml",
+                "{workspaceRoot}/ports/dn2-1.12/dsp/fx.toml",
+                "{workspaceRoot}/ports/dn2-1.12/dsp/link.toml",
+                "{workspaceRoot}/ports/dn2-1.12/dsp/master.toml",
+                "{workspaceRoot}/ports/dn2-1.12/dsp/voice.toml",
+                "{workspaceRoot}/ports/dn2-1.12/filter.toml",
+                "{workspaceRoot}/ports/dn2-1.12/input.toml",
+                "{workspaceRoot}/ports/dn2-1.12/lfo.toml",
+                "{workspaceRoot}/ports/dn2-1.12/link.toml",
+                "{workspaceRoot}/ports/dn2-1.12/machine.toml",
+                "{workspaceRoot}/ports/dn2-1.12/main.toml",
+                "{workspaceRoot}/ports/dn2-1.12/mem.toml",
+                "{workspaceRoot}/ports/dn2-1.12/menu.toml",
+                "{workspaceRoot}/ports/dn2-1.12/midi.toml",
+                "{workspaceRoot}/ports/dn2-1.12/page.toml",
+                "{workspaceRoot}/ports/dn2-1.12/param.toml",
+                "{workspaceRoot}/ports/dn2-1.12/pattern.toml",
+                "{workspaceRoot}/ports/dn2-1.12/project.toml",
+                "{workspaceRoot}/ports/dn2-1.12/rtos.toml",
+                "{workspaceRoot}/ports/dn2-1.12/samples.toml",
+                "{workspaceRoot}/ports/dn2-1.12/sequencer.toml",
+                "{workspaceRoot}/ports/dn2-1.12/storage.toml",
+                "{workspaceRoot}/ports/dn2-1.12/string.toml",
+                "{workspaceRoot}/ports/dn2-1.12/text.toml",
+                "{workspaceRoot}/ports/dn2-1.12/usb.toml",
+                "{workspaceRoot}/ports/dn2-1.12/view.toml",
+                "{workspaceRoot}/ports/dn2-1.12/window.toml",
+                "{workspaceRoot}/packages/dk-session/src/log-names.ts",
+                "{workspaceRoot}/packages/dk-session/src/rpcdata.ts",
+                "{workspaceRoot}/packages/dk-session/src/rpcfiles.ts",
+                "{workspaceRoot}/packages/dk-session/src/gen_proto/**/*",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/caps.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/commands.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/limits.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/log.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/pools.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/ranges.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/records.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/services.ts",
+                "!{workspaceRoot}/packages/dk-session/src/gen_proto/status.ts",
+                {
+                  "dependentTasksOutputFiles": "apps/web/public/patchkit.wasm",
+                  "transitive": true
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/syspkg/runtime/system.dksp",
+                  "transitive": true
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/bytes/patchkit-test-dn2.key",
+                  "transitive": true
+                },
+                "jsToolchain",
+                {
+                  "runtime": "node tools/nx/device-inputs.mjs --device dn2"
+                },
+                {
+                  "env": "DIGI_EMU_FAST"
+                },
+                {
+                  "env": "DIGI_NO_PROGRESS_POLLS"
+                },
+                {
+                  "env": "DIGIKIT_TIER"
+                },
+                {
+                  "env": "DIGI_PK_READY_DT2_117"
+                },
+                {
+                  "env": "DIGI_PK_READY_DN2_112"
+                },
+                {
+                  "env": "SHARC_FAST_REGIONS"
+                },
+                {
+                  "env": "SHARC_FAST_REGIONS_2"
+                },
+                {
+                  "env": "SHARC_BLOCKTRANS"
+                },
+                {
+                  "env": "SHARC_BLOCKTRANS_2"
+                },
+                {
+                  "env": "SHARC_FAST_FALLBACK_REGIONS"
+                },
+                {
+                  "env": "SHARC_FAST_FALLBACK_REGIONS_2"
+                },
+                {
+                  "env": "SHARC_FAST_AUTO"
+                },
+                {
+                  "env": "UPDATE_GOLDENS"
+                },
+                {
+                  "env": "DIGI_FRESH_PROOF"
+                },
+                "{workspaceRoot}/config/emulator.json",
+                "{workspaceRoot}/devices/**/*.toml",
+                "{workspaceRoot}/ports/*-*/**/*.toml",
+                "{workspaceRoot}/ports/fw/menu.toml",
+                "{workspaceRoot}/{runtime,services}/**/module.toml",
+                "{workspaceRoot}/sdk/decl/version.toml",
+                "{workspaceRoot}/sdk/decl/imports/*.toml",
+                "{workspaceRoot}/runtime/platform/rows/types.toml",
+                "{workspaceRoot}/runtime/core/abi.toml",
+                "{workspaceRoot}/runtime/core/memory.toml",
+                "!{workspaceRoot}/ports/dt2-*/**/*",
+                "!{workspaceRoot}/ports/st-*/**/*",
+                "{workspaceRoot}/runtime/core/tests/fixtures/safe-*.bin",
+                "{workspaceRoot}/tests/fixtures/sharc/**/*.json",
+                "{workspaceRoot}/tests/regression/vitest.config.ts",
+                "{workspaceRoot}/tests/regression/tsconfig.json",
+                "{workspaceRoot}/tests/regression/package.json",
+                "{workspaceRoot}/tests/regression/runtime/image-roots.json",
+                "{workspaceRoot}/tests/regression/runtime/needs-packs.json",
+                {
+                  "dependentTasksOutputFiles": "dist/modules/*/c-demo.dkm",
+                  "transitive": true
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/modules/*/c-demo.services.json",
+                  "transitive": true
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/modules/*/c-demo.addrmap.json",
+                  "transitive": true
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/bytes/images-dn2.sha256",
+                  "transitive": true
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/bytes/daemon-test-dn2.key",
+                  "transitive": true
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/plusdrive/plusdrive",
+                  "transitive": true
+                },
+                {
+                  "input": "moduleUnderTestFiles",
+                  "projects": [
+                    "core/runtime"
+                  ]
+                },
+                "{workspaceRoot}/runtime/core/tests/settings/**/*",
+                "!{workspaceRoot}/runtime/core/tests/settings/project.json",
+                "{workspaceRoot}/runtime/core/tests/settings/settings.device.test.ts",
+                {
+                  "dependentTasksOutputFiles": "dist/device-js/runtime/core/tests/settings/settings.js",
+                  "transitive": true
+                },
+                "!{workspaceRoot}/runtime/core/tests/settings/settings-api.device.test.ts",
+                {
+                  "env": "DIGI_DEVICE"
+                }
+              ],
+              "dependsOn": [
+                "patchkit:cli",
+                "digi-control:daemons",
+                {
+                  "target": "build-objects",
+                  "projects": [
+                    "tag:acceptance-image"
+                  ]
+                },
+                {
+                  "target": "build-objects",
+                  "projects": [
+                    "tag:core-objects"
+                  ]
+                },
+                "patchkit:device-images",
+                "patchkit:pack-verdicts",
+                "core/runtime:package",
+                "test/c-demo:pack",
+                "plusdrive-format:cli",
+                "device-js--settings",
+                "patchkit:wasm"
+              ],
+              "outputs": [
+                "{workspaceRoot}/dist/coverage/runtime/core/tests/settings/test-device--settings--dn2"
+              ],
+              "options": {
+                "command": "rm -rf dist/coverage/runtime/core/tests/settings/test-device--settings--dn2 && export DIGI_COVERAGE=\"${DIGI_GATE_COVERAGE:-$DIGI_COVERAGE}\" && node tools/devtools/emu-slot.mjs -- pnpm --filter @digi/regression test:runtime ../../runtime/core/tests/settings/settings.device.test.ts",
+                "cwd": ".",
+                "env": {
+                  "DIGI_PATCHKIT_LIVE": "1",
+                  "DIGI_EMU_DSP": "zero",
+                  "DIGI_DECLARED_ARTIFACTS": "pack:c-demo,wasm",
+                  "DIGI_DECLARED_PATCH_SETS": "*",
+                  "DIGI_RECORD_PATCH_SETS": "emulator",
+                  "DIGI_DECLARED_RECORD": "the runtimeAcceptance record of runtime/core/tests/settings/project.json for settings.device.test.ts",
+                  "DIGI_DEVICE": "dn2",
+                  "DIGI_COVERAGE_OUT": "dist/coverage/runtime/core/tests/settings/test-device--settings--dn2"
+                }
+              },
+              "configurations": {},
+              "parallelism": true
+            }
+          },
+          "tags": [
+            "test-only"
+          ]
+        }
+      },
+      "core/runtime": {
+        "name": "core/runtime",
+        "type": "lib",
+        "data": {
+          "targets": {
+            "test-assembly": {
+              "executor": "nx:run-commands",
+              "cache": true,
+              "description": "Host assembly tests: the seams between the real packed outputs (fixtures, service files, bound files, the runtime object, the info table of the image) through the package graph and admission, the role checks and the installs of the boot over FakePlatform. Every test-device target depends on it.",
+              "inputs": [
+                "{workspaceRoot}/runtime/core/src/rs/**/*",
+                {
+                  "input": "production",
+                  "projects": [
+                    "dkrt-sdk",
+                    "dkrt-abi",
+                    "dkrt-fit",
+                    "dkrt-link",
+                    "dkrt-lifecycle",
+                    "dkrt-tables",
+                    "dkrt-svc-rt",
+                    "dkrt-test-support",
+                    "dkrt-svc-*",
+                    "dkrt-fixture-local-*",
+                    "dkheader",
+                    "dkfw"
+                  ]
+                },
+                "{workspaceRoot}/.cargo/**/*",
+                "{workspaceRoot}/rust-toolchain*",
+                {
+                  "runtime": "node tools/nx/toolchain-pins.mjs rust"
+                },
+                "{workspaceRoot}/tools/nx/rust-env.mjs",
+                "{workspaceRoot}/.config/nextest.toml",
+                "{workspaceRoot}/runtime/core/build/runtime.dko.prov.json",
+                "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
+                "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
+                "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
+                "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
+                "{workspaceRoot}/services/*/dks/build/*.dko.prov.json",
+                "{workspaceRoot}/tools/nx/device-images.mjs",
+                "{workspaceRoot}/runtime/core/src/rs/src/package/loader/tests/snapshots/*.txt",
+                {
+                  "dependentTasksOutputFiles": "dist/modules/*/*",
+                  "transitive": false
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/syspkg/*/*",
+                  "transitive": false
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/ports-test/*",
+                  "transitive": false
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/bytes/images/*/*.info",
+                  "transitive": false
+                },
+                {
+                  "dependentTasksOutputFiles": "dist/bytes/images/*/*.tables.json",
+                  "transitive": false
+                },
+                "{workspaceRoot}/firmware/Digitakt_II_OS1.17.syx",
+                "{workspaceRoot}/firmware/Digitone_II_OS1.12.syx",
+                {
+                  "externalDependencies": [
+                    "smol-toml"
+                  ]
+                }
+              ],
+              "dependsOn": [
+                "test/sine:pack",
+                "test/dyn-dn2:pack",
+                "test/dyn-fx-gain:pack",
+                "test/c-demo:pack",
+                "test/entry-demo:pack",
+                "test/lfo-shape:pack",
+                "test/lfo-shape-b:pack",
+                "test/shortcut-demo:pack",
+                "test/svc-test-user:pack",
+                "test/svc-test:pack",
+                "test/syspkg:pack",
+                "core/runtime:package",
+                {
+                  "target": "pack",
+                  "projects": [
+                    "core/services/*",
+                    "test/local-*"
+                  ]
+                },
+                "test/local-ping:pack",
+                "test/local-ping-user:pack",
+                "test/local-ping-user-b:pack",
+                "test/local-ping-old-user:pack",
+                "test/local-payload:pack",
+                "test/local-payload-user:pack",
+                "test/local-step:pack",
+                "test/local-step-user:pack",
+                "test/local-patch:pack",
+                "test/local-patch-user:pack",
+                "test/project-user:pack",
+                "test/relay-chain-first:pack",
+                "test/relay-chain-second:pack",
+                "test/relay-chain-user:pack",
+                "test/relay-task:pack",
+                "test/relay-task-user:pack",
+                "test/sequencer-skip:pack",
+                "test/settings-a:pack",
+                "test/track-select:pack",
+                "test/settings-page:pack",
+                "digikit/debug:pack",
+                "patchkit:ports-test",
+                "patchkit:cli",
+                "patchkit:device-images"
+              ],
+              "outputs": [],
+              "options": {
+                "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo nextest run --manifest-path runtime/core/src/rs/Cargo.toml --config-file .config/nextest.toml --lib --offline --locked -E 'test(assembly_tests)'",
+                "cwd": "."
+              },
+              "configurations": {},
+              "parallelism": true
+            }
+          },
+          "tags": [
+            "module",
+            "type:framework",
+            "core-objects",
+            "acceptance-image"
+          ]
+        }
+      },
+      "patchkit": {
+        "name": "patchkit",
+        "type": "lib",
+        "data": {
+          "targets": {
+            "cli": {
+              "executor": "nx:run-commands",
+              "cache": true,
+              "inputs": [
+                "buildSources",
+                {
+                  "input": "buildSources",
+                  "projects": [
+                    "coldfire",
+                    "device-profile",
+                    "dk-service-rules",
+                    "dkaddrmap",
+                    "dkchain",
+                    "dkcontrols",
+                    "dkdecl",
+                    "dkheader",
+                    "dkports",
+                    "dkprof",
+                    "dkrt-abi",
+                    "dkrt-fit",
+                    "dkrt-fixture-local-count",
+                    "dkrt-sdk",
+                    "dkrt-svc-bitmap",
+                    "dkrt-svc-fx",
+                    "dkrt-svc-lfo",
+                    "dkrt-svc-machines",
+                    "dkrt-svc-rows",
+                    "dksample",
+                    "dksharc",
+                    "dkupload",
+                    "dt2-firmware-loader",
+                    "emmc-card",
+                    "patchkit-apply",
+                    "patchkit-build",
+                    "patchkit-contract",
+                    "patchkit-firmware",
+                    "patchkit-gen",
+                    "patchkit-module",
+                    "patchkit-object",
+                    "periph",
+                    "plusdrive-format",
+                    "sharc-rt"
+                  ]
+                },
+                "{workspaceRoot}/config/test-source-patterns.json",
+                "{workspaceRoot}/tools/nx/test-source.mjs",
+                "{workspaceRoot}/sdk/proto/**/*",
+                "{workspaceRoot}/tools/nx/firmware-hash.mjs",
+                {
+                  "env": "CF_NATIVE_DIR"
+                },
+                {
+                  "runtime": "node tools/nx/firmware-hash.mjs --cf-native"
+                },
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/tests/**/*",
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
+                "!{workspaceRoot}/**/*.md",
+                "!{workspaceRoot}/**/surface.toml",
+                "!{workspaceRoot}/**/*.dko.prov.json",
+                "!{workspaceRoot}/**/*.dko.names.json",
+                "!{workspaceRoot}/**/*.dko.origin.json",
+                "!{workspaceRoot}/**/project.json",
+                {
+                  "externalDependencies": []
+                },
+                "{workspaceRoot}/sdk/decl/**/*.toml",
+                "{workspaceRoot}/sdk/proto/**/*",
+                "{workspaceRoot}/runtime/core/abi.toml",
+                "{workspaceRoot}/runtime/core/vectors/settings-vectors.json",
+                "{workspaceRoot}/tests/fixtures/ping-vectors.json",
+                "{workspaceRoot}/devices/*.toml",
+                "{workspaceRoot}/devices/*.json",
+                "{workspaceRoot}/tools/patchkit/toolchain/pins.toml",
+                "{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json",
+                "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
+                {
+                  "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/patchkit"
+                },
+                "{workspaceRoot}/.cargo/**/*",
+                "{workspaceRoot}/rust-toolchain*",
+                {
+                  "runtime": "rustup run 1.98.1 rustc -vV"
+                },
+                {
+                  "runtime": "node tools/nx/cargo-profile-env.mjs"
+                },
+                "{workspaceRoot}/tools/nx/cargo-profile-env.mjs",
+                {
+                  "env": "RUSTFLAGS"
+                },
+                {
+                  "env": "CARGO_ENCODED_RUSTFLAGS"
+                },
+                {
+                  "env": "CARGO_BUILD_TARGET"
+                },
+                {
+                  "env": "RUSTC_WRAPPER"
+                },
+                {
+                  "env": "RUSTC_WORKSPACE_WRAPPER"
+                },
+                {
+                  "env": "CARGO_BUILD_RUSTFLAGS"
+                },
+                {
+                  "env": "CARGO_HOME"
+                }
+              ],
+              "parallelism": true,
+              "outputs": [
+                "{workspaceRoot}/dist/patchkit/patchkit",
+                "{workspaceRoot}/dist/bytes/patchkit-test-*.key"
+              ],
+              "options": {
+                "commands": [
+                  "cargo build -p patchkit --release --offline --target-dir dist/cargo",
+                  "mkdir -p dist/patchkit && cp dist/cargo/release/patchkit dist/patchkit/patchkit.tmp.$$ && mv -f dist/patchkit/patchkit.tmp.$$ dist/patchkit/patchkit",
+                  "node tools/nx/patchkit-key.mjs"
+                ],
+                "parallel": false,
+                "cwd": "."
+              },
+              "configurations": {}
+            }
+          },
+          "tags": [
+            "rust",
+            "rust-cached"
+          ]
+        }
+      },
+      "digi-control": {
+        "name": "digi-control",
+        "type": "lib",
+        "data": {
+          "targets": {
+            "daemons": {
+              "executor": "nx:run-commands",
+              "cache": false,
+              "parallelism": true,
+              "outputs": [
+                "{workspaceRoot}/dist/daemons.json",
+                "{workspaceRoot}/dist/bytes/daemon-test.key",
+                "{workspaceRoot}/dist/bytes/daemon-test-*.key",
+                "{workspaceRoot}/dist/bytes/daemon-guest-*.key",
+                "{workspaceRoot}/dist/bytes/daemon-build-*.key"
+              ],
+              "inputs": [
+                {
+                  "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/emulator/control"
+                },
+                "{workspaceRoot}/rust-toolchain*",
+                "{workspaceRoot}/.cargo/**/*",
+                "{workspaceRoot}/packages/emulator/**/*",
+                "!{workspaceRoot}/packages/emulator/README.md",
+                "{workspaceRoot}/packages/dkaddrmap/**/*",
+                "{workspaceRoot}/packages/dkports/**/*",
+                "{workspaceRoot}/packages/dksharc/**/*",
+                "{workspaceRoot}/packages/chain/**/*",
+                "{workspaceRoot}/packages/dkheader/**/*",
+                "{workspaceRoot}/packages/dkdecl/**/*",
+                "{workspaceRoot}/packages/dksample/**/*",
+                "{workspaceRoot}/packages/dkupload/**/*",
+                "{workspaceRoot}/packages/patchkit-firmware/**/*",
+                "{workspaceRoot}/packages/patchkit-object/**/*",
+                "{workspaceRoot}/packages/patchkit-contract/**/*",
+                "{workspaceRoot}/packages/patchkit-build/**/*",
+                "{workspaceRoot}/packages/patchkit-module/**/*",
+                "{workspaceRoot}/packages/patchkit-apply/**/*",
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/tests/**/*",
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
+                "!{workspaceRoot}/**/*.md",
+                "!{workspaceRoot}/**/surface.toml",
+                "!{workspaceRoot}/**/*.dko.prov.json",
+                "!{workspaceRoot}/**/*.dko.names.json",
+                "!{workspaceRoot}/**/*.dko.origin.json",
+                "!{workspaceRoot}/**/project.json",
+                "{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}",
+                "{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}",
+                "{workspaceRoot}/runtime/core/menu-list/{Cargo.toml,src/**/*}",
+                "{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}",
+                "{workspaceRoot}/devices/**/*",
+                "{workspaceRoot}/ports/*-*/**/*.toml",
+                "{workspaceRoot}/ports/fw/**/*",
+                "{workspaceRoot}/tests/scenarios/*.json",
+                "{workspaceRoot}/sdk/decl/**/*.toml",
+                "{workspaceRoot}/sdk/proto/**/*",
+                "{workspaceRoot}/runtime/core/abi.toml",
+                "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+                "{workspaceRoot}/tools/sharc_dev/sharc_core/seed_tables.py",
+                "{workspaceRoot}/config/test-source-patterns.json",
+                "!{workspaceRoot}/packages/emulator/control/**/*",
+                "{workspaceRoot}/tools/nx/emud-key.mjs",
+                "{workspaceRoot}/tools/devtools/emud_key.py",
+                "{workspaceRoot}/tools/devtools/verify_build.py",
+                "{workspaceRoot}/tools/devtools/stablebin.py",
+                "{workspaceRoot}/tools/devtools/store.py",
+                "{workspaceRoot}/tools/nx/core-key.mjs",
+                "{workspaceRoot}/tools/devtools/core_store.py",
+                "{workspaceRoot}/tools/emulator/digi_env.py",
+                "{workspaceRoot}/tools/emulator/native_pgo.py",
+                "{workspaceRoot}/tools/devtools/wb_pgo.py",
+                "{workspaceRoot}/tools/emulator/native_target.py",
+                "{workspaceRoot}/tools/emulator/native_emu.py"
+              ],
+              "options": {
+                "commands": [
+                  "mkdir -p dist",
+                  "CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json"
+                ],
+                "parallel": false,
+                "cwd": "."
+              },
+              "configurations": {}
+            }
+          },
+          "tags": [
+            "rust"
+          ]
+        }
+      },
+      "test/sine": {
+        "name": "test/sine",
+        "type": "lib",
+        "data": {
+          "targets": {
+            "pack": {
+              "executor": "nx:run-commands",
+              "cache": true,
+              "inputs": [
+                "{workspaceRoot}/ports/*-*/**/*.toml",
+                "{workspaceRoot}/ports/fw/**/*",
+                "{workspaceRoot}/tools/nx/firmware-hash.mjs",
+                "{workspaceRoot}/tools/nx/device-inputs.mjs",
+                {
+                  "runtime": "node tools/nx/firmware-hash.mjs --overrides"
+                },
+                "buildSources",
+                "jsToolchain",
+                {
+                  "dependentTasksOutputFiles": "**/*",
+                  "transitive": true
+                },
+                "{workspaceRoot}/devices/digitakt-ii.toml",
+                "{workspaceRoot}/devices/**/digitakt-ii-*.toml",
+                "{workspaceRoot}/devices/digitone-ii.toml",
+                "{workspaceRoot}/devices/**/digitone-ii-*.toml",
+                "{workspaceRoot}/devices/syntakt.toml",
+                "{workspaceRoot}/devices/**/syntakt-*.toml",
+                "{workspaceRoot}/sdk/decl/**/*.toml",
+                "{workspaceRoot}/sdk/proto/**/*.proto",
+                "{workspaceRoot}/sdk/dsp/contract/**/*",
+                "{workspaceRoot}/sdk/dsp/**/*",
+                "{workspaceRoot}/runtime/core/vectors/**/*",
+                "!{workspaceRoot}/**/*.md",
+                "!{workspaceRoot}/**/surface.toml",
+                "!{workspaceRoot}/**/*.dko.prov.json",
+                "!{workspaceRoot}/**/*.dko.names.json",
+                "!{workspaceRoot}/**/*.dko.origin.json",
+                "!{workspaceRoot}/**/project.json",
+                "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+                "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
+                "{workspaceRoot}/.cargo/**/*",
+                "{workspaceRoot}/rust-toolchain*",
+                "{workspaceRoot}/tools/nx/toolchain-pins.mjs",
+                {
+                  "runtime": "node tools/nx/toolchain-pins.mjs rust"
+                },
+                "{workspaceRoot}/tests/fixtures/modules/sine/module.toml",
+                {
+                  "input": "buildSources",
+                  "projects": [
+                    "test/sine"
+                  ]
+                },
+                "{workspaceRoot}/sdk/src/**/*",
+                "{workspaceRoot}/sdk/dsp/contract/dk_machine.inc",
+                "{workspaceRoot}/sdk/include/dk/chooser/chooser.h",
+                "{workspaceRoot}/sdk/include/dk/chooser/logic.h",
+                "{workspaceRoot}/sdk/include/dk/core/log.h",
+                "{workspaceRoot}/sdk/include/dk/core/module.h",
+                "{workspaceRoot}/sdk/include/dk/core/path.h",
+                "{workspaceRoot}/sdk/include/dk/core/status.h",
+                "{workspaceRoot}/sdk/include/dk/core/text.h",
+                "{workspaceRoot}/sdk/include/dk/design/glyph.h",
+                "{workspaceRoot}/sdk/include/dk/dsp_link/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/fx/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/input/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/input/gen/input_consts.h",
+                "{workspaceRoot}/sdk/include/dk/machines/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/machines/gen/machine.h",
+                "{workspaceRoot}/sdk/include/dk/machines/gen/machine_consts.h",
+                "{workspaceRoot}/sdk/include/dk/platform/canvas.h",
+                "{workspaceRoot}/sdk/include/dk/platform/files.h",
+                "{workspaceRoot}/sdk/include/dk/platform/input_event.h",
+                "{workspaceRoot}/sdk/include/dk/platform/settings.h",
+                "{workspaceRoot}/sdk/include/dk/platform/ui.h",
+                "{workspaceRoot}/sdk/include/dk/platform/ui_text.h",
+                "{workspaceRoot}/sdk/include/dk/project/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/runtime/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/runtime/wire.h",
+                "{workspaceRoot}/sdk/include/dk/sample/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/sample/gen/sample.h",
+                "{workspaceRoot}/sdk/include/dk/sample/picker.h",
+                "{workspaceRoot}/sdk/include/dk/sample/pool.h",
+                "{workspaceRoot}/sdk/include/dk/sdhc_large/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/sequencer/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/settings/page.h",
+                "{workspaceRoot}/sdk/include/dk/shared/handles.h",
+                "{workspaceRoot}/sdk/include/dk/shared/imports.h",
+                "{workspaceRoot}/sdk/include/dk/shared/keys.h",
+                "{workspaceRoot}/sdk/include/dk/ui/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_metrics.h",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_metrics_values.inc",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_widths_large.inc",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_widths_small.inc",
+                "{workspaceRoot}/sdk/include/dk/usb_bulk/gen/imports.h",
+                "{workspaceRoot}/sdk/src/settings/field.h",
+                "{workspaceRoot}/tests/fixtures/modules/sine/build/gen/module_ids.h",
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/tests/**/*",
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
+                "!{workspaceRoot}/**/*.md",
+                "!{workspaceRoot}/**/surface.toml",
+                "!{workspaceRoot}/**/*.dko.prov.json",
+                "!{workspaceRoot}/**/*.dko.names.json",
+                "!{workspaceRoot}/**/*.dko.origin.json",
+                "!{workspaceRoot}/**/project.json",
+                "{workspaceRoot}/services/fx/dks/module.toml",
+                "{workspaceRoot}/services/lfo/dks/module.toml",
+                "{workspaceRoot}/services/machines/dks/module.toml",
+                "{workspaceRoot}/services/project/dks/module.toml",
+                "{workspaceRoot}/services/samples/dks/module.toml",
+                "{workspaceRoot}/services/sequencer/dks/module.toml",
+                "{workspaceRoot}/services/shortcuts/dks/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-patch/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-payload/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-ping/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-step/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/relay-chain-first/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/relay-chain-second/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/relay-task/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/svc-test/module.toml",
+                "{workspaceRoot}/tests/fixtures/services/local-count/dks/module.toml"
+              ],
+              "dependsOn": [
+                "patchkit:cli",
+                "core/services/fx:build-objects",
+                "core/services/lfo:build-objects",
+                "core/services/machines:build-objects",
+                "core/services/project:build-objects",
+                "core/services/samples:build-objects",
+                "core/services/sequencer:build-objects",
+                "core/services/shortcuts:build-objects"
+              ],
+              "outputs": [
+                "{workspaceRoot}/dist/modules/dt2/sine.dkm",
+                "{workspaceRoot}/dist/modules/dt2/sine.addrmap.json",
+                "{workspaceRoot}/dist/modules/dt2/sine.addrmap.names.json",
+                "{workspaceRoot}/dist/modules/dt2/sine.services.json",
+                "{workspaceRoot}/dist/modules/dn2/sine.dkm",
+                "{workspaceRoot}/dist/modules/dn2/sine.addrmap.json",
+                "{workspaceRoot}/dist/modules/dn2/sine.addrmap.names.json",
+                "{workspaceRoot}/dist/modules/dn2/sine.services.json",
+                "{workspaceRoot}/dist/modules/st/sine.dkm",
+                "{workspaceRoot}/dist/modules/st/sine.addrmap.json",
+                "{workspaceRoot}/dist/modules/st/sine.addrmap.names.json",
+                "{workspaceRoot}/dist/modules/st/sine.services.json"
+              ],
+              "options": {
+                "commands": [
+                  "mkdir -p dist/modules/dt2 dist/modules/dn2 dist/modules/st",
+                  "dist/patchkit/patchkit --root . pack test/sine --manifest tests/fixtures/modules/sine/module.toml --device dt2 --addrmap dist/modules/dt2/sine.addrmap.json -o dist/modules/dt2/sine.dkm && dist/patchkit/patchkit --root . services --device dt2 dist/modules/dt2/sine.dkm > dist/modules/dt2/sine.services.json",
+                  "dist/patchkit/patchkit --root . pack test/sine --manifest tests/fixtures/modules/sine/module.toml --device dn2 --addrmap dist/modules/dn2/sine.addrmap.json -o dist/modules/dn2/sine.dkm && dist/patchkit/patchkit --root . services --device dn2 dist/modules/dn2/sine.dkm > dist/modules/dn2/sine.services.json",
+                  "dist/patchkit/patchkit --root . pack test/sine --manifest tests/fixtures/modules/sine/module.toml --device st --addrmap dist/modules/st/sine.addrmap.json -o dist/modules/st/sine.dkm && dist/patchkit/patchkit --root . services --device st dist/modules/st/sine.dkm > dist/modules/st/sine.services.json"
+                ],
+                "parallel": false,
+                "cwd": "."
+              },
+              "configurations": {},
+              "parallelism": true
+            }
+          },
+          "tags": [
+            "module",
+            "type:machine"
+          ]
+        }
+      },
+      "test/dyn-dn2": {
+        "name": "test/dyn-dn2",
+        "type": "lib",
+        "data": {
+          "targets": {
+            "pack": {
+              "executor": "nx:run-commands",
+              "cache": true,
+              "inputs": [
+                "{workspaceRoot}/ports/*-*/**/*.toml",
+                "{workspaceRoot}/ports/fw/**/*",
+                "{workspaceRoot}/tools/nx/firmware-hash.mjs",
+                "{workspaceRoot}/tools/nx/device-inputs.mjs",
+                {
+                  "runtime": "node tools/nx/firmware-hash.mjs --overrides"
+                },
+                "buildSources",
+                "jsToolchain",
+                {
+                  "dependentTasksOutputFiles": "**/*",
+                  "transitive": true
+                },
+                "{workspaceRoot}/devices/digitakt-ii.toml",
+                "{workspaceRoot}/devices/**/digitakt-ii-*.toml",
+                "{workspaceRoot}/devices/digitone-ii.toml",
+                "{workspaceRoot}/devices/**/digitone-ii-*.toml",
+                "{workspaceRoot}/sdk/decl/**/*.toml",
+                "{workspaceRoot}/sdk/proto/**/*.proto",
+                "{workspaceRoot}/sdk/dsp/contract/**/*",
+                "{workspaceRoot}/sdk/dsp/**/*",
+                "{workspaceRoot}/runtime/core/vectors/**/*",
+                "!{workspaceRoot}/**/*.md",
+                "!{workspaceRoot}/**/surface.toml",
+                "!{workspaceRoot}/**/*.dko.prov.json",
+                "!{workspaceRoot}/**/*.dko.names.json",
+                "!{workspaceRoot}/**/*.dko.origin.json",
+                "!{workspaceRoot}/**/project.json",
+                "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+                "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
+                "{workspaceRoot}/.cargo/**/*",
+                "{workspaceRoot}/rust-toolchain*",
+                "{workspaceRoot}/tools/nx/toolchain-pins.mjs",
+                {
+                  "runtime": "node tools/nx/toolchain-pins.mjs rust"
+                },
+                "{workspaceRoot}/tests/fixtures/modules/dyn-dn2/module.toml",
+                {
+                  "input": "buildSources",
+                  "projects": [
+                    "test/dyn-dn2",
+                    "test/sine"
+                  ]
+                },
+                "{workspaceRoot}/sdk/src/**/*",
+                "{workspaceRoot}/sdk/dsp/contract/dk_machine.inc",
+                "{workspaceRoot}/sdk/include/dk/chooser/chooser.h",
+                "{workspaceRoot}/sdk/include/dk/chooser/logic.h",
+                "{workspaceRoot}/sdk/include/dk/core/log.h",
+                "{workspaceRoot}/sdk/include/dk/core/module.h",
+                "{workspaceRoot}/sdk/include/dk/core/path.h",
+                "{workspaceRoot}/sdk/include/dk/core/status.h",
+                "{workspaceRoot}/sdk/include/dk/core/text.h",
+                "{workspaceRoot}/sdk/include/dk/design/glyph.h",
+                "{workspaceRoot}/sdk/include/dk/dsp_link/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/fx/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/input/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/input/gen/input_consts.h",
+                "{workspaceRoot}/sdk/include/dk/machines/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/platform/canvas.h",
+                "{workspaceRoot}/sdk/include/dk/platform/files.h",
+                "{workspaceRoot}/sdk/include/dk/platform/input_event.h",
+                "{workspaceRoot}/sdk/include/dk/platform/settings.h",
+                "{workspaceRoot}/sdk/include/dk/platform/ui.h",
+                "{workspaceRoot}/sdk/include/dk/platform/ui_text.h",
+                "{workspaceRoot}/sdk/include/dk/project/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/runtime/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/runtime/wire.h",
+                "{workspaceRoot}/sdk/include/dk/sample/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/sample/gen/sample.h",
+                "{workspaceRoot}/sdk/include/dk/sample/picker.h",
+                "{workspaceRoot}/sdk/include/dk/sample/pool.h",
+                "{workspaceRoot}/sdk/include/dk/sdhc_large/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/sequencer/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/settings/page.h",
+                "{workspaceRoot}/sdk/include/dk/shared/handles.h",
+                "{workspaceRoot}/sdk/include/dk/shared/imports.h",
+                "{workspaceRoot}/sdk/include/dk/shared/keys.h",
+                "{workspaceRoot}/sdk/include/dk/ui/gen/imports.h",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_metrics.h",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_metrics_values.inc",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_widths_large.inc",
+                "{workspaceRoot}/sdk/include/dk/ui/metrics/font_widths_small.inc",
+                "{workspaceRoot}/sdk/include/dk/usb_bulk/gen/imports.h",
+                "{workspaceRoot}/sdk/src/settings/field.h",
+                "{workspaceRoot}/tests/fixtures/modules/dyn-dn2/build/gen/module_ids.h",
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/tests/**/*",
+                "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
+                "!{workspaceRoot}/**/*.md",
+                "!{workspaceRoot}/**/surface.toml",
+                "!{workspaceRoot}/**/*.dko.prov.json",
+                "!{workspaceRoot}/**/*.dko.names.json",
+                "!{workspaceRoot}/**/*.dko.origin.json",
+                "!{workspaceRoot}/**/project.json",
+                "{workspaceRoot}/services/fx/dks/module.toml",
+                "{workspaceRoot}/services/lfo/dks/module.toml",
+                "{workspaceRoot}/services/machines/dks/module.toml",
+                "{workspaceRoot}/services/project/dks/module.toml",
+                "{workspaceRoot}/services/samples/dks/module.toml",
+                "{workspaceRoot}/services/sequencer/dks/module.toml",
+                "{workspaceRoot}/services/shortcuts/dks/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-patch/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-payload/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-ping/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/local-step/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/relay-chain-first/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/relay-chain-second/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/relay-task/module.toml",
+                "{workspaceRoot}/tests/fixtures/modules/svc-test/module.toml",
+                "{workspaceRoot}/tests/fixtures/services/local-count/dks/module.toml"
+              ],
+              "dependsOn": [
+                "patchkit:cli",
+                "core/services/fx:build-objects",
+                "core/services/lfo:build-objects",
+                "core/services/machines:build-objects",
+                "core/services/project:build-objects",
+                "core/services/samples:build-objects",
+                "core/services/sequencer:build-objects",
+                "core/services/shortcuts:build-objects"
+              ],
+              "outputs": [
+                "{workspaceRoot}/dist/modules/dt2/dyn-dn2.dkm",
+                "{workspaceRoot}/dist/modules/dt2/dyn-dn2.addrmap.json",
+                "{workspaceRoot}/dist/modules/dt2/dyn-dn2.addrmap.names.json",
+                "{workspaceRoot}/dist/modules/dt2/dyn-dn2.services.json",
+                "{workspaceRoot}/dist/modules/dn2/dyn-dn2.dkm",
+                "{workspaceRoot}/dist/modules/dn2/dyn-dn2.addrmap.json",
+                "{workspaceRoot}/dist/modules/dn2/dyn-dn2.addrmap.names.json",
+                "{workspaceRoot}/dist/modules/dn2/dyn-dn2.services.json"
+              ],
+              "options": {
+                "commands": [
+                  "mkdir -p dist/modules/dt2 dist/modules/dn2",
+                  "dist/patchkit/patchkit --root . pack test/dyn-dn2 --manifest tests/fixtures/modules/dyn-dn2/module.toml --device dt2 --addrmap dist/modules/dt2/dyn-dn2.addrmap.json -o dist/modules/dt2/dyn-dn2.dkm && dist/patchkit/patchkit --root . services --device dt2 dist/modules/dt2/dyn-dn2.dkm > dist/modules/dt2/dyn-dn2.services.json",
+                  "dist/patchkit/patchkit --root . pack test/dyn-dn2 --manifest tests/fixtures/modules/dyn-dn2/module.toml --device dn2 --addrmap dist/modules/dn2/dyn-dn2.addrmap.json -o dist/modules/dn2/dyn-dn2.dkm && dist/patchkit/patchkit --root . services --device dn2 dist/modules/dn2/dyn-dn2.dkm > dist/modules/dn2/dyn-dn2.services.json"
+                ],
+                "parallel": false,
+                "cwd": "."
+              },
+              "configurations": {},
+              "parallelism": true
+            }
+          },
+          "tags": [
+            "module",
+            "type:machine"
+          ]
+        }
+      }
+    },
+    "dependencies": {
+      "core/runtime-settings-tests": [],
+      "core/runtime": [],
+      "patchkit": [],
+      "digi-control": [],
+      "test/sine": [],
+      "test/dyn-dn2": []
+    }
+  },
+  "tasks": {
+    "roots": [
+      "patchkit:cli",
+      "digi-control:daemons"
+    ],
+    "tasks": {
+      "core/runtime-settings-tests:test-device--settings--dn2": {
+        "id": "core/runtime-settings-tests:test-device--settings--dn2",
+        "target": {
+          "project": "core/runtime-settings-tests",
+          "target": "test-device--settings--dn2"
+        },
+        "projectRoot": "runtime/core/tests/settings",
+        "overrides": {
+          "__overrides_unparsed__": []
+        },
+        "outputs": [
+          "dist/coverage/runtime/core/tests/settings/test-device--settings--dn2"
+        ],
+        "cache": true,
+        "parallelism": true,
+        "continuous": false
+      },
+      "core/runtime:test-assembly": {
+        "id": "core/runtime:test-assembly",
+        "target": {
+          "project": "core/runtime",
+          "target": "test-assembly"
+        },
+        "projectRoot": "runtime/core",
+        "overrides": {
+          "__overrides_unparsed__": []
+        },
+        "outputs": [],
+        "cache": true,
+        "parallelism": true,
+        "continuous": false
+      },
+      "patchkit:cli": {
+        "id": "patchkit:cli",
+        "target": {
+          "project": "patchkit",
+          "target": "cli"
+        },
+        "projectRoot": "packages/patchkit",
+        "overrides": {
+          "__overrides_unparsed__": []
+        },
+        "outputs": [
+          "dist/patchkit/patchkit",
+          "dist/bytes/patchkit-test-*.key"
+        ],
+        "cache": true,
+        "parallelism": true,
+        "continuous": false
+      },
+      "digi-control:daemons": {
+        "id": "digi-control:daemons",
+        "target": {
+          "project": "digi-control",
+          "target": "daemons"
+        },
+        "projectRoot": "packages/emulator/control",
+        "overrides": {
+          "__overrides_unparsed__": []
+        },
+        "outputs": [
+          "dist/daemons.json",
+          "dist/bytes/daemon-test.key",
+          "dist/bytes/daemon-test-*.key",
+          "dist/bytes/daemon-guest-*.key",
+          "dist/bytes/daemon-build-*.key"
+        ],
+        "cache": false,
+        "parallelism": true,
+        "continuous": false
+      },
+      "test/sine:pack": {
+        "id": "test/sine:pack",
+        "target": {
+          "project": "test/sine",
+          "target": "pack"
+        },
+        "projectRoot": "tests/fixtures/modules/sine",
+        "overrides": {
+          "__overrides_unparsed__": []
+        },
+        "outputs": [
+          "dist/modules/dt2/sine.dkm",
+          "dist/modules/dt2/sine.addrmap.json",
+          "dist/modules/dt2/sine.addrmap.names.json",
+          "dist/modules/dt2/sine.services.json",
+          "dist/modules/dn2/sine.dkm",
+          "dist/modules/dn2/sine.addrmap.json",
+          "dist/modules/dn2/sine.addrmap.names.json",
+          "dist/modules/dn2/sine.services.json",
+          "dist/modules/st/sine.dkm",
+          "dist/modules/st/sine.addrmap.json",
+          "dist/modules/st/sine.addrmap.names.json",
+          "dist/modules/st/sine.services.json"
+        ],
+        "cache": true,
+        "parallelism": true,
+        "continuous": false
+      },
+      "test/dyn-dn2:pack": {
+        "id": "test/dyn-dn2:pack",
+        "target": {
+          "project": "test/dyn-dn2",
+          "target": "pack"
+        },
+        "projectRoot": "tests/fixtures/modules/dyn-dn2",
+        "overrides": {
+          "__overrides_unparsed__": []
+        },
+        "outputs": [
+          "dist/modules/dt2/dyn-dn2.dkm",
+          "dist/modules/dt2/dyn-dn2.addrmap.json",
+          "dist/modules/dt2/dyn-dn2.addrmap.names.json",
+          "dist/modules/dt2/dyn-dn2.services.json",
+          "dist/modules/dn2/dyn-dn2.dkm",
+          "dist/modules/dn2/dyn-dn2.addrmap.json",
+          "dist/modules/dn2/dyn-dn2.addrmap.names.json",
+          "dist/modules/dn2/dyn-dn2.services.json"
+        ],
+        "cache": true,
+        "parallelism": true,
+        "continuous": false
+      }
+    },
+    "dependencies": {
+      "core/runtime-settings-tests:test-device--settings--dn2": [
+        {
+          "id": "patchkit:cli"
+        },
+        {
+          "id": "digi-control:daemons"
+        }
+      ],
+      "core/runtime:test-assembly": [
+        {
+          "id": "test/sine:pack"
+        },
+        {
+          "id": "test/dyn-dn2:pack"
+        },
+        {
+          "id": "patchkit:cli"
+        }
+      ],
+      "patchkit:cli": [],
+      "digi-control:daemons": [],
+      "test/sine:pack": [
+        {
+          "id": "patchkit:cli"
+        }
+      ],
+      "test/dyn-dn2:pack": [
+        {
+          "id": "patchkit:cli"
+        }
+      ]
+    },
+    "continuousDependencies": {
+      "core/runtime-settings-tests:test-device--settings--dn2": [],
+      "core/runtime:test-assembly": [],
+      "patchkit:cli": [],
+      "digi-control:daemons": [],
+      "test/sine:pack": [],
+      "test/dyn-dn2:pack": []
+    }
+  },
+  "taskPlans": {}
+}

@@ -37,7 +37,7 @@ Sources may sit in subfolders (`src/cf/dt2/`, `src/cf/dn2/`) when one module ser
   refuses two modules with one id. Module roots: `modules/`, `tests/fixtures/modules/` (test fixtures, ids `test/NAME`) and the
   extra roots of `--modules-dir` and `PATCHKIT_MODULES`.
 - **Categories**: `core` (frameworks other modules require), `fx`, `machines`, `ui`, `tools`, `test` (fixtures and
-  research probes; they are not for users). `mise run module:new` makes run-time content modules only (`machine`, `fx` or `tool`; guide section 3). A patched-in
+  research probes; they are not for users). `mise run module:new` makes run-time content modules (`machine`, `fx` or `tool`; guide section 3) and services. The `lfo-shape` template makes an LFO shape pack, which is a tool. A patched-in
   module starts as a copy of a similar one, for example `tests/fixtures/modules/registry-demo`.
 - **Entry ids** (in `[[entry]]`): `[a-z][a-z0-9_]*`. They become symbols (`machines.pluck.index`).
 - **Symbols** in expressions: `[A-Za-z_.][A-Za-z0-9_.]*`.
@@ -75,7 +75,7 @@ Numbers can be written as TOML integers or as strings holding an *expression* (s
 | `name` | display name in the gallery |
 | `category` | `core`, `fx`, `machines`, `ui`, `tools` or `test` |
 | `role` | layer of a `core` module, required for them: `runtime` (`runtime/core`), `installer` (`runtime/platform/expansion`), `adapter` (`runtime/platform`) or `app` (`runtime/apps`). It must fit the folder; `tools/nx/layercheck.mjs` checks it ([docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)) |
-| `type` | `machine`, `fx`, `tool`, `lfo-shape`, `raw` or `framework` (`framework` is internal, for core modules) |
+| `type` | `machine`, `fx`, `tool`, `raw` or `framework` (`framework` is internal, for core modules). An LFO shape pack is a `tool`; `lfo-shape` is for old files only |
 | `author` | who wrote the module (`digikit` for the modules of this repository) |
 | `status` | `experimental` or `stable` |
 | `summary` | one sentence for the gallery card |
@@ -89,7 +89,7 @@ Numbers can be written as TOML integers or as strings holding an *expression* (s
 [module]
 id = "digikit/freqshift"
 version = "0.1.0"
-name = "Frequency shifter"
+name = "Frequency Shifter"
 category = "fx"
 type = "fx"
 author = "digikit"
@@ -374,7 +374,7 @@ error. `core/rows` reserves the parameter rows this way.
 
 A patched-in machine is written as `[[entry]]` rows (`machines`, `params`, `pages`, `voices`), as in the examples below. The C declaration macros
 (`DK_MACHINE`, `DK_PARAM`, `DK_PAGE`) and the typed lowering that turned them into rows are gone: content machines and effects are run-time modules that
-build themselves in `init` with builder calls (`dk_machine_add`, `dk_fx_add`) and list their ids as `[[machine]]` and `[[fx]]` in
+declare themselves in tables (`<dk/platform/declaration.h>`) and list their ids as `[[machine]]` and `[[fx]]` in
 `module.toml` ([docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md)). A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused.
 The device profile still describes where knobs go (`[modules.knobs]`, `[modules.templates]` and `[modules.frame]` in `devices/<device>.toml`).
 
@@ -402,8 +402,8 @@ A module can also ask for constants from the device files (`devices/*.toml`: `[b
 `path`, and for `rust`, `gas-shared`, `gas` and `sharc` a `uses` list of the constants the module reads; `{dev}` in the path makes one file per device). They are written by the same `patchkit gen` and checked by `gen --check`;
 what each kind holds, which fact lives where and what a new device needs are in `docs/design/device-data.md`.
 
-`sdk/sdk.toml` is the one source of the runtime version (0.1.0, packed `major<<16|minor<<8|patch`; runtimes 1 to 5 read as 0.0.1 to 0.0.5), the
-contract versions (api, machine, fx, service) and the log kinds. `gen` writes the SDK headers in `sdk/include/dk/gen/` (`imports.h`, `machine.h`, `fx.h`
+`sdk/decl` is the one source of the runtime version (0.1.0, packed `major<<16|minor<<8|patch`; runtimes 1 to 5 read as 0.0.1 to 0.0.5), the
+contract versions (api, machine, fx, service) and the log kinds. `gen` writes the SDK headers in `sdk/include/dk/shared/` and in the `gen/` folder of each surface (`dk/shared/imports.h`, `dk/machines/gen/machine.h`, `dk/fx/gen/fx.h`
 and their constants) and the SHARC+ includes in `sdk/dsp/contract/`, `runtime/core/sdk/src/gen_sdk.rs` and
 `tools/device/dklog_kinds.py` from it, and the per-type limits (`[limits]` in `devices/*.toml`: modules, machine_rows, arena_bytes,
 stage_bytes) into the runtime's `device.rs`. The patchkit tests fail on a stale file. `runtime_min` (header byte 0x30) is informational;
@@ -509,14 +509,14 @@ mise run patch:test -- --cell "dt2-1.17:core/fx"
 
 ## Worked example 2: a machine
 
-A machine is a run-time module, not a patch-time row: write it with the builder calls in `init` (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`; the fixtures `tests/fixtures/modules/sine` and `dyn-dn2` show them) and pack it as a `.dkm`. `machines.dks` on the card gives it its type, its page and its knobs. patchkit refuses an `[[entry]]` row of the `machines` registry in a patched-in module. The permanent numbers in `types.toml` are of the framework's own rows only. Device proof: `runtime/core/tests/machines/`.
+A machine is a run-time module, not a patch-time row: declare it in tables in `src/module.c` (`dk_module_machines`, `dk_module_parameters`; the fixtures `tests/fixtures/modules/sine` and `dyn-dn2` show them) and pack it as a `.dkm`. `machines.dks` on the card gives it its type, its page and its knobs. patchkit refuses an `[[entry]]` row of the `machines` registry in a patched-in module. The permanent numbers in `types.toml` are of the framework's own rows only. Device proof: `runtime/core/tests/machines/`.
 
 ### An effect: run-time module
 
-An effect is a run-time module (`dynamic = true`, a `.dkm`), like a machine. It builds its effect in `init` with builder calls (`dk_fx_add`, `dk_fx_set_routes`; `modules/fx/digikit/freqshift/src/module.c`, `[[fx]]` in `module.toml`)
+An effect is a run-time module (`dynamic = true`, a `.dkm`), like a machine. It declares its effect in tables (`dk_module_effects`; `modules/fx/digikit/freqshift/src/module.c`, `[[fx]]` in `module.toml`)
 and takes one of the 3 free rows that `core/dynfx` reserves in the registry `fx` of `core/fx` (the effects adapter, `runtime/platform/fx/`); the fx service (`services/fx`) makes the pages. The chain runs in module order, at most
 `DK_FX_MAX` (4) effects. patchkit refuses an `[[entry]] registry = "fx"` of any module except `core/dynfx`. The routine, its `dk_fx_desc` and its state block are symbols of the module's DSP object
-(`<dk/gen/fx.h>`, [docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md), sections 5.4 and 7.2). An empty chain plays the stock audio.
+(`<dk/fx/gen/fx.h>`, [docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md), sections 5.4 and 7.2). An empty chain plays the stock audio.
 The format is `docs/design/digikit-dkm.md`; the design of the pages is "Effect pages" in `docs/design/digikit-registry.md`.
 Example and fixture: `tests/fixtures/modules/dyn-fx-gain`.
 

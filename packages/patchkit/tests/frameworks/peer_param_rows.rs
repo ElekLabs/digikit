@@ -1,6 +1,5 @@
 //! `core/rows` on the peer-CPU device's real image: the whole parameter descriptor table relocated to the expansion region with the run-time rows appended, every reader repointed and bounded,
 //! and the hooks of the readers that index a table by machine id. What the patch writes is read back from the patched MAIN OS, and the readers run on the ColdFire core.
-// device-literals: allow
 use super::peer_rows::{END, Memory};
 use super::*;
 use coldfire::Bus;
@@ -213,6 +212,9 @@ fn the_hooks_sit_at_their_sites_and_answer_a_run_time_machine_on_the_core() {
     for site in [
         at("cf.machine.site.gain_index"),
         at("cf.machine.site.track_type_store"),
+        at("cf.machine.site.kit_sound"),
+        at("cf.machine.site.paste_sound"),
+        at("cf.machine.site.paste_sound_undo"),
         at("cf.param.fn.value_class_b") + 4,
     ] {
         assert_eq!(main.read(site, 2), [0x4e, 0xf9], "{site:#x}");

@@ -1,228 +1,186 @@
 //! `Shortcuts`: the owner object of the service and its state machine. One key event goes in (`on_key`), the verdict says whether the stock firmware may see it.
 //!
-//! A binding is complete when its first key is held and its second key is pressed. The second key and its release (and its repeats) are swallowed: the stock views
-//! never see them, so a combination like [TRK]+[YES] does not also act as YES. The first key is never swallowed (the stock firmware needs [TRK] itself). `on` runs when
-//! the binding completes and `off` when either key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use crate::bindings::{Binding, BindingTable, Callback};
-use crate::builder::Builder;
-use crate::keys::KeyState;
+//! A binding is complete when its hold key is held and a key of its press range is pressed. The press key is claimed (a `Swallow` verdict on a press is a claim to core/input, which then sends the key's repeats and release to this service alone): the stock views
+//! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
+//! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
+//! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
+use crate::bindings::{Binding, KeyBindings};
+pub use crate::chords::Verdict;
+use crate::chords::{ChordMatcher, KeyFlags, Precedence};
+use crate::key_range::KeyRange;
+use crate::page::TopPage;
+use crate::pending_calls::PendingCalls;
 use crate::subscription::{subscribe, KeyRoutine};
-use core::ffi::c_void;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
+use dkrt_abi::binding::ActionInfo;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
+use dkrt_abi::provider::{Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
+use dkrt_sdk::OK;
 
-/// The bits of the `flags` of a key event.
-pub mod key_flags {
-    /// The key went up (clear: it went down).
-    pub const RELEASE: u32 = 1;
-    /// The press repeats (the key is held and the firmware repeats it).
-    pub const REPEAT: u32 = 2;
-}
-
-/// The `key_flags` of a firmware key event: its flags word (`KeyEvent+0x10`) read with the device's bits (`[input.key_flags]`). A release is classified first: a clear
-/// press bit is a release whatever the other bits say; the repeat bit on a press is a repeat.
-pub fn classify_flags(profile: &DeviceProfile, fw: u32) -> u32 {
-    let bits = profile.key_flags;
-    if fw >> bits.press & 1 == 0 {
-        key_flags::RELEASE
-    } else if fw >> bits.repeat & 1 != 0 {
-        key_flags::REPEAT
-    } else {
-        0
-    }
-}
-
-/// What the key-dispatch hook does with the event.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Verdict {
-    /// The stock firmware sees the event.
-    Pass,
-    /// A shortcut took the event: the stock firmware does not see it.
-    Swallow,
-}
-
-/// Calls the hook has decided on and `run_pending` has not made yet.
-pub const PENDING_MAX: usize = 16;
-
-/// One call of a module's `on` or `off`, waiting for the UI pass.
-#[derive(Clone, Copy)]
-struct Pending {
-    owner: u8,
-    call: Option<Callback>,
-    arg: *mut c_void,
+/// The key group of `profile` that has the logical key `key`, as a press range (the first when two overlap).
+fn group_of(profile: &DeviceProfile, key: u32) -> Option<KeyRange> {
+    profile
+        .key_groups
+        .iter()
+        .filter(|g| g.count != 0)
+        .find(|g| key >= u32::from(g.first) && key - u32::from(g.first) < u32::from(g.count))
+        .map(|g| KeyRange::new(g.first, g.count))
 }
 
 /// The owner object of the service: no key held, no binding, nothing active, nothing pending. The file's cell holds the one instance (`Provider::start_in`), and everything
 /// that reaches it (the part functions, the key hook, the builder call) runs in the UI task, so the fields need no lock.
 pub struct Shortcuts<R: KeyRoutine> {
-    /// The calls to make, oldest first: `head` is the oldest and `len` the count (a ring).
-    pending: [Pending; PENDING_MAX],
-    head: usize,
-    len: usize,
-    held: KeyState,
-    table: BindingTable,
-    /// The binding that is active (its `on` ran, no key of it has been released since): its index in `table` plus 1; 0 when none (so all-zero bytes are the initial state).
-    active: usize,
-    /// The builder call `dk_shortcut_add` and its collection (`Records::begin`, `commit`).
-    builder: Builder,
+    /// The calls the key events decided on and the UI pass has not made yet.
+    pending: PendingCalls,
+    /// The held keys and the active binding.
+    chords: ChordMatcher,
+    /// The one table derived from the core's binding list, with the revision it was read at.
+    bindings: KeyBindings,
     /// The routine of the key walk: the service's row of `key_subscribers` is made in `start_in` and cleared by the table when the service stops (`subscription.rs`).
     _routine: PhantomData<R>,
 }
 
-/// No binding is active.
-const NONE: usize = 0;
-
 impl<R: KeyRoutine> Shortcuts<R> {
     pub const fn new() -> Shortcuts<R> {
         Shortcuts {
-            pending: [Pending {
-                owner: 0,
-                call: None,
-                arg: core::ptr::null_mut(),
-            }; PENDING_MAX],
-            head: 0,
-            len: 0,
-            held: KeyState::new(),
-            table: BindingTable::new(),
-            active: NONE,
-            builder: Builder::new(),
+            pending: PendingCalls::new(),
+            chords: ChordMatcher::new(),
+            bindings: KeyBindings::new(),
             _routine: PhantomData,
         }
     }
 
-    /// Remember a call of `owner`'s module code for `run_pending`. A full queue drops the call (a module that does not get its UI pass for 16 key events has other trouble).
-    fn defer(&mut self, owner: u8, call: Option<Callback>, arg: *mut c_void) {
-        if call.is_some() && self.len < PENDING_MAX {
-            let at = (self.head + self.len) % PENDING_MAX;
-            self.pending[at] = Pending { owner, call, arg };
-            self.len += 1;
+    /// The revision of the list of actions: a reader that saw this one has nothing new to read. It is the revision the table was built at.
+    pub fn revision(&self) -> u32 {
+        self.bindings.revision()
+    }
+
+    /// Read the table again when the core's binding list moved (a module came or went), and drop what belonged to what is gone: the active press ends without `off` and a capture for
+    /// an action that is gone, or loaded anew, ends.
+    pub fn refresh<C: CoreApi>(&mut self, core: &C) {
+        // a tick or a key with nothing moved costs the revision read alone
+        if !self.bindings.is_behind(core) {
+            return;
+        }
+        let active = self.chords.active(&self.bindings).copied();
+        let profile = DeviceProfile::by_id(core.device_id());
+        if !self.bindings.refresh(core, profile.as_ref()) {
+            return;
+        }
+        self.chords.follow(active, &self.bindings);
+        let gone = self.chords.capture().target().is_some_and(|t| {
+            let mut info = ActionInfo::EMPTY;
+            core.load_generation(t.owner) != t.generation || core.action(t.target, &mut info) != OK
+        });
+        if gone {
+            self.chords.cancel_capture();
         }
     }
 
-    /// Make the calls the key events decided on, in the order of the events (`on`, then `off` of a fast tap). The UI pass calls this (`Ticker::tick`), never the key hook:
-    /// the hook runs inside the firmware's key walker and must not run module code. Each call is taken out of the queue before it runs.
-    ///
-    /// # Safety
-    /// The callbacks are module code that is loaded (`detach` drops the calls of a module that unloads).
-    unsafe fn run_pending(&mut self) {
-        while self.len > 0 {
-            let p = self.pending[self.head];
-            self.head = (self.head + 1) % PENDING_MAX;
-            self.len -= 1;
-            if let Some(call) = p.call {
-                call(p.arg);
-            }
+    /// End a capture whose page is no longer on top: a page that closed, or whose module was unloaded. A key press asks too (`on_key`), so no key is ever taken for a page that is gone.
+    fn end_capture_off_page<C: CoreApi>(&mut self, core: &C) {
+        if self.chords.has_capture() {
+            let top = R::top_page(core);
+            self.chords.keep_capture_on(top.as_ref());
         }
     }
 
-    /// Calls waiting for `run_pending`.
+    /// Calls waiting for the UI pass.
     pub fn pending(&self) -> usize {
-        self.len
+        self.pending.len()
     }
 
-    pub fn table(&self) -> &BindingTable {
-        &self.table
+    /// The chord matcher: the capture's state is read from it.
+    pub fn chords(&self) -> &ChordMatcher {
+        &self.chords
     }
 
-    pub fn table_mut(&mut self) -> &mut BindingTable {
-        &mut self.table
+    pub(crate) fn chords_mut(&mut self) -> &mut ChordMatcher {
+        &mut self.chords
     }
 
-    /// Drop the bindings of `owner` (its module unloads) and the calls of it that wait for `run_pending`. An active binding of the owner ends first, without calling `off`: its code is going away. The key state stays as it is,
-    /// because the keys are still physically down: the first key stays held (a binding added later completes with it), and the press of the second key stays swallowed, so its release is
-    /// swallowed once (the stock firmware never saw the press).
-    fn drop_owner(&mut self, owner: u8) {
-        if let Some(b) = self.active() {
-            if b.owner == owner {
-                self.active = NONE;
-            }
-        }
-        self.table.remove(owner);
-        let mut kept = 0;
-        let mut i = 0;
-        let mut q = self.pending;
-        while i < self.len {
-            let p = self.pending[(self.head + i) % PENDING_MAX];
-            if p.owner != owner {
-                q[kept] = p;
-                kept += 1;
-            }
-            i += 1;
-        }
-        self.pending = q;
-        self.head = 0;
-        self.len = kept;
+    pub fn bindings(&self) -> &KeyBindings {
+        &self.bindings
     }
 
-    /// The builder of `dk_shortcut_add` and the records' commit (`Builder::add`, `begin`, `commit`).
-    pub fn builder(&mut self) -> &mut Builder {
-        &mut self.builder
+    pub fn bindings_mut(&mut self) -> &mut KeyBindings {
+        &mut self.bindings
     }
 
     /// One key event of the panel for the dispatch hook: `code` is the key's id in the event, `flags` the event's flags word (read with `[input.key_flags]`) of the device
     /// `core` runs as; a device the table does not know passes everything. It decides and queues the module's calls; it runs no module code (the UI pass does, `Ticker::tick`).
+    ///
+    /// A press that begins a chord asks core/ui which page is on top, once (`KeyRoutine::top_page`); the chord keeps the answer until its keys are up (`ChordScope`), and `Precedence` decides over it what may
+    /// fire at the press that completes a binding. A release, a repeat and a key no binding waits for never ask.
+    ///
+    /// The table is not read here: the key walker runs no project or settings code. A key between a change and the next tick is matched against the table as it was, and nothing
+    /// wrong can fire: the call is only queued, and the tick reads the list before it runs the queue, where a call for another load of the module's file is dropped
+    /// (`PendingCalls::run`) and the core does nothing for a target that is gone (`CoreApi::fire`). A binding the user just moved fires its old keys once more at most.
     pub fn dispatch<C: CoreApi>(&mut self, core: &C, code: u32, flags: u32) -> Verdict {
-        match DeviceProfile::by_id(core.device_id()) {
-            Some(p) => self.on_key(&p, code, classify_flags(&p, flags)),
-            None => Verdict::Pass,
-        }
+        let Some(p) = DeviceProfile::by_id(core.device_id()) else {
+            return Verdict::Pass;
+        };
+        let key = p.logical_key(code);
+        self.on_key(
+            &p,
+            code,
+            KeyFlags::classify(&p, flags),
+            || R::top_page(core),
+            |page| Precedence::at_press(core, &p, page, key, flags),
+        )
     }
 
     /// One key event of the panel: `code` is the device's panel code, `flags` are [`key_flags`]. A code that no logical key of the device has passes.
-    /// It only decides: the `on` and `off` of a binding are queued (`run_pending` makes them in the UI pass), so no module code runs inside the firmware's key walker.
-    pub fn on_key(&mut self, profile: &DeviceProfile, code: u32, flags: u32) -> Verdict {
+    /// It only decides: the `on` and `off` of a binding are queued (`PendingCalls::run` makes them in the UI pass), so no module code runs inside the firmware's key walker. `rule` says what may fire at a press
+    /// that completes a binding (`ChordMatcher::press`), over the page `ask` found when the chord began.
+    pub fn on_key(
+        &mut self,
+        profile: &DeviceProfile,
+        code: u32,
+        flags: u32,
+        ask: impl FnOnce() -> Option<TopPage>,
+        rule: impl FnOnce(Option<TopPage>) -> Precedence,
+    ) -> Verdict {
         let key = profile.logical_key(code);
         if key == 0 {
             return Verdict::Pass;
         }
-        if flags & key_flags::RELEASE != 0 {
-            self.held.release(key);
-            let verdict = if self.held.take_swallowed(key) {
-                Verdict::Swallow
-            } else {
-                Verdict::Pass
-            };
-            if let Some(b) = self.active().copied() {
-                if u32::from(b.keys[0]) == key || u32::from(b.keys[1]) == key {
-                    self.active = NONE;
-                    self.defer(b.owner, b.off, b.arg);
-                }
+        if flags & KeyFlags::RELEASE != 0 {
+            if let Some(fire) = self.chords.release(key, &self.bindings) {
+                self.pending.defer(fire);
             }
-            return verdict;
+            // the verdict of an up is ignored: core/input sends it to the receiver of the press
+            return Verdict::Pass;
         }
-        if flags & key_flags::REPEAT != 0 {
-            return if self.held.is_swallowed(key) {
-                Verdict::Swallow
-            } else {
-                Verdict::Pass
-            };
+        // a repeat: the receiver of the press has it, and no binding fires twice. The flag decides, not `held`
+        if flags & KeyFlags::REPEAT != 0 {
+            return Verdict::Pass;
         }
-        // a press of a key whose press was swallowed and not released yet is a repeat that the firmware encodes as a plain press
-        if self.held.is_swallowed(key) {
-            return Verdict::Swallow;
+        // the page on top is asked once per key press, by whoever needs it first
+        let mut ask = Some(ask);
+        let mut top: Option<Option<TopPage>> = None;
+        let mut page = || *top.get_or_insert_with(|| ask.take().and_then(|f| f()));
+        // a capture belongs to the page that started it: with that page gone or covered it ends here, and this key is an ordinary one
+        if self.chords.has_capture() {
+            let now = page();
+            self.chords.keep_capture_on(now.as_ref());
         }
-        self.held.press(key);
-        if self.active == NONE {
-            let held = self.held;
-            if let Some(i) = self.table.completed(key, |k| held.is_held(k)) {
-                if let Some(b) = self.table.get(i).copied() {
-                    self.active = i + 1;
-                    self.held.swallow(key);
-                    self.defer(b.owner, b.on, b.arg);
-                    return Verdict::Swallow;
-                }
-            }
+        if self.chords.capturing() {
+            return self.chords.press_captured(key, |k| group_of(profile, k));
         }
-        Verdict::Pass
+        let (verdict, fires) = self.chords.press(key, &self.bindings, page, rule);
+        for fire in fires.iter() {
+            self.pending.defer(fire);
+        }
+        verdict
     }
 
     /// The binding that is active now (for a hint or a test).
     pub fn active(&self) -> Option<&Binding> {
-        self.active.checked_sub(1).and_then(|i| self.table.get(i))
+        self.chords.active(&self.bindings)
     }
 }
 
@@ -240,21 +198,15 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
         unsafe { slot.as_mut_ptr().write_bytes(0, 1) };
         subscribe::<C, R>(core)
     }
-
-    /// A module unloads (also one that never attached, or only in part): close its collection and drop its bindings and queued calls (`drop_owner`). It never calls module
-    /// code, `off` of an active binding included.
-    fn detach(&mut self, _core: &C, consumer: ConsumerId) {
-        self.builder.end();
-        self.drop_owner(consumer.get());
-    }
 }
 
 impl<C: CoreApi, R: KeyRoutine> Ticker<C> for Shortcuts<R> {
-    /// The UI pass: make the `on` and `off` calls that the key hook queued, in order, in the early phase only.
-    fn tick(&mut self, _core: &C, phase: u32) {
+    /// The UI pass, early phase only: read the table again when the core's list moved, end a capture whose page is gone, then make the calls the key hook queued, in order.
+    fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::EARLY {
-            // SAFETY: the queued callbacks are code of modules that are loaded: `detach` drops the calls of a module before its image goes.
-            unsafe { self.run_pending() };
+            self.refresh(core);
+            self.end_capture_off_page(core);
+            self.pending.run(core);
         }
     }
 }

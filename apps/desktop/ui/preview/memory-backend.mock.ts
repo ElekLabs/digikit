@@ -1,5 +1,5 @@
 // The Memory panel's backend in the preview (replaces ../src/memory-backend.ts): CAPACITY and MODULES of a fake device, for explicit layout fixtures. The state is in the address: `card=<device id>` (the device: its limits, its page rows and whether its runtime memory is the firmware heap come from its device file, `devices/*.toml`; default the first runtime device), `mem=pluck|full|empty|dsp` (what is loaded), `health=bad|damaged` (the health flags of the newest HEALTH entry):
-//   pluck  Pluck and Remote control, and one module that is not in the library (the default)
+//   pluck  Pluck and Remote Control, and one module that is not in the library (the default)
 //   full   a machine pair, an effect, a tool and the unknown module
 //   empty  nothing loaded
 //   dsp    Pluck, Wavetable and FM 4-op: the DSP memory is nearly full
@@ -11,12 +11,12 @@ import { stockFirmware } from '@digi/devices';
 import { poolHash } from '@digi/dk-session';
 import { isDeviceId, registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import { HEALTH_FLAG } from '@digi/dk-session/gen_host_dir';
-import { buildBars, memoryWarning, type KnownModule } from '../src/memory-core';
+import { buildBars, memoryWarning, type KnownModule } from '../src/memory/memory-core';
 import { heapPool, pool } from './heap-capacity';
 import { PAUSED } from '../src/desktop-env';
 
 export { PAUSED };
-import { readMemory as readTargetMemory, type MemoryReading } from '../src/memory-backend';
+import { readMemory as readTargetMemory, type MemoryReading } from '../src/memory/memory-backend';
 
 const query = new URLSearchParams(location.search);
 const asked = query.get('card') ?? '';
@@ -60,7 +60,7 @@ const known: KnownModule[] = [
   machine('wavetable', 'Wavetable Voyager with a rather long display name', 60, 420),
   machine('fm4', 'FM 4-op', 61, 600),
   { name: 'chorus', label: 'Chorus', group: 'Effects', needs: { ARENA: 4096 } },
-  { name: 'remote', label: 'Remote control', group: 'Tools', needs: { ARENA: 4096 } },
+  { name: 'remote', label: 'Remote Control', group: 'Tools', needs: { ARENA: 4096 } },
 ];
 
 export async function readMemory(...args: Parameters<typeof readTargetMemory>): Promise<MemoryReading> {

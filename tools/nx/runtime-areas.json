@@ -1,12 +1,12 @@
 {
-  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the smoke set). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'; '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
+  "_doc": "Areas of the runtime core (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is in one or more areas or in 'hostProven'; a file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas lint check and the gate). A product file below runtime/core/ picks the 'tests' of its areas ('project:file' or 'project:*', projects below runtime/core/tests/); a file that matches several areas takes all of them, and an area match wins over 'hostProven'. A 'hostProven' file (host-only: vectors, fakes, test support) picks no device test and no basic device check, anywhere in the repo, not only under 'scope'. Unit-test sources ('testSources') under 'scope' are host-proven.",
   "scope": [
-    "runtime/core/**",
-    "runtime/platform/**"
+    "runtime/core/**"
   ],
   "exclude": [
     "runtime/core/tests/**",
-    "runtime/core/target/**"
+    "runtime/core/target/**",
+    "**/*.dko.prov.json"
   ],
   "testSources": [
     "**/tests.rs",
@@ -14,20 +14,35 @@
     "**/*_tests.rs"
   ],
   "hostProven": [
-    "**/*.md",
-    "**/project.json",
+    "{runtime/core,runtime/platform}/**/*.md",
+    "runtime/core/**/project.json",
     "runtime/core/owners.toml",
-    "runtime/core/{test-support,table-fakes,scenarios,vectors}/**",
+    "runtime/core/{test-support,service-suite,table-fakes,scenarios,vectors,menu-list}/**",
+    "runtime/core/parameters/**",
+    "runtime/core/abi/src/parameter.rs",
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
-    "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
+    "runtime/core/src/rs/src/watch/{beat,deadline,liveness,reply}.rs",
+    "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256}.rs",
+    "runtime/core/abi/src/playhead.rs",
+    "runtime/core/abi/src/playhead/selection.rs",
+    "runtime/core/abi/src/playhead/refusals.rs",
+    "runtime/core/src/rs/src/package/playhead.rs",
+    "runtime/core/src/rs/src/package/viewport.rs",
+    "runtime/core/src/rs/src/package/viewport/tests.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,result_text,sel,sel_tail,sticky}.rs",
-    "runtime/platform/ui/host/**"
+    "runtime/core/sdk/src/{canvas_page_slot,command,key_pair,key_range,module_owner,result_text,row_range,sel,sel_tail,sticky,time}.rs",
+    "runtime/core/sdk/src/time/**",
+    "runtime/platform/ui/host/**",
+    "packages/dkcontrols/src/**",
+    "sdk/include/dk/ui/components/**",
+    "sdk/include/dk/ui/metrics/**",
+    "sdk/stories/**",
+    "runtime/apps/ui-components/src/**",
+    "{runtime/apps/digikit-menu/src,modules/*/*/*/src/c}/*_screen.c"
   ],
   "areas": {
     "live-reload": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/package/loader/{install,park,live,unload,quiesce,op_clock,provider_reload}.rs",
         "runtime/core/src/rs/src/package/loader/install/**",
@@ -39,20 +54,20 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "core/runtime-tests:*",
-        "core/runtime-provider-tests:service-reload.device.test.ts",
-        "core/runtime-provider-tests:owner-step.device.test.ts",
-        "core/runtime-lfo-tests:lfo-shape-output.device.test.ts",
-        "core/services/project-tests:project-reload.device.test.ts"
+        "core/runtime-reload-tests:*",
+        "core/runtime-capacity-tests:capacity.device.test.ts",
+        "core/runtime-provider-tests:providers.device.test.ts",
+        "core/runtime-relay-tests:*",
+        "core/runtime-live-services-tests:*"
       ]
     },
     "module-load": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/package/loader/**",
         "runtime/core/src/rs/src/package/records/**",
-        "runtime/core/src/rs/src/package/{admission,capacity,collect,files,image,imports,invariants,link,registry,scan,fake_checked_images}.rs",
+        "runtime/core/src/rs/src/package/{admission,capacity,collect,files,gen_import_table,image,imports,invariants,link,registry,scan,fake_checked_images}.rs",
         "runtime/core/src/rs/src/package/collect/**",
+        "runtime/core/src/rs/src/package/scan/**",
         "runtime/core/link/**",
         "runtime/core/fit/**",
         "runtime/core/abi/src/{module,image,link,package,registry}.rs",
@@ -61,10 +76,21 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "core/runtime-capacity-tests:*",
-        "core/runtime-fixture-tests:*",
-        "core/runtime-refusal-tests:*",
-        "core/runtime-entry-tests:*"
+        "core/runtime-capacity-tests:*"
+      ]
+    },
+    "site-relay": {
+      "globs": [
+        "runtime/core/src/rs/src/package/loader/relay.rs",
+        "runtime/core/src/rs/src/package/loader/relay/**",
+        "runtime/core/src/cf/relay.s",
+        "runtime/core/build/relay.dko.json",
+        "runtime/core/tables/src/service_tables.rs",
+        "runtime/core/tables/src/service_tables/**"
+      ],
+      "tests": [
+        "core/runtime-relay-tests:*",
+        "core/runtime-live-services-tests:*"
       ]
     },
     "dsp": {
@@ -75,27 +101,28 @@
         "runtime/core/abi/src/provider/tables/dsp.rs",
         "runtime/core/build/package.dko.json"
       ],
-      "tests": [
-        "core/runtime-fixture-tests:*",
-        "core/runtime-machines-tests:*",
-        "core/services/fx-tests:fx-routes-persist.device.test.ts",
-        "core/services/fx-tests:fx-routes-popup.device.test.ts",
-        "core/services/fx-tests:fx-send.device.test.ts",
-        "core/runtime-tests:reload-fx.device.test.ts",
-        "core/runtime-lfo-tests:*"
-      ]
+      "tests": [],
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
     "services": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir}/**",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,core_api,host_dir,module_scope}/**",
+        "runtime/core/src/rs/src/package/bindings/**",
+        "runtime/core/src/rs/src/package/declarations/**",
+        "runtime/core/src/rs/src/package/unplaced.rs",
+        "runtime/core/abi/src/declared.rs",
+        "runtime/core/src/rs/src/package/parameters/**",
+        "runtime/core/sdk/src/param_id.rs",
+        "runtime/core/sdk/src/binding_keys.rs",
+        "runtime/core/sdk/src/binding_keys/**",
         "runtime/core/src/rs/src/{hooks,host_dir}.rs",
         "runtime/core/src/rs/src/{hooks,host_dir}/**",
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,record_mask,core_api,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,record_mask,binding,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir,ui_task,save_refusal,written_stores}.rs",
+        "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
         "runtime/core/abi/src/resident/host_dir.rs",
@@ -104,28 +131,39 @@
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
-        "core/runtime-entry-tests:*",
-        "core/runtime-lfo-tests:*",
-        "core/services/project-tests:project.device.test.ts",
-        "core/services/fx-tests:*",
-        "core/runtime-machines-tests:*",
-        "core/services/shortcuts-tests:*"
+        "core/runtime-relay-tests:*",
+        "core/runtime-live-services-tests:*"
       ]
     },
     "ui-menu": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
-        "runtime/core/src/rs/src/package/{menu,menu_link,module_ui}.rs",
+        "runtime/core/src/rs/src/package/{menu,menu_link,module_ui,shortcuts_link}.rs",
+        "runtime/core/abi/src/{stock_combo,stock_tables}.rs",
+        "runtime/core/abi/src/stock_combo/**",
         "runtime/core/src/rs/src/package/module_ui/**",
+        "runtime/core/src/rs/src/package/menu_rows/**",
+        "runtime/core/sdk/src/menu_row.rs",
         "runtime/core/src/rs/src/menu_exports.rs",
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*",
-        "sdk-settings-page-tests:*",
-        "core/runtime-tests:reload-menus.device.test.ts"
+        "core/runtime-reload-tests:reload-menus.device.test.ts"
       ]
+    },
+    "focus": {
+      "globs": [
+        "runtime/core/focus/**",
+        "runtime/core/src/rs/src/package/focus.rs"
+      ],
+      "tests": [],
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
+    },
+    "ui-components": {
+      "globs": [
+        "runtime/core/src/rs/src/package/ui_components.rs"
+      ],
+      "tests": [],
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
     "runtime-memory": {
       "globs": [
@@ -134,16 +172,15 @@
         "runtime/core/src/rs/src/memory/**"
       ],
       "tests": [
-        "core/runtime-fixture-tests:*",
         "core/runtime-boot-tests:*"
       ]
     },
     "boot": {
       "globs": [
-        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,dlog,fault,tick,report,selection,module_entries}.rs",
+        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries,restart,restart_note}.rs",
         "runtime/core/src/rs/src/{boot,module_entries}/**",
         "runtime/core/src/rs/src/selection/**",
-        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
+        "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health,restart,restart_note}/**",
         "runtime/core/src/rs/src/package/{boot_idx,boot_steps}.rs",
         "runtime/core/lifecycle/**",
         "runtime/core/tables/**",
@@ -152,14 +189,15 @@
         "runtime/core/src/cf/*/device.s",
         "runtime/core/src/cf/tramp.s",
         "runtime/core/build/tramp.dko.json",
+        "runtime/core/src/cf/relay.s",
+        "runtime/core/build/relay.dko.json",
         "runtime/core/abi/src/{boot_path,boot_paths,log,state}.rs",
         "runtime/core/abi/src/{boot_path,boot_paths,state}/**",
         "runtime/core/sdk/src/fault.rs"
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-diag-tests:*",
-        "core/runtime-platform-tests:*"
+        "core/runtime-diag-tests:*"
       ]
     },
     "store": {
@@ -167,7 +205,11 @@
         "runtime/core/src/rs/src/storage/**",
         "runtime/core/src/rs/src/{store_cmds,settings,sdk_files}.rs",
         "runtime/core/src/rs/src/resident/{card,store,store_writer,sdk_files,settings}.rs",
-        "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files,settings}.rs",
+        "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files}.rs",
+        "runtime/core/src/rs/src/package/settings.rs",
+        "runtime/core/src/rs/src/package/settings/**",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_reply,settings_scope}.rs",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_reply,settings_scope}/**",
         "runtime/core/src/cf/*/storage.s",
         "runtime/core/abi/src/{storage,store_path}.rs",
         "runtime/core/abi/src/store_path/**",
@@ -178,30 +220,33 @@
       "tests": [
         "core/runtime-storage-tests:*",
         "core/runtime-file-write-tests:*",
-        "core/runtime-settings-tests:*",
-        "core/services/project-tests:project.device.test.ts",
-        "core/services/samples-tests:*",
-        "core/plusdrive-write:*"
+        "core/runtime-settings-tests:*"
       ]
     },
     "usb": {
       "globs": [
-        "runtime/core/src/rs/src/{transport,worker,admin_cmds}.rs",
+        "runtime/core/src/rs/src/{transport,worker,worker/executor,admin_cmds}.rs",
         "runtime/core/src/rs/src/resident/{transport,worker}.rs",
         "runtime/core/src/rs/src/package/resident/{transport,worker}.rs",
         "runtime/core/include/dkrt_sdhc.h"
       ],
       "tests": [
         "core/runtime-transfer-tests:*",
-        "core/runtime-file-write-tests:*",
-        "core/usb-bulk:*",
-        "core/usb-bulk-audio:*",
-        "core/sdhc-large:*"
+        "core/runtime-file-write-tests:*"
+      ]
+    },
+    "dsp-watch": {
+      "globs": [
+        "runtime/core/src/rs/src/watch.rs",
+        "runtime/core/src/rs/src/watch/{watcher,blame,diag_link,hang_recorder,health_snapshot,reply_log}.rs"
+      ],
+      "tests": [
+        "core/runtime-diag-tests:fault-trace.device.test.ts"
       ]
     },
     "platform-seam": {
       "globs": [
-        "runtime/core/src/rs/src/{platform,dev,io,mailbox,arena,aux_task,level,speed,watch}.rs",
+        "runtime/core/src/rs/src/{platform,dev,io,mailbox,arena,aux_task,level,speed}.rs",
         "runtime/core/src/rs/src/{platform,level}/**",
         "runtime/core/src/rs/src/resident/{platform,io,arena,intro,dlog,fault,selection}.rs",
         "runtime/core/src/rs/src/package/resident/{platform,io,arena,intro,dlog,fault,selection}.rs",
@@ -212,19 +257,18 @@
         "runtime/core/sdk/src/mailbox.rs"
       ],
       "tests": [
-        "core/runtime-platform-tests:*",
         "core/runtime-boot-tests:*",
         "core/runtime-diag-tests:*"
       ]
     },
     "resident": {
-      "bytes": ["runtime/core/build/runtime.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/{api,state,stock_kit,lib,resident,resident_query,hash32}.rs",
         "runtime/core/src/rs/src/resident/**",
         "runtime/core/src/rs/src/package/{mod,resident}.rs",
         "runtime/core/src/rs/src/package/resident/**",
         "runtime/core/abi/src/{lib,handoff,hooks,state,runtime_state}.rs",
+        "runtime/core/abi/src/version.rs",
         "runtime/core/abi/src/handoff/**",
         "runtime/core/abi/src/resident.rs",
         "runtime/core/abi/src/resident/**",
@@ -236,259 +280,33 @@
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-platform-tests:*",
-        "core/runtime-entry-tests:*",
         "core/runtime-diag-tests:*"
       ]
     },
-    "platform-dynfx": {
+    "view-stack": {
       "globs": [
-        "runtime/platform/dynfx/**"
-      ],
-      "tests": [
-        "core/dynfx:*",
-        "core/services/fx-tests:*"
-      ]
-    },
-    "platform-fx": {
-      "globs": [
-        "runtime/platform/fx/**"
-      ],
-      "tests": [
-        "core/fx:*"
-      ]
-    },
-    "platform-input": {
-      "globs": [
-        "runtime/platform/input/**"
-      ],
-      "tests": [
-        "core/input:*"
-      ]
-    },
-    "platform-introblank": {
-      "globs": [
-        "runtime/platform/introblank/**"
-      ],
-      "tests": [
-        "core/introblank:*"
-      ]
-    },
-    "platform-plusdrive-write": {
-      "globs": [
-        "runtime/platform/plusdrive-write/**"
-      ],
-      "tests": [
-        "core/plusdrive-write:*"
-      ]
-    },
-    "platform-sdhc-large": {
-      "globs": [
-        "runtime/platform/sdhc-large/**"
-      ],
-      "tests": [
-        "core/sdhc-large:*"
-      ]
-    },
-    "platform-usb-bulk": {
-      "globs": [
-        "runtime/platform/usb-bulk/**"
-      ],
-      "tests": [
-        "core/usb-bulk:*",
-        "core/usb-bulk-audio:*",
-        "core/sdhc-large:*"
-      ]
-    },
-    "platform-usb-bulk-audio": {
-      "globs": [
-        "runtime/platform/usb-bulk-audio/**"
-      ],
-      "tests": [
-        "core/usb-bulk-audio:*"
-      ]
-    },
-    "platform-platform": {
-      "globs": [
-        "runtime/platform/platform/**"
-      ],
-      "tests": [
-        "core/runtime-platform-tests:*"
-      ]
-    },
-    "platform-rows": {
-      "globs": [
-        "runtime/platform/rows/**"
-      ],
-      "tests": [
-        "core/runtime-machines-tests:*"
-      ]
-    },
-    "platform-dsp-voice": {
-      "globs": [
-        "runtime/platform/dsp-voice/**"
-      ],
-      "tests": [
-        "core/runtime-machines-tests:*",
-        "core/runtime-fixture-tests:*"
-      ]
-    },
-    "platform-expansion": {
-      "globs": [
-        "runtime/platform/expansion/**"
-      ],
-      "tests": [
-        "core/fx:tests/patched-dsp-startup.device.test.ts"
-      ]
-    },
-    "platform-health": {
-      "globs": [
-        "runtime/platform/health/**"
+        "runtime/core/view-stack/**"
       ],
       "tests": [],
-      "note": "No device test names this module; the smoke set and the full tier cover it."
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
-    "platform-card-guard": {
+    "peer-audio-sdk": {
       "globs": [
-        "runtime/platform/card-guard/**"
-      ],
-      "tests": [
-        "core/runtime-storage-tests:*"
-      ]
-    },
-    "platform-peer-image": {
-      "globs": [
-        "runtime/platform/peer-image/**"
+        "runtime/core/sdk/src/{dsp_host,voice_host,sample_store}/**",
+        "runtime/core/sdk/src/info_name.rs",
+        "runtime/core/abi/src/{store_reader,dsp_kind}.rs"
       ],
       "tests": [],
-      "note": "Used only by the third device (the one the smoke set does not boot), which has no acceptance cell: no device test can boot this module, so a change here is proven by the host tests only; the smoke set cannot cover it."
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
-    "platform-sample-pool": {
-      "globs": [
-        "runtime/platform/sample-pool/**"
-      ],
-      "tests": [
-        "core/services/samples-tests:*"
-      ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
-    },
-    "platform-dyndsp": {
-      "globs": [
-        "runtime/platform/dyndsp/**"
-      ],
-      "tests": [
-        "core/runtime-fixture-tests:*",
-        "core/services/fx-tests:fx-bipolar.device.test.ts",
-        "core/services/fx-tests:fx-kit-persist.device.test.ts",
-        "core/runtime-diag-tests:addrmap.device.test.ts",
-        "core/runtime-capacity-tests:commit.device.test.ts"
-      ]
-    },
-    "platform-dsp-link": {
-      "globs": [
-        "runtime/platform/dsp-link/**"
-      ],
-      "tests": [
-        "core/runtime-fixture-tests:*",
-        "core/fx:tests/patched-dsp-startup.device.test.ts",
-        "core/runtime-tests:modules-capacity.device.test.ts"
-      ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
-    },
-    "platform-ui": {
-      "globs": [
-        "runtime/platform/ui/{build,include}/**",
-        "runtime/platform/ui/module.toml",
-        "runtime/platform/ui/src/{shim.s,view-capture.s,keys/**}",
-        "runtime/platform/ui/src/ui.c",
-        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,poll,tick_timers}.{c,h}",
-        "runtime/platform/ui/src/{fw_view,fw_operands,label,tick}.h"
-      ],
-      "tests": [
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*",
-        "sdk-settings-page-tests:*",
-        "sdk-ui-views-tests:*",
-        "sdk-ui-zero-tests:*",
-        "native-page-proof-tests:*"
-      ],
-      "note": "the shared part of core/ui (manifest, hooks, generated objects, the std::function and heap block helpers, the owner handle and unload dispatcher, the poll and the timers; src/ui.c is a kept deleted path: deleted in ui/split-by-concept, drop it when the selector classifies deleted files by their base path): every consumer of the adapter; a concept's own files are in the platform-ui-* areas"
-    },
-    "platform-ui-menus": {
-      "globs": [
-        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners}.{c,h}"
-      ],
-      "tests": [
-        "core/runtime-tests:reload-menus.device.test.ts",
-        "sdk-ui-zero-tests:*",
-        "sdk-settings-page-tests:*",
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*"
-      ],
-      "note": "menu objects: reload-menus (a module's menu detached and rebuilt on reload), ui-demo (every row kind, text page, list, panel, empty list), the module settings page and the DIGIKIT menu pages"
-    },
-    "platform-ui-dialogs": {
-      "globs": [
-        "runtime/platform/ui/src/{dialog_windows,dialog_slot}.{c,h}"
-      ],
-      "tests": [
-        "sdk-ui-zero-tests:*",
-        "sdk-settings-page-tests:*"
-      ],
-      "note": "confirm, choice and toast windows: ui-demo asks each; the settings page test picks an enum in the stock choice popup"
-    },
-    "platform-ui-settings-list": {
-      "globs": [
-        "runtime/platform/ui/src/{settings_list,settings_rows}.{c,h}"
-      ],
-      "tests": [
-        "sdk-ui-views-tests:*",
-        "sdk-ui-zero-tests:*",
-        "sdk-settings-page-tests:*",
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*"
-      ],
-      "note": "module rows in the stock SETTINGS list and its rebuild: ui-views (rows, unload, rebuild), ui-demo and the settings page (the row), the DIGIKIT menu hook with and without a package"
-    },
-    "platform-ui-views": {
-      "globs": [
-        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input}.{c,h}",
-        "runtime/platform/ui/src/{panel_keys.c,screen_event.h}"
-      ],
-      "tests": [
-        "sdk-ui-views-tests:*"
-      ],
-      "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only"
-    },
-    "platform-lfo-table": {
-      "globs": [
-        "runtime/platform/lfo-table/**"
-      ],
-      "tests": [
-        "core/runtime-lfo-tests:*"
-      ]
-    },
-    "image": {
+    "build-files": {
       "globs": [
         "runtime/core/{abi,fit,lifecycle,link,svc-rt}/Cargo.toml",
         "runtime/core/src/rs/Cargo.*",
         "runtime/core/module.toml"
       ],
-      "tests": [
-        "@all"
-      ]
-    },
-    "platform-peer-audio": {
-      "globs": [
-        "runtime/platform/peer-audio/**",
-        "runtime/core/sdk/src/{dsp_host,voice_host,sample_store}/**",
-        "runtime/core/sdk/src/info_name.rs",
-        "runtime/core/abi/src/{store_reader,dsp_kind}.rs"
-      ],
-      "tests": [
-        "core/runtime-machines-tests:voice-path.device.test.ts",
-        "digikit/shot-peer-tests:*"
-      ]
+      "tests": [],
+      "note": "the manifests of the core crates and of the core module: the basic device check covers them"
     }
   }
 }

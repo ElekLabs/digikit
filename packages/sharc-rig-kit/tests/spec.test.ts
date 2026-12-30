@@ -11,10 +11,19 @@ import {
   galleryGaps,
   machineLabel,
   machineSpec,
+  machineKey,
   machineSpecs,
   paramMid,
 } from '../src/spec.ts';
-import { param } from './fakes.ts';
+import { param, spec as fakeSpec } from './fakes.ts';
+
+describe('machineKey', () => {
+  it('differs for two specs that differ only in fixtures or sample records', () => {
+    const a = fakeSpec('dt2');
+    expect(machineKey({ ...a, fixtures: ['sample-pool'] })).not.toBe(machineKey(a));
+    expect(machineKey({ ...a, sampleRecords: '_pool' })).not.toBe(machineKey(a));
+  });
+});
 
 let root: string;
 const write = (file: string, text: string) => {

@@ -1,0 +1,182 @@
+syntax = "proto3";
+
+package mantra;
+
+import "dk/options.proto";
+
+// The Workbench page of digikit/mantra: per voice track, on or off, a generator and its values, what plays now,
+// and a preview. The generators and their parameters are what the module's build declares (generators/). A
+// value is positional in the declaration of the generator the same reply or request names, so a page reads the
+// declaration of the loaded module first.
+// The messages carry every declaration whole: the limits of a generator.toml (24 bytes of name and label, 96 of
+// description, 4 parameters, 16 choices of 24) are patchkit's (generators/limits.rs), and the module's build
+// fails if a field here is too small for them. Nothing is cut.
+service Mantra {
+  // The generator at `index` of the module's table, and how many there are. found is false past the end. Its
+  // parameters are read one by one (GetParam, `param_count` of them).
+  rpc GetGenerator(GetGeneratorRequest) returns (GetGeneratorReply);
+  // Parameter `param` of the generator at `generator`. found is false for either index past the end.
+  rpc GetParam(GetParamRequest) returns (GetParamReply);
+  // The settings of the tracks from first_track on, 8 at most; next is the first track of the next page, 0 when
+  // there are no more. revision is that of all the settings read: a page whose replies carry two revisions
+  // has read across a change and starts again. Each track also carries its own revision, which a write names.
+  rpc GetTracks(GetTracksRequest) returns (GetTracksReply);
+  // Sets one track: on or off, the generator and its values. Every value given is stored, equal to the default
+  // or not, so a saved project does not change when a default does. Values left out keep what the track stored
+  // for that generator (the defaults when none): with no values, it only chooses the generator.
+  // A request with no generator only turns the track on or off and leaves the stored generator, even one this
+  // build lacks, and its values as they are; a track with nothing stored answers an error.
+  // A track stores 128 bytes at most (see the README); when they are full, the values of the generators
+  // chosen longest ago are dropped, never the chosen one's.
+  // The edit is heard in the next pass: the mask of the next pass is made again at once.
+  // Safe to repeat: when the track already holds exactly what is asked, the answer is the same whatever the
+  // revision. Otherwise a revision that is not this track's current one answers changed = true and writes
+  // nothing; a change of another track does not matter. The reply holds the track's settings and the
+  // revision of all the settings after.
+  rpc SetTrack(SetTrackRequest) returns (SetTrackReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // The small state to ask a few times a second: the revision of all the settings; for each track mantra
+  // drives, the pass in force (see Driven), the step mask in force and the length the sequencer gives it now; and the
+  // tracks that are on but another module owns.
+  rpc GetState(GetStateRequest) returns (GetStateReply);
+  // The step masks a track plays from its current pass on (`passes` of them, 1 to 32): the first is the mask in
+  // force, the second the one already published for the next pass, the rest made from the settings now by the
+  // function that publishes them. Before the first pass of a claimed track is heard (the next UI pass), the
+  // first is every step (the claiming pass plays as programmed) and the pass numbers count from 0.
+  rpc Preview(PreviewRequest) returns (PreviewReply);
+}
+
+message GetGeneratorRequest {
+  uint32 index = 1;
+}
+
+message GetParamRequest {
+  uint32 generator = 1;
+  uint32 param = 2;
+}
+
+message Param {
+  string name = 1 [(dk.max_len) = 24];
+  string label = 2 [(dk.max_len) = 24];
+  // 0: a number from min to max. 1: a choice among `choices` (values 0 to the number of choices less one).
+  // 2: a number from min to the length of the track it plays on (1 to 128 steps): max is the longest track,
+  // and a page draws the range to the selected track's length. A stored value is kept as written, so it comes
+  // back when the track is made longer.
+  uint32 kind = 3;
+  int32 min = 4;
+  int32 max = 5;
+  int32 default_value = 6;
+  repeated string choices = 7 [(dk.max_count) = 16, (dk.max_len) = 24];
+}
+
+message GetParamReply {
+  bool found = 1;
+  Param param = 2;
+}
+
+message Generator {
+  string name = 1 [(dk.max_len) = 24];
+  string label = 2 [(dk.max_len) = 24];
+  string description = 3 [(dk.max_len) = 96];
+  // How many parameters it declares (4 at most): read with GetParam.
+  uint32 param_count = 4;
+}
+
+message GetGeneratorReply {
+  bool found = 1;
+  // The number of generators.
+  uint32 total = 2;
+  Generator generator = 3;
+}
+
+message GetTracksRequest {
+  uint32 first_track = 1;
+}
+
+message Track {
+  uint32 track = 1;
+  bool on = 2;
+  // The chosen generator; empty when the stored one is not in this build (gone): the track plays as
+  // programmed and the stored value is kept.
+  string generator = 3 [(dk.max_len) = 24];
+  bool gone = 4;
+  // The values of the generator, in the order it declares its parameters, each held to its range (a kind 2
+  // value to the longest track, not to this track's length). A value never written is its default.
+  repeated int32 values = 5 [(dk.max_count) = 4];
+  // The revision of this track: a hash of what is stored for it. It differs whenever the track's stored value
+  // does, and a change of another track leaves it as it is. A write names it.
+  uint32 revision = 6;
+}
+
+message GetTracksReply {
+  // The revision of all the settings.
+  uint32 revision = 1;
+  // The number of voice tracks of the device.
+  uint32 total = 2;
+  repeated Track tracks = 3 [(dk.max_count) = 8];
+  uint32 next = 4;
+}
+
+message SetTrackRequest {
+  uint32 track = 1;
+  bool on = 2;
+  string generator = 3 [(dk.max_len) = 24];
+  repeated int32 values = 4 [(dk.max_count) = 4];
+  // The revision of this track (Track.revision) the page last saw.
+  uint32 revision = 5;
+}
+
+message SetTrackReply {
+  // The revision of the track did not match and the track differs from the request: nothing was written.
+  bool changed = 1;
+  // The revision of all the settings after.
+  uint32 revision = 2;
+  Track track = 3;
+}
+
+message GetStateRequest {}
+
+message Driven {
+  uint32 track = 1;
+  // The pass in force, as `driven_track_now` decides it: the pass last heard while the transport plays or is
+  // paused, pass 0 (the first pass the next start plays) while it is stopped. heard is false when no mask is
+  // known then (the mask is all steps): before the first pass after a claim made while the transport plays, or
+  // stopped with no first mask published yet.
+  bool heard = 2;
+  uint32 pass = 3;
+  // The step mask in force: bit s % 8 of byte s / 8 is step s.
+  bytes mask = 4 [(dk.max_len) = 16];
+  // The track's length in steps (1 to 128) as the sequencer gives it now; 0 when it has none (the transport is
+  // stopped with no pattern, say). The page asks for the preview again when this changes.
+  uint32 length = 5;
+}
+
+message GetStateReply {
+  // The revision of all the settings.
+  uint32 revision = 1;
+  repeated Driven driven = 2 [(dk.max_count) = 16];
+  // The tracks that are on but another module owns, bit t for track t.
+  uint32 blocked = 3;
+}
+
+message PreviewRequest {
+  uint32 track = 1;
+  // How many passes to make, 1 to 32 (anything else is refused).
+  uint32 passes = 2;
+}
+
+message Mask {
+  bytes steps = 1 [(dk.max_len) = 16];
+}
+
+message PreviewReply {
+  // false when the track is off or its generator is gone (every step plays), or when the sequencer has no
+  // length now (GetState gives the length of a driven track: ask again when it changes).
+  bool available = 1;
+  uint32 first_pass = 2;
+  // The track's length in steps (1 to 128) when the sequencer gave one, also when available is false; else 0.
+  uint32 length = 3;
+  // The masks of the passes first_pass, first_pass + 1, ...
+  repeated Mask masks = 4 [(dk.max_count) = 32];
+}

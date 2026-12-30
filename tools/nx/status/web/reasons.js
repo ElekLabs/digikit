@@ -3,21 +3,16 @@
 
 export const REASON_CLASSES = [
   ['budget', 'budget full'],
-  ['machine', 'machine busy'],
   ['queue', 'next in line'],
   ['other', 'other'],
 ];
 
-const num = (m, i = 1) => (m ? Number(m[i]) : undefined);
-
-// { cls, idle?, needed?, budget? } of one decision text. The admit lock and a higher-priority waiter are both a queue:
+// { cls, inUse?, needed?, budget? } of one decision text. The admit lock and a higher-priority waiter are both a queue:
 // the waiter itself is not blocked by the machine, another waiter is deciding ahead of it.
 export const classifyReason = (reason) => {
   const text = reason ?? '';
   const budget = /cores (\d+) in use \+ (\d+) > budget (\d+)/.exec(text);
   if (budget) return { cls: 'budget', inUse: Number(budget[1]), needed: Number(budget[2]), budget: Number(budget[3]) };
-  const idle = /idle ([\d.]+) < ([\d.]+)/.exec(text);
-  if (idle) return { cls: 'machine', idle: num(idle), needed: num(idle, 2) };
   if (/admit lock|higher-priority/.test(text)) return { cls: 'queue' };
   return { cls: 'other' };
 };
@@ -29,7 +24,6 @@ export const describeReason = (reason, emu) => {
     return emu
       ? `budget full (${emu.budgeted} budgeted, ${emu.actual.toFixed(1)} actual)`
       : `budget full (${c.inUse} of ${c.budget} budgeted)`;
-  if (c.cls === 'machine') return `machine busy (idle ${c.idle.toFixed(1)}, needs ${c.needed})`;
   if (c.cls === 'queue')
     return /higher-priority/.test(reason ?? '')
       ? 'next in line (behind a higher-priority waiter)'
@@ -37,9 +31,9 @@ export const describeReason = (reason, emu) => {
   return reason ? reason : 'no decision recorded yet';
 };
 
-// Waiters per class: { budget, machine, queue, other }.
+// Waiters per class: { budget, queue, other }.
 export const reasonCounts = (waiting) => {
-  const out = { budget: 0, machine: 0, queue: 0, other: 0 };
+  const out = { budget: 0, queue: 0, other: 0 };
   for (const w of waiting) out[classifyReason(w.reason).cls] += 1;
   return out;
 };
@@ -51,7 +45,6 @@ export const blockingSummary = (waiting, emu) => {
   const counts = reasonCounts(waiting);
   const parts = [];
   if (counts.budget) parts.push(`${counts.budget} on the core budget`);
-  if (counts.machine) parts.push(`${counts.machine} on machine load`);
   if (counts.other) parts.push(`${counts.other} for other reasons`);
   if (parts.length === 0 && emu) {
     const full = emu.budgeted >= emu.budget - 1;
@@ -77,5 +70,5 @@ export const waitReasonFor = (samples, lane, target, from, to) => {
   return blocking ?? queued;
 };
 
-// The waiters per class over time for the strip under the timeline: [{ at, budget, machine, queue, other }].
+// The waiters per class over time for the strip under the timeline: [{ at, budget, queue, other }].
 export const waitSeries = (samples) => samples.map((s) => ({ at: s.at, ...reasonCounts(s.waiting) }));

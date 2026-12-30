@@ -549,6 +549,10 @@ pub struct Emulator {
     dsp_wire_extra: usize,
     /// Where those windows sit in the DSP's memory (`set_dsp_window_bases`); `None` until then.
     dsp_window_bases: Option<periph::dsp_shadow::WindowBases>,
+    /// `[adapter.peer_audio]`: the mailbox geometry the link model answers from (`use_peer_link_model`).
+    peer_wire: Option<device_profile::PeerWireProfile>,
+    /// `DIGI_PEER_WIRE_LOG`: the exchanges of a running peer CPU's mailbox (`record_peer_wire`).
+    peer_wire_log: Option<crate::peer_wire_log::PeerWireLog>,
     peer_started: bool,
     peer_clock: u64,
     peer_pin_edges: u64,
@@ -599,7 +603,7 @@ impl Emulator {
         Ok(())
     }
 
-    /// The row counts of the code channel's windows 1 and 2 of the image (`patchkit::apply::Plan::dsp_window_rows`).
+    /// The row counts of the code channel's windows 1 and 2 of the image (patchkit-apply `apply::Plan::dsp_window_rows`).
     pub fn set_dsp_window_rows(&mut self, rows: [u32; 2]) {
         self.dsp_window_rows = Some(rows);
     }
@@ -610,7 +614,7 @@ impl Emulator {
         self.dsp_wire_extra = bytes;
     }
 
-    /// Where the code channel's windows sit in the DSP's memory (`patchkit::apply::Plan::dsp_window_bases`).
+    /// Where the code channel's windows sit in the DSP's memory (patchkit-apply `apply::Plan::dsp_window_bases`).
     pub fn set_dsp_window_bases(&mut self, bases: periph::dsp_shadow::WindowBases) {
         self.dsp_window_bases = Some(bases);
     }
@@ -731,6 +735,16 @@ impl Emulator {
     /// panel) applies; neither the whole-file digest nor the MAIN digest is
     /// checked, so any MAIN bytes boot if every signature lookup still
     /// resolves (each one fails loudly otherwise).
+    /// Tell the guest which reset began this boot (`RCM.RSR`): a software reset when `after_soft_reset` (the host booted again after the guest wrote RCM.RCR), else a power-on reset.
+    pub fn set_reset_status(&mut self, after_soft_reset: bool) {
+        use machine::board::{RSR_POWER_ON, RSR_SOFT};
+        self.bus.board.set_reset_status(if after_soft_reset {
+            RSR_SOFT
+        } else {
+            RSR_POWER_ON
+        });
+    }
+
     /// Ready when the main panel is up, without the filesystem check the firmware runs on a fresh card (a card that an earlier
     /// boot already used can skip it, as after a soft reset).
     pub fn relax_fs_check(&mut self) {
@@ -778,9 +792,26 @@ impl Emulator {
                 // A .syx of a known MAIN with another DSP stream has no known file digest.
                 .or_else(|e| registry.boot_by_main(&main).ok_or(e))
                 // A digikit-patched image names its stock base in its patch record.
-                .or_else(|e| match patchkit::verify::patch_record(syx) {
-                    Ok(Some(record)) => registry.boot_for_base(&record.base_sha256),
-                    _ => Err(e),
+                // The record sits in MAIN or in the DSP stream; the device that names the DSP section is
+                // what this lookup resolves, so a patched image tries each other section (only reached
+                // after the stock lookups failed).
+                .or_else(|e| {
+                    let in_main = dkpatchrecord::find_in_main(&main, u64::from(MAIN_LOAD))
+                        .ok()
+                        .flatten();
+                    let record = in_main.or_else(|| {
+                        firmware
+                            .sections
+                            .iter()
+                            .filter(|section| section.id != 3)
+                            .find_map(|section| {
+                                dkpatchrecord::find_in_stream(&section.bytes).ok().flatten()
+                            })
+                    });
+                    match record {
+                        Some(record) => registry.boot_for_base(&record.base_sha256),
+                        None => Err(e),
+                    }
                 })
                 // Another modified build keeps its release's build stamp, section 5 (meta).
                 .or_else(|e| {
@@ -885,7 +916,7 @@ impl Emulator {
             .map_err(|e| format!("SdGateEnable({e:?})"))?;
         board.attach_time(Time::with_dtims(
             TimerPolicy::Oracle,
-            vec![3, 2, 0],
+            periph::pit::CHANNELS.to_vec(),
             vec![3, 1],
             ips as f64,
         ));
@@ -928,6 +959,9 @@ impl Emulator {
             board
                 .enable_peer(model == device_profile::PeerModel::Coldfire)
                 .map_err(|e| format!("peer window: {e:?}"))?;
+            if let (Some(fill), Some(peer)) = (&device.peer_window_fill, board.peer_mut()) {
+                peer.window_fill = Some((fill.offset, fill.words, fill.word));
+            }
             // The audio frame is the half-way interrupt of the audio channel: INTC1, vector 120 + channel.
             if let (Some(audio), Some(peer)) = (&device.peer_audio, board.peer_mut()) {
                 peer.frame_vector = 120 + u16::from(audio.dma_channel);
@@ -965,7 +999,14 @@ impl Emulator {
         let ram_clear = RamClear::resolve(&main);
         // An image with a DNFW area declares its RAM code; one with a digikit patch
         // record also runs digikit's code from RAM, so it keeps the whole window.
-        let exec_ranges = match patchkit::verify::patch_record(syx) {
+        let dsp_stream = device
+            .container
+            .as_ref()
+            .and_then(|container| container.dsp)
+            .and_then(|id| firmware.sections.iter().find(|section| section.id == id))
+            .map(|section| section.bytes.as_slice());
+        let exec_ranges = match dkpatchrecord::find(Some((&main, u64::from(MAIN_LOAD))), dsp_stream)
+        {
             Ok(Some(_)) => None,
             _ => dnfw_code_ranges(&main),
         };
@@ -1085,6 +1126,8 @@ impl Emulator {
             dsp_window_bases: None,
             peer_cpu: (device.peer == Some(device_profile::PeerModel::Coldfire))
                 .then(|| Box::new(machine::peer_cpu::PeerCpu::new())),
+            peer_wire: device.peer_wire,
+            peer_wire_log: None,
             peer_started: false,
             peer_clock: 0,
             peer_pin_edges: 0,
@@ -1116,9 +1159,21 @@ impl Emulator {
         let mut iterations = 0;
         #[cfg(feature = "cf-profile")]
         let prof_on = self.prof_on;
+        #[cfg(feature = "cf-profile")]
+        let timing = prof_on && self.prof.sampling.timing;
+        #[cfg(feature = "cf-profile")]
+        let clock = |on: bool| {
+            if on {
+                crate::cputime::thread_cpu_ns()
+            } else {
+                0
+            }
+        };
         while iterations < budget && self.error.is_none() {
             if self.peer_cpu.is_some() {
                 self.run_peer();
+            } else {
+                self.run_frame_clock();
             }
             if ACCELERATE_RAM_CLEAR
                 && self
@@ -1127,11 +1182,7 @@ impl Emulator {
                     .is_some_and(|clear| self.cpu.pc == clear.loop_pc)
             {
                 #[cfg(feature = "cf-profile")]
-                let t = if prof_on {
-                    crate::cputime::thread_cpu_ns()
-                } else {
-                    0
-                };
+                let t = clock(timing);
                 let ram_clear_budget = if self.peer_cpu.is_some() {
                     (budget - iterations).min(self.peer_slice_limit())
                 } else {
@@ -1140,8 +1191,7 @@ impl Emulator {
                 let count = self.advance_ram_clear(ram_clear_budget);
                 #[cfg(feature = "cf-profile")]
                 if prof_on && count != 0 {
-                    self.prof
-                        .add(0, crate::cputime::thread_cpu_ns() - t, u64::from(count));
+                    self.prof.add(0, clock(timing) - t, u64::from(count));
                 }
                 if count != 0 {
                     iterations += count;
@@ -1149,11 +1199,7 @@ impl Emulator {
                 }
             }
             #[cfg(feature = "cf-profile")]
-            let t0 = if prof_on {
-                crate::cputime::thread_cpu_ns()
-            } else {
-                0
-            };
+            let t0 = clock(timing);
             let fast = self.run_fast(if self.peer_cpu.is_some() {
                 (budget - iterations).min(self.peer_slice_limit())
             } else {
@@ -1162,37 +1208,27 @@ impl Emulator {
             if fast != 0 {
                 #[cfg(feature = "cf-profile")]
                 if prof_on {
-                    self.prof
-                        .add(1, crate::cputime::thread_cpu_ns() - t0, u64::from(fast));
+                    self.prof.add(1, clock(timing) - t0, u64::from(fast));
                 }
                 iterations += fast;
                 continue;
             }
             let previous_pc = self.cpu.pc;
             #[cfg(feature = "cf-profile")]
-            let t1 = if prof_on {
-                crate::cputime::thread_cpu_ns()
-            } else {
-                0
-            };
+            let t1 = clock(timing);
             self.step_once();
             #[cfg(feature = "cf-profile")]
             if prof_on {
-                self.prof.add(2, crate::cputime::thread_cpu_ns() - t1, 1);
-                self.prof.sample(previous_pc, 1);
+                self.prof.add(2, clock(timing) - t1, 1);
+                self.prof.tick(previous_pc, 1);
             }
             iterations += 1;
             #[cfg(feature = "cf-profile")]
-            let t2 = if prof_on {
-                crate::cputime::thread_cpu_ns()
-            } else {
-                0
-            };
+            let t2 = clock(timing);
             let idle = self.advance_idle(previous_pc, budget - iterations);
             #[cfg(feature = "cf-profile")]
             if prof_on && idle != 0 {
-                self.prof
-                    .add(3, crate::cputime::thread_cpu_ns() - t2, u64::from(idle));
+                self.prof.add(3, clock(timing) - t2, u64::from(idle));
                 self.prof.sample_idle(previous_pc, u64::from(idle));
             }
             iterations += idle;
@@ -1363,6 +1399,53 @@ impl Emulator {
         self.bus.board.use_peer_responder();
     }
 
+    /// The responder with the audio frame clock (`dsp: 'zero'` on a peer-CPU device): MAIN's frame interrupt, the vector 191 tick and the
+    /// block counter run; no peer program, no peer audio, and the mailbox stays unanswered (the runtime's peer link stays offline). Call on a
+    /// fresh runtime, before it runs or restores a state.
+    pub fn use_peer_responder_with_frames(&mut self) {
+        self.use_peer_responder();
+        self.bus.board.use_peer_responder_with_frames();
+        if let Some(time) = self.bus.board.time_mut() {
+            time.set_forced_191(true);
+        }
+    }
+
+    /// The responder with frames that also answers the mailbox as the peer's receiver does (`dsp: 'link'` on a peer-CPU device;
+    /// `periph::peer_wire`). Call on a fresh runtime, before it runs or restores a state.
+    pub fn use_peer_link_model(&mut self) -> Result<(), String> {
+        let wire = self
+            .peer_wire
+            .ok_or("this device's file has no [adapter.peer_audio]: no peer link model")?;
+        self.use_peer_responder_with_frames();
+        self.bus.board.use_peer_wire_model(
+            periph::peer_wire::PeerWireModel::new(periph::peer_wire::Geometry {
+                tracks: wire.digital_tracks,
+                voice_types: wire.voice_types,
+                voice_stride: wire.voice_stride,
+                voice_code_bytes: wire.voice_code_bytes,
+                pool_entries: wire.pool_entries,
+                heap_bytes: wire.heap_bytes,
+            }),
+            wire.peer_mailbox,
+        );
+        Ok(())
+    }
+
+    /// Write the exchanges of the running peer CPU's mailbox to `path` (`DIGI_PEER_WIRE_LOG`), for the link model's replay test.
+    pub fn record_peer_wire(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let wire = self
+            .peer_wire
+            .ok_or("this device's file has no [adapter.peer_audio]")?;
+        if self.peer_cpu.is_none() {
+            return Err("recording the peer's mailbox needs the peer program (no stand-in)".into());
+        }
+        self.peer_wire_log = Some(crate::peer_wire_log::PeerWireLog::create(
+            path,
+            wire.peer_mailbox,
+        )?);
+        Ok(())
+    }
+
     /// Whether this device's audio comes from its peer CPU (`[emulator.peer_audio]` with a running peer core).
     pub fn has_peer_audio(&self) -> bool {
         self.peer_audio.is_some() && self.peer_cpu.is_some()
@@ -1393,6 +1476,16 @@ impl Emulator {
         mem.get(o..o + len).map(<[u8]>::to_vec)
     }
 
+    /// Writes bytes into the peer CPU's private memory (SDRAM or SRAM); false when no peer CPU runs or the range is outside both.
+    pub fn peer_write(&mut self, addr: u32, bytes: &[u8]) -> bool {
+        if !self.peer_started {
+            return false;
+        }
+        self.peer_cpu
+            .as_mut()
+            .is_some_and(|p| p.mem.write_private(addr, bytes))
+    }
+
     /// The window as the board holds it (bytes at `offset`).
     pub fn peer_window(&self, offset: u32, len: u32) -> Vec<u8> {
         (0..len)
@@ -1417,6 +1510,20 @@ impl Emulator {
             .and_then(|peer| peer.pending_frame_vector())
             .and_then(|vector| self.bus.board.time()?.interrupt_level(vector))
             .unwrap_or(0)
+    }
+
+    /// The responder with frames: the frame source alone (no peer program to run).
+    fn run_frame_clock(&mut self) {
+        if !self.bus.board.peer().is_some_and(|m| m.frame_clock()) {
+            return;
+        }
+        if let Some(now) = self.cpu.icount.checked_add(self.softfloat.counts.calls())
+            && let Some(m) = self.bus.board.peer_mut()
+            && m.frame_source(now)
+            && let Err(error) = self.bus.board.run_peer_wire_model()
+        {
+            self.set_error(error);
+        }
     }
 
     /// Runs the peer CPU up to MAIN's current tick: first the doorbell edges MAIN made (the first one after the program arrived is what the
@@ -1476,7 +1583,13 @@ impl Emulator {
         self.peer_clock = now;
         #[cfg(not(target_arch = "wasm32"))]
         let started = std::time::Instant::now();
+        if let Some(log) = self.peer_wire_log.as_mut() {
+            log.before(board);
+        }
         let ran = if n != 0 { peer.run(board, n) } else { Ok(()) };
+        if let Some(log) = self.peer_wire_log.as_mut() {
+            log.after(board);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.peer_wall_ns += started.elapsed().as_nanos() as u64;
@@ -1570,6 +1683,20 @@ impl Emulator {
     /// The PC probe's counts and first hits.
     pub fn pc_probe_report(&self) -> serde_json::Value {
         self.pc_probe.report()
+    }
+
+    /// Record which ColdFire instructions run in the `[lo, hi)` ranges from now on (`coldfire::coverage`).
+    pub fn coverage_start(&mut self, ranges: &[(u32, u32)]) {
+        self.cpu.coverage_start(ranges);
+    }
+
+    pub fn coverage_stop(&mut self) {
+        self.cpu.coverage_stop();
+    }
+
+    /// Start addresses of the instructions run in the ranges since `coverage_start`, ascending.
+    pub fn coverage_hits(&self) -> Vec<u32> {
+        self.cpu.coverage_hits()
     }
 
     /// Forget the PC probe's hits and keep the probe.
@@ -1885,6 +2012,11 @@ impl Emulator {
         }
     }
 
+    /// The number of this emulator's write-watch log among the process's (`DIGI_WRITE_WATCH_SEQ`), or `None` without one.
+    pub fn watch_seq(&self) -> Option<u32> {
+        self.bus.guards.watch().and_then(|w| w.seq())
+    }
+
     /// Lines fetched while their last write was unflushed (flush check).
     pub fn flush_hits(&self) -> Vec<crate::watch::FlushHit> {
         self.bus.guards.flush_hits()
@@ -2036,12 +2168,12 @@ impl Emulator {
         self.probe_hits.iter().map(|(&pc, &n)| (pc, n)).collect()
     }
 
-    /// Starts (`true`) or stops (`false`) the ColdFire profile and clears its
+    /// Starts (`Some`) or stops (`None`) the ColdFire profile and clears its
     /// counters (feature `cf-profile`).
     #[cfg(feature = "cf-profile")]
-    pub fn set_cf_profile(&mut self, on: bool) {
-        self.prof = Default::default();
-        self.prof_on = on;
+    pub fn set_cf_profile(&mut self, sampling: Option<crate::cfprof::Sampling>) {
+        self.prof = crate::cfprof::CfProf::new(sampling.unwrap_or_default());
+        self.prof_on = sampling.is_some();
     }
 
     /// The cumulative ColdFire path/PC profile since the last
@@ -2053,10 +2185,10 @@ impl Emulator {
 
     /// Starts or stops the profile of the peer CPU (`cf.profile {core: "peer"}`) and clears it. `false` when this runtime has no peer core.
     #[cfg(feature = "cf-profile")]
-    pub fn set_peer_profile(&mut self, on: bool) -> bool {
+    pub fn set_peer_profile(&mut self, sampling: Option<crate::cfprof::Sampling>) -> bool {
         match self.peer_cpu.as_mut() {
             Some(peer) => {
-                peer.set_profile(on);
+                peer.set_profile(sampling);
                 true
             }
             None => false,
@@ -2076,6 +2208,11 @@ impl Emulator {
     /// Whether any panel button is down: a press delivered and not yet released.
     pub fn button_held(&self) -> bool {
         self.held_masks.iter().any(|&mask| mask != 0)
+    }
+
+    /// The panel code of NO on this device (its key table), for the press that closes a boot dialog.
+    pub fn no_button(&self) -> Result<u8, String> {
+        self.panel.no_button()
     }
 
     pub fn button(&mut self, code: u8, down: bool) -> Result<(), String> {
@@ -2429,11 +2566,7 @@ impl Emulator {
             (a, b) => a.or(b),
         };
         // A running peer CPU has its own events: the audio frame and the replies. Idle time never skips past one.
-        let peer_deadline = self
-            .peer_cpu
-            .is_some()
-            .then(|| self.bus.board.peer().and_then(|m| m.next_deadline(now)))
-            .flatten();
+        let peer_deadline = self.bus.board.peer().and_then(|m| m.next_deadline(now));
         let deadline = earliest(deadline, peer_deadline);
         // Instructions to skip. The counting loop has no yield pass (it never
         // had one while interpreted) and skips whole passes of two.
@@ -2697,7 +2830,7 @@ impl Emulator {
         #[cfg(feature = "cf-profile")]
         let prof_on = PROF;
         #[cfg(feature = "cf-profile")]
-        let (mut next_sample, mut last_n) = (0u32, 0u32);
+        let exits = PROF && self.prof.sampling.timing;
         while n < budget {
             let pc = self.cpu.pc;
             let outside = pc.wrapping_sub(MAIN_LOAD) as usize > last_pc_offset;
@@ -2706,16 +2839,10 @@ impl Emulator {
                     || (self.observed_outside_main && self.observed_pcs.binary_search(&pc).is_ok()))
             {
                 #[cfg(feature = "cf-profile")]
-                if prof_on {
+                if exits {
                     self.prof.exit(1, pc);
                 }
                 break;
-            }
-            #[cfg(feature = "cf-profile")]
-            if prof_on && n >= next_sample {
-                self.prof.sample(pc, u64::from((n - last_n).max(1)));
-                last_n = n;
-                next_sample = n + 64;
             }
             if !outside && self.watched(pc) {
                 // Only fused-loop heads are handled here (0: step the head
@@ -2724,13 +2851,17 @@ impl Emulator {
                 match self.at_watched(pc, budget - n, limit, calls) {
                     None => {
                         #[cfg(feature = "cf-profile")]
-                        if prof_on {
+                        if exits {
                             self.prof.exit(2, pc);
                         }
                         break;
                     }
                     Some(0) => {}
                     Some(fused) => {
+                        #[cfg(feature = "cf-profile")]
+                        if prof_on {
+                            self.prof.tick(pc, fused);
+                        }
                         n += fused;
                         continue;
                     }
@@ -2739,6 +2870,10 @@ impl Emulator {
             let Some(before) = self.cpu.icount.checked_add(calls) else {
                 break;
             };
+            #[cfg(feature = "cf-profile")]
+            if prof_on {
+                self.prof.tick(pc, 1);
+            }
             if let Some(capture) = &self.dspi2_capture {
                 capture.set_icount(self.cpu.icount);
             }
@@ -2765,7 +2900,7 @@ impl Emulator {
                 || ((self.cpu.sr >> 8) & 7) < u16::from(level)
             {
                 #[cfg(feature = "cf-profile")]
-                if prof_on {
+                if exits {
                     let reason = if result.is_err() {
                         4
                     } else if done >= limit {
@@ -2849,14 +2984,14 @@ impl Emulator {
             return 0;
         }
         #[cfg(feature = "cf-profile")]
-        let tf = if self.prof_on {
+        let tf = if self.prof_on && self.prof.sampling.timing {
             crate::cputime::thread_cpu_ns()
         } else {
             0
         };
         let iterations = self.cpu.run_fused(&mut self.bus, lp, max);
         #[cfg(feature = "cf-profile")]
-        if self.prof_on {
+        if self.prof_on && self.prof.sampling.timing {
             self.prof.fused_add(
                 head,
                 u64::from(iterations) * u64::from(per),
@@ -3061,8 +3196,8 @@ impl Emulator {
                 return;
             }
         }
-        if watched && self.midi.usb.enabled {
-            self.observe_usb_tx(pc);
+        if watched {
+            self.observe_executing(pc);
         }
         self.bus.clear();
         self.bus.current_pc = pc;
@@ -3177,9 +3312,14 @@ impl Emulator {
         }
     }
 
-    fn observe_marks(&mut self, pc: u32) {
+    /// The guest is about to execute the instruction at `pc`: the one place for what counts an execution, run after the step's
+    /// interrupt deliveries. The top of the step (`observe_marks`) cannot count it: an interrupt that takes the step over makes the task
+    /// resume at the same PC, and the arrival would be seen twice (finding 139). A host hook that replaces the instruction (the flash
+    /// and soft-float calls, below this) is counted here as before; a host call injected at the PC (`host_observers`) returns earlier
+    /// and is counted when the instruction runs.
+    fn observe_executing(&mut self, pc: u32) {
         if self.midi.usb.enabled {
-            self.observe_usb(pc);
+            self.observe_usb_tx(pc);
         }
         if !self.spans.is_empty() {
             self.spans.observe(pc, self.cpu.icount);
@@ -3205,6 +3345,12 @@ impl Emulator {
             let entry = self.probe_rets.entry((pc, ret, arg)).or_insert((0, 0));
             entry.0 += 1;
             entry.1 = self.cpu.icount;
+        }
+    }
+
+    fn observe_marks(&mut self, pc: u32) {
+        if self.midi.usb.enabled {
+            self.observe_usb(pc);
         }
         if pc == self.task_create {
             self.task_create_hits += 1;
@@ -6019,7 +6165,9 @@ mod tests {
             eprintln!("skipped: Digitakt_II_OS1.17.syx not in firmware/");
             return;
         };
-        let port = std::fs::read_to_string("../../../ports/dt2-1.17/storage.toml").unwrap();
+        let port =
+            dkports::concern_text(std::path::Path::new("../../../ports/dt2-1.17"), "storage")
+                .unwrap();
         let anchor = |name: &str| -> u32 {
             let at = port
                 .find(&format!("name = \"cf.storage.value.{name}\""))
@@ -6045,21 +6193,26 @@ mod tests {
     #[test]
     fn usb_queue_head_base_equals_the_port_value() {
         let mut seen = 0;
-        for (device, file, firmware) in listed_images() {
+        let mut any_image = false;
+        for (_device, file, firmware) in listed_images() {
             let Some(main) = main_of(&file) else {
                 eprintln!("skipped {file}: image not in firmware/");
                 continue;
             };
-            let port = format!(
-                "../../../ports/{}-{}/usb.toml",
-                device.short, firmware.version
-            );
-            let Ok(toml) = std::fs::read_to_string(&port) else {
-                continue;
+            any_image = true;
+            // an image with a port (found by its stock sha256) has a usb.toml: a missing file fails, never skips
+            let ports = std::path::Path::new("../../../ports");
+            let Some(port) = dkports::Registry::from_dir(ports)
+                .unwrap()
+                .find(&firmware.sha256)
+                .map(|p| p.id())
+            else {
+                continue; // no port of this image
             };
-            let Some(at) = toml.find("name = \"cf.usb.value.qh_ep1_in\"") else {
-                continue; // a port without the USB bulk interface
-            };
+            let toml = dkports::concern_text(&ports.join(&port), "usb").unwrap();
+            let at = toml
+                .find("name = \"cf.usb.value.qh_ep1_in\"")
+                .unwrap_or_else(|| panic!("{port}: usb.toml has no cf.usb.value.qh_ep1_in"));
             let line = toml[at..]
                 .lines()
                 .find(|l| l.starts_with("addr = "))
@@ -6072,6 +6225,10 @@ mod tests {
             );
             seen += 1;
         }
+        assert!(
+            seen > 0 || !any_image,
+            "an image is present but none has a port"
+        );
         eprintln!("checked {seen} image(s)");
     }
 
@@ -6811,14 +6968,10 @@ mod tests {
         assert!(plain.accesses.is_empty());
     }
 
-    /// A send is recorded when its first instruction executes, not when the PC arrives: an interrupt that takes the step over (the peer's
-    /// frame, the USB hand-over) makes the task resume at the same PC later, and the arrival used to be seen twice (finding 139).
-    #[test]
-    fn a_transmit_call_that_an_interrupt_preempts_is_recorded_once() {
+    /// A guest function at `base` (`bra.s *`) and a queued USB hand-over whose interrupt takes the step at `base` over. `None` without firmware.
+    fn usb_preempt_rig() -> Option<(Emulator, u32)> {
         // a device with a peer CPU: its constructor sets the clock rate the other tests of that device read
-        let Some(syx) = peer_cpu_firmware() else {
-            return;
-        };
+        let syx = peer_cpu_firmware()?;
         let mut emu = Emulator::new(&syx, None).unwrap();
         let base = 0x47e8_b000u32;
         emu.bus.board.map_zeroed_ram_page(base & !0xf_ffff).unwrap();
@@ -6838,13 +6991,25 @@ mod tests {
             .usb
             .queue
             .push_back(crate::midi::UsbItem::Midi(vec![0xf0, 0xf7]));
-        emu.rebuild_watch();
-        let arrive = |emu: &mut Emulator| {
-            emu.cpu.pc = base;
-            emu.cpu.sr = 0x2000;
-            emu.cpu.a[7] = base + 0x800;
+        Some((emu, base))
+    }
+
+    /// The task arrives at `base` (or resumes there) with the call frame on its stack.
+    fn arrive_at(emu: &mut Emulator, base: u32) {
+        emu.cpu.pc = base;
+        emu.cpu.sr = 0x2000;
+        emu.cpu.a[7] = base + 0x800;
+    }
+
+    /// A send is recorded when its first instruction executes, not when the PC arrives: an interrupt that takes the step over (the peer's
+    /// frame, the USB hand-over) makes the task resume at the same PC later, and the arrival used to be seen twice (finding 139).
+    #[test]
+    fn a_transmit_call_that_an_interrupt_preempts_is_recorded_once() {
+        let Some((mut emu, base)) = usb_preempt_rig() else {
+            return;
         };
-        arrive(&mut emu);
+        emu.rebuild_watch();
+        arrive_at(&mut emu, base);
         emu.step_once();
         assert!(
             emu.midi.usb.active.is_some(),
@@ -6853,10 +7018,52 @@ mod tests {
         assert!(emu.take_usb_out().is_empty(), "nothing executed yet");
         // the task resumes at the same PC
         emu.midi.usb.active = None;
-        arrive(&mut emu);
+        arrive_at(&mut emu, base);
         emu.step_once();
         assert_eq!(emu.error, None);
         assert_eq!(emu.take_usb_out(), [0xf0, 0x7d, 0xf7]);
+    }
+
+    /// The PC probe, the hit counters (with their return records) and the spans count an arrival when its instruction executes, like the
+    /// transmit capture: the step that an interrupt takes over counts nothing, the resumed one counts once (finding 139).
+    #[test]
+    fn a_probed_instruction_that_an_interrupt_preempts_is_counted_once() {
+        let Some((mut emu, base)) = usb_preempt_rig() else {
+            return;
+        };
+        emu.probe_pcs(&[base]);
+        emu.add_span("preempted", base, base + 2);
+        emu.set_pc_probe(&crate::pcprobe::PcProbeSpec {
+            task_ptr: None,
+            keep: 8,
+            probes: vec![crate::pcprobe::ProbeSpec {
+                pc: base,
+                label: "entry".into(),
+                words: Vec::new(),
+                stack: 0,
+                frame: false,
+            }],
+        });
+        let counts = |emu: &Emulator| {
+            let probe = emu.pc_probe_report()["probes"][0]["count"].as_u64();
+            let rets: u64 = emu.probe_rets().iter().map(|(_, v)| v.0).sum();
+            (
+                emu.probe_hits(),
+                rets,
+                probe,
+                emu.spans_report(1, 1.0)[0]["nested"].as_u64(),
+            )
+        };
+        arrive_at(&mut emu, base);
+        emu.step_once();
+        assert!(emu.midi.usb.active.is_some(), "the interrupt took the step");
+        assert_eq!(counts(&emu), (vec![(base, 0)], 0, Some(0), Some(0)));
+        // the task resumes at the same PC and the instruction runs
+        emu.midi.usb.active = None;
+        arrive_at(&mut emu, base);
+        emu.step_once();
+        assert_eq!(emu.error, None);
+        assert_eq!(counts(&emu), (vec![(base, 1)], 1, Some(1), Some(0)));
     }
 
     #[test]

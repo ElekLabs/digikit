@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "periph",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h",
+      "{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h"
+    ]
+  }
+}

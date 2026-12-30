@@ -185,9 +185,7 @@ fn write_cells(rig: &mut Rig, k: u32, s: &[i16; 32]) {
 
 #[test]
 fn each_stub_gives_the_value_of_interp_cells_and_changes_only_d0_d1_a0() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = module(&lib);
     for dev in devices() {
         let dev = dev.as_str();
@@ -226,9 +224,7 @@ fn each_stub_gives_the_value_of_interp_cells_and_changes_only_d0_d1_a0() {
 
 #[test]
 fn a_stub_reads_the_cells_of_its_own_wave_only() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = module(&lib);
     let dev = devices().pop().unwrap();
     let mut rig = Rig::new(m, &dev);
@@ -253,9 +249,7 @@ fn a_stub_reads_the_cells_of_its_own_wave_only() {
 
 #[test]
 fn set_makes_the_stub_of_the_wave_play_the_samples_and_clear_gives_the_sine_back() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = module(&lib);
     for dev in devices() {
         let dev = dev.as_str();
@@ -299,9 +293,7 @@ fn set_makes_the_stub_of_the_wave_play_the_samples_and_clear_gives_the_sine_back
 
 #[test]
 fn set_and_clear_refuse_a_wave_outside_the_added_range_and_change_nothing() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = module(&lib);
     let dev = devices().remove(0);
     let mut rig = Rig::new(m, &dev);
@@ -407,27 +399,17 @@ fn cases() -> Vec<Case> {
         if !d.limit_of("lfo_waves").is_some_and(|n| n > 0) {
             continue;
         }
-        let version = &d
-            .identity
-            .acceptance
-            .as_ref()
-            .expect("an acceptance firmware")
-            .firmware;
-        let port_id = format!("{}-{}", d.short, version);
+        let Some(raw) = patchkit::test_input::acceptance_image(&root(), &reg, &d.short) else {
+            continue;
+        };
+        let port_id = format!(
+            "{}-{}",
+            d.short,
+            d.identity.acceptance.as_ref().unwrap().firmware
+        );
         let port = reg
             .by_id(&port_id)
             .unwrap_or_else(|| panic!("no port {port_id}"));
-        let Some(raw) = std::fs::read_dir(root().join("firmware"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "syx"))
-            .filter_map(|e| std::fs::read(e.path()).ok())
-            .find(|b| patchkit::error::sha256_hex(b) == port.port.syx_sha256)
-        else {
-            eprintln!("SKIP {port_id}: the stock image is not here");
-            continue;
-        };
         let functions = STOCK_FUNCTIONS
             .iter()
             .find(|(h, _)| *h == port.port.syx_sha256)
@@ -459,9 +441,7 @@ fn plan_section(a: &Applied, name: &str) -> u32 {
 
 #[test]
 fn the_patched_image_points_every_reader_at_the_copies_and_raises_the_clamps() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
     for c in &cases() {
         let a = applied(c, &lib);
@@ -579,9 +559,7 @@ fn the_patched_image_points_every_reader_at_the_copies_and_raises_the_clamps() {
 
 #[test]
 fn the_info_table_states_the_waves_and_the_two_calls() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     for c in &cases() {
         let a = applied(c, &lib);
         let sym = |n: &str| a.plan.symbols[&format!("{MODULE}@0.1.0:{n}")] as u32;

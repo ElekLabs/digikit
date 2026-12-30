@@ -9,21 +9,21 @@
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         }
       ],
-      "dependsOn": ["cli"],
+      "dependsOn": ["patchkit-tools:cli"],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit/patchkit --root . catalog-check",
+        "command": "dist/patchkit-tools/patchkit-tools --root . catalog-check",
         "cwd": "."
       }
     },
     "gcc-wasm": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/, built from the pinned gcc and binutils sources, the pinned wasi-sdk and the native m68k toolchain (tools/patchkit/gcc_wasm_build.sh, gcc_wasm_pack.sh). Rebuilt only when the recipe, the pins or the native toolchain change (tens of minutes on a cold work folder out/gcc-wasm); replayed from the local and the shared cache otherwise. Needs the native toolchain: uv run python -m tools.patchkit.pk_toolchains m68k.",
+      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/, built from the pinned gcc and binutils sources, the pinned wasi-sdk and the native m68k toolchain (tools/patchkit/gcc_wasm_build.sh, gcc_wasm_pack.sh). Copied from the compiler store of the clone (tools/patchkit/compiler-store.mjs), else downloaded from the release pinned in tools/patchkit/gcc-wasm.release.json (compiler-release.mjs). Built from source only when neither has the recipe key (an hour or more on a cold work folder out/gcc-wasm), which needs the native toolchain: uv run python -m tools.patchkit.pk_toolchains m68k.",
       "inputs": [
         "{workspaceRoot}/tools/patchkit/gcc_wasm_build.sh",
         "{workspaceRoot}/tools/patchkit/gcc_wasm_pack.sh",
@@ -31,75 +31,94 @@
         "{workspaceRoot}/tools/patchkit/gcc-wasm.lock.json",
         "{workspaceRoot}/tools/patchkit/toolchain/pins.toml",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
-        "{workspaceRoot}/tools/patchkit/gcc_wasm_identity.mjs",
-        { "runtime": "node tools/patchkit/gcc_wasm_identity.mjs" },
-        { "externalDependencies": [] }
+        "{workspaceRoot}/tools/patchkit/compiler-store.mjs",
+        "{workspaceRoot}/tools/patchkit/compiler-release.mjs",
+        "{workspaceRoot}/tools/patchkit/process-claim.mjs",
+        {
+          "externalDependencies": []
+        }
       ],
       "outputs": ["{workspaceRoot}/dist/gcc-wasm"],
       "options": {
-        "command": "tools/patchkit/gcc_wasm_build.sh out/gcc-wasm && tools/patchkit/gcc_wasm_pack.sh out/gcc-wasm dist/gcc-wasm",
+        "command": "node tools/patchkit/compiler-store.mjs ensure out/gcc-wasm dist/gcc-wasm",
         "cwd": "."
       }
     },
     "gcc-wasm-inputs": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The repository's side of the browser module build as one bundle (dist/gcc-wasm-inputs/inputs.bin): the include folders, sdk/src, sdk/dsp and the glyph design root sdk/design, and gcc's headers and the ColdFire libgcc from dist/gcc-wasm. An app ships it with its own SDK.",
+      "description": "The repository's side of the browser module build as one bundle (dist/gcc-wasm-inputs/inputs.bin): the include folders, sdk/src, sdk/dsp and the glyph design root sdk/design, the module.toml of the module roots (which ids a module may require), and gcc's headers and the ColdFire libgcc from dist/gcc-wasm. An app ships it with its own SDK.",
       "dependsOn": ["gcc-wasm"],
       "inputs": [
         "{workspaceRoot}/{ports/bindings/inc,ports/bindings/include,runtime/core/include,runtime/platform/ui/include,sdk/include,sdk/src,sdk/dsp,sdk/design}/**/*",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/tools/patchkit/gcc_wasm_inputs.mjs",
         "{workspaceRoot}/packages/workbench-core/src/library/wasm/file-bundle.ts",
-        { "dependentTasksOutputFiles": "dist/gcc-wasm/**/*" },
-        { "runtime": "node -p 'process.version'" },
-        { "externalDependencies": [] }
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm/**/*"
+        },
+        {
+          "runtime": "node -p 'process.version'"
+        },
+        {
+          "externalDependencies": []
+        }
       ],
       "outputs": ["{workspaceRoot}/dist/gcc-wasm-inputs"],
-      "options": { "command": "node tools/patchkit/gcc_wasm_inputs.mjs", "cwd": "." }
+      "options": {
+        "command": "node tools/patchkit/gcc_wasm_inputs.mjs",
+        "cwd": "."
+      }
     },
     "objects-check": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Fails when a committed core object (under the runtime/ tree, platform modules included, or services/) is older than its sources. Content-module objects are not read.",
+      "description": "Fails when a core object (under the runtime/ tree, platform modules included, or services/) is older than its sources: the stored build is adopted by the hash of the sources, else it must be built. Content-module objects are not read.",
       "inputs": [
         "{workspaceRoot}/{runtime,services}/**/src/**/*",
         "{workspaceRoot}/{runtime,services}/**/module.toml",
-        "{workspaceRoot}/{runtime,services}/**/build/*.dko.json",
         "{workspaceRoot}/runtime/core/sdk/**/*",
         "{workspaceRoot}/runtime/core/fit/**/*",
         "{workspaceRoot}/ports/bindings/rs/**/*",
         "{workspaceRoot}/packages/dkheader/**/*",
+        "{workspaceRoot}/packages/module-tables/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/config/test-source-patterns.json",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/dsp/contract/**/*",
         "{workspaceRoot}/sdk/dsp/**/*",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
-        "{workspaceRoot}/Cargo.toml",
-        "{workspaceRoot}/Cargo.lock",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/patchkit"
+        },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
-        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
         {
-          "dependentTasksOutputFiles": "**/*",
+          "runtime": "node tools/nx/toolchain-pins.mjs rust"
+        },
+        {
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": ["cli"],
       "outputs": [],
       "options": {
-        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A committed object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir and commit the result.\" >&2; exit 1; }; done",
+        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A core object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir (nothing to commit; the objects and sidecars are ignored).\" >&2; exit 1; }; done",
         "cwd": "."
       }
     },
     "repo-check": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Repository checks that are commands, not tests: every generated file is current (`gen --check`: module, SDK and firmware files, and the row layouts against the assembly that reads them), every service crate follows the service layout and declares what its manifest lists (`service-check`), every item of the runtime object has an owner in owners.toml (`owners`), and every gallery lists the devices of its manifest (`tools/nx/check-gallery.mjs`). Run with the packed patchkit CLI; takes about two seconds.",
+      "description": "Repository checks that are commands, not tests: every generated file is current (`gen --check`: module, SDK and firmware files, and the row layouts against the assembly that reads them), every service crate follows the service layout and declares what its manifest lists (`service-check`), every item of the runtime object has an owner in owners.toml (`owners`), and every SDK component header has a story and the font metrics header is current (`tools/nx/check-stories.mjs`). Run with the packed patchkit CLI; takes about two seconds.",
       "inputs": [
         "default",
         "{workspaceRoot}/{modules,runtime,services}/**/*",
@@ -115,23 +134,50 @@
         "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts",
         "{workspaceRoot}/tools/device/dklog_kinds.py",
         "{workspaceRoot}/tools/device/dkproto/*.py",
-        "{workspaceRoot}/tools/nx/{check-gallery,module-manifests}.mjs",
+        "{workspaceRoot}/tools/nx/{check-stories,module-manifests}.mjs",
+        "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
         "{workspaceRoot}/packages/sharc-rig-kit/src/gallery-gaps.mjs",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
+        }
+      ],
+      "dependsOn": ["cli", "patchkit-tools:cli"],
+      "outputs": [],
+      "options": {
+        "commands": [
+          "dist/patchkit/patchkit --root . gen --check",
+          "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit-tools/patchkit-tools --root . service-check $dirs",
+          "node tools/nx/check-stories.mjs",
+          "out=$(mktemp -d) && dist/patchkit/patchkit --root . owners runtime/core/build/runtime.dko.json --owners runtime/core/owners.toml --out \"$out\" > /dev/null; status=$?; rm -rf \"$out\"; exit $status"
+        ],
+        "parallel": false,
+        "cwd": "."
+      }
+    },
+    "port-verify": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "Gate command (boots nothing, resolves nothing): `patchkit port verify` hashes the bytes at every anchor of each committed port in the stock image it belongs to and compares them with the port's sha256 (the check `apply` makes for the anchors a patch uses), listing every difference; a port with no image fails. Needs the stock images (firmware/ or DIGI_FIRMWARE_DIR), so it is in no level and not in `changed`: it runs in the merge gate. Keyed on the ports, the patchkit binary and the images.",
+      "inputs": [
+        "{workspaceRoot}/ports/*-*/**/*.toml",
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --stock"
+        },
+        {
+          "env": "DIGI_FIRMWARE_DIR"
+        },
+        {
+          "externalDependencies": []
         }
       ],
       "dependsOn": ["cli"],
       "outputs": [],
       "options": {
-        "commands": [
-          "dist/patchkit/patchkit --root . gen --check",
-          "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit/patchkit --root . service-check $dirs",
-          "node tools/nx/check-gallery.mjs",
-          "out=$(mktemp -d) && dist/patchkit/patchkit --root . owners runtime/core/build/runtime.dko.json --owners runtime/core/owners.toml --out \"$out\" > /dev/null; status=$?; rm -rf \"$out\"; exit $status"
-        ],
-        "parallel": false,
+        "command": "dist/patchkit/patchkit --root . port verify ${DIGI_FIRMWARE_DIR:-firmware}/*.syx",
         "cwd": "."
       }
     },
@@ -143,13 +189,15 @@
         "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": ["cli"],
-      "outputs": ["{workspaceRoot}/dist/ports"],
+      "outputs": ["{workspaceRoot}/dist/ports/*.dkport"],
       "options": {
         "command": "rm -rf dist/ports && dist/patchkit/patchkit --root . port build --all --out dist/ports",
         "cwd": "."
@@ -163,13 +211,15 @@
         "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
-          "dependentTasksOutputFiles": "**/*",
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": ["cli"],
-      "outputs": ["{workspaceRoot}/dist/ports-test"],
+      "outputs": ["{workspaceRoot}/dist/ports-test/*.dkport"],
       "options": {
         "command": "rm -rf dist/ports-test && dist/patchkit/patchkit --root . port build --all --with-test-hooks --out dist/ports-test",
         "cwd": "."
@@ -178,9 +228,10 @@
     "sdk-coverage": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Fails when an [[import]] of sdk/sdk.toml is linked by no packed module and is not in sdk/coverage-allow.toml. Runs after every pack target; not cached (the packs are).",
+      "description": "Fails when an [[import]] of sdk/decl is linked by no packed module and is not in sdk/coverage-allow.toml. Runs after every pack target; not cached (the packs are).",
       "inputs": [
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/coverage-allow.toml",
         {
           "dependentTasksOutputFiles": "**/*.dkm",
@@ -190,10 +241,12 @@
           "dependentTasksOutputFiles": "**/*.dks",
           "transitive": true
         },
-        { "externalDependencies": [] }
+        {
+          "externalDependencies": []
+        }
       ],
       "dependsOn": [
-        "cli",
+        "patchkit-tools:cli",
         {
           "target": "pack",
           "projects": ["tag:module"]
@@ -201,27 +254,30 @@
       ],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit/patchkit --root . coverage --sdk sdk/sdk.toml --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
+        "command": "dist/patchkit-tools/patchkit-tools --root . coverage --sdk sdk/decl --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
         "cwd": "."
       }
     },
     "wasm": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "Builds patchkit.wasm, dkupload.wasm and dksample.wasm into apps/web/public/. Its inputs are the Rust crates of patchkit (buildSources: production without project.json, ^buildSources) and the build files; no TypeScript. The cargo wasm build recompiles on every call, so Nx replays it when the inputs are unchanged.",
+      "description": "Builds patchkit.wasm, dkupload.wasm and dksample.wasm into apps/web/public/. Its inputs are the Rust crates of patchkit (buildSources: production without project.json, ^buildSources, and the crate patchkit-wasm that only this target builds) and the build files; no TypeScript. The cargo wasm build recompiles on every call, so Nx replays it when the inputs are unchanged.",
       "inputs": [
         "buildSources",
         "^buildSources",
+        "{workspaceRoot}/packages/patchkit-wasm/{Cargo.toml,src/**/*}",
         "!{workspaceRoot}/**/*.md",
         "!{workspaceRoot}/**/project.json",
         "jsToolchain",
         "{workspaceRoot}/tools/nx/wasm.mjs",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/Cargo.toml",
-        "{workspaceRoot}/Cargo.lock",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --whole"
+        },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
@@ -231,7 +287,9 @@
         {
           "runtime": "command -v wasm-opt >/dev/null && wasm-opt --version || echo no-wasm-opt"
         },
-        { "externalDependencies": ["smol-toml"] }
+        {
+          "externalDependencies": ["smol-toml"]
+        }
       ],
       "outputs": [
         "{workspaceRoot}/apps/web/public/patchkit.wasm",
@@ -242,6 +300,112 @@
         "command": "node tools/nx/wasm.mjs --patchkit-only",
         "cwd": "."
       }
+    },
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "metadata": {
+        "lib": true
+      },
+      "options": {
+        "env": {
+          "DIGI_REQUIRE_TOOLCHAINS": "1"
+        }
+      }
+    },
+    "cli": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "...",
+        "buildSources",
+        "{workspaceRoot}/config/test-source-patterns.json",
+        "{workspaceRoot}/tools/nx/test-source.mjs",
+        "{workspaceRoot}/sdk/proto/**/*",
+        "{workspaceRoot}/tools/nx/firmware-hash.mjs",
+        {
+          "env": "CF_NATIVE_DIR"
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --cf-native"
+        },
+        "notCompiled",
+        "compileSource",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/patchkit"
+        },
+        "{workspaceRoot}/.cargo/**/*",
+        "{workspaceRoot}/rust-toolchain*",
+        "rustEnv",
+        {
+          "env": "CARGO_BUILD_RUSTFLAGS"
+        },
+        {
+          "env": "CARGO_HOME"
+        }
+      ],
+      "parallelism": true,
+      "outputs": ["{workspaceRoot}/dist/patchkit/patchkit", "{workspaceRoot}/dist/bytes/patchkit-test-*.key"],
+      "options": {
+        "commands": [
+          "cargo build -p patchkit --release --offline --target-dir dist/cargo",
+          "mkdir -p dist/patchkit && cp dist/cargo/release/patchkit dist/patchkit/patchkit.tmp.$$ && mv -f dist/patchkit/patchkit.tmp.$$ dist/patchkit/patchkit",
+          "node tools/nx/patchkit-key.mjs"
+        ],
+        "parallel": false,
+        "cwd": "."
+      }
+    },
+    "pack-verdicts": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/pack-verdicts.mjs",
+        "cwd": "."
+      },
+      "cache": false,
+      "parallelism": true,
+      "description": "Writes dist/bytes/pack-verdicts.json: the `patchkit needs` verdict of each pack in tests/regression/runtime/needs-packs.json. Under a second, uncached: the file it writes is part of the key of the device tasks that read it.",
+      "inputs": [
+        "{workspaceRoot}/tools/nx/pack-verdicts.mjs",
+        "{workspaceRoot}/tests/regression/runtime/needs-packs.json",
+        {
+          "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key",
+          "transitive": true
+        }
+      ],
+      "dependsOn": ["cli", "..."],
+      "metadata": {
+        "packsFrom": "tests/regression/runtime/needs-packs.json"
+      },
+      "outputs": ["{workspaceRoot}/dist/bytes/pack-verdicts.json"]
+    },
+    "device-profiles": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/device-profiles.mjs",
+        "cwd": "."
+      },
+      "cache": false,
+      "parallelism": true,
+      "description": "Writes dist/bytes/images-<stem>-profile.sha256 for every device file: the digest of each table of devices/<stem>.toml but its patch sets. No image is built, so a device task reads the profile of every device without waiting for another device's images. Under a second, uncached: the files it writes are part of the key of every device task.",
+      "inputs": [
+        "{workspaceRoot}/tools/nx/device-profiles.mjs",
+        "{workspaceRoot}/tools/nx/device-tables.mjs",
+        "{workspaceRoot}/tools/nx/device-files.mjs",
+        "{workspaceRoot}/tools/nx/graph-build.mjs",
+        "{workspaceRoot}/devices/*.toml",
+        {
+          "externalDependencies": ["smol-toml"]
+        }
+      ],
+      "outputs": ["{workspaceRoot}/dist/bytes/images-*-profile.sha256"]
     }
+  },
+  "namedInputs": {
+    "reads": ["{workspaceRoot}/modules/**/workbench/*.proto"]
+  },
+  "metadata": {
+    "deviceImages": true
   }
 }

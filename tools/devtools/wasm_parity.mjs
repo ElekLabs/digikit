@@ -245,7 +245,7 @@ qaPoll(readyAt);
 
 // at_s events count audio seconds as DSPI2 frames sent / 1500.
 const sortKey = (ev) => (ev.at_instr !== undefined ? [0, ev.at_instr] : [1, Math.round(ev.at_s * FRAMES_PER_SECOND)]);
-const events = [...(scenario.events ?? [])].sort((a, b) => {
+const events = [...(scenario.events ?? [])].toSorted((a, b) => {
   const [ka, na] = sortKey(a),
     [kb, nb] = sortKey(b);
   return ka - kb || na - nb;
@@ -279,7 +279,7 @@ for (;;) {
   let budget = STEP_CHUNK;
   if (untilInstr !== null && scenario.clip_last_chunk) budget = Math.min(untilInstr - elapsed, STEP_CHUNK);
   const ev = events[next];
-  if (scenario.exact_events && ev && ev.at_instr !== undefined && ev.at_instr > elapsed)
+  if (scenario.exact_events && ev?.at_instr !== undefined && ev.at_instr > elapsed)
     budget = Math.min(budget, ev.at_instr - elapsed);
   const snap = call('digi_step', budget);
   const status = snap.status;

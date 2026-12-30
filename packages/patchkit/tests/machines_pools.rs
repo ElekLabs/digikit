@@ -1,6 +1,5 @@
 //! The pools of the machines service on each device: the `types` pool is the device's rows of the machine-type table (`machine_type_rows`), which a device whose DSP has no
 //! voice rows still has (Syntakt: `machine_rows = 0`, `machine_type_rows = 16`). A limit on `machine_rows` refused every machine there (E_PLAN_FIT).
-// device-literals: allow
 use dkheader::{limit_src, name_hash};
 use patchkit::service_decl::ServiceDecl;
 use patchkit::service_pools;
@@ -12,7 +11,7 @@ fn types_limit_hash() -> u32 {
     let text = std::fs::read_to_string(path).unwrap();
     let manifest: toml::Table = toml::from_str(&text).unwrap();
     let decl: ServiceDecl = manifest["service"].clone().try_into().unwrap();
-    let pools = service_pools::lower("machines", &decl).unwrap();
+    let pools = service_pools::lower("machines", &decl, None).unwrap();
     let types = pools
         .resources
         .iter()

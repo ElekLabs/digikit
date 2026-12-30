@@ -7,22 +7,23 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] ports
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] info
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] screen OUT.png [--every S --count N] [--scale N]   (the firmware's own screenshot, MidiRpc 0x04, as a PNG: `mise run dk:screen`; wb_screen.mjs)
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples ls [FOLDER]
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples put FILE... [--folder F] [--slot N] [--bulk auto|off|force] [--bulk-bin PATH] [--verify auto|always|never] [--speed MASK]
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm FOLDER...
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store ls [PREFIX]
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store put LOCAL REMOTE
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store rm REMOTE
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer restart
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer delete PATH...
+//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples ls [[LOCATION/]FOLDER]
+//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples put FILE... [--folder [LOCATION/]F] [--slot N] [--bulk auto|off|force] [--bulk-bin PATH] [--verify auto|always|never] [--speed MASK]
+//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm [LOCATION/]FOLDER...
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] store info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST   (wb_store.mjs; `mise run dk:store`)
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer restart
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE]   (build, install, select, restart, check, log; wb_run.mjs; `mise run dk:run`)
+//     node tools/devtools/wb.mjs [--port SUB | --emu [--run-dir DIR]] flash FIRMWARE [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]   (docs/PATCHING.md "Flash from the command line"; tools/devtools/wb_flash.mjs)
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer delete PATH...
 //     node tools/devtools/wb.mjs --port SUB [--bin PATH] heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]   (docs/HEAVY-LOAD.md; wb_heavy.mjs)
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] log card [on|off|get [--out DIR]]
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] log follow | crash | level [L] | peek ADDR LEN | card [on|off|get [--out DIR]]   (wb_log_commands.mjs; `mise run dk:log`)
 //     node tools/devtools/wb.mjs [--format json|text] addrmap lookup ADDR... | module analyse DKM DKO | profile report FILE | profile record --seconds N --out FILE [--cpu cf|sharc]
 //     mise run wb:cli -- module render MODULE --device ID --case GROUP/NAME [--emit wav,json] --out DIR
 //     mise run wb:cli -- module quality MODULE --out DIR [--comparison FILE ...]
 //     mise run wb:cli -- module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]
 //     mise run wb:cli -- audio compare BASELINE CANDIDATE --out DIR
+//     node tools/devtools/wb.mjs pgo check|status|resolve|key|record|flags|link-current|train|clean ...   (the PGO profile of the emulator builds: key, store and policy; wb_pgo.mjs)
 //
 //     node tools/devtools/wb.mjs profile calibrate fit --device D.json --model E.json --out cal.json | profile calibrate report cal.json   (offline; wb_prof.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] profile spans [--start|--stop|--reset] [--out FILE]   (a device command: reads the runtime span counters; --start resets them, then starts)
@@ -30,9 +31,12 @@
 // The `--format` line above is the offline group (no device, no dkmidi): names for addresses, module DSP analysis and profiles, through dkprof.wasm (`mise run wasm:dkprof`).
 // Its options and output are in tools/devtools/wb_prof.mjs and docs/ADDRMAP.md, docs/INSTRUMENTATION.md and packages/dksharc/README.md.
 //
-// `log card` prints the card log state of the debug module (the log written to data/digikit/debug on the card, kept across restarts); `on` / `off` switch it;
-// `get` reads the card log files and writes each raw (.bin) and decoded (.txt) to DIR (default out/runs/cardlog/<YYYYmmdd-HHMMSS>/), the older boot first.
-// `store` works on the card's store by path (for example data/tools/bootscreen/x.dkbs); `store put` verifies the file after the upload.
+// Samples paths follow the Samples pane: a device with two or more sample locations (for example stock-slots and digikit) lists them for `samples ls` and starts every
+// path at one (`samples ls digikit/test`, `samples put F --folder digikit/test`, `samples put F --folder stock-slots --slot 3`, `samples rm digikit/test`); a device with one takes paths as they are.
+// Every command that talks to a runtime reads the runtime's log (tools/devtools/wb_log.mjs, docs/TESTING.md "The log check of a command"): one line on stderr for each warning, error, crash record, refused module load and safe or core-only boot,
+// what happened since the last command, the events saved under out/runs/device-log/<port>/, exit 1 on an error that `--expect-log KIND[,KIND]` does not name; `--format json` adds one `{"event":"log"}` line on stdout.
+// `log` reads and configures the runtime's log (tools/devtools/wb_log_commands.mjs).
+// `store` works on the card's store by path (for example data/tools/bootscreen/x.dkbs) and needs --port or --emu; `store put` verifies the file after the upload.
 // --emu [--run-dir DIR]: any device command on the running emulator of DIR (default out/native/run) instead of a MIDI port (`mise run emu:serve`).
 // --device ID: names the device and skips the identification (wb asks the stock MidiRpc Ping otherwise); for a device that does not answer Ping.
 // --port: a part of the MIDI port name (default "Digitakt"). --bin: the dkmidi binary (default $DKMIDI_BIN, else the nogen target dir;
@@ -50,7 +54,7 @@
 // commit commits at END and says so (4-byte END reply).
 // link and MB/s of every file and of the run: the repeatable bench (docs/plans/usb-fast.md step 6): run it once with --bulk off and once with auto.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,16 +66,20 @@ import {
   emulatedClock,
   emulatedProbe,
   emuMidiSink,
-  eventLine,
   identifyDevice,
   poll,
   RPC_PING,
-  runtimeEvent,
   wallClock,
 } from '../../packages/dk-session/src/index.ts';
 import { ProcessTransport } from '../../packages/dk-session/src/process-transport.ts';
 import { Sample, converterOf } from '../../packages/dk-session/src/dksample.ts';
-import { openSamples, samplesUseBulk, skipVerifyAfterBulk } from '../../packages/dk-session/src/samples.ts';
+import {
+  openSamples,
+  resolveSamplePath,
+  sampleLocations,
+  samplesUseBulk,
+  skipVerifyAfterBulk,
+} from '../../packages/dk-session/src/samples.ts';
 import { loadWorkbenchDevices } from '../../packages/workbench-core/src/node/workbench-devices.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
@@ -79,7 +87,13 @@ import { calibrateRun } from './wb_calibrate.mjs';
 import { profCommand, profSpans } from './wb_prof.mjs';
 import { heavyLoadCommand, heavyOptions } from './wb_heavy.mjs';
 import { speedLine } from './wb_speed.mjs';
-import { transferCommand } from './wb_transfer.mjs';
+import { transferCli } from './wb_transfer.mjs';
+import { runCommand } from './wb_run.mjs';
+import { patchkit } from '../../packages/sharc-rig-kit/src/index.ts';
+import { storeCommand } from './wb_store.mjs';
+import { checkLog, logPlace, wantsLogCheck } from './wb_log.mjs';
+import { logCommand } from './wb_log_commands.mjs';
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // the patchkit rule (tools/emulator/native_target.py): a worktree builds into its own target dir; no generated core is the "nogen" key
@@ -87,10 +101,19 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | (--port SUB | --emu) transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | (--port SUB | --emu) run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE] | flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run] [--modules ID,...] [--library DIR] (the patchkit flash, then the same setup as the workbench: the services of this build and the default modules, one restart, the new boot and the modules confirmed) | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | (--port SUB | --emu) log follow|crash|level [L]|peek ADDR LEN|card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
+if (args[0] === 'pgo') {
+  // the PGO profile of the emulator builds: no device, no dkmidi (tools/devtools/wb_pgo.mjs)
+  try {
+    process.exit(await (await import('./wb_pgo.mjs')).pgoMain(args.slice(1)));
+  } catch (error) {
+    console.error(`wb pgo: ${error.message}`);
+    process.exit(1);
+  }
+}
 const opts = {
   port: 'Digitakt',
   bin: process.env.DKMIDI_BIN || path.join(targetRoot, 'nogen/release/dkmidi'),
@@ -106,7 +129,7 @@ const opts = {
   ret: false,
 };
 // the offline group takes these several times
-const REPEATED = new Set(['map', 'load', 'dsp-base', 'analyse', 'model', 'case', 'comparison']);
+const REPEATED = new Set(['map', 'load', 'dsp-base', 'analyse', 'model', 'case', 'comparison', 'module']);
 const OFFLINE = ['addrmap', 'module', 'profile', 'audio', 'workspace', 'session'];
 const words = [];
 let explicitMidiPort = false;
@@ -128,6 +151,11 @@ for (let i = 0; i < args.length; i++) {
     a === '--profile' ||
     a === '--case' ||
     a === '--library' ||
+    a === '--expect-log' ||
+    a === '--module' ||
+    a === '--level' ||
+    a === '--interval' ||
+    a === '--from' ||
     [
       '--format',
       '--model',
@@ -144,6 +172,7 @@ for (let i = 0; i < args.length; i++) {
       '--analyse',
       '--cpu',
       '--peer-frames',
+      '--stages',
       '--top',
       '--seconds',
       '--run-dir',
@@ -162,6 +191,10 @@ for (let i = 0; i < args.length; i++) {
       '--every',
       '--count',
       '--scale',
+      '--set',
+      '--route',
+      '--chunk',
+      '--modules',
     ].includes(a)
   ) {
     if (i + 1 >= args.length) fail(`${a} needs a value`);
@@ -177,10 +210,13 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--emu' || a === '--restart' || a === '--reload' || a === '--replace-selection' || a === '--prepared')
     opts[a.slice(2)] = true;
   else if (a === '--force-upload') opts['force-upload'] = true;
+  else if (a === '--dry-run' || a === '--yes' || a === '--restore') opts[a.slice(2)] = true;
   else if (a === '--discard-current') opts['discard-current'] = true;
   else if (a === '--since-boot') opts['since-boot'] = true;
   else if (a === '--with-preview') opts['with-preview'] = true;
   else if (a === '--progress') opts.progress = true;
+  else if (a === '--once') opts.once = true;
+  else if (a === '--only' || a === '--no-restart' || a === '--force') opts[a.slice(2)] = true;
   else if (a === '--project-flow') opts['project-flow'] = true;
   else if (a === '--allow-unidentified-firmware') opts['allow-unidentified-firmware'] = true;
   else if (a === '--emu-window') opts['emu-window'] = true;
@@ -219,7 +255,12 @@ const host = createNodeHost({
   root,
   dkmidiBin: opts.bin,
   dkbulkBin: opts['bulk-bin'],
-  libraryDir: opts.library ? path.resolve(opts.library) : undefined,
+  // a flash reads the modules packed from this checkout (`mise run flash`: dist/modules), not the older out/modules
+  libraryDir: opts.library
+    ? path.resolve(opts.library)
+    : words[0] === 'flash'
+      ? path.resolve(root, 'dist/modules')
+      : undefined,
   // the native fixture core of `module fixture-test` and the native checks of `module target-test`: built and started at its first use
   dspFixture:
     words[0] === 'module' && (words[1] === 'fixture-test' || words[1] === 'target-test')
@@ -235,7 +276,7 @@ function storageOf(id) {
   try {
     device = devices.get(id);
   } catch (e) {
-    fail(e instanceof Error ? e.message : String(e));
+    fail(errorText(e));
   }
   if (!device.storage) fail(`the ${device.name} profile has no [storage]`);
   return device.storage;
@@ -255,13 +296,29 @@ async function infoAndKind(session) {
   try {
     who = await identifyDevice(session, devices);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorText(e);
     fail(
       `cannot identify the device: ${message}; --device ID names it when it does not answer Ping (one of: ${devices.ids.join(', ')})`,
       1,
     );
   }
   return { id: who.id, info: who.info, kind: kindOf(who.id), storage: storageOf(who.id) };
+}
+
+/**
+ * The sample location a path names, by the model of the Samples pane (`sampleLocations` and `resolveSamplePath` of dk-session): the device's locations,
+ * the one the path starts at and the folder inside it. A device with one location takes the path as it is. Without the INFO (--device) a lone
+ * location is not checked for availability, as before.
+ */
+function locate(found, arg, intent) {
+  const { info, storage } = found;
+  let locations = sampleLocations(storage.samples, info, storage.slots?.apply);
+  if (!info && locations.length === 1) locations = locations.map((l) => ({ ...l, unavailable: undefined }));
+  try {
+    return { locations, ...resolveSamplePath(locations, arg, intent) };
+  } catch (e) {
+    fail(errorText(e));
+  }
 }
 
 const SPANS = words[0] === 'profile' && words[1] === 'spans';
@@ -328,6 +385,7 @@ if (TARGET_TEST) {
 }
 const deviceCommand =
   words.length > 0 &&
+  !(words[0] === 'flash' && opts['dry-run']) && // a dry run reads the file and writes nothing: no device, no bridge
   (!OFFLINE.includes(words[0]) ||
     SPANS ||
     CALIBRATE ||
@@ -351,7 +409,11 @@ const prepTasks = REFERENCE_INPUTS
           ? []
           : ['dkmidi:build', 'dkaudio:build']
         : deviceCommand
-          ? ['wb:device-inputs']
+          ? // a flash installs modules built from this checkout, never an older library: `--library DIR` is the caller's own choice;
+            // a restore installs none (a stock image has no runtime to set up) and a dry run writes nothing
+            words[0] === 'flash' && !opts.library && !opts.restore
+            ? ['wb:device-inputs', 'flash:inputs']
+            : ['wb:device-inputs']
           : [];
 for (const prepTask of process.env.DIGI_WB_MISE === '1' ? prepTasks : []) {
   // Do not start device builds for an offline report. Keep tool output off JSON stdout.
@@ -366,7 +428,8 @@ if (deviceCommand && !opts.emu && !existsSync(opts.bin))
 function connect(timeoutMs = 60000) {
   // a calibration run also sends notes and control changes: `--raw` lets the bridge pass them (it drops them otherwise)
   const child = spawn(opts.bin, ['open', opts.port, ...(CALIBRATE || REFERENCE_RUN ? ['--raw'] : [])], {
-    detached: TARGET_TEST, // Keep MIDI alive for key-up and restoration during a terminal interrupt.
+    // Keep MIDI alive during a terminal interrupt: for the key-up and restoration of a target test, and for the last read of `log follow`.
+    detached: TARGET_TEST || words[0] === 'run' || (words[0] === 'log' && words[1] === 'follow'),
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   const exited = new Promise((resolve) => child.on('exit', resolve));
@@ -404,7 +467,8 @@ function connect(timeoutMs = 60000) {
 
 /** The running emulator of `--run-dir` (default out/native/run) as the link: the same SysEx session over its control socket (the emulator runs in real time). */
 async function connectEmu(timeoutMs = 60000) {
-  const { connect: connectControl, readSocket } = await import('../../packages/control-client/src/index.ts');
+  const { connect: connectControl } = await import('../../packages/control-client/src/index.ts');
+  const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
   const runDir = path.resolve(root, opts['run-dir'] ?? 'out/native/run');
   const sock = readSocket(runDir);
   if (!sock) fail(`no emulator socket in ${runDir} (start one: mise run emu:serve)`, 1);
@@ -432,7 +496,12 @@ async function connectEmu(timeoutMs = 60000) {
  */
 async function connectReady(waitMs = 8000) {
   // a device named by --device skips the identification, so no probe
-  if (opts.device && !opts.emu) return connect();
+  if (opts.device && !opts.emu) {
+    const named = connect();
+    if (wantsLogCheck(words))
+      await checkLog({ link: named, root, opts, words, setStatus: (code) => (status ||= code) });
+    return named;
+  }
   let link;
   // true: the device answered (or failed with something that is no re-enumeration: the first real request reports it); false: no answer yet
   const answered = async () => {
@@ -464,6 +533,7 @@ async function connectReady(waitMs = 8000) {
     if (!link || e?.kind === 'cancelled') throw e;
     // after the time the last link is returned anyway and the first real request reports the error
   }
+  if (wantsLogCheck(words)) await checkLog({ link, root, opts, words, setStatus: (code) => (status ||= code) });
   return link;
 }
 
@@ -576,44 +646,6 @@ function uploadBackend(session, kind, storage, sample, bulk) {
   });
 }
 
-/** The card log state in one line. */
-function cardLogText(s) {
-  if (!s) return 'not supported (this debug module has no card log)';
-  const since = s.msSinceWrite === null ? 'no write yet' : `last write ${(s.msSinceWrite / 1000).toFixed(1)} s ago`;
-  return `${s.state} (switch ${s.on ? 'on' : 'off'}), file cardlog-${s.file}.bin, ${s.writes} writes, ${since}, last status ${s.lastStatus}`;
-}
-
-/** The default run folder name, in local time: out/runs/cardlog/<YYYYmmdd-HHMMSS>. */
-function cardLogStampDir() {
-  const now = new Date();
-  const p2 = (n) => String(n).padStart(2, '0');
-  const stamp = `${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}-${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}`;
-  return path.join(root, 'out/runs/cardlog', stamp);
-}
-
-/** `log card get`: the card log files, raw and decoded, to `outDir` (else --out, else a new folder in out/runs/cardlog). Returns the files. */
-async function cardLogGet(session, outDir) {
-  const files = await session.readCardLog();
-  if (files.length === 0) {
-    console.log('no card log file on the card');
-    return files;
-  }
-  const dir = path.resolve(outDir ?? opts.out ?? cardLogStampDir());
-  mkdirSync(dir, { recursive: true });
-  for (const f of files) {
-    const name = `boot${f.bootSeq}-cardlog-${f.file}${f.kind === 'incident' ? '-inc' : ''}`;
-    const lines = [
-      `# file ${f.file} ${f.kind}, boot ${f.bootSeq}, write ${f.writeNo}, ${f.events.length} events, seq ${f.oldestSeq}..${f.newestSeq}`,
-    ];
-    lines.push(...f.events.map((e) => eventLine(runtimeEvent(e))));
-    if (f.raw) writeFileSync(path.join(dir, `${name}.bin`), f.raw);
-    writeFileSync(path.join(dir, `${name}.txt`), `${lines.join('\n')}\n`);
-    console.log(path.join(dir, `${name}.bin`));
-    console.log(path.join(dir, `${name}.txt`));
-  }
-  return files;
-}
-
 const [cmd, sub, ...rest] = words;
 let status = 0;
 if (SPANS) {
@@ -713,9 +745,20 @@ if (SPANS) {
 } else if (cmd === 'samples' && sub === 'ls') {
   const sample = await loadSample();
   await withSession(async (session) => {
-    const { kind, storage } = await infoAndKind(session);
+    const found = await infoAndKind(session);
+    const { storage } = found;
+    const { locations, location, folder } = locate(found, rest[0] ?? '', {});
+    if (!location) {
+      // the locations as the pane's top level lists them
+      for (const l of locations) {
+        const notes = [l.unavailable, l.readOnly && 'read-only', l.apply === 'restart' && 'applies after a restart'];
+        console.log([`${l.kind}/`, l.label, ...notes.filter(Boolean)].join('\t'));
+      }
+      return;
+    }
+    const { kind } = location;
     const backend = openSamples(kind, { session, hashOf: (d) => sample.hash(d), slots: storage.slots });
-    for (const e of await backend.list(rest[0] ?? ''))
+    for (const e of await backend.list(folder))
       console.log(
         `${e.slot !== undefined ? `${e.slot}\t` : ''}${e.kind === 'folder' ? `${e.name}/` : e.name}\t${e.size}`,
       );
@@ -742,16 +785,18 @@ if (SPANS) {
       if (speedMask !== undefined) await setSpeed(holder.link.session, speedMask);
       const session = holder.link.session;
       // the profile names the backend (`[storage] samples`); the Digitakt II is the stock +Drive, the Digitone II the digikit store
-      const { info: devInfo, kind, storage } = await infoAndKind(session);
+      const found = await infoAndKind(session);
+      const { info: devInfo, storage } = found;
+      const at = locate(found, opts.folder, { write: true, slot: opts.slot !== undefined });
+      const { kind } = at.location;
+      const folder = at.folder;
       // a numbered-slot device has no bulk link: never open or report one
       if (samplesUseBulk(kind)) bulk = await connectBulk(holder);
-      if (opts.slot !== undefined && kind !== 'stock-slots')
-        fail('--slot works only on a device with numbered sample slots');
       const backend = uploadBackend(session, kind, storage, sample, bulk?.session);
       const link = () => (backend.bulkState === 'bulk' ? 'bulk' : 'sysex');
-      if (opts.folder) await backend.mkdir(opts.folder);
+      if (folder) await backend.mkdir(folder);
       // one listing of the folder for the whole run: the `exists` hint of every put (REPLACE when the name is there); each put adds its name
-      const names = new Set((await backend.list(opts.folder)).filter((e) => e.kind === 'file').map((e) => e.name));
+      const names = new Set((await backend.list(folder)).filter((e) => e.kind === 'file').map((e) => e.name));
       let total = 0;
       let tPrep = 0;
       let tPut = 0;
@@ -773,12 +818,12 @@ if (SPANS) {
                   ? 'verify skipped'
                   : `device hash checked at END${saved ? ', saved by the batch commit' : ''}`,
             }
-          : await backend.verify(opts.folder, prepared);
+          : await backend.verify(folder, prepared);
         const ver = performance.now() - t;
         tVerify += ver;
         const s = putMs / 1000;
         console.log(
-          `${v.ok ? 'ok  ' : 'FAIL'} ${kind === 'digikit' ? 'samples' : kind === 'stock-slots' ? 'slot' : '+Drive'}/${opts.folder ? `${opts.folder}/` : ''}${prepared.name}  ${v.message}  ${n} bytes ${s.toFixed(2)} s ${(n / 1e6 / s).toFixed(2)} MB/s via ${link()} prep ${prep.toFixed(0)} ms put ${putMs.toFixed(0)} ms verify ${ver.toFixed(0)} ms`,
+          `${v.ok ? 'ok  ' : 'FAIL'} ${kind === 'digikit' ? 'samples' : kind === 'stock-slots' ? 'slot' : '+Drive'}/${folder ? `${folder}/` : ''}${prepared.name}  ${v.message}  ${n} bytes ${s.toFixed(2)} s ${(n / 1e6 / s).toFixed(2)} MB/s via ${link()} prep ${prep.toFixed(0)} ms put ${putMs.toFixed(0)} ms verify ${ver.toFixed(0)} ms`,
         );
         if (!v.ok) status = 1;
       };
@@ -806,7 +851,7 @@ if (SPANS) {
           if (got.error) throw got.error;
           const { prepared, prep } = got;
           const t = performance.now();
-          const r = await backend.put(opts.folder, prepared, undefined, {
+          const r = await backend.put(folder, prepared, undefined, {
             exists: names.has(prepared.name),
             folderReady: true,
             defer: backend.commit !== undefined,
@@ -859,8 +904,8 @@ if (SPANS) {
       console.log(
         `phases prep ${tPrep.toFixed(0)} ms put ${tPut.toFixed(0)} ms commit ${tCommit.toFixed(0)} ms verify ${tVerify.toFixed(0)} ms, ${count} files ${(count / s).toFixed(2)} files/s`,
       );
-      if (storage.slots?.apply === 'restart')
-        console.log('the device uses new samples after it restarts (wb transfer restart)');
+      if (at.location.apply === 'restart')
+        console.log('the device uses new samples after it restarts (wb --port NAME transfer restart)');
     })();
   } finally {
     await bulk?.close();
@@ -868,15 +913,19 @@ if (SPANS) {
   }
 } else if (cmd === 'samples' && sub === 'rm') {
   if (rest.length === 0) fail(usage);
-  // the folders are cleaned first: a bad name stops the run before the device is touched
-  const folders = rest.map((arg) => {
-    const f = arg.replace(/\/+$/, '');
-    if (f === '' || f === '.' || arg.split('/').includes('..')) fail(`refusing to remove "${arg}"`);
-    return f.replace(/^\/+/, '');
-  });
   const sample = await loadSample();
   await withSession(async (session) => {
-    const { kind, storage } = await infoAndKind(session);
+    const found = await infoAndKind(session);
+    const { storage } = found;
+    // each argument is resolved to its location first: a bad name stops the run before the device is touched
+    const targets = rest.map((arg) => {
+      const at = locate(found, arg, { write: true });
+      if (at.folder === '' || at.folder === '.' || arg.split('/').includes('..')) fail(`refusing to remove "${arg}"`);
+      return at;
+    });
+    const kind = targets[0].location.kind;
+    if (targets.some((t) => t.location.kind !== kind)) fail('remove from one sample location at a time');
+    const folders = targets.map((t) => t.folder);
     const backend = openSamples(kind, {
       session,
       hashOf: (d) => sample.hash(d),
@@ -885,7 +934,7 @@ if (SPANS) {
     });
     if (kind === 'stock-slots') {
       // numbered slots have no folders: each argument is the name `samples ls` shows
-      for (const name of rest) {
+      for (const name of folders) {
         try {
           await backend.remove('', name);
           console.log(`removed ${name}`);
@@ -948,43 +997,51 @@ if (SPANS) {
     await bulk?.close();
     await holder.link.close();
   }
-} else if (cmd === 'log' && sub === 'card') {
-  await withSession(async (session) => {
-    const [what] = rest;
-    if (what === 'on' || what === 'off') console.log(cardLogText(await session.setCardLog(what === 'on')));
-    else if (what === 'get') await cardLogGet(session);
-    else if (what === undefined) console.log(cardLogText(await session.cardLog()));
-    else fail(usage);
+} else if (cmd === 'log') {
+  const setStatus = (code) => (status ||= code);
+  const memory = () => logPlace(root, opts).memory;
+  await logCommand({ sub, rest, opts, portGiven: explicitMidiPort, root, withSession, memory, fail, setStatus });
+} else if (cmd === 'flash') {
+  const { flashCommand } = await import('./wb_flash.mjs');
+  const code = await flashCommand({
+    host,
+    root,
+    firmware: sub,
+    opts,
+    fail,
+    connectReady,
+    emuSocket: async () => {
+      const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
+      const sock = readSocket(path.resolve(root, opts['run-dir'] ?? 'out/native/run'));
+      if (!sock)
+        fail(`no emulator socket in ${opts['run-dir'] ?? 'out/native/run'} (start one: mise run emu:serve)`, 1);
+      return sock;
+    },
   });
+  status ||= code; // the log check may have set it when the link closed
 } else if (cmd === 'transfer') {
-  await withSession(async (session) => {
-    status = await transferCommand({ host, root, session, sub, rest, opts, fail });
+  const code = await transferCli({ host, root, sub, rest, opts, fail, portGiven: explicitMidiPort, withSession });
+  status ||= code; // the log check may have set it when the link closed
+} else if (cmd === 'run') {
+  await runCommand({
+    rest: words.slice(1),
+    opts,
+    portGiven: explicitMidiPort,
+    root,
+    async withLink(use) {
+      const link = await connectReady();
+      try {
+        await use(link);
+      } finally {
+        await link.close();
+      }
+    },
+    pack: (id, device, file) => patchkit(['pack', id, '--device', device, '-o', file]),
+    fail,
+    setStatus: (code) => (status ||= code),
   });
-} else if (cmd === 'store' && sub === 'ls') {
-  await withSession(async (session) => {
-    for (const e of await session.list(rest[0] || undefined)) console.log(`${e.path}\t${e.size}`);
-  });
-} else if (cmd === 'store' && sub === 'put') {
-  if (rest.length !== 2) fail(usage);
-  const [local, remote] = rest;
-  await withSession(async (session) => {
-    try {
-      if (!statSync(local).isFile()) throw new Error('not a file');
-      const bytes = Uint8Array.from(readFileSync(local));
-      await session.put(remote, bytes);
-      const ok = await session.verifyFile(remote, bytes);
-      console.log(`${ok ? 'ok  ' : 'FAIL'} ${remote}  ${bytes.length} bytes`);
-      if (!ok) status = 1;
-    } catch (e) {
-      console.error(`FAIL ${local}: ${e instanceof Error ? e.message : e}`);
-      status = 1;
-    }
-  });
-} else if (cmd === 'store' && sub === 'rm') {
-  if (rest.length !== 1) fail(usage);
-  await withSession(async (session) => {
-    await session.delete(rest[0]);
-    console.log(`removed ${rest[0]}`);
-  });
+} else if (cmd === 'store') {
+  const setStatus = (code) => (status ||= code);
+  await storeCommand({ sub, rest, opts, portGiven: explicitMidiPort, withSession, fail, setStatus });
 } else fail(usage);
 process.exit(status);

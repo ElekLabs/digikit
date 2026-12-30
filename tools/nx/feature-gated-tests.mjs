@@ -6,7 +6,7 @@
 // feature (`--features`, `--all-features`, or the feature is in the crate's `default` set; features that forward to it count). Gates that hold
 // only through `any(test, feature = ...)` are built by every test run and are not listed.
 //
-// Fix: add the feature to `TEST_FEATURES` in tools/nx/cargo.mjs ({ crate: 'feature,other' }).
+// Fix: add the feature to `targets.rust-tests.metadata.features` in the crate's project.json ('feature,other').
 //
 //   node tools/nx/feature-gated-tests.mjs
 import { execFileSync } from 'node:child_process';
@@ -81,7 +81,7 @@ export function judge(gates, covered) {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(
-      `${g.where}: test code gated on feature "${g.feature}" of ${g.crate} is built by no test target. Add it to TEST_FEATURES in tools/nx/cargo.mjs ({ '${g.crate}': '${g.feature}' }) so the crate's rust-tests build it.`,
+      `${g.where}: test code gated on feature "${g.feature}" of ${g.crate} is built by no test target. Add it to targets.rust-tests.metadata.features in the project.json of ${g.crate} so the crate's rust-tests build it.`,
     );
   }
   return { fail: out.length > 0, out };

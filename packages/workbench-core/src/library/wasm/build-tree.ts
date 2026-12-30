@@ -38,7 +38,7 @@ export function memoryTree(): BuildTree & { readonly files: ReadonlyMap<string, 
     mkdir: () => {},
     list(dir) {
       const prefix = normalize(dir).replace(/\/$/, '') + '/';
-      return [...files.keys()].filter((p) => p.startsWith(prefix)).sort();
+      return [...files.keys()].filter((p) => p.startsWith(prefix)).toSorted();
     },
   };
 }

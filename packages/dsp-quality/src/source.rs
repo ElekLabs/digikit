@@ -4,7 +4,7 @@ use std::{
 };
 
 use device_profile::{DeviceProfile, Registry};
-use patchkit::module::{LibrarySource, ModuleKind, library_with};
+use patchkit_module::module::{LibrarySource, ModuleKind, library_with};
 use serde::Deserialize;
 use sharc_native::GenCore;
 use sharc_peer::dsp_core::core_for_device;
@@ -79,11 +79,13 @@ struct GalleryEffect {
 }
 
 #[derive(Deserialize)]
-struct KnobRange {
-    min: f32,
-    max: f32,
+pub(crate) struct KnobRange {
     #[serde(default)]
-    default: f32,
+    pub(crate) name: String,
+    pub(crate) min: f32,
+    pub(crate) max: f32,
+    #[serde(default)]
+    pub(crate) default: f32,
 }
 
 /// Source module with an offline SHARC rig suite.
@@ -91,6 +93,8 @@ pub struct QualityModule {
     root: PathBuf,
     dir: PathBuf,
     id: String,
+    name: String,
+    version: String,
     kind: ModuleKind,
     prefix: String,
     devices: Vec<String>,
@@ -138,6 +142,8 @@ impl QualityModule {
             root: root.to_path_buf(),
             dir: module.dir.clone(),
             id: id.into(),
+            name: module.manifest.module.name.clone(),
+            version: module.manifest.module.version.clone(),
             kind,
             prefix,
             config,
@@ -157,6 +163,14 @@ impl QualityModule {
 
     pub(crate) fn id(&self) -> &str {
         &self.id
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn version(&self) -> &str {
+        &self.version
     }
 
     pub(crate) fn is_machine(&self) -> bool {
@@ -238,10 +252,16 @@ impl QualityModule {
             .collect())
     }
 
-    fn knobs(&self) -> Result<Vec<KnobRange>, String> {
+    pub(crate) fn knobs(&self) -> Result<Vec<KnobRange>, String> {
         let path = self.dir.join("build/gen/gallery.json");
+        let built = read(&path).map_err(|e| {
+            format!(
+                "{} is not built (module:pack makes its knob table). {e}",
+                self.id
+            )
+        })?;
         let gallery: Gallery =
-            serde_json::from_str(&read(&path)?).map_err(|e| format!("{}: {e}", path.display()))?;
+            serde_json::from_str(&built).map_err(|e| format!("{}: {e}", path.display()))?;
         let Some(effect) = gallery.effects.into_iter().next() else {
             return Ok(Vec::new());
         };

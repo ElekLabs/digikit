@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { at } from '../testing/at.ts';
 import { readPerformanceCaptures } from '../src/profile/performance-capture.ts';
 
 const effect = {
@@ -20,7 +21,7 @@ const effect = {
 
 describe('saved performance captures', () => {
   test('keeps span totals and PCs in their original runs even when no runtime is present', () => {
-    const [send, rig] = readPerformanceCaptures(
+    const captures = readPerformanceCaptures(
       {
         schema: 'dk.calcaptures/1',
         captures: [
@@ -42,6 +43,8 @@ describe('saved performance captures', () => {
       },
       'run.json',
     );
+    const send = at(captures, 0);
+    const rig = at(captures, 1);
     expect(send.spans).toMatchObject({
       clockHz: 1_000_000,
       elapsedTicks: 1000,
@@ -56,13 +59,14 @@ describe('saved performance captures', () => {
   });
 
   test('opens span-only captures and preserves unknown timing and share as missing', () => {
-    const [capture] = readPerformanceCaptures(
+    const captures = readPerformanceCaptures(
       {
         schema: 'dk.profile/1',
         spans: [{ name: 'early', calls: 5, sum_ticks: 250, max_ticks: 99 }],
       },
       'spans.json',
     );
+    const capture = at(captures, 0);
     expect(capture.spans?.rows[0]).toMatchObject({
       name: 'early',
       calls: 5,
@@ -73,7 +77,8 @@ describe('saved performance captures', () => {
     });
   });
   test('reads the recorded unit and identifies the dispatch by kind and row', () => {
-    const [capture] = readPerformanceCaptures(effect, 'capture.json');
+    const captures = readPerformanceCaptures(effect, 'capture.json');
+    const capture = at(captures, 0);
     expect(capture.label).toBe('effect-A');
     expect(capture.trace).toBeUndefined();
     expect(capture.dsp).toMatchObject({
@@ -89,7 +94,7 @@ describe('saved performance captures', () => {
   });
 
   test('keeps both DSP-only and trace-only cases in a mixed run', () => {
-    const [costs, trace] = readPerformanceCaptures(
+    const captures = readPerformanceCaptures(
       {
         schema: 'dk.calcaptures/1',
         side: 'dev',
@@ -100,6 +105,8 @@ describe('saved performance captures', () => {
       },
       'run.json',
     );
+    const costs = at(captures, 0);
+    const trace = at(captures, 1);
     expect(costs.dsp?.unit).toBe('cycles');
     expect(trace.label).toBe('run.json · 2');
     expect(trace.trace?.trace.hz).toBe(132000000);
@@ -111,7 +118,8 @@ describe('saved performance captures', () => {
       schema: 'dk.profile/1',
       raw: [{ cpu: 'sharc', series: 'pc', addr: 0x120, count: 150 }],
     };
-    const [capture] = readPerformanceCaptures(profile, 'rig.json');
+    const captures = readPerformanceCaptures(profile, 'rig.json');
+    const capture = at(captures, 0);
     expect(capture.hasHotspots).toBe(true);
     expect(capture.document).toBe(profile);
     expect(capture.dsp).toBeUndefined();

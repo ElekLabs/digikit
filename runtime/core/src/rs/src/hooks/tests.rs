@@ -42,6 +42,7 @@ fn the_package_table_has_every_hook() {
             "diag.dsp_stats_owner_gone",
             t.diag.dsp_stats_owner_gone.is_none(),
         ),
+        ("ui.text_page", !t.ui.text_page.is_complete()),
         ("settings.in_init", t.settings.in_init.is_none()),
         ("settings.opened", t.settings.opened.is_none()),
         ("settings.overlay_get", t.settings.overlay_get.is_none()),
@@ -52,6 +53,10 @@ fn the_package_table_has_every_hook() {
         ),
         ("provider.query", t.provider.query.is_none()),
         ("ui.settings_rows", t.ui.settings_rows.is_none()),
+        (
+            "provider_command.command",
+            t.provider_command.command.is_none(),
+        ),
     ];
     let gone: std::vec::Vec<&str> = missing
         .iter()
@@ -170,36 +175,12 @@ fn with_the_package_the_hooks_reach_it() {
         assert!(installed());
         // a command of the package is known to the transport; a number nobody owns is not
         assert!(command_flags(CMD_MODULES).is_some());
+        // MODULES is a read: no UPLOAD event in the log for its reply
+        assert!(!crate::transport::logged(CMD_MODULES, 0));
         assert_eq!(command_flags(0x7e), None);
         // a pointer that is no module context
         assert_eq!(ctx_owner(0x1000), E_CONTRACT);
     }
-}
-
-/// The hang record with no package: the stop has no site when no call was pending, and no module is behind a site that was (the record is still written).
-#[test]
-fn the_hang_record_is_written_with_no_package() {
-    let _g = locked();
-    without_package(|| unsafe {
-        let none = crate::watch::hang_site(0, 0, 0);
-        assert_eq!(
-            (none.0, none.4),
-            (SITE_NONE, None),
-            "no call pending: no site"
-        );
-        let voice = crate::watch::hang_site(0, (5 << 16) | 0x21, 0);
-        assert_eq!(
-            (voice.0, voice.2, voice.4),
-            (SITE_VOICE, 5, None),
-            "a voice call was pending: its site and type, no module"
-        );
-        let fx = crate::watch::hang_site((3 << 16) | (2 << 8) | 0x11, 0, 0);
-        assert_eq!(
-            (fx.0, fx.1, fx.2, fx.4),
-            (2, 0x11, 3, None),
-            "an effect call was pending: its site, stage and offset, no module"
-        );
-    });
 }
 
 #[test]
@@ -225,6 +206,7 @@ static RECORDING: PackageHooks = PackageHooks {
     ui: dkrt_abi::hooks::UiHooks {
         settings_rows: Some(record_rows),
         record_name: None,
+        ..unsafe { core::mem::zeroed() }
     },
     ..unsafe { core::mem::zeroed() }
 };
@@ -349,4 +331,82 @@ fn the_record_name_hook_reaches_the_package_and_refuses_without_one() {
             "no package"
         );
     }
+}
+
+// ---- ui.text_page ----------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_package_is_admitted_only_with_the_whole_text_page_hook() {
+    use dkrt_abi::hooks::UI_TEXT_PAGE_SINCE;
+    let _l = locked();
+    let ours = &crate::package::hooks::HOOKS;
+    assert_eq!(admit(ours, UI_TEXT_PAGE_SINCE), Ok(()));
+    assert!(
+        admit(ours, UI_TEXT_PAGE_SINCE - 1).is_err(),
+        "a package built before the hook: core-only"
+    );
+    let mut partial = *ours;
+    partial.ui.text_page.turn = None;
+    assert!(
+        admit(&partial, UI_TEXT_PAGE_SINCE).is_err(),
+        "an entry missing: core-only"
+    );
+    let empty: PackageHooks = unsafe { core::mem::zeroed() };
+    assert!(admit(&empty, UI_TEXT_PAGE_SINCE).is_err());
+}
+
+#[test]
+fn a_text_page_with_no_package_is_refused_and_the_other_calls_do_nothing() {
+    let _l = locked();
+    without_package(|| unsafe {
+        let mut slot = [0u64; 13];
+        let p = slot.as_mut_ptr() as *mut u8;
+        assert_eq!(
+            ui_text_init(p),
+            E_NOT_FOUND,
+            "no hook: refused, never a half page"
+        );
+        ui_text_rows(p, 9, 5);
+        ui_text_to_top(p);
+        assert_eq!(ui_text_top(p), 0);
+        assert_eq!(ui_text_key(p, 0, 1, 1), dkrt_sdk::UI_TEXT_UNHANDLED);
+        assert_eq!(ui_text_turn(p, 0, 1, 0), dkrt_sdk::UI_TEXT_UNHANDLED);
+        assert_eq!(slot, [0u64; 13], "nothing was written");
+    });
+}
+
+#[test]
+fn the_text_page_hook_reaches_the_package_and_a_slot_it_cannot_use_is_refused() {
+    use dkrt_abi::hooks::UI_TEXT_PAGE_SINCE;
+    let _l = locked();
+    with_table(
+        &crate::package::hooks::HOOKS,
+        UI_TEXT_PAGE_SINCE,
+        || unsafe {
+            let mut slot = [0u64; 13];
+            let p = slot.as_mut_ptr() as *mut u8;
+            (p as *mut u32).write(104);
+            assert_eq!(ui_text_init(p), OK);
+            ui_text_rows(p, 9, 5);
+            assert_eq!(
+                ui_text_key(p, 0, dkrt_sdk::keys::DOWN, 1),
+                dkrt_sdk::UI_TEXT_MOVED
+            );
+            assert_eq!(ui_text_top(p), 1);
+            let mut small = [0u64; 13];
+            (small.as_mut_ptr() as *mut u32).write(4);
+            assert_eq!(ui_text_init(small.as_mut_ptr() as *mut u8), E_CONTRACT);
+        },
+    );
+    with_table(
+        &crate::package::hooks::HOOKS,
+        UI_TEXT_PAGE_SINCE - 1,
+        || unsafe {
+            assert_eq!(
+                ui_text_init(core::ptr::null_mut()),
+                E_NOT_FOUND,
+                "an older package has no entry to read"
+            );
+        },
+    );
 }

@@ -58,10 +58,18 @@ unsafe extern "C" fn scope_remove(id: *const u8, id_len: u32, key: *const u8, ke
         .unwrap_or(E_SET_OFF)
 }
 
+unsafe extern "C" fn module_removed(path: *const u8, len: u32) {
+    DK_SVC_OWNER.with(|p| {
+        p.module_removed(bytes(path, len));
+        super::exports::publish(p);
+    });
+}
+
 /// The table `dkc_settings_overlay_set` hands to the runtime.
 pub static SCOPE: SettingsOverlay = SettingsOverlay {
     version: SETTINGS_OVERLAY_VERSION,
     get: scope_get,
     put: scope_put,
     remove: scope_remove,
+    module_removed,
 };

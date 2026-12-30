@@ -6,6 +6,7 @@ import { spansPart, type BuildInput, type SpansPart } from '../profile/profile-a
 import { DkError, type DkSession, type DspStats } from '@digi/dk-session';
 
 import type { TraceMarker } from '../profile/trace.ts';
+import { errorText } from '@digi/error-text';
 
 export type { DspRow, DspStats } from '@digi/dk-session';
 
@@ -120,7 +121,7 @@ export function sessionStatsSource(
         try {
           result.trace = { ...(await session.profileTrace(generation)), markers };
         } catch (error) {
-          result.traceError = error instanceof Error ? error.message : String(error);
+          result.traceError = errorText(error);
         }
       }
       return result;

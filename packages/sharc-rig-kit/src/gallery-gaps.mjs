@@ -15,7 +15,7 @@ export function galleryGaps(manifest, gallery, file) {
   ]);
   const gaps = [];
   for (const m of gallery.machines ?? [])
-    for (const d of [...wanted].sort()) {
+    for (const d of [...wanted].toSorted()) {
       if (!m.devices?.[d]) gaps.push(`${d}: machine ${m.id} is not listed in ${file}`);
       else if (!(gallery.params?.[d] ?? []).length && manifest.uses?.[d]?.['machines.param_rows'] !== 0)
         gaps.push(`${d}: machine ${m.id} has no parameter in ${file}`);

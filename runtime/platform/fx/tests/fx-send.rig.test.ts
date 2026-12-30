@@ -1,6 +1,6 @@
 /**
  * core/fx, the send route (runtime/platform/fx/src/dsp/fxsend.s, finding 62): the send hook and the master hook on the SHARC-only rig.
- * Port of the rig tests of test_fx_send.py (T1g phase 5); the two tests that patch the stock Digitakt II image stay in Python.
+ * Port of the rig tests of test_fx_send.py (T1g phase 5).
  *
  * The model of the send bus is the routine's own float32 arithmetic: gain (byte / 127) squared, ramped by adding the step per sample,
  * tracks summed in order.
@@ -424,7 +424,7 @@ describe('core/fx send route: the send hook', () => {
         let want = [...ramp01];
         for (const i of [1, 2]) {
           let bus: number[];
-          [bus, olds[i - 1]!] = sendBus(rows[i]!.amounts!, olds[i - 1]!);
+          [bus, olds[i - 1]] = sendBus(rows[i]!.amounts!, olds[i - 1]!);
           want = addReturn(want, half(bus), 1.0, n === 0 ? 'in' : 'steady');
         }
         const b = await rig.sendBlock();

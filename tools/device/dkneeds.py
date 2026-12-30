@@ -99,7 +99,7 @@ class NeedsError(Exception):
 
 def header_of(data: bytes) -> dict[str, Any] | None:
     """The header and header table of DATA (a .dkm, .dks or port file, or a prefix that holds them) as `patchkit decode --json -` gives them: `name`, `role`, `group`,
-    `table` (needs, claims, key groups, provides, pools, labels) and the rest of `packages/patchkit/src/header_decode.rs`. None for bytes that are not a file of the format."""
+    `table` (needs, claims, key groups, provides, pools, labels) and the rest of `packages/patchkit-module/src/header_decode.rs`. None for bytes that are not a file of the format."""
     from tools.patchkit import patchkit
 
     r = subprocess.run(

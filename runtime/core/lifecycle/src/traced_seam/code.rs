@@ -53,6 +53,10 @@ impl<S: PackageCode, T: Trace> PackageCode for TracedSeam<S, T> {
         self.run(Step::CanStop, package, |s| s.can_stop(package), of)
     }
 
+    fn can_leave(&mut self, package: PackageId) -> bool {
+        self.inner.can_leave(package)
+    }
+
     fn export_state(&mut self, package: PackageId) {
         self.run(
             Step::ExportState,
@@ -75,8 +79,8 @@ impl<S: PackageCode, T: Trace> PackageCode for TracedSeam<S, T> {
         self.inner.quiet(package)
     }
 
-    fn stop(&mut self, package: PackageId) {
-        self.run(Step::Stop, package, |s| s.stop(package), |_| 0)
+    fn stop(&mut self, package: PackageId) -> Pace {
+        self.run(Step::Stop, package, |s| s.stop(package), |step| step.code())
     }
 
     fn services_up(&mut self, graph: &PackageGraph, live: &LiveSet) {

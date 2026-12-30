@@ -8,13 +8,14 @@ import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { testImportInputs } from './ts-imports.mjs';
+import { graphNodes } from './graph-build.mjs';
 
 const TESTS = 'apps/web/tests/*.wasm.test.ts';
 
 /** `{workspaceRoot}/…` inputs: the closure of the wasm tests and the package.json of every package it touches. */
 export const webWasmImports = (workspaceRoot) => {
-  const tests = globSync(TESTS, { cwd: workspaceRoot }).sort();
-  const files = testImportInputs(workspaceRoot, { whole: true })(tests);
+  const tests = globSync(TESTS, { cwd: workspaceRoot }).toSorted();
+  const files = testImportInputs(workspaceRoot)(tests);
   const manifests = new Set();
   for (const f of files) {
     const rel = f.replace('{workspaceRoot}/', '');
@@ -22,12 +23,12 @@ export const webWasmImports = (workspaceRoot) => {
     if (m && existsSync(join(workspaceRoot, m[1], 'package.json')))
       manifests.add(`{workspaceRoot}/${m[1]}/package.json`);
   }
-  return [...new Set([...files, ...manifests])].sort();
+  return [...new Set([...files, ...manifests])].toSorted();
 };
 
 /**
- * What `patchkit`'s load_object hashes for a core module (packages/patchkit/src/build/mod.rs): a core module's committed object is used
- * while its `source_sha256` matches the sources, else it is rebuilt from them. So the object sources of every core module, the headers
+ * What `patchkit`'s load_object hashes for a core module (packages/patchkit-build/src/build/mod.rs): a core module's committed object is used
+ * while the `source_sha256` of its provenance sidecar matches the sources, else it is rebuilt from them. So the object sources of every core module, the headers
  * and Cargo crates they reach (the inputs of the `build-objects` targets, packSourceInputs without `own`) are inputs of a test that applies
  * patches. A content module's sources are not: tests that need one load a declared bundle.
  */
@@ -44,7 +45,7 @@ export const coreObjectSources = (workspaceRoot) => {
   const core = [...byId.values()]
     .filter(({ manifest }) => manifest.category === 'core')
     .map(({ file }) => file)
-    .sort();
+    .toSorted();
   // A named input cannot refer to another project's inputs, so a project entry becomes the files of its root.
   const roots = new Map([...byId].map(([id, { file }]) => [id, dirname(file)])); // a module is a project named by its id
   const tracked = (glob) =>
@@ -65,20 +66,18 @@ export const coreObjectSources = (workspaceRoot) => {
   });
 };
 
-export const createNodesV2 = [
-  'apps/web/project.json',
-  (files, _opts, ctx) =>
-    files.map((f) => [
-      f,
-      {
-        projects: {
-          [dirname(f)]: {
-            namedInputs: {
-              webWasmImports: webWasmImports(ctx.workspaceRoot),
-              coreObjectSources: coreObjectSources(ctx.workspaceRoot),
-            },
+export const createNodesV2 = graphNodes('apps/web/project.json', (files, _opts, ctx) =>
+  files.map((f) => [
+    f,
+    {
+      projects: {
+        [dirname(f)]: {
+          namedInputs: {
+            webWasmImports: webWasmImports(ctx.workspaceRoot),
+            coreObjectSources: coreObjectSources(ctx.workspaceRoot),
           },
         },
       },
-    ]),
-];
+    },
+  ]),
+);

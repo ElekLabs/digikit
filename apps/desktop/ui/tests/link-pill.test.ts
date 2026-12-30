@@ -53,6 +53,7 @@ test('linkHint gives one sentence for each way samples miss Fast USB', () => {
   assert.match(linkHint({ state: 'sysex', wrongMode: true }) ?? '', /^This firmware has no Fast USB interface/);
   assert.equal(linkHint({ state: 'sysex', reason: 'r' }), 'Fast USB not used: r');
   assert.equal(linkHint({ state: 'sysex' }), 'Install the usb-fast module for Fast USB.');
+  assert.match(linkHint({ state: 'sysex', needsAccess: true }) ?? '', /^Allow USB access/);
 });
 
 test('a SysEx link with a usb-fast load failure names the module it needs', () => {

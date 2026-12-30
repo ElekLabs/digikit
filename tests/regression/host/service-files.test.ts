@@ -15,7 +15,7 @@ const dir = vi.hoisted(() => {
 // the device table reads repository files when it loads; the test needs only its firmware versions
 vi.mock('../../../packages/test-support/src/emulator/devices.ts', () => ({ FIRMWARE: { dt2: '1.17', dn2: '1.12' } }));
 vi.mock('../runtime/addrmap.ts', () => ({ readLoadTable: vi.fn() }));
-vi.mock('@digi/test-support', async (original) => {
+vi.mock('../../../packages/test-support/src/firmware-inputs.ts', async (original) => {
   return {
     ...(await original<object>()),
     repoRoot: () => dir,
@@ -97,12 +97,12 @@ test('service symbols come from the address map of the pack: the file loads as p
     file,
     JSON.stringify({
       entries: [
-        { cpu: 'cf', addr: 124, name: 'DKRT_FXS' },
+        { cpu: 'cf', addr: 124, name: 'DKRT_FX_COUNTS' },
         { cpu: 'sharc', addr: 1, name: 'x' },
       ],
     }),
   );
-  expect([...serviceMapEntries('dt2', 'fx')]).toEqual([['DKRT_FXS', 124]]);
+  expect([...serviceMapEntries('dt2', 'fx')]).toEqual([['DKRT_FX_COUNTS', 124]]);
 });
 
 test('a boot that should have the service fails with the service and the reason; noServices is explicit', async () => {

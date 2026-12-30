@@ -1,13 +1,11 @@
-/* The effect of test/dsp-facts: one master effect with no knob and no page, declared with a builder call in init.
+/* The effect of test/dsp-facts: one master effect with no knob of its own, declared by tables.
    The audio passes unchanged (the routine copies its input), so MIX does not matter. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
-#include "module_ids.h"
+#include <dk/platform/declaration.h>
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_fx_add(ctx, DK_FX_ID_FACTS, "DSP facts", "FCT");
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def), .id = "facts", .label = "DSP facts", .short_label = "FCT"},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];

@@ -1,12 +1,18 @@
-/* The effect of alexdorfler/smash: three effect slots in a row, each with a type (FX, src/smash.h) and an amount (AMT), on the whole signal or on
-   one of three bands (BAND); the framework's MIX blends dry and wet. Saved kits keep the effect by module id + effect id: never rename either. */
+/* The effect of alexdorfler/smash, declared by tables: three effect slots in a row, each with a type (FX, src/smash.h) and an amount (AMT), on
+   the whole signal or on one of three bands (BAND); the framework's MIX blends dry and wet (default 127). Saved kits keep the effect by module
+   id + effect id: never rename either. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
-#include <dk/platform/ui.h>
+#include <dk/page/gen/page_consts.h>
+#include <dk/page/page.h>
 #include <dk/page/preset_list.h>
+#include <dk/platform/declaration.h>
+#include <dk/platform/parameters.h>
 #include <dk_glyphs.h>
-#include "module_ids.h"
 #include "smash.h"
+
+/* The fx service's click-flow setter for the framework's MIX word of the clicked effect (word 7);
+   no header of the current SDK declares it yet. */
+int32_t dk_fx_param_set(uint32_t word, int32_t raw);
 
 /* The presets: a click on FX1 lists them, YES sets every knob. A type is its number in src/smash.h, an amount and MIX are knob units, BAND is 0 all,
    1 low, 2 mid, 3 high. GAIN 64 is 0 dB, 8 steps are 3 dB. */
@@ -82,49 +88,31 @@ static int32_t type_knob(int32_t type)
 static void preset_pick(int32_t index)
 {
     const preset *q = &presets[index];
-    dk_fx_param_set(SMASH_FX1_WORD, type_knob(q->fx1));
-    dk_fx_param_set(SMASH_AMT1_WORD, (int32_t)q->amt1 << 8);
-    dk_fx_param_set(SMASH_FX2_WORD, type_knob(q->fx2));
-    dk_fx_param_set(SMASH_AMT2_WORD, (int32_t)q->amt2 << 8);
-    dk_fx_param_set(SMASH_FX3_WORD, type_knob(q->fx3));
-    dk_fx_param_set(SMASH_AMT3_WORD, (int32_t)q->amt3 << 8);
-    dk_fx_param_set(SMASH_BAND_WORD, (q->band * BAND_STEPS + BAND_STEPS / 2) << 8);
+    static const char *const knobs[7] = {"fx1", "amt1", "fx2", "amt2", "fx3", "amt3", "band"};
+    const int32_t values[7] = {type_knob(q->fx1),       (int32_t)q->amt1 << 8,
+                               type_knob(q->fx2),       (int32_t)q->amt2 << 8,
+                               type_knob(q->fx3),       (int32_t)q->amt3 << 8,
+                               (q->band * BAND_STEPS + BAND_STEPS / 2) << 8};
+    for (int32_t k = 0; k < 7; k++) {
+        dk_param_id p;
+        if (dk_param_find("alexdorfler/smash", knobs[k], &p) == DK_OK)
+            dk_param_set(p, 0, values[k]);
+    }
     dk_fx_param_set(SMASH_WORD_MIX, (int32_t)q->mix << 8);
 }
 
 static dk_preset_list preset_list = DK_PRESET_LIST("SMASH PRESET", SMASH_PRESETS, preset_name, preset_pick);
 
-static void type_click(void *arg, uint32_t track)
+static void type_click(void *arg, uint32_t track, int32_t value)
 {
     (void)arg;
     (void)track;
+    (void)value;
     dk_preset_list_open(&preset_list);
-}
-
-/* A slot's type knob: 21.1667 = 127 / 6. */
-static dk_param *add_type(dk_page *p, const char *name, const char *label, float type)
-{
-    dk_param *q = dk_fx_page_add_param(p, name, label, DK_PERCENT, 0.0f, 127.0f / TYPE_STEPS, type + 0.5f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_smash_type);
-    return q;
 }
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_SMASH, "Smash", "SMA");
-    dk_page *p = dk_fx_add_page(fx, "Smash", "SMA");
-    dk_param *type = add_type(p, "Effect 1", "FX1", (float)SOFT);
-    dk_fx_param_on_click(type, type_click, 0); /* a click lists the presets */
-    dk_fx_page_add_param(p, "Amount 1", "AMT1", DK_PERCENT, 0.0f, 1.0f, 0.5f);
-    add_type(p, "Effect 2", "FX2", (float)OFF);
-    dk_fx_page_add_param(p, "Amount 2", "AMT2", DK_PERCENT, 0.0f, 1.0f, 0.5f);
-    add_type(p, "Effect 3", "FX3", (float)OFF);
-    dk_fx_page_add_param(p, "Amount 3", "AMT3", DK_PERCENT, 0.0f, 1.0f, 0.5f);
-    dk_param *band = dk_fx_page_add_param(p, "Band", "BAND", DK_PERCENT, 0.0f, 127.0f / BAND_STEPS, 0.5f);
-    dk_fx_param_set_glyph(band, &dk_glyph_fx_smash_band);
-    /* the master only: the chain has two send rows, and freefx and tube take them */
-    dk_fx_set_routes(fx, DK_ROUTE_MASTER, DK_ROUTE_MASTER);
-    dk_fx_set_mix(fx, 127);
     /* without core/ui a click on FX1 does nothing: the effect plays as before */
     dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
@@ -137,3 +125,91 @@ static void fini(dk_module_ctx *ctx)
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
+
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def),
+     .id = "smash",
+     .label = "Smash",
+     .short_label = "SMA",
+     /* the master only: the chain has two send rows, and freefx and tube take them */
+     .routes = DK_ROUTE_MASTER,
+     .route_def = DK_ROUTE_MASTER,
+     .flags = DK_EFFECT_MIX_SET,
+     .mix_def = 127},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];
+
+/* A slot's type knob runs 0 .. 127 / 6 (21.1667): one knob step is a type; the default sits in the middle of a step.
+   The band knob runs 0 .. 127 / 32 (3.96875): 0 all, 1 low, 2 mid, 3 high. */
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx1",
+     .unit = "smash",
+     .label = "Effect 1",
+     .short_label = "FX1",
+     .glyph = &dk_glyph_fx_smash_type,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 127.0f / TYPE_STEPS,
+     .dsp_def = (float)SOFT + 0.5f,
+     .on_click = type_click}, /* a click lists the presets */
+    {.size = sizeof(dk_parameter_def),
+     .id = "amt1",
+     .unit = "smash",
+     .label = "Amount 1",
+     .short_label = "AMT1",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.5f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx2",
+     .unit = "smash",
+     .label = "Effect 2",
+     .short_label = "FX2",
+     .glyph = &dk_glyph_fx_smash_type,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 127.0f / TYPE_STEPS,
+     .dsp_def = (float)OFF + 0.5f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "amt2",
+     .unit = "smash",
+     .label = "Amount 2",
+     .short_label = "AMT2",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.5f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx3",
+     .unit = "smash",
+     .label = "Effect 3",
+     .short_label = "FX3",
+     .glyph = &dk_glyph_fx_smash_type,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 127.0f / TYPE_STEPS,
+     .dsp_def = (float)OFF + 0.5f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "amt3",
+     .unit = "smash",
+     .label = "Amount 3",
+     .short_label = "AMT3",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.5f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "band",
+     .unit = "smash",
+     .label = "Band",
+     .short_label = "BAND",
+     .glyph = &dk_glyph_fx_smash_band,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 127.0f / BAND_STEPS,
+     .dsp_def = 0.5f},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];

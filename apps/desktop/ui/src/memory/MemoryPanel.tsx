@@ -1,0 +1,271 @@
+// The Memory panel: what the resources a device limits are used for. A tab of the right-hand column (SidePanels.tsx) of the Emulator page, beside
+// Card and Metrics, and of the Remote page, alone; in the Card panel's look (card-panel.css). One bar per resource the device limits
+// (memory-core.ts); under each bar a table lists what each module takes of it; each bar is split into one segment per loaded module, coloured by the module's type, then free space (a count with few slots,
+// such as Machines, is one cell per slot instead); hover a
+// segment for the module and its amount.
+// The panel reads CAPACITY, MODULES and the local library (memory-backend.ts) over the session it is given, which is the target's one session
+// (target.ts): when its tab is shown, when a Transfer job ended or the emulator restarted (the same signal the Files page reads), when
+// the window gets the focus, and with its Refresh button. One read at a time (read-gate-core.ts); a read that fails is tried again a few
+// times with a growing gap (a device that is still booting after a restart). A panel whose tab is not shown reads nothing. Nothing pending or
+// ticked is shown.
+import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
+import { isCancelled, isNoRuntime } from '@digi/workbench-core/modules/backend.ts';
+import { cardRefresh } from '../card/card-state';
+import { deviceNameOf, deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
+import { freeTitle, moduleRows, noteText, segmentTitle, slotCells, usedText, widthPct } from './memory-core';
+import { readMemory, type MemoryReading } from './memory-backend';
+import { createReadGate } from '../emulator/read-gate-core';
+import { focusReadDue } from '@digi/workbench-core/transfer/refresh-core.ts';
+import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
+import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
+import { failureLine } from '@digi/workbench-core/transfer/wait-core.ts';
+import '../card/card-panel.css';
+import './memory-panel.css';
+
+const LEGEND = [
+  { kind: 'machine', text: 'Machine' },
+  { kind: 'effect', text: 'Effect' },
+  { kind: 'tool', text: 'Tool' },
+  { kind: 'other', text: 'Other' },
+] as const;
+
+// The rows of a reading (memory-core.ts), shown greyed and empty while the emulator has no runtime.
+const SKELETON_ROWS = [
+  'DSP memory',
+  'Runtime memory',
+  'Machines',
+  'Voices',
+  'Parameter rows',
+  'Pages',
+  'Loaded modules',
+];
+
+export default function MemoryPanel(props: {
+  visible: boolean;
+  source: TargetBinding;
+  /** The emulator's boot is under way: it answers nothing yet. */
+  starting?: boolean;
+  /** Set when the panel is a tab of the column (SidePanels.tsx): the tabpanel's id and the id of its tab. */
+  tabpanel?: { id: string; labelledBy: string };
+}): JSX.Element {
+  const app = useTransferApp();
+  const { noteReply } = app.connection;
+  const { checkRuntime, emulatorRuntime, target } = app.target;
+  const [reading, setReading] = createSignal<MemoryReading>();
+  const [error, setError] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const [noRuntime, setNoRuntime] = createSignal(false);
+
+  const emulatorRead = () => props.source.target.kind === 'emulator';
+  // the emulator's firmware is booting: it answers nothing yet, so nothing is read and no error shows; the end of the boot reads again
+  const starting = () => emulatorRead() && !!props.starting;
+  const gate = createReadGate({
+    run: async (current) => {
+      setBusy(true);
+
+      try {
+        checkRuntime(props.source.target);
+        const s = await props.source.session();
+        const r = await readMemory(s, app.loadLibrary);
+        if (current()) {
+          setReading(r);
+          setError('');
+          setNoRuntime(false);
+          void noteReply(s, () => props.source.target === target());
+        }
+        return true;
+      } catch (e) {
+        if (!current() || starting()) return true;
+        // the Cancel button ended it: nothing is wrong, and nothing tries again by itself
+        if (isCancelled(e)) return true;
+        // nothing changes until the emulator boots again: no retry
+        if (isNoRuntime(e)) {
+          setError(failureLine(e, targetLabel(props.source.target)));
+          setNoRuntime(true);
+          return true;
+        }
+        setError(failureLine(e, targetLabel(props.source.target)));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+  });
+  // Only a change of whether the panel is on screen and open counts, not each change of what `visible` reads (the Console's `status` changes
+  // once per display frame): a memo passes on a change of its value only.
+  const active = createMemo(() => props.visible);
+  // read when the panel is shown and opened, when the target changed, when a Transfer job ended or the emulator restarted
+  createEffect(() => {
+    cardRefresh();
+
+    if (props.source.target.kind === 'emulator') emulatorRuntime();
+    if (active() && !starting()) untrack(() => gate.request());
+    else untrack(() => gate.stop());
+  });
+  let lastFocusRead: number | undefined;
+  const back = () => {
+    if (document.visibilityState !== 'visible' || !active()) return;
+    const now = Date.now();
+    if (!focusReadDue(lastFocusRead, now)) return;
+    lastFocusRead = now;
+    gate.request();
+  };
+  onMount(() => {
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+  });
+  onCleanup(() => {
+    gate.dispose(); // an answer after the panel is gone is dropped
+    window.removeEventListener('focus', back);
+    document.removeEventListener('visibilitychange', back);
+  });
+
+  const device = () => {
+    const d = deviceOfInfoPort(reading()?.port ?? '');
+    return d ? deviceNameOf(d) : '';
+  };
+
+  return (
+    <aside
+      class="card-panel memory-panel"
+      id={props.tabpanel?.id}
+      role={props.tabpanel ? 'tabpanel' : undefined}
+      aria-labelledby={props.tabpanel?.labelledBy}
+      aria-label={props.tabpanel ? undefined : 'Memory'}
+      hidden={!props.visible}
+    >
+      <div class="card-body">
+        <Show when={device()}>
+          <h3 class="device">{device()}</h3>
+        </Show>
+        <Show when={reading()}>
+          {(r) => (
+            <>
+              <Show when={r().warning}>
+                {(warning) => (
+                  <p class="mem-warning" role="alert">
+                    {warning()}
+                  </p>
+                )}
+              </Show>
+              <For each={r().bars}>
+                {(bar) => (
+                  <div class="mem-bar">
+                    <div class="mem-head">
+                      <span title={bar.hint || undefined}>{bar.label}</span>
+                      <span class="used">{usedText(bar)}</span>
+                    </div>
+                    <Show
+                      when={slotCells(bar)}
+                      fallback={
+                        <div
+                          class="bar"
+                          classList={{ over: bar.over }}
+                          role="img"
+                          aria-label={`${bar.label}: ${usedText(bar)}`}
+                        >
+                          <For each={bar.segments}>
+                            {(s) => (
+                              <span
+                                class={`seg ${s.kind}`}
+                                style={{ width: `${widthPct(bar, s.amount)}%` }}
+                                title={segmentTitle(bar, s)}
+                              />
+                            )}
+                          </For>
+                          <span class="seg free" title={freeTitle(bar)} />
+                        </div>
+                      }
+                    >
+                      {(cells) => (
+                        <div
+                          class="cells"
+                          classList={{ over: bar.over }}
+                          role="img"
+                          aria-label={`${bar.label}: ${usedText(bar)}`}
+                        >
+                          <For each={cells()}>
+                            {(c) => <span class={`cell ${c.kind}`} classList={{ over: c.over }} title={c.title} />}
+                          </For>
+                        </div>
+                      )}
+                    </Show>
+                    <ul class="mem-mods" aria-label={`${bar.label} by module`}>
+                      <For each={moduleRows(bar)}>
+                        {(m) => (
+                          <li>
+                            <span class={`swatch ${m.kind}`} />
+                            <span class="name">{m.label}</span>
+                            <span class="amount">{m.text}</span>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                    <Show when={noteText(bar)}>
+                      {(note) => (
+                        <span class="mem-note" classList={{ over: bar.over }}>
+                          {note()}
+                        </span>
+                      )}
+                    </Show>
+                  </div>
+                )}
+              </For>
+              <Show when={r().loaded === 0}>
+                <p class="empty">No module is loaded.</p>
+              </Show>
+              <ul class="legend" aria-label="Module types">
+                <For each={LEGEND}>
+                  {(l) => (
+                    <li>
+                      <span class={`swatch ${l.kind}`} />
+                      {l.text}
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </>
+          )}
+        </Show>
+        <Show when={starting()}>
+          <p class="mem-note">Waiting for the emulator to start.</p>
+        </Show>
+        <Show when={error() && !starting()}>
+          <p class="err" role="alert">
+            {error()}
+          </p>
+        </Show>
+        <Show when={noRuntime() && !reading()}>
+          <div class="skeleton" aria-hidden="true">
+            <For each={SKELETON_ROWS}>
+              {(label) => (
+                <div class="mem-bar">
+                  <div class="mem-head">
+                    <span>{label}</span>
+                    <span class="used">—</span>
+                  </div>
+                  <div class="bar">
+                    <span class="seg free" />
+                  </div>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={noRuntime() && emulatorRead()}>
+          <div class="acts">
+            <button type="button" class="act small" onClick={() => app.env.extras?.reloadWithRuntime?.()}>
+              Reload with Runtime
+            </button>
+          </div>
+        </Show>
+        <div class="acts">
+          <button type="button" class="act small" disabled={busy()} onClick={() => gate.request()}>
+            {busy() ? 'Reading…' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

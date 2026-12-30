@@ -1,7 +1,7 @@
 import { createSignal, onCleanup, onMount, type JSX } from 'solid-js';
-import DeviceScreen, { SCREEN_HEIGHT, SCREEN_WIDTH } from './DeviceScreen';
-import { fitIntegerScale } from './screen-scale';
-import type { ScreenFrame } from './screen-frame';
+import DeviceScreen, { SCREEN_HEIGHT, SCREEN_WIDTH } from './DeviceScreen.tsx';
+import { fitIntegerScale } from './screen-scale.ts';
+import type { ScreenFrame } from './screen-frame.ts';
 import './device-screen.css';
 
 /** The device screen enlarged to fill its container at the largest whole-pixel scale. Click restores. */
@@ -11,7 +11,7 @@ export default function ScreenFocusView(props: { source: ScreenFrame; onRestore:
   onMount(() => {
     if (!area) return;
     const measure = () => {
-      const box = area!.getBoundingClientRect();
+      const box = area.getBoundingClientRect();
       setScale(
         fitIntegerScale({ width: box.width, height: box.height }, { width: SCREEN_WIDTH, height: SCREEN_HEIGHT }),
       );

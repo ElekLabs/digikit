@@ -6,7 +6,7 @@ describe('drawContext', () => {
   it('draws the same context for the same seed, for every register of the list', () => {
     const a = drawContext(new PyRandom(0xd1617));
     expect(drawContext(new PyRandom(0xd1617))).toEqual(a);
-    expect(Object.keys(a).sort()).toEqual([...CONTEXT_REGS].sort());
+    expect(Object.keys(a).toSorted()).toEqual([...CONTEXT_REGS].toSorted());
   });
 
   it('never moves M7 and M14, which the stock epilogue and every stack operation use', () => {
@@ -24,7 +24,7 @@ describe('drawContext', () => {
       const c = drawContext(rng);
       for (const n of CONTEXT_REGS) if (c[n] !== FRIENDLY[n]) seen.add(n);
     }
-    expect([...seen].sort()).toEqual(['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'M13', 'M15', 'M5', 'M6', 'MODE1']);
+    expect([...seen].toSorted()).toEqual(['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'M13', 'M15', 'M5', 'M6', 'MODE1']);
   });
 });
 

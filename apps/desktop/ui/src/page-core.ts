@@ -1,1 +1,1 @@
-export type Page = 'run' | 'dsp' | 'transfer' | 'files' | 'firmware' | 'settings' | 'module';
+export type Page = 'run' | 'dsp' | 'explore' | 'transfer' | 'files' | 'firmware' | 'settings' | 'module';

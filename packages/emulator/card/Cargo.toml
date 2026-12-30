@@ -13,3 +13,6 @@ periph = { path = "../periph", default-features = false }
 [lib]
 name = "emmc_card"
 crate-type = ["rlib"]
+
+[lints]
+workspace = true

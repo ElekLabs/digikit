@@ -1,0 +1,178 @@
+=== device 1
+== boot
+SettingsGet([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115])
+legacy_state
+Log { kind: 30, flags: 4, args: [41217, 16, 0, 0, 0] }
+Log { kind: 30, flags: 4, args: [45570, 17, 0, 0, 0] }
+SettingsPut([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115], [0, 161, 1, 16, 0, 178, 2, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+legacy_state
+== load a
+wire 1 0x32 [00, 00, 00, 00]
+wire 1 0x33 [00, 00, 00, 7f]
+wire 1 0x34 [00, 00, 00, 00]
+wire 1 0x35 [00, 00, 00, 00]
+wire 1 0x36 [00, 00, 00, 00]
+wire 1 0x37 [00, 00, 00, 00]
+wire 1 0x38 [00, 00, 00, 00]
+wire 1 0x39 [00, 00, 00, 00]
+wire 1 0x31 [22, 08, b8, 00]
+wire 1 0x40 [42, 08, b8, 00]
+wire 1 0x41 [00, 10, 00, 20]
+wire 1 0x42 [10, 00, 00, 00]
+wire 1 0x43 [08, 00, 00, 00]
+wire 1 0x46 [00, 00, 00, 00]
+wire 1 0x47 [00, 00, 00, 00]
+wire 1 0x3a [00, 00, 00, 00]
+wire 1 0x30 [10, 00, 00, 00]
+view 1: rows 0x1 types [16]
+== load b
+wire 1 0x4a [00, 00, 00, 00]
+wire 1 0x4b [00, 00, 00, 7f]
+wire 1 0x4c [00, 00, 00, 64]
+wire 1 0x4d [00, 00, 00, 00]
+wire 1 0x4e [00, 00, 00, 00]
+wire 1 0x4f [00, 00, 00, 00]
+wire 1 0x50 [00, 00, 00, 00]
+wire 1 0x51 [00, 00, 00, 00]
+wire 1 0x49 [26, 08, b8, 00]
+wire 1 0x58 [46, 08, b8, 00]
+wire 1 0x59 [00, 10, 00, 20]
+wire 1 0x5a [30, 00, 00, 00]
+wire 1 0x5b [18, 00, 00, 00]
+wire 1 0x5e [00, 00, 00, 00]
+wire 1 0x5f [00, 00, 00, 00]
+wire 1 0x52 [00, 00, 00, 00]
+wire 1 0x48 [11, 00, 00, 00]
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== a goes for a reload
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+view 2: rows 0x2 types [17]
+== a claims its placeholder
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== the claim is given up
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+view 2: rows 0x2 types [17]
+== a loads over its placeholder
+wire 1 0x32 [00, 00, 00, 00]
+wire 1 0x33 [00, 00, 00, 7f]
+wire 1 0x34 [00, 00, 00, 00]
+wire 1 0x35 [00, 00, 00, 00]
+wire 1 0x36 [00, 00, 00, 00]
+wire 1 0x37 [00, 00, 00, 00]
+wire 1 0x38 [00, 00, 00, 00]
+wire 1 0x39 [00, 00, 00, 00]
+wire 1 0x31 [22, 08, b8, 00]
+wire 1 0x40 [42, 08, b8, 00]
+wire 1 0x41 [00, 10, 00, 20]
+wire 1 0x42 [10, 00, 00, 00]
+wire 1 0x43 [08, 00, 00, 00]
+wire 1 0x46 [00, 00, 00, 00]
+wire 1 0x47 [00, 00, 00, 00]
+wire 1 0x3a [00, 00, 00, 00]
+wire 1 0x30 [10, 00, 00, 00]
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== end of the reload
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== a unloads
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+view 2: rows 0x2 types [17]
+== b unloads
+wire 1 0x52 [11, 00, 00, 00]
+wire 1 0x49 [00, 00, b8, 00]
+
+=== device 2
+== boot
+SettingsGet([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115])
+legacy_state
+Log { kind: 30, flags: 4, args: [41217, 16, 0, 0, 0] }
+Log { kind: 30, flags: 4, args: [45570, 17, 0, 0, 0] }
+SettingsPut([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115], [0, 161, 1, 16, 0, 178, 2, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+legacy_state
+== load a
+wire 1 0x32 [00, 00, 00, 00]
+wire 1 0x33 [00, 00, 00, 7f]
+wire 1 0x34 [00, 00, 00, 00]
+wire 1 0x35 [00, 00, 00, 00]
+wire 1 0x36 [00, 00, 00, 00]
+wire 1 0x37 [00, 00, 00, 00]
+wire 1 0x38 [00, 00, 00, 00]
+wire 1 0x39 [00, 00, 00, 00]
+wire 1 0x31 [22, 08, b8, 00]
+wire 1 0x40 [42, 08, b8, 00]
+wire 1 0x41 [00, 10, 00, 20]
+wire 1 0x42 [10, 00, 00, 00]
+wire 1 0x43 [08, 00, 00, 00]
+wire 1 0x46 [00, 00, 00, 00]
+wire 1 0x47 [00, 00, 00, 00]
+wire 1 0x3a [00, 00, 00, 00]
+wire 1 0x30 [10, 00, 00, 00]
+view 1: rows 0x1 types [16]
+== load b
+wire 1 0x4a [00, 00, 00, 00]
+wire 1 0x4b [00, 00, 00, 7f]
+wire 1 0x4c [00, 00, 00, 64]
+wire 1 0x4d [00, 00, 00, 00]
+wire 1 0x4e [00, 00, 00, 00]
+wire 1 0x4f [00, 00, 00, 00]
+wire 1 0x50 [00, 00, 00, 00]
+wire 1 0x51 [00, 00, 00, 00]
+wire 1 0x49 [26, 08, b8, 00]
+wire 1 0x58 [46, 08, b8, 00]
+wire 1 0x59 [00, 10, 00, 20]
+wire 1 0x5a [30, 00, 00, 00]
+wire 1 0x5b [18, 00, 00, 00]
+wire 1 0x5e [00, 00, 00, 00]
+wire 1 0x5f [00, 00, 00, 00]
+wire 1 0x52 [00, 00, 00, 00]
+wire 1 0x48 [11, 00, 00, 00]
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== a goes for a reload
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+view 2: rows 0x2 types [17]
+== a claims its placeholder
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== the claim is given up
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+view 2: rows 0x2 types [17]
+== a loads over its placeholder
+wire 1 0x32 [00, 00, 00, 00]
+wire 1 0x33 [00, 00, 00, 7f]
+wire 1 0x34 [00, 00, 00, 00]
+wire 1 0x35 [00, 00, 00, 00]
+wire 1 0x36 [00, 00, 00, 00]
+wire 1 0x37 [00, 00, 00, 00]
+wire 1 0x38 [00, 00, 00, 00]
+wire 1 0x39 [00, 00, 00, 00]
+wire 1 0x31 [22, 08, b8, 00]
+wire 1 0x40 [42, 08, b8, 00]
+wire 1 0x41 [00, 10, 00, 20]
+wire 1 0x42 [10, 00, 00, 00]
+wire 1 0x43 [08, 00, 00, 00]
+wire 1 0x46 [00, 00, 00, 00]
+wire 1 0x47 [00, 00, 00, 00]
+wire 1 0x3a [00, 00, 00, 00]
+wire 1 0x30 [10, 00, 00, 00]
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== end of the reload
+view 1: rows 0x1 types [16]
+view 2: rows 0x2 types [17]
+== a unloads
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+view 2: rows 0x2 types [17]
+== b unloads
+wire 1 0x52 [11, 00, 00, 00]
+wire 1 0x49 [00, 00, b8, 00]
+

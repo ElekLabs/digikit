@@ -64,7 +64,7 @@ impl RecordsV1 {
     }
 }
 
-/// The records part, version 2 (tag `PART_RECORDS`): version 1 with `scratch_bytes`, and `begin` takes the load scratch block the loader lends for the module's builder calls
+/// The records part, version 2 (tag `PART_RECORDS`): version 1 with `scratch_bytes`, and `begin` takes the load scratch block the loader lends for what the module declares
 /// (a pointer and a length; 0 length for none) and the keys table `scratch_bytes` read. The layout is that of version 1 up to `begin`; `begin` has three more arguments and `scratch_bytes` is appended.
 #[repr(C)]
 pub struct RecordsV2 {
@@ -183,7 +183,7 @@ unsafe extern "C" fn apply<C: CoreApi, P: Provider<C> + Records<C>, G: Enter<P>>
     c: *const ApplyCtx,
 ) -> i32 {
     let c = &*c;
-    let consumer = Consumer::of_section(ConsumerId::new(c.owner), c.reg, c.base);
+    let consumer = Consumer::of_section(ConsumerId::new(c.owner), c.reg, c.base, c.size);
     let body = if len == 0 {
         &[][..]
     } else {

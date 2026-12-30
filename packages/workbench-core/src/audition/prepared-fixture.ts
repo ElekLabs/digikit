@@ -1,6 +1,6 @@
-import type { WorkbenchRecord as DeviceRecord, WorkbenchRegistry as Registry } from '../data/workbench-devices';
+import type { WorkbenchRecord as DeviceRecord, WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
 import type { CheckTakes } from '../host/target-fixture.ts';
-import { RuntimeEvents, waitClock, type DkSession, type MidiSink } from '@digi/dk-session';
+import { RuntimeEvents, sessionMidiSink, waitClock, type DkSession } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';
 import { sessionSetup } from '../calibration/rigsetup.ts';
 import type { CaptureHost, CaptureSource, EffectTake } from './capture.ts';
@@ -18,6 +18,7 @@ import {
   type TestProjectJournal,
   type TestProjectReport,
 } from './test-project.ts';
+import { errorText } from '@digi/error-text';
 
 export const PREPARED_FIXTURE_PROBE = 'test/sine';
 
@@ -26,8 +27,6 @@ export interface PreparedFixtureSession {
   capture: CaptureHost;
   source: Extract<CaptureSource, { kind: 'emulator' }>;
   button(code: number, down: boolean): Promise<unknown>;
-  /** The target's MIDI input, for a scenario's `[stimulus]`. */
-  midi: MidiSink;
   /** The OLED frame, for a failure diagnostic. */
   framebuffer?(): Promise<Uint8Array | undefined>;
 }
@@ -81,8 +80,6 @@ export interface PreparedFixtureReport {
   error?: string;
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 async function setMachine(session: DkSession, machine: string) {
   const events = new RuntimeEvents(session, session.clock);
   await events.listen();
@@ -99,7 +96,7 @@ async function captureNote(
   const { capture, session, source } = link;
   const wait = async (ms: number) => {
     signal.throwIfAborted();
-    await waitClock(session.clock, ms, { hangMs: 20_000 });
+    await waitClock(session.clock, ms);
     signal.throwIfAborted();
   };
   await stimulus?.prepare();
@@ -214,7 +211,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
       return value;
     } catch (error) {
       report.outcome = 'fail';
-      report.error = message(error);
+      report.error = errorText(error);
       onProgress?.(`${action} FAIL · ${report.error}`);
       throw error;
     }
@@ -223,7 +220,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
   let send: EffectTargetTestResult | undefined;
   let scenario: TargetScenario | undefined;
   const stimulusOf = (link: PreparedFixtureSession) =>
-    scenario?.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, link.midi) : undefined;
+    scenario?.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, sessionMidiSink(link.session)) : undefined;
   const diagnose = async (link: PreparedFixtureSession, phase: 'selected' | 'baseline') => {
     try {
       await options.onFailure?.(link, phase);
@@ -286,11 +283,11 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
             signal.throwIfAborted();
             await link.button(key, true);
             try {
-              await waitClock(session.clock, 20, { hangMs: 20_000 });
+              await waitClock(session.clock, 20);
             } finally {
               await link.button(key, false);
             }
-            await waitClock(session.clock, 350, { hangMs: 20_000 });
+            await waitClock(session.clock, 350);
           }
           return { track: 1 };
         });
@@ -306,7 +303,6 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
           devices,
           checkTakes: options.checkTakes,
           controls: () => panel,
-          midi: link.midi,
           signal,
           onStep: ({ step, outcome, error }) =>
             onProgress?.(`${step.action} ${outcome.toUpperCase()}${error ? ' · ' + error : ''}`),
@@ -343,13 +339,13 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
           report.evidence = outcome.evidence;
           if (!outcome.pass) throw new Error(outcome.error ?? 'The check failed.');
           return outcome.evidence;
-        }).catch((error) => (failure ??= message(error)));
+        }).catch((error) => (failure ??= errorText(error)));
       }
       if (failure !== undefined) throw new Error(failure);
     }
   } catch (error) {
     result.outcome = 'fail';
-    result.error = message(error);
+    result.error = errorText(error);
     onProgress?.(result.error);
   }
 

@@ -1,0 +1,25 @@
+[module]
+id = "test/relay-task-user"
+version = "0.1.0"
+name = "Relay task client"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Fixture for the site relay: a module with a hard need on the relay task service, so the card loads it"
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[service_import]]
+service = "relay-task"
+min_version = "0.1.0"
+names = ["relay_task_value"]
+
+[[object]]
+path = "build/relay-task-user.dko.json"
+sources = ["src/c/user.c"]
+place = "cf.expansion"

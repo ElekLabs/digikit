@@ -5,7 +5,7 @@
     uv run python -m tools.coldfire.isacheck --committed      # every committed object (under runtime/ and services/)
     uv run python -m tools.coldfire.isacheck --cached         # every built object in the cache out/cache/dko
 
-This is a front end of `patchkit dko isa-check` (packages/patchkit/src/build/cf.rs `check_isa`), the one copy of the check. Every
+This is a front end of `patchkit dko isa-check` (packages/patchkit-build/src/build/cf.rs `check_isa`), the one copy of the check. Every
 executable section is decoded with our own decoder (the `coldfire` crate, generated from tools/coldfire/cfisa/coldfire.json). A
 68020+ form (`divs.l` 64-bit, `bfextu`, `cmp2`, ...), an FPU form, a privileged form other than `cpushl` and an
 illegal word are refused. A 68020-only word that the trap handler of a V4e meets is an illegal-instruction exception,
@@ -46,17 +46,24 @@ def check_file(path: Path) -> int:
 
 
 def committed_objects(root: Path = ROOT) -> list[Path]:
-    """The committed objects: those of the core modules (content-module objects are build output, see `cached_objects`)."""
+    """The objects of the core modules (content-module objects are build output, see `cached_objects`), by their committed sidecars:
+    the object files are not committed, `patchkit dko isa-check` makes each equal to the objects store's build (docs/LAYOUT.md)."""
     from tools.patchkit.modroots import CORE_ROOTS
 
     return sorted(
-        obj for tree in CORE_ROOTS for obj in (root / tree).glob("**/build/*.dko.json")
+        side.with_name(side.name.replace(".dko.prov.json", ".dko.json"))
+        for tree in CORE_ROOTS
+        for side in (root / tree).glob("**/build/*.dko.prov.json")
     )
 
 
 def cached_objects(root: Path = ROOT) -> list[Path]:
     """The built objects of content modules and fixtures (`out/cache/dko`)."""
-    return sorted((root / "out/cache/dko").glob("**/*.dko.json"))
+    # `out/cache/dko/v<N>`: N is GENERATION in packages/dksharc/src/dko.rs; older generations stay unread beside it
+    formats = sorted(
+        (root / "out/cache/dko").glob("v[0-9]*"), key=lambda d: int(d.name[1:])
+    )
+    return sorted(formats[-1].glob("**/*.dko.json")) if formats else []
 
 
 def main() -> int:

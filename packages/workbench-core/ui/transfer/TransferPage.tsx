@@ -15,26 +15,27 @@ import {
   createMemo,
   createSignal,
   on,
+  onCleanup,
   onMount,
+  untrack,
   type JSX,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import Segmented from '../components/Segmented';
-import UsageBar, { type UsagePart } from '../components/UsageBar';
-import AutoRefresh from './AutoRefresh';
-import ConnectionBadge from './ConnectionBadge';
-import CopyErrorButton from '../components/CopyErrorButton';
-import { useTransferApp } from '../../src/transfer/app-context';
-import ModulesMode from './ModulesMode';
-import SourcePanel from './SourcePanel';
-import TransferBar from './TransferBar';
-import { MODES, installBytes, modulesBar, parseMode } from '../../src/transfer/transfer-core';
-import type { ModulePageLinks } from '../../src/module-ui/page-open-action';
-import { storageBar } from '../../src/transfer/storage-bar';
-import { formatBytes } from '../../src/modules/backend';
-import { readLibrary } from '../../src/transfer/read-library';
-import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-transfer';
-import { writing, type PageCtx } from './TransferParts';
+import Segmented from '../components/Segmented.tsx';
+import UsageBar, { type UsagePart } from '../components/UsageBar.tsx';
+import AutoRefresh from './AutoRefresh.tsx';
+import ConnectionBadge from './ConnectionBadge.tsx';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import ModulesMode from './ModulesMode.tsx';
+import SourcePanel from './SourcePanel.tsx';
+import TransferBanner from './TransferBanner.tsx';
+import TransferBar from './TransferBar.tsx';
+import { MODES, installBytes, modulesBar, parseMode } from '../../src/transfer/transfer-core.ts';
+import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
+import { storageBar } from '../../src/transfer/storage-bar.ts';
+import { formatBytes } from '../../src/modules/backend.ts';
+import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-transfer.ts';
+import { writing, type PageCtx } from './TransferParts.tsx';
 import './transfer-page.css';
 
 /** The host supplies navigation for service refusal recovery: `onFlash` starts the Flash flow, `onEmulator` opens the Emulator page. */
@@ -50,18 +51,16 @@ export default function TransferPage(props: {
   const {
     activeMode,
     busy,
-    deviceInfo,
-    error,
     halted,
     jobProgress,
     lastView,
-    noRuntime,
     progress,
     readingAfterJob,
     sampleUsage,
     setDelTicks,
     setDeviceInfo,
     setError,
+    clearBanner,
     setHalted,
     setMode,
     ticks,
@@ -73,6 +72,8 @@ export default function TransferPage(props: {
     setHalted(false);
     void runTransfer(app, 'Reading', async () => {});
   };
+  /** The Samples device side has no listing yet: the device is identified before it is listed, so its info alone does not say. */
+  const unlisted = () => !env.extras?.samples?.listed();
   const autoRead = () => {
     if (!halted()) readNow();
   };
@@ -96,13 +97,17 @@ export default function TransferPage(props: {
     ),
   );
 
+  // the device changed by itself (a module loaded or unloaded in its menu, a reboot): read it again
+  onCleanup(app.changes.watch());
+  createEffect(on(app.changes.count, autoRead, { defer: true }));
+
   // A write reads at its end. An unfinished first Samples listing may have been interrupted while away.
   onMount(() => {
-    void readLibrary(app);
+    void app.libraryReader.read(app.state.libraryDevice());
     const job = busy();
     if (
       !job ||
-      (job === 'Reading' && activeMode() === 'samples' && !deviceInfo() && env.extras?.samples?.readInterrupted())
+      (job === 'Reading' && activeMode() === 'samples' && unlisted() && env.extras?.samples?.readInterrupted())
     )
       void runTransfer(app, 'Reading', async () => {});
   });
@@ -115,7 +120,7 @@ export default function TransferPage(props: {
         setDeviceInfo(undefined);
         setDelTicks(new Set<string>());
         readNow();
-      } else if (wasChanging && activeMode() === 'samples' && !deviceInfo()) {
+      } else if (wasChanging && activeMode() === 'samples' && unlisted()) {
         readNow();
       }
     }),
@@ -123,7 +128,7 @@ export default function TransferPage(props: {
   // another mode: the device line is the mode's own (its free space), so read it again
   const changeMode = (value: string) => {
     setMode(parseMode(value));
-    setError('');
+    clearBanner();
     setDeviceInfo(undefined);
     void runTransfer(app, 'Reading', async () => {});
   };
@@ -172,7 +177,11 @@ export default function TransferPage(props: {
   // the status bar shows the same fraction and line
   createEffect(() => {
     const b = bar();
-    if (activeMode() === 'modules' && b?.running) jobProgress(b.info.fraction, b.info.message);
+    // the job takes the run's own message, not the bar's placeholder
+    if (activeMode() === 'modules' && b?.running) {
+      const message = untrack(progress)?.message;
+      jobProgress(b.info.fraction, message === '' ? undefined : message);
+    }
   });
 
   return (
@@ -196,7 +205,7 @@ export default function TransferPage(props: {
       </header>
       <AutoRefresh
         busy={busy}
-        readLibrary={() => void readLibrary(app)}
+        readLibrary={() => void app.libraryReader.invalidate()}
         read={autoRead}
         rescanPorts={() => {
           batch(() => {
@@ -214,22 +223,7 @@ export default function TransferPage(props: {
         )}
       </For>
 
-      <Show when={error()}>
-        {(message) => (
-          <p class="err" role="alert">
-            <span class="msg">{message()}</span>
-            <CopyErrorButton text={message()} />
-            <button type="button" class="act small" disabled={!!busy()} onClick={readNow}>
-              Try Again
-            </button>
-            <Show when={noRuntime() && target().kind === 'emulator' && env.extras?.reloadWithRuntime}>
-              <button type="button" class="act small" onClick={() => env.extras?.reloadWithRuntime?.()}>
-                Reload with Runtime
-              </button>
-            </Show>
-          </p>
-        )}
-      </Show>
+      <TransferBanner onRetry={readNow} onFlash={props.onFlash} onEmulator={props.onEmulator} />
 
       <Show when={storage()}>
         {(st) => (
@@ -244,7 +238,7 @@ export default function TransferPage(props: {
 
       <Switch>
         <Match when={activeMode() === 'modules'}>
-          <ModulesMode ctx={ctx} onFlash={props.onFlash} onEmulator={props.onEmulator} pages={props.pages} />
+          <ModulesMode ctx={ctx} pages={props.pages} />
         </Match>
         <Match when={activeMode() === 'samples' && samples()}>
           {(slot) => <Dynamic component={slot().Mode} ctx={ctx} />}

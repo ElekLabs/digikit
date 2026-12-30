@@ -1,7 +1,7 @@
 /* The SETTINGS rows of modules: the registry (settings_rows.h) filled by dk_ui_settings_row and the glue to the firmware's SETTINGS menu. */
 #include <dk/core/status.h>
-#include <dk/gen/imports.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 #include <dk/platform/ui.h>
 #include "dk_ui_core.h"
 #include "dk_fw_menu.h"

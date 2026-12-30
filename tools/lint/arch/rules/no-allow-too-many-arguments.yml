@@ -1,0 +1,14 @@
+# `too_many_arguments` is a clippy lint at the limit of 7 (clippy's default); the clippy ratchet (tools/nx/clippy.mjs) counts what it finds. An
+# `#[allow]` or `#[expect]` of it hides the case from that ratchet, so each one is counted here instead, in the same baseline as the other cases:
+# adding one fails like adding a case. The fix is a type that owns the arguments.
+id: no-allow-too-many-arguments
+language: Rust
+severity: error
+message: 'An allow of `clippy::too_many_arguments` hides a function with more than 7 arguments from the ratchet; give the arguments a type with an owner.'
+files:
+  - '**/*.rs'
+rule:
+  any:
+    - kind: attribute_item
+    - kind: inner_attribute_item
+  regex: '(allow|expect)\(.*clippy::too_many_arguments'

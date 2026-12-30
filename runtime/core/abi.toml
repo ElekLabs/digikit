@@ -74,6 +74,12 @@ value = 2
 doc = "dkrt_live op: unload the loaded content module that came from a store path."
 
 [[const]]
+name = "LIVE_MORE"
+type = "u32"
+value = 0x80
+doc = "dkrt_live op flag, or-ed into a load or an unload: more jobs of the same change follow, so no service leaves yet."
+
+[[const]]
 name = "LIVE_RELOAD"
 type = "u32"
 value = 3
@@ -94,8 +100,8 @@ doc = "Most claim rows of the resource ledger, one for each (consumer, pool) pai
 [[const]]
 name = "ARENA_BYTES"
 type = "usize"
-value = 524288
-doc = "The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it)."
+value = 2097120
+doc = "The module arena: 2 MiB less the two 16-byte guards, so that the arena with its guards is exactly one 2 MiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it)."
 
 [[const]]
 name = "STAGE_BYTES"
@@ -113,7 +119,7 @@ doc = "Machine and voice rows the runtime's tables have: the most run-time machi
 name = "DEV_KEYS"
 type = "usize"
 value = 64
-doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
+doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/shared/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
 
 [[const]]
 name = "DEV_MAGIC"
@@ -400,8 +406,8 @@ doc = "Store leases (dkrt_store_lease) that can be live at once, RAM only: a reb
 [[const]]
 name = "SCAN_MAX"
 type = "usize"
-value = 32
-doc = "Entries of a dkrt_scan and rows of a dkrt_fit."
+value = 128
+doc = "Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all."
 
 [[const]]
 name = "SCAN_CLAIMS"
@@ -438,6 +444,24 @@ name = "SCAN_TRACE"
 type = "u32"
 value = 16
 doc = "DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it."
+
+[[const]]
+name = "SCAN_NEED_UNMET"
+type = "u32"
+value = 32
+doc = "DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service."
+
+[[const]]
+name = "SCAN_AUTHOR"
+type = "usize"
+value = 16
+doc = "Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time)."
+
+[[const]]
+name = "SCAN_NAME"
+type = "usize"
+value = 20
+doc = "Bytes of DkrtScan.name: the NAME entry's field (MODULE_DISPLAY_NAME_BYTES of dkheader; the runtime checks it at compile time)."
 
 [[const]]
 name = "FIT_LINE"
@@ -705,11 +729,12 @@ name = "DkrtModuleHeader"
 doc = "dkrt_module_header result: what the DIGIKIT menu shows of a .dkm header. The layout only grows at the end."
 fields = [
     "u32 version // the module's version, major << 16 | minor << 8 | patch",
+    "u32 needs_runtime // the runtime version the file needs, when this runtime does not load it; 0 else",
 ]
 
 [[struct]]
 name = "DkrtScan"
-doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set."
+doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set."
 derive = ["Clone", "Copy"]
 fields = [
     "u8 path[64] // store path, NUL-terminated, for example modules/dyn-demo.dkm",
@@ -723,6 +748,12 @@ fields = [
     "u32 need_dsp_align",
     "u32 claims_n // valid entries of claims",
     "DkrtClaim claims[SCAN_CLAIMS] // the module's claims on counted pools (its USES, the voice and effect rows of its DSP section)",
+    "u32 version // the module's version, major << 16 | minor << 8 | patch (the file header's word); valid when SCAN_NEEDS is set",
+    "u8 kind // SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set",
+    "u8 category // SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type)",
+    "u8 author[SCAN_AUTHOR] // the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set",
+    "u8 name[SCAN_NAME] // the module's name as a person reads it, NUL padded; empty for a file without a NAME entry, valid when SCAN_NEEDS is set",
+    "u8 pad[2] // 0: the struct is a multiple of 4 bytes",
 ]
 
 [[struct]]
@@ -808,7 +839,7 @@ at = "api"
 [[fn]]
 name = "dkrt_live"
 sig = "i32 dkrt_live(u32 op, const u8 *path)"
-doc = "Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD, path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded)."
+doc = "Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD (a load or an unload may carry LIVE_MORE: more jobs of the same change follow; without it, or when it does not end OK, the job ends by taking down the services nothing needs that may leave; so does a later load or unload that is refused here, other than with E_BUSY), path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded)."
 at = "menu_exports"
 
 [[fn]]
@@ -833,6 +864,11 @@ at = "api"
 name = "dkrt_service_query"
 sig = "i32 dkrt_service_query(u32 provider, u32 minimum, u32 op, const u8 *request, u32 request_size, u8 *reply, u32 reply_size)"
 doc = "Resident query v1. UI task only, synchronous. Use the provider's typed wrapper. E_MISSING means the provider or facet is absent, E_CONTRACT an incompatible provider or invalid call, E_CONTEXT outside the UI task, E_BUSY for a nested call."
+
+[[fn]]
+name = "dkrt_service_command"
+sig = "i32 dkrt_service_command(u32 provider, u32 minimum, u32 op, const u8 *request, u32 request_size, u8 *reply, u32 reply_size)"
+doc = "Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged (its E_MISSING is E_NOT_FOUND, as in a query) and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was."
 
 [[fn]]
 name = "dkrt_health"
@@ -898,6 +934,18 @@ at = "api"
 name = "dkrt_ctx_owner"
 sig = "i32 dkrt_ctx_owner(usize ctx)"
 doc = "The owner id of a module context (`dk_module_ctx *`): the record index of a content module or of a service file, the same number the unload observers get. A negative code (E_CONTRACT) for a pointer that is not the live context of a loaded module or service file."
+at = "api"
+
+[[fn]]
+name = "dkrt_owner_enter"
+sig = "u32 dkrt_owner_enter(u32 owner)"
+doc = "Called by core/ui before it calls code of a module or service file (a view's draw, a timer, a dialog's done): the record `owner` (the number `dkrt_ctx_owner` gave) is the running source, in the callback phase, so what the code logs, the calls that check their caller (the sequencer's claim, the sink channels) and a fault record name that module and not core/ui. Returns what ran before, for `dkrt_owner_leave`. A number that is no record index changes nothing. UI task."
+at = "api"
+
+[[fn]]
+name = "dkrt_owner_leave"
+sig = "void dkrt_owner_leave(u32 prev)"
+doc = "Gives back what `dkrt_owner_enter` returned: the source and phase that ran before. Calls nest: each leave restores the enter it pairs with."
 at = "api"
 
 [[fn]]
@@ -1077,17 +1125,77 @@ sig = "void dkrt_ui_settings_rows(u8 *settings_menu)"
 doc = "Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is."
 at = "menu_exports"
 
-# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of menu.c).
+[[const]]
+name = "UI_TEXT_UNHANDLED"
+type = "u32"
+value = 0
+doc = "dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it."
+
+[[const]]
+name = "UI_TEXT_MOVED"
+type = "u32"
+value = 1
+doc = "dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again."
+
+[[const]]
+name = "UI_TEXT_CONSUMED"
+type = "u32"
+value = 2
+doc = "dkrt_ui_text_key / dkrt_ui_text_turn answer: the page took the event and nothing moved (an end of the page)."
+
+[[fn]]
+name = "dkrt_ui_text_slot_bytes"
+sig = "u32 dkrt_ui_text_slot_bytes()"
+doc = "Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE), before dkrt_ui_text_init: the bytes the package's page state needs, as the package's own build sizes it (so a device and a host each get their own size, and no number is kept in step by hand). core/ui gives each text page that many bytes, only for text pages, and writes the number into the slot's first word. 0 when there is no `ui.text_page` hook (no package: host and dev images only); core/ui then refuses the page."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_init"
+sig = "i32 dkrt_ui_text_init(u8 *slot)"
+doc = "Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (what dkrt_ui_text_slot_bytes answered). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_rows"
+sig = "void dkrt_ui_text_rows(u8 *slot, u32 count, u32 fit)"
+doc = "The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_to_top"
+sig = "void dkrt_ui_text_to_top(u8 *slot)"
+doc = "The page of `slot` goes back to its first row."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_top"
+sig = "u32 dkrt_ui_text_top(const u8 *slot)"
+doc = "The first row shown by the page of `slot` (0 for a slot the package refuses or with no hook)."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_key"
+sig = "u32 dkrt_ui_text_key(u8 *slot, u32 now, u32 key, u32 flags)"
+doc = "A firmware key for the page of `slot`: `key` the logical key of its panel code, `flags` the event's flag word, `now` the block clock. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED."
+at = "menu_exports"
+
+[[fn]]
+name = "dkrt_ui_text_turn"
+sig = "u32 dkrt_ui_text_turn(u8 *slot, u32 now, i32 delta, u32 coarse)"
+doc = "A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED."
+at = "menu_exports"
+
+# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of the menu; MENU_TICK and MENU_LOADED are the arrays of the Selection of dkrt-menu-list).
 
 [[host_dir]]
-name = "MENU_LOAD"
-owner = "package"
-doc = "DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes)."
+name = "REMOVED_6"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_LOAD of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_LOAD_N"
-owner = "package"
-doc = "DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD."
+name = "REMOVED_7"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_LOAD_N of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_POPUP"
@@ -1105,39 +1213,39 @@ owner = "package"
 doc = "DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened."
 
 [[host_dir]]
-name = "MENU_ABOUT"
-owner = "package"
-doc = "DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes)."
+name = "REMOVED_11"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_ABOUT_N"
-owner = "package"
-doc = "DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT."
+name = "REMOVED_12"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT_N of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_PANEL"
-owner = "package"
-doc = "DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes)."
+name = "REMOVED_13"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_PANEL of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_PANEL_N"
-owner = "package"
-doc = "DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL."
+name = "REMOVED_14"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_PANEL_N of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM"
-owner = "package"
-doc = "DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes)."
+name = "REMOVED_15"
+owner = "removed"
+doc = "Removed (it was DK_MEM of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM_N"
-owner = "package"
-doc = "DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM."
+name = "REMOVED_16"
+owner = "removed"
+doc = "Removed (it was DK_MEM_N of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_TICK"
 owner = "package"
-doc = "TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row."
+doc = "The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows."
 
 [[host_dir]]
 name = "REMOVED_18"
@@ -1155,9 +1263,9 @@ owner = "removed"
 doc = "Removed in E1 (it was DK_FXR_FLUSH of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_APPLIES"
-owner = "package"
-doc = "DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran."
+name = "REMOVED_21"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_APPLIES of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "REMOVED_22"
@@ -1172,12 +1280,12 @@ doc = "Removed in E1 (it was DK_ROUTE_ITEM of the DIGIKIT menu): the id stays re
 [[host_dir]]
 name = "MENU_LOADED"
 owner = "package"
-doc = "LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads."
+doc = "What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order."
 
 [[host_dir]]
-name = "MENU_LINES"
-owner = "package"
-doc = "DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes)."
+name = "REMOVED_25"
+owner = "removed"
+doc = "Removed (it was DK_LINES of the DIGIKIT menu, the HEALTH page's rows as text: a host reads DK_HEALTH): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_REDRAWS"
@@ -1195,9 +1303,9 @@ owner = "package"
 doc = "DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read."
 
 [[host_dir]]
-name = "MENU_HEALTH_MENU"
-owner = "package"
-doc = "DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4)."
+name = "REMOVED_29"
+owner = "removed"
+doc = "Removed (it was DK_HEALTH_MENU of the DIGIKIT menu; HEALTH is a view, not a core/ui menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "DSP_RANGES"

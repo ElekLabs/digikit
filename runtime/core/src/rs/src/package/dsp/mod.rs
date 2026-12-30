@@ -39,6 +39,22 @@ pub unsafe fn retained() -> bool {
     ds().phase == PH_RETAINED
 }
 
+/// Whether record `rec` has a DSP range that a retained state keeps taken. A record with no range has nothing on the DSP and is never held by it.
+pub(crate) unsafe fn keeps(rec: usize) -> bool {
+    retained() && col().mod_len[rec] != 0
+}
+
+/// Whether the loader can go on after the failed or given-up load of `rec` (`in_flight`: the load on the wire): no clear of its rows failed and nothing reads its
+/// buffer. A package that stays for another reason keeps only its range.
+///
+/// The rule for a package that is held before its stop: its rows were never asked to clear and stay published, which is safe. A row is cleared before its range is
+/// given back (`quiesce` in the loader's stop, `release_range` only after), so a held package keeps its code, its range and its claims on the rows with them, and
+/// goes on working as far as it came up. The loader goes on beside it: a later load gets another range and other rows.
+pub(crate) unsafe fn usable(rec: usize, in_flight: bool) -> bool {
+    !col().uncleared.contains(rec)
+        && (!in_flight || crate::package::link::lk().drain(Owner::Loader))
+}
+
 // The addresses of core/dsp-link and core/dyndsp come from the resident table (`resident::links`); each is 0 when the module is not in the image.
 
 #[repr(C)]
@@ -54,7 +70,7 @@ pub struct DlStatus {
 pub(crate) const DL_DONE: u32 = 2;
 pub(crate) const DL_ERROR: u32 = 3;
 
-/// The loader's state (`DspState`). The voice rows and the effect rows are the services' own (`DKRT_VROWS`, `DKRT_FROWS`).
+/// The loader's state (`DspState`). The voice rows and the effect rows are the services' own (`Voices` of machines, `DKRT_FROWS`).
 #[no_mangle]
 pub static mut DKRT_DSP: DspState = unsafe { core::mem::zeroed() };
 
@@ -114,7 +130,7 @@ pub(crate) unsafe fn call_send(dst: u32, buf: *const u8, len: u32) -> i32 {
     #[cfg(not(test))]
     {
         let f: unsafe extern "C" fn(u32, *const u8, u32) -> i32 =
-            core::mem::transmute(links::dl_send());
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_send()).get());
         f(dst, buf, len)
     }
 }
@@ -127,7 +143,7 @@ pub(crate) unsafe fn call_send_win(win: u32, dst: u32, buf: *const u32, len: u32
     #[cfg(not(test))]
     {
         let f: unsafe extern "C" fn(u32, u32, *const u32, u32) -> i32 =
-            core::mem::transmute(links::dl_send_win());
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_send_win()).get());
         f(win, dst, buf, len)
     }
 }
@@ -142,7 +158,8 @@ pub(crate) unsafe fn call_poll(s: *mut DlStatus) -> i32 {
     }
     #[cfg(not(test))]
     {
-        let f: unsafe extern "C" fn(*mut DlStatus) -> i32 = core::mem::transmute(links::dl_poll());
+        let f: unsafe extern "C" fn(*mut DlStatus) -> i32 =
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(links::dl_poll()).get());
         f(s)
     }
 }
@@ -261,6 +278,10 @@ pub unsafe fn check(f: *const u8, off: u32, size: u32, file_size: u32, job: &mut
     }
     if !have_link() {
         return E_NO_DSP;
+    }
+    // no load can follow (`reserve`): a load or a reload of this file is refused here, before anything is taken down
+    if retained() {
+        return E_RELOAD_RETAINED;
     }
     if rd32(s.add(DSP_H_DEVICE as usize)) != iw(I_DEVICE) {
         return E_DSP_DEVICE;
@@ -423,7 +444,7 @@ pub(crate) unsafe fn put_le16(p: *mut u8, v: u32) {
 /// Nothing is sent yet. On an error nothing is left reserved.
 pub unsafe fn reserve(rec: usize, job: &Job) -> i32 {
     if retained() {
-        return E_BUSY;
+        return E_RELOAD_RETAINED;
     }
     // a service may need a slot of its own: refuse before anything is reserved
     let r = services().dsp_admit(job);
@@ -554,13 +575,13 @@ pub unsafe fn cancel(rec: usize) {
 
 /// Invalidate published DSP rows; does not release code/state or transfer sources.
 pub unsafe fn quiesce(rec: usize) -> bool {
+    if col().mod_len[rec] == 0 {
+        return true;
+    }
     if retained() {
         return false;
     }
     let d = ds();
-    if col().mod_len[rec] == 0 {
-        return true;
-    }
     // the load of this module may have a transfer on the wire that reads its image buffer: wait for it before anything is freed
     if d.phase != PH_IDLE && d.pending.rec as usize == rec {
         if !crate::package::link::lk().drain(Owner::Loader) {
@@ -568,7 +589,14 @@ pub unsafe fn quiesce(rec: usize) -> bool {
         }
         d.ticket = 0;
     }
-    services().dsp_clear(rec)
+    let cleared = services().dsp_clear(rec);
+    let uncleared = &mut col().uncleared;
+    if cleared {
+        uncleared.remove(rec);
+    } else {
+        uncleared.insert(rec);
+    }
+    cleared
 }
 
 /// Release only after the caller has confirmed invalidation and CF admission/drain.

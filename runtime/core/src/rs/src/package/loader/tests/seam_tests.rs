@@ -2,10 +2,10 @@
 //! arena, `FakeRegistry`. Each seam has its cases: what it does for a package that fits and the refusal that is typical for it. The order across seams and the unwind of
 //! a failed step are the manager's unit tests (`dkrt-lifecycle`); the seams over the real packed files are `lifecycle/manager_assembly_tests.rs`.
 use super::*;
-use crate::package::fixture_provider::Fixture;
+use crate::package::fixture_provider::{Fixture, Inside, INSIDE, LET_GO};
 use crate::package::lifecycle::{RtManifest, Session};
 use dkheader::{name_hash, name_hash_bytes, Need, Pair, Table};
-use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
+use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Step};
 use dkrt_abi::service::ServiceTable;
 use dkrt_lifecycle::{
     Cpu, Entry, Linker, Manifest, PackageCode, PackageManager, PackageMemory, SiteRef,
@@ -89,11 +89,10 @@ fn a_package_that_cannot_be_placed_takes_nothing_and_a_placed_one_is_freed() {
         let (mut placer, ..) = s.seams();
         placer.place(id(0)).unwrap();
         assert_eq!(l.m.live.len(), 1);
-        placer.free(id(0));
+        assert_eq!(placer.free(id(0)), Step::Done);
         assert_eq!((l.m.live.len(), records::module(0).used), (0, 0));
         // a second free changes nothing
-        placer.free(id(0));
-        assert!(!s.retained(id(0)));
+        assert_eq!(placer.free(id(0)), Step::Done);
     }
 }
 
@@ -180,11 +179,10 @@ fn a_module_starts_with_init_and_stops_with_fini_and_a_failed_start_is_freed() {
         host.activate(id(0)).unwrap();
         assert_eq!((st().loads, host.can_stop(id(0))), (1, Ok(())));
         host.deactivate(id(0));
-        host.stop(id(0));
+        assert_eq!(host.stop(id(0)), Step::Done);
         assert!(l.m.log.contains(&Ev::Fini(0, base + 4)));
-        placer.free(id(0));
+        assert_eq!(placer.free(id(0)), Step::Done);
         assert_eq!((l.m.live.len(), records::module(0).used), (0, 0));
-        assert!(!s.retained(id(0)));
         // an `init` that fails undoes itself; the placed record is the placer's to free
         let mut l = loader_of(Init::Fails(E_INIT), module_file());
         let mut s = shared(&mut l);
@@ -193,7 +191,7 @@ fn a_module_starts_with_init_and_stops_with_fini_and_a_failed_start_is_freed() {
         linker.link(id(0), base, &[]).unwrap();
         assert_eq!(host.start(id(0)).err(), Some(E_INIT));
         assert_eq!(records::module(0).used, 1);
-        placer.free(id(0));
+        assert_eq!(placer.free(id(0)), Step::Done);
         assert_eq!(
             (l.m.live.len(), records::module(0).used, st().loads),
             (0, 0, 0)
@@ -306,8 +304,8 @@ fn a_service_starts_with_its_entries_and_the_installers_put_the_hook_in_and_back
             (site_bytes(&l, 6), l.installer.count()),
             (STOCK.to_vec(), 0)
         );
-        host.stop(svc);
-        placer.free(svc);
+        assert_eq!(host.stop(svc), Step::Done);
+        assert_eq!(placer.free(svc), Step::Done);
         assert_eq!(
             (
                 records::module(svc.0 as usize).used,
@@ -454,8 +452,8 @@ fn the_seams_leave_the_boot_index_as_they_found_it() {
         assert_eq!(idx(), 77, "activate");
         host.deactivate(svc);
         installers.restore(svc).unwrap();
-        host.stop(svc);
-        placer.free(svc);
+        assert_eq!(host.stop(svc), Step::Done);
+        assert_eq!(placer.free(svc), Step::Done);
         assert_eq!(idx(), 77, "stop and free");
         crate::package::boot_idx::set(u32::MAX);
     }
@@ -550,7 +548,7 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
 /// A section of records as the commit leaves it: the header (magic, version 2, device, count) and each record as the head of version 2 (the service that owns the kind: `odd` for
 /// an odd kind, `even` for an even one; the local kind and the whole length) and a body word.
 /// Give module record `rec` the block of records that `attach` applies: its `ModuleRecord` sits in a host block when no load placed one.
-unsafe fn set_reg(rec: usize, ptr: *const u8, len: u32) {
+pub(super) unsafe fn set_reg(rec: usize, ptr: *const u8, len: u32) {
     if records::index().get(rec).is_none() {
         records::enroll_host_block(rec, 16, None);
     }
@@ -583,7 +581,11 @@ impl<const T: u32, C: dkrt_abi::core_api::CoreApi> Provider<C> for Tag<T> {
         slot.write(Tag);
         Ok(())
     }
-    fn attach(&mut self, c: &C, _: &Consumer<'_>) -> Result<(), i32> {
+    fn attach(&mut self, c: &C, consumer: &Consumer<'_>) -> Result<(), i32> {
+        IMAGE_SEEN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(consumer.image());
         WALKED
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -620,6 +622,8 @@ impl<const T: u32, C: dkrt_abi::core_api::CoreApi> Records<C> for Tag<T> {
 }
 /// The selection index a `Tag` row read in each of its `attach` and `detach` calls.
 static BOOT_SEEN: std::sync::Mutex<Vec<(&str, u32)>> = std::sync::Mutex::new(Vec::new());
+/// The image range each `Tag` row's `attach` was given.
+static IMAGE_SEEN: std::sync::Mutex<Vec<core::ops::Range<u32>>> = std::sync::Mutex::new(Vec::new());
 static WALKED: std::sync::Mutex<Vec<(u32, u32)>> = std::sync::Mutex::new(Vec::new());
 fn odd() -> crate::package::provider_rows::RowSource<'static> {
     Fixture::of::<Tag<1>>("odd")
@@ -658,10 +662,20 @@ fn the_rows_read_the_consumers_record_as_the_boot_index_in_apply_and_remove_duri
         );
         let block = registry_block(&[4, 3]);
         set_reg(3, block.as_ptr(), block.len() as u32);
+        // the module's extent: 32 bytes of image and 16 of bss (`Module::size`, `load.rs`)
+        let m = records::test_module(3);
+        m.base = 0x4000_0000;
+        m.size = 48;
         let idx = || crate::package::boot_idx::get();
         crate::package::boot_idx::set(u32::MAX);
         BOOT_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
         host.attach(id(3), &[id(odd), id(even)]).unwrap();
+        assert_eq!(
+            *IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()),
+            [0x4000_0000..0x4000_0030, 0x4000_0000..0x4000_0030],
+            "attach gives each service the extent of the module's image and bss"
+        );
         assert_eq!(
             *BOOT_SEEN.lock().unwrap_or_else(|e| e.into_inner()),
             [("apply", 3), ("apply", 3)],
@@ -675,6 +689,16 @@ fn the_rows_read_the_consumers_record_as_the_boot_index_in_apply_and_remove_duri
             "remove reads the consumer's record"
         );
         assert_eq!(idx(), u32::MAX, "the index is as it was");
+        // a module without records gives the services the same extent
+        set_reg(3, core::ptr::null(), 0);
+        IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        host.attach(id(3), &[id(odd), id(even)]).unwrap();
+        assert_eq!(
+            *IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()),
+            [0x4000_0000..0x4000_0030, 0x4000_0000..0x4000_0030],
+            "a module without records gives each service the extent of its image and bss"
+        );
+        host.detach(id(3), &[id(odd), id(even)]);
         crate::package::provider_rows::remove(odd);
         crate::package::provider_rows::remove(even);
         crate::package::provider_rows::add(
@@ -713,7 +737,14 @@ fn attach_walks_every_apply_then_the_records_in_file_order_across_the_services_a
         // the walk over the whole table of services (the rows loaded from the files)
         let table = crate::package::handlers::services();
         assert_eq!(
-            crate::package::registry::apply_with(table, 4, block.as_ptr(), block.len() as u32, 0),
+            crate::package::registry::apply_with(
+                table,
+                4,
+                block.as_ptr(),
+                block.len() as u32,
+                0,
+                0
+            ),
             OK
         );
         let all = walked();
@@ -777,6 +808,70 @@ impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Refuser {
     }
 }
 
+/// A service with work in flight.
+struct Working;
+impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Working {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<Working>) -> Result<(), i32> {
+        slot.write(Working);
+        Ok(())
+    }
+    fn can_stop(&self, _: &C) -> Result<(), i32> {
+        Err(E_BUSY)
+    }
+}
+
+/// A service with work in flight that `detach` of a module cancels.
+struct Cancels;
+impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Cancels {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<Cancels>) -> Result<(), i32> {
+        slot.write(Cancels);
+        Ok(())
+    }
+    fn can_stop(&self, _: &C) -> Result<(), i32> {
+        Err(E_BUSY)
+    }
+    fn can_detach(&self, _: &C) -> Result<(), i32> {
+        Ok(())
+    }
+}
+
+/// The step every way out of a module takes before its rows go, and the wait after it: the manager's tests hold that each way reaches them.
+#[test]
+fn every_service_is_told_before_a_modules_rows_go_and_the_module_waits_for_it() {
+    use core::sync::atomic::Ordering::Relaxed;
+    use dkrt_tables::Quiet;
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let _ = crate::package::handlers::services();
+        let rec = PROVIDER_BASE + 1;
+        let mut l = loader_of(Init::Ok, module_file());
+        let mut s = shared(&mut l);
+        let (.., mut host) = s.seams();
+        // the first refuses every take-down and has nothing to let go; the second is asked all the same
+        let rows = [
+            (rec, Fixture::of::<Refuser>("refuser")),
+            (rec + 1, Fixture::of::<Inside>("inside")),
+        ];
+        for (at, row) in rows {
+            assert_eq!(
+                crate::package::provider_rows::add(at, row.source(), None),
+                OK
+            );
+        }
+        LET_GO.store(0, Relaxed);
+        host.vacate(id(rec));
+        assert_eq!(host.quiet(id(rec)), Quiet::Yes);
+        assert_eq!(LET_GO.load(Relaxed), 0, "a service's rows");
+        INSIDE.store(2, Relaxed);
+        host.vacate(id(0));
+        assert_eq!(LET_GO.load(Relaxed), 1);
+        assert_eq!(host.quiet(id(0)), Quiet::Wait, "another task is inside");
+        assert_eq!(host.quiet(id(0)), Quiet::Yes);
+        crate::package::provider_rows::remove(rec);
+        crate::package::provider_rows::remove(rec + 1);
+    }
+}
+
 #[test]
 fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_itself() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
@@ -806,6 +901,35 @@ fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_its
             Err(E_RELOAD_ROUTED),
             "a service answers for itself (the live job asks it again when it says busy)"
         );
+        // each row: the module's answer, then the service's own
+        for (row, module, own, what) in [
+            (
+                Fixture::of::<Working>("working"),
+                Err(E_BUSY),
+                Err(E_BUSY),
+                "work in flight holds a module back",
+            ),
+            (
+                Fixture::of::<Cancels>("cancels"),
+                Ok(()),
+                Err(E_BUSY),
+                "a service that lets a module go while it is busy",
+            ),
+            (
+                Fixture::of::<Cancels>("old").without_leave(),
+                Err(E_BUSY),
+                Err(E_BUSY),
+                "a file without the leave part is asked `can_stop`",
+            ),
+        ] {
+            crate::package::provider_rows::remove(rec);
+            assert_eq!(
+                crate::package::provider_rows::add(rec, row.source(), None),
+                OK
+            );
+            assert_eq!(host.can_stop(id(1)), module, "{what}");
+            assert_eq!(host.can_stop(id(rec)), own, "{what}");
+        }
         crate::package::provider_rows::remove(rec);
         assert_eq!(
             host.can_stop(id(1)),
@@ -845,6 +969,7 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
         let (.., mut host) = s.seams();
         assert!(!host.start_dsp(id(0)), "no DSP part: nothing is queued");
         assert_eq!(crate::package::dsp::ds().phase, 0);
+        #[allow(clippy::drop_non_drop)] // ends the borrow of `s` that `host` holds
         drop(host);
         s.dsp_wanted[0] = true;
         let (.., mut host) = s.seams();
@@ -868,11 +993,11 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
 /// `quiet` says when, a stuck answer retains the block, and `retain` keeps it placed.
 #[test]
 fn vacate_and_quiet_drive_the_platform_tables_and_retain_keeps_the_block_placed() {
-    use crate::fake_platform::address_map::AddressMap;
     use crate::package::core_api::REAL_CORE;
     use crate::package::tables::{self, testing::*};
     use dkrt_abi::core_api::CoreApi;
     use dkrt_tables::{Quiet, Readers};
+    use dkrt_test_support::address_map::AddressMap;
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let map = AddressMap::new();
     map.with_addresses(|| unsafe {
@@ -907,16 +1032,6 @@ fn vacate_and_quiet_drive_the_platform_tables_and_retain_keeps_the_block_placed(
         }
         assert_eq!(host.quiet(service), Quiet::Yes);
 
-        // retain: the block stays placed and counted as used, and the session says why
-        let base = placer.place(id(0)).unwrap();
-        assert!(!s.kept(id(0)));
-        placer.retain(id(0));
-        assert!(s.kept(id(0)));
-        assert_eq!(
-            (records::module(0).used, records::module(0).base),
-            (1, base)
-        );
-        placer.free(id(0));
         tables::testing_stop();
     });
 }

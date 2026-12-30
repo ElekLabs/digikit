@@ -1,6 +1,5 @@
-// device-literals: allow
 // The devices of a device test record without `devices` (tools/nx/device-tests.mjs defaultDevices): the intersection of the pack
-// devices of every module it declares, so a half exists only where all its packs can exist.
+// devices of every module it declares, so a device run exists only where all its packs can exist.
 import { describe, expect, it } from 'vitest';
 import { defaultDevices, fileDevices } from '../device-tests.mjs';
 

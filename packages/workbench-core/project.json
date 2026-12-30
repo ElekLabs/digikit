@@ -31,6 +31,17 @@
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project workbench-core",
         "cwd": "."
       }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the MIDI and bulk bridges against stand-in child processes.",
+      "inputs": ["hostTests", "{projectRoot}/src/**/*", "{workspaceRoot}/vitest.host/workbench-core-integration.json"],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project workbench-core-integration",
+        "cwd": "."
+      }
     }
   }
 }

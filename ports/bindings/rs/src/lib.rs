@@ -23,12 +23,6 @@ pub mod draw {
     }
 
     unsafe extern "C" {
-        /// Orders the corners, then calls rect and fill_rect on the same box. The roles of `color` in the second call are not fully read; the stock menu uses it for the selection bar.
-        #[link_name = "cf.draw.fn.invert_rect"]
-        pub fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
-    }
-
-    unsafe extern "C" {
         /// Draws the outline of the rectangle x0, y0 to x1, y1 (four lines) in a Bitmap.
         #[link_name = "cf.draw.fn.rect"]
         pub fn rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
@@ -137,6 +131,9 @@ pub mod link {
     pub type BlockIsrFrameCallHook =
         unsafe extern "C" fn(len: i32, src: *const u16, reclen: i32, rec: *const u16);
 
+    /// Interrupt context (vector 191, the audio frame). The handler copies words into the mailbox and moves a ring index: no call out, no card I/O, no module code.
+    pub type BlockIsrPumpHook = unsafe extern "C" fn();
+
     /// Private boot-only replacement for the wire-length getter call.
     pub type BootWireSizeHook = unsafe extern "C" fn() -> u32;
 
@@ -177,7 +174,7 @@ pub mod machine {
     };
 
     unsafe extern "C" {
-        /// DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it.
+        /// DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it. Syntakt 1.42 (0x40030622, called by `MachineParameterPageView::vfunc_4`): the machine type of the view's selected sound (the browser's when `view+0x6c` says so, else the track's at `view+0x74`/`+0x78`), -1 without one (`FUN_400249ce` reads the byte at +0xa2 of the sound record).
         #[link_name = "cf.machine.fn.current_track_type"]
         pub fn current_track_type(view: *mut u8) -> i32;
     }
@@ -219,7 +216,7 @@ pub mod machine {
     }
 
     unsafe extern "C" {
-        /// Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row.
+        /// Syntakt 1.42: a 132-byte (33-word) table per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row. [C] It is not a page map: its readers are `TrigModListView`'s (0x4004e47e and 0x4004eb46), so it is the per-type list of mute destinations (finding 177 corrected).
         #[link_name = "cf.machine.data.pagemap.table"]
         pub static PAGEMAP_TABLE: u8;
     }
@@ -254,7 +251,7 @@ pub mod mem {
     }
 
     unsafe extern "C" {
-        /// The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics.
+        /// The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size).
         #[link_name = "cf.mem.site.heap.desc_lit"]
         pub static HEAP_DESC_LIT: u8;
     }
@@ -276,6 +273,9 @@ pub mod mem {
         #[link_name = "cf.mem.site.heap.unlock_lit"]
         pub static HEAP_UNLOCK_LIT: u8;
     }
+
+    /// Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.
+    pub type NewExitHook = unsafe extern "C" fn(block: *mut u8, size: u32);
 }
 
 pub mod menu {
@@ -613,6 +613,8 @@ pub mod menu {
 }
 
 pub mod midi {
+    // cf.midi.fn.cc_handler: no sig yet
+
     unsafe extern "C" {
         /// The firmware's MIDI send `void f(u32 len, const u8 *msg, u32 port)` (DT2 1.16 FUN_401217fc): port 2 sends to USB through the TX function with the TX mutex taken. Same hash on all four images.
         #[link_name = "cf.midi.fn.send"]
@@ -633,6 +635,12 @@ pub mod midi {
 }
 
 pub mod page {
+    unsafe extern "C" {
+        /// `MasterPageView`'s override of `setPage` (vtable slot 32): the same clamp and store.
+        #[link_name = "cf.page.fn.master_set_page"]
+        pub fn master_set_page(view: *mut u8, index: u32);
+    }
+
     unsafe extern "C" {
         /// DN2 browser-selected sound from view+0x68 and the selected-sound index, as used by its draw and parameter mapper.
         #[link_name = "cf.page.fn.native_library_sound"]
@@ -669,6 +677,12 @@ pub mod page {
     }
 
     unsafe extern "C" {
+        /// `setPage(view, index)` of `ParameterPageView` (vtable slot 32, `FxPageView` too): clamps the index to the page list, stores it and refreshes the knobs. It reads `begin` and `end` of the list only to count it.
+        #[link_name = "cf.page.fn.set_page"]
+        pub fn set_page(view: *mut u8, index: u32);
+    }
+
+    unsafe extern "C" {
         /// The value a parameter page shows for a code: with a trig held it asks the trig keys (view+0x6c) for the step and reads the step's lock through view slot 21 (+0x54) with the step number, else slot 21 with -1 (the track's value). `out_set` is cleared first and set to 1 when slot 36 (+0x90) of the view gave the value. Called by the stock page paint. UI task. DT2 0x4006aa32, DN2 0x4006538e, the same first 34 bytes.
         #[link_name = "cf.page.fn.shown_value"]
         pub fn shown_value(view: *const u8, code: u32, out_set: *mut u8) -> i32;
@@ -678,9 +692,21 @@ pub mod page {
 
     // cf.page.fn.source_draw: no sig yet
 
-    // cf.page.fn.source_key: no sig yet
+    unsafe extern "C" {
+        /// Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Its address is also the word of slot 2 in the vtable of the SRC page's view, which is how the machines service tells that view from the AMP and MIDI views that share the draw and turn routines. Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).
+        #[link_name = "cf.page.fn.source_key"]
+        pub fn source_key(view: *mut u8, event: *mut u8);
+    }
+
+    // cf.page.fn.source_multi_code: no sig yet
 
     // cf.page.fn.source_turn: no sig yet
+
+    unsafe extern "C" {
+        /// The page of 16 steps the trig keys show: called with the project's settings (`cf.project.fn.settings` of the project, the same argument as `cf.page.fn.view_track`), it calls the settings object's virtual getter (vtable +0x28) for its value record (settings + 0x10, as the pattern page test reads it), and returns the word at +0x18 of that record, 0 when the getter gives null (`FUN_4004ad58` on DT2 1.17, 0x40046d9e on DN2 1.12, 0x40020172 on ST 1.42; the same function body on all three; disassembly checked on ST 1.42 and DN2 1.11). One value for all tracks. Finding 212.
+        #[link_name = "cf.page.fn.view_page"]
+        pub fn view_page(track_ref: *const u8) -> u32;
+    }
 
     unsafe extern "C" {
         /// The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe).
@@ -689,21 +715,21 @@ pub mod page {
     }
 
     unsafe extern "C" {
-        /// The pointer operand (4 bytes) of `move.l #list,D0` in the FX view builder: the rodata list {12} of the track FX key's one-page view. The fx service substitutes its own list.
-        #[link_name = "cf.page.data.fx_key_list"]
-        pub static FX_KEY_LIST: u8;
-    }
-
-    unsafe extern "C" {
-        /// The stock list itself (rodata, three page numbers) and the stock count (the byte of `moveq 3,D1` at +1): the runtime copies them in front of its pages. The stock list (rodata 0x401e0448, pages 17, 18, 19) and the stock count.
+        /// The stock page list of the FX view (rodata, three page numbers). The tab label hook of the fx service reads its first page, the number its displaced compare tests.
         #[link_name = "cf.page.data.fx_view_list"]
         pub static FX_VIEW_LIST: u8;
     }
 
     unsafe extern "C" {
-        /// Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text.
+        /// Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa).
         #[link_name = "cf.page.data.native_font_operand"]
         pub static NATIVE_FONT_OPERAND: u8;
+    }
+
+    unsafe extern "C" {
+        /// Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 220), so the count is capacity only.
+        #[link_name = "cf.page.site.source_pages.capacity"]
+        pub static SOURCE_PAGES_CAPACITY: u8;
     }
 }
 
@@ -711,7 +737,25 @@ pub mod param {
     // cf.param.fn.descriptor.range: no sig yet
 
     unsafe extern "C" {
-        /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.
+        /// The parameter object of (project, code, track), the first argument of cf.param.fn.set_value, without a page: what the views' vtable 0xc4 jumps to with view+0x68. Picks the sound, FX, trig or MIDI set by the code's owner class.
+        #[link_name = "cf.param.fn.object_of"]
+        pub fn object_of(project: *mut u8, code: u32, track: u32) -> *mut u8;
+    }
+
+    unsafe extern "C" {
+        /// Slot 13 of the FX parameter set, as cf.param.fn.receive_sound (DT2 1.17 0x4003d3fc, DN2 0x40038f78, Syntakt 0x40014176).
+        #[link_name = "cf.param.fn.receive_fx"]
+        pub fn receive_fx(set: *mut u8, code: u32, raw: i32, track: u32, lock: u32);
+    }
+
+    unsafe extern "C" {
+        /// Slot 13 of the Sound parameter set: sets one parameter of a track as a received CC does (DT2 1.17 0x4003d212, DN2 0x40038e88, Syntakt 0x40014086).
+        #[link_name = "cf.param.fn.receive_sound"]
+        pub fn receive_sound(set: *mut u8, code: u32, raw: i32, track: u32, lock: u32);
+    }
+
+    unsafe extern "C" {
+        /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it and posts the change event. The last three arguments are: record a step lock during live recording, send MIDI, post the event (finding 238 section 7). obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.
         #[link_name = "cf.param.fn.set_value"]
         pub fn set_value(
             obj: *const u8,
@@ -741,7 +785,46 @@ pub mod param {
     }
 }
 
+pub mod pattern {
+    unsafe extern "C" {
+        /// `Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.current_pattern"]
+        pub fn current_pattern(project: u32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7.
+        #[link_name = "cf.pattern.fn.mute_trig"]
+        pub fn mute_trig(track: u32, step: i32, mute: u32);
+    }
+
+    unsafe extern "C" {
+        /// `Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.pattern_track"]
+        pub fn pattern_track(pattern: u32, track: i32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.set_trig"]
+        pub fn set_trig(track: u32, step: i32, on: u32);
+    }
+}
+
 pub mod peer {
+    /// The per-voice record of the peer audio interrupt (0x8e bytes, 8 of them from 0x80003c40). `level` is the halfword at +0x50, the copy of frame word 9 (knob position 7, index 26): the stock gain stage FUN_4000112c scales the voice lane by 0.153 + 0.847 * min(1, 2 (level / 32768)^2), so 0 plays the lane at -16.3 dB and the knob top 0x7f00 at -0.1 dB.
+    #[repr(C)]
+    pub struct PeerRecord {
+        pub _pad0: [u8; 80],
+        pub level: u16,
+        pub _pad1: [u8; 60],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerRecord>() == 0x8e);
+        assert!(core::mem::offset_of!(PeerRecord, level) == 0x50);
+    };
+
     /// The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 173 'Knob mapping').
     #[repr(C)]
     pub struct PeerVoiceWords {
@@ -784,6 +867,12 @@ pub mod peer {
         /// st-1.42 0x401181ec: the container section depacker. It skips the 8-byte stream header, has no output bound and returns the output length in D0.
         #[link_name = "cf.peer.fn.depack"]
         pub fn depack(src: *const u8, dst: *mut u8) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// st-1.42 0x40004324 (peer program): FUN_40004324(buf, rec, start, release), the stock machine stage. buf is the eight output lanes (0x80003840, 0x80 bytes each), rec the eight records (0x80003c40, 0x8e bytes each), start = start & ~kill, release = release | kill. The four arguments stay on the stack for the caller to pop. The stock gain stage, the pair stage, the filter and the amp run on the lanes after it returns.
+        #[link_name = "cf.peer.fn.machine_render"]
+        pub fn machine_render(buf: *mut i32, rec: *mut u8, start: u32, release: u32);
     }
 
     unsafe extern "C" {
@@ -831,7 +920,7 @@ pub mod project {
     }
 
     unsafe extern "C" {
-        /// Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147.
+        /// Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass).
         #[link_name = "cf.project.fn.transport_state"]
         pub fn transport_state() -> u32;
     }
@@ -1415,6 +1504,58 @@ pub mod usb {
 }
 
 pub mod view {
+    /// `MainScreenView` prefix up to the three page views of the effects: the track FX key's (`ParameterPageView`), the send effects' (`FxPageView`) and the master's (`MasterPageView`). DT2 and DN2.
+    #[repr(C)]
+    pub struct MainScreenViewPages {
+        pub _pad0: [u8; 292],
+        pub key_view: u32,
+        pub _pad1: [u8; 20],
+        pub fx_view: u32,
+        pub _pad2: [u8; 4],
+        pub master_view: u32,
+        pub _pad3: [u8; 4],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<MainScreenViewPages>() == 0x14c);
+        assert!(core::mem::offset_of!(MainScreenViewPages, key_view) == 0x124);
+        assert!(core::mem::offset_of!(MainScreenViewPages, fx_view) == 0x13c);
+        assert!(core::mem::offset_of!(MainScreenViewPages, master_view) == 0x144);
+    };
+
+    /// `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).
+    #[repr(C)]
+    pub struct ParameterPageView {
+        pub vptr: u32,
+        pub _pad0: [u8; 120],
+        pub pages_begin: u32,
+        pub pages_end: u32,
+        pub pages_cap: u32,
+        pub _pad1: [u8; 8],
+        pub page_index: u32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ParameterPageView>() == 0x94);
+        assert!(core::mem::offset_of!(ParameterPageView, vptr) == 0x0);
+        assert!(core::mem::offset_of!(ParameterPageView, pages_begin) == 0x7c);
+        assert!(core::mem::offset_of!(ParameterPageView, pages_end) == 0x80);
+        assert!(core::mem::offset_of!(ParameterPageView, pages_cap) == 0x84);
+        assert!(core::mem::offset_of!(ParameterPageView, page_index) == 0x90);
+    };
+
+    /// Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2.
+    #[repr(C)]
+    pub struct ParameterPageViewVtable {
+        pub _pad0: [u8; 136],
+        pub current_page: u32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ParameterPageViewVtable>() == 0x8c);
+        assert!(core::mem::offset_of!(ParameterPageViewVtable, current_page) == 0x88);
+    };
+
     /// View (finding 71 section 2, "View vtable"): the vptr at +0, the redraw flag at +0x14, the opaque byte at +0x16 (the relayout draws from the topmost opaque view up and sets +0x17 on the views below it), the name C string pointer at +0x28 (not copied), the manager (ViewController) at +0x2c, 0 when the view is not on the stack; the fields of derived windows start at +0x4c. Size 0x4c, +0x14, +0x16, +0x17 and +0x2c checked by a second agent on both devices; +0x28 is [D].
     #[repr(C)]
     pub struct View {
@@ -1536,7 +1677,7 @@ pub mod view {
     }
 
     unsafe extern "C" {
-        /// The literal queue address of the UI loop's `pea <queue>` (the boot hook peeks the queue for a held safe-mode key).
+        /// The literal queue address of the UI loop's `pea <queue>` (the boot hook reads only the queue's count and mask, never its records; finding 220).
         #[link_name = "cf.view.site.ui_loop.queue_lit"]
         pub static UI_LOOP_QUEUE_LIT: u8;
     }
@@ -1573,6 +1714,19 @@ pub mod window {
         assert!(core::mem::offset_of!(ConfirmWindow, lines) == 0x58);
         assert!(core::mem::offset_of!(ConfirmWindow, cb) == 0x5c);
         assert!(core::mem::offset_of!(ConfirmWindow, flag) == 0x6c);
+    };
+
+    /// MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open.
+    #[repr(C)]
+    pub struct MessageWindow {
+        pub _pad0: [u8; 104],
+        pub countdown: u32,
+        pub _pad1: [u8; 4],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<MessageWindow>() == 0x70);
+        assert!(core::mem::offset_of!(MessageWindow, countdown) == 0x68);
     };
 
     /// MultiChoiceWindow (OverlayWindow base, Observer sub-object at +0x58), 0xd8 bytes; the make_shared block is 0xe8. items is a vector of COW strings (4 bytes each), title the title lines, cb `std::function<void(int)>`, selected the index passed to cb. The constructor clears `selected` (DT2 0x40116c52, DN2 0x401185c6: `clr.l (0x9c,A6)`); the key handler, the paint and the callback read only that field, so a store after the constructor sets the start item (`dk_ui_choice_at`).
@@ -1636,6 +1790,36 @@ pub mod window {
         assert!(core::mem::offset_of!(NameView, allow_empty) == 0x94);
     };
 
+    /// PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1).
+    #[repr(C)]
+    pub struct PopupWindow {
+        pub _pad0: [u8; 96],
+        pub countdown: u32,
+        pub _pad1: [u8; 60],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PopupWindow>() == 0xa0);
+        assert!(core::mem::offset_of!(PopupWindow, countdown) == 0x60);
+    };
+
+    /// ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui).
+    #[repr(C)]
+    pub struct ProgressWindow {
+        pub _pad0: [u8; 108],
+        pub value: u32,
+        pub max: u32,
+        pub indeterminate: u8,
+        pub _pad1: [u8; 19],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ProgressWindow>() == 0x88);
+        assert!(core::mem::offset_of!(ProgressWindow, value) == 0x6c);
+        assert!(core::mem::offset_of!(ProgressWindow, max) == 0x70);
+        assert!(core::mem::offset_of!(ProgressWindow, indeterminate) == 0x74);
+    };
+
     unsafe extern "C" {
         /// `ConfirmWindow(this, title, text, cb, flag)`: `title` and `text` point at COW `std::string`s (each cut to 80 chars; an empty `text` gives one line), `cb` is a `std::function<void(bool)>` that the constructor clones into +0x5c, `flag` is stored at +0x6c (0: the TRIG keys 0x19 to 0x28 are swallowed). The key handler (0x401114f0) closes the window on press of key 10 (YES) and calls cb(true), on key 12 (NO) and calls cb(false); it sets +0x4c to 1 or 2, and every other key is handled (modal). Allocate 0x8c bytes as a make_shared block: 0x10 control block, then the object at +0x10; push with `cf.view.fn.view_controller_push(brain view manager, &sp, 0)` (as the stock call sites that use 0x4011c08a do) or with `cf.view.fn.view_push` on a view that is on the stack. The shared_ptr is {object, control block}; release your own count after the push (`cf.string.fn.shared_ptr.release`). core/ui does the first.
         #[link_name = "cf.window.fn.confirm_ctor"]
@@ -1646,6 +1830,12 @@ pub mod window {
             cb: *const crate::string::std_function,
             flag: u8,
         );
+    }
+
+    unsafe extern "C" {
+        /// `MessageWindow(this, line1, line2)` (OverlayWindow base, 0x70 bytes): `line1` and `line2` point at COW `std::string`s that the constructor copies into +0x5c and +0x60 (the caller destroys its own afterwards). The window shows the two lines centred and is modal: key 10 or 12 (ST 12 or 13) on press closes it, every other key is swallowed. The constructor starts the auto-close countdown at +0x68 (`countdown`, 60 ticks); a store of 0 there leaves the window open until a key closes it. One hash resolves it on DT2 1.17, DN2 1.12 and ST 1.42 (finding 188, 2.4).
+        #[link_name = "cf.window.fn.message_ctor"]
+        pub fn message_ctor(this: *mut u8, line1: *const u32, line2: *const u32);
     }
 
     unsafe extern "C" {
@@ -1676,6 +1866,24 @@ pub mod window {
     }
 
     // cf.window.fn.popup_make: no sig yet
+
+    unsafe extern "C" {
+        /// `PopupWindow(this, text)` with the stock defaults (the `PopupWindow(this, 0, text, 0, 1, f1, f2)` constructor with two empty `std::function`s; the 36 stock call sites of a plain popup use it, DT2 0x401191c8, DN2 0x4011ab3c, ST 0x400fdfc8): `text` points at a COW `std::string` that the helper copies (the caller destroys its own afterwards). The window is 0xa0 bytes (`cf.window.struct.PopupWindow`), shows the text in the stock popup box, closes itself when its countdown ends (tick slot 11) or on key 12 (NO), and swallows every other key while it is open. Allocate it as a make_shared block (0x10 control block, object at +0x10) and push it as the other windows (finding 188, 2.1 and 5).
+        #[link_name = "cf.window.fn.popup_text_ctor"]
+        pub fn popup_text_ctor(this: *mut u8, text: *const u32);
+    }
+
+    unsafe extern "C" {
+        /// `ProgressWindow(this, title)` (OverlayWindow base, 0x88 bytes; DT2 0x401196c4, DN2 0x4011b038, ST 0x400fe4c4): `title` is a C string that the constructor copies into a `std::string` at +0x7c (a null title leaves it empty); the window grows to the title width plus 0x14. It is modal (key slot 2 returns 1 for every key) and never closes by itself, so only `cf.view` close (slot 10) removes it: the owner must close it. Starts determinate at 0 of 1 (`cf.window.struct.ProgressWindow`). Allocate it as a make_shared block (0x10 control block, object at +0x10); finding 188, 5.1 (either block shape is accepted by the manager).
+        #[link_name = "cf.window.fn.progress_ctor"]
+        pub fn progress_ctor(this: *mut u8, title: *const u8);
+    }
+
+    unsafe extern "C" {
+        /// `ProgressWindow::set(this, value, max)` (DT2 0x4011962a, DN2 0x4011af9e, ST 0x400fe42a): under the window's lock writes `value` to +0x6c and `max` to +0x70 and asks for a redraw. The bar fills `value / max` of its width (nothing when `max` is below 1; a value above `max` fills it). It takes the window lock (RTOS mutex): call it from a task, not an interrupt.
+        #[link_name = "cf.window.fn.progress_set"]
+        pub fn progress_set(this: *mut u8, value: i32, max: i32);
+    }
 
     unsafe extern "C" {
         /// Shows a short message on the main screen: if the byte at `UIStates+0x45` is 0, formats `fmt` with vsnprintf into 256 bytes, keeps up to 32 characters in the string at `UIStates+0x48`, sets the timeout at +0x4c and requests a redraw. The text shows for a short time and then goes away; no view is pushed.

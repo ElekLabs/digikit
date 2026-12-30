@@ -185,12 +185,13 @@
     "dn2": {
       "id": 2,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 2097120,
         "dsp_area_bytes": 327680,
         "dsp_tail_off": 2688,
         "dsp_tail_words": 15,
         "dsp_voices": 16,
         "fx_slots": 3,
+        "fx_track": 16,
         "id": 2,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -202,6 +203,7 @@
         "page_rows": 16,
         "param_rows": 48,
         "safe_key": 19,
+        "sample_clients": 2,
         "sample_path_max": 151,
         "send_rows": 2,
         "send_slots": 1,
@@ -215,12 +217,13 @@
     "dt2": {
       "id": 1,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 2097120,
         "dsp_area_bytes": 524288,
         "dsp_tail_off": 2052,
         "dsp_tail_words": 174,
         "dsp_voices": 16,
         "fx_slots": 3,
+        "fx_track": 16,
         "id": 1,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -232,6 +235,7 @@
         "page_rows": 0,
         "param_rows": 32,
         "safe_key": 19,
+        "sample_clients": 2,
         "sample_path_max": 254,
         "send_rows": 2,
         "send_slots": 2,
@@ -245,7 +249,7 @@
     "st": {
       "id": 3,
       "limits": {
-        "arena_bytes": 524288,
+        "arena_bytes": 2097120,
         "dsp_voices": 0,
         "fx_slots": 0,
         "id": 3,
@@ -259,6 +263,7 @@
         "page_rows": 0,
         "param_rows": 0,
         "safe_key": 39,
+        "sample_clients": 4,
         "sample_path_max": 151,
         "send_rows": 0,
         "send_slots": 0,
@@ -282,7 +287,7 @@
           "hash": "0x3cfec826",
           "id": "fx.slots",
           "label": "FX",
-          "limit": "profile:fx_slots",
+          "limit": "chain:slots.total",
           "limit_kind": "format",
           "name": "slots",
           "scale": null,
@@ -295,7 +300,7 @@
           "hash": "0x2e5ef27d",
           "id": "fx.send_slots",
           "label": "SEND",
-          "limit": "profile:send_slots",
+          "limit": "chain:slots.send",
           "limit_kind": "format",
           "name": "send_slots",
           "scale": null,
@@ -308,7 +313,7 @@
           "hash": "0x37b31182",
           "id": "fx.param_rows",
           "label": null,
-          "limit": "table:fx_param_rows",
+          "limit": "device:fx_param_rows",
           "limit_kind": "format",
           "name": "param_rows",
           "scale": null,
@@ -321,7 +326,7 @@
           "hash": "0x37e4c805",
           "id": "fx.send_rows",
           "label": null,
-          "limit": "table:send_param_rows",
+          "limit": "device:send_param_rows",
           "limit_kind": "format",
           "name": "send_rows",
           "scale": null,
@@ -355,7 +360,7 @@
         }
       ],
       "service": "fx",
-      "version": "0.10.1"
+      "version": "0.11.0"
     },
     {
       "hash": "0x5768d068",
@@ -367,7 +372,7 @@
           "hash": "0xb04f20cf",
           "id": "lfo.shapes",
           "label": "LFO",
-          "limit": "table:lfo_waves",
+          "limit": "device:lfo_waves",
           "limit_kind": "format",
           "name": "shapes",
           "scale": null,
@@ -400,7 +405,7 @@
           "hash": "0xffe0c49a",
           "id": "machines.types",
           "label": "MACH",
-          "limit": "profile:machine_type_rows",
+          "limit": "device:machine_type_rows",
           "limit_kind": "budget",
           "name": "types",
           "scale": null,
@@ -413,7 +418,7 @@
           "hash": "0x37b31182",
           "id": "machines.param_rows",
           "label": "PARM",
-          "limit": "table:machine_param_rows",
+          "limit": "device:machine_param_rows",
           "limit_kind": "budget",
           "name": "param_rows",
           "scale": null,
@@ -426,7 +431,7 @@
           "hash": "0x2fce9006",
           "id": "machines.page_rows",
           "label": "PAGE",
-          "limit": "table:page_rows",
+          "limit": "device:page_rows",
           "limit_kind": "budget",
           "name": "page_rows",
           "scale": null,
@@ -439,7 +444,7 @@
           "hash": "0x05fd1bd7",
           "id": "machines.voice_rows",
           "label": "VOIC",
-          "limit": "profile:machine_rows",
+          "limit": "device:machine_rows",
           "limit_kind": "budget",
           "name": "voice_rows",
           "scale": null,
@@ -455,7 +460,7 @@
           "limit": null,
           "limit_kind": "physical",
           "name": "voice_cost",
-          "scale": "profile:dsp_voices",
+          "scale": "device:dsp_voices",
           "title": "machine DSP load",
           "unit": "instructions"
         }
@@ -470,6 +475,16 @@
           "kind": 1,
           "len": 80,
           "name": "param"
+        },
+        {
+          "claims": {
+            "param_rows": 1
+          },
+          "dsp": null,
+          "generic": false,
+          "kind": 7,
+          "len": 84,
+          "name": "param_v2"
         },
         {
           "claims": {
@@ -518,7 +533,15 @@
         }
       ],
       "service": "machines",
-      "version": "0.11.1"
+      "version": "0.15.0"
+    },
+    {
+      "hash": "0x667abd64",
+      "manifest": "services/midi/dks/module.toml",
+      "pools": [],
+      "records": [],
+      "service": "midi",
+      "version": "0.1.0"
     },
     {
       "hash": "0xf4bd82be",
@@ -526,48 +549,45 @@
       "pools": [],
       "records": [],
       "service": "project",
-      "version": "0.13.7"
+      "version": "0.13.8"
     },
     {
       "hash": "0x5c26f3bc",
       "manifest": "services/samples/dks/module.toml",
-      "pools": [],
+      "pools": [
+        {
+          "aggregate": "sum",
+          "draws_from": null,
+          "hash": "0x70cc3f97",
+          "id": "samples.clients",
+          "label": "SMPL",
+          "limit": "device:sample_clients",
+          "limit_kind": "budget",
+          "name": "clients",
+          "scale": null,
+          "title": "modules that play samples",
+          "unit": "modules"
+        }
+      ],
       "records": [],
       "service": "samples",
       "version": "0.8.5"
     },
     {
+      "hash": "0xf8f165ee",
+      "manifest": "services/sequencer/dks/module.toml",
+      "pools": [],
+      "records": [],
+      "service": "sequencer",
+      "version": "0.16.5"
+    },
+    {
       "hash": "0xcc015000",
       "manifest": "services/shortcuts/dks/module.toml",
-      "pools": [
-        {
-          "aggregate": "sum",
-          "draws_from": null,
-          "hash": "0x1b1cc8c3",
-          "id": "shortcuts.bindings",
-          "label": "KEYS",
-          "limit": "profile:shortcut_bindings",
-          "limit_kind": "budget",
-          "name": "bindings",
-          "scale": null,
-          "title": "key bindings",
-          "unit": "bindings"
-        }
-      ],
-      "records": [
-        {
-          "claims": {
-            "bindings": 1
-          },
-          "dsp": null,
-          "generic": false,
-          "kind": 1,
-          "len": 68,
-          "name": "shortcut"
-        }
-      ],
+      "pools": [],
+      "records": [],
       "service": "shortcuts",
-      "version": "0.10.5"
+      "version": "0.13.4"
     }
   ],
   "tables": [

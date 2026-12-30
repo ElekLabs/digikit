@@ -7,8 +7,10 @@ use super::sdk_imports::{FILE_KIND, POLL_END, POLL_ROW, STORE};
 use super::toast::{show, show_name};
 use core::ptr::{addr_of, read_volatile};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
-use dkrt_svc_project::dkp::Ignore;
-use dkrt_svc_project::engine::{
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_scope::Scope;
+use dkrt_svc_project::dkp::{Ignore, TOAST_PART_NOT_SAVED, TOAST_SAVE_FAILED};
+use dkrt_svc_project::{
     Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning, SlotRecord,
 };
 use dkrt_svc_rt::ImportCore;
@@ -28,7 +30,7 @@ impl Env for DkHost {
         unsafe {
             let b = sys::dk_time_blocks();
             if b != 0 {
-                b / 3 * 2
+                dkrt_sdk::time::blocks_to_ms(b)
             } else {
                 read_volatile(addr_of!(self.passes)).wrapping_mul(8)
             }
@@ -63,7 +65,7 @@ impl Env for DkHost {
             let t = sys::dk_files_list(
                 read_volatile(addr_of!(self.files)),
                 STORE,
-                b"projects\0".as_ptr(),
+                c"projects".as_ptr().cast(),
                 None,
                 core::ptr::null_mut(),
             );
@@ -150,16 +152,23 @@ impl Env for DkHost {
         // one short line for a file that is not used (docs/design/digikit-project.md section 6); the facts are in the log (PROJECT_IGNORED)
         show(
             self.ui,
-            &[if reason == Ignore::Store as u32 {
+            &[if reason == TOAST_PART_NOT_SAVED {
+                b"FX DATA NOT SAVED"
+            } else if reason == Ignore::Store as u32 {
                 b"PROJECT DATA NOT READ"
+            } else if reason == TOAST_SAVE_FAILED {
+                b"PROJECT DATA NOT SAVED"
             } else {
                 b"PROJECT DATA IGNORED"
             }],
         );
     }
-    fn record_get(&mut self, key: &[u8], out: &mut [u8]) -> i32 {
+    fn record_get(&mut self, owner: Owner, key: &[u8], out: &mut [u8]) -> i32 {
         // SAFETY: the settings record of the runtime (device scope), through the core.
-        unsafe { CORE.settings_get(key, out) }
+        unsafe {
+            CORE.settings_get_from(Scope::Device, &owner, key, out)
+                .status()
+        }
     }
     fn changed(&mut self, owner: &[u8]) {
         // SAFETY: the runtime reloads the module of that id when it opened its settings.
@@ -198,6 +207,10 @@ impl Env for DkHost {
         }
         ModulePath::new(&found[..n as usize]).ok_or(dkrt_sdk::E_NOT_FOUND)
     }
+    fn module_changes_pending(&self) -> bool {
+        // SAFETY: the UI task.
+        unsafe { CORE.module_changes_pending() }
+    }
     fn live_load(&mut self, path: &ModulePath) -> i32 {
         let mut c = [0u8; 64];
         // SAFETY: the live job of the runtime (the UI task); the path is NUL terminated.
@@ -210,6 +223,9 @@ impl Env for DkHost {
             phase: job.phase,
             result: job.result,
             op: job.op,
+            serial: job.serial,
+            done_result: job.done_result,
+            torn: job.unloaded != 0,
         }
     }
     fn selection_add(&mut self, path: &ModulePath) -> i32 {

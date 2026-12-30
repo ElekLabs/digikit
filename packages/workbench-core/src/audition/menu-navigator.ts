@@ -69,6 +69,7 @@ export class MenuNavigator {
         if (!(error instanceof PollTimeout)) throw error;
         throw new Error(
           `${menu}: ${key} did not move the cursor, it stays on row ${before} (id ${cursor.id}) while the row with id ${id} was wanted; the list has ${cursor.rows} rows.`,
+          { cause: error },
         );
       }
     }
@@ -95,6 +96,7 @@ export class MenuNavigator {
         if (!(error instanceof PollTimeout)) throw error;
         throw new Error(
           `${menu}: ${wanted > before ? 'DOWN' : 'UP'} did not move the cursor, it stays on row ${before} [${show(rows)}].`,
+          { cause: error },
         );
       }
     }

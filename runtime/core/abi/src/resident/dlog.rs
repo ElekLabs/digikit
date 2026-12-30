@@ -32,4 +32,7 @@ pub struct DlogFns {
     pub span_end: unsafe extern "C" fn(owner: u32, t0: u32),
     /// Record index + 1 of the module that owns the span channel; 0 when none does.
     pub span_owner: extern "C" fn() -> u32,
+    /// Run the callback `f(arg, index)` of the module in record `idx` with that module as the source (`module_call.rs`). The caller has checked that the record is loaded.
+    pub call_module:
+        unsafe extern "C" fn(idx: u32, f: crate::core_api::ModuleFn, arg: *mut u8, index: u32),
 }

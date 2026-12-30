@@ -1,5 +1,6 @@
 /* The open dialog's slot (dialog_slot.h). Pure logic: no firmware, no runtime. */
 #include "dialog_slot.h"
+#include "owner_call.h"
 
 int ui_dialog_is_open(const ui_dialog_slot *s)
 {
@@ -36,10 +37,14 @@ int ui_dialog_answer(ui_dialog_slot *s, int32_t answer)
 {
     ui_dialog_done_fn *done = s->done;
     void *arg = s->arg;
+    uintptr_t owner = s->owner;
+    uint32_t as;
     clear(s);
     if (!done)
         return 0;
+    as = ui_owner_enter(owner);
     done(arg, answer);
+    ui_owner_leave(as);
     return 1;
 }
 

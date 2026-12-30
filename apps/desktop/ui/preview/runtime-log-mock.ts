@@ -3,7 +3,7 @@
 // stopped DSP. The sessions answer as the follower needs them (log-follow-core.ts); the events are the runtime's (docs/findings/46-digikit-debug.md).
 import type { CardLogState, DkLogEvent, Fault, LogConfig } from '@digi/dk-session';
 import { CAP, LOG_KIND } from '@digi/dk-session/gen_proto';
-import type { FollowSession } from '../src/log-follow-core';
+import type { FollowSession } from '../src/log/log-follow-core';
 
 type Mode = 'both' | 'fault' | 'frozen' | 'empty' | 'nodebug' | 'crash';
 const query = new URLSearchParams(location.search);

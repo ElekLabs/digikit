@@ -9,7 +9,7 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 
 /**
  * The Storage contract (`contract.toml`) on the real adapter of each device. The host side is the `FakeStorage` test of the runtime crate
@@ -136,7 +136,7 @@ async function expectStorageContract({ session, dk }: PatchedSession): Promise<v
     const got = await listing(c, dir);
     if (c.expect === 'list') {
       expect(Array.isArray(got), `${c.id}: a listing, not ${String(got)}`).toBe(true);
-      const have = [...(got as string[])].sort();
+      const have = [...(got as string[])].toSorted();
       if (c.entries !== undefined) {
         const want = c.entries
           .split(',')
@@ -144,7 +144,7 @@ async function expectStorageContract({ session, dk }: PatchedSession): Promise<v
             const [name, kind, size] = e.split(':');
             return kind === 'dir' ? e : `${name}:file:${reported(c.root, Number(size))}`;
           })
-          .sort();
+          .toSorted();
         expect(have, c.id).toEqual(want);
       } else for (const e of c.includes!.split(',')) expect(have, `${c.id}: ${e}`).toContain(e);
     } else expect(got, c.id).toBe(c.expect);

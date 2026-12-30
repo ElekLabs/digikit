@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cloneFile, type Device } from '../index.ts';
+import { parse as parseToml } from 'smol-toml';
+import { cloneFile } from '../clone.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { writeIdFile } from '../card/card-cache.ts';
 import { cardStore, deviceProfile, expansionRegion, kitAreas, uploadStore } from '../emulator/device-data.ts';
 import type { RuntimePlan } from '../rig/runtime-plan.ts';
@@ -31,7 +33,7 @@ const overlaySectors = (file: string) => Array.from(overlayRecords(fs.readFileSy
 /** Sectors that lie in the module store of the device, sorted. */
 function cardStoreHits(sectors: number[], device: Device): number[] {
   const { first, end } = cardStore(device);
-  return sectors.filter((s) => first <= s && s < end).sort((a, b) => a - b);
+  return sectors.filter((s) => first <= s && s < end).toSorted((a, b) => a - b);
 }
 
 /** Written module store sectors of an overlay, including the settings and selection copies. */
@@ -45,7 +47,7 @@ type Masked = { mask: Buffer; data: Buffer };
 function pack(sectors: Map<number, Masked>): Buffer {
   const out = Buffer.alloc(sectors.size * RECORD);
   [...sectors]
-    .sort((a, b) => a[0] - b[0])
+    .toSorted((a, b) => a[0] - b[0])
     .forEach(([sector, { mask, data }], i) => {
       out.writeBigUInt64LE(BigInt(sector), i * RECORD);
       mask.copy(out, i * RECORD + 8);
@@ -182,7 +184,46 @@ function ownedSymbol(plan: RuntimePlan, owner: string, name: string): number | u
   return undefined;
 }
 
-/** Card reads land by DMA in these buffers of core/runtime (`[start, size]`, sorted); an image of an older runtime lacks some of them. */
+/**
+ * Bytes of each of the three boot-built machine tables (A, B and C) that core/rows relocates on a device with run-time machine types: a row of 10 longs for
+ * every type up to the end of the platform table `machine_types` (`dynamic_first` of `runtime/platform/rows/types.toml` plus the device's `machine_type_rows`).
+ * It is the `RAM_TABLE_BYTES` of `runtime/platform/rows/src/cf/<device>/machine-ram.s`; `machineTableHoles` checks the plan against it.
+ */
+export function machineTableBytes(device: Device): number {
+  const types = parseToml(fs.readFileSync(path.join(repoRoot(), 'runtime/platform/rows/types.toml'), 'utf8')) as Record<
+    string,
+    { dynamic_first?: number }
+  >;
+  const rows = deviceProfile(device).limits.machine_type_rows;
+  const first = types[device]?.dynamic_first;
+  if (rows === undefined || first === undefined) throw new Error(`${device}: no machine_type_rows or dynamic_first`);
+  return (first + rows) * 10 * 4;
+}
+
+/** The three machine tables of core/rows, as `[start, size]`. */
+const MACHINE_TABLES = ['mf_ram_a', 'mf_ram_b', 'mf_ram_c'] as const;
+
+/**
+ * The extents of the machine tables of core/rows in `plan`, each `tableBytes` long. None where the plan has no `mf_ram_*` symbol (core/rows relocates
+ * the tables only where its `ref_ram_*` sites are declared for the device); a plan with some of them, or two that lie closer than `tableBytes`, is a
+ * disagreement between the plan and the source and throws rather than exempting a wrong range.
+ */
+export function machineTableHoles(plan: RuntimePlan, tableBytes: number): [number, number][] {
+  const starts = MACHINE_TABLES.map((name) => ({ name, at: ownedSymbol(plan, 'core/rows', name) }));
+  const present = starts.filter((t): t is { name: (typeof MACHINE_TABLES)[number]; at: number } => t.at !== undefined);
+  if (present.length === 0) return [];
+  if (present.length !== MACHINE_TABLES.length)
+    throw new Error(`core/rows has only ${present.map((t) => t.name)} of ${MACHINE_TABLES.join(', ')} in the plan`);
+  const sorted = [...present].toSorted((a, b) => a.at - b.at);
+  for (let i = 1; i < sorted.length; i++)
+    if (sorted[i]!.at - sorted[i - 1]!.at < tableBytes)
+      throw new Error(
+        `${sorted[i - 1]!.name} to ${sorted[i]!.name} is ${sorted[i]!.at - sorted[i - 1]!.at} bytes, under a table of ${tableBytes}`,
+      );
+  return present.map((t) => [t.at, tableBytes]);
+}
+
+/** Where the firmware or the hardware writes inside module statics (`[start, size]`, sorted): card reads land by DMA in the buffers of core/runtime (an image of an older runtime lacks some), and the firmware fills the machine tables that core/rows relocated. */
 export function dmaHoles(plan: RuntimePlan): [number, number][] {
   const holes: [number, number][] = [];
   const hole = (name: string, size: number) => {
@@ -213,9 +254,19 @@ export function dmaHoles(plan: RuntimePlan): [number, number][] {
   listing('SCRATCH', 4096);
   const pdw = ownedSymbol(plan, 'core/plusdrive-write', 'DKPW_DMA'); // the +Drive adapter's buffers that the firmware's file code writes
   if (pdw !== undefined) holes.push([pdw, 640]);
+  // The machine tables of core/rows (`machineTableHoles`). Why the watch needs holes here and no later arming: the firmware's boot code fills them
+  // AFTER the watch arms. Measured on the sequencer boot of the one device that has them (writewatch summary: one CACR write; 1727 stores logged from
+  // instruction 44.06M to 44.09M, all after it): the fill loops at PCs 0x400a5f6c, 0x400a5f8a and 0x400a6016 and a clear loop at 0x40115b74, all stock
+  // firmware, stores to mf_ram_a, _b and _c. Arming later would also hide the stores of a module that runs in that window, so the tables are exempted
+  // by their exact range instead. Only a device whose port declares the `ref_ram_*` sites has them (core/rows module.toml, `devices` of those ops; the
+  // source `machine-ram.s` exists for that device alone): on the others the firmware's tables stay in its own bss, outside `cf.expansion`, so the watch
+  // never sees them. Within the runtime rig, this is the first target of that device I found that boots core/rows under this watch (the other
+  // targets of the device apply their own image and arm nothing), so no earlier run could have shown it.
+  if (ownedSymbol(plan, 'core/rows', MACHINE_TABLES[0]) !== undefined)
+    holes.push(...machineTableHoles(plan, machineTableBytes(plan.base.device as Device)));
   // The header sector of the settings record is a hole only together with the record.
   if (hole('DKRT_SETTINGS', SETTINGS_SECTORS * SECTOR)) hole('DKRT_SETTINGS_HDR', 512);
-  return holes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return holes.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 /** Write-watch log cap of the runtime proof: a heap device's package code runs from the claimed block, so one boot logs about 149k stores that runtimeSafety discounts afterwards. */
@@ -266,32 +317,43 @@ function runtimeCardPolicy(sectors: number[], device: Device, areas: [number, nu
   const unique = [...new Set(sectors)];
   return {
     // Below the firmware's own project sectors and outside the module store range.
-    outsideStore: unique.filter((s) => s < firmwareFirst && !(first <= s && s < end)).sort((a, b) => a - b),
+    outsideStore: unique.filter((s) => s < firmwareFirst && !(first <= s && s < end)).toSorted((a, b) => a - b),
     invalid_store: [...new Set(cardStoreHits(sectors, device))]
       .filter((s) => !allowed.includes(s) && !extra.includes(s))
-      .sort((a, b) => a - b),
+      .toSorted((a, b) => a - b),
     invalid_low: unique
       .filter((s) => s < firmwareFirst && !allowed.includes(s) && !areas.some(([lo, hi]) => lo <= s && s < hi))
-      .sort((a, b) => a - b),
+      .toSorted((a, b) => a - b),
   };
 }
 
-/** The stores of a watch log (the file of SUMMARY) whose writer lies outside CODE; the log must hold every store the summary counted. */
+/** The log lines that are reported events: the watch counts each of them in the summary's `events`. */
+const EVENT_LINES = new Set(['w', 'r', 'card', 'dma']);
+
+/**
+ * The stores of a watch log (the file of SUMMARY) whose writer lies outside CODE. The log must hold every event the summary counted (stores and
+ * also DMA, loads and card commands, which have no `pc`); only the stores are checked for their writer.
+ */
 function strayStores(
   summary: string,
   data: Record<string, unknown>,
   code: readonly (readonly [number, number])[],
 ): number {
   const log = summary.replace(/\.summary\.json$/, '.jsonl');
-  const stores = fs
+  const lines = fs
     .readFileSync(log, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line) as { t: string; pc: string })
-    .filter((e) => e.t === 'w');
-  if (stores.length !== data.events)
-    throw new Error(`${log}: ${stores.length} logged stores of ${String(data.events)} counted: raise WATCH_LOG_LIMIT`);
-  return stores.filter((e) => !code.some(([lo, hi]) => lo <= Number(e.pc) && Number(e.pc) < hi)).length;
+    .filter((e) => EVENT_LINES.has(e.t));
+  if (lines.length !== data.events) {
+    const cause =
+      data.logged === WATCH_LOG_LIMIT
+        ? `the log reached DIGI_WRITE_WATCH_LIMIT (${WATCH_LOG_LIMIT}): raise WATCH_LOG_LIMIT`
+        : 'the log is incomplete or inconsistent with the summary';
+    throw new Error(`${log}: ${lines.length} logged events of ${String(data.events)} counted: ${cause}`);
+  }
+  return lines.filter((e) => e.t === 'w' && !code.some(([lo, hi]) => lo <= Number(e.pc) && Number(e.pc) < hi)).length;
 }
 
 /** After the owned processes exit: every sequenced watch log needs a complete clean summary, and every overlay a clean card policy. */

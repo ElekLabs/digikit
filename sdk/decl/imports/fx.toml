@@ -1,0 +1,23 @@
+[[import]]
+name = "dk_fx_param_on_click"
+service = "fx"
+provided = true
+wrapper = "click"
+since = "0.10.1"
+context = "init"
+sig = "void (dk_param *prm, param_click_fn fn, void *arg)"
+doc = "Run `fn(arg, 0)` when the effect parameter's knob is clicked on its effect page (press and release, no turn): as dk_machine_param_on_click, with track 0 (an effect's values belong to the kit)."
+params = { prm = "the effect parameter", fn = "the click callback", arg = "given to the callback" }
+returns = "nothing"
+
+[[import]]
+name = "dk_fx_param_set"
+service = "fx"
+provided = true
+wrapper = "click"
+since = "0.10.1"
+context = "ui"
+sig = "i32 (u32 word, i32 raw)"
+doc = "Set word `word` of the clicked effect (its knobs in the order added, MIX the last word, 7) to `raw` (unit * 256, 0 to 0x7f00): the page shows it and the effect gets it as after a knob turn. Only in the flow of a click (from a dk_fx_param_on_click callback until the page gets its next key or turn)."
+params = { word = "the effect parameter word, in the order added", raw = "the raw value: the knob value times 256, 0 to 0x7f00" }
+returns = "0, DK_PARAM_E_STATE or DK_PARAM_E_ARG"

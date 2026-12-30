@@ -30,7 +30,7 @@ export function folderFiles(files: Iterable<File>): { path: string; file: File }
     if (file.name === '.DS_Store' || inside.some((p) => p === '' || p === '.' || p === '..')) continue;
     out.push({ path: inside.join('/'), file });
   }
-  return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return out.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 /** Shown while the DT2 runs without a card. */

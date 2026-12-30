@@ -117,7 +117,7 @@ export function kindTag(kind: Upload['kind']): RowTag | undefined {
       return { text: 'native', title: 'A native sample file: uploaded as it is', tone: 'dim' };
     case 'unchanged':
       return { text: 'other', title: "Won't play as a sample", tone: 'dim' };
-    default:
+    case 'none':
       return undefined;
   }
 }
@@ -318,7 +318,7 @@ export function sampleRows(folder: string, entries: SampleEntry[], uploads: Uplo
       }
     }
   }
-  return rows.sort((a, b) =>
+  return rows.toSorted((a, b) =>
     a.kind !== b.kind
       ? a.kind === 'folder'
         ? -1
@@ -372,7 +372,7 @@ export async function planUpload(
   const walk = async (rel: string, dest: string, depth: number) => {
     if (depth > MAX_PLAN_DEPTH)
       throw new Error(`${rel}: folders nest more than ${MAX_PLAN_DEPTH} levels deep (a link loop?)`);
-    const entries = [...(await list(rel))].sort((a, b) =>
+    const entries = [...(await list(rel))].toSorted((a, b) =>
       a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1,
     );
     for (const e of entries) {

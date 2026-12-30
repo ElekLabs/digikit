@@ -105,13 +105,13 @@ fn a_generic_record_of_an_unknown_or_a_typed_kind_is_refused_and_the_error_is_ke
 #[test]
 fn a_header_table_of_runtime_0_7_or_none_is_a_contract_error_and_a_damaged_one_a_format_error() {
     // no table (the old "no machine, no effect" file), and the old table that begins with the row counts
-    assert_eq!(KeysCopy::from_bytes(&[]).err(), Some(E_CONTRACT));
+    assert_eq!(KeysCopy::from_bytes(&[], 1).err(), Some(E_CONTRACT));
     let old = [0u8, 2, 0, 3, 0, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1];
-    assert_eq!(KeysCopy::from_bytes(&old).err(), Some(E_CONTRACT));
+    assert_eq!(KeysCopy::from_bytes(&old, 1).err(), Some(E_CONTRACT));
     // the current table: rows from USES, keys from KEYS
     let mut t = [0u8; 128];
     let n = dkheader::write_keys((2, 5, 1), 0, &[0x100, 0x200], &[7], &mut t).unwrap();
-    let k = KeysCopy::from_bytes(&t[..n]).unwrap();
+    let k = KeysCopy::from_bytes(&t[..n], 1).unwrap();
     assert_eq!((k.machine_rows, k.param_rows, k.page_rows), (2, 5, 1));
     assert_eq!(
         k.keys_of(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
@@ -122,7 +122,7 @@ fn a_header_table_of_runtime_0_7_or_none_is_a_contract_error_and_a_damaged_one_a
         &[7]
     );
     // a damaged table (cut) is a format error, not a contract error
-    assert_eq!(KeysCopy::from_bytes(&t[..n - 4]).err(), Some(E_FORMAT));
+    assert_eq!(KeysCopy::from_bytes(&t[..n - 4], 1).err(), Some(E_FORMAT));
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn what_init_declared_must_be_what_the_header_table_carries() {
     };
     let mut b = [0u8; 128];
     let n = write_table(&t, &mut b).unwrap();
-    let keys = KeysCopy::from_bytes(&b[..n]).unwrap();
+    let keys = KeysCopy::from_bytes(&b[..n], 1).unwrap();
     let base = 0x1000;
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     // nothing declared: the table's entries are missing

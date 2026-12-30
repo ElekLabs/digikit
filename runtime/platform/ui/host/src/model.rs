@@ -11,6 +11,8 @@ pub(crate) struct Model {
     pub menus: Vec<Menu>,
     pub stack: Vec<usize>,
     pub dialog: Option<Dialog>,
+    /// The message that waits for the open dialog (one at most; the real service shows it on a later UI pass).
+    pub waiting_message: Option<(String, String)>,
     pub toasts: Vec<String>,
     pub log: Vec<String>,
     pub caps_off: HashSet<c_int>,

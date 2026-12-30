@@ -1,4 +1,4 @@
-//! The take-down of a record: hooks and ticks (`uninstall_cf`, `stop_tick_once`, `quiesce_service`) and the registrations and jobs that `release_record` drops.
+//! The take-down of a record: hooks and ticks (`uninstall_cf`, `stop_tick_once`, `quiesce_service`) and the registrations and jobs that `stop_record` drops.
 use super::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
@@ -43,27 +43,31 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
     }
 
-    /// The start of a service's take-down: no new tick call and no resident query entry. The package manager restores the entries (hook sites, slots) itself, after this and before
+    /// The start of a service's take-down: no new tick call, no resident query entry and no command. The package manager restores the entries (hook sites, slots) itself, after this and before
     /// it stops the service.
     pub(super) unsafe fn quiesce_service(&mut self, rec: usize) {
         crate::package::entry::stop_tick(rec);
-        self.provs[rec - PROVIDER_BASE].query_v1 = 0;
+        self.provs[rec - PROVIDER_BASE].take_down();
     }
 }
 
-/// The jobs of record `rec` that run code of its file: the listing client, the worker jobs (`dk_job_post`) and the I/O jobs and file writer. False while one still runs (it is
-/// cancelled; ask again). Repeatable. A queued job's `step` and `done` point into the file's block, so this runs before the block is freed: by the unload, by a load that
-/// replaces the record, and by `fail`, for every file whose `init` ran (a job posted by `init` stays queued when the commit then refuses).
+/// What runs code of the file of record `rec`: the listing client, the worker jobs (`dk_job_post`), the I/O jobs and file writer, and the host commands. False while one
+/// still runs (ask again). The queued jobs are dropped at once without `done` and a running one is cancelled, also while a command keeps the answer false, so only a
+/// take-down or a load that cannot be given up calls it. Repeatable.
+/// A queued job's `step` and `done` point into the file's block, so this runs before the block is freed: by the unload, by a load that replaces the record, and by
+/// `fail`, for every file whose `init` ran (a job posted by `init` stays queued when the commit then refuses).
 pub(super) unsafe fn retire_jobs(rec: usize) -> bool {
+    // read first: a command that returns after this may have posted a job, which the next call drops
+    let idle = crate::package::module_cmds::in_flight(rec as u8 + 1) == 0;
     // all three run: each one only cancels, and a later call finishes what is still running
     let files = crate::package::files::retire(rec);
     let jobs = crate::package::resident::worker::retire(rec);
     let sdk = retire_sdk(rec);
-    files && jobs && sdk
+    files && jobs && sdk && idle
 }
 
 /// What the code of record `rec` (range `[base, base + size)`) registered in the resident tables, undone: its sinks, SysEx commands, `core/dsp-link` tick callback, poll
-/// functions and unload observers. Nothing may point into the range afterwards. Idempotent; `release_record` runs it after `fini` and `fail` after a refused load.
+/// functions and unload observers. Nothing may point into the range afterwards. Idempotent; `stop_record` runs it after `fini` and `fail` after a refused load.
 pub(super) unsafe fn drop_registrations(rec: usize, base: u32, size: u32) {
     // a sink it set is released with it, with or without a `fini`; nothing may point into its range
     crate::package::resident::dlog::release_sinks(rec);
@@ -79,7 +83,8 @@ unsafe fn drop_tick_cb(base: u32, size: u32) {
     // `core/dsp-link`: clears the per-block callback when it points into [lo, hi); 0 when the module is not in the image.
     let a = crate::package::resident::links::dl_tick_cb_drop();
     if a != 0 {
-        let f: unsafe extern "C" fn(u32, u32) = core::mem::transmute(a);
+        let f: unsafe extern "C" fn(u32, u32) =
+            dkrt_abi::dev_fn!(dkrt_abi::dev_addr::DevAddr::of_fn(a).get());
         f(base, base.wrapping_add(size));
     }
 }

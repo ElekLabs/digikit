@@ -91,7 +91,7 @@ fn a_busy_restore_stops_the_reload_and_a_retry_completes_it() {
         err(pm.unload(id(1))),
         LifecycleError::RestorePending { .. }
     ));
-    let r = pm.retry_pending().unwrap();
+    let r = ended(&mut pm);
     assert_eq!(brought(&r), ids(&[1, 2]));
     assert_eq!(live(&pm, &[1, 2]), [1, 2]);
     assert_eq!(pm.restore_pending(), None);
@@ -207,7 +207,7 @@ fn a_busy_restore_in_a_reload_exports_once_after_the_retry() {
         !probe.calls().contains(&ExportState(id(2))),
         "the busy restore stopped before the export"
     );
-    pm.retry_pending().unwrap();
+    ended(&mut pm);
     let calls = probe.calls();
     assert_eq!(
         calls.iter().filter(|c| **c == ExportState(id(2))).count(),

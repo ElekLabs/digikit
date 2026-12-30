@@ -24,19 +24,9 @@
       },
       {
         "files": [
-          "card-safety.device.test.ts"
+          "card-images.device.test.ts"
         ],
-        "firmwareOnly": "core-only boot cause, boot counter record, USB store replies and log events of the booted image on cards the emulated driver reports (blank, foreign, torn, small)",
-        "modules": [
-          "test/c-demo"
-        ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "store-format.device.test.ts"
-        ],
-        "firmwareOnly": "host hash against the runtime's on uploaded files, the booted image refusing to load a module whose card bytes changed, and a version 3 card booting, taking the first upload and loading its kept selection after a restart",
+        "firmwareOnly": "core-only boot cause, boot counter record, USB store replies and log events of the booted image on cards the emulated driver reports (blank, foreign, torn, small); the host hash against the runtime's on uploaded files, the booted image refusing to load a module whose card bytes changed, a version 3 card taking its first upload and keeping its selection after a restart, and the header B repair on a card with an older header B",
         "modules": [
           "test/c-demo"
         ],

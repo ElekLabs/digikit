@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { Device } from '@digi/test-support';
 import { FIRMWARE } from '../runtime/devices.ts';
-import { liveSessionFiles } from '../runtime/rig/live-session.ts';
+import { liveSessionFiles } from '@digi/test-support/device/live-session';
 
 const device = Object.keys(FIRMWARE)[0] as Device;
 let root: string;
@@ -42,7 +42,7 @@ test('a temporary session does not claim the cached run dir', async () => {
     return { ...real, cachedRunDir: claim };
   });
   try {
-    const { liveSessionFiles: files } = await import('../runtime/rig/live-session.ts');
+    const { liveSessionFiles: files } = await import('@digi/test-support/device/live-session');
     files(device, 'temporary');
     expect(claim).not.toHaveBeenCalled();
   } finally {

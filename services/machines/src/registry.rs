@@ -1,4 +1,5 @@
-//! The registry state of the machines service (`DKRT_REG`: who owns each reserved machine, parameter and page row), its row counts and the texts of a machine row.
+//! What more than one part reads of the machine and parameter rows: who leases a machine row (the table says), the code of the first run-time parameter row, the pool
+//! sizes, the glyph table type and the texts of a machine row (`RegState`).
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
 use dkrt_sdk::*;
@@ -32,10 +33,13 @@ pub fn param_first<C: CoreApi>(core: &C) -> u32 {
     }
 }
 
+/// The glyph table of the machine parameters: a row of each (the codes are the rows').
+pub type Glyphs = dkrt_svc_bitmap::glyph::GlyphTable<{ limits::PARAM_ROWS }>;
+
 pub(crate) const KNOB_PARAM: u32 = 0x8000_0000;
-pub(crate) const MAX_MACH: usize = limits::MACHINE_ROWS;
+pub(crate) const MAX_MACH: usize = crate::gen_resources::voice_rows::MAX;
 pub(crate) const MAX_PARAM: usize = limits::PARAM_ROWS;
-pub(crate) const MAX_PAGE: usize = limits::PAGE_ROWS;
+pub(crate) const MAX_PAGE: usize = crate::gen_resources::page_rows::MAX;
 pub(crate) const KNOBS: usize = limits::PAGE_KNOBS;
 
 /// The texts of machine row `k`: the long and short name copied into the row's own buffers (`MACH_TEXT` bytes each) and their firmware string representations

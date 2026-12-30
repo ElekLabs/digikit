@@ -1,19 +1,20 @@
 //! The live job on the host (`reload::Ops`): the job's steps over the loader and the lifecycle the test built and the capacity of its platform. Where the real system's step reads
 //! only the runtime's own tables, the real one is called; the DSP is not modelled (`without_dsp` modules), and no card transfer is in flight.
+use crate::package::reload::Change;
 
-use super::assembly_tests::{Boot, Card, DeviceRegistry};
+use super::{Images, Loader, Registry};
 use crate::boot::account_load;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::Rt;
 use crate::package::reload::{refusal_for, Ops, RealOps};
 use dkrt_sdk::*;
 
-pub(super) struct HostOps<'a> {
-    pub(super) l: &'a mut Boot,
-    pub(super) rt: &'a mut Rt<FakePlatform, Card, DeviceRegistry>,
+pub(super) struct HostOps<'a, M: Images, R: Registry> {
+    pub(super) l: &'a mut Loader<FakePlatform, M, R>,
+    pub(super) rt: &'a mut Rt<FakePlatform, M, R>,
 }
 
-impl Ops for HostOps<'_> {
+impl<M: Images, R: Registry> Ops for HostOps<'_, M, R> {
     unsafe fn find(&mut self, path: *const u8) -> Option<(usize, usize)> {
         self.l
             .rec_of_path(path)
@@ -68,14 +69,14 @@ impl Ops for HostOps<'_> {
         }
         RealOps.menu_built(rec)
     }
-    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32 {
+    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> Change {
         self.rt.reload_closure(rec, path)
     }
-    unsafe fn unload(&mut self, rec: usize) -> i32 {
+    unsafe fn unload(&mut self, rec: usize) -> Change {
         self.rt.unload(rec)
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
-        RealOps.dsp_retained()
+    unsafe fn dsp_retained(&mut self, rec: usize) -> bool {
+        RealOps.dsp_retained(rec)
     }
     unsafe fn dsp_progress(&mut self) -> u32 {
         RealOps.dsp_progress()
@@ -91,6 +92,12 @@ impl Ops for HostOps<'_> {
         };
         account_load(k, path, r, self.l.missing(), &self.l.last_name);
         r
+    }
+    unsafe fn may_sweep(&mut self) -> bool {
+        refusal_for(&self.l.p, None, false, |_| None).is_none()
+    }
+    unsafe fn sweep(&mut self) -> i32 {
+        self.rt.sweep()
     }
     unsafe fn unloaded(&mut self, k: usize) {
         self.l.retire_index(k);

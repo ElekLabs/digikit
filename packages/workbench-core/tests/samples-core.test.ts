@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { sourceKind, type Prepared } from '@digi/dk-session/dksample';
 import type { SampleEntry } from '@digi/dk-session/samples';
 import { test } from 'vitest';
+import { at } from '../testing/at.ts';
 import {
   confirmDeleteLabel,
   crumbs,
@@ -109,9 +110,9 @@ test('rows: folders first, then files by name; an upload that is not listed yet 
       ['snare', 'drums/snare', 'file', false],
     ],
   );
-  assert.equal(rows[1].status, undefined);
-  assert.deepEqual(rows[2].status, { kind: 'uploading', sent: 5, bytes: 20, message: '', checking: '' });
-  assert.deepEqual(rows[3].status, { kind: 'ok', message: 'device content hash matches\nthe firmware hash' });
+  assert.equal(at(rows, 1).status, undefined);
+  assert.deepEqual(at(rows, 2).status, { kind: 'uploading', sent: 5, bytes: 20, message: '', checking: '' });
+  assert.deepEqual(at(rows, 3).status, { kind: 'ok', message: 'device content hash matches\nthe firmware hash' });
 });
 
 test('the state of an upload: waiting, uploading, verifying, ok, failed', () => {
@@ -189,8 +190,8 @@ test('the local list: folders first, then files by name, then the added files; f
     ['drums/a', 'drums/snare.wav', '+loop.wav'],
     'folders are selectable like files; a selection of rows that are gone is dropped',
   );
-  assert.deepEqual(rows[0].path, 'drums/a');
-  assert.deepEqual(rows[4].path, '', 'an added file is not in the folder');
+  assert.deepEqual(at(rows, 0).path, 'drums/a');
+  assert.deepEqual(at(rows, 4).path, '', 'an added file is not in the folder');
 });
 
 test('the local breadcrumb names the chosen folder; either path separator', () => {
@@ -316,7 +317,7 @@ test('a folder row: pending while an upload fills it, with the state of the uplo
       ['init', 'file', false],
     ],
   );
-  assert.deepEqual(top[0].status, { kind: 'uploading', sent: 15, bytes: 40, message: '', checking: '' });
+  assert.deepEqual(at(top, 0).status, { kind: 'uploading', sent: 15, bytes: 40, message: '', checking: '' });
   // inside it: the files of this level and the folders below, each with its own state
   const inside = sampleRows('loops', [folder('breaks'), file('a', 10)], uploads);
   assert.deepEqual(
@@ -361,7 +362,7 @@ test('a file that the device holds with the same bytes is skipped: no put, no ve
   assert.deepEqual(uploadLines(u, {}), ['a: already on the device', 'b: verified', 'c: verified']);
   assert.equal(uploadFailure(u, {}), undefined);
   assert.equal(uploadCancelled(u, {}), undefined);
-  assert.equal(uploadStatus(u['d/a']!)!.kind, 'same');
+  assert.equal(uploadStatus(u['d/a'])!.kind, 'same');
 });
 
 test('deferred files wait as "Saving…" and become ok when the commit after the last file succeeds; no SysEx verify', async () => {
@@ -380,6 +381,6 @@ test('deferred files wait as "Saving…" and become ok when the commit after the
   let w = applyUpload({}, { event: 'prepared', folder: 'd', name: 'a', source: 'a', kind: 'unchanged', bytes: 10 });
   w = applyUpload(w, { event: 'saving', folder: 'd', name: 'a' });
   assert.deepEqual([w['d/a']!.state, w['d/a']!.message], ['verifying', SAVING_MESSAGE]);
-  const status = uploadStatus(w['d/a']!)!;
+  const status = uploadStatus(w['d/a'])!;
   assert.deepEqual([status.kind, status.message], ['verifying', SAVING_MESSAGE]);
 });

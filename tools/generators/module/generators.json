@@ -1,0 +1,9 @@
+{
+  "generators": {
+    "module": {
+      "factory": "./generator.ts",
+      "schema": "./schema.json",
+      "description": "A new module from sdk/templates/KIND: machine, fx, tool or lfo-shape AUTHOR/NAME, or a service NAME"
+    }
+  }
+}

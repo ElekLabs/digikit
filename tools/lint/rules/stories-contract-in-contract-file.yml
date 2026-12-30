@@ -1,0 +1,18 @@
+# A story that is the contract story of a component (its third element is the component's name, `{"name", draw, "component", "caption"}`, sdk/stories/story.h) stands in the
+# component's own file `sdk/stories/<tier>/<component>.contract.c`, the only story file the device viewer compiles. Here: no contract mark in any other story file.
+# The other half is stories-contract-file-only-contracts; the cross-file rules (one per component, every component has one, the viewer's sources) are tools/nx/check-stories.mjs.
+id: stories-contract-in-contract-file
+language: c
+severity: error
+message: 'A contract story (its third element names a component) belongs in sdk/stories/<tier>/<component>.contract.c; move it there, or write 0 here.'
+files:
+  - 'sdk/stories/**/*.c'
+ignores:
+  - 'sdk/stories/**/*.contract.c'
+rule:
+  kind: initializer_list
+  all:
+    - has: { kind: string_literal, nthChild: 1 }
+    - has: { kind: identifier, nthChild: 2 }
+    - has: { kind: string_literal, nthChild: 3 }
+    - has: { kind: string_literal, nthChild: 4 }

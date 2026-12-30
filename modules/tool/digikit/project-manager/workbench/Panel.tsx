@@ -21,6 +21,8 @@ export default function Panel(props: ModulePageProps) {
   onCleanup(() => {
     open = false;
   });
+  // asked again after each wait: the page can close while a read is out
+  const isOpen = () => open;
 
   // slot 0 is a project: test for undefined, not for a falsy slot
   const chosen = () => {
@@ -40,19 +42,23 @@ export default function Panel(props: ModulePageProps) {
     setSaving(true);
     setSaveMessage('Reading the projects…');
     try {
-      const files = [];
+      const files: { name: string; bytes: Uint8Array }[] = [];
       const failed: string[] = [];
-      for (const item of items) {
-        const read = await readProjectFile(service, item.slot, () => open);
-        if (!open) return;
-        if (read?.state === 'ok') files.push({ name: projectFileName(item.slot, read.file.name), bytes: read.file.bytes });
-        else failed.push(slotNumber(item.slot));
-      }
+      // the device keeps one project it read from its card: the page's other reads wait, or they would drop this one
+      await client.live.during(async () => {
+        for (const item of items) {
+          const read = await readProjectFile(service, item.slot, () => open);
+          if (!isOpen()) return;
+          if (read?.state === 'ok') files.push({ name: projectFileName(item.slot, read.file.name), bytes: read.file.bytes });
+          else failed.push(slotNumber(item.slot));
+        }
+      });
+      if (!isOpen()) return;
       let text = '';
       if (files.length) {
         setSaveMessage('Saving…');
         const result = await client.saveFiles(files);
-        if (!open) return;
+        if (!isOpen()) return;
         text = result.cancelled
           ? 'Save cancelled.'
           : `Saved ${result.saved} ${result.saved === 1 ? 'file' : 'files'}${result.where ? ` to ${result.where}` : ''}.`;

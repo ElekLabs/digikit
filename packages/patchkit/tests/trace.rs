@@ -24,12 +24,13 @@ fn stripped_root(dir: &Path) {
     let to = dir.join("tests/fixtures/modules/dyn-fx-gain");
     for rel in [
         "module.toml",
+        "declared_ids.txt",
         "build/gen/module_ids.h",
         "src/module.c",
         "src/dsp/dyn_fx_gain.s",
     ] {
         let text = std::fs::read_to_string(from.join(rel)).unwrap();
-        let text = if rel == "module.toml" || rel.ends_with(".h") {
+        let text = if rel == "module.toml" || rel.ends_with(".h") || rel.ends_with(".txt") {
             text
         } else {
             text.lines()
@@ -91,9 +92,12 @@ fn trace_marks_cost_nothing_when_off_and_show_when_on() {
     let dkm = Dkm::parse(&on).unwrap();
     assert!(dkm.trace, "a traced file carries the trace bit");
     assert!(on.len() > off.len());
-    // the version part is the runtime-served need, and the trace bit is not in it: the plain file (no runtime-served import) writes 0, the traced one
-    // (it imports `_dk_step`) names at least that
-    assert_eq!(Dkm::parse(&off).unwrap().runtime_min, 0);
+    // the version part is the runtime-served need, and the trace bit is not in it: the plain file (no runtime-served import) writes the floor of its
+    // declaration tables (above that of its identity entry), the traced one (it imports `_dk_step`) names at least that
+    assert_eq!(
+        Dkm::parse(&off).unwrap().runtime_min,
+        patchkit::sdkgen::declaration_tables_runtime()
+    );
     assert!(dkm.runtime_min & patchkit::dkm::FLAG_TRACE == 0);
     let dsp = patchkit::dkmdsp::DspSection::parse(&dkm.dsp).unwrap();
     assert!(

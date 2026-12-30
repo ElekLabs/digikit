@@ -7,7 +7,7 @@ import { expect, test, vi } from 'vitest';
 const fake = vi.hoisted(() => ({ spawn: vi.fn(), connect: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawn: fake.spawn }));
 vi.mock('../../../packages/control-client/src/client.ts', () => ({ connect: fake.connect }));
-import { spawnDaemon } from '../../../packages/control-client/src/daemon.ts';
+import { spawnDaemon } from '../../../packages/control-client/src/daemon/daemon.ts';
 
 function fakeDaemon(quit: () => Promise<unknown>) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-daemon-test-'));
@@ -30,9 +30,9 @@ test('a loaded daemon is given time to answer quit (its write-watch summaries ar
   try {
     const daemon = await spawnDaemon({ binary: process.execPath, runDir: dir });
     const closing = daemon.close();
-    await vi.advanceTimersByTimeAsync(120_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(child.kill).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(180_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     await closing;
     expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
   } finally {
@@ -121,6 +121,7 @@ test('startup abort kills and awaits its child while the socket handshake is pen
       .then(() => {
         rejected = true;
       });
+    await vi.waitFor(() => expect(fake.connect).toHaveBeenCalled());
     controller.abort(new Error('startup cancelled'));
     await Promise.resolve();
     expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
@@ -154,6 +155,7 @@ test('startup abort closes a client returned after cancellation', async () => {
   try {
     const started = spawnDaemon({ binary: process.execPath, runDir: dir, signal: controller.signal });
     const result = expect(started).rejects.toThrow('startup cancelled');
+    await vi.waitFor(() => expect(fake.connect).toHaveBeenCalled());
     controller.abort(new Error('startup cancelled'));
     connected(client);
     await result;

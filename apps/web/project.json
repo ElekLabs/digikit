@@ -42,6 +42,15 @@
       "outputs": ["{projectRoot}/public/gcc-wasm"],
       "options": { "command": "node apps/web/scripts/gcc-wasm-public.mjs", "cwd": "." }
     },
+    "sync": {
+      "cache": true,
+      "inputs": ["source", "jsToolchain", { "dependentTasksOutputFiles": "dist/sdk-docs/**/*" }],
+      "dependsOn": [{ "projects": ["@digi/sdkdocs"], "target": "docs" }],
+      "outputs": ["{projectRoot}/.astro"],
+      "command": "astro sync",
+      "options": { "cwd": "{projectRoot}" },
+      "description": "astro sync: writes .astro/*.d.ts (the types of astro:content), which the type-aware lint reads, so its result does not depend on whether a site build ran."
+    },
     "check": {
       "cache": true,
       "inputs": [
@@ -50,8 +59,10 @@
         "jsToolchain",
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
-        "{workspaceRoot}/{modules,runtime,services}/**/gallery/icon.svg"
+        "{workspaceRoot}/{modules,runtime,services}/**/gallery/icon.svg",
+        { "dependentTasksOutputFiles": "dist/sdk-docs/**/*" }
       ],
+      "dependsOn": [{ "projects": ["@digi/sdkdocs"], "target": "docs" }],
       "outputs": ["{projectRoot}/.astro"],
       "description": "astro check; it writes .astro/*.d.ts before it checks (the audit lists them as generated)."
     },
@@ -103,7 +114,7 @@
       }
     },
     "test-wasm": {
-      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts). Keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the TypeScript files the tests import (the closure, `webWasmImports`, with each package.json), the built wasm, the patchkit binary, the modules bundle and the dkmod fixture as dependency outputs, the module manifests and committed objects, the sources of the core objects that patchkit rebuilds when stale (`coreObjectSources`), the fixtures, sdk, devices and ports, and one hash of the stock images (`firmware-hash.mjs --stock`). Not `^production`, not the module trees.",
+      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit and dist/patchkit-tools/patchkit-tools, built by patchkit:cli and patchkit-tools:cli): the Vitest project web-wasm (tests/*.wasm.test.ts). Keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the TypeScript files the tests import (the closure, `webWasmImports`, with each package.json), the built wasm, the patchkit binary, the modules bundle and the dkmod fixture as dependency outputs, the module manifests and committed objects, the sources of the core objects that patchkit rebuilds when stale (`coreObjectSources`), the fixtures, sdk, devices and ports, and one hash of the stock images (`firmware-hash.mjs --stock`). Not `^production`, not the module trees.",
       "dependsOn": [
         "patchkit-wasm",
         {
@@ -111,7 +122,7 @@
           "target": "dkmod-export"
         },
         {
-          "projects": ["patchkit"],
+          "projects": ["patchkit", "patchkit-tools"],
           "target": "cli"
         },
         {
@@ -148,6 +159,9 @@
           "dependentTasksOutputFiles": "dist/patchkit/patchkit"
         },
         {
+          "dependentTasksOutputFiles": "dist/patchkit-tools/patchkit-tools"
+        },
+        {
           "dependentTasksOutputFiles": "dist/web-test/bundle.json"
         },
         {
@@ -181,7 +195,7 @@
     "test-compile": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo and of test/settings-a (a Workbench settings header and query codec: the generated headers come from patchkit.wasm) and of test/glyph-params (it includes dk_glyphs.h: the glyph data comes from packages/dkglyph over sdk/design in the inputs bundle and patchkit.wasm; their dkmod-export targets) compiled by WasmModuleCompiler equals the native pack output (:pack) for each device it targets, and a module of another id made from settings-a's files compiles. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
+      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo, of test/settings-page (it requires core/ui: the platform need comes from the module manifests in the inputs bundle) and of test/settings-a (a Workbench settings header and query codec: the generated headers come from patchkit.wasm) and of test/glyph-params (it includes dk_glyphs.h: the glyph data comes from packages/dkglyph over sdk/design in the inputs bundle and patchkit.wasm; their dkmod-export targets) compiled by WasmModuleCompiler equals the native pack output (:pack) for each device it targets, and a module of another id made from settings-a's files compiles. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
       "dependsOn": [
         "patchkit-wasm",
         {
@@ -209,6 +223,14 @@
           "target": "pack"
         },
         {
+          "projects": ["test/settings-page"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["test/settings-page"],
+          "target": "pack"
+        },
+        {
           "projects": ["test/glyph-params"],
           "target": "dkmod-export"
         },
@@ -224,6 +246,7 @@
         "{projectRoot}/tsconfig.json",
         "{workspaceRoot}/tests/fixtures/modules/c-demo/**/*",
         "{workspaceRoot}/tests/fixtures/modules/settings-a/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/settings-page/**/*",
         "{workspaceRoot}/tests/fixtures/modules/glyph-params/**/*",
         "{workspaceRoot}/packages/workbench-core/src/**/*",
         "{workspaceRoot}/packages/dkglyph/src/**/*",
@@ -247,6 +270,12 @@
         },
         {
           "dependentTasksOutputFiles": "dist/modules/**/settings-a.dkm"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/dkmod/test-settings-page-0.1.0.dkmod"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/modules/**/settings-page.dkm"
         },
         {
           "dependentTasksOutputFiles": "dist/dkmod/test-glyph-params-0.1.0.dkmod"

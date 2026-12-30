@@ -33,4 +33,4 @@ export const readSessions = ({ procs, cwds, worktrees, known = [], extra = {}, t
         gate: kids.some((q) => GATE.test(q.command)),
       };
     })
-    .sort((a, b) => b.ageS - a.ageS);
+    .toSorted((a, b) => b.ageS - a.ageS);

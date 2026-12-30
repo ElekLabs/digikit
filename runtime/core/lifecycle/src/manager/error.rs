@@ -45,22 +45,22 @@ pub enum LifecycleError {
     /// A service said it cannot stop now; nothing was touched.
     CannotStop { package: PackageId, status: Status },
     /// The restore of the entries answered busy (the package stays in `RestorePending`; `task`: the task the installer found not parked, its place in the port file's list), or the detach
-    /// answered pending (it stays in `Detaching`; no task); finish with `retry_pending`.
+    /// answered pending (it stays in `Detaching`; no task), or a later step of its way out answered "not yet". `step` goes on with it.
     Busy {
         package: PackageId,
         task: Option<u32>,
     },
     /// The attach of the package stayed pending for more passes than the manager allows; its closure was taken down.
     AttachTimeout { package: PackageId },
-    /// The restore failed for another reason; the package stays in `RestorePending`; finish with `retry_pending`.
+    /// The restore failed for another reason; the package stays in `RestorePending` and is held by the next `step`.
     RestoreFailed {
         package: PackageId,
         error: InstallError,
     },
-    /// A take-down waits for `retry_pending`: no other operation may run.
+    /// A take-down is not over: no other operation may run until `step` has ended it.
     RestorePending { package: PackageId },
-    /// `retry_pending` was called and no take-down waits.
-    NothingPending,
+    /// The package did not finish leaving within the pass limit (or its restore failed): it stays, with the services it needs, until a restart.
+    RestartNeeded { package: PackageId },
     /// The package is not up.
     NotLive { package: PackageId },
     /// The package is up already.

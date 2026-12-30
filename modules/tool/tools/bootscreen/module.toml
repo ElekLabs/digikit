@@ -1,7 +1,7 @@
 [module]
 id = "tools/bootscreen"
 version = "0.1.0"
-name = "Boot screen"
+name = "Boot Screen"
 category = "tools"
 type = "tool"
 author = "digikit"

@@ -4,6 +4,7 @@
 // before stays selected) and restart once. A failure names the module; the firmware flash itself is not undone.
 
 import { SEL_CEIL } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
 
 /** What the list shows of a default module. */
 export interface DefaultModuleEntry {
@@ -22,7 +23,7 @@ export function parseUnticked(json: string | null): Unticked {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
     const out: Unticked = {};
     for (const [device, ids] of Object.entries(v))
-      if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) out[device] = ids as string[];
+      if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) out[device] = ids;
     return out;
   } catch {
     return {};
@@ -43,7 +44,7 @@ export const patchSetFor = (customBootScreen: boolean): string => (customBootScr
 
 /** What the toggle says under its label. */
 export const CUSTOM_BOOT_SCREEN_HELP =
-  'Replaces the Elektron intro with black until a boot screen module takes over. Needs the Boot screens module.';
+  'Replaces the Elektron intro with black until a boot screen module takes over. Needs the Boot Screen module.';
 
 /** The text of the Default modules button. */
 export const defaultsLabel = (ticked: number): string => `Default modules (${ticked})`;
@@ -89,7 +90,43 @@ export interface DefaultProgress {
 /** The user's cancel; `isCancelled` (modules/backend.ts) knows the kind. */
 const cancelled = (): Error => Object.assign(new Error('cancelled'), { kind: 'cancelled' });
 
-const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** Throws `DefaultModuleError` for the first of `ids` that did not build (`failures`, from `DefaultOps.build`) or has no store path. The one check before an install or a card preparation. */
+export function requireBuilt(
+  ids: string[],
+  failures: Record<string, string>,
+  pathOf: (id: string) => string | undefined,
+): void {
+  for (const id of ids) {
+    if (failures[id] !== undefined) throw new DefaultModuleError(id, `it did not build: ${failures[id]}`);
+    if (!pathOf(id)) throw new DefaultModuleError(id, 'the library has no module of this id for this device');
+  }
+}
+
+/** Whether ticked `ids` put anything on a card: the one rule of when the defaults are installed, and so of when a card counts as set up. */
+export const installsDefaults = (ids: string[]): boolean => ids.length > 0;
+
+/** The selection of `prior` store paths with `added` after them, in order and without repeats. Throws past `SEL_CEIL`, blaming `blame`. */
+export function mergeSelection(prior: string[], added: string[], blame: string): string[] {
+  const paths = [...new Set([...prior, ...added])];
+  if (paths.length > SEL_CEIL)
+    throw new DefaultModuleError(blame, `the selection would hold ${paths.length} modules, the limit is ${SEL_CEIL}`);
+  return paths;
+}
+
+/** The store paths the selection holds once `ids` are enabled beside the `loaded` ones (their ids, what the runtime loaded before), in order. Throws past `SEL_CEIL`. */
+export function selectionPaths(
+  loaded: string[],
+  ids: string[],
+  pathOf: (id: string) => string | undefined,
+  blame: string,
+): string[] {
+  const path = (id: string) => pathOf(id);
+  return mergeSelection(
+    loaded.map(path).filter((p): p is string => !!p),
+    ids.map(path).filter((p): p is string => !!p),
+    blame,
+  );
+}
 
 /** Install and enable `ids`. Returns one line for each module and for the enabling; throws `DefaultModuleError` for the first that fails. */
 export async function installDefaults(
@@ -106,15 +143,12 @@ export async function installDefaults(
       return await step;
     } catch (e) {
       if ((e as { kind?: string })?.kind === 'cancelled') throw e;
-      throw e instanceof DefaultModuleError ? e : new DefaultModuleError(id, reason(e));
+      throw e instanceof DefaultModuleError ? e : new DefaultModuleError(id, errorText(e));
     }
   };
   progress({ text: 'Preparing the modules', done: 0, total });
   const failures = await ops.build(ids, (text) => progress({ text, done: 0, total }));
-  for (const id of ids) {
-    if (failures[id] !== undefined) throw new DefaultModuleError(id, `it did not build: ${failures[id]}`);
-    if (!ops.pathOf(id)) throw new DefaultModuleError(id, 'the library has no module of this id for this device');
-  }
+  requireBuilt(ids, failures, (id) => ops.pathOf(id));
   progress({ text: 'Waiting for the runtime to answer', done: 0, total });
   await wrap(ids[0]!, ops.waitForRuntime());
   const uploaded = new Set<string>();
@@ -132,12 +166,7 @@ export async function installDefaults(
     lines.push('already enabled');
     return lines;
   }
-  const paths = [...new Set([...loaded, ...ids].map((id) => ops.pathOf(id)).filter((p): p is string => !!p))];
-  if (paths.length > SEL_CEIL)
-    throw new DefaultModuleError(
-      missing[0]!,
-      `the selection would hold ${paths.length} modules, the limit is ${SEL_CEIL}`,
-    );
+  const paths = selectionPaths(loaded, ids, (id) => ops.pathOf(id), missing[0]!);
   progress({ text: `Enabling ${missing.join(', ')}: restarting the runtime`, done: ids.length + 1, total });
   await wrap(missing[0]!, ops.select(paths));
   const after = await wrap(missing[0]!, ops.restart(opts));

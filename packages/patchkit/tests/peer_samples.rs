@@ -1,6 +1,8 @@
 //! The default emulator image supplies both peer tables the packed samples service needs.
-use patchkit::{apply, module::Library, pack, port::Registry};
+use patchkit::{apply, pack, port::Registry};
 use std::path::Path;
+
+mod common;
 
 #[test]
 fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
@@ -11,24 +13,24 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
         .expect("a peer audio target");
     let registry = Registry::from_dir(&root.join("ports")).unwrap();
     // the stock image of the target's port (the hash identifies it, not the file name)
-    let raw = std::fs::read_dir(root.join("firmware"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| std::fs::read(e.path()).ok())
-        .find(|bytes| {
-            let sha = patchkit::error::sha256_hex(bytes);
-            registry
-                .ports
-                .iter()
-                .any(|p| p.port.device == target.short && p.port.syx_sha256 == sha)
-        });
-    let Some(raw) = raw else {
+    let Some(raw) = registry
+        .ports
+        .iter()
+        .find(|p| {
+            p.port.device == target.short
+                && patchkit::test_input::stock_image_paths(&root)
+                    .iter()
+                    .any(|path| {
+                        std::fs::read(path)
+                            .is_ok_and(|b| patchkit::error::sha256_hex(&b) == p.port.syx_sha256)
+                    })
+        })
+        .and_then(|p| patchkit::test_input::stock_image_by_sha(&root, &p.port.syx_sha256))
+    else {
+        patchkit::test_input::skip(&format!("a stock image for a {} port", target.short));
         return;
     };
-    let Some(lib) = Library::scan_repo_or_skip(&root) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let packed = pack::pack_module(
         &lib,
         "core/services/samples",

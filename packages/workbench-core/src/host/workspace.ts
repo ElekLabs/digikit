@@ -341,6 +341,18 @@ export interface DspReportSource {
   sha256: string;
 }
 
+/** Where the host reads a store file: the checkout's built system package, or a file of the device's library folder (`lib_read`). */
+export type StoreSource = { kind: 'package' } | { kind: 'library'; device: string; file: string };
+
+/** The plan of a card as the host takes it (`workspace_create`'s `prepared`): the store paths, where to read each, and the selection. No bytes cross the IPC. */
+export interface CardRequest {
+  files: { path: string; from: StoreSource }[];
+  /** The whole selection of the card: the folder's own entries (`LibraryHost.driveSelection`) and the plan's modules after them. */
+  selection: string[];
+  /** The card holds what the after-boot install would put on it: the host records the card as set up. */
+  setUp: boolean;
+}
+
 /** A new workspace in a new folder, with a new card for the firmware (the device's +Drive folder, else an empty card). */
 export interface CreateWorkspace {
   destination: string;
@@ -350,6 +362,8 @@ export interface CreateWorkspace {
   dsp: boolean;
   /** Whether an open restores the checkpoint (the app's default for a new workspace). */
   restoreCheckpoint?: boolean;
+  /** The files the new card holds before its first boot (`planCard`): the host reads them from its own store. */
+  prepared?: CardRequest;
 }
 
 /** A new workspace for the unsaved slot: a firmware, and a card image or +Drive folder (none: an empty card). */
@@ -359,6 +373,8 @@ export interface UnsavedWorkspace {
   runtime: boolean;
   dsp: boolean;
   restoreCheckpoint?: boolean;
+  /** As `CreateWorkspace.prepared`; none for a card the user gave. */
+  prepared?: CardRequest;
 }
 
 /** What the unsaved workspace's firmware file is now. */
@@ -373,16 +389,46 @@ export interface AddedEmulator {
   emulator: WorkspaceEmulator;
 }
 
+/** What a native menu entry is: an item (a check item where `checked` is set), a separator or a submenu. The host draws it and knows no command. */
+export type NativeMenuEntry =
+  | {
+      kind: 'item';
+      /** What a click sends back (with `arg`): the command id. */
+      id: string;
+      arg?: string;
+      label: string;
+      accelerator?: string;
+      enabled: boolean;
+      checked?: boolean;
+    }
+  | { kind: 'separator' }
+  | { kind: 'submenu'; label: string; enabled: boolean; items: NativeMenuEntry[] };
+
+/** The items the page puts at the top of a native menu (File, View), in order, replacing what it sent before. */
+export interface NativeMenuSpec {
+  menus: { title: string; items: NativeMenuEntry[] }[];
+}
+
+/** A click on a native item: the command id and argument its entry carried. */
+export interface NativeMenuCommand {
+  id: string;
+  arg?: string;
+}
+
+/** The page's answer to a quit: stay; quit, all that was to be kept is kept; or quit and the host keeps the tracked document and card. */
+export type QuitDecision = 'stay' | 'quit' | 'keep';
+
 export interface WorkspaceHost {
-  onAction?(receive: (action: string) => void): Promise<() => void>;
-  /** The native File menu's workspace items, each enabled or not by id (the planner's answer per command); an id not sent keeps its state. */
-  setActionStates?(states: Record<string, boolean>): Promise<void>;
+  /** A click in the native menu (macOS): the command and its argument. The returned function stops listening. */
+  onMenuCommand?(receive: (command: NativeMenuCommand) => void): Promise<() => void>;
+  /** The native menu's items, all at once (macOS): the page sends the whole spec whenever a state, a check or the recent list changes. */
+  setMenu?(spec: NativeMenuSpec): Promise<void>;
   /**
    * The app is asked to close or quit (the window's close button; Cmd+Q on macOS): the host holds the request back and calls `decide`, the
    * page's answer to whether the app may quit now (after it asked the user and saved). A host that gets no call back in time quits anyway.
    * The returned function stops listening.
    */
-  onQuitRequested?(decide: () => Promise<boolean>): Promise<() => void>;
+  onQuitRequested?(decide: () => Promise<QuitDecision>): Promise<() => void>;
   pick(kind: 'open' | 'save' | 'export' | 'image' | 'folder', name?: string): Promise<string | null>;
   open(file: string): Promise<SavedWorkspace>;
   /** A new workspace (a new card, nothing else): its folder, read as an open gives it. A copy of an open workspace is `saveAs`. */
@@ -415,6 +461,8 @@ export interface WorkspaceHost {
   openSlot(): Promise<SavedWorkspace>;
   /** Replace the unsaved slot with a new empty workspace (Close of the slot). */
   resetSlot(): Promise<SavedWorkspace>;
+  /** The store paths the +Drive folder of `device` selects (none without a folder): the selection a card prepared from it keeps ahead of the plan's modules. */
+  driveSelection(device: string): Promise<string[]>;
   /** Replace the unsaved slot with a new workspace; its card is built from the firmware and `card`. */
   createUnsaved(input: UnsavedWorkspace): Promise<SavedWorkspace>;
   /** The digest of the mounted card's state; a checkpoint of it is named by it (the document's `checkpoint`). */
@@ -445,10 +493,6 @@ export interface WorkspaceHost {
   revealCard(root: string, document: WorkspaceDocument): Promise<void>;
   /** What the unsaved workspace's firmware file is now; the document takes it as an edit that drops the image pin. */
   refollow(root: string): Promise<FollowedFirmware>;
-  /** The native View menu's commands (macOS): the ids of `view-commands.ts`. The returned function stops listening. */
-  onViewAction?(receive: (action: string) => void): Promise<() => void>;
-  /** The check marks of the native View menu's pane items (macOS), by pane id: the page tells the host what it shows. */
-  setViewChecks?(checks: Record<string, boolean>): Promise<void>;
   /** Show the workspace's firmware file in the system's file manager. */
   revealFirmware(root: string): Promise<void>;
   /** The working folder's document of workspace `id`; the page takes it as its edits. Its card files are found there by a mount. */

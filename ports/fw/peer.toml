@@ -46,6 +46,25 @@ mark = "O"
 users = ["core/peer-image"]
 doc = "The `lea <NOR read>,A2` of the peer thread; the hook loads A2 with the wrapper that has the same stack signature and continues after the site."
 
+# The stock machine stage of the peer's audio interrupt FUN_40000934 (finding 196). Both anchors are in the peer space (`cf_peer_words`: the peer program shares MAIN's
+# address range, `[container] cf2_base` of devices/syntakt.toml says where it loads).
+[[fn]]
+name = "cf.peer.fn.machine_render"
+cpu = "cf"
+sig = "void (i32 *buf, u8 *rec, u32 start, u32 release)"
+rule.st = { kind = "cf_peer_words", as = "code", words = [0x4fefffd0, 0x202f003c, 0x48d77cfc, 0x246f0038, 0x2f40002c, 0x2e2f0040], offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/peer-audio"]
+doc = "st-1.42 0x40004324 (peer program): FUN_40004324(buf, rec, start, release), the stock machine stage. buf is the eight output lanes (0x80003840, 0x80 bytes each), rec the eight records (0x80003c40, 0x8e bytes each), start = start & ~kill, release = release | kill. The four arguments stay on the stack for the caller to pop. The stock gain stage, the pair stage, the filter and the amp run on the lanes after it returns."
+
+[[site]]
+name = "cf.peer.site.machine_render_operand"
+cpu = "cf"
+rule.st = { kind = "cf_peer_words", as = "code", words = [0x48798000, 0x3c404879, 0x80003840, 0x4eb94000, 0x43244879, 0x80003c40], offset = 0xe, len = 4 }
+mark = "D"
+users = ["core/peer-audio"]
+doc = "st-1.42 0x40000a36 (peer program): the 4-byte absolute operand of the `jsr FUN_40004324.l` at 0x40000a34 in the audio interrupt (arguments pushed from 0x40000a28: record 0x80003c40, lanes 0x80003840). core/peer-audio replaces it with its wrapper, which calls the stock machine stage first."
+
 # The MAIN-to-peer frame as the peer holds it (docs/findings/173-syntakt-peer-frame-layout.md): MAIN builds 0x1b0 bytes at 0x80002000 and sends them to the link window,
 # the peer's interrupt handler copies them to 0x80008000 (the address is `[adapter.peer_audio] stock_frame` of devices/syntakt.toml). Big-endian halfwords and words.
 # The structs hold layout only, so they have no rule and no per-version value: the layout is that of Syntakt OS 1.42 (the only peer firmware).
@@ -76,3 +95,16 @@ cpu = "cf"
 mark = "D"
 users = ["core/peer-audio"]
 doc = "The 0x1b0-byte MAIN-to-peer frame of eight digital voices (bit v of a mask is voice v): `voice` the knob words, `note` the smoothed note << 16 (127 is 0x7f0000; transpose and portamento in, TUNE not), `velocity` the event velocity 1..127 << 8, `start` the voices that trig this tick, `release` the voices that release or are stolen this tick, `kill` the choked voices (the low byte of the halfword at 0x182), `kill_mute` the killed or muted voices. Bytes 0xa0..0x14f (filter and amp words), 0x184..0x1a7 and 0x1a9..0x1af are not read by digikit."
+
+# One of the eight per-voice records that the audio interrupt builds from the frame before the machine stage (finding 196): 0x8e bytes each at 0x80003c40, the machine
+# stage's second argument. The voice host reads only the stock gain stage's level word.
+[[struct]]
+name = "cf.peer.struct.PeerRecord"
+size = 0x8e
+fields = [
+  { name = "level", off = 0x50, type = "u16" },
+]
+cpu = "cf"
+mark = "D"
+users = ["core/peer-audio"]
+doc = "The per-voice record of the peer audio interrupt (0x8e bytes, 8 of them from 0x80003c40). `level` is the halfword at +0x50, the copy of frame word 9 (knob position 7, index 26): the stock gain stage FUN_4000112c scales the voice lane by 0.153 + 0.847 * min(1, 2 (level / 32768)^2), so 0 plays the lane at -16.3 dB and the knob top 0x7f00 at -0.1 dB."

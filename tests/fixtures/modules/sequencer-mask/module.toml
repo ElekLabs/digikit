@@ -1,0 +1,23 @@
+[module]
+id = "test/sequencer-mask"
+version = "0.1.0"
+name = "Sequencer mask"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: owns every voice track for trig shaping and rests steps 5 and 13 of each pass, the first pass of every start included, so the trig keys of a rested step show the sequencer service look (the LED test)"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/sequencer-mask`).
+[[object]]
+path = "build/sequencer-mask.dko.json"
+sources = ["src/c/sequencer_mask.c"]
+place = "cf.expansion"

@@ -1,0 +1,1666 @@
+[[import]]
+name = "dk_alloc"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void *(u32 size)"
+doc = "Gets a block of memory for your module from the module arena. The block is on a 16-byte boundary and is not set to zero. The arena is small: use `dk_fw_alloc` for large blocks."
+params = { size = "the number of bytes" }
+returns = "the block, or NULL when `size` is 0 or no free block is large enough"
+
+[[import]]
+name = "dk_free"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void (void *p)"
+doc = "Frees a block of `dk_alloc`. An address that is not such a block does nothing."
+params = { p = "a block from `dk_alloc`" }
+
+[[import]]
+name = "dk_log"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void (u32 level, const char *msg, u32 value)"
+doc = "Writes a message and a number to the log of the runtime. See <dk/core/log.h>."
+params = { level = "0 error, 1 warning, 2 information, 3 debug, 4 trace; a larger number counts as 4", msg = "the message, ended by NUL; only the first 23 characters are kept", value = "a number to store with the message" }
+
+[[import]]
+name = "dk_log_event"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void (u32 kind, u32 flags, const u32 *a)"
+doc = "Writes one event to the log, as the runtime does for its own events. See <dk/shared/log_kinds.h>."
+params = { kind = "the kind of the event, a `DK_LOG_*` value", flags = "the flags of the event; DK_LOG_F_KEEP keeps it in a second, small log. The source is your module unless the flags name another", a = "five words of data" }
+
+[[import]]
+name = "dk_sink_set"
+service = "runtime"
+at = "resident"
+since = "0.7.1"
+context = "any"
+sig = "i32 (u32 channel, u8 *sink)"
+doc = "Gives the runtime a function of your module that receives the log events or the time measurements. The function runs in the task that produces the event, with interrupts off. It must be short, must not wait and must not log. Each channel has one owner. The runtime removes the function after your `fini`. See <dk/core/sink.h>."
+params = { channel = "DK_SINK_LOG: `void sink(const dk_log_ev *e)` for each log event. DK_SINK_SPAN: `void sink(const dk_span *s)`; use `dk_span_sink_set` for it, because a span needs a clock", sink = "your function, or 0 to remove it" }
+returns = "0, or a negative error: DK_E_RANGE (no such channel), DK_E_CONTEXT (no module code runs) or DK_E_BUSY (another module owns the channel)"
+
+[[import]]
+name = "dk_span_sink_set"
+service = "runtime"
+at = "resident"
+since = "0.8.1"
+context = "any"
+sig = "i32 (u8 *emit, u8 *clock)"
+doc = "Takes the span channel, as `dk_sink_set` does with DK_SINK_SPAN, and sets the clock that the runtime reads for the spans. The runtime reads the clock before and after a call that it measures, and gives the difference to your function. From runtime 0.11.3, the span also has the first reading, `start_tick`. Check the runtime version against DK_SPAN_START_TICK_VERSION before you read it. See <dk/core/sink.h>."
+params = { emit = "your function, or 0 to remove it", clock = "`u32 clock(void)`, a counter that runs freely and wraps; 0 with `emit` 0" }
+returns = "0, or a negative error: DK_E_CONTEXT (no module code runs) or DK_E_BUSY (another module owns the channel)"
+
+[[import]]
+name = "dk_time_blocks"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "u32 ()"
+doc = "Reads the audio block clock, which counts 1500 blocks a second and wraps. Use it to measure time. See <dk/core/time.h>."
+returns = "the number of blocks, or 0 when the image has no block counter"
+
+[[import]]
+name = "dk_fw_alloc"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void *(u32 size)"
+doc = "Gets a block of memory from the firmware. Use it for large blocks. Free it with `dk_fw_free`."
+params = { size = "the number of bytes" }
+returns = "the block, or NULL when memory is full"
+
+[[import]]
+name = "dk_fw_free"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void (void *p)"
+doc = "Frees a block of `dk_fw_alloc`."
+params = { p = "a block from `dk_fw_alloc`" }
+
+[[import]]
+name = "dk_fw_block_read"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "i32 (u32 sector, u32 bytes, void *buf)"
+doc = "Reads sectors of the card with the firmware read call. It can read the whole card, not only the digikit store."
+params = { sector = "the first sector", bytes = "the number of bytes, a multiple of 512", buf = "receives the data" }
+returns = "0, or another value on an error"
+
+[[import]]
+name = "dk_files_read"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_files *files, const char *path, void *buf, u32 cap)"
+doc = "Reads a file of the digikit store into your buffer. The call waits for the card. Call it from `init` or the UI task."
+params = { files = "the file handle, from `dk_files_open`", path = "the path of the file in the store", buf = "receives the file", cap = "the size of `buf` in bytes" }
+returns = "the size of the file, or a negative error. DK_E_NOT_FOUND: no file, or a folder. DK_E_SEL_PATH: empty path. DK_E_TOO_BIG: path over 159 bytes, or the file is larger than `buf`. DK_E_BUSY: the store is in use. Try again. DK_E_SHA: the file data is damaged."
+
+[[import]]
+name = "dk_host_register"
+service = "runtime"
+at = "imports"
+since = "0.7.0"
+context = "init"
+sig = "i32 (u32 first, u32 count, host_cmd_fn fn)"
+doc = "Registers the SysEx commands `first` to `first + count - 1` of your module. They are free again when your module is unloaded. See <dk/platform/host.h>."
+params = { first = "the first command number", count = "the number of commands", fn = "the function that handles the commands" }
+returns = "0, or DK_E_CMD_RANGE when `fn` is NULL, the commands are not in a range for modules, they overlap other commands or no entry is free; DK_E_CONTEXT when a service calls it"
+
+[[import]]
+name = "dk_module_ctx_device"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "any"
+sig = "u32 (dk_module_ctx *ctx)"
+doc = "Returns which device the module runs on."
+params = { ctx = "the context of your module" }
+returns = "the device number: 1 (Digitakt II), 2 (Digitone II) or 3 (Syntakt), or 0 when `ctx` is not a context"
+
+[[import]]
+name = "dk_module_ctx_runtime_version"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "any"
+sig = "u32 (dk_module_ctx *ctx)"
+doc = "Returns the version of the runtime."
+params = { ctx = "the context of your module" }
+returns = "the version as major << 16 | minor << 8 | patch, or 0 when `ctx` is not a context"
+
+[[import]]
+name = "dk_workbench_register"
+service = "runtime"
+at = "module_ui"
+since = "0.11.4"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, const u8 *descriptor, u32 size)"
+doc = "Registers the settings of your module for the Workbench. Call it one time in `init`. The runtime copies the description. Version 1 holds text and file name settings. Version 2 also holds integer, boolean and choice settings, and needs runtime 0.13.4. The module authoring guide shows the format. While project settings are active, the Workbench can only read the settings: change them in the device menu."
+params = { ctx = "the context of your module", descriptor = "the description of the settings", size = "the size of the description in bytes, at most 512" }
+returns = "0, or a negative error: DK_E_CONTEXT (not your own context, or not in `init`), DK_E_FORMAT (wrong description) or DK_E_STATE (registered already)"
+
+[[import]]
+name = "dk_workbench_register_queries"
+service = "runtime"
+at = "module_ui"
+since = "0.13.5"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, const dk_workbench_query *table, u32 count)"
+doc = "Registers the queries that the Workbench can send to your module. Call it one time in `init`, after `dk_workbench_register`. The runtime does not copy the table: it must stay valid while the module is loaded. See <dk/runtime/query.h>."
+params = { ctx = "the context of your module", table = "the query table: `count` entries of `dk_workbench_query`, on a 2-byte boundary, with `method` in rising order from 1. Each `call` runs in the UI task", count = "the number of entries, 1 to 16" }
+returns = "0, or a negative error. DK_E_CONTEXT: not your own context, or not in `init`. DK_E_FORMAT: wrong table. DK_E_STATE: registered already, or no settings are registered."
+
+[[import]]
+name = "dk_settings_open"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_settings **out)"
+doc = "Gives the settings handle of your module. Call it in `init`. Each call gives the same handle. See <dk/platform/settings.h>."
+params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
+returns = "0, or a negative error: DK_E_NOT_FOUND (not in `init`) or DK_E_CONTRACT (wrong context, or `out` is NULL)"
+
+[[import]]
+name = "dk_settings_get"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_settings *s, const char *key, void *out, u32 cap)"
+doc = "Reads the value of a key. With the `project` service, you get the value of the current project when the project has one."
+params = { s = "the settings handle, from `dk_settings_open`", key = "the key, ended by NUL", out = "receives the value", cap = "the size of `out` in bytes" }
+returns = "the length of the value (0 is possible), or a negative error. DK_E_SET_NOKEY: no value. DK_E_SET_VALUE: `out` is too small, and nothing is written. DK_E_SET_KEY: wrong handle or key. DK_E_SET_OFF: no settings store on this card."
+
+[[import]]
+name = "dk_settings_put"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_settings *s, const char *key, const void *value, u32 len)"
+doc = "Saves a value under a key. The runtime writes to the card 2 s after the last change. With the `project` service, the value also goes to the current project, and is in its file after the next save of the project. Do not call it from a host command handler."
+params = { s = "the settings handle, from `dk_settings_open`", key = "the key, ended by NUL", value = "the value", len = "the length of the value, 0 to 1024 bytes" }
+returns = "0, or a negative error: DK_E_SET_KEY, DK_E_SET_VALUE (too long), DK_E_SET_FULL (the store is full) or DK_E_SET_OFF"
+
+[[import]]
+name = "dk_settings_remove"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_settings *s, const char *key)"
+doc = "Removes a key and its value. Do not call it from a host command handler."
+params = { s = "the settings handle, from `dk_settings_open`", key = "the key, ended by NUL" }
+returns = "0 (also when the key was not there), or a negative error: DK_E_SET_KEY or DK_E_SET_OFF"
+
+[[import]]
+name = "dk_files_open"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_files **out)"
+doc = "Gives the file handle of your module. Call it in `init`. Each call gives the same handle."
+params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
+returns = "0, or a negative error: DK_E_NOT_FOUND (not in `init`) or DK_E_CONTRACT (wrong context, or `out` is NULL)"
+
+[[import]]
+name = "dk_files_list"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_files *f, u32 root, const char *path, files_event_fn notify, void *arg)"
+doc = "Starts a listing of the folder `path`. It copies the request and does not wait for the card. A new call ends the listing that the handle had before. Get the entries with `dk_files_poll`."
+params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the folder from the root, \"\" for the root; no \"/\" at the start or end, no empty, \".\" or \"..\" part, no control character. At most 159 bytes in the store, 254 for samples on the Digitakt II, and 151 on the Digitone II and the Syntakt", notify = "NULL, or a function that the UI task calls later when entries can be ready; one call can stand for more than one entry", arg = "given to `notify`; it must stay valid until the listing ends" }
+returns = "a ticket above 0, or a negative error. DK_E_SEL_PATH: bad path. DK_E_TOO_BIG: path too long. DK_E_FORMAT: unknown root. DK_E_NOT_FOUND: bad handle. DK_E_BUSY: two listings are open. Also DK_E_NOMEM."
+
+[[import]]
+name = "dk_files_poll"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_files *f, u32 ticket, void *out, u32 capacity)"
+doc = "Gets the next entry of a listing. It does not wait. The listing is released when you do not poll it for 10 seconds."
+params = { f = "the file handle, from `dk_files_open`", ticket = "the ticket from `dk_files_list`", out = "receives one `dk_file_entry`; changed only when the call returns DK_FILES_ROW", capacity = "the size of `out` in bytes, at least 304" }
+returns = "DK_FILES_PENDING (try again later), DK_FILES_ROW (one entry), DK_FILES_END, or a negative error. DK_E_FORMAT: `out` is NULL or too small. DK_E_NOT_FOUND: old ticket. DK_E_LOST: released after 10 seconds. Also an error from the listing of the folder."
+
+[[import]]
+name = "dk_files_cancel"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_files *f, u32 ticket)"
+doc = "Ends a listing. Its entries and its pending `notify` call are dropped. It does not wait."
+params = { f = "the file handle, from `dk_files_open`", ticket = "the ticket from `dk_files_list`" }
+returns = "0, or DK_E_NOT_FOUND for an old ticket"
+
+[[import]]
+name = "dk_files_create"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "io-step"
+sig = "i32 (dk_files *f, u32 root, const char *path, u32 size, const void *hash4, u32 flags)"
+doc = "Opens the write session for a new file. Call it in an I/O step. The session belongs to your module. The runtime aborts it when the job ends, when the module is unloaded, or after 20 seconds with no write. With DK_FILE_REPLACE, the old file stays complete and readable until `dk_files_close` puts the new file in its place. Do not delete it first. With DK_FILE_DEFER, the closed file is pending: it is not listed and cannot be read until `dk_files_commit`, or until the runtime commits it. A power cut loses pending files only. When 16 files or 16 MiB are pending, this call commits them first. For samples on the Digitakt II, `size` and `hash4` differ: see the parameters. The call creates missing folders, and ignores DK_FILE_DEFER."
+params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the path of the file from the root, at most 159 bytes; for samples on the Digitone II and the Syntakt at most 151", size = "the size of the file in bytes; for samples on the Digitakt II, without the 16 zero bytes that the firmware stores after each file", hash4 = "NULL, or the file hash that you expect, 4 bytes, high byte first; `dk_files_close` checks it. For samples on the Digitakt II, it is the hash of the data and the 16 zero bytes", flags = "0, DK_FILE_REPLACE, DK_FILE_DEFER or both" }
+returns = "a handle above 0, or a negative error. DK_E_BUSY: a write session is open or the store is in use. Try again. DK_E_EXISTS: the file exists and DK_FILE_REPLACE is not set. DK_E_FILE_IN_USE: the old file is being read. Try again later. Also DK_E_PATH or DK_E_FULL. DK_E_CONTRACT: unknown root or flag, or no +Drive write support. Also DK_E_NOSTORE, DK_E_INUSE or DK_E_WRITE. DK_E_CONTEXT: not in an I/O step."
+
+[[import]]
+name = "dk_files_write"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "io-step"
+sig = "i32 (dk_files *f, i32 h, u32 offset, const void *buf, u32 len)"
+doc = "Writes the next part of the file. Call it in an I/O step. You can use `buf` again when the call returns."
+params = { f = "the file handle, from `dk_files_open`", h = "the handle from `dk_files_create`", offset = "the position in the file: the number of bytes written before this call", buf = "the data, on a 16-byte boundary", len = "the number of bytes: a multiple of 512, except for the last part of the file" }
+returns = "0, or a negative error. DK_E_BUSY: nothing was written. Return DK_IO_MORE and call again with the same arguments. DK_E_STATE: no such session. Also DK_E_OFFSET. DK_E_LENGTH: bad `len`, or more than `size` bytes. DK_E_CONTRACT: `buf` not on a 16-byte boundary. Also DK_E_WRITE or DK_E_CONTEXT."
+
+[[import]]
+name = "dk_files_close"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "io-step"
+sig = "i32 (dk_files *f, i32 h, void *hash_out)"
+doc = "Completes the file. It checks that `size` bytes were written, reads the file back to check it, and then puts it in the store. A file from DK_FILE_DEFER becomes pending instead. A power cut before the call returns 0 leaves the old state. A large sample file on the Digitakt II can take seconds."
+params = { f = "the file handle, from `dk_files_open`", h = "the handle from `dk_files_create`", hash_out = "NULL, or 4 bytes that receive the file hash of the data; also set on DK_E_HASH" }
+returns = "0, or a negative error. DK_E_LENGTH: fewer than `size` bytes. DK_E_HASH: the data does not match `hash4`, or the card read does not match. DK_E_FILE_IN_USE: the old file is being read. DK_E_STATE: no such session. Also DK_E_WRITE, DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_CONTEXT or DK_E_BUSY. The session ends on each result except DK_E_BUSY, DK_E_CONTEXT and DK_E_STATE."
+
+[[import]]
+name = "dk_files_abort"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "io-step"
+sig = "i32 (dk_files *f, i32 h)"
+doc = "Ends the write session and drops the new file. An old file of the same path does not change. Call it in an I/O step."
+params = { f = "the file handle, from `dk_files_open`", h = "the handle from `dk_files_create`" }
+returns = "0, or a negative error: DK_E_STATE (no such session), DK_E_BUSY (try again), DK_E_CONTEXT"
+
+[[import]]
+name = "dk_files_delete"
+service = "runtime"
+at = "entry"
+since = "0.7.0"
+context = "io-step"
+sig = "i32 (dk_files *f, u32 root, const char *path)"
+doc = "Deletes a file or an empty folder. Call it in an I/O step, when no write session is open."
+params = { f = "the file handle, from `dk_files_open`", root = "DK_FILES_STORE or DK_FILES_SAMPLES", path = "the path from the root" }
+returns = "0, or a negative error. DK_E_NOFILE: no such file. DK_E_BUSY: a write session is open or the store is in use. DK_E_FILE_IN_USE: the file is being read. Try again later. Also DK_E_PATH. DK_E_CONTRACT: unknown root or no +Drive write support. Also DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE or DK_E_CONTEXT."
+
+[[import]]
+name = "dk_files_commit"
+service = "runtime"
+at = "entry"
+since = "0.8.3"
+context = "io-step"
+sig = "i32 (dk_files *f)"
+doc = "Puts all pending files of your module in the store in one step. A power cut leaves all of them or none. Call it in an I/O step. The runtime also does this 1 second after the last file call of any module, when the job ends and when the module is unloaded. A pending file that replaces a file that is being read stays pending. For samples on the Digitakt II, this call also completes the update of the +Drive file table."
+params = { f = "the file handle, from `dk_files_open`" }
+returns = "0, or a negative error: DK_E_BUSY (try again), DK_E_FILE_IN_USE (no pending file could be committed), DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE, DK_E_CONTEXT. Files stay pending after an error"
+
+[[import]]
+name = "dk_files_pending"
+service = "runtime"
+at = "entry"
+since = "0.8.3"
+context = "io-step"
+sig = "i32 (dk_files *f)"
+doc = "Returns the number of pending files of your module. Call it in an I/O step. Sample files on the Digitakt II are never pending."
+params = { f = "the file handle, from `dk_files_open`" }
+returns = "the number of files, or DK_E_CONTEXT when not in an I/O step"
+
+[[import]]
+name = "dk_io_post"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "i32 (io_step_fn step, io_done_fn done, void *arg)"
+doc = "Starts an I/O job. `step(arg)` runs on the I/O task until it returns 0 or a negative error. `done(arg, status)` then runs one time in the UI task. Call it from task code, not from an interrupt. See <dk/platform/io.h>."
+params = { step = "the step function; it returns DK_IO_MORE, DK_IO_WAIT, 0 or a negative error", done = "called with the result, or NULL", arg = "given to `step` and `done`" }
+returns = "the job id, above 0, or a negative error. DK_E_CONTRACT: no `step`. DK_E_BUSY: all 8 jobs are in use. DK_E_NOT_FOUND: the I/O task cannot start."
+
+[[import]]
+name = "dk_io_cancel"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "i32 (i32 id)"
+doc = "Cancels an I/O job of your module. A job that waits does not run again. A job that runs stops after its step returns. `done` gets DK_IO_E_CANCELLED."
+params = { id = "the job id, from `dk_io_post`" }
+returns = "0, or DK_E_NOT_FOUND"
+
+[[import]]
+name = "dk_io_wake"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "isr"
+sig = "void (i32 id)"
+doc = "Wakes a job whose step returned DK_IO_WAIT. An interrupt handler or any task can call it. A wrong id does nothing."
+params = { id = "the job id, from `dk_io_post`" }
+
+[[import]]
+name = "dk_helper_run"
+service = "runtime"
+at = "resident"
+since = "0.8.3"
+context = "io-step"
+sig = "i32 (helper_fn work, void *arg)"
+doc = "Runs `work(arg)` on the helper task, while your I/O step does something that waits, such as `dk_files_write`. `work` only computes: it calls no import, does not wait and uses at most 4 KiB of stack. There is one run at a time. Call `dk_helper_wait` in the same step. The runtime waits for a run that the step did not collect. See <dk/platform/io.h>."
+params = { work = "the function to run", arg = "given to `work`" }
+returns = "0, or a negative error. DK_E_BUSY: a run is in progress. Call `work` yourself. DK_E_NOT_FOUND: no helper task. Call `work` yourself. DK_E_CONTRACT: no function. DK_E_CONTEXT: not in an I/O step."
+
+[[import]]
+name = "dk_helper_wait"
+service = "runtime"
+at = "resident"
+since = "0.8.3"
+context = "io-step"
+sig = "i32 ()"
+doc = "Waits until the run of `dk_helper_run` is complete. See <dk/platform/io.h>."
+returns = "0, or a negative error: DK_E_STATE (your module has no run) or DK_E_CONTEXT (not in an I/O step)"
+
+[[import]]
+name = "dk_job_post"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (job_step_fn step, job_done_fn done, void *arg)"
+doc = "Starts a background job. `step(arg)` runs on a background task until it returns 0 or a negative error. `done(arg, status)` then runs one time in the UI task. See <dk/platform/job.h>."
+params = { step = "the step function; it returns DK_JOB_MORE (run again), 0 or a negative error", done = "called with the result, or NULL", arg = "given to `step` and `done`" }
+returns = "the job id, above 0, or a negative error. DK_E_BUSY: all 24 job entries are in use; all modules and the runtime share them. DK_E_CONTRACT: no `step`."
+
+[[import]]
+name = "dk_job_cancel"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (u32 id)"
+doc = "Cancels a background job of your module. A job that waits does not run again. A job that runs stops after its current step. `done` gets DK_JOB_E_CANCELLED."
+params = { id = "the job id, from `dk_job_post`" }
+returns = "0, or DK_E_NOT_FOUND"
+
+[[import]]
+name = "dk_hash32_init"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void (void *state)"
+doc = "Starts a file hash. See <dk/platform/hash32.h>."
+params = { state = "your `dk_hash32`, 28 bytes on a 4-byte boundary" }
+
+[[import]]
+name = "dk_hash32_update"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void (void *state, const void *p, u32 n)"
+doc = "Adds bytes to a file hash."
+params = { state = "the state from `dk_hash32_init`", p = "the bytes", n = "the number of bytes" }
+
+[[import]]
+name = "dk_hash32_finish"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "u32 (void *state)"
+doc = "Completes a file hash. Call `dk_hash32_init` before you use the state again."
+params = { state = "the state" }
+returns = "the hash with bit 0 set, the value that the store keeps"
+
+[[import]]
+name = "dk_intro_take"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "init"
+sig = "i32 (intro_frame_fn frame, intro_done_fn done, void *arg, u32 ticks)"
+doc = "Replaces the boot animation of the firmware with yours. Call it in `init`. See <dk/platform/intro.h>."
+params = { frame = "returns the 1024-byte bitmap of a tick, or NULL to end the animation", done = "runs one time after the animation, or NULL", arg = "given to `frame` and `done`", ticks = "the number of ticks, 1 to 300; 30 ticks are 1 second" }
+returns = "0, or a negative error. DK_E_NOT_FOUND: not in `init`. DK_E_CONTRACT: no `frame`, or wrong `ticks`. DK_E_BUSY: another module has the animation. DK_E_BOOT_ONLY: the animation is over."
+
+[[import]]
+name = "dk_record_add"
+service = "runtime"
+at = "collect"
+since = "0.8.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, u32 service, u32 kind, const void *bytes, u32 len)"
+doc = "Declares one record of a service, for a kind that the service marks as generic. Use the typed function of <dk/shared/records.h> when there is one. The bytes are copied. The service checks the record when your module load is complete."
+params = { ctx = "the context of your module", service = "the service, a `DK_RECORD_SERVICE_*` value", kind = "the kind, a `DK_RECORD_KIND_*` value", bytes = "the record without its 8-byte header", len = "the number of bytes" }
+returns = "0, or a negative error: DK_E_CONTEXT (not in `init`), DK_E_FORMAT (unknown or wrong kind, or wrong length) or DK_E_DECL_FULL (too many records)"
+
+[[import]]
+name = "dk_service_declare_kind"
+service = "runtime"
+at = "collect"
+since = "0.8.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, u32 kind, u32 len, const void *handler)"
+doc = "For a service module: declares a record kind that the service owns. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND."
+params = { ctx = "the context of your module", kind = "the record kind", len = "the length of the whole record, with its 8-byte header", handler = "the function that handles the records" }
+returns = "0, or a negative error: DK_E_CONTEXT (not in `init`) or DK_E_DECL_FULL"
+
+[[import]]
+name = "dk_service_declare_slot"
+service = "runtime"
+at = "collect"
+since = "0.8.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, u32 slot, u32 flags, const void *entry)"
+doc = "For a service module: declares a slot that the service takes, and the function that fills it. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND."
+params = { ctx = "the context of your module", slot = "the slot", flags = "the flags of the slot", entry = "the function" }
+returns = "0, or a negative error: DK_E_CONTEXT (not in `init`) or DK_E_DECL_FULL"
+
+[[import]]
+name = "dk_service_declare_hook"
+service = "runtime"
+at = "collect"
+since = "0.8.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, u32 site, const void *entry)"
+doc = "For a service module: declares a firmware hook that the service takes, and the function that runs there. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND."
+params = { ctx = "the context of your module", site = "the hook site", entry = "the function" }
+returns = "0, or a negative error: DK_E_CONTEXT (not in `init`) or DK_E_DECL_FULL"
+
+[[import]]
+name = "dk_service_declare_export"
+service = "runtime"
+at = "collect"
+since = "0.8.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, u32 name_hash, const void *entry)"
+doc = "For a service module: declares a function that other modules can call. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND."
+params = { ctx = "the context of your module", name_hash = "the FNV-1a 32-bit hash of the function name", entry = "the function" }
+returns = "0, or a negative error: DK_E_CONTEXT (not in `init`) or DK_E_DECL_FULL"
+
+[[import]]
+name = "dk_service_declare_resource"
+service = "runtime"
+at = "collect"
+since = "0.8.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, u32 resource, u32 limit)"
+doc = "For a service module: declares a resource that the service adds, and its limit. The runtime compares it with the header table of the service file. A difference refuses the module with DK_E_DECL_KIND."
+params = { ctx = "the context of your module", resource = "the resource", limit = "the limit" }
+returns = "0, or a negative error: DK_E_CONTEXT (not in `init`) or DK_E_DECL_FULL"
+
+[[import]]
+name = "dk_debug_peek"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "u32 (u32 i, u32 *out)"
+doc = "Returns the RAM ranges that the device allows a debug module to read. See <dk/platform/debug.h>."
+params = { i = "the number of a range, from 0", out = "receives the start and the end of range `i`, the end not included; not written when `i` is too large" }
+returns = "the number of ranges"
+
+[[import]]
+name = "dk_debug_span_clock"
+service = "runtime"
+at = "resident"
+since = "0.8.1"
+context = "any"
+sig = "u32 (u32 *out_hz)"
+doc = "Returns the profiling clock of the device: a 32-bit counter that runs freely. Only read it. See <dk/platform/debug.h>."
+params = { out_hz = "receives the frequency in Hz when there is a clock, or NULL" }
+returns = "the address of the counter, or 0 when the device has none"
+
+[[import]]
+name = "dk_debug_poll"
+service = "runtime"
+at = "resident"
+since = "0.8.2"
+context = "any"
+sig = "u32 (u32 slot, u32 *out_fn)"
+doc = "Returns the owner of one of the poll functions of the runtime, for a profiler."
+params = { slot = "the poll slot, 0 to 3", out_fn = "receives the address of the function when the slot is used, or NULL" }
+returns = "0 for an empty or wrong slot. 1 + the record number of the module that holds the function, or 0xff for a function of the firmware image"
+
+[[import]]
+name = "dk_dsp_stats_ctl"
+service = "runtime"
+at = "dsp_stats"
+since = "0.10.2"
+context = "any"
+sig = "i32 (u32 on, u32 clear)"
+doc = "Starts or stops the DSP counters. Only the module that owns the span channel (`dk_span_sink_set`) can call it. See <dk/core/trace.h>."
+params = { on = "1 starts the counters, 0 stops them", clear = "the clear number: the DSP clears the counters when it changes" }
+returns = "0, or a negative error: DK_E_CONTEXT (no module code runs) or DK_E_BUSY (you do not own the span channel)"
+
+[[import]]
+name = "dk_dsp_stats_read"
+service = "runtime"
+at = "dsp_stats"
+since = "0.10.2"
+context = "any"
+sig = "u32 (u32 *out, u32 max)"
+doc = "Copies the newest complete set of DSP counters. A set is 100 words: 4 header words, then 16 rows of 6 words. It is all zeros when there is no set. After it come 3 words: the sets published, the sets ended by a gap and the records ignored. See <dk/core/trace.h>."
+params = { out = "receives the words", max = "the size of `out` in words; at most 103 words are copied" }
+returns = "the number of the set, which grows with each set, or 0 when no set is complete since the last clear"
+
+[[import]]
+name = "dk_debug_track_type"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (u32 track)"
+doc = "Returns the machine type of a track of the active kit."
+params = { track = "the track, 0 to 15" }
+returns = "the machine type, -1 when the firmware has no type for the track, or -2 when there is no project yet"
+
+[[import]]
+name = "dk_debug_selected_params"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (i16 *out, u32 n)"
+doc = "Reads the sound parameters of the selected track."
+params = { out = "receives the first `n` parameter words; a word after the last one is 0", n = "the number of words" }
+returns = "the selected track, -2 when there is no project yet, or -3 when the track has no record now (`out` is not written)"
+
+[[import]]
+name = "dk_debug_top_view"
+service = "runtime"
+at = "resident"
+since = "0.13.1"
+context = "ui"
+sig = "i32 (u32 *out)"
+doc = "Reads which firmware screen is on top."
+params = { out = "receives two words: the screen object and its class, 0 and 0 when there is no screen. NULL only asks whether the firmware supports the call, and any task can do that" }
+returns = "0, DK_E_AGAIN (not ready) or DK_E_NOT_FOUND (this firmware does not support it)"
+
+[[import]]
+name = "dk_debug_read_parameter"
+service = "runtime"
+at = "resident"
+since = "0.13.2"
+context = "ui"
+sig = "i32 (u32 scope, u32 track, u32 word, i32 *out)"
+doc = "Reads one parameter value of the active kit."
+params = { scope = "1: the sound parameters of a track. 2: the FX parameters of the kit", track = "the track, from 0; 0 for scope 2", word = "the number of the parameter word", out = "receives the value; NULL only checks `scope`, `track` and `word`, and any task can do that" }
+returns = "0, or a negative error: DK_E_NOT_FOUND (not supported on this firmware), DK_E_RANGE (wrong scope, track or word) or DK_E_AGAIN (the kit is not ready)"
+
+[[import]]
+name = "dk_debug_heap"
+service = "runtime"
+at = "resident"
+since = "0.14.1"
+context = "ui"
+sig = "i32 (u32 *out)"
+doc = "Reads how much firmware memory is free, with core/health. The call takes time: call it at most two times a second."
+params = { out = "receives 3 words: flags, the free bytes and the largest free block in bytes. Flag bit 0: the search stopped early, so more memory can be free. Bit 1: the list of free blocks looked damaged" }
+returns = "0, or DK_E_NOT_FOUND when the image has no core/health or there are no numbers (`out` is not written)"
+
+[[import]]
+name = "dk_debug_setup"
+service = "runtime"
+at = "resident"
+since = "0.10.4"
+context = "ui"
+sig = "i32 (u32 op, u32 track, u32 ty)"
+doc = "Sets the machine type or the filter type of a track of the active kit, as a choice on the device does. Only the debug module uses it. Call it from the UI task. See <dk/platform/debug.h>."
+params = { op = "1: set the machine type. 2: set the filter type", track = "the track, 0 to 15", ty = "the type: a machine type of the firmware or of a loaded module, or a filter type from 0 to 5. The call does not check that a module loaded the type: such a type plays as type 0" }
+returns = "0 when the firmware has the new type, or an error. DK_E_RANGE: wrong `op`, `track` or `ty`. DK_E_STATE: no project yet, not supported, or the firmware kept the old type"
+
+[[import]]
+name = "dk_device_track_count"
+service = "runtime"
+at = "resident"
+since = "0.10.5"
+context = "any"
+sig = "u32 ()"
+doc = "Returns the number of tracks of the device. Use it, and do not write the number in your code."
+returns = "the number of tracks, or 0 when the device does not give one"
+
+[[import]]
+name = "dk_selected_track"
+service = "runtime"
+at = "resident"
+since = "0.10.5"
+context = "ui"
+sig = "i32 ()"
+doc = "Returns the selected track."
+returns = "the track, 0 to `dk_device_track_count()` - 1, or -2 when there is no project yet"
+
+[[import]]
+name = "dk_debug_log_sink_set"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "void (u8 *sink, u8 *tick)"
+doc = "Sets the function that receives each log event of the runtime, before any filter. It runs in the task that logs, with interrupts off. A new function first gets the events kept from the start. There is one function for all modules: remove it in `fini`."
+params = { sink = "`void sink(const dk_log_ev *e)`, or 0 to remove it", tick = "a function that runs one time in each UI pass, or 0" }
+
+[[import]]
+name = "dk_debug_speed_flags"
+service = "runtime"
+at = "resident"
+since = "0.7.0"
+context = "any"
+sig = "u32 (u32 clear, u32 set)"
+doc = "Reads and changes the switches of the fast file transfer. The switches are on after each boot and are not saved. Bit 0: the runtime hashes a received file only one time, when it reads it back from the card. Bit 2: that hash runs during the next card read. See <dk/platform/debug.h>."
+params = { clear = "the bits to clear, done first", set = "the bits to set; `clear` 0 and `set` 0 only read" }
+returns = "the switches after the change"
+
+
+[[import]]
+name = "dk_param_text"
+service = "runtime"
+at = "ui_components"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, i32 y, const char *text)"
+doc = "Draw `text` centred across the box `c` at row `y`, cut to the whole characters that fit (`DK_PARAM_TEXT_MAX` = 31 characters are looked at); NULL draws nothing. Prototype in <dk/ui/components/param_row.h>; the drawing is the system package's (runtime/apps/ui-components/src/param_row.c)."
+params = { c = "the box", y = "the text's top row", text = "the text, NUL-terminated; NULL draws nothing" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_cell_draw_picture"
+service = "runtime"
+at = "ui_components"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cell, const void *picture, const void *picture_arg, const void *knob, const void *style)"
+doc = "Draw one parameter cell in its box `c` with a knob picture of the caller's own (`picture`, called with the knob box and `picture_arg`) in place of the cell's glyph and the default knob. A `style` that was not made by `dk_param_row_style_stock` (its `size` is below the first version's) is refused; a smaller older `size` draws with the stock value of the fields it lacks. A style that grows raises the `since` of every import that reads it: logged and nothing drawn. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the cell's box, at least DK_PARAM_ROW_H rows high", cell = "what to show; NULL draws nothing", picture = "draws the knob box; NULL for the glyph or the default knob", picture_arg = "passed to picture", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_cell_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cell, const void *knob, const void *style)"
+doc = "Draw one parameter cell in its box `c`: the knob picture, the label (the value text while selected) and the highlight. Refuses a `style` that was not made by `dk_param_row_style_stock` like `dk_param_cell_draw_picture`. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the cell's box, at least DK_PARAM_ROW_H rows high", cell = "what to show; NULL draws nothing", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_row_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cells, u32 n, const void *knob, const void *style)"
+doc = "Draw `n` parameter cells in a row across `c`, in the boxes of the knob grid. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the row's box; cell k starts at k * DK_PARAM_CELL_PITCH", cells = "n cells", n = "the number of cells", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_page_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cells, u32 n, const void *knob, const void *page, const void *style)"
+doc = "Draw a parameter page in its box `c`: `cols * rows` cells row by row (the stock 4 x 2), the first `n` from `cells` and the rest as the empty placeholder. A `page` or `style` that was not made by its `_stock` constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/param_page.h>."
+params = { c = "the page's box", cells = "the cells of the page", n = "the number of cells; cells past cols * rows are not drawn", knob = "the default knob of a cell with no glyph; NULL for none", page = "the grid; NULL for the stock one", style = "the measurements of a cell; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_init_sized"
+service = "runtime"
+at = "focus"
+since = "0.20.3"
+context = "ui"
+sig = "void (void *focus, void *view, u32 size)"
+doc = "Make `focus` an empty focus for `view` (the focus chain of one view, the dkcontrols behaviour in the system package): writes its size and version and the empty state. Safe to repeat. A null `focus`, or a `size` below what the runtime's state needs (a module built with an older, smaller `dk_focus`), is refused: logged, nothing written. Modules call the header's `dk_focus_init`, which passes `sizeof (dk_focus)`. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", view = "the view the focused component's chords go to (pushed to core/ui whenever the focus changes)", size = "sizeof (dk_focus) of the module's header" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_add_cells"
+service = "runtime"
+at = "focus"
+since = "0.20.3"
+context = "ui"
+sig = "i32 (void *focus, u32 own_page_key, const void *cells)"
+doc = "Declare a parameter page of cells in `focus` (the first component added has the focus). The cells there are now are checked: one that cannot be read or whose range cannot fit its feel is refused with its index in the log. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", own_page_key = "a parameter page key 0 to 5 the page handles itself, or 6 for none", cells = "the cells (dk_cells), read again on every event" }
+returns = "the component, or -1 when refused (the focus is then as it was)"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_route"
+service = "runtime"
+at = "focus"
+since = "0.20.3"
+context = "ui"
+sig = "void (void *focus, const void *event, const void *sources, void *out)"
+doc = "Offer an input event to the focused component and fill `out` (dk_route): handled with its action, or not handled (the module's handler is next). The block clock is read here. A refused call (a state that was not initialised, a null or too small `sources`, a source the focused component needs that is missing, a cell that cannot be read) logs and reports not handled. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", event = "the dk_input_event of the view's input callback", sources = "the dk_focus_sources the module's memory gives for the focused component (made by dk_focus_sources_make)", out = "the dk_route to fill" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_peeked_cell"
+service = "runtime"
+at = "focus"
+since = "0.20.3"
+context = "ui"
+sig = "i32 (void *focus, i32 component, u32 count)"
+doc = "The cell of a cells component whose value shows instead of its label, for the `count` cells there are now; reads the block clock, so call it in `draw`. Prototype in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
+returns = "the cell, or -1 for none (or a refused call)"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_cells_page"
+service = "runtime"
+at = "focus"
+since = "0.20.3"
+context = "ui"
+sig = "u32 (void *focus, i32 component, u32 count)"
+doc = "The page of cells a cells component shows (0 for the first) for the `count` cells there are now. Prototype in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
+returns = "the page (0 for a refused call)"
+kind = "helper"
+
+[[import]]
+name = "dk_browser_list_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (const void *c, const void *view, const void *style)"
+doc = "Draw a browser list in its box `c`: the cursor item as one tall block, the rows above and below it, and the scroll bar. A `view` or `style` that was not made by its constructor (`dk_browser_view_make`, `dk_browser_list_style_stock`) is refused: logged and nothing drawn. A struct from an older header draws with the stock value of the fields it lacks. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL draws nothing", view = "the rows and the cursor; NULL draws nothing", style = "the measurements; NULL for the stock style" }
+returns = "the rows the box holds, or 0 when nothing was drawn"
+kind = "helper"
+
+[[import]]
+name = "dk_browser_list_advance"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *view, void *state, const void *style)"
+doc = "Advance the scrolling of the name on the cursor item by the block clock time since the last call. Only a style whose block scrolls shows it. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL does nothing", view = "the rows and the cursor; NULL does nothing", state = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_add_list"
+service = "runtime"
+at = "focus"
+since = "0.20.4"
+context = "ui"
+sig = "i32 (void *focus)"
+doc = "Declare the list of a view in `focus`. A view has one list: a second call is refused. The list reads its rows from the sources of `dk_focus_route` on every event. A refused call is logged and the focus stays as it was. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus" }
+returns = "the component, or -1 when refused"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_selected"
+service = "runtime"
+at = "focus"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (void *focus, i32 component, const void *rows)"
+doc = "The row the cursor of a list is on. The call first checks the cursor against the rows given. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view)" }
+returns = "the row, or 0 for a refused call"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_select"
+service = "runtime"
+at = "focus"
+since = "0.20.4"
+context = "ui"
+sig = "void (void *focus, i32 component, const void *rows, u32 row)"
+doc = "Put the cursor of a list on a row. A row that cannot be selected gives the nearest row after it that can. The window follows. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view)", row = "the row to select" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (const void *c, void *focus, i32 component, const void *rows, const void *style)"
+doc = "Draw the list of a focus in its box `c`. The cursor is the focus's. The draw tells the focus how many rows the box holds, and a FUNC move steps by that number. Prototype and types in <dk/ui/components/browser_list.h>."
+params = { c = "the list's box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view); its cursor is ignored", style = "the measurements; NULL for the stock style" }
+returns = "the rows the box holds, or 0 when nothing was drawn"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_shown"
+service = "runtime"
+at = "focus"
+since = "0.21.5"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 rows)"
+doc = "Tells a list how many rows your own draw shows in its box. The list keeps the cursor in these rows, and FUNC with UP or DOWN moves by this number. Use it only when your view draws the rows itself: `dk_focus_list_draw` does this for you. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows the box holds" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_top"
+service = "runtime"
+at = "focus"
+since = "0.21.5"
+context = "ui"
+sig = "u32 (void *focus, i32 component)"
+doc = "Gives the first row that a list shows. Use it only when your view draws the rows itself: draw from this row, after `dk_focus_list_shown`. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned" }
+returns = "the row, or 0 for a refused call"
+kind = "helper"
+
+[[import]]
+name = "dk_scrollbar_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, u32 offset, u32 visible, u32 count, const void *style)"
+doc = "Draw a vertical scroll bar in its box `c`: a dithered track and a thumb of `visible / count` of the strip at `offset`. Nothing is drawn when `count` is not above `visible` (unless the style says so) or when the box is lower than the style allows. A `style` that was not made by `dk_scrollbar_style_stock` is refused: logged and nothing drawn. A struct from an older header draws with the stock value of the fields it lacks. Prototype and types in <dk/ui/components/scrollbar.h>."
+params = { c = "the bar's box; NULL draws nothing", offset = "the first visible row", visible = "the rows that fit", count = "the rows in all", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_title_bar_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *text, const void *style)"
+doc = "Draw a title bar in its box `c`: a lit bar with the text in it, centred, shortened with \"..\" when it is too wide. A `style` that was not made by `dk_title_bar_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/title_bar.h>."
+params = { c = "the title strip; NULL draws nothing", text = "the title; NULL for a bar without text", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_column_row_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *view, const void *scroll, i32 selected, const void *style)"
+doc = "Draw one row of aligned columns in its box `c`: the glyph at the left and the texts in their columns, the whole row inverted when selected. A `style` that was not made by a `dk_selection_row_style` constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/column_row.h>."
+params = { c = "the row's box; NULL draws nothing", view = "the row (dk_column_row_view), at most 8 columns", scroll = "the scroll state of the flex column's text for the selected row; NULL shows the start of it", selected = "nonzero for the highlighted row", style = "the measurements; NULL for the stock compact row style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_column_row_advance"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const void *view, void *scroll, const void *style)"
+doc = "Advance the scrolling of the flex column's text of the selected row by the block clock time since the last call. A row with no flex column does nothing. Prototype and types in <dk/ui/components/column_row.h>."
+params = { c = "the row's box; NULL does nothing", view = "the row (dk_column_row_view)", scroll = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock compact row style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_side_panel_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "u32 (const void *c, const void *view, const void *style)"
+doc = "Draw a side panel over its list box `c`: the panel with its items when open, its edge tab when closed. A `style` that was not made by `dk_side_panel_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/side_panel.h>."
+params = { c = "the list box the panel covers; NULL draws nothing", view = "what the panel shows (dk_side_panel_view); NULL draws nothing", style = "the measurements; NULL for the stock style" }
+returns = "the item rows an open panel holds, or 0 for a closed panel or when nothing was drawn"
+kind = "helper"
+
+[[import]]
+name = "dk_search_bar_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *value, const void *style)"
+doc = "Draw the bar at the foot of a list in its box `c`: the label, the value cut at the style's length and the hint. A `style` that was not made by a `dk_search_bar_style` constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/search_bar.h>."
+params = { c = "the bar's box; NULL draws nothing", value = "the search text or filter value; NULL for an empty one", style = "the measurements; NULL for the stock search style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_search_bar_draw_scrolling"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *value, const void *scroll, const void *style)"
+doc = "Draw the bar with the value as a scrolling text in the room between the label and the hint. A quoted style, or a NULL `scroll`, draws like `dk_search_bar_draw`. Prototype and types in <dk/ui/components/search_bar.h>."
+params = { c = "the bar's box; NULL draws nothing", value = "the filter value; NULL for an empty one", scroll = "the scroll state advanced with dk_search_bar_advance", style = "the measurements; NULL for the stock search style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_search_bar_advance"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (const void *c, const char *value, void *scroll, const void *style)"
+doc = "Advance the scrolling of the value of the bar by the block clock time since the last call. A quoted style does not scroll. Prototype and types in <dk/ui/components/search_bar.h>."
+params = { c = "the bar's box; NULL does nothing", value = "the filter value", scroll = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock search style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_canvas_sub_into"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (void *out, const void *parent, i32 x, i32 y, i32 w, i32 h)"
+doc = "Make the box of a canvas: the rectangle (`x`, `y`, `w`, `h`) of `parent`, itself a canvas whose calls move into the rectangle and cut to it. Inside a counted box the new box counts into the same record. The struct `dk_sub_canvas` has a frozen layout: the package writes it whole. Prototype and types in <dk/platform/sub_canvas.h>."
+params = { out = "the box to write (dk_sub_canvas)", parent = "the canvas the box lies in", x = "the box's left column in the parent", y = "the box's top row in the parent", w = "the box's width", h = "the box's height" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_canvas_sub_counted_into"
+service = "runtime"
+at = "ui_components"
+since = "0.20.4"
+context = "ui"
+sig = "void (void *out, const void *parent, i32 x, i32 y, i32 w, i32 h, void *cut)"
+doc = "Make the box of a canvas as `dk_canvas_sub_into` does, and count what it cuts into the record `cut` (NULL: not counting). Prototype and types in <dk/platform/sub_canvas.h>."
+params = { out = "the box to write (dk_sub_canvas)", parent = "the canvas the box lies in", x = "the box's left column in the parent", y = "the box's top row in the parent", w = "the box's width", h = "the box's height", cut = "the record to count into (dk_clip_count), or NULL" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_viewport_init"
+service = "runtime"
+at = "viewport"
+since = "0.20.5"
+context = "any"
+sig = "i32 (void *vp)"
+doc = "Prepares a `dk_sample_viewport`, the zoom state of a sample display (32 bytes on a 4-byte boundary). Call it one time before each other `dk_sample_viewport_*` call. A second call resets the state. See <dk/ui/controls/sample_viewport.h>."
+params = { vp = "your `dk_sample_viewport`, with any content" }
+returns = "0, or DK_SAMPLE_VIEWPORT_E_NULL (-1) for NULL; the runtime logs this one time"
+
+[[import]]
+name = "dk_sample_viewport_enter"
+service = "runtime"
+at = "viewport"
+since = "0.20.5"
+context = "any"
+sig = "i32 (void *vp, const void *input)"
+doc = "Call it when the page opens. It takes the sample length, the width of the plot and the two markers. START becomes the active marker, and the view shows it, in the centre when it was outside. A new length or width first shows the whole sample. Read the view with `dk_sample_viewport_sync`."
+params = { vp = "an initialised `dk_sample_viewport`", input = "a `dk_sample_viewport_in`: frames, width, start_frame, end_frame" }
+returns = "0, or a negative error that changes nothing: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT (-2, no `dk_sample_viewport_init`) or E_VERSION (-3, a newer layout). The runtime logs each one time"
+
+[[import]]
+name = "dk_sample_viewport_sync"
+service = "runtime"
+at = "viewport"
+since = "0.20.5"
+context = "any"
+sig = "i32 (void *vp, const void *input, void *out)"
+doc = "Call it when you draw the page. It takes the two markers and returns the view. The marker that changed since the last call becomes the active one (START when both changed), and the view follows it. A new length or width shows the whole sample. The same values again change nothing."
+params = { vp = "an initialised `dk_sample_viewport`", input = "a `dk_sample_viewport_in`: frames, width, start_frame, end_frame", out = "receives a `dk_sample_viewport_out`: window (first, span, columns), end_active, ratio_q8, word_per_column; all zeros on an error" }
+returns = "0, or a negative error that changes nothing: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT (-2, no `dk_sample_viewport_init`) or E_VERSION (-3, a newer layout). The runtime logs each one time"
+
+[[import]]
+name = "dk_sample_viewport_zoom"
+service = "runtime"
+at = "viewport"
+since = "0.20.5"
+context = "any"
+sig = "i32 (void *vp, i32 delta)"
+doc = "Zooms the view by `delta` steps. Step 0 shows the whole sample. Step z shows 2^(z/8) times less of it. The last step is one frame for each column. The active marker keeps its place, and a marker outside the view moves to the centre. The call does nothing before the first `enter` or `sync`. Read the view with the next sync."
+params = { vp = "an initialised `dk_sample_viewport`", delta = "the number of steps; more than 0 zooms in" }
+returns = "0, or a negative error as for `dk_sample_viewport_enter`"
+
+[[import]]
+name = "dk_frame_window_frame_of_word"
+service = "runtime"
+at = "viewport"
+since = "0.20.5"
+context = "any"
+sig = "u32 (u32 frames, u32 word)"
+doc = "Returns the frame for a START or END parameter word: `frames` * `word` / 0x7f00. See <dk/sample/frame_window.h>."
+params = { frames = "the length of the sample in frames", word = "the START or END word, 0 to 0x7f00; a larger word gives the end" }
+returns = "the frame, 0 to `frames`"
+
+[[import]]
+name = "dk_playhead_position"
+service = "runtime"
+at = "playhead"
+since = "0.20.5"
+context = "ui"
+sig = "i32 (u32 track, u32 *frame, u32 *slot)"
+doc = "Reads where the voice of a track plays now. Only a page with DK_PAGE_PLAYHEAD on the screen gets a position. See <dk/platform/playhead.h>."
+params = { track = "the track, 0 to 15", frame = "receives the position in the sample, or 0 when silent; can be NULL. Not written on an error", slot = "receives the sample number that the voice plays, as your module gave it (0 to 15), or 0 when silent; can be NULL. Not written on an error" }
+returns = "1 while a voice sounds, 0 when silent, or a negative status that the runtime logs one time. DK_PLAYHEAD_NO_SOURCE (-1): this device cannot give a position. DK_PLAYHEAD_BAD_TRACK (-2): not used. DK_PLAYHEAD_NOT_SELECTED (-3): no position is published for this track. DK_PLAYHEAD_RANGE (-4): the position is after frame 33,554,431."
+
+[[import]]
+name = "dk_playhead_select"
+service = "runtime"
+at = "playhead"
+since = "0.20.5"
+context = "ui"
+sig = "void (i32 track)"
+doc = "Selects the one track whose voice positions are published. The owner of the page on the screen calls it (the machines service). A page does not call it: it sets DK_PAGE_PLAYHEAD."
+params = { track = "the track, 0 to 15, or a negative number for none" }
+
+[[import]]
+name = "dk_page_dots_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "ui"
+sig = "void (const void *c, u32 current, u32 count, const void *style)"
+doc = "Draw the page dots in their box `c`: one pixel for each page in a column, the current page as a square. Nothing is drawn for one page or none. A count above the pages that fit the box is cut to them. A `style` that was not made by `dk_page_dots_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/page_dots.h>."
+params = { c = "the dots' box; NULL draws nothing", current = "the current page; `count` or more shows no square", count = "the pages", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_len"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "u32 (const char *s)"
+doc = "The number of characters before the NUL. Prototype in <dk/core/text.h>; the code is the system package's (runtime/apps/ui-components/src/text.c)."
+params = { s = "the text, NUL-terminated" }
+returns = "the length"
+kind = "helper"
+
+[[import]]
+name = "dk_text_copy"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "void (char *out, u32 cap, const char *s)"
+doc = "Copy `s` into `out`, cut to `cap - 1` characters, and end it with a NUL. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes; 0 writes nothing", s = "the text, NUL-terminated" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_equal"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "i32 (const char *a, const char *b)"
+doc = "Compare two texts. Prototype in <dk/core/text.h>."
+params = { a = "the first text", b = "the second text" }
+returns = "1 when they are the same text, else 0"
+kind = "helper"
+
+[[import]]
+name = "dk_text_append"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "u32 (char *out, u32 cap, u32 n, const char *s)"
+doc = "Append `s` to the `n` characters in `out`, cut to the buffer, and end it with a NUL. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes; 0 writes nothing", n = "the characters already in the buffer", s = "the text to add" }
+returns = "the new length"
+kind = "helper"
+
+[[import]]
+name = "dk_text_cat"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "void (char *out, u32 cap, const char *a, const char *b)"
+doc = "Write `a` then `b` into `out`, cut to the buffer, and end it with a NUL; `out` may be `a`. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes; 0 writes nothing", a = "the first text", b = "the second text" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_utoa"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "u32 (char *out, u32 v)"
+doc = "Write `v` as decimal digits and a NUL; the buffer needs 11 bytes. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", v = "the number" }
+returns = "the number of digits"
+kind = "helper"
+
+[[import]]
+name = "dk_text_itoa"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "u32 (char *out, i32 v)"
+doc = "Write `v` as decimal digits with a leading minus for a negative number, and a NUL; the buffer needs 12 bytes. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", v = "the number" }
+returns = "the number of characters"
+kind = "helper"
+
+[[import]]
+name = "dk_text_trunc"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "void (char *out, const char *name, u32 max)"
+doc = "Write `name` into `out` cut to `max` characters, with a `~` in the middle when it was cut. `out` needs `max + 1` bytes. Prototype in <dk/core/text.h>."
+params = { out = "the buffer", name = "the text", max = "the longest result in characters" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_size"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "void (char *out, u32 bytes)"
+doc = "Write a size as text: whole K up to 999K, then M with one decimal. Prototype in <dk/core/text.h>."
+params = { out = "the buffer, at least 8 bytes", bytes = "the size in bytes" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_text_secs"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "void (char *out, u32 frames, u32 rate)"
+doc = "Write a length in seconds as text: one decimal below 100 s, then whole seconds, at most `9999s`. Prototype in <dk/core/text.h>."
+params = { out = "the buffer, at least 8 bytes", frames = "the number of frames", rate = "the frames in a second; 0 gives 0.0s" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_path_join"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "u32 (char *out, u32 cap, const char *dir, const char *leaf)"
+doc = "Write `dir`, a `/` and `leaf` into `out`. Prototype in <dk/core/path.h>."
+params = { out = "the buffer", cap = "the size of the buffer in bytes", dir = "the folder; empty is the root", leaf = "the name" }
+returns = "the length, or 0 when `leaf` is empty or the path does not fit in 255 bytes or in `cap` (`out` is then not written)"
+kind = "helper"
+
+[[import]]
+name = "dk_path_parent"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "i32 (char *dir)"
+doc = "Cut the last part of `dir`. Prototype in <dk/core/path.h>."
+params = { dir = "the path, changed in place" }
+returns = "1 when it cut a part, 0 at the root"
+kind = "helper"
+
+[[import]]
+name = "dk_path_leaf"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "const char *(const char *path)"
+doc = "The part of a path after its last `/`. Prototype in <dk/core/path.h>."
+params = { path = "the path" }
+returns = "a pointer into `path`"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_view_play_glyph"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "ui"
+sig = "void (const void *c, i32 x, i32 y, u32 mode)"
+doc = "Draw the direction and loop mark of a sample PLAY mode with canvas primitives. Prototype in <dk/sample/view.h>."
+params = { c = "the canvas", x = "the left edge", y = "the row of the middle line", mode = "0 REV, 1 REV.L, 2 FWD.L, 3 FWD" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_frame_window_column"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "i32 (const void *w, u32 frame)"
+doc = "The column a frame is drawn in: a frame before the window is column 0 and one after it the last column. Exact for any number of columns: floor((frame - first) * (columns - 1) / span). Prototype and types in <dk/sample/frame_window.h>; the code is the system package's (runtime/apps/ui-components/src/frame_window.c)."
+params = { w = "the window (dk_frame_window)", frame = "a frame of the sample" }
+returns = "the column, 0 to columns - 1 (0 when the window has no column)"
+kind = "helper"
+
+[[import]]
+name = "dk_frame_window_frame"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "any"
+sig = "u32 (const void *w, u32 column)"
+doc = "The first frame of a column: the frames of column x are from here up to the first frame of column x + 1. Prototype and types in <dk/sample/frame_window.h>."
+params = { w = "the window (dk_frame_window)", column = "a column, 0 to columns" }
+returns = "the frame"
+kind = "helper"
+
+[[import]]
+name = "dk_playhead_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "ui"
+sig = "void (const void *c, const void *window, u32 frame, const void *style)"
+doc = "Invert the line of `frame` over the full height of the box `c`. Nothing is drawn for a frame outside the window or on a canvas with no `invert_rect`. A `style` that was not made by `dk_playhead_style_stock` is refused: logged and nothing drawn. Prototype and types in <dk/ui/widgets/playhead.h>."
+params = { c = "the box; NULL draws nothing", window = "the visible frames and the box's columns (dk_frame_window); NULL draws nothing", frame = "the frame to mark", style = "the measurement; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_range_markers_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "ui"
+sig = "void (const void *c, const void *view, const void *style)"
+doc = "Draw the START and END markers of a frame window over the box `c`, with their flags, the arrows of a marker outside the window and the rail between them. A `view` or `style` that was not made by its constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/widgets/range_markers.h>."
+params = { c = "the box; NULL draws nothing", view = "the window and the two frames (dk_range_markers_view, made by `dk_range_markers_view_make`); NULL draws nothing", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_peaks_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "ui"
+sig = "void (const void *c, const void *view, const void *style)"
+doc = "Draw the min and max of a sample, one vertical line for each column of the box `c`, or the zero line when no source is given. A `view` or `style` that was not made by its constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/widgets/peaks.h>."
+params = { c = "the box; NULL draws nothing", view = "what to show (dk_peaks_view, made by `dk_peaks_view_make`); NULL draws nothing", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_waveform_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.6"
+context = "ui"
+sig = "void (const void *c, const void *view, const void *style)"
+doc = "Draw the waveform of a sample with its START and END markers and the playhead over the whole box `c`. A `view` or `style` that was not made by its constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/waveform.h>."
+params = { c = "the plot box; NULL draws nothing", view = "what to show (dk_waveform_view, made by `dk_waveform_view_make`); NULL draws nothing", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_attach_sized"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "i32 (void *v, void *view, const void *title, u32 size)"
+doc = "Make the state of the chooser view for the module's open view: clear its first `size` bytes and make a focus for each of the two levels (a list, a right panel and a text page). The title is copied. Prototype and types in <dk/ui/controls/chooser_view.h>."
+params = { v = "the module's dk_chooser_view", view = "the module's open view (dk_ui_view_open)", title = "the title of the slot list", size = "the bytes of the module's dk_chooser_view; below what the runtime needs is refused" }
+returns = "0, or a negative DK_E_* code"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_level"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "void (void *v, i32 level, const void *rows, const void *events)"
+doc = "Give a level of the chooser view its rows and events (kept by pointer). The cursor of the level is kept."
+params = { v = "the module's dk_chooser_view", level = "0 the slot list, 1 the file browser", rows = "the level's dk_chooser_rows", events = "the level's dk_chooser_events" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_show"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "void (void *v, i32 level)"
+doc = "Show a level of the chooser view, its cursor kept, with no side panel."
+params = { v = "the module's dk_chooser_view", level = "0 or 1" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_folder"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "void (void *v, const void *text)"
+doc = "The folder bar of the browser level (copied)."
+params = { v = "the module's dk_chooser_view", text = "the folder" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_select"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "void (void *v, i32 level, u32 row)"
+doc = "Put the cursor of a level on a row at the next draw, kept in range."
+params = { v = "the module's dk_chooser_view", level = "0 or 1", row = "the row" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_selected"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "u32 (void *v, i32 level)"
+doc = "The row of the cursor of a level."
+params = { v = "the module's dk_chooser_view", level = "0 or 1" }
+returns = "the row, 0 when there is none"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_panel"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "void (void *v, const void *texts, u32 n)"
+doc = "The rows of the side panel for the row of the cursor (copied), called from the panel_open event. n 0 opens nothing."
+params = { v = "the module's dk_chooser_view", texts = "n texts", n = "at most 4" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_set_info"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "void (void *v, const void *lines)"
+doc = "Open the INFO page of the chooser view over a dk_chooser_lines source (kept by pointer, pulled at every draw). The page wraps the lines by width."
+params = { v = "the module's dk_chooser_view", lines = "the dk_chooser_lines" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_draw"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "void (void *v, const void *canvas)"
+doc = "Draw the chooser view: the shown level, the panel or the INFO page. The module's draw callback calls it."
+params = { v = "the module's dk_chooser_view", canvas = "the view's canvas" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_view_input"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "ui"
+sig = "i32 (void *v, const void *event)"
+doc = "Route one input event through the chooser view and call the flow's events. The module's input callback returns its result."
+params = { v = "the module's dk_chooser_view", event = "the dk_input_event" }
+returns = "1 when the key was used, 0 to leave it to the view pool"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_row_insert"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "i32 (void *rows, void *idx, i32 *n, i32 cap, const void *r)"
+doc = "Put a row in a sorted table that keeps the first `cap` rows in sort order. Prototype in <dk/chooser/logic.h>."
+params = { rows = "the dk_chooser_row table", idx = "the sort order: u8 indexes into `rows`", n = "the rows in the table; updated", cap = "the most rows the table holds", r = "the row to put in" }
+returns = "1 when the row is kept; 0 when it sorts after a full table"
+kind = "helper"
+
+[[import]]
+name = "dk_path_split"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "i32 (const char *path, char *dir, u32 dir_cap, char *leaf, u32 leaf_cap)"
+doc = "Split a root-relative path into its folder and its file name. Prototype in <dk/core/path.h>."
+params = { path = "the path", dir = "the buffer for the folder", dir_cap = "the size of `dir` in bytes", leaf = "the buffer for the file name", leaf_cap = "the size of `leaf` in bytes; a name that does not fit gives an empty name" }
+returns = "1 when the path is split; 0 when it is empty or its folder does not fit (nothing is written then)"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_row_find"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "i32 (const void *rows, const u8 *idx, i32 n, const char *name)"
+doc = "Find the file row called `name` in a sorted table, by bytes. A folder is never found. Prototype in <dk/chooser/logic.h>."
+params = { rows = "the dk_chooser_row table", idx = "the sort order", n = "the rows in the table", name = "the name to find" }
+returns = "the sorted index of the row, or -1"
+kind = "helper"
+
+[[import]]
+name = "dk_chooser_dir_gone"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "i32 (i32 code)"
+doc = "Tell if the code that a listing ended with says its folder is gone (DK_E_NOT_FOUND). Prototype in <dk/chooser/logic.h>."
+params = { code = "the code the listing ended with" }
+returns = "1 when the folder is gone, else 0"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_slot_selectable"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "i32 (i32 status)"
+doc = "Tell if YES on a pool slot of this status selects it: it holds a sample or is on its way to hold one. Prototype in <dk/chooser/logic.h>."
+params = { status = "the status of the slot" }
+returns = "1 when the slot can be selected, else 0"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_slot_replaceable"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "i32 (i32 status)"
+doc = "Tell if the side panel of a slot of this status offers REPLACE: the slot is in use. Prototype in <dk/chooser/logic.h>."
+params = { status = "the status of the slot" }
+returns = "1 when REPLACE is offered, else 0"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_slot_err_info"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "void (char *out, i32 code)"
+doc = "Write the INFO text for an error code. Prototype in <dk/chooser/logic.h>."
+params = { out = "the buffer, 32 bytes", code = "an error code" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_slot_fail_text"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "void (char *out, i32 code, u32 need_bytes, i32 free_frames)"
+doc = "Write the second line of the dialog for a load that ended in an error, for example \"NEED 3.1M MAX 1.2M\". Prototype in <dk/chooser/logic.h>."
+params = { out = "the buffer, 32 bytes", code = "the error code", need_bytes = "the size of the file; 0 when unknown", free_frames = "the free run of the pool in mono frames; below 0 when unknown" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_slot_cell"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "void (void *out, i32 index, i32 current, const void *state)"
+doc = "Write the cell of a pool entry: the number, the name and the tail. Prototype and types in <dk/chooser/logic.h>. A state that was not made by `dk_sample_slot_state_init` is refused: logged and the cell is written empty."
+params = { out = "the dk_chooser_cell", index = "the entry, 0 to 15", current = "1 when the SMP value points at the entry", state = "the dk_sample_slot_state" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_slot_info_count"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "u32 (const void *info)"
+doc = "Count the INFO lines of a pool slot. Prototype and types in <dk/chooser/logic.h>. An info that was not made by `dk_sample_slot_info_init` is refused: logged and 0 is returned."
+params = { info = "the dk_sample_slot_info" }
+returns = "the number of lines"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_slot_info_line"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "void (const void *info, u32 i, char *out, u32 cap)"
+doc = "Write one INFO line of a pool slot, cut to `cap` and ended with a NUL. Prototype in <dk/chooser/logic.h>."
+params = { info = "the dk_sample_slot_info", i = "the line, from 0; a line past the count gives an empty text", out = "the buffer", cap = "the size of the buffer in bytes" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_file_info_count"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "u32 (const void *entry)"
+doc = "Count the INFO lines of a file of a folder listing. Prototype in <dk/chooser/logic.h>."
+params = { entry = "the dk_chooser_row of the file" }
+returns = "the number of lines: 3 with a size, 2 without; 0 for NULL"
+kind = "helper"
+
+[[import]]
+name = "dk_sample_file_info_line"
+service = "runtime"
+at = "ui_components"
+since = "0.20.7"
+context = "any"
+sig = "void (const void *entry, const char *dir, u32 i, char *out, u32 cap)"
+doc = "Write one INFO line of a file of a folder listing: the name, the path or the size, cut to `cap` and ended with a NUL. Prototype in <dk/chooser/logic.h>."
+params = { entry = "the dk_chooser_row of the file", dir = "the folder of the row", i = "the line, from 0; a line past the count gives an empty text", out = "the buffer", cap = "the size of the buffer in bytes" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_cells_pages"
+service = "runtime"
+at = "focus"
+since = "0.20.10"
+context = "any"
+sig = "u32 (u32 count)"
+doc = "The pages a number of cells makes (at least 1). Prototype in <dk/ui/controls/focus.h>."
+params = { count = "the cells there are now" }
+returns = "the number of pages"
+kind = "helper"
+
+[[import]]
+name = "dk_bindings_rebind"
+service = "runtime"
+at = "bindings::module_calls"
+since = "0.21.5"
+context = "ui"
+sig = "i32 (u32 module, u32 action, u32 scope, const u8 *source)"
+doc = "Saves new keys for an action. The keys of the user replace the keys of the module. A call with the keys that are saved does nothing."
+params = { module = "names the module: `module` of a `dk_shortcut_entry`", action = "names the action: `action` of the same entry", scope = "DK_BINDINGS_DEVICE for all projects, or DK_BINDINGS_PROJECT for this project", source = "the 4 bytes of the keys: `source` of a `dk_shortcut_capture`" }
+returns = "0 or more: the stores that changed, DK_BINDINGS_PROJECT and DK_BINDINGS_DEVICE bits. A change to the project stays only after a save of the project. Negative: see <dk/platform/bindings.h>. An error changes nothing, but for DK_E_SET_PARTIAL."
+
+[[import]]
+name = "dk_bindings_reset"
+service = "runtime"
+at = "bindings::module_calls"
+since = "0.21.5"
+context = "ui"
+sig = "i32 (u32 module, u32 action)"
+doc = "Gives an action the keys of its module again. A second call does nothing."
+params = { module = "names the module: `module` of a `dk_shortcut_entry`", action = "names the action: `action` of the same entry" }
+returns = "as `dk_bindings_rebind`"
+
+[[import]]
+name = "dk_bindings_stores"
+service = "runtime"
+at = "bindings::module_calls"
+since = "0.21.5"
+context = "ui"
+sig = "u32 ()"
+doc = "Tells which stores can take a change of keys now."
+returns = "DK_BINDINGS_PROJECT and DK_BINDINGS_DEVICE bits; 0 from a task that is not the UI task"
+

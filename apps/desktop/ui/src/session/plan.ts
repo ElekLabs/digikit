@@ -11,8 +11,8 @@ import type {
   DspReportSource,
 } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
-import type { HardwareFacts, LeaveChoice } from '../workspace-decisions';
-import type { PersistRequest } from '../workspace-persister';
+import type { HardwareFacts, LeaveChoice } from '../workspace/workspace-decisions';
+import type { PersistRequest } from '../workspace/workspace-persister';
 import type { CardSource, Draft } from './command';
 
 /** One edit of the document: the pure functions of workspace-edits.ts, named as data. */
@@ -78,16 +78,23 @@ export type Step = { text?: string } &
     | { kind: 'mount'; replacement?: string }
     /** The emulator the launcher loaded is the workspace's emulator now (nothing boots). */
     | { kind: 'adopt' }
-    /** The mounted card starts on the emulator (`why`: the line of the status area, "Started at 12:00"). */
-    | { kind: 'boot'; why: string }
+    /** The mounted card starts on the emulator (`why`: the line of the status area, "Started at 12:00"; `cold`: without its checkpoint, a Cold Boot of an emulator that does not run). */
+    | { kind: 'boot'; why: string; cold?: true }
     /** The running card is loaded again from the document as it is now: a Reload (`reload`), a Cold Boot (`cold`), the Runtime and DSP ticks. */
     | { kind: 'reboot'; how: 'reload' | 'cold'; why: string }
     /** The controller builds the stale modules and applies them to the running session (Rebuild Modules). */
     | { kind: 'rebuild' }
+    /** The library modules `ids` are built, installed on the card and the emulator restarts once (Update Card Modules). */
+    | { kind: 'installModules'; ids: string[] }
     /** The unsaved workspace takes its firmware file as it is now (the file watcher's reload, before the boot). */
     | { kind: 'refollow' }
     | { kind: 'preserve' }
     | { kind: 'stop' }
+    /**
+     * The running jobs that are to end before the app goes are cancelled and waited for (close-guard.ts). `warned`: what the user was told;
+     * the step fails, and the app stays, when a job warns of something else by now (it moved on while the workspace was saved).
+     */
+    | { kind: 'stopWork'; warned: string }
     | { kind: 'selectTarget'; target: Target }
     | { kind: 'buildCard'; build: CardBuild }
     | { kind: 'copyDspReport'; module: string; source: DspReportSource }
@@ -101,17 +108,23 @@ export type Step = { text?: string } &
     | { kind: 'discardWorking'; id: string; whenClean?: true }
     /** A Log line; `announce` also puts it in the status bar. */
     | { kind: 'note'; text: string; announce: boolean }
+    /** Something that did not happen as asked and the user must see: a notice (which writes the Log line), until the next workspace opens. */
+    | { kind: 'warn'; text: string }
     /** The notice strip offers the recovery copy the open found (newer than the folder), or none: the offer was taken. */
     | { kind: 'offerRecovery'; offer: WorkspaceRecoveryOffer | undefined }
-    /** The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit. */
-    | { kind: 'hostQuit' }
+    /**
+     * The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit.
+     * `hostKeeps`: the steps before this one could not read the mounted card, so the host keeps the tracked document and the card.
+     */
+    | { kind: 'hostQuit'; hostKeeps?: true }
   );
 
 /**
  * How the queue takes a plan: `run` now; `beside` what runs, with no run of its own (a pure edit, or a Save while a boot runs); `interrupt` the boot that runs, then run;
- * `queue` it behind what runs (one slot); `latest` keep it only as the newest of its kind and run it when idle.
+ * `queue` it behind what runs (one slot); `after` run it once the runs that hold what it needs end, in the order it arrived; `latest` keep
+ * it only as the newest of its kind and run it when what it needs is free.
  */
-export type Admit = 'run' | 'beside' | 'interrupt' | 'queue' | 'latest';
+export type Admit = 'run' | 'beside' | 'interrupt' | 'queue' | 'after' | 'latest';
 
 export interface Plan {
   kind: 'plan';
@@ -125,6 +138,8 @@ export interface Plan {
   /** The steps run as one job (status bar and Log). A pure edit and a quit run none: they run beside a job, or have nothing to show. */
   job: boolean;
   steps: Step[];
+  /** The scope of the job of a plan whose steps have none of their own (a target pick): the job it opens is that of this scope. */
+  scope?: Scope;
   /**
    * The index of the commit step, named by the planner: the step after which the document transition has happened (`setDocument` for a leave,
    * `hostQuit` for a quit, the write for a save). Before it an abort ends the run; the cleanup steps after it run only once it has completed,
@@ -137,7 +152,7 @@ export interface Plan {
 export type Inquiry = {
   kind: 'inquiry';
   /** The question runs as a job of its own (status bar and Log): the plan's steps then run in the same job. `cancel`: the job offers a Cancel. */
-  job?: { label: string; text: string; cancel?: true };
+  job?: { label: string; text: string; cancel?: true; scope?: Scope };
 } & (
   | { ask: 'last' }
   /** Wait for the boot the native side still runs (a page that restarted left it); a stop of the run cancels that boot. */
@@ -149,8 +164,9 @@ export type Inquiry = {
   | { ask: 'destination'; purpose: 'save' | 'export'; name: string; for?: string }
   | { ask: 'device'; port?: string }
   | { ask: 'cardChange' }
-  | { ask: 'leave'; message: string; save: string; discard: string }
-  | { ask: 'confirm'; message: string; action: string }
+  /** `stay`: the label of the default answer that keeps the app open; `warned`: the running job's warning the message has. */
+  | { ask: 'leave'; message: string; save: string; discard: string; stay?: string; warned?: string }
+  | { ask: 'confirm'; message: string; action: string; stay?: string; warned?: string }
   | { ask: 'firmware'; start: string | null }
   | { ask: 'input'; source: CardSource }
   | { ask: 'recovery' }
@@ -178,11 +194,18 @@ export const isCleanup = (step: Step) => step.kind === 'discardWorking';
 /** The steps that boot the emulator: the one thing that can be interrupted once the workspace has changed. */
 export const isBoot = (step: Step) => step.kind === 'boot' || step.kind === 'reboot';
 
-/** The scopes of the jobs: the workspace (the library group) and the emulator. A step runs in the job of its scope. */
-export type Scope = 'workspace' | 'emulator';
+/** The scopes of the jobs: the workspace (the library group), the emulator and the target. A step runs in the job of its scope. */
+export type Scope = 'workspace' | 'emulator' | 'target';
 
 /** The steps of the emulator's scope. */
-const EMULATOR_STEPS: ReadonlySet<Step['kind']> = new Set(['boot', 'reboot', 'rebuild', 'refollow', 'preserve']);
+const EMULATOR_STEPS: ReadonlySet<Step['kind']> = new Set([
+  'boot',
+  'reboot',
+  'rebuild',
+  'installModules',
+  'refollow',
+  'preserve',
+]);
 /** The steps that take the job of their neighbour: they touch nothing that needs a job of its own. */
 const NEUTRAL_STEPS: ReadonlySet<Step['kind']> = new Set([
   'clearNotice',
@@ -190,6 +213,8 @@ const NEUTRAL_STEPS: ReadonlySet<Step['kind']> = new Set([
   'edit',
   'offerRecovery',
   'discardWorking',
+  // the target the open workspace selects as part of a leave takes the job of the leave; a pick of its own names its scope (`Plan.scope`)
+  'selectTarget',
 ]);
 
 /** The scope of a step's job; none for a step that runs in whichever job is open. */
@@ -201,6 +226,8 @@ type Ask = Inquiry extends infer I ? (I extends unknown ? Omit<I, 'kind'> : neve
 
 /** The answers so far. A `null` is the user's Cancel (or a pick or a read that came back empty). */
 export interface Answers {
+  /** The job warning the last question of a quit had: another one is asked again. */
+  warned?: string;
   last?: SavedWorkspace | null;
   /** The boot the native side ran has ended: the facts say what it left. */
   native?: true;
@@ -238,13 +265,13 @@ export const dropped = (reason: string): Refusal => ({ kind: 'refused', why: 'dr
 export const withdrawable = (inquiry: Inquiry) => !NATIVE_PICKS.has(inquiry.ask);
 const NATIVE_PICKS: ReadonlySet<Inquiry['ask']> = new Set(['path', 'destination', 'firmware', 'input']);
 
-export const ask = (inquiry: Ask): Inquiry => ({ kind: 'inquiry', ...inquiry }) as Inquiry;
+export const ask = (inquiry: Ask): Inquiry => ({ kind: 'inquiry', ...inquiry });
 
 /** A plan as the planner builds it: the queue admission is added by `plan`. `commit`: the kind of the step after which the transition has happened. */
 export function makePlan(
   label: string,
   steps: Step[],
-  options: { leaves?: boolean; background?: boolean; job?: boolean; commit?: Step['kind'] } = {},
+  options: { leaves?: boolean; background?: boolean; job?: boolean; commit?: Step['kind']; scope?: Scope } = {},
 ): Plan {
   const job = options.job ?? true;
   const background = options.background ?? false;
@@ -261,6 +288,7 @@ export function makePlan(
     background,
     job,
     steps: all,
+    ...(options.scope && { scope: options.scope }),
     ...(commit !== undefined && { commit }),
   };
 }

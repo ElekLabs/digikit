@@ -5,14 +5,18 @@ use super::{
     capture::{Mode, capture},
     document::{Document, problem},
     persist::persist,
-    resume::{Patience, SAVE_PATIENCE},
+    resume::{Clock, Patience, SAVE_PATIENCE},
     source::Source,
     working::Places,
     written::Written,
 };
+use digi_control::cards::RESUME_KEY;
 use serde::Deserialize;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 /// Where a persist writes: the workspace's folder (or the slot), or its working folder.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -57,30 +61,28 @@ impl Save {
         }
     }
 
-    /// The tracked document at quit: the overlay only, to the working folder.
-    pub(super) fn quit(
+    /// The tracked document at quit, to the working folder, with what `card` names of the working card.
+    fn quit(
         root: PathBuf,
         document: Document,
-        card: Option<PathBuf>,
+        card: Option<(PathBuf, Mode)>,
     ) -> Result<Self, String> {
+        let (card, capture) = card.map_or((None, Mode::None), |(card, mode)| (Some(card), mode));
         Ok(Self {
             root,
             target: Target::Working,
             document: serde_json::to_value(document).map_err(problem)?,
-            capture: if card.is_some() {
-                Mode::Overlay
-            } else {
-                Mode::None
-            },
+            capture,
             card,
             unless_saved: true,
         })
     }
 }
 
-/// What the quit keeps when the page cannot answer: the tracked document and the working card's overlay, to the working folder (or the
-/// slot). A capture that fails (another firmware, a card that does not answer in time) does not lose the document: it is kept then
-/// without the card.
+/// What the quit keeps when the page cannot: the tracked document, the working card's overlay and the running state, to the working folder
+/// (or the slot). A running state that is not saved in time leaves the card alone (`capture`). A write that fails with the running state
+/// (no room for the pair) is tried with the overlay alone, then with the document alone (another firmware, a card that does not answer in
+/// time), all within `patience`. After a failed write the live card names no checkpoint: the one it named may be in no document.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn quit_save(
     working: &impl WorkingCard,
@@ -90,23 +92,31 @@ pub(super) fn quit_save(
     document: Document,
     card: Option<PathBuf>,
     patience: Patience,
+    clock: &dyn Clock,
 ) -> Result<Written, String> {
-    let with_card = Save::quit(root.clone(), document.clone(), card.clone())?;
-    match save(working, workspaces, slot, with_card, Some(patience)) {
-        Err(why) if card.is_some() => {
-            log::warn!(target: "workspace",
-                "the card could not be captured at quit ({why}): keeping the document alone"
-            );
-            save(
-                working,
-                workspaces,
-                slot,
-                Save::quit(root, document, None)?,
-                None,
-            )
+    let began = clock.now();
+    let write = |card| {
+        let input = Save::quit(root.clone(), document.clone(), card)?;
+        let left = patience.after(clock.now().saturating_duration_since(began));
+        save(working, workspaces, slot, input, Some(left))
+    };
+    if let Some(card) = card {
+        for (mode, instead) in [
+            (Mode::Snapshot, "the card alone"),
+            (Mode::Overlay, "the document alone"),
+        ] {
+            match write(Some((card.clone(), mode))) {
+                Ok(written) => return Ok(written),
+                Err(why) => {
+                    log::warn!(target: "workspace",
+                        "the card could not be captured at quit ({why}): keeping {instead}"
+                    );
+                    let _ = fs::remove_file(card.with_file_name(RESUME_KEY));
+                }
+            }
         }
-        done => done,
     }
+    write(None)
 }
 
 /// `patience` bounds the capture when the caller has a deadline (the quit); a capture of the running state has its own.

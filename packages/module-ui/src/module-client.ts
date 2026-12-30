@@ -1,4 +1,7 @@
+import { browserLiveEnv, type LiveEnv } from './live-env.ts';
+import { LiveQueries } from './live-queries.ts';
 import type { ModuleChannel } from './module-channel.ts';
+import { inTurn } from './request-lane.ts';
 import { ChannelFiles, type ModuleFileClient } from './module-file-client.ts';
 import { checkSaveFiles, type ModuleSaveFiles } from './save-files.ts';
 import type { DescService } from '@bufbuild/protobuf';
@@ -18,12 +21,18 @@ export interface ModuleClient extends ModuleSaveFiles {
    */
   service<D extends DescService>(desc: D): ServiceClient<D>;
   readonly files: ModuleFileClient;
+  /** The repeated reads of this page (`useQuery`). One client is one open page. */
+  readonly live: LiveQueries;
 }
 
-export function createModuleClient(channel: ModuleChannel): ModuleClient {
+export function createModuleClient(raw: ModuleChannel, env: LiveEnv = browserLiveEnv()): ModuleClient {
+  const live = new LiveQueries(env, raw);
+  const wrote = () => live.wrote();
+  const channel = inTurn(raw, wrote);
   return {
+    live,
     settings: (schema) => new ModuleSettings(schema, channel),
-    service: (desc) => createServiceClient(channel, desc),
+    service: (desc) => createServiceClient(channel, desc, wrote),
     files: new ChannelFiles(channel),
     async saveFiles(files) {
       checkSaveFiles(files);

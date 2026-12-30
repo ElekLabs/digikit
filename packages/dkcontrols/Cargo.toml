@@ -1,0 +1,20 @@
+[package]
+name = "dkcontrols"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ElekLabs/digikit"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "How a knob turns: the curve from encoder counts to a value step and the per-knob motion state; pure no_std, shared by services and the host"
+
+[lib]
+name = "dkcontrols"
+path = "src/lib.rs"
+
+# The one dependency is dkrt-sdk, a plain no_std crate of numbers and function types: the input event bits are declared once in sdk/decl ([input]) and generated there.
+# It builds for ColdFire (the services), the host and wasm32.
+[dependencies]
+dkrt-sdk = { path = "../../runtime/core/sdk" }
+
+[lints]
+workspace = true

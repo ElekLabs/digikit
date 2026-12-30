@@ -3,7 +3,7 @@ use super::c_strings::cpath;
 use super::sdk_imports as sys;
 use super::sdk_imports::{REPLACE, STORE};
 use core::cell::UnsafeCell;
-use dkrt_svc_project::engine::{Files, StoreJob};
+use dkrt_svc_project::{Files, StoreJob};
 
 /// The file calls of the write job: the listing client's handle, which the I/O task reads from `CLIENT`.
 #[derive(Clone, Copy)]

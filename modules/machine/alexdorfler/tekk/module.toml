@@ -18,7 +18,7 @@ conflicts = []
 
 # `patchkit pack alexdorfler/tekk --device dt2|dn2 -o tekk.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
 # publishes the voice row and the machine row.
-# The machine is declared by builder calls in `init` (src/module.c). The id `tekk` is what the keys hash; the DSP symbols start with `tekk`
+# The machine is declared by constant tables in `src/module.c`. The id `tekk` is what the keys hash; the DSP symbols start with `tekk`
 # (`_render`, `_note_on`, `_desc`). `[uses.<device>]` (the rows and `record_bytes`, the payload of the records `init` commits) is written by `mise run module:check`.
 [[machine]]
 id = "tekk"

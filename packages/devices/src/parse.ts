@@ -3,6 +3,7 @@
 // validator of the tables themselves; this file checks the words and the links between the tables it reads.
 import { parse as parseToml } from 'smol-toml';
 import { parsePanelKeys, type PanelKeys } from './panel-keys.ts';
+import { errorText } from '@digi/error-text';
 
 /** A device id: the `[device] short` of a device file (`dt2`). `Registry.device` validates it. */
 export type Device = string;
@@ -13,6 +14,8 @@ export interface Capabilities {
   seal: 'hmac' | 'none';
   sample_pool: 'stock' | 'ddr' | 'none';
   card: 'path-fs' | 'slots' | 'none' | 'unknown';
+  /** `stock`: the stock drive stage runs on every voice (the peer's gain stage); `none` when absent. */
+  stock_drive: 'stock' | 'none';
 }
 
 /** `[container]`: section ids by role; roles a device lacks are absent. */
@@ -110,6 +113,8 @@ export interface DeviceRecord {
   acceptance?: Acceptance;
   /** `[midi]`; absent when the file has none. */
   midi?: MidiMap;
+  /** `[screen]`: the display size in pixels (the host reference canvas of sdk/stories draws at this size); absent when the file has none. */
+  screen?: { width: number; height: number };
   /** `[limits]`: the runtime's whole-number limits by key (`machine_rows`, `param_rows`, `page_rows`, `arena_bytes`...); empty when the file has none. */
   limits: Readonly<Record<string, number>>;
   /** `[digikit] dsp_area_bytes`: the reserved DSP area in L2; absent when the file has no `[digikit]` or no such key. */
@@ -137,7 +142,11 @@ const WORDS = {
   seal: ['hmac', 'none'],
   sample_pool: ['stock', 'ddr', 'none'],
   card: ['path-fs', 'slots', 'none', 'unknown'],
+  stock_drive: ['stock', 'none'],
 } as const;
+
+/** Capability keys a device file may leave out, with the word they read as. */
+const DEFAULT_WORD: Partial<Record<keyof typeof WORDS, string>> = { stock_drive: 'none' };
 
 const SAMPLE_STORAGE = ['stock-rpc', 'digikit', 'stock-slots'] as const;
 const isSampleStorage = (v: unknown): v is SampleStorage =>
@@ -158,7 +167,7 @@ function capabilities(file: string, t: unknown): Capabilities {
   const c = need(file, '[capabilities]', t, isTable);
   const out: Table = {};
   for (const key of Object.keys(WORDS) as (keyof typeof WORDS)[]) {
-    const v = c[key];
+    const v = c[key] ?? DEFAULT_WORD[key];
     if (typeof v !== 'string' || !(WORDS[key] as readonly string[]).includes(v))
       throw new Error(`devices/${file}: [capabilities] ${key} must be one of ${WORDS[key].join(', ')}`);
     out[key] = v;
@@ -174,6 +183,23 @@ function limits(file: string, t: unknown): Readonly<Record<string, number>> {
   for (const [key, v] of Object.entries(need(file, '[limits]', t, isTable))) if (isInt(v)) out[key] = v;
   return out;
 }
+
+/** The effect places of the device of `file`, from the generated `chain-numbers.toml` (`patchkit gen` writes it from the chain files). A runtime device
+ * has them; a device that does not run digikit has none. */
+function chainNumbers(
+  files: Readonly<Record<string, string>>,
+  file: string,
+  runtime: boolean,
+): Readonly<Record<string, number>> {
+  const text = files[CHAIN_NUMBERS_FILE];
+  const stem = file.replace(/\.toml$/, '');
+  const mine = text === undefined ? undefined : parseToml(text)[stem];
+  if (mine !== undefined) return limits(CHAIN_NUMBERS_FILE, mine);
+  if (runtime) throw new Error(`devices/${CHAIN_NUMBERS_FILE}: a runtime device needs [${stem}]: run \`patchkit gen\``);
+  return {};
+}
+
+const CHAIN_NUMBERS_FILE = 'chain-numbers.toml';
 
 const SLOT_KEYS = ['path', 'count', 'bytes_max', 'rate', 'channels', 'bits', 'byte_order', 'apply'] as const;
 
@@ -336,7 +362,7 @@ function midiMap(file: string, v: unknown): MidiMap | undefined {
       throw new Error(`devices/${file}: [midi.params] ${name} needs cc or nrpn`);
     params[name] = out;
   }
-  return { trackChannels: chans as number[], params };
+  return { trackChannels: chans, params };
 }
 
 function parameterWatches(file: string, v: unknown, firmware: readonly Firmware[]): DeviceRecord['parameterWatches'] {
@@ -374,12 +400,12 @@ function panelKeysOf(files: Readonly<Record<string, string>>, file: string): Pan
 /** The registry of the device files `files` (name to text). A file without `[device]` (the LED maps) is skipped. */
 export function parse(files: Readonly<Record<string, string>>): Registry {
   const devices: DeviceRecord[] = [];
-  for (const file of Object.keys(files).sort()) {
+  for (const file of Object.keys(files).toSorted()) {
     let doc: Table;
     try {
-      doc = parseToml(files[file] as string) as Table;
+      doc = parseToml(files[file] as string);
     } catch (e) {
-      throw new Error(`devices/${file}: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`devices/${file}: ${errorText(e)}`, { cause: e });
     }
     if (doc.device === undefined) continue;
     const d = need(file, '[device]', doc.device, isTable);
@@ -396,7 +422,10 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       container: container(file, doc.container, caps),
       firmware: fw,
       patchSets: patchSets(file, doc.patch_sets),
-      limits: limits(file, doc.limits),
+      limits: {
+        ...limits(file, doc.limits),
+        ...chainNumbers(files, file, doc.digikit !== undefined && doc.patch !== undefined),
+      },
     };
     const dspArea = isTable(doc.digikit) ? doc.digikit.dsp_area_bytes : undefined;
     if (isInt(dspArea)) rec.dspAreaBytes = dspArea;
@@ -409,6 +438,13 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
     if (watches) rec.parameterWatches = watches;
     const st = storage(file, doc.storage);
     if (st) rec.storage = st;
+    if (doc.screen !== undefined) {
+      const sc = need(file, '[screen]', doc.screen, isTable);
+      rec.screen = {
+        width: need(file, '[screen] width', sc.width, isInt),
+        height: need(file, '[screen] height', sc.height, isInt),
+      };
+    }
     if (doc.digikit !== undefined && doc.patch === undefined)
       throw new Error(`devices/${file}: [digikit] needs [patch]: a runtime target must be patchable`);
     if (doc.patch !== undefined && rec.syxId === undefined)

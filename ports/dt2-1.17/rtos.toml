@@ -12,6 +12,16 @@ mark = "D"
 rule = "fw/rtos:cf_ptr"
 
 [[anchor]]
+name = "cf.rtos.fn.epf2_handler"
+cpu = "cf"
+kind = "code"
+addr = 0x40001a10
+len = 4
+sha256 = "e59cdca0d536f67a27bdb308b1683f2c5d97565cb4d2dfe566afb0c8f6dae402"
+mark = "D"
+rule = "fw/rtos:cf_func"
+
+[[anchor]]
 name = "cf.rtos.fn.mutex_lock"
 cpu = "cf"
 kind = "code"
@@ -207,6 +217,17 @@ mark = "D"
 rule = "fw/rtos:cf_literal"
 
 [[anchor]]
+name = "cf.rtos.value.default_vector"
+cpu = "cf"
+kind = "value"
+addr = 0x40001252
+src = 0x4000199c
+len = 4
+sha256 = "b7cd84ccb8a620274dc8dcb46b051281be62b92f0b73c4897aa6fbe1f4c4e035"
+mark = "V"
+rule = "fw/rtos:cf_literal"
+
+[[anchor]]
 name = "cf.rtos.value.intro_entry"
 cpu = "cf"
 kind = "value"
@@ -238,6 +259,17 @@ len = 8
 sha256 = "dbd7ee3ac848bc629a889c3a534a8b23d8bb88fb05c5dd9f8f825696a3c6b633"
 mark = "D"
 rule = "fw/rtos:cf_reset_helper"
+
+[[anchor]]
+name = "cf.rtos.value.vector_table"
+cpu = "cf"
+kind = "value"
+addr = 0x40000000
+src = 0x400019b2
+len = 4
+sha256 = "c31425b44a7ed682a3356bf6820141e1584a15c43b6d6793f552e5d4621586f7"
+mark = "V"
+rule = "fw/rtos:cf_literal"
 
 [[hook]]
 name = "cf.rtos.hook.idle"

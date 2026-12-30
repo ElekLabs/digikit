@@ -55,7 +55,7 @@ Everything moves down a level where it can.
 | # | Class | Example file | Selected (gate targets) | Device tasks | Est. wall | Over-selection (input responsible) | Target |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | workbench TS | `packages/workbench-core/src/index.ts` | 11 tasks, TS host only: lint, fmt-check, typecheck x2, test-host x3, check (web), check:ui, build:ui (desktop), `@digi/web:test-wasm` | 0 | about 4 min (test-wasm 3.6 min) | `@digi/web:test-wasm` reloads the wasm for a workbench-core edit: `packages/workbench-core/**/*` is an input of the web wasm project | TS targets only; test-wasm only when `apps/web/src/**` or wasm inputs change |
-| 2 | desktop-only TS | `apps/desktop/ui/src/CardPanel.tsx` | 6 tasks: lint, fmt-check, typecheck, test-host, check:ui, build:ui | 0 | about 1 min | none | same |
+| 2 | desktop-only TS | `apps/desktop/ui/src/card/CardPanel.tsx` | 6 tasks: lint, fmt-check, typecheck, test-host, check:ui, build:ui | 0 | about 1 min | none | same |
 | 3 | web-only TS | `apps/web/src/components/CoupledAudio.tsx` | 5 tasks: lint, fmt-check, check, test-host, test-wasm | 0 | about 4 min | none (the wasm tests import the web sources) | same |
 | 4 | core runtime Rust | `modules/core/runtime/src/rs/src/collect.rs` | 94 tasks: runtime and gate-rust-modules rust-tests, rust-fmt, 4 pack, 15 build-objects, objects-check, python-checks and python-tests, smoke, fast-roots | 44 (22 files x dn2/dt2: core/runtime-tests and the other runtime test projects) | about 13 min (199 task-min; smoke bound) | python-checks and python-tests (`modules/**/*`) cannot see a Rust runtime change | runtime change: representative set from T1e (one cell and one quick scenario per module type per device); about 10 device tasks |
 | 5 | service file | `modules/core/services/fx/src/fxsend.rs` | identical to class 4 (94 tasks) | 44 | about 13 min | the whole `modules/core/runtime/**/*` input of every runtime-acceptance project (core-change policy, test-speed item 5): a service edit selects the tests of every service | that service's tagged device tests plus a smoke set (T1e): `fx-*` files only, about 8 device tasks |
@@ -96,12 +96,16 @@ Reading the table:
 
 ### T1d Device-test audit
 
+The tagging of device tests by layer or service is superseded (2026-12-23) by [test-structure-conventions](test-structure-conventions.md); the moves to host and `--dsp zero` rigs stay.
+
 - Scope: test-speed item 7. Move logic checks to host tests. Tag each device test by the layer or service it exercises.
 - Move checks that need only the ColdFire (menu, registry, upload, round trip, safe mode, cut) to a ColdFire-only rig without the DSP. Measure `--dsp zero` first: its cost, and whether the ColdFire side needs DSP replies. Only PCM comparisons stay coupled.
 - Proof: deletions go through an independent review (rule: review test deletions).
 - Depends on: T1c.
 
 ### T1e Service-scoped selection
+
+Superseded (2026-12-23) by [test-structure-conventions](test-structure-conventions.md): a change selects the device tests of its folder and above; the tags and `owners.toml` below are not extended.
 
 - Scope: a change selects the device tests of the service or layer that owns the changed bytes, plus a fixed smoke set.
 - Tags: a `tags` field on each `metadata.runtimeAcceptance` record (next to files, modules, sources), read by `records()` (module-manifests.mjs) and passed to `deviceInputs` (device-test-keys.mjs). The vocabulary is closed: `S:<service>` (machines, fx, samples, lfo); `C:<area>` (state, boot, loading, dsp, storage, transport, diagnostics, tick); `A:<core module id>` (the module must exist); `C:layout` for address-dependent tests (addrmap, log-names, memaudit, crash and fault tests); `M:<module id>` for the tool modules debug, remote and probe. A record may have several tags. The Nx plugin throws for an untagged device test file or an unknown tag, as `checkMergeTests` does. Step 1 commits the T1d audit tags.

@@ -1,6 +1,6 @@
 [module]
 id = "core/services/fx"
-version = "0.10.1"
+version = "0.11.0"
 name = "fx service"
 category = "core"
 role = "service"
@@ -9,7 +9,7 @@ callback_order = 300
 type = "raw"
 author = "digikit"
 status = "experimental"
-summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects and takes the nine hooks of the effect pages"
+summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, keeps the page lists of the three effect views and takes the seven hooks of the effect pages"
 requires = ["core/rows", "core/dynfx"]
 conflicts = []
 
@@ -29,7 +29,7 @@ claims = { slots = 1 }
 [[service.resource]]
 name = "slots"          # effects in the chain
 title = "effects in the chain"
-limit = "profile:fx_slots"
+limit = "chain:slots.total"
 limit_kind = "format"
 label = "FX"
 unit = "effects"
@@ -37,7 +37,7 @@ unit = "effects"
 [[service.resource]]
 name = "send_slots"     # effects on a send bus (0 on a device with no send page)
 title = "send effects"
-limit = "profile:send_slots"
+limit = "chain:slots.send"
 limit_kind = "format"
 label = "SEND"
 unit = "effects"
@@ -45,14 +45,14 @@ unit = "effects"
 [[service.resource]]
 name = "param_rows"    # parameter rows of the effects' knobs (the rows of the platform table fx_param_rows)
 title = "effect knob rows"
-limit = "table:fx_param_rows"
+limit = "device:fx_param_rows"
 limit_kind = "format"
 unit = "rows"
 
 [[service.resource]]
 name = "send_rows"     # parameter rows of the send knobs (the rows of the platform table send_param_rows)
 title = "send knob rows"
-limit = "table:send_param_rows"
+limit = "device:send_param_rows"
 limit_kind = "format"
 unit = "rows"
 
@@ -79,28 +79,28 @@ name = "cf.page.hook.filter_graph_test"
 entry = "fxp_graph"
 
 [[hook]]
-name = "cf.page.hook.fx_view_list.load"
-entry = "fxp_list"
-
-[[hook]]
 name = "cf.page.hook.fx_array.load"
 entry = "fxp_load"
-
-[[hook]]
-name = "cf.page.hook.fx_array.save"
-entry = "fxp_save"
 
 [[hook]]
 name = "cf.page.hook.fx_array.init_exit"
 entry = "fxp_init"
 
 [[hook]]
-name = "cf.page.hook.fx_key_list.load"
-entry = "fxp_keylist"
-
-[[hook]]
 name = "cf.page.hook.sound_load_exit"
 entry = "fxp_sound"
+
+[[hook]]
+name = "cf.page.hook.kit_assign"
+entry = "fxp_assign"
+
+[[hook]]
+name = "cf.page.hook.kit_load_empty"
+entry = "fxp_copy"
+
+[[hook]]
+name = "cf.page.hook.master_page_draw.default"
+entry = "fxp_master"
 
 # The click of an effect knob (`click.rs`, `hooks-click.s`): the entries of the key and turn handlers the effect pages share with the other parameter pages. Only where the port
 # declares the sites.
@@ -134,7 +134,7 @@ space = "dsp"
 # The device facts of the effect pages (`[fx]` of the device files) as statics of the service: the table the hooks read is made from them and from `rows_info` when the file starts.
 [[gen]]
 kind = "rust-fx-tables"
-path = "../src/fxpage/tables.rs"
+path = "../src/image/gen_device_facts.rs"
 
 # The key id of encoder A's push for each device: the click of an effect knob (`click.rs`).
 [[gen]]
@@ -165,16 +165,24 @@ place = "cf.expansion"
 fx_x_acc = "hook.cf.page.hook.page_desc.exit"
 fx_ret_acc = "hook.cf.page.hook.page_desc.ret"
 fx_stock_acc = "hook.cf.page.hook.page_desc.stock"
-fx_x_list = "hook.cf.page.hook.fx_view_list.load.exit"
-fx_x_keylist = "hook.cf.page.hook.fx_key_list.load.exit"
 fx_x_sound = "hook.cf.page.hook.sound_load_exit.exit"
 fx_x_label = "hook.cf.page.hook.tab_label_test.exit"
 fx_x_label_tail = "hook.cf.page.hook.tab_label_test.exit.1"
 fx_x_graph = "hook.cf.page.hook.filter_graph_test.exit"
 fx_x_graph_skip = "hook.cf.page.hook.filter_graph_test.exit.1"
 fx_x_load = "hook.cf.page.hook.fx_array.load.exit"
-fx_x_save = "hook.cf.page.hook.fx_array.save.exit"
 fx_x_init = "hook.cf.page.hook.fx_array.init_exit.exit"
+fx_x_assign = "hook.cf.page.hook.kit_assign.exit"
+fx_x_copy = "hook.cf.page.hook.kit_load_empty.exit"
+fx_x_key = "hook.cf.page.hook.param_key.exit"
+fx_x_turn = "hook.cf.page.hook.param_turn.exit"
+project_kit_base = "cf.project.value.kit_base"
+project_kit_stride = "cf.project.value.kit_stride"
+project_project_ptr = "cf.project.value.project_ptr"
 fx_stock = "cf.page.data.fx_view_list"
-fx_stock_n = "cf.page.site.fx_view_list.count"
-fx_keystock = "cf.page.data.fx_key_list"
+fx_draw_page = "cf.page.fn.param_page_draw"
+fx_tab_label = "cf.page.fn.fx_tab_label"
+fx_main_screen = "cf.view.value.main_screen"
+fx_vptr_key = "cf.view.site.parameter_page_view.vptr"
+fx_vptr_send = "cf.view.site.fx_page_view.vptr"
+fx_vptr_master = "cf.view.site.master_page_view.vptr"

@@ -6,7 +6,7 @@
    `mise run module:check` refuses a module with more than 8 shapes, a name twice, names that share their first 3 characters (the Digitone II shows 3), a flat or all-zero shape.
    A shape with no negative sample is unipolar (like the stock EXPO and RAMP). Write the samples as numbers: the README lists the formula of each. */
 #include <dk/core/module.h>
-#include <dk/gen/records.h>
+#include <dk/shared/records.h>
 #include "module_ids.h"
 
 static const struct {

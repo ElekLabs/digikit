@@ -1,6 +1,6 @@
 # digikit module upload over USB SysEx
 
-Status: built (device side, Python tool, exporter; lane r4, finding 43), 2026-10-18; SELECT and RESTART added 2026-10-19 (lane dkrun; runtime 4, protocol version still 1: commands were only added; host `tools/device/dkrun.py`, `dk run MODULE`); LOG and PEEK, the card-safety codes and INFO's log range added
+Status: built (device side, Python tool, exporter; lane r4, finding 43), 2026-10-18; SELECT and RESTART added 2026-10-19 (lane dkrun; runtime 4, protocol version still 1: commands were only added; host then `tools/device/dkrun.py`, now `wb run`); LOG and PEEK, the card-safety codes and INFO's log range added
 2026-10-18 (lane r4, finding 46; runtime 3, protocol version still 1: commands were only added); spec (plan `docs/plans/digikit-runtime.md` Phase 7, decision 11; routes in
 `docs/findings/42-usb-transfer-routes.md`). The device side is `core/runtime`; the hosts are a Python tool (tests, terminal),
 the desktop app and the web app. Every host and the device build against this file; change it first, then the code.
@@ -128,7 +128,7 @@ transport says `dataDepth` (the emulator's USB: 2); the real MIDI transports sta
 
 The runtime keeps its commands in a table (command number, flags, handler: one lookup after the other, since a jump table is not ColdFire code; the
 flag marks a read-only command whose reply is not logged). A run-time module can add commands of its own with `dk_host_register(first, count, handler)`
-(api 1.2, `docs/design/module-sdk.md`). Only numbers in a range that `sdk/sdk.toml` `[protocol.ranges]` reserves can be registered; today `remote = [0x38, 0x3d]`
+(api 1.2, `docs/design/module-sdk.md`). Only numbers in a range that `sdk/decl` `[protocol.ranges]` reserves can be registered; today `remote = [0x38, 0x3d]`
 (the panel's key, turn and release commands of `digikit/remote`) and `remote_state = [0x3e, 0x3f]` (its state). A request number is 6 bits (bit 6 of the command byte marks a reply), so ranges lie in 0x01 to 0x3f.
 A range that is empty, outside a reserved range or over a registered one is refused with `E_CMD_RANGE`; at most eight ranges are registered (a module should register one range per command group, with one handler that dispatches on the command number); the module's ranges are released
 when it is taken down (`fini`). INFO's `caps` bit 9 (`CAP_SERVICE_CMDS`) says the runtime has them.
@@ -154,7 +154,7 @@ A read-only command like MODULES (every state, no card read, not logged as an UP
 | 20 | limit kind: 0 format, 1 physical, 2 budget, 3 slots (why the limit is what it is, `LIMIT_KIND` in `gen_proto.ts`) |
 | 21 to 23 | zero |
 
-The pools are the core pools of `[[core_pool]]` in `sdk/sdk.toml` first (modules, selection, arena, stage, dsp_area, dsp_cost, store in KiB, settings, package, heap: the runtime's own figures; heap has limit 0 on a device with static runtime memory), then every other pool of the resource ledger in slot order: the platform pools (`site.*`, `slot.*` and `table.*` of the services' claims) and the pools of each loaded service. A reply holds at most `POOL_PAGE_MAX` (36) entries; a host asks again from `start + n` until `start + n` reaches `total`. A host names a pool from the generated catalogue (`sdk/gen/catalogue.json`, `gen_resources.ts`: title, label, unit, aggregate and the pool a pool draws from) and shows a hash it does not know in hex. Pools differ per boot (a service that is not loaded has none), so a host never indexes by position.
+The pools are the core pools of `[[core_pool]]` in `sdk/decl` first (modules, selection, arena, stage, dsp_area, dsp_cost, store in KiB, settings, package, heap: the runtime's own figures; heap has limit 0 on a device with static runtime memory), then every other pool of the resource ledger in slot order: the platform pools (`site.*`, `slot.*` and `table.*` of the services' claims) and the pools of each loaded service. A reply holds at most `POOL_PAGE_MAX` (36) entries; a host asks again from `start + n` until `start + n` reaches `total`. A host names a pool from the generated catalogue (`sdk/gen/catalogue.json`, `gen_resources.ts`: title, label, unit, aggregate and the pool a pool draws from) and shows a hash it does not know in hex. Pools differ per boot (a service that is not loaded has none), so a host never indexes by position.
 
 ## Workbench settings
 
@@ -208,7 +208,7 @@ a device without it with "Update the firmware: this runtime lists modules in an 
 alone is not the gate: the bit is, like the other layout-changing capabilities (`FILEHASH` for the store format, `SVC_ABI`, `FW_ID`).
 
 Runtime 0.11.4 and earlier ended a record with `u32 rows`, `u8 n_types`, the type bytes, `u32 faults` and `u8 flags` instead (71 + `n_types` bytes); the hosts read only the new layout and refuse the old one (`packages/dk-session/src/modules-reply.ts`,
-`tools/device/modules_reply.py`; both test against `tests/fixtures/protocol/modules-reply.json`, which the encoder test of the runtime writes). `dkupload --port NAME modules` (`mise run dk:store -- --port NAME modules`) prints a header with the free space and one line per module.
+`tools/device/modules_reply.py`; both test against `tests/fixtures/protocol/modules-reply.json`, which the encoder test of the runtime writes). `mise run dk:store -- --port NAME modules` prints a header with the free space and one line per module.
 
 ### The loaded services (`SERVICE_LIST`)
 
@@ -222,7 +222,7 @@ content modules, so no module list shows a service. Workbench's service upload (
 
 ### More than eight modules (`PAGED_LISTS`)
 
-Memory (`core.arena`) is the only module limit. The runtime keeps `REC_CEIL` module records (64 today, `[limits.max] modules` of `sdk/sdk.toml`; CAPACITY reports it as `core.modules` with limit kind `internal`, as it reports `core.selection` at `SEL_CEIL`), and the arena runs out first. INFO's `caps` bit 25
+Memory (`core.arena`) is the only module limit. The runtime keeps `REC_CEIL` module records (64 today, `[limits.max] modules` of `sdk/decl`; CAPACITY reports it as `core.modules` with limit kind `internal`, as it reports `core.selection` at `SEL_CEIL`), and the arena runs out first. INFO's `caps` bit 25
 (`CAP_PAGED_LISTS`) says the two lists that were sized for eight page:
 
 - **MODULES.** Flags bit 1 of the second body byte asks for the kinds form: every module record up to `REC_CEIL` and, with bit 0, every service; each record has `u8 kind` (0 module, 1 service) right after its `index`, so the fixed part is 62 bytes, and the `index`
@@ -293,7 +293,7 @@ anchor on both ports (`dkrt.fw.*`). The runtime's upload buffer is a static 16-b
 
 ## Tests
 
-- CLI transfer acceptance: `runtime/core/tests/transfer-live.device.test.ts` on DT2 1.17 and DN2 1.12, through the real `wb transfer` CLI (`mise run transfer`), which installs the services the module needs with it. Install/restart persists the upload and selection, the mirror matches the card's file hash and metadata, delete plus `card.sync` removes it, and the next protocol restart skips the selected missing module with `MOD_LOAD E_NOT_FOUND` and reaches `UI_FIRST`. Run with `mise run test:runtime -- transfer-live` (prerequisites: `tests/regression/README.md`); the gate selects this acceptance on relevant changes. Remaining scenario tests are in `tests/digikit/scenarios`.
+- CLI transfer acceptance: `packages/workbench-core/tests/transfer/transfer-live.device.test.ts` on DT2 1.17 and DN2 1.12, through the real `wb transfer` CLI (`mise run transfer`), which installs the services the module needs with it. Install and restart keep the upload and the selection, delete removes the module, and the next restart ends on a new boot. The folder mirror and `card.sync` are in `packages/emulator/tests/daemon/card-mirror.device.test.ts`; a boot that skips a deleted selection (`MOD_LOAD E_NOT_FOUND`) is in `manager_assembly_tests.rs` and `runtime/core/tests/boot/module-selection.device.test.ts`. Run with `mise run test:runtime -- transfer-live` (prerequisites: `tests/regression/README.md`); the gate selects this acceptance on relevant changes. Remaining scenario tests are in `tests/digikit/scenarios`.
 - upload, list, restart, load: equal to a card built with the file in `digikit/` (rows, tables, PCM).
 - replace, delete, CLEAR, E_FULL, E_HASH (a wrong file hash commits nothing), DATA retry and bad offset.
 - power cut during staging, between header B and A, and after A: the next boot reads a valid store (old or new, never mixed).
@@ -304,11 +304,9 @@ anchor on both ports (`dkrt.fw.*`). The runtime's upload buffer is a static 16-b
 - the +Drive round trip: after an upload in the emulator, the exporter writes the store's files back to
   `plus_drive/<device>/digikit/`, so the next card build holds them.
 
-## `dk run` (runtime 4; `tools/device/dkrun.py`)
+## `dk run` (runtime 4; `wb run`, `tools/devtools/wb_run.mjs`)
 
-One command from a module id to a running module: INFO (the runtime must be 4 or newer; its device id picks the pack target), `pk_build` and
-`patchkit pack`, PUT to `modules/<name>.dkm` unless LIST shows the same file hash, SELECT with that one path, RESTART, wait for the new boot (poll LOG
-until the old boot's RESTART event is gone and BOOT_START is there; the USB port may vanish and return, the tool connects again), print MOD_LOAD and
-MOD_DSP (MOD_LOAD result 1 is LOADING, MOD_DSP result 0 the DSP part loaded), then follow the log for `--seconds`. The selection becomes this module
-only; the other store files stay. Against the emulator the same code runs (`--emu`; the scenario `menu-dkrun-pluck` proves it: upload, SELECT, RESTART,
-the next boot loads the module and the machine plays like the patched-in pluck).
+One command from a module id to a running module: INFO (the runtime must be 4 or newer; its device id picks the pack target), `patchkit pack` into a
+folder of the run, the install of Transfer (the services first, then `modules/<kind>/<author>-<name>.dkm`), SELECT (the module and `digikit/debug`
+added to the selection, or these two with `--only`), RESTART, the boot wait of Transfer, LOADS, then the log for `--seconds`. Usage and ends:
+[DEVELOPMENT.md](../DEVELOPMENT.md#run-a-module-wb-run). The scenario `menu-dkrun-pluck`, now a device test, proves SELECT and RESTART.

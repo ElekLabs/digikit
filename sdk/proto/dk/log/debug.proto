@@ -1,0 +1,73 @@
+// Events of the debug module and its opt-in observers. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+message DebugSet {
+  option (dk.log_id) = 17;
+  uint32 on = 1;
+}
+
+// the remote module's input reached the firmware decoder (debug level 3): key or turn, which control, and the delta the decoder accepted (a key: 1 down, 0 up)
+message InputTaken {
+  option (dk.log_id) = 41;
+  uint32 what = 1;
+  uint32 control = 2;
+  uint32 delta = 3;
+}
+
+// a Sound parameter word of the selected track changed (debug level 3, logged by digikit/debug from a poll once per UI pass): the track, the mirror index of the word
+// (a position in the Sound array, not a parameter code), the old and the new s16 value. When the watch takes its snapshot (first pass after the project exists, a new selected track, a kit load) it logs one baseline event with index 0xffffffff and old and new 0: a turn after it is seen.
+// Only writes to that array show: p-lock, sound lock, LFO and MIDI CC take other paths (docs/findings/119-param-change-observer.md).
+message ParamChange {
+  option (dk.log_id) = 42;
+  uint32 track = 1;
+  uint32 index = 2;
+  uint32 old = 3;
+  uint32 new = 4;
+}
+
+// a SETUP request of the debug module was performed in the UI task (info level): the op (1 machine, 2 filter), the track, the requested type, the request's seq
+// (the reply of SETUP) and the status: 0; DK_E_RANGE a type no chooser offers; DK_E_STATE the firmware kept the old type (permit refused, settings mode skips the write,
+// read-back differs) or there is no project; DK_E_AGAIN the module was unloaded with the request queued (it never ran).
+message SetupDone {
+  option (dk.log_id) = 49;
+  uint32 op = 1;
+  uint32 track = 2;
+  uint32 type = 3;
+  uint32 seq = 4;
+  uint32 status = 5;
+}
+
+// The top input view sampled on consecutive UI passes by the opt-in debug observer.
+// A zero object and class mean an empty stack. Class is the firmware vtable, not a dialog's purpose.
+message ViewChanged {
+  option (dk.log_id) = 64;
+  uint32 old_view = 1;
+  uint32 view = 2;
+  uint32 old_class = 3;
+  uint32 class = 4;
+  uint32 generation = 5;
+}
+
+// Opt-in live kit parameter watch. key = track << 8 | word.
+message ValueChanged {
+  option (dk.log_id) = 65;
+  uint32 scope = 1;
+  uint32 key = 2;
+  uint32 old = 3;
+  uint32 new = 4;
+  uint32 generation = 5;
+}
+
+// The firmware heap as the opt-in debug heap monitor samples it (`dk_debug_heap`), logged when a value changes. flags: bit 0 the walk stopped at its bound, bit 1 the free lists looked corrupt.
+message HeapChanged {
+  option (dk.log_id) = 68;
+  uint32 flags = 1;
+  uint32 free = 2;
+  uint32 largest = 3;
+}

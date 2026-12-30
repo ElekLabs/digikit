@@ -1,0 +1,77 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/fx-routes-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/fx",
+    "core/services/project",
+    "core/fx",
+    "core/dynfx",
+    "core/runtime-package",
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "firmwareOnly": "the FX ROUTING row in the DIGIKIT menu, an effect moved to the send bus without a restart, the persisted route on the card and the restarted FX pages",
+        "files": [
+          "route-persistence.device.test.ts"
+        ],
+        "dsp": "link",
+        "modules": [
+          "test/dyn-fx-gain",
+          "test/dyn-fx-gain-send",
+          "test/dyn-fx-gain-sendonly",
+          "core/services/fx",
+          "core/services/project"
+        ],
+        "aliases": {
+          "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
+        },
+        "plusdrive": true
+      },
+      {
+        "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/route_menu/tests.rs, sends/tests.rs)",
+        "files": [
+          "route-popup.device.test.ts"
+        ],
+        "dsp": "link",
+        "modules": [
+          "test/dyn-fx-gain",
+          "test/dyn-fx-gain-send",
+          "test/dyn-fx-gain-sendonly",
+          "core/services/fx",
+          "core/services/project"
+        ],
+        "aliases": {
+          "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
+        },
+        "plusdrive": true
+      },
+      {
+        "firmwareOnly": "the stock project load that brings each project's route setting, the route word of the effect's DSP row, the page lists of the effect views and the send amounts in the Sound words, and the live load that brings back an effect after the user's unload freed the send cell (the move rules are host-tested: services/fx/tests/route_moves.rs and src/route_change)",
+        "files": [
+          "route-projects.device.test.ts"
+        ],
+        "dsp": "link",
+        "modules": [
+          "test/dyn-fx-gain-send",
+          "test/dyn-fx-gain-sendonly",
+          "core/services/fx",
+          "core/services/project",
+          "digikit/debug"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (the log and panel hooks of the project flows); its own behaviour is not asserted here"
+          }
+        ]
+      }
+    ]
+  }
+}

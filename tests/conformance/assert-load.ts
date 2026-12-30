@@ -1,19 +1,47 @@
-import { emulatorClock, moduleStorePathOf, waitClock, type Device } from '@digi/test-support';
+import { cardNeedsPortFile, emulatorClock, moduleStorePathOf, waitClock } from '@digi/test-support';
+import { moduleArtifact,moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileHashHex, type DkLogEvent } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
-import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { neededServices, cardPortFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/runtime/system-package.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import type { RuntimeModule } from './manifests.ts';
+import { loadCardFiles } from './load-card.ts';
+
+/** The log kinds that mean the runtime failed: a crash, a missing or stopped DSP, a faulted or disabled machine, a bad table. Every phase of a module's life asserts none. */
+export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
+  LOG_KIND.SAFE,
+  LOG_KIND.DSP_STOPPED,
+  LOG_KIND.CRASH_FOUND,
+  LOG_KIND.DSP_ABSENT,
+  LOG_KIND.MACHINE_FAULT,
+  LOG_KIND.MACHINE_DISABLED,
+  LOG_KIND.TABLE_BAD,
+]);
+
+/** A cell that loads from the card starts on a card that already holds every file with its hash (the module, the debug module, the services, the port file and the system
+ * package): the install then uploads nothing, so a stale or missing file fails here and is never uploaded over USB behind the test's back. */
+export async function expectSeededCard(runtime: PatchedSession, module: RuntimeModule): Promise<void> {
+  const { session, dk } = runtime;
+  const device = session.options.device;
+  const { modules, services, port, storePaths } = loadCardFiles(device, module.id);
+  const want = new Map<string, string>([[SYSTEM_PACKAGE_STORE_PATH, fileHashHex(fs.readFileSync(systemPackageFile()))]]);
+  modules.forEach((m, i) => want.set(storePaths[i]!, fileHashHex(fs.readFileSync(m.file))));
+  for (const entry of [...services, ...(port ? [port] : [])]) want.set(entry.name, fileHashHex(fs.readFileSync(entry.file)));
+  await expectRuntimeReady(session);
+  const have = new Map((await dk.list()).map((entry) => [entry.path, entry.hash]));
+  expect(Object.fromEntries([...want.keys()].map((p) => [p, have.get(p)])), 'the seeded card holds every file of the cell with its hash before the install, so nothing is uploaded').toEqual(
+    Object.fromEntries(want),
+  );
+}
 
 /** What only the firmware and the card show of a module load: the module's bytes on the real card after the reboot, the DSP loader's completion on the SHARC, the machine's
  * voice row and type, guard counters, the firmware UI reached and no failure event in the log.
@@ -31,13 +59,16 @@ export async function expectModuleLoad(
   const storePath = moduleStorePathOf(module.id, bytes);
   // The debug module is loaded next to every module (the cell reads its LOG); for the debug module itself, once.
   const names = [...new Set([DEBUG_MODULE, module.id])];
-  const device = session.options.device as Device;
-  // the service files the module needs (services/<name>.dks) go on the card with it, and a service brings the port file of the device's firmware
-  const services = neededServices([artifact]).map((s) => servicePath(s.service));
+  const device = session.options.device;
+  // the service files the module needs (services/<name>.dks) go on the card with it; the port file of the device's firmware goes with a service that has a hard NEED of `port`
+  // (one that names the firmware by imports or hooks, docs/plans/port-file.md): a service without a firmware reference (shortcuts) brings none
+  const needed = neededServices([artifact]);
+  const services = needed.map((s) => servicePath(s.service));
+  const needsPort = cardNeedsPortFile(needed.map((s) => ({ file: moduleArtifact(device, s.moduleId) })));
   // every test card holds the system package
   const paths = [
-    ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(services.length ? [cardPortFile(device).name] : [])]),
-  ].sort();
+    ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(needsPort ? [cardPortFile(device).name] : [])]),
+  ].toSorted();
   const artifacts = path.join(liveArtifacts(session, 'module-load'), module.id.split('/')[1]!);
   fs.mkdirSync(artifacts, { recursive: true });
 
@@ -46,11 +77,11 @@ export async function expectModuleLoad(
   await installWithDebug(runtime, module.id);
   expect(
     (await dk.modules()).map((entry) => entry.name),
-    'only the uploaded module and the debug module are registered',
+    'only the module under test and the debug module are registered',
   ).toEqual(names);
   const entries = await dk.list();
   record(artifacts, 'store', entries);
-  expect(entries.map((entry) => entry.path).sort(), 'the card holds the system package, the module files and the service files they need after the reboot, no strays').toEqual(paths);
+  expect(entries.map((entry) => entry.path).toSorted(), 'the card holds the system package, the module files and the service files they need after the reboot, no strays').toEqual(paths);
   const packageBytes = fs.readFileSync(systemPackageFile());
   expect(entries.find((entry) => entry.path === SYSTEM_PACKAGE_STORE_PATH), 'the system package is whole').toEqual({
     path: SYSTEM_PACKAGE_STORE_PATH,
@@ -121,17 +152,8 @@ export async function expectModuleLoad(
       log.some((event) => event.kind === LOG_KIND.UI_FIRST),
       'selected module boot reaches the firmware UI',
     ).toBe(true);
-    const failures = new Set<number>([
-      LOG_KIND.SAFE,
-      LOG_KIND.DSP_STOPPED,
-      LOG_KIND.CRASH_FOUND,
-      LOG_KIND.DSP_ABSENT,
-      LOG_KIND.MACHINE_FAULT,
-      LOG_KIND.MACHINE_DISABLED,
-      LOG_KIND.TABLE_BAD,
-    ]);
     expect(
-      log.filter((event) => failures.has(event.kind)),
+      log.filter((event) => RUNTIME_FAILURES.has(event.kind)),
       'no runtime crash, missing DSP or disabled registration',
     ).toEqual([]);
     await session.expectNoFault(`loaded ${module.id}`);

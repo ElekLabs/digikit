@@ -8,7 +8,7 @@ picks the entry. The picker adds PCM16 files (mono or stereo) to the pool throug
 | --- | --- | --- | --- | --- |
 | 0 | SMP | D | 0 to 15, default 0 | pool entry that plays; turning steps through the pool, p-lockable; a modulated value above 15 selects 15; an empty entry plays the nearest published entry below it, else above, and is silent only when none is published |
 | 1 | START | E | 0 to 127, default 0 | first frame, spread over the whole sample: frame = round(frames * v / 127) |
-| 2 | END | H | 0 to 127, default 127 | end frame (exclusive) the same way; END at or below START plays nothing |
+| 2 | END | H | 0 to 127, default 127 | end frame (exclusive) the same way; a knob turn never crosses START and END, but a value set another way (p-lock, LFO, CC, an old project) can put END at or before START, and SHOT then plays the piece between them (START 70, END 40 plays 40 to 70, in the direction of PLAY), never shorter than the knobs' closest gap (about 0.5 ms of a 1 s sample, 15 ms of a 30 s one, at least 2 frames), also with END one frame after START; the wave page marks that piece. With fine values (p-locks, LFO) END can come nearer to START than the knobs allow while still ahead of it: the piece then gets as short as that distance (2 frames at least); at START and behind it the knobs' shortest piece holds |
 | 3 | PLAY | B | 0 to 3, default 3 | 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock PLAY modes); .L loops the region START to END |
 | 4 | TUNE | A | 0 to 127, default 64 | 64 is the played note unchanged; each unit is 3/8 semitone, so -24 to +23.6 semitones |
 
@@ -27,19 +27,21 @@ ready sample box shows its local slot index; the waveform page keeps its upper a
 The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slots do not constrain these custom bindings.
 
 - Pool: click SMP at D (release without a turn) to open entries 00 to 15 with name and state. The current entry is marked with `>` and selected.
-  YES on an empty or filled slot opens its file browser; YES on a file loads that slot, sets SMP and returns to the control page. Slots retain
-  their indexes when cleared. RIGHT on an entry gives CLEAR and INFO; NO goes back one level. The pick writes SMP of the clicked track with
-  `param_set` (API 1.6); while TRIG or FUNC is held it writes nothing and the page shows `RELEASE TRIG TO SET SMP`. The chooser is described in
-  `docs/design/ui-rules.md`. `dk_machine_param_on_click(smp, shot_smp_click, 0)` follows the custom D binding; the test route `test/track-select` fills the
+  YES on a slot that holds a sample (or is queued or loading one) selects it: SMP is set and the page is back, nothing is loaded. YES on an empty slot, or on a
+  slot whose load failed, opens its file browser; YES on a file loads that slot, sets SMP and returns to the control page. A browser for a slot that has a file
+  opens in the file's folder with the cursor on it (a folder that is gone gives the nearest one above). Slots retain their indexes when cleared. RIGHT on a slot
+  in use gives REPLACE (the browser for that slot), CLEAR and INFO; on an empty slot CLEAR and INFO; NO goes back one level. The pick writes SMP of the clicked track with
+  `param_set` (API 1.6); while TRK, FUNC or PAGE is held it writes nothing and the page shows `RELEASE KEY TO SET SMP`. The chooser is described in
+  `docs/design/ui-rules.md`. `on_click = shot_smp_click` of the SMP parameter follows the custom D binding; the test route `test/track-select` fills the
   pool in tests.
 - Pitch: MIDI note 60 plays the sample at its own speed; the cursor rate is `srcrate / 48000 * 2^(semitones / 12)` in Q16.16, limited to 1/65536 to 64
   frames per sample. As in the stock one-shot, SMP is read at note-on; START, END, PLAY, PITCH and the note follow every block. A PLAY
   change that flips the direction does so at the current cursor. FWD reads from the cursor to END (a later START has no effect); REV reads
   down to START. An END moved behind the cursor (or START above it in REV) ends the voice in that block with the end ramp.
   REV.L and FWD.L loop the region [START, END) in the direction of play: the cursor starts at END - 1 (REV.L) or START (FWD.L) and wraps by the
-  region length at the other end, so the loop is seamless. A looping voice never ends by itself (the AMP envelope shapes it; a new trigger
-  restarts it). A region of fewer than 2 frames does not loop and plays nothing. In a loop mode a cursor outside the region (START or END moved)
-  goes to START (FWD.L) or END - 1 (REV.L). A rate above the region length in frames per sample ends the voice (one wrap per frame).
+  region length at the other end, so the loop is seamless. A looping voice never ends by itself (a new trigger restarts it). Loop play modes behave like the stock Digitakt II: the voice keeps looping silently under a released AMP
+  envelope, and the playhead line keeps moving. (An optimisation that ends the silent voice is parked on the branch `parked/loop-end-amp-fade`.) A sample of fewer than 2 frames does not loop. In a loop mode a cursor outside the region (START or END moved)
+  behind it (below it in FWD.L, above it in REV.L) is not moved: it plays on into the region, so an LFO that moves an edge faster than the sound cannot restart the loop in every block. A cursor past the far end goes to START (FWD.L) or END - 1 (REV.L). A rate above the region length in frames per sample ends the voice (one wrap per frame).
 - Peer devices (the Syntakt): the peer voice plays mono: the sample store of the peer folds a stereo sample to (L + R) / 2 when it copies it, and the voice plays that one plane, centred. All parameters work as on the other devices.
 - Stereo (SHARC devices): a stereo sample gives distinct L and R through machine contract 1.2 (`out_r`). A mono sample plays centred (`base_r = base_l`). On the
   Digitakt II R goes to the odd voice of the stock voice pair. On the Digitone II L and R are both heard: all pre-pan stages have R twins
@@ -82,7 +84,7 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 - `tests/pages.test.ts`: C host test of the pages and the pool view (`tests/pages-host.c`). The SDK widget and region tests live in `sdk/tests` (run by `sdk:test-host`).
 - `tests/rig/shot.toml`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter, against reference tables of a float32 model (SMP picks the record).
 - the peer voice host test (`tests/voice-*.test.ts`): the same case table on the peer voice, compiled for the host (`tests/voice-host.c` plays a script of pool entries, parameters and notes and prints the blocks). The case planes serve as the mono entry (the left plane; the fold of the store is the store's own test) and the output is compared with the left reference tables (largest difference about 1.3e-7; the allowance is 5e-7, because the peer voice computes in fixed point). Not run on the peer voice: the cursor and instruction checks (SHARC state words and counts), the right channel and the case that closes an entry through the SHARC control words.
-- `tests/shot-dt2.device.test.ts`, `tests/shot-dn2-{pool,audio,supersede}.device.test.ts`: the pool API, the stereo output and an SMP phase on the emulator.
+- `tests/shot-user-samples.device.test.ts`, `tests/shot-{pool-planes,stereo-audio,supersede}.device.test.ts`: the pool API, the stereo output and an SMP phase on the emulator.
 
 ```sh
 mise run module:check -- digikit/shot

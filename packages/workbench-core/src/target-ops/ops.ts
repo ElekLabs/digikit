@@ -1,7 +1,7 @@
 // Operations on one selection of a workbench target.
 import { fmtVersion, type DkEntry, type DkInfoFull, type DkModule, type ModuleState } from '@digi/dk-session';
-import type { TargetBinding } from '../transfer/target';
-import type { DkmHeader, StoreUsage } from './store';
+import type { TargetBinding } from '../transfer/target.ts';
+import type { DkmHeader, StoreUsage } from './store.ts';
 
 export interface StoreFacts {
   device: string;
@@ -50,6 +50,9 @@ export interface StoreOps {
 
 export type RunOp = 'pause' | 'resume' | 'reset' | 'restart';
 
+/** What keeps a target from taking input now; a target that is always running has none. */
+export type TargetHold = { kind: 'starting' } | { kind: 'stopped' } | { kind: 'paused' };
+
 /** Run control of a target. A method is absent when the target cannot do it; `why` says why (null: the operation is there). */
 export interface RunOps {
   pause?(): Promise<void>;
@@ -57,6 +60,7 @@ export interface RunOps {
   reset?(): Promise<void>;
   restart?(): Promise<void>;
   why(op: RunOp): string | null;
+  hold?(): TargetHold | undefined;
 }
 
 export interface TargetOps extends TargetBinding {

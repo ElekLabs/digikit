@@ -87,6 +87,7 @@ impl Engine {
     /// inputs it ran with; `audio` are the inputs of the firmware that follows.
     pub fn forget_firmware(&mut self, audio: Option<AudioOptions>) {
         self.set_audio(audio);
+        self.retire_coverage();
         self.runtime = None;
         self.read_error = None;
         self.loaded = None;
@@ -99,7 +100,7 @@ impl Engine {
         self.dsp = on;
     }
 
-    /// `firmware.load {auto_no}`: press NO once the runtime this load installs is ready.
+    /// `firmware.load` and `card.load` `{auto_no}`: press NO once the runtime this load installs is ready.
     pub fn want_auto_no(&mut self, on: bool) {
         self.want_auto_no = on;
     }
@@ -113,7 +114,7 @@ impl Engine {
     pub fn kept_runtime_info(&self, bytes: &[u8]) -> Option<Value> {
         self.loaded
             .as_ref()
-            .filter(|l| l.current == bytes)
+            .filter(|l| l.current[..] == *bytes)
             .and_then(|l| l.runtime_info.clone())
     }
 

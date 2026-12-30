@@ -1,9 +1,14 @@
-/* <dk/platform/input.h>: panel keys and encoders from software (needs core/input). Hand-written.
-
-   `dk_input_open(ctx, &in)` in `init`; without core/input it returns DK_E_MISSING and the module decides what to do. `dk_input_key(in, code, down)` presses
-   or releases a panel key and `dk_input_turn(in, encoder, delta)` turns an encoder, through the firmware's own panel decoders. The key codes and
-   the encoder numbers are the device file's ([input], [panel]); the results are the adapter's (0, or a negative code). UI task. */
+/**
+ * @file dk/platform/input.h
+ *
+ * The input functions press panel keys and turn encoders from software.
+ *
+ * Use them to control the device as a user does. Call `dk_input_open` in `init`, then call `dk_input_key` or `dk_input_turn` from the UI task (<dk/input/gen/imports.h>).
+ * The key codes and the encoder numbers are those of the device, not the `DK_KEY_*` names.
+ *
+ * Limits: it needs core/input. Without it, `dk_input_open` returns DK_E_MISSING. */
 #ifndef DK_INPUT_H
 #define DK_INPUT_H
+/* For maintainers: the codes and numbers are [input] and [panel] of the device file; the calls go through the firmware's own panel decoders. */
 #include <dk/core/module.h>
 #endif

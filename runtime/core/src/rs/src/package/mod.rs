@@ -6,16 +6,22 @@
 //! resident core through `crate::` paths until the resident table (S7) replaces them.
 
 pub(crate) mod admission;
+pub(crate) mod bindings;
 pub(crate) mod boot_idx;
 pub(crate) mod boot_steps;
 pub(crate) mod capacity;
 pub mod collect;
 pub(crate) mod commands;
 pub mod core_api;
+pub(crate) mod declarations;
 pub mod dsp;
 pub mod dsp_stats;
 pub mod entry;
 pub(crate) mod files;
+mod focus;
+pub mod playhead;
+pub(crate) mod unplaced;
+pub(crate) mod viewport;
 #[rustfmt::skip]
 pub(crate) mod gen_services;
 pub(crate) mod handlers;
@@ -41,9 +47,12 @@ pub(crate) mod fixture_provider;
 pub(crate) mod live_cmds;
 #[cfg(feature = "package-image")]
 mod menu_link;
+pub(crate) mod menu_rows;
 pub(crate) mod module_cmds;
+mod module_scope;
 mod module_ui;
 mod modules_request;
+pub(crate) mod parameters;
 pub(crate) mod provider_rows;
 pub(crate) mod records;
 pub mod refusal_detail;
@@ -51,7 +60,13 @@ pub mod registry;
 pub mod reload;
 pub(crate) mod resident;
 pub mod scan;
+pub(crate) mod settings;
+#[cfg(test)]
+mod settings_callers_tests;
+#[cfg(test)]
+mod settings_cores_tests;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
 pub(crate) mod svc_imports;
 pub(crate) mod tables;
+pub(crate) mod ui_components;

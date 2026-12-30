@@ -1,7 +1,7 @@
 // An in-memory `StoreOps` for the preview and for tests, and a builder of .dkm files with a valid header.
 import { READ_MAX, fileHashHex, type DkEntry, type DkModule, type ModuleState } from '@digi/dk-session';
-import type { StoreFacts, StoreOps } from './ops';
-import { parseDkmHeader, usageOf } from './store';
+import type { StoreFacts, StoreOps } from './ops.ts';
+import { parseDkmHeader, usageOf } from './store.ts';
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -71,7 +71,7 @@ export function fakeStoreOps(files: { path: string; bytes: Uint8Array }[], o: Fa
           ? { path: f.path, size: 0, hash: '0'.repeat(64) }
           : { path: f.path, size: f.bytes.length, hash: fileHashHex(f.bytes) },
       )
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const read = async (path: string, offset: number, length: number) => {
     await delay();
     const bytes = find(path);

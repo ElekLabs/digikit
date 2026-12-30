@@ -7,6 +7,8 @@
 //   node tools/nx/test-ledger.mjs --compiled                              the exact listing: cargo nextest and pytest collection (5 to 15 minutes)
 //   node tools/nx/test-ledger.mjs --diff [OLD.json NEW.json] [--allow FILE] added and removed cases; exit 1 on a removed case not allowed
 //                                                                         (no files: this worktree's before.json and after.json)
+//   node tools/nx/test-ledger.mjs --diff OLD NEW --map FILE               a rename or move PR: the map says which removed ids are renamed
+//                                                                         or covered (test-ledger-map.mjs); exit 1 on any unexplained loss
 //
 // dist/ belongs to one worktree, out/ is shared by all of them: the default files never collide between lanes.
 //
@@ -26,7 +28,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARTIFACT_TESTS } from './cargo.mjs';
+import { crates } from './crate-config.mjs';
+import { applyMap, parseMap } from './test-ledger-map.mjs';
 import { recordDevices } from './device-tests.mjs';
 import { rustTestsOf } from './test-source.mjs';
 import { EXTRA_LEVELS, levelOfTarget, targetOfVitestProject } from './test-levels.mjs';
@@ -87,7 +90,7 @@ const loadGraph = (scratch) => {
     targets: node.data.targets ?? {},
     records: node.data.metadata?.runtimeAcceptance ?? [],
   }));
-  const byRoot = [...projects].sort((a, b) => b.root.length - a.root.length);
+  const byRoot = [...projects].toSorted((a, b) => b.root.length - a.root.length);
   // The project with the deepest root that contains `file` (a path relative to the repository root).
   const owner = (file) => byRoot.find((p) => p.root === '' || file === p.root || file.startsWith(`${p.root}/`));
   return { projects, owner };
@@ -100,7 +103,7 @@ const vitestProjects = (config) => {
     const dir = join(ROOT, 'vitest.host');
     return readdirSync(dir)
       .filter((f) => f.endsWith('.json'))
-      .sort()
+      .toSorted()
       .map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')).name);
   }
   return ['stock', 'runtime', 'proofs', 'conformance', 'fx-dn2', 'fx-dt2'];
@@ -167,7 +170,9 @@ const listVitest = async (config, project, scratch) => {
 // ---- cargo ------------------------------------------------------------------------------------------------------------
 
 // The `list` form of the command of a rust-tests target, or undefined when it cannot be listed here.
-const listCommand = (command) => {
+const listCommand = (full) => {
+  // the listing is the cargo call alone: the checks after it print behind the listing and read a run that did not happen
+  const command = full.split(' && ')[0];
   if (command.includes('--gen'))
     return { reason: 'links sharc-gen: listing needs the generated SHARC core (rust-env --gen), not built here' };
   if (command.includes('cargo nextest run'))
@@ -179,7 +184,8 @@ const listCommand = (command) => {
     };
   if (command.includes('cargo test')) {
     // core/runtime: the units, the contract suite and the service contract suite are run by commands that filter one list.
-    const base = command.split(' && ')[0].replace(/ -- .*$/, '');
+    // only the arguments of the test binary go: rust-env.mjs has a `--` of its own in front of cargo
+    const base = command.replace(/(cargo test .*?) -- .*$/, '$1');
     return { shell: `${base} -- --list`, kind: 'libtest' };
   }
   return { reason: `command is not cargo nextest or cargo test: ${command.slice(0, 80)}` };
@@ -190,7 +196,9 @@ const parseNextest = (text) => {
   const suites = JSON.parse(text.slice(start))['rust-suites'] ?? {};
   const cases = [];
   for (const suite of Object.values(suites))
-    for (const name of Object.keys(suite.testcases ?? {})) cases.push({ file: suite['binary-id'], name });
+    for (const [name, test] of Object.entries(suite.testcases ?? {}))
+      // the listing names every case and marks the ones the command's filter leaves out
+      if (test['filter-match']?.status !== 'mismatch') cases.push({ file: suite['binary-id'], name });
   return cases;
 };
 
@@ -231,13 +239,11 @@ const listCargo = async (graph) => {
         how.kind === 'nextest' ? parseNextest(done.stdout) : parseLibtest(done.stdout, `${project.name}/lib`);
       for (const c of found) {
         // core/runtime: the assembly tests are the test-assembly target, the rest rust-tests
-        // (the `contract_tests` module needs the packs: rust-tests-integration)
         const assembly = how.kind === 'libtest' && c.name.includes('assembly_tests');
-        const contract = how.kind === 'libtest' && c.name.startsWith('contract_tests::');
         cases.push({
           runner: how.kind === 'nextest' ? 'nextest' : 'cargo-test',
           project: project.name,
-          target: assembly ? 'test-assembly' : contract ? 'rust-tests-integration' : target,
+          target: assembly ? 'test-assembly' : target,
           ...c,
         });
       }
@@ -310,6 +316,7 @@ const trackedFiles = (pattern) =>
 // patchkit's `tests/` and `src/bin` run under rust-tests-integration, assembly tests of the runtime under test-assembly.
 const scanRust = (graph) => {
   const cases = [];
+  const byName = new Map(crates().map((c) => [c.name, c]));
   for (const file of trackedFiles('*.rs')) {
     const text = readFileSync(join(ROOT, file), 'utf8');
     if (!text.includes('test')) continue;
@@ -318,15 +325,14 @@ const scanRust = (graph) => {
     const project = graph.owner(file);
     const rel = project?.root ? file.slice(project.root.length + 1) : file;
     let target = 'rust-tests';
-    // an artifact test of a hermetic crate: `binary(NAME)` is the test file tests/NAME.rs
-    const artifact = ARTIFACT_TESTS[project?.name]?.match(/binary\((\w+)\)/)?.[1];
-    if (artifact) {
-      if (rel === `tests/${artifact}.rs`) target = 'rust-tests-integration';
+    // the artifact tests of a crate: each `binary(NAME)` of its filter is the test file tests/NAME.rs
+    const filter = byName.get(project?.name)?.artifacts();
+    const artifacts = [...(filter?.matchAll(/binary\((\w+)\)/g) ?? [])].map(([, name]) => `tests/${name}.rs`);
+    if (artifacts.length) {
+      if (artifacts.includes(rel)) target = 'rust-tests-integration';
     } else if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))
       target = 'rust-tests-integration';
     else if (project?.name === 'core/runtime' && file.includes('assembly_tests')) target = 'test-assembly';
-    else if (project?.name === 'core/runtime' && rel === 'src/rs/src/contract_tests.rs')
-      target = 'rust-tests-integration';
     for (const name of names) cases.push({ runner: 'rust', project: project?.name, target, file, name });
   }
   return cases;
@@ -399,7 +405,7 @@ const SWEEP_REASON = {
   card: 'card and plusdrive checks run as Python modules: no case list',
   'fast-roots': 'fast_roots check: no case list',
   'dt2-tone': 'dt2_sample_check: no case list',
-  device: 'gate-device-smoke: a fixed selection of device test files (the cases are in the runtime project)',
+  device: 'gate-device-check-basic: a fixed selection of device test files (the cases are in the runtime project)',
   fx: 'listed through Vitest project fx-dn2',
   'fx-no-aot': 'same scenario files as fx without AOT: no case list of its own',
   'tier-quick': 'tier sweep of the fx scenarios: no case list',
@@ -539,7 +545,7 @@ export const buildLedger = async ({ compiled = false } = {}) => {
 // ---- output -------------------------------------------------------------------------------------------------------------
 
 export const summaryTable = (ledger) => {
-  const runners = [...new Set(ledger.cases.map((c) => c.runner))].sort();
+  const runners = [...new Set(ledger.cases.map((c) => c.runner))].toSorted();
   const rows = [['level', ...runners, 'total']];
   for (const level of ['test', 'integration', 'e2e', 'unknown']) {
     const row = ledger.summary.byLevel[level];
@@ -562,7 +568,7 @@ export const summaryTable = (ledger) => {
     const key = u.reason.replace(/^[^:]*\.(ts|py|rs): /, '').slice(0, 110);
     reasons.set(key, (reasons.get(key) ?? 0) + 1);
   }
-  const top = [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const top = [...reasons].toSorted((a, b) => b[1] - a[1]).slice(0, 6);
   return [
     `ledger ${ledger.commit.slice(0, 9)}: ${ledger.cases.length} cases, ${ledger.unlisted.length} unlisted, ${ledger.summary.seconds}s`,
     ...lines,
@@ -591,7 +597,7 @@ export const diffLedgers = (oldLedger, newLedger, allow = []) => {
       const key = `${c.project} [${c.runner}]`;
       out.set(key, [...(out.get(key) ?? []), c]);
     }
-    return [...out].sort(([a], [b]) => (a < b ? -1 : 1));
+    return [...out].toSorted(([a], [b]) => (a < b ? -1 : 1));
   };
   const lines = [
     `ledger diff: ${removed.length} removed (${denied.length} not allowed), ${added.length} added, ${moved.length} moved (level, project or target changed)`,
@@ -607,7 +613,7 @@ export const diffLedgers = (oldLedger, newLedger, allow = []) => {
     const key = `${o.level}/${o.target} -> ${c.level}/${c.target}`;
     transitions.set(key, (transitions.get(key) ?? 0) + 1);
   }
-  for (const [key, n] of [...transitions].sort()) lines.push(`moved ${key}: ${n}`);
+  for (const [key, n] of [...transitions].toSorted()) lines.push(`moved ${key}: ${n}`);
   return { lines, denied, removed, added, moved };
 };
 
@@ -628,6 +634,26 @@ const main = async (argv) => {
     const given = argv.slice(at + 1, at + 3).filter((a) => !a.startsWith('--'));
     const [oldFile, newFile] = given.length ? given : [join(LEDGER_DIR, 'before.json'), join(LEDGER_DIR, 'after.json')];
     if (!oldFile || !newFile) throw new Error('usage: --diff [OLD.json NEW.json] [--allow FILE]');
+    if (flag('--map')) {
+      const oldLedger = JSON.parse(readFileSync(oldFile, 'utf8'));
+      const isPin = (p) => /\/(?:pins\/[^/]+\.pcm|rig\/fingerprint\/[^/]+)\.json$/.test(p);
+      const git = (...a) =>
+        spawnSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
+          .stdout.split('\n')
+          .filter(isPin);
+      const mapped = applyMap(
+        oldLedger,
+        JSON.parse(readFileSync(newFile, 'utf8')),
+        parseMap(readFileSync(flag('--map'), 'utf8')),
+        readAllow(flag('--allow')),
+        {
+          old: git('ls-tree', '-r', '--name-only', oldLedger.commit),
+          new: git('ls-files', '-co', '--exclude-standard'),
+        },
+      );
+      console.log(mapped.lines.join('\n'));
+      process.exit(mapped.errors.length ? 1 : 0);
+    }
     const result = diffLedgers(
       JSON.parse(readFileSync(oldFile, 'utf8')),
       JSON.parse(readFileSync(newFile, 'utf8')),

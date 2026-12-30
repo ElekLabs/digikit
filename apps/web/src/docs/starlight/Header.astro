@@ -1,0 +1,14 @@
+---
+// The site's own top bar on the docs pages, with Starlight's search button in it.
+// Starlight's header gives the height, the line and the room for its menu button (starlight.css).
+import Search from '@astrojs/starlight/components/Search.astro';
+import SiteNav from '../../components/SiteNav.astro';
+---
+
+<div class="docs-bar">
+  <SiteNav active="docs">
+    <div class="docs-search-slot">
+      <Search />
+    </div>
+  </SiteNav>
+</div>

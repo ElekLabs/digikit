@@ -1,0 +1,294 @@
+/* The MIDI Controller (MidiPanel.tsx), an instrument of the bottom dock: a bar of channel, input and last message over eight knobs and eight
+   pads. Palette tokens only. */
+.midi-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container: midi / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px var(--sp-3) var(--sp-2);
+  color: var(--ink);
+  background: var(--panel);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.midi-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+.midi-player {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.midi-player b {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 600;
+}
+.midi-player .caption {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+.midi-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.midi-panel select,
+.midi-panel input,
+.midi-address-pop input {
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+}
+.midi-panel select {
+  padding: 2px 6px;
+}
+.midi-input-select {
+  max-width: 220px;
+}
+.midi-input-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.midi-input-note.ok {
+  color: var(--ok);
+}
+.midi-input-note.warn {
+  color: var(--warn);
+}
+.midi-input-note.bad {
+  color: var(--bad);
+}
+
+.midi-last {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-left: auto;
+  min-width: 260px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--screen-inset);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.midi-last b {
+  color: var(--action);
+  font-weight: 600;
+}
+.midi-last i,
+.midi-last .caption,
+.midi-last .none {
+  color: var(--ink-3);
+  font-style: normal;
+}
+.midi-last .caption {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.midi-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--warn);
+}
+.midi-notice.bad {
+  color: var(--bad);
+}
+
+.midi-surface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+.midi-surface.off {
+  opacity: 0.45;
+}
+
+.midi-knobs,
+.midi-pads {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.midi-knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.midi-dial {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.midi-dial[aria-disabled='true'] {
+  cursor: default;
+}
+.midi-dial:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+.midi-dial svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.midi-dial .track,
+.midi-dial .level {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  transform: rotate(135deg);
+  transform-origin: 24px 24px;
+}
+.midi-dial .track {
+  stroke: var(--panel-3);
+}
+.midi-dial .level {
+  stroke: var(--action);
+}
+.midi-dial .cap {
+  fill: var(--key-top);
+  stroke: var(--key-border);
+  stroke-width: 1.5;
+}
+.midi-dial:hover .cap,
+.midi-dial.dragging .cap {
+  stroke: var(--control-hover-outline);
+}
+.midi-dial .pointer {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.midi-panel input.midi-value {
+  width: 48px;
+  padding: 1px 2px;
+  text-align: center;
+  font-family: var(--font-mono);
+  appearance: textfield;
+}
+.midi-value::-webkit-inner-spin-button,
+.midi-value::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.midi-address {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+.midi-address:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.midi-pad {
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--key-border);
+  border-radius: 6px;
+  background: linear-gradient(var(--key-top), var(--key-bottom));
+  box-shadow: 0 3px 0 var(--key-shadow);
+  color: var(--key-label);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  touch-action: none;
+}
+.midi-pad.held {
+  border-color: var(--action);
+  color: var(--action);
+  box-shadow:
+    0 1px 0 var(--key-shadow),
+    0 0 10px var(--key-glow);
+  transform: translateY(2px);
+}
+.midi-pad:disabled {
+  cursor: default;
+}
+
+.midi-address-pop {
+  padding: var(--sp-3);
+  background: var(--panel-2);
+  border: 1px solid var(--popover-border);
+  border-radius: 6px;
+  box-shadow: var(--popover-shadow);
+  font-size: 12px;
+}
+.midi-address-form {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.midi-address-form label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.midi-address-pop input {
+  width: 52px;
+  padding: 2px 6px;
+}
+
+/* a side of the split dock still holds eight in a row; below that, four */
+@container midi (width < 640px) {
+  .midi-knobs,
+  .midi-pads {
+    gap: 3px;
+  }
+  .midi-address {
+    padding: 1px 0;
+    font-size: 10px;
+  }
+}
+@container midi (width < 470px) {
+  .midi-knobs,
+  .midi-pads {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

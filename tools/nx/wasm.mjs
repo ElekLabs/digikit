@@ -26,6 +26,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { sha256File, sha256Of } from './digest.mjs';
 import { DEFAULT_GENERATED, ROOT, checkGenerated, targetDir, toolchainEnv } from './rust-env.mjs';
+import { WASM_CORE_COUPLED_FEATURES, WASM_DKPROF_GROUP, WASM_PACKAGE, WASM_PATCHKIT_GROUP } from './wasm-crates.mjs';
 
 const USAGE = `usage: wasm.mjs [options]
 
@@ -189,6 +190,7 @@ const WASM_FEATURE_FLAGS = [
 ];
 
 // Small wasm32 cdylibs of packages/<name> (no generated core, no firmware), copied to public/<name>.wasm.
+// patchkit.wasm is the cdylib of the crate patchkit-wasm (the concept crates of patchkit are rlibs). The lists are in wasm-crates.mjs.
 // One cargo call builds all of them: separate calls (one per manifest) give each its own feature set for the crates they share, so each
 // call made the next one rebuild them (about 10 s on every run with nothing changed).
 function buildSmalls(names) {
@@ -199,7 +201,7 @@ function buildSmalls(names) {
     '--offline',
     '--release',
     '--lib',
-    ...names.flatMap((name) => ['-p', name]),
+    ...names.flatMap((name) => ['-p', WASM_PACKAGE[name] ?? name]),
     '--target',
     'wasm32-unknown-unknown',
     '--target-dir',
@@ -209,7 +211,10 @@ function buildSmalls(names) {
     die(`${names.join(', ')} WASM build failed`);
   }
   for (const name of names) {
-    const built = path.join(target, `wasm32-unknown-unknown/release/${name}.wasm`);
+    const built = path.join(
+      target,
+      `wasm32-unknown-unknown/release/${(WASM_PACKAGE[name] ?? name).replaceAll('-', '_')}.wasm`,
+    );
     const dest = path.join(publicDir, `${name}.wasm`);
     // wasm-opt is slow and its result depends only on the built file (and the flags): keep the hash it ran for.
     const stamp = path.join(localDir, `${name}.wasm.opt-stamp`);
@@ -249,11 +254,11 @@ if (args['dkprof-only']) {
   buildSmalls(['dkprof']);
   process.exit(0);
 }
-buildSmalls(['patchkit', 'dkupload', 'dksample']);
+buildSmalls(WASM_PATCHKIT_GROUP);
 if (args['patchkit-only']) {
   process.exit(0);
 }
-buildSmalls(['dkprof']);
+buildSmalls(WASM_DKPROF_GROUP);
 
 // The plain core has no fast tier. The coupled core has one (feature fast-wasm,
 // off until the page calls digi_sharc_fast or digi_sharc_fast_regions): it
@@ -271,7 +276,7 @@ if (coupled) {
   const stem = path.basename(sharcWasm, ext);
   const rawWasm = path.join(path.dirname(sharcWasm), `${stem}.raw.wasm`);
   build(
-    [...diagnostics, 'sharc', ...(args['no-fast'] ? [] : ['fast-wasm'])],
+    [...diagnostics, ...(args['no-fast'] ? WASM_CORE_COUPLED_FEATURES.slice(0, 1) : WASM_CORE_COUPLED_FEATURES)],
     resolveTargetDir(generated),
     { ...baseEnv, SHARC_GEN_DIR: generated },
     wasmOpt ? rawWasm : sharcWasm,

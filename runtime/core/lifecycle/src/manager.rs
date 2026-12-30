@@ -5,9 +5,10 @@
 //! - this file: the struct and its small queries.
 //! - `bring_up`: `boot` and `load`, the steps of one package with the unwind of a failure, and what an operation does after a failure (continue with the
 //!   packages that do not need the failed one, take down the services it started and nothing needs).
-//! - `take_down`: `unload`, the take-down of one package (`wind_down`), `retry_pending` for a busy restore, a detach that answered pending or rows that are not idle.
-//! - `free_when_idle`: the last step of a take-down, the wait for the rows a package left, then free or retain.
-//! - `attach`: `step`, once per UI pass: the attaches that answered pending go on, and one that fails or does not end takes its closure down.
+//! - `take_down`: `unload` and the other requests that take packages down, and the work they leave pending.
+//! - `leave`: the one way out of a package, step by step, and what becomes of one that does not finish it.
+//! - `step`: `step`, once per UI pass: the one driver of what waits.
+//! - `attach`: the attaches that answered pending, and the closure of one that fails or does not end.
 //! - `reload`: `reload` of a module or a service (a service reloads its consumers).
 //! - `resources`: the edge to the ledger and the fit plan of a bring-up, package by package.
 //! - `error`, `refused`, `operation_report`: the typed refusals and what an operation did; `progress`, `pending_take_down`: private bookkeeping.
@@ -22,24 +23,26 @@ use crate::state::State;
 use crate::PackageId;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
-use dkrt_fit::ledger::{Owner, ResourceLedger};
+use dkrt_fit::ledger::{Owner, PoolShort, ResourceLedger};
 
 mod attach;
 mod bring_up;
 mod error;
 mod fit_check;
-mod free_when_idle;
+mod leave;
 mod operation_report;
 mod pending_take_down;
 mod progress;
 mod refused;
 mod reload;
 mod resources;
+mod step;
 mod take_down;
 
 pub use error::LifecycleError;
 pub use operation_report::OperationReport;
 pub use refused::Refused;
+pub use step::HELD_ASK_EVERY;
 
 use pending_take_down::PendingTakeDown;
 use progress::Progress;
@@ -52,8 +55,12 @@ pub struct PackageManager<M, P, L, I, H> {
     live: LiveSet,
     progress: Progress,
     pending_take_down: Option<PendingTakeDown>,
-    /// The passes (`step` calls) an attach may stay pending before its package is taken down.
-    attach_limit: u32,
+    /// The passes (`step` calls) a package may wait: for its attach before it is taken down, and for one step of its way out before it is held for a restart.
+    pass_limit: u32,
+    /// The `step` calls so far: a held package is asked at every [`HELD_ASK_EVERY`]th.
+    passes: u32,
+    /// The package whose run-time claim the ledger refused last, and what it was short of: the reason of the attach that then fails ([`PackageManager::attach_refusal`]).
+    spent: Option<(PackageId, PoolShort)>,
     placer: P,
     linker: L,
     installer: I,
@@ -69,14 +76,14 @@ where
     H: PackageCode,
 {
     /// A manager with nothing up: the graph of the manifest's header tables and the core's pools declared. It is built by value: a manager is 6 KB, so the runtime
-    /// (which has little stack) uses [`PackageManager::init`]. `attach_limit` is the number of [`PackageManager::step`] passes an attach may stay pending.
+    /// (which has little stack) uses [`PackageManager::init`]. `pass_limit` is the number of [`PackageManager::step`] passes an attach may stay pending.
     pub fn new(
         manifest: M,
         placer: P,
         linker: L,
         installer: I,
         host: H,
-        attach_limit: u32,
+        pass_limit: u32,
     ) -> Result<Self, LifecycleError> {
         let mut at = MaybeUninit::<Self>::uninit();
         // SAFETY: `init` writes every field before it answers `Ok`
@@ -88,7 +95,7 @@ where
                 linker,
                 installer,
                 host,
-                attach_limit,
+                pass_limit,
             )?;
             Ok(at.assume_init())
         }
@@ -106,7 +113,7 @@ where
         linker: L,
         installer: I,
         host: H,
-        attach_limit: u32,
+        pass_limit: u32,
     ) -> Result<(), LifecycleError> {
         PackageGraph::init_from_tables(
             addr_of_mut!((*out).graph),
@@ -124,7 +131,9 @@ where
         addr_of_mut!((*out).live).write(LiveSet::new());
         addr_of_mut!((*out).progress).write(Progress::new());
         addr_of_mut!((*out).pending_take_down).write(None);
-        addr_of_mut!((*out).attach_limit).write(attach_limit);
+        addr_of_mut!((*out).pass_limit).write(pass_limit);
+        addr_of_mut!((*out).passes).write(0);
+        addr_of_mut!((*out).spent).write(None);
         addr_of_mut!((*out).manifest).write(manifest);
         addr_of_mut!((*out).placer).write(placer);
         addr_of_mut!((*out).linker).write(linker);
@@ -158,8 +167,26 @@ where
         self.progress.state(package)
     }
 
-    /// The package whose detach or restore is pending, busy or failed, if any: its take-down waits for [`PackageManager::retry_pending`] (or, for a take-down the
-    /// manager started itself, [`PackageManager::step`]), which finishes it with the packages behind it in order. Until then every other operation is refused with `RestorePending`.
+    /// Whether `package` is on its way out: a step of its own is open, or the pending take-down still has it to do.
+    pub fn is_leaving(&self, package: PackageId) -> bool {
+        self.progress.state(package) >= Some(State::Detaching)
+            || self
+                .pending_take_down
+                .is_some_and(|w| w.todo.as_slice().contains(&package))
+    }
+
+    /// Whether `package` needs a restart to be gone (see [`PackageManager::step`]).
+    pub fn restart_needed(&self, package: PackageId) -> bool {
+        self.progress.held(package)
+    }
+
+    /// Whether a package is in `Attaching`, one whose attach failed included.
+    pub fn is_attaching(&self) -> bool {
+        self.progress.any_attaching()
+    }
+
+    /// The package that waits for a step of its way out, if any: [`PackageManager::step`] asks again each pass and finishes it with the packages behind it in
+    /// order. Until then every other operation is refused with `RestorePending`.
     pub fn restore_pending(&self) -> Option<PackageId> {
         self.progress.pending()
     }

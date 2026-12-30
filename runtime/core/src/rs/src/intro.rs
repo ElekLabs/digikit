@@ -19,9 +19,11 @@
 //! A fault in `frame` reaches the stock exception handler: `fault::install` runs only from the UI loop, so no runtime handler is set yet.
 //! The boot counter stays armed until the stable period of the UI loop, so repeated failed boots end in safe mode (no module loads).
 use crate::dlog;
+use crate::module_call::ModuleCall;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 #[cfg(not(test))]
 use core::sync::atomic::{compiler_fence, Ordering};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::api::{IntroDoneFn, IntroFrameFn};
 use dkrt_sdk::*;
 
@@ -37,7 +39,10 @@ struct Entry {
     count: u32,
 }
 
-static mut ENTRY: Entry = Entry { callback: 0, count: 0 };
+static mut ENTRY: Entry = Entry {
+    callback: 0,
+    count: 0,
+};
 static mut FRAME: Option<IntroFrameFn> = None;
 static mut DONE: Option<IntroDoneFn> = None;
 static mut CTX: *mut u8 = core::ptr::null_mut();
@@ -138,10 +143,23 @@ unsafe extern "C" fn tramp(_index: u32, _count: u32, bitmap: *mut u8) {
 /// `dk_intro_take`: see the module comment and sdk/sdk.toml. Only inside `init`. It records the request and writes nothing the firmware reads:
 /// the pointer is written by `commit` when the module's load has finished (a module that is rolled back after `init` must not be reachable).
 #[cfg(not(test))]
-pub unsafe fn take(frame: Option<IntroFrameFn>, done: Option<IntroDoneFn>, ctx: *mut u8, ticks: u32) -> i32 {
+pub unsafe fn take(
+    frame: Option<IntroFrameFn>,
+    done: Option<IntroDoneFn>,
+    ctx: *mut u8,
+    ticks: u32,
+) -> i32 {
     let source = dlog::current_source();
-    let in_init = source != 0 && (source as usize) <= dkrt_abi::REC_CEIL && crate::hooks::files_in_init(source as usize - 1);
-    let r = check(in_init, read_volatile(addr_of!(STATE)) != 0, frame.is_some(), ticks, intro_running());
+    let in_init = source != 0
+        && (source as usize) <= dkrt_abi::REC_CEIL
+        && crate::hooks::files_in_init(source as usize - 1);
+    let r = check(
+        in_init,
+        read_volatile(addr_of!(STATE)) != 0,
+        frame.is_some(),
+        ticks,
+        intro_running(),
+    );
     if r != OK {
         return r;
     }
@@ -173,7 +191,7 @@ unsafe fn install(callback: usize) -> bool {
     write_volatile(addr_of_mut!(ENTRY.callback), callback);
     write_volatile(addr_of_mut!(ENTRY.count), COUNT_OPEN);
     compiler_fence(Ordering::SeqCst);
-    write_volatile(ptr, addr_of!(ENTRY) as u32);
+    write_volatile(ptr, DevAddr::of_static(addr_of!(ENTRY)).get());
     compiler_fence(Ordering::SeqCst);
     true
 }
@@ -182,7 +200,11 @@ unsafe fn install(callback: usize) -> bool {
 /// have ended since `take`: then nothing is published (the request stays, so `done` still runs at the first UI pass).
 #[cfg(not(test))]
 pub unsafe fn commit(rec: usize) {
-    if !owns_request(read_volatile(addr_of!(STATE)), read_volatile(addr_of!(OWNER)), rec) {
+    if !owns_request(
+        read_volatile(addr_of!(STATE)),
+        read_volatile(addr_of!(OWNER)),
+        rec,
+    ) {
         return;
     }
     if install(tramp as usize) {
@@ -254,7 +276,11 @@ pub unsafe fn end_blank() {
 /// committed intro of `rec` is ended too (count 0) and marked finished. The unload runs in `dsp::step`, after `ui_pass` of the same
 /// tick, so this is not reached for a committed intro in practice.
 pub unsafe fn discard(rec: usize) {
-    if owns_request(read_volatile(addr_of!(STATE)), read_volatile(addr_of!(OWNER)), rec) {
+    if owns_request(
+        read_volatile(addr_of!(STATE)),
+        read_volatile(addr_of!(OWNER)),
+        rec,
+    ) {
         write_volatile(addr_of_mut!(DONE), None);
         write_volatile(addr_of_mut!(FRAME), None);
         write_volatile(addr_of_mut!(STATE), 0);
@@ -287,34 +313,11 @@ pub unsafe fn ui_pass() {
     }
     write_volatile(addr_of_mut!(STATE), FINISHED);
     if let Some(done) = read_volatile(addr_of!(DONE)) {
-        let prev = dlog::enter_module(read_volatile(addr_of!(OWNER)), dlog::PHASE_CALLBACK);
-        done(read_volatile(addr_of!(CTX)));
-        dlog::leave_module(prev);
+        ModuleCall::run(read_volatile(addr_of!(OWNER)), dlog::PHASE_CALLBACK, || {
+            done(read_volatile(addr_of!(CTX)))
+        });
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn check_orders_the_refusals() {
-        assert_eq!(check(true, false, true, 1, true), OK);
-        assert_eq!(check(true, false, true, TICKS_MAX, true), OK);
-        assert_eq!(check(false, false, true, 10, true), E_NOT_FOUND);
-        assert_eq!(check(true, false, false, 10, true), E_CONTRACT);
-        assert_eq!(check(true, false, true, 0, true), E_CONTRACT);
-        assert_eq!(check(true, false, true, TICKS_MAX + 1, true), E_CONTRACT);
-        assert_eq!(check(true, true, true, 10, true), E_BUSY);
-        assert_eq!(check(true, false, true, 10, false), E_BOOT_ONLY);
-    }
-
-    #[test]
-    fn only_the_owner_publishes_or_drops_a_request() {
-        assert!(owns_request(REQUESTED, 3, 3));
-        assert!(!owns_request(REQUESTED, 3, 4));
-        assert!(!owns_request(0, 3, 3));
-        assert!(!owns_request(COMMITTED, 3, 3));
-        assert!(!owns_request(FINISHED, 3, 3));
-    }
-}
+mod tests;

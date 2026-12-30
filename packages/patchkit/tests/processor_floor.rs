@@ -2,14 +2,22 @@
 //! so the file declares `[runtime] processor_part` and meets a version refusal first. A file without the part keeps the MINOR floor.
 
 use patchkit::dkm;
-use patchkit::module::Library;
-use std::path::PathBuf;
+mod common;
+
+/// A ColdFire object with its ISA check record, as `patchkit build` leaves it.
+fn built_object() -> patchkit::dko::Dko {
+    let m = common::library::module(
+        "t/obj",
+        "",
+        "[[object]]\npath = \"x.json\"\nplace = \"cf.expansion\"\n",
+        Some(common::library::packable_obj()),
+    );
+    let mut o = m.objects.into_iter().find(|o| o.arch == "cf").unwrap();
+    o.stamp_isa();
+    o
+}
 
 const RUNTIME_WORD: usize = 0x30;
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
 
 fn opts() -> dkm::Options {
     dkm::Options {
@@ -20,6 +28,9 @@ fn opts() -> dkm::Options {
         gate: false,
         service: None,
         payloads: vec![],
+        identity: None,
+        display_name: None,
+        interrupt: None,
     }
 }
 
@@ -29,11 +40,7 @@ fn needed(file: &[u8]) -> u32 {
 
 #[test]
 fn a_file_with_the_processor_part_needs_the_patch_that_knows_it() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
-    let m = lib.get("test/dyn-crash").unwrap();
-    let plain = m.objects.iter().find(|o| o.arch == "cf").unwrap();
+    let plain = &built_object();
     let minor = patchkit::sdkgen::minor_runtime();
     let floor = patchkit::sdkgen::processor_part_runtime();
     // the part's floor moves to the new MINOR at a MINOR bump (sdkgen refuses another) and is above its first version only after a PATCH that adds a part
@@ -49,5 +56,23 @@ fn a_file_with_the_processor_part_needs_the_patch_that_knows_it() {
     part.kind = "rodata".into();
     with.sections.push(part);
     with.stamp_isa(); // the part is an edit of the built object: its ISA record is for the bytes it holds now
+    assert_eq!(needed(&dkm::pack(&with, &opts()).unwrap()), floor);
+}
+
+#[test]
+fn a_file_with_the_command_part_needs_the_patch_that_knows_it() {
+    let plain = &built_object();
+    let floor = patchkit::sdkgen::command_part_runtime();
+    assert_eq!(
+        needed(&dkm::pack(plain, &opts()).unwrap()),
+        patchkit::sdkgen::minor_runtime()
+    );
+
+    let mut with = plain.clone();
+    let mut part = with.sections[0].clone();
+    part.name = ".rodata._RNvCs0_9some_crate14DK_SVC_COMMAND".into();
+    part.kind = "rodata".into();
+    with.sections.push(part);
+    with.stamp_isa();
     assert_eq!(needed(&dkm::pack(&with, &opts()).unwrap()), floor);
 }

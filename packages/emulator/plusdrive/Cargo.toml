@@ -23,3 +23,6 @@ sha2 = "0.10"
 [[bin]]
 name = "plusdrive"
 path = "src/bin/plusdrive.rs"
+
+[lints]
+workspace = true

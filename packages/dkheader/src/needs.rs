@@ -7,7 +7,7 @@ pub const NEED_HARD: u32 = 1;
 pub const NEED_PLATFORM: u32 = 2;
 
 /// One `NEEDS` item: the service (`name_hash`) or, for a platform need, the platform module id; the version it needs at least; hard (the module cannot load without it) or optional.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Need {
     pub service: u32,
     pub min_version: u32,

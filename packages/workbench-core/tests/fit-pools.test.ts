@@ -97,3 +97,21 @@ test('a pool of a service is named from the generated catalogue by the two hashe
   expect(slots).toMatchObject({ label: 'FX', title: 'effects in the chain', limit: 3, used: 3 });
   expect(poolTitle(slots!.owner, slots!.name)).toBe('effects in the chain');
 });
+
+test('a claim on a resource that a loaded service does not offer is in the request; no other claim adds a pool', () => {
+  let seen: FitRequest | undefined;
+  setFitReader({
+    fit: (req) => {
+      seen = req;
+      return { each: [null], set: null, line: '' };
+    },
+  });
+  const claim = (owner: string, pool: string) => ({ owner: poolHash(owner), pool: poolHash(pool), units: 1 });
+  const live = [entry('core.arena', 100, 10, 90), entry('fx.slots', 3, 1, 3)];
+  // offered, not offered (twice: one pool), a service that is not loaded, an unknown core name
+  const claims = [claim('fx', 'slots'), claim('fx', 'widgets'), claim('fx', 'widgets')];
+  fitsNow({ claims: [...claims, claim('lfo', 'shapes'), claim('core', 'record')] }, live);
+  expect(seen?.pools.slice(live.length)).toEqual([
+    { owner: poolHash('fx'), name: poolHash('widgets'), limit: 0, used: 0, largest: 0, notOffered: true },
+  ]);
+});

@@ -18,3 +18,6 @@ dkrt-fit = { path = "../fit" }
 dkrt-sdk = { path = "../sdk" }
 dkrt-tables = { path = "../tables" }
 dkheader = { path = "../../../packages/dkheader" }
+
+[lints]
+workspace = true

@@ -177,7 +177,7 @@ impl Controller {
             loaded
                 .base
                 .clone()
-                .unwrap_or_else(|| loaded.current.clone()),
+                .unwrap_or_else(|| loaded.current.to_vec()),
             loaded.card.clone(),
         );
         let synced = self.card_synced(image.as_deref());

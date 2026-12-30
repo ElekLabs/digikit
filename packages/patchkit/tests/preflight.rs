@@ -21,7 +21,7 @@ struct Rig {
 }
 
 fn rig() -> Option<Rig> {
-    let stock = std::fs::read(root().join("firmware/Digitakt_II_OS1.17.syx")).ok()?;
+    let stock = patchkit::test_input::stock_image(&root(), "Digitakt_II_OS1.17.syx")?;
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
     // only `core/*` modules: their objects are committed, no content module is built
     let mut lib = Library::scan_repo_for(&root(), false, Some(&[])).unwrap();

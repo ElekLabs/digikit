@@ -3,27 +3,27 @@
 import { EmuBulkLink, type BulkOpener, type UsbPortAddresses } from '@digi/dk-session';
 import { deviceNameOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
-import type { SamplesSlot, TransferEnv } from '@digi/workbench-core/transfer/env.ts';
+import type { SamplesSlot, TransferEnv, TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
-import { bumpCardRefresh } from './card-state';
+import { bumpCardRefresh } from './card/card-state';
 import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
-import { portAddressesOf } from './usb-port-data';
-import type { FlashStatus } from './emulator-flash';
+import { portAddressesOf } from './target/usb-port-data';
+import type { FlashStatus } from './firmware/emulator-flash';
 import { hostWasmSource } from './desktop-wasm';
-import { windowPageEnv } from './page-modules';
+import { windowPageEnv } from './modules/page-modules';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
-import type { LogWriter } from './log';
-import { jobEntry, transferEntry } from './log-core';
+import type { LogWriter } from './log/log';
+import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
+import type { LogStore } from '@digi/workbench-core/log/log-store.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
+import type { AssetStatus } from '@digi/workbench-core/assets/asset-status.ts';
 import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
 import { modulesTransferLibrary } from '@digi/workbench-core/library/modules-transfer-library.ts';
-import { toolchainInputsId, wasmModuleCompilerIfAvailable } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
-import { waitingCompiler } from '@digi/workbench-core/library/wasm/waiting-compiler.ts';
+import { toolchainInputs } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
+import type { CompilerProvider } from '@digi/workbench-core/library/module-compiler.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
-import type { TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
-import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
 export const PAUSED = 'The emulator is paused, so the transfer cannot run. Press Run, then try again.';
 
@@ -36,10 +36,11 @@ export async function portsOfStatus(
   return cf ? lookup(cf.device, cf.version) : undefined;
 }
 
-/** What the build of imported packages needs from the app: the worker factory of the compile worker and a store for the build cache. */
+/** What the build of imported packages needs from the app: the compiler and a store for the build cache. */
 export interface ModuleBuildDeps {
-  workers: WorkerFactory<'compile'>;
+  compiler: CompilerProvider;
   blobs: BlobStore;
+  assets: AssetStatus;
 }
 
 /**
@@ -50,6 +51,7 @@ export function createDesktopEnv(
   host: Host,
   app: () => TransferApp,
   writer: LogWriter,
+  logStore: LogStore,
   samples: SamplesSlot,
   reloadWithRuntime: () => void,
   modules: ModuleBuildDeps,
@@ -97,7 +99,7 @@ export function createDesktopEnv(
     },
     read: async (device, path) => new Uint8Array(await host.library.read(device, path)),
   };
-  let inputsId: Promise<string> | undefined;
+  const inputsId = toolchainInputs(wasm);
   const library = modulesTransferLibrary({
     base: async () => ((await host.edition()).kind === 'developer' ? repo : undefined),
     repoModules: {
@@ -106,37 +108,30 @@ export function createDesktopEnv(
     },
     imported: importedSource(host.imported),
     blobs: modules.blobs,
-    async load(note) {
+    async load() {
       const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
-      // the toolchain may still be building in the background (`mise run wb`): the first build asks for the compiler, and waits for it
-      const compiler = waitingCompiler({
-        resolve: () => wasmModuleCompilerIfAvailable({ workers: modules.workers, wasm }),
-        building: () => host.firmware.assetsBuilding(),
-        note,
-      });
       return {
         dkmod: { read: (bytes) => needs.dkmod(bytes), page: (bytes) => needs.dkmodPage(bytes) },
         headers: needs,
         needsOf: (bytes) => needs.of(bytes),
-        compiler,
+        compiler: modules.compiler,
       };
     },
     pages: windowPageEnv,
     async versions() {
       // the runtime and SDK headers of a build are the ones in the inputs bundle
-      inputsId ??= toolchainInputsId(wasm);
-      const id = await inputsId;
+      const id = await inputsId();
       return { runtimeVersion: id, sdkVersion: id };
     },
     devices: [...runtimeDeviceIds],
     keepMap: (device, id, json) => host.library.storeMap(device, id, json),
-    baseNote: () => 'Reading the library…',
   });
 
   const env: TransferEnv = {
     libraryDevices: [...runtimeDeviceIds],
     library,
     wasm,
+    assets: modules.assets,
     deviceName: async (device) => deviceNameOf(device),
     // the Emulator target has its own bulk link (the daemon's usb.bulk.in/out), so the pill and the transfers there follow the same path as a device
     bulk: {
@@ -165,8 +160,8 @@ export function createDesktopEnv(
         if (t.kind === 'emulator' && (await emulatorMode(host.rpc)) === 'paused') throw new Error(PAUSED);
       },
     },
-    logRun: (run) => writer.logInput(transferEntry(run)),
     logJob: (line) => writer.logInput(jobEntry(line)),
+    log: logStore,
     extras: {
       samples,
       reloadWithRuntime,

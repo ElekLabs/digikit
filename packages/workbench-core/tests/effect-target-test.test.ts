@@ -14,7 +14,7 @@ vi.mock('@digi/dk-session', async (original) => ({
 vi.mock('../src/calibration/effects.ts', () => ({
   sessionEffects: () => async () => ({ module: 'digikit/delay', route: 'send', row: 8 }),
 }));
-const wetTake = vi.hoisted(() => ({ run: async () => ({}) as unknown }));
+const wetTake = vi.hoisted(() => ({ run: async () => ({}) }));
 vi.mock('../src/audition/capture.ts', () => ({ captureEffectTake: () => wetTake.run() }));
 
 const SEND_WORD = 26;

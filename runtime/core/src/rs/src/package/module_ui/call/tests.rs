@@ -389,7 +389,7 @@ fn a_table_on_a_two_byte_boundary_is_read() {
     let size = core::mem::size_of::<Query>();
     let mut bytes = std::vec![0u8; 3 * size + 4];
     let start = (0..4)
-        .find(|at| (bytes.as_ptr() as usize + at) % 4 == 2)
+        .find(|at| (bytes.as_ptr().addr() + at) % 4 == 2)
         .unwrap();
     for (i, q) in [
         Query::new(1, echo),
@@ -446,7 +446,7 @@ fn calls_and_settings_requests_are_served_in_turn() {
 fn registration_refuses_a_missing_descriptor_a_second_table_and_a_bad_table() {
     use query_table::Query;
     let _guard = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     enroll_blocks();
     let mut reg = Registry::EMPTY;

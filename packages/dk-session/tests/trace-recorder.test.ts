@@ -21,7 +21,7 @@ test('a folder gets one file per test file and device; a file path is appended a
   await record(folder, '/x/tests/one.device.test.ts', 'deva');
   await record(folder, '/x/tests/one.device.test.ts', 'devb');
   await record(folder, '/x/tests/two.device.test.ts', 'deva');
-  assert.deepEqual(fs.readdirSync(folder).sort(), [
+  assert.deepEqual(fs.readdirSync(folder).toSorted(), [
     'x-tests--one--deva.ndjson',
     'x-tests--one--devb.ndjson',
     'x-tests--two--deva.ndjson',

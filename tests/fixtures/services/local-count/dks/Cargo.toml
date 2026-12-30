@@ -1,5 +1,5 @@
 [package]
-name = "dkrt-fixture-local-count-dks"
+name = "dkrt-svc-local-count-dks"
 version = "0.1.0"
 edition = "2021"
 publish = false
@@ -11,7 +11,7 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 dkrt-sdk = { path = "../../../../../runtime/core/sdk" }
 dkrt-svc-rt = { path = "../../../../../runtime/core/svc-rt" }
-dkrt-fixture-local-count = { path = ".." }
+dkrt-svc-local-count = { path = ".." }
 
 # This crate sits inside the repository's cargo workspace tree but is built on its own (`patchkit build`).
 [workspace]

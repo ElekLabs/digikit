@@ -17,6 +17,7 @@ import { audioChannel, comparePcm, summarizeAudio, type AudioPcm, type AudioSumm
 import { parseWave, wavBytes } from '@digi/signal';
 import { plotPng, writePng } from './plot.ts';
 import type { RenderedCase } from './render-case.ts';
+import { errorText } from '@digi/error-text';
 
 const RENDER_SCHEMA = 'dk.audio-render/1';
 const COMPARE_SCHEMA = 'dk.audio-compare/1';
@@ -114,8 +115,7 @@ function readManifest(file: string): RenderManifest {
     !hash(d.build?.rigSha256) ||
     !number(d.cost?.worstBlock) ||
     !s ||
-    !f ||
-    f.version !== 2 ||
+    f?.version !== 2 ||
     !Number.isInteger(f.rate) ||
     f.rate < 100 ||
     ![1, 2].includes(f.channels) ||
@@ -362,7 +362,7 @@ export function audioComparisonLinks(file: string, out: string, media?: Comparis
       return reference;
     } catch (error) {
       if (!media) throw error;
-      media.unavailable(`${label} WAV: ${error instanceof Error ? error.message : String(error)}`);
+      media.unavailable(`${label} WAV: ${errorText(error)}`);
       return reference;
     }
   };
@@ -375,7 +375,7 @@ export function audioComparisonLinks(file: string, out: string, media?: Comparis
       });
       return saved ? [saved] : [];
     } catch (error) {
-      media.unavailable(`Plot: ${error instanceof Error ? error.message : String(error)}`);
+      media.unavailable(`Plot: ${errorText(error)}`);
       return [];
     }
   });

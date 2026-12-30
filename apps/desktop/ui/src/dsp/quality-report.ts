@@ -2,6 +2,7 @@ import type { FsHost } from '@digi/workbench-core/host/host.ts';
 import type { RigCaseResult, RigCheckResult } from '@digi/workbench-core/host/dsp-quality.ts';
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
 import type { EnvelopeFrame, EnvelopeTrace } from '../analyzer/frame';
+import { errorText } from '@digi/error-text';
 
 export type QualityCase = Omit<RigCaseResult, 'counts'>;
 
@@ -222,7 +223,7 @@ export function parseComparisonEvidence(bytes: ArrayBuffer): { envelope?: Envelo
       notices,
     };
   } catch (error) {
-    notices.push(`RMS envelope · ${error instanceof Error ? error.message : String(error)}`);
+    notices.push(`RMS envelope · ${errorText(error)}`);
     return { notices };
   }
 }

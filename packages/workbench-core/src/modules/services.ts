@@ -4,12 +4,10 @@
 //
 // A service file names the firmware by imports and hooks and holds none of its bytes; the runtime resolves them from the port file whose FW item equals the device's fw_id
 // (docs/plans/port-file.md). A service that names the firmware has a hard need of `port`, which is met by a port file of the workbench, never by a service.
-import { fmtVersion } from '@digi/dk-session';
+import { PROVIDER_MAX, contractRefusal, fmtVersion, runtimeAccepts } from '@digi/dk-session';
+import { SERVICE_NAMES } from '../gen_resources.ts';
 import type { Needs } from './fit.ts';
 import { ROLE_MODULE, ROLE_PORT, ROLE_SERVICE, type HeaderReader } from './header-reader.ts';
-
-/** The most services one install set may hold. */
-export const PROVIDER_MAX = 8;
 
 /** The name a port file provides: the hard need of `port` is met by a port file (a provider, not a service). */
 export const PORT_NAME = 'port';
@@ -65,7 +63,7 @@ export interface RuntimeIdentity {
 }
 
 export type ServiceRefusalKind =
-  'missing' | 'version' | 'fingerprint' | 'unknown-hash' | 'too-many' | 'no-port' | 'no-table';
+  'missing' | 'version' | 'fingerprint' | 'unknown-hash' | 'too-many' | 'no-port' | 'no-table' | 'runtime-build';
 
 export interface ServiceRefusal {
   module: string;
@@ -80,6 +78,8 @@ export interface ServiceRefusal {
   /** `fingerprint`: the runtime's svc_abi and the service file's abi word, 8 lowercase hex digits. */
   runtimeAbi?: string;
   serviceAbi?: string;
+  /** `runtime-build`: both versions and what to do, in words (`contractRefusal`). */
+  why?: string;
 }
 
 export type ServiceState = 'not on device' | 'on device' | 'differs';
@@ -125,8 +125,19 @@ export function readNeeds(reader: HeaderReader, bytes: Uint8Array): Need[] {
  */
 export function tableProblem(reader: HeaderReader, bytes: Uint8Array): string | null {
   const h = reader.header(bytes);
-  return h && h.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
+  return h?.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
 }
+
+/** The runtime word of a file (header word 0x30: the runtime version it was built for, and the trace flag); 0 for a file with no header. */
+export const builtRuntime = (reader: HeaderReader, bytes: Uint8Array): number => reader.header(bytes)?.runtime ?? 0;
+
+/** A module file as `resolveServices` judges it, known by `id`. */
+export const moduleFacts = (reader: HeaderReader, id: string, bytes: Uint8Array) => ({
+  id,
+  needs: readNeeds(reader, bytes),
+  tableProblem: tableProblem(reader, bytes),
+  builtRuntime: builtRuntime(reader, bytes),
+});
 
 /** The first PROVIDES item of a file (hash, version); null when there is none. */
 export function readProvides(reader: HeaderReader, bytes: Uint8Array): { hash32: number; version: number } | null {
@@ -173,7 +184,14 @@ function fmt(v: number): string {
   return `${(v >>> 16) & 0xff}.${(v >>> 8) & 0xff}`;
 }
 
-/** Same major, minor not older; a need with no version (0) takes any. */
+/** The loader's rule for a service (`provider_meets` of runtime/core/abi/src/version.rs): below 1.0 the same minor and a patch not older, from 1.0 the same major and not
+ * older; a need with no version (0) takes any. A service of another 0.x minor may have dropped what the module calls. */
+function providerFits(have: number, min: number): boolean {
+  if (min >>> 16 === 0) return min === 0 || (have >>> 8 === min >>> 8 && (have & 255) >= (min & 255));
+  return versionFits(have, min);
+}
+
+/** The runtime itself: same major, minor not older; a need with no version (0) takes any. */
 function versionFits(have: number, min: number): boolean {
   return min === 0 || (have >>> 16 === min >>> 16 && have >>> 0 >= min >>> 0);
 }
@@ -199,6 +217,7 @@ export function resolveServices(
     id: string;
     needs: Need[];
     /** `tableProblem`: the module is refused, its needs are unknown. */ tableProblem?: string | null;
+    /** The runtime word of its file; absent for a module that is not built yet. */ builtRuntime?: number;
   }[],
   set: ServiceFile[],
   rt: RuntimeIdentity,
@@ -243,8 +262,9 @@ export function resolveServices(
           continue;
         }
         const s = provider.get(n.hash32);
-        if (!s) return { module: id, service: hex(n.hash32), kind: 'unknown-hash' };
-        if (!versionFits(s.version, n.minVersion))
+        if (!s)
+          return { module: id, service: SERVICE_NAMES.get(n.hash32 >>> 0) ?? hex(n.hash32), kind: 'unknown-hash' };
+        if (!providerFits(s.version, n.minVersion))
           return { module: id, service: s.stem, kind: 'version', need: fmt(n.minVersion), have: fmt(s.version) };
         // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)
         if (rt.fingerprint !== null && s.abi !== 0 && s.abi !== rt.fingerprint)
@@ -273,6 +293,12 @@ export function resolveServices(
   for (const m of mods) {
     if (m.tableProblem) {
       refused.push({ module: m.id, service: 'header table', kind: 'no-table', need: m.tableProblem });
+      continue;
+    }
+    // the loader's own rule on the runtime word: the load would refuse the file (E_CONTRACT)
+    if (m.builtRuntime && !runtimeAccepts(rt.version, m.builtRuntime)) {
+      const why = contractRefusal({ built: m.builtRuntime, device: rt.version });
+      refused.push({ module: m.id, service: 'runtime', kind: 'runtime-build', why });
       continue;
     }
     const r = closure(m.id, m.needs);

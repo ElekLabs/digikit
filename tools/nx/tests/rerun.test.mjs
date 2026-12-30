@@ -2,8 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { NxCompactor } from '../failures.mjs';
 import { failedTests, rerunHint, shellQuote, targetOf } from '../rerun.mjs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -122,5 +121,13 @@ describe('NxCompactor', () => {
     c.push('> nx run p:t\n FAIL  a.test.ts > x\nboom\n✖  nx run p:t\n✔  nx run q:u\n');
     c.end(1);
     expect(lines.filter((l) => l.includes('hint for'))).toEqual(['  hint for p:t']);
+  });
+
+  it('prints no line for a passed task, and counts the cached ones in the summary', () => {
+    const lines = [];
+    const c = new NxCompactor({ print: (l) => lines.push(l) });
+    c.push('✔  nx run a:t\n✔  nx run b:t  [local cache]\n');
+    c.end(0);
+    expect(lines).toEqual(['nx: 2 ok (1 cached), 0 failed, 0 s']);
   });
 });

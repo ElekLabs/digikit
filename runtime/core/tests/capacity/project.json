@@ -4,20 +4,39 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/runtime-package", "dkrt-fit", "dkrt-sdk", "sdk", "core/services/machines", "core/services/fx", "dkrt-svc-machines", "dkrt-svc-fx"],
+  "implicitDependencies": [
+    "core/runtime",
+    "core/runtime-package",
+    "dkrt-fit",
+    "dkrt-sdk",
+    "core/services/machines",
+    "core/services/fx",
+    "core/services/project",
+    "dkrt-svc-machines",
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
         "files": [
           "capacity.device.test.ts"
         ],
-        "firmwareOnly": "the real memory map: every limit filled to its last unit and the staging buffer size",
+        "firmwareOnly": "the real memory map: the empty arena, the staging buffer size, the arena filled to the last byte and every limit filled to its last unit, with the MODULES and CAPACITY replies of that set",
         "dsp": "sharc",
         "modules": [
           "test/dyn-fx-gain",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project",
+          "core/services/machines"
         ],
-        "plusdrive": true
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
       },
       {
         "files": [
@@ -28,7 +47,8 @@
         "modules": [
           "test/commit-demo",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       }

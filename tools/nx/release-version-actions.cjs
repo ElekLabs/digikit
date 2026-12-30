@@ -46,13 +46,12 @@ class TomlVersionActions extends VersionActions {
     const options = finalConfigForProject.versionActionsOptions ?? {};
     const filename = options.manifestFilename ?? 'module.toml';
     this.versionTable = options.versionTable ?? 'module';
-    this.mirrorProjectManifest = options.mirrorProjectManifest === true;
     this.surfaceFile = options.surfaceFile;
     if (!(
-      (filename === 'module.toml' && this.versionTable === 'module' && !this.mirrorProjectManifest) ||
-      (filename === 'sdk.toml' && this.versionTable === 'runtime' && this.mirrorProjectManifest)
+      (filename === 'module.toml' && this.versionTable === 'module') ||
+      (filename === 'version.toml' && this.versionTable === 'runtime')
     )) {
-      throw new Error('Version actions support module.toml [module], or sdk.toml [runtime] with a module mirror');
+      throw new Error('Version actions support module.toml [module], or sdk/decl/version.toml [runtime]');
     }
     if (this.surfaceFile !== undefined && !(this.surfaceFile === 'surface.toml' && filename === 'module.toml')) {
       throw new Error('surfaceFile is supported only as surface.toml next to a module.toml service manifest');
@@ -64,20 +63,11 @@ class TomlVersionActions extends VersionActions {
   async init(tree) {
     await super.init(tree);
     if (this.manifestsToUpdate.length !== 1) throw new Error('Expected exactly one canonical version manifest');
-    this.manifestSpecs = [{ path: this.manifestsToUpdate[0].manifestPath, table: this.versionTable }];
-    if (this.mirrorProjectManifest) {
-      const path = join(this.projectGraphNode.data.root, 'module.toml');
-      this.manifestSpecs.push({ path, table: 'module' });
-      this.manifestsToUpdate.push({ manifestPath: path, preserveLocalDependencyProtocols: false });
-    }
+    this.manifestPath = this.manifestsToUpdate[0].manifestPath;
   }
 
   snapshots(tree) {
-    const manifests = this.manifestSpecs.map(({ path, table }) => snapshot(tree, path, table));
-    if (manifests.some((m) => m.version !== manifests[0].version)) {
-      throw new Error(`Runtime version mirror mismatch: ${manifests.map((m) => `${m.path}=${m.version}`).join(', ')}`);
-    }
-    return manifests;
+    return [snapshot(tree, this.manifestPath, this.versionTable)];
   }
 
   async validate(tree) {
@@ -113,25 +103,40 @@ class TomlVersionActions extends VersionActions {
 
   async updateProjectVersion(tree, newVersion) {
     validateVersion(newVersion);
-    const manifests = this.snapshots(tree); // validate both before writing either
-    const edited = manifests.map((m) => m.text.slice(0, m.start) + newVersion + m.text.slice(m.end));
-    manifests.forEach((m, i) => tree.write(m.path, edited[i]));
-    const log = manifests.map((m) => `${m.path}: ${m.version} -> ${newVersion}`);
+    const [manifest] = this.snapshots(tree);
+    const edited = manifest.text.slice(0, manifest.start) + newVersion + manifest.text.slice(manifest.end);
+    tree.write(manifest.path, edited);
+    const log = [`${manifest.path}: ${manifest.version} -> ${newVersion}`];
+    if (this.versionTable === 'runtime') {
+      // A call added since the last release says `since = "next"` (sdk/decl/version.toml): it gets its number here.
+      for (const name of tree.children('sdk/decl/imports')) {
+        const path = `sdk/decl/imports/${name}`;
+        const decl = tree.read(path, 'utf8');
+        const stamped = decl.replace(/^(since[ \t]*=[ \t]*)"next"/gm, `$1"${newVersion}"`);
+        if (stamped === decl) continue;
+        tree.write(path, stamped);
+        log.push(`${path}: since "next" is ${newVersion}`);
+      }
+    }
     if (this.surfaceFile) {
       // The service's committed surface baseline moves with its version (tools/nx/service-surface.mjs).
-      const sdk = tree.read('sdk/sdk.toml', 'utf8');
-      if (sdk === null) throw new Error('Missing sdk/sdk.toml');
-      const { surfaceOf, renderSurface, serviceName } = await import('./service-surface.mjs');
+      const { surfaceOf, renderSurface, serviceName, readDeclFiles } = await import('./service-surface.mjs');
       const { raiseSince } = await import('./service-versions.mjs');
+      const service = serviceName(parse(edited));
+      // The imports of a service are in its provider's file, or a call in a file of its own.
       // A bump moves the `since` of the service's imports onto the new MINOR (MAJOR from 1.0): a need is the newest `since` called.
-      const service = serviceName(parse(edited[0]));
-      const raised = raiseSince(sdk, service, newVersion);
-      if (raised !== sdk) {
-        tree.write('sdk/sdk.toml', raised);
-        log.push(`sdk/sdk.toml: ${service} import since raised to ${newVersion}'s floor`);
+      const raised = {};
+      for (const name of tree.children('sdk/decl/imports')) {
+        const importsPath = `sdk/decl/imports/${name}`;
+        const sdk = tree.read(importsPath, 'utf8');
+        const text = raiseSince(sdk, service, newVersion);
+        if (text === sdk) continue;
+        raised[`imports/${name}`] = text;
+        tree.write(importsPath, text);
+        log.push(`${importsPath}: ${service} import since raised to ${newVersion}'s floor`);
       }
       const path = join(this.projectGraphNode.data.root, this.surfaceFile);
-      tree.write(path, renderSurface(surfaceOf(raised, edited[0]), newVersion));
+      tree.write(path, renderSurface(surfaceOf({ ...readDeclFiles(tree.root), ...raised }, edited), newVersion));
       log.push(`${path}: surface at ${newVersion}`);
     }
     return log;

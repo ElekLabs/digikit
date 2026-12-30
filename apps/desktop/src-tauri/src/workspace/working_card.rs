@@ -38,13 +38,11 @@ const WITHIN_S: f64 = 5.0;
 
 impl<C: Controller> WorkingCard for C {
     fn path(&self) -> Result<PathBuf, String> {
-        let status = self
-            .call_within("status", json!({}), None)
-            .map_err(problem)?;
-        status["firmware"]["card"]
-            .as_str()
-            .map(PathBuf::from)
-            .ok_or("boot an emulator with a card first".into())
+        card_path(self, None)
+    }
+
+    fn path_by(&self, deadline: &Deadline) -> Result<PathBuf, String> {
+        card_path(self, Some(deadline.remaining()))
     }
 
     fn read(&self, card: &Path) -> Result<CardCheckpoint, String> {
@@ -92,6 +90,17 @@ impl<C: Controller> WorkingCard for C {
             .map_err(problem)?;
         Ok(folder["folder"].as_str().map(PathBuf::from))
     }
+}
+
+/// The card the emulator runs, as its status says; given up on after `limit`.
+fn card_path(controller: &impl Controller, limit: Option<Duration>) -> Result<PathBuf, String> {
+    let status = controller
+        .call_within("status", json!({}), limit)
+        .map_err(problem)?;
+    status["firmware"]["card"]
+        .as_str()
+        .map(PathBuf::from)
+        .ok_or("boot an emulator with a card first".into())
 }
 
 /// The card's overlay and the identity of the running firmware, as the controller dumps them; given up on after `limit`.

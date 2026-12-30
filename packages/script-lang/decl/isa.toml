@@ -1,0 +1,321 @@
+# The instruction set, the limits and the errors of a compiled script: the one table. `scripts/generate.ts` writes the TypeScript (src/gen/)
+# and Rust (packages/script-vm/src/isa.rs, error.rs) sides from it; `generate.ts --check` (Nx target check-generated) fails when one is stale.
+# An instruction is one 32-bit word, big-endian: op:8 a:8 b:8 c:8 ("sbx" reads b and c as one signed 16-bit value, a jump distance in words
+# from the next instruction). R[x] is register x of the frame. The opcode number is the place in the list.
+
+[format]
+magic = "GL"
+version = 1
+
+[limits]
+# the bytes of the largest bytecode file
+max_bytes = 1024
+# memory of one run, in words (a list takes its capacity + 2, a random generator 1)
+arena_words = 1024
+stack_words = 512
+call_depth = 32
+# loop turns and calls of one run
+budget = 20000
+
+[[op]]
+name = "HALT"
+operands = ""
+doc = "error: a function must end in RET or RETV"
+
+[[op]]
+name = "MOV"
+operands = "a b"
+doc = "R[a] = R[b]"
+
+[[op]]
+name = "LDI"
+operands = "a sbx"
+doc = "R[a] = sbx"
+
+[[op]]
+name = "LDK"
+operands = "a bx"
+doc = "R[a] = K[bx]"
+
+[[op]]
+name = "ADD"
+operands = "a b c"
+doc = "R[a] = R[b] + R[c] (wraps)"
+
+[[op]]
+name = "SUB"
+operands = "a b c"
+doc = "R[a] = R[b] - R[c]"
+
+[[op]]
+name = "MUL"
+operands = "a b c"
+doc = "R[a] = R[b] * R[c]"
+
+[[op]]
+name = "DIV"
+operands = "a b c"
+doc = "R[a] = R[b] / R[c] (truncating; zero is an error)"
+
+[[op]]
+name = "MOD"
+operands = "a b c"
+doc = "R[a] = R[b] % R[c] (sign of the dividend; zero is an error)"
+
+[[op]]
+name = "ADDI"
+operands = "a b sc"
+doc = "R[a] = R[b] + c (c signed 8-bit)"
+
+[[op]]
+name = "MULI"
+operands = "a b sc"
+doc = "R[a] = R[b] * c"
+
+[[op]]
+name = "DIVI"
+operands = "a b sc"
+doc = "R[a] = R[b] / c (c never 0)"
+
+[[op]]
+name = "MODI"
+operands = "a b sc"
+doc = "R[a] = R[b] % c (c never 0)"
+
+[[op]]
+name = "EQ"
+operands = "a b c"
+doc = "R[a] = R[b] == R[c]"
+
+[[op]]
+name = "NE"
+operands = "a b c"
+doc = "R[a] = R[b] != R[c]"
+
+[[op]]
+name = "LT"
+operands = "a b c"
+doc = "R[a] = R[b] < R[c]"
+
+[[op]]
+name = "LE"
+operands = "a b c"
+doc = "R[a] = R[b] <= R[c]"
+
+[[op]]
+name = "EQI"
+operands = "a b sc"
+doc = "R[a] = R[b] == c"
+
+[[op]]
+name = "NEI"
+operands = "a b sc"
+doc = "R[a] = R[b] != c"
+
+[[op]]
+name = "LTI"
+operands = "a b sc"
+doc = "R[a] = R[b] < c"
+
+[[op]]
+name = "LEI"
+operands = "a b sc"
+doc = "R[a] = R[b] <= c"
+
+[[op]]
+name = "GTI"
+operands = "a b sc"
+doc = "R[a] = R[b] > c"
+
+[[op]]
+name = "GEI"
+operands = "a b sc"
+doc = "R[a] = R[b] >= c"
+
+[[op]]
+name = "NOT"
+operands = "a b"
+doc = "R[a] = R[b] == 0"
+
+[[op]]
+name = "NEG"
+operands = "a b"
+doc = "R[a] = -R[b]"
+
+[[op]]
+name = "MIN"
+operands = "a b c"
+doc = "R[a] = the smaller of R[b] and R[c]"
+
+[[op]]
+name = "MAX"
+operands = "a b c"
+doc = "R[a] = the larger of R[b] and R[c]"
+
+[[op]]
+name = "ABS"
+operands = "a b"
+doc = "R[a] = R[b] without its sign (the smallest int stays itself)"
+
+[[op]]
+name = "JMP"
+operands = "sbx24"
+doc = "pc += sbx24 (a, b, c as one signed 24-bit value); forward only"
+
+[[op]]
+name = "JF"
+operands = "a sbx"
+doc = "if R[a] == 0, pc += sbx; forward only"
+
+[[op]]
+name = "JT"
+operands = "a sbx"
+doc = "if R[a] != 0, pc += sbx; forward only"
+
+[[op]]
+name = "FORCHK"
+operands = "a sbx"
+doc = "if R[a] >= R[a+1], pc += sbx (the loop is empty: jump past FORNEXT)"
+
+[[op]]
+name = "FORNEXT"
+operands = "a sbx"
+doc = "R[a] += 1; if R[a] < R[a+1], pc += sbx (back to the body); costs one unit of the budget"
+
+[[op]]
+name = "CALL"
+operands = "a b"
+doc = "call function b with its arguments in R[a..]; the result is left in R[a]; costs one unit of the budget"
+
+[[op]]
+name = "RET"
+operands = "a"
+doc = "return R[a]"
+
+[[op]]
+name = "RETV"
+operands = ""
+doc = "return"
+
+[[op]]
+name = "IDX"
+operands = "a b c"
+doc = "R[a] = list R[b] at R[c] (bounds checked)"
+
+[[op]]
+name = "SETIDX"
+operands = "a b c"
+doc = "list R[a] at R[b] = R[c] (bounds checked; the previous and trigs lists are read-only)"
+
+[[op]]
+name = "LEN"
+operands = "a b"
+doc = "R[a] = length of list R[b]"
+
+[[op]]
+name = "PUSH"
+operands = "a b"
+doc = "append R[b] to list R[a] (capacity checked)"
+
+[[op]]
+name = "NONE"
+operands = "a"
+doc = "R[a] = new list of ctx.length zeros"
+
+[[op]]
+name = "NEWI"
+operands = "a b"
+doc = "R[a] = new empty list of capacity R[b]"
+
+[[op]]
+name = "PARAM"
+operands = "a b"
+doc = "R[a] = parameter b"
+
+[[op]]
+name = "CTXLEN"
+operands = "a"
+doc = "R[a] = ctx.length"
+
+[[op]]
+name = "CTXPASS"
+operands = "a"
+doc = "R[a] = ctx.pass"
+
+[[op]]
+name = "CTXTRACK"
+operands = "a"
+doc = "R[a] = ctx.track"
+
+[[op]]
+name = "PREV"
+operands = "a"
+doc = "R[a] = the list the previous pass returned"
+
+[[op]]
+name = "TRIGS"
+operands = "a"
+doc = "R[a] = the list of the track's programmed trigs (read-only)"
+
+[[op]]
+name = "RNG"
+operands = "a b"
+doc = "R[a] = new random generator seeded R[b]"
+
+[[op]]
+name = "RNGINT"
+operands = "a b c"
+doc = "R[a] = next of generator R[b], below R[c]"
+
+[[op]]
+name = "PUSHI"
+operands = "a sbx"
+doc = "append sbx to list R[a] (capacity checked)"
+
+[[op]]
+name = "COPY"
+operands = "a b"
+doc = "R[a] = new list with the items and the capacity of list R[b]"
+
+# Why a script was not loaded or a pass not made: the Rust `Error` and the JavaScript names. A caller gets minus the place in the list,
+# counted from 1; 0 is success.
+
+[[error]]
+name = "bad-file"
+rust = "BadFile"
+doc = "the file is too short or long, has the wrong magic or version, or its sections or params do not add up"
+
+[[error]]
+name = "verify"
+rust = "Verify"
+doc = "an instruction names a register, constant, function or jump target that does not exist"
+
+[[error]]
+name = "budget"
+rust = "Budget"
+doc = "the run made more loop turns and calls than its budget"
+
+[[error]]
+name = "divide-by-zero"
+rust = "DivideByZero"
+doc = "a division by 0"
+
+[[error]]
+name = "index"
+rust = "Index"
+doc = "a list index out of range, a full list, or a handle that is not a list"
+
+[[error]]
+name = "memory"
+rust = "Memory"
+doc = "the list arena or the register stack is full, or the calls nest too deep"
+
+[[error]]
+name = "read-only"
+rust = "ReadOnly"
+doc = "a write to the previous pass or the programmed trigs"
+
+[[error]]
+name = "empty"
+rust = "Empty"
+doc = "no script is loaded"

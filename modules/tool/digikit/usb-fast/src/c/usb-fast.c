@@ -22,7 +22,7 @@
  * gets E_BUSY and asks again. A change of the reset count of dk_usb_bulk_state (a bus reset or a disconnect) aborts the open file and clears the parser. A
  * dk_usb_bulk_send error other than busy or E_AGAIN drops the reply, the open file and the parser (counted in STATUS).
  *
- * Accumulation: at BEGIN the job tries to get a staging buffer (1 MiB, then 256 KiB, never more than the file needs; dk_alloc, then dk_fw_alloc) and
+ * Accumulation: at BEGIN the job tries to get a staging buffer (1 MiB, then 256 KiB, never more than the file needs; dk_fw_alloc, then dk_alloc) and
  * keeps the DATA bytes in it in order. A DATA reply means "accepted": when the buffer is full, one file_write of the whole buffer goes out and that DATA
  * carries its status. A failed flush is sticky: every later DATA and END return it (the host aborts). A flush that stays E_BUSY after its tries is not
  * reported (the bytes are accepted): the next DATA or END flushes first and answers E_BUSY while it cannot. END flushes the tail with one more
@@ -322,21 +322,19 @@ static void acc_release(void)
     d_acc = 0;
 }
 
+/* The firmware heap first: a staging buffer is large and is held for a whole session, and the module arena is what other modules load into meanwhile. The arena is
+ * the second choice, when the heap gives no block. */
 static u8 *acc_try(u32 n)
 {
-    u8 *p = dk_alloc(n); /* 16-byte aligned (<dk/core/mem.h>): the exact size, no round up */
-    acc_fw = 0;
-    if (!p) {
-        p = dk_fw_alloc(n);
-        acc_fw = p != 0;
-        if (p &&
-            ((uintptr_t)p & 15u) !=
-                0) { /* the firmware allocator promises no alignment: ask for room to round up */
-            dk_fw_free(p);
-            p = dk_fw_alloc(n + 16u);
-            acc_fw = p != 0;
-        }
+    u8 *p = dk_fw_alloc(n);
+    if (p && ((uintptr_t)p & 15u) !=
+                 0) { /* the firmware allocator promises no alignment: ask for room to round up */
+        dk_fw_free(p);
+        p = dk_fw_alloc(n + 16u);
     }
+    acc_fw = p != 0;
+    if (!p)
+        p = dk_alloc(n); /* 16-byte aligned (<dk/core/mem.h>): the exact size, no round up */
     return p;
 }
 

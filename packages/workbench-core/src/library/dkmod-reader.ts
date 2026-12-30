@@ -1,4 +1,4 @@
-// Reading a `.dkmod` (the module source package, packages/patchkit/src/dkmod/). The zip and the checks (every sha256, unsafe paths, refused author and
+// Reading a `.dkmod` (the module source package, packages/patchkit-module/src/dkmod/). The zip and the checks (every sha256, unsafe paths, refused author and
 // type) are Rust: `patchkit.wasm`'s `pk_dkmod_read` (DkNeeds.dkmod). There is no zip code in TypeScript; the library takes a reader as an argument.
 
 import type { ModuleManifest } from './manifest.ts';

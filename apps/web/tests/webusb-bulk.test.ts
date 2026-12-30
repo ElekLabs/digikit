@@ -89,7 +89,7 @@ function usbDevice(dev: FakeBulkDevice, o: { stallOut?: number } = {}) {
 
 const usbWith = (...ds: UsbDeviceLike[]) => {
   const asked: unknown[] = [];
-  const usb: UsbLike = { getDevices: async () => ds, requestDevice: async (o) => (asked.push(o), ds[0]!) };
+  const usb: UsbLike = { getDevices: async () => ds, requestDevice: async (o) => (asked.push(o), ds[0]) };
   return { usb, asked };
 };
 
@@ -196,7 +196,7 @@ test('a device without the bulk interface is refused and closed', async () => {
 
 test('an OUT-only interface (USB AUDIO/MIDI) is no pair candidate; it opens with no IN reads and its replies come from the poll', async () => {
   const f = usbDevice(new FakeBulkDevice());
-  f.device.configuration!.interfaces[1]!.alternates[0]!.endpoints.pop(); // only bulk OUT 2 is left
+  f.device.configuration!.interfaces[1].alternates[0].endpoints.pop(); // only bulk OUT 2 is left
   expect(findBulk(f.device)).toEqual({ interfaceNumber: 2, alt: 0, out: 2 });
   const link = await WebUsbBulkLink.open(f.device);
   expect(link.outOnly).toBe(true);
@@ -217,7 +217,7 @@ test('two devices: the nonce handshake picks the one on the MIDI port', async ()
   const usbs = devs.map((d) => usbDevice(d));
   const opener = webUsbOpener(usbWith(...usbs.map((u) => u.device)).usb);
   for (const target of [0, 1]) {
-    const c = await chooseBulk({ usbFastNonce: async (n) => devs[target]!.setNonce(n) }, opener, undefined, {
+    const c = await chooseBulk({ usbFastNonce: async (n) => devs[target].setNonce(n) }, opener, undefined, {
       timeoutMs: 500,
     });
     expect(c?.id).toBe(String(target));

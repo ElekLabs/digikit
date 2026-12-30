@@ -3,6 +3,7 @@ import type { FsHost } from '@digi/workbench-core/host/host.ts';
 import { SPECTRUM_FLOOR, type EnvelopeFrame, type EnvelopeTrace, type Stereo } from '../analyzer/frame';
 import { parseComparisonEvidence, readQualityMedia, type QualityComparison } from './quality-report';
 import ComparisonAudio from './ComparisonAudio';
+import { errorText } from '@digi/error-text';
 import '../analyzer/analyzer-panel.css';
 
 const AnalyzerPlot = lazy(() => import('../analyzer/AnalyzerPlot'));
@@ -51,7 +52,7 @@ export default function ComparisonView(props: {
         if (!name) throw new Error('No portable copy is listed under quality-media.');
         return await fetch(name);
       } catch (error) {
-        notices.push(`${label} · ${error instanceof Error ? error.message : String(error)}`);
+        notices.push(`${label} · ${errorText(error)}`);
       }
     }
     const fallback = comparison.plots.find((file) => file.startsWith('quality-media/waveform-')) ?? comparison.plots[0];
@@ -93,7 +94,7 @@ export default function ComparisonView(props: {
       const bytes = await readQualityMedia(props.fs, props.root, name, 'wav');
       await props.saveWav(new Uint8Array(bytes), name.slice('quality-media/'.length), 'file');
     } catch (error) {
-      if (!disposed) setSaveError(error instanceof Error ? error.message : String(error));
+      if (!disposed) setSaveError(errorText(error));
     } finally {
       if (!disposed) setSaving(false);
     }

@@ -2,8 +2,8 @@
 //! address.
 
 use super::source::{Block, MemorySource, Span};
-use crate::fake_platform::address_map::AddressMap;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_test_support::address_map::AddressMap;
 use std::boxed::Box;
 use std::vec::Vec;
 
@@ -13,6 +13,7 @@ pub(crate) struct FakeSource {
     /// The block of each request, in the order of `asked`.
     pub asked_for: Vec<Block>,
     answers: Vec<Option<Span>>,
+    heap_bytes: Option<u32>,
 }
 
 impl FakeSource {
@@ -28,7 +29,18 @@ impl FakeSource {
 
     /// The first answer to the first request, the second to the second, and so on.
     pub(crate) fn giving_in_turn(answers: Vec<Option<Span>>) -> FakeSource {
-        FakeSource { asked: Vec::new(), asked_for: Vec::new(), answers }
+        FakeSource {
+            asked: Vec::new(),
+            asked_for: Vec::new(),
+            answers,
+            heap_bytes: None,
+        }
+    }
+
+    /// The same source over a heap of `bytes`.
+    pub(crate) fn of_heap(mut self, bytes: u32) -> FakeSource {
+        self.heap_bytes = Some(bytes);
+        self
     }
 }
 
@@ -38,6 +50,10 @@ impl MemorySource for FakeSource {
         self.asked_for.push(block);
         let at = (self.asked.len() - 1).min(self.answers.len() - 1);
         self.answers[at]
+    }
+
+    fn heap_bytes(&self) -> Option<u32> {
+        self.heap_bytes
     }
 }
 
@@ -55,12 +71,20 @@ impl Ram {
         let mut mem = std::vec![0u128; (len as usize).div_ceil(16)].into_boxed_slice();
         let map = AddressMap::new();
         map.map(base..base + len, mem.as_mut_ptr() as *mut u8);
-        Ram { _mem: mem, map, base: DevAddr::new(base), len }
+        Ram {
+            _mem: mem,
+            map,
+            base: DevAddr::new(base),
+            len,
+        }
     }
 
     /// The whole of it as a block.
     pub(crate) fn block(&self) -> Span {
-        Span { base: self.base, len: self.len }
+        Span {
+            base: self.base,
+            len: self.len,
+        }
     }
 
     /// Run `body` with the RAM mapped as the device's memory.
@@ -90,7 +114,6 @@ unsafe fn fake_new(size: u32) -> u32 {
 pub(crate) fn asked_of_heap() -> Vec<u32> {
     ASKED.with(|a| a.borrow().clone())
 }
-
 
 std::thread_local! {
     static BUMP_NEXT: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };

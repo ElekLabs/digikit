@@ -4,7 +4,8 @@
 //! address-only immediate modifies 19a, 19a_scaled and 7b.
 //!
 //! Same address class as `mem_addr`: normal-word accesses through an index
-//! register are byte addresses scaled by 4 (`Req::NwPlain`), unconditional,
+//! register are byte addresses scaled by 4 (`Req::NwPlain`), with an execution
+//! condition (`cond::COND_FORMS`; 4d is unconditional only),
 //! normal-word width only (byte, short and long-word variants are refused).
 //! A post-modify of an index register wraps at the end of its circular buffer
 //! (`Lower::post_update`); the address-only MODIFY forms wrap on the source's
@@ -63,9 +64,6 @@ impl Lower {
 
     /// 4a: `DM(Ia, imm6)` / `DM(imm6, Ia)` with an optional compute.
     pub fn form_4a(&mut self, d: &Dec) -> LR<()> {
-        if d.field("cond") != Some(0x1f) {
-            return refuse("conditional 4a");
-        }
         let bank = if d.field("g") == Some(1) { 8 } else { 0 };
         let i = d.field("i").ok_or(Refuse("4a i".into()))? as u32 + bank;
         let dreg = d.field("dreg").ok_or(Refuse("4a dreg".into()))? as u32;
@@ -79,9 +77,6 @@ impl Lower {
     /// word and byte widths (`Width::from_fields`: the 4b and 3b/4d tables
     /// differ in the normal-word row). No compute.
     pub fn form_4b_4d(&mut self, d: &Dec) -> LR<()> {
-        if d.field("cond") != Some(0x1f) {
-            return refuse("conditional 4b/4d");
-        }
         let Some(w) = Width::from_fields(d.form == "4b", d) else {
             return refuse("4b/4d access width");
         };
@@ -119,18 +114,16 @@ impl Lower {
         self.dm_imm(16 + i, off, false, Self::xfer_dir(d, ureg))
     }
 
-    /// 14a: an absolute normal-word address in the plain range (a mapped
-    /// one is refused: its byte address is not the address).
+    /// 14a: an absolute normal-word address, resolved here to its byte
+    /// address (`g_abs_nw`, the generated lowering's rule).
     pub fn form_14a(&mut self, d: &Dec) -> LR<()> {
         if d.field("l") == Some(1) {
             return refuse("14a long word");
         }
         let ureg = d.field("ureg").ok_or(Refuse("14a ureg".into()))? as u32;
         let a = d.wide("addr").ok_or(Refuse("14a addr".into()))?;
-        if !(0xE8000..0x400_0000).contains(&a) {
-            return refuse("14a address not in the plain range");
-        }
-        let addr = self.ci(a);
+        let word = self.ci(a);
+        let addr = self.g_abs_nw(word)?;
         self.mem_xfer(addr, Self::xfer_dir(d, ureg))
     }
 
@@ -200,11 +193,8 @@ impl Lower {
         self.wr_i(16 + dst, new)
     }
 
-    /// 7b: `Ia = MODIFY(Ib, Mc)` (plain, unscaled), unconditional.
+    /// 7b: `Ia = MODIFY(Ib, Mc)` (plain, unscaled), with an optional execution condition.
     pub fn form_7b(&mut self, d: &Dec) -> LR<()> {
-        if d.field("cond") != Some(0x1f) {
-            return refuse("conditional 7b");
-        }
         let bank = if d.field("g") == Some(1) { 8 } else { 0 };
         let src_low = ((d.get("is[2:2]").ok_or(Refuse("7b is".into()))?) << 2)
             | d.get("is[1:0]").ok_or(Refuse("7b is".into()))?;

@@ -1,0 +1,33 @@
+[package]
+name = "dkstories"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Renders the stories of sdk/stories (C functions drawing one SDK component each) on the host reference canvas: the machines page canvas over a host surface with the digikit font, into exact 1-bit PNGs, compared with the committed goldens"
+
+[[bin]]
+name = "dk-stories"
+path = "src/main.rs"
+
+[dependencies]
+dkrt-svc-machines = { path = "../../services/machines" }
+dkrt-svc-bitmap = { path = "../../services/bitmap" }
+dkcontrols = { path = "../dkcontrols" }
+dkrt-focus = { path = "../../runtime/core/focus" }
+dkrt-sdk = { path = "../../runtime/core/sdk" }
+dkrt-abi = { path = "../../runtime/core/abi" }
+patchkit-contract = { path = "../patchkit-contract" }
+dkrt-menu-list = { path = "../../runtime/core/menu-list", features = ["fake"] }
+png = "0.18"
+dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
+serde_json = "1"
+
+[dev-dependencies]
+dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
+dkrt-sdk = { path = "../../runtime/core/sdk" }
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true

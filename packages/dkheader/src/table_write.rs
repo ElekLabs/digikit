@@ -3,6 +3,7 @@
 use crate::needs::NEED_PLATFORM;
 use crate::{
     firmware::{BIND_STOCK_MAX, FW_BYTES},
+    identity::{DISPLAY_NAME_BYTES, IDENTITY_BYTES},
     keys::GROUP_HEAD,
     labels::label_ok,
     package_header::{u16_at, u32_at},
@@ -11,7 +12,7 @@ use crate::{
     table::{tag, valid_tag, ENTRY_HEAD, HEAD, MAGIC, VERSION},
     table_size,
     uses::USE_BYTES,
-    Claim, Group, HeaderError, PackageHeader, Table,
+    Claim, Group, HeaderError, PackageHeader, Table, TAIL_BYTES,
 };
 
 fn put32(out: &mut [u8], at: &mut usize, v: u32) {
@@ -100,6 +101,16 @@ pub fn write_table(t: &Table, out: &mut [u8]) -> Result<usize, HeaderError> {
                 out[at..at + 4].copy_from_slice(&x.text);
                 at += 4;
             }
+        } else if tg == tag::IDENTITY {
+            if let Some(x) = &t.identity {
+                x.write(&mut out[at..at + IDENTITY_BYTES]);
+                at += IDENTITY_BYTES;
+            }
+        } else if tg == tag::NAME {
+            if let Some(x) = &t.display_name {
+                x.write(&mut out[at..at + DISPLAY_NAME_BYTES]);
+                at += DISPLAY_NAME_BYTES;
+            }
         } else if tg == tag::KINDS {
             for x in t.kinds {
                 put32(out, &mut at, x.kind);
@@ -146,6 +157,12 @@ pub fn write_table(t: &Table, out: &mut [u8]) -> Result<usize, HeaderError> {
                 out[at + 3] = x.flags;
                 out[at + 4..at + 12].copy_from_slice(&x.check);
                 at += 12;
+            }
+        } else if tg == tag::TAILS {
+            for x in t.tails {
+                put32(out, &mut at, x.hash);
+                x.recipe.write(&mut out[at..at + TAIL_BYTES - 4]);
+                at += TAIL_BYTES - 4;
             }
         } else if tg == tag::PAYLOADS {
             for x in t.payloads {

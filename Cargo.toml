@@ -28,33 +28,65 @@ members = [
     "packages/emulator/sharc-rt",
     "packages/emulator/sharc-stats",
     "packages/emulator/wasm-core",
+    "packages/chain",
     "packages/dkaddrmap",
+    "packages/dkports",
+    "packages/dkpatchrecord",
+    "packages/patchkit-src-id",
     "packages/dkaudio",
     "packages/dkprof",
     "packages/dksharc",
     "packages/dkheader",
+    "packages/module-tables",
+    "packages/dkcontrols",
+    "packages/dkdecl",
+    "packages/script-vm",
+    "packages/script-vm/wasm",
     "packages/dkupload",
     "packages/dkmidi",
     "packages/dkbulk",
+    "packages/dkstories",
     "packages/dksample",
     # the digikit runtime's SDK (no_std): its tests run on the host
     "runtime/core/sdk",
     "runtime/core/abi",
     "runtime/core/fit",
+    "runtime/core/view-stack",
+    # find, read and set any parameter (no_std, host-tested); the system package links it
+    "runtime/core/parameters",
+    "runtime/core/menu-list",
+    "runtime/core/focus",
+    "runtime/core/focus/host",
     "runtime/core/link",
     "runtime/core/lifecycle",
     "runtime/core/tables",
     "runtime/core/table-fakes",
     "runtime/core/svc-rt",
     "runtime/core/test-support",
+    "runtime/core/service-suite",
+    # the key capture of core/input (no_std, host-tested); its object crate is runtime/platform/input/src/rs
+    "runtime/platform/input/keys",
+    # the pool of module views of core/ui (no_std, host-tested through runtime/platform/ui/host); its object crate is runtime/platform/ui/src/rs
+    "runtime/platform/ui/views",
     # every service is a folder: the crates of services/ and of the test services, and the rules crate that names them (generated)
     "services/*",
     "tests/fixtures/services/*",
     "packages/service-rules",
     # host test harness for <dk/platform/ui.h> (fake dk_ui_* calls, driver, C sample)
     "runtime/platform/ui/host",
+    # host tests of the DIGIKIT menu (core/digikit-menu), over the fake of dkui-host
+    "runtime/apps/digikit-menu/tests/host",
     "ports/bindings/rs",
     "packages/patchkit",
+    "packages/patchkit-tools",
+    "packages/patchkit-firmware",
+    "packages/patchkit-object",
+    "packages/patchkit-contract",
+    "packages/patchkit-build",
+    "packages/patchkit-module",
+    "packages/patchkit-apply",
+    "packages/patchkit-gen",
+    "packages/patchkit-wasm",
     "packages/sharc-rig",
     "packages/dsp-quality",
     "packages/dsp-fixture",
@@ -69,6 +101,12 @@ exclude = [
 [workspace.package]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/ElekLabs/digikit"
+
+# `[lints] workspace = true` in every member (checked by tools/lint/arch-rules.mjs, docs/ENGINEERING.md "What checks each rule") needs this table
+# to exist; cargo refuses the opt-in without it. It is empty on purpose: clippy's own defaults already warn at more than 7 arguments
+# (`too_many_arguments`), and the clippy ratchet (tools/nx/clippy.mjs, tools/nx/clippy-baseline.json) counts what it finds. A setting
+# that restates a default would be a second place for the same rule.
+[workspace.lints.clippy]
 
 # Timing and shipping profile. Matches what the desktop app has always been
 # built with (default codegen units, unwinding panics): changing it moves the

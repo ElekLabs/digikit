@@ -4,6 +4,7 @@
 // cannot be given the page's objects, so it builds its own from the base URL in `init`).
 import { fetchWasmSource } from '@digi/workbench-core/wasm-source.ts';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
+import { errorText } from '@digi/error-text';
 
 export type PatchRequest =
   | { type: 'init'; base: string }
@@ -45,7 +46,7 @@ self.onmessage = async ({ data }: MessageEvent<PatchRequest>) => {
     post({
       type: 'error',
       id: (data as { id?: number }).id,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorText(error),
     });
   }
 };

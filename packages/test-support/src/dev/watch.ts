@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { supervisor } from '@digi/control-client';
 
 /** Folders of a module that its own builds write: a change there is no edit. */
 const BUILD_SEGMENTS = new Set(['build', 'target', 'node_modules', '.git', 'out', 'dist']);
@@ -41,7 +42,7 @@ export interface WatchOptions {
  * Run once, then again after each edit until the signal aborts. Edits during a round make exactly one more round after it. Rounds never overlap.
  */
 export async function watchLoop(o: WatchOptions): Promise<void> {
-  const pause = o.pause ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))); // wall-time: gathers the writes of one save
+  const pause = o.pause ?? ((ms) => supervisor.quiet(ms)); // gathers the writes of one save
   let pending = false;
   let wake: (() => void) | undefined;
   const stop = o.watch(() => {

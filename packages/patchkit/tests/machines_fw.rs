@@ -2,15 +2,16 @@
 //! hand-built tables (they replace the Python firmware tests of the machines point), and the rows the registry tables get from the manifest. A hook is entered with the registers and
 //! the stack of its site and leaves through a stub that stands for the firmware address it continues at: a case ends when the program counter reaches one.
 //!
-//! Skips when the m68k toolchain is absent. The table the hooks read (`DKRT_MF_TAB`) has the layout of `services/machines/src/info.rs` (its test compares the assembler's `.equ T_*` with it).
+//! Skips when the m68k toolchain is absent. The table the hooks read (`DKRT_MF_TAB`) has the layout of `services/machines/src/machine_list/image_table.rs` (its test compares the assembler's `.equ T_*` with it).
 
 use coldfire::{Bus, BusError, Cpu};
 use patchkit::build::link_sources;
 use patchkit::build::toolchain::Env as Toolchain;
 use patchkit::expr::{self, Env};
-use patchkit::module::Library;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+
+mod common;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -215,7 +216,7 @@ fn rows(entries: &[Entry], long_at: &dyn Fn(usize) -> (u32, u32)) -> Vec<(u32, V
     vec![(ROWS, rows), (STR_AT, strings)]
 }
 
-/// `DKRT_MF_TAB` with the words the hooks read (the layout of `info.rs`): first, count, rows, the slot map and the page rows.
+/// `DKRT_MF_TAB` with the words the hooks read (the layout of `image_table.rs`): first, count, rows, the slot map and the page rows.
 fn table(first: u32, count: u32, slotmap: u32, pg_rows: u32, pg_n: u32) -> (u32, Vec<u8>) {
     let mut w = [0u32; 16];
     w[3] = first;
@@ -1103,9 +1104,7 @@ impl Env for Ctx {
 /// The rows the copies of the stock tables get for a registry row: the clone's name hint, permission mask, per-type byte and DSP selector word, and the lengths of the copies.
 #[test]
 fn the_stock_table_copies_append_the_clones_row() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let section = |module: &str, name: &str| {
         lib.get(module)
             .unwrap()

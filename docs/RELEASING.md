@@ -14,14 +14,20 @@ and is in the independent `services` group (tag `release-service`). Beside it, `
 the service provides (its imports with signatures and its record kinds); `nx release version` refreshes it with the version, and
 the `service-versions` gate (run by `lint`) fails a change to the surface that the version does not cover.
 A module's need for a service is the newest `since` among the imports it calls, and the loader accepts a provider only on the
-need's MINOR (MAJOR from 1.0). So in 0.x a provided import's `since` in `sdk/sdk.toml` is on its service's current MINOR:
+need's MINOR (MAJOR from 1.0). So in 0.x a provided import's `since` in `sdk/decl` is on its service's current MINOR:
 `nx release version` of a MINOR (or MAJOR) bump raises every `since` of that service below the new x.y.0 to x.y.0, and the gate
 fails a `since` off that scale. Consequence: every module of that service rebuilds, as the bump already refuses the old ones.
 
-The runtime release also defines the SDK release: `[runtime].version` in `sdk/sdk.toml` is canonical,
-and `runtime/core/module.toml` mirrors it. The `runtime` group versions that one identity;
-the adapter refuses a missing or mismatched mirror. SDK contract numbers are a separate internal check.
+The runtime release also defines the SDK release: `[runtime].version` in `sdk/decl/version.toml` is its only place.
+`runtime/core/module.toml` has no `version` (patchkit refuses one; it fills the runtime's version in from `sdk/decl`), so a bump
+changes `sdk/decl/version.toml` (with the `processor_part` and `module_exports` floors at a MINOR bump) and the files `patchkit gen`
+writes from it, and nothing in the image manifest. What a bump selects is in [Testing](TESTING.md) "Runtime areas". The `runtime` group
+versions that one identity. SDK contract numbers are a separate internal check.
 Versioning one module or the runtime does not bump dependents or rewrite dependency declarations.
+
+A call of the runtime that was added since the last release has `since = "next"` in `sdk/decl` ([add a call](../sdk/README.md#add-a-call)).
+`nx release version` of the group `runtime` writes the new number in its place. Do this before you release or flash a build with new calls,
+then run `mise run gen:modules`.
 
 ## Choose and preview a version
 
@@ -70,7 +76,7 @@ One PR carries the version bump, the changelogs and the tags:
 
 1. Branch from `main`, for example `release/<what>`.
 2. `pnpm nx:pilot release version <bump> --projects=ID` (or `--groups=runtime|services`). Review the diff:
-   `module.toml` / `sdk.toml` versions and, for services, `surface.toml` and the raised `since` values in `sdk.toml`.
+   `module.toml` / `sdk/decl` versions and, for services, `surface.toml` and the raised `since` values in `sdk/decl`.
 3. `pnpm nx:pilot release changelog <version> --projects=ID` (same selection; the command needs the explicit
    version). The first release of a project has no tag: add `--first-release`, or `--from <ref>`.
    It writes the `CHANGELOG.md` files and creates the release tags on the branch's HEAD

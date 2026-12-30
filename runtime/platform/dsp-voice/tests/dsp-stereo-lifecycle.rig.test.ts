@@ -5,7 +5,7 @@
  * The reset wrappers run the real stock resets of the image. The guard of the twins jumps to a logging stand-in (`stub: true`): they are
  * about what the wrapper does around the stock call, not about the stock stage. Original firmware is supplied at run time.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   BUFFERS,
   DN2_112,
@@ -18,7 +18,7 @@ import {
   filled,
   newSession,
   stockAvailable,
-  stockSkipReason,
+  requireStock,
   type StereoSession,
 } from '@digi/sharc-rig-kit';
 
@@ -80,10 +80,10 @@ const TWINS: [string, number[], number][] = [
 ];
 
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'the reset mirrors and the guard of core/dsp-voice (DN2 1.12)';
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const rig = enabled ? StereoRig.build() : (undefined as never);
   const stubRig = enabled ? StereoRig.build({ stub: true }) : (undefined as never);
 

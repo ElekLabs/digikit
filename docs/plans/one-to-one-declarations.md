@@ -1,6 +1,6 @@
 # One concept, one chain, one key
 
-Status: approved by Em (2026-12-08); detailed after the step-1 spike. Owners: digitakt2-4c (steps 1, 4, 5; this plan),
+Status: approved by Em (2026-12-08); detailed after the step-1 spike; brought up to date 2026-12-12 (status per step below). Owners: digitakt2-4c (steps 1, 4, 5; this plan),
 digitakt2-d3 (reviews every tools/nx change; may take the wiring of steps 2 and 3).
 
 ## 1. Rule
@@ -72,7 +72,7 @@ It applies rules the repository already has:
 
 | Mechanism | Where | What it gives |
 | --- | --- | --- |
-| Object-gated selection | docs/TESTING.md "Object-gated selection", `tools/nx/object-feeds.mjs` | a file that feeds only committed objects selects nothing when the objects are unchanged beyond provenance |
+| Object-gated selection | docs/TESTING.md "Object-gated selection", `tools/nx/explain.mjs` | a file that feeds only committed objects selects nothing when the objects are unchanged beyond provenance |
 | Object digests | `tools/nx/device-bytes.mjs` | each committed object's SHA-256 without `source_sha256` and `toolchain.cflags`, as a device-test cache key |
 | Image digests per set | `tools/nx/device-images.mjs` | `<device>-<ver> <set> image <sha>` for every patch set |
 | Runtime areas | `tools/nx/runtime-areas.json` | source globs mapped to test projects (boot, store, usb, module-load, live-reload, resident, ...) |
@@ -92,7 +92,8 @@ sdk/
   decl/                           was sdk/sdk.toml (one file)
     runtime.toml                  [load], [format], [spans]
     version.toml                  [runtime] versions: the release tooling writes it
-    services.toml                 [[service]], [[core_table]], [[core_pool]]; the [handle] services list is derived
+    services.toml                 [[core_table]], [[core_pool]] (they move to runtime/core in step 5e)
+    services/<name>.toml          the [[service]] row of one service: written by `patchkit gen` from the manifest, by hand for a service with none
     records.toml  keys.toml  limits.toml  settings.toml  log.toml
     machine.toml  fx.toml  sample.toml  page.toml  dsp.toml
     imports/<provider>.toml       [[import]] of one providing surface (runtime, ui, machines, usb_bulk, samples, project, fx, input, ...),
@@ -157,12 +158,56 @@ milestone:
 
 | Milestone | Steps | Branch | Proof |
 | --- | --- | --- | --- |
-| A. Selection by artifact | 1, 2, 3 | `tools/runtime-byte-keys` (#1025) | plan replay, read audit, `test:all`; one full device tier on main after the merge |
-| B. Contract suites | 4 | its own | device runs |
+| A. Selection by artifact | 1, 2, 3 | `tools/runtime-byte-keys` (#1025) | plan replay, read audit, `test:all` |
+| B. Contract suites | B1 to B3, then 4 | its own | device runs |
 | C. One file per concept | 5a-5e | its own | static: byte-identical outputs, moved lines, ledger |
 | D. Shrink the selection layer | 7 (7a now, 7b after B) | `tools/key-hygiene`, then its own | plan replay, edit-and-revert task hashes, read audit in fail mode |
 
 The rules for all steps are in section 7.
+
+**Status (2026-12-12):**
+
+Merged:
+
+- Milestone A (steps 1 to 3), #1025.
+- 5a ports, #1054; 5c generated Rust and headers, #1047; 5d protocol, #1050.
+- 7a key hygiene, #1045.
+- 7b fixes: #1063 (an edited device test runs its own halves), #1068 (developer-machine checks selected by key), #1073, #1072, #1079.
+- B1, #1064 (narrow conformance keys); B2, #1066 (machines and fx contract suites on fixtures); #1067 (one port reader).
+- #1093 (narrow device-test keys; `task-hash --details` and `--diff`); #1092 (per-lane daemon key fix).
+- #1095 (merge trains in the docs); #1098 (step 8 text).
+- #1099 (`patchkit port verify`, the static port-anchor check: all anchors of the four ports, no boot).
+- #1101 (`runtime-abi:check`: classifies the runtime interface and each service as none, additive or breaking, from `sdk/sdk.toml` and
+  `runtime/core/abi.toml`; not yet wired into selection, which is 7b).
+- #1102 (the test names and locations convention, its lint with a baseline, and `test:ledger --diff --map` with pin checks); #1103 (FX
+  test renames); #1104 (runtime test renames; the LFO and machines tests moved to their services).
+- #1100 and #1109 (emulator guest coverage: line tables via a side build, lcov and genhtml HTML, and the audit metrics of unique
+  coverage per device test and level overlap).
+- #1106 and #1084 (PGO).
+- #1069 (site relay, sequencer and shortcuts services, track-solo); #1096 (FX rig cases for the gain, mix and chain checks).
+
+In progress:
+
+- #1107 (B3: conformance cells run load, param write and unload; the fixture suites own reload; fixes a torn-halfword poke race in the
+  fx-track-ui helper).
+- Coverage for C and the runtime line tables (a separate PR, no re-key).
+
+Remaining, in order:
+
+- 7b: an S0 spike, then PR-A to PR-D (with the capability exception, see the decisions below), plus 8a, 8b (using `runtime-abi:check`),
+  the rolling slice, and the fix for the gate checking the 25-file limit before `--gate` narrowing.
+- The FX and runtime assertion content PRs.
+- The rename sweep to a zero lint baseline, then a strict lint.
+- 5b in a quiet window after the #1083/#1094 train (5b must also move the TypeScript `sdk.toml` reader added in #1101); then step 4
+  proper; 5e.
+- The remaining contract surfaces: the harness smoke plus host driver contract, cutting device runs for port edits, and retiring
+  `tests/patchkit/test_pk_current.py`.
+- Wrap-up: the selection-layer shrink review, the cache hit-rate check, the `debug-dsp-stats--dn2` load flake, and the
+  missing-declared-file rule.
+
+Related merged work: #1052 (web restart test on a virtual clock; byte manifest counts declared packs), #1056 (inferred-needs
+checks moved to assembly tests), #1057 (Syntakt runs only Syntakt-specific usb-fast cases), #1059 (glyph hook alias scan; fx clippy back
+at baseline).
 
 ### Step 1. Gate the runtime areas on their artifact (4c; 1-2 days; high confidence)
 
@@ -180,9 +225,11 @@ The rules for all steps are in section 7.
   3. Plan replay with `--diff`.
   4. Read audit at 0 uncovered on one boot test.
 - **Docs:** docs/TESTING.md "Runtime areas" and "Object-gated selection".
-- **Status:** running in lane test-harness, branch `tools/runtime-byte-keys`. It merges after #1020's full-suite gate.
+- **Status:** done, merged in #1025 (milestone A).
 
 ### Step 2. Patch sets as declared edges (d3 or 4c; 1-2 days; high confidence)
+
+- **Status:** done, #1025.
 
 - **Goal:** a device test depends on its own image composition, not on the whole device file.
 - **Change:**
@@ -199,6 +246,8 @@ The rules for all steps are in section 7.
 - **Docs:** docs/TESTING.md, docs/design/device-data.md.
 
 ### Step 3. Port entries keyed by the artifacts that use them (d3 or 4c; about 2 days; moderate confidence)
+
+- **Status:** done, #1025.
 
 - **Goal:** a port change selects the tests of the artifacts that reference the changed entries, not every test.
 - **Change:**
@@ -219,22 +268,34 @@ The rules for all steps are in section 7.
 ### Step 4. Contract suites with fixtures (4c; about 2 days for machines and fx; moderate confidence)
 
 - **Goal:** the shared module lifecycle is proven once per surface, and each module's own change selects a cheap test of its own.
-- **Change:**
-  - One device suite per surface (machines, fx) drives a fixture module through load, init, parameters, render or process, unload and
-    reload, building on `test/dyn-demo` and core/runtime-fixture-tests.
-  - Each content module's own changes select its rig conformance (integration, exists) and its load test in the surface's suite,
-    parameterized by module.
-  - Per-module device tests then assert only module-specific behaviour. Duplicates are found and removed with the test ledger.
+- **Status:** split into B1 to B3 and step 4 proper (Em, 2026-12-10). B1 to B3 land before 5b; only step 4 waits for it.
+- **B1, narrow the conformance cell key** (#1064, merged 2026-12-12): the key was wide (the patchkit key, all SDK declarations, the core
+  manifests, whole image hashes) and dynamic machines and effects forwarded to `test-conformance-all`. Now each cell keys on the
+  module's own pack, the debug pack, the shipped service packs, the digest line of the one patch set it boots (`[conformance]
+  patch_set` in `module.toml`), the daemon key and the import closure of `tests/conformance`.
+- **B2, contract suites on fixtures** (#1066, merged 2026-12-12): `services/machines/tests/contract` and `services/fx/tests/contract`, keyed by
+  the provider service, with the fixtures `test/sine`, `test/dyn-dn2` and `test/dyn-fx-gain` (`test/dyn-demo` is not the fixture; the
+  earlier text was wrong). Each suite asserts the full lifecycle: load, init, param write, process (under `dsp: 'link'` this may only
+  mean no fault), unload, reload. `module-load.device.test.ts` moved into them and `core/runtime-fixture-tests` is gone.
+- **B3, per-module case** (#1107, in progress): each content module's own changes select its rig conformance (integration, exists) and a
+  case in its cell of load, param write and unload. Reload is tested only in the fixture suite. The PR also fixes a torn-halfword poke
+  race in the fx-track-ui helper.
+- **Step 4 proper** (after 5b; stage 1 of milestone B, 2026-12-13): the suites take plain per-surface inputs: the `sources` of the
+  suite's device record are `sdk/decl/imports/<provider>.toml`, the struct file (`machine.toml`, `fx.toml`) and
+  `sdk/decl/services/<name>.toml`, with the provider as subject. Nine records act as suites: machines, fx, project, shortcuts,
+  sequencer, ui (two), input, usb_bulk and sdhc_large. `sdk` is no longer a subject of any device test project (the loader,
+  package, machines-rows, provider, entry and service tests drop it): an edit to a declaration or a generated header selects the
+  suites that list it and nothing else. `sdk/decl/imports/handles.toml` stays shared and sits in no suite: a new callback comes with
+  its import, and a changed one is breaking. The samples surface gets no suite. The `[[service]]` rows moved from `services.toml`
+  to one file each. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack sidecar
+  (step 7b).
+- **Payoff, corrected:** removing duplicate per-module tests gains about nothing. The real gains are narrow conformance cells and
+  suites keyed by their provider.
 - **Decided:** the per-module test is a device run in the surface suite (section 8).
-- **Milestone B lands after 5b.** The suites then take plain per-surface inputs: `sdk/decl/imports/<provider>.toml` plus the struct
-  file, with the provider as subject. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack
-  sidecar (step 7b).
-- **Prerequisite:** narrow the conformance cell key first. Today it is wide: the patchkit key, all of the SDK declarations, the core
-  manifests and whole image hashes (`device-tests.mjs` `conformanceTarget`, `device-test-keys.mjs` patchkit-live inputs).
 
 ### Step 5. Structure: one file per concept (4c; 3-4 days in total; high confidence that bytes stay equal)
 
-Four PRs, each a generator or loader change with byte-identical outputs:
+Five PRs, each a generator or loader change with byte-identical outputs. Status: 5a done (#1054), 5c done (#1047), 5d done (#1050), 5b held, 5e not started.
 
 1. **5a, ports:** `port_resolve.py` writes `ports/<dev>-<ver>/{port,<concern>}.toml`; `PortFile` and the TypeScript reader load the
    folder; `.dkport` packing is unchanged. The Rust bindings get one file per concern.
@@ -258,7 +319,9 @@ Four PRs, each a generator or loader change with byte-identical outputs:
   2. The moved-lines check.
   3. The ledger before and after.
   4. Plan replay.
-- **Timing:** 5b touches the file with the most churn in the repository (223 commits in 30 days). It lands in a quiet window right
+- **Coverage recorder (Em, 2026-12-12):** the coverage recorder change (dump raw addresses, keep all interpretation in the report tooling,
+  record conformance cells) lands in 5b's quiet window, so the two re-keys are one rebuild.
+- **Timing:** 5b is held until Em's other sessions settle (it forces every open `sdk.toml` branch through `sdk-split`). It touches the file with the most churn in the repository (223 commits in 30 days). It lands in a quiet window right
   after a train, announced to every session, with the conversion command.
 
 ### Step 6. Other device tables (later, only if measured)
@@ -280,11 +343,13 @@ select broadly after steps 1 to 3.
     (`ports/fw/window.toml`); each is an input only of tests whose import closure holds the reader. The folder stays in keys of records
     that list Python tools in `sources` (`pk_services.py` runs `patchkit port build`) and in full keys. Patchkit-live keys drop it: the
     commands tests run live read only `ports/*.toml`.
-  - `SELECTION_FILES` gets the files it missed (`port-uses`, `port-uses-scan`, `device-tables`, `file-at-ref`, `primary-device`,
-    `selection-record`), and `check-areas` fails when `test-subset.mjs` imports a file that is neither listed nor named as shared.
+  - (Past: `SELECTION_FILES` and its `check-areas` import rule were deleted in 7b PR-B with the confinement rule.)
   - `FAN_OUT_LIMIT` moves to `config/gate.json`.
-- **7b, after milestone B:**
-  - Delete byte gating (`object-feeds.mjs` and its uses in `gate-context`, `runtime-areas`, `test-subset`: the key answers whether the
+- **Status:** 7a is done (#1045). 7b has not started (an S0 spike comes first, then PR-A to PR-D); its items and Em's calls of 2026-12-12 are below.
+- **Policy, decided (Em, 2026-12-10):** device selection keeps "subject tests plus the smoke set, the rest left to the full tier".
+  It does not run every test whose key changed. Selection proper targets about 1,100 lines.
+- **7b, after milestone B (B1 to B3 first):**
+  - Delete byte gating (`object-feeds.mjs`, replaced in 7b PR-B by the explain cut in `explain.mjs`, and its uses in `gate-context`, `runtime-areas`, `test-subset`: the key answers whether the
     bytes changed) and the table-diff code (`device-tables` diffing, the `project.json` record diff).
   - A pack sidecar `<leaf>.surfaces.json` lists the surfaces a pack uses (from its packed import relocations). The selector reads the
     head sidecar after the prebuild; Nx hashes it as a `dependentTasksOutputFiles` input.
@@ -297,25 +362,194 @@ select broadly after steps 1 to 3.
     missing target's name. Named cases: the FX scenario suites' coupled-run build, and boot snapshots made by the first test.
   - The port files of a non-acceptance version (`dn2-1.11`, `st-*`) are inputs of no device key: today an entry added to `ports/fw/`
     regenerates every port file and selects every FX sound suite (#1042: about 530 renders for an engine change).
+  - Host tests' wall timeouts: many host tests set 5000 ms limits; they should wait on events or emulated time.
+  - Additions found 2026-12-11 (Em's order: the static selection fixes first, in at most two lanes):
+    - an edited device test always runs its own halves at merge, whatever its tier: **done, #1063**;
+    - developer-machine-only checks (rust-local clippy, service `rust-tests`) are selected by key at level `test`: **done, #1068**;
+    - old port files in no device key (the item above);
+    - a no-op service edit re-keys only by bytes;
+    - `workspace:runtime-areas` (`check-areas.mjs`) computes the Nx project graph inside an Nx task and once hung 17 minutes in
+      `test:changed`; it should read the graph from a dependency output or run as a gate command (unverified cause: the graph lock);
+    - the fx render (`gate-fx-dt2/fx/fx-no-aot`) runs cargo despite `--no-build` and can wait minutes on the build lock (owner
+      digitakt2-3e: the render uses the `dependsOn` artifact, never cargo);
+    - the rig teardown flake ("missing or incomplete sequenced emulator summaries", `write-safety.ts`) has hit two gates and needs an
+      owner and a fix that waits on an event;
+    - the six deny-level clippy errors in `services/fx/src/builder.rs` make the `dkrt-svc-fx` count unstable; fixing them changes the
+      fx builder API (follow-up).
+- **7b calls (Em, 2026-12-12):**
+  - Smoke only for reached halves.
+  - Delete the device-file and patch-set rules, except that a device `[capabilities]` change selects the tests that branch on that
+    capability.
+  - A harness edit runs a reduced smoke set plus a host driver contract (the declared `driverSubjects` run in full).
+  - A service-ABI change runs the services' contract suite instead of the fx and machines device tests; a service's own tests still run
+    when its own service, modules or tests change.
+  - Ports: a static port-anchor check (#1099) plus one device test per port. No tests on port files or key wiring; the proof goes in PRs.
+  - The gate checks the 25-file limit before `--gate` narrowing; fix that.
+- **Assertion audits (Em, 2026-12-12):**
+  - FX: `fx-routes-persist` (now route-persistence) drops the PCM leg; `fx-bipolar` (now signed-knob) deletes the PCM leg; `fx-pages`
+    (now effect-pages) gets a link leg, its PCM checks a to e go to the rig (done in #1096) and only the free-indices PCM stays;
+    conformance uses a seeded card per module plus one USB-upload cell; usb-fast power cut runs once per device.
+  - Runtime: all 8 calls as recommended; the target is about 105 device halves down to 66 per runtime change.
+- **Test names and locations (Em, 2026-12-12):** by owner; feature folders, not level folders; no device ids in names; rename PRs and
+  content PRs are separate.
+- **Coverage (Em, 2026-12-12):** approved, including host coverage merged into one report.
 - **Measures:** lines removed; `test:plans` replay with `--diff` per step; an edit-and-revert of one input with the task hashes of one
   half per key class (zero, sharc, patchkit-live, conformance) before and after; the read audit in fail mode at 0 uncovered.
-- **Open policy question for Em:** keep "subject tests plus the smoke set, the rest left to the full tier" (recommended), or run every
-  test whose key changed (selection proper falls from about 1,100 to about 300 lines; more emulator time).
-  The numbers behind it are in the PR text of 7a: smoke cost and the full tier duration.
+- **Policy numbers:** the alternative (run every test whose key changed) would cut selection proper from about 1,100 to about 300
+  lines at the cost of more emulator time. The smoke cost and full tier duration are in the PR text of 7a.
 - **Not done:** plain `nx affected` over the device targets (a resident-core change runs nearly every half); subject edges in the Nx
   graph (transitive, so over-selecting); a per-commit key ledger (no measured need).
+
+### Step 8. Narrower catch-ups and a runtime contract boundary (decided by Em, 2026-12-12)
+
+Status (2026-12-18): 8b inventoried; next step is to build the missing contract tests M1 to M7 (see "Inventory (2026-12-18)").
+
+- **Problem (#1069, 2026-12-11/12).** One feature PR (the site relay, sequencer and shortcuts services, track-solo) spent about
+  15 hours of device runs, mostly re-proving what was already proven:
+  - `test:all --wide`;
+  - a subset (110 ok);
+  - a wide delta (90 ok, 2 h);
+  - the `--base origin/main` catch-up (371 ok, then 98 disk-refused halves rerun, about 6 h plus 3 h);
+  - a delta for main up to #1087 (about 3 h).
+  
+  Two causes:
+  - #1069 changes the runtime core, and every device test boots the runtime, so a runtime change selects almost every device half.
+    Runtime-core changes are the top row of the cascade ranking: 37 changes in 12 days, about 45 halves each.
+  - After a PR merges main, its catch-up selects every target that main's delta reaches, the union, although each of main's PRs was
+    gated on its own. SHARC core and PGO changes (#1085, #1087) and key-only changes (#1092) re-key nearly every half, so the
+    catch-up is wide again.
+- **8a, catch-up by intersection (a selection rule, part of 7b).** After merging main, a PR's catch-up selects the targets reached by
+  both its own diff and main's delta since its gated base. A key-only change, whose rebuilt output has equal bytes, reaches no target.
+  `test-subset` already computes both sets. This replaces the "catch-up when main has moved far" rule in docs/TESTING.md.
+  Owner: digitakt2-31, in 7b.
+- **8b, a runtime contract boundary (a selection rule, not a key change).**
+  - Keys stay on the runtime's real bytes. If device-test keys followed a contract fingerprint instead, a runtime behaviour change
+    that kept the fingerprint would leave every consumer's cached pass valid. The full tier on main would then replay those passes
+    from cache, and the backstop would be gone.
+  - The gate narrows instead:
+    - the runtime's own area and subject tests always run (the owners in `tools/nx/runtime-areas.json`);
+    - consumer halves (modules, services) reached only through the runtime's bytes are dropped from the gate unless the runtime
+      contract fingerprint changed;
+    - the full tier on main, where those consumers' keys did change and so are not cached, catches the rest.
+  - The contract fingerprint is the service and module ABI the build already generates: the SVC ABI fingerprint, DlogFns and
+    `RESIDENT_MAJOR.MINOR`, and the boot summary format.
+  - The contract's behaviour is proven at host and assembly level: boot-effects checks, module-call rules, and the contract suites of
+    step 4.
+  - This extends step 4's rule (a service-ABI change runs the services' contract suite, not every fx and machine test) from the
+    services to the whole runtime. Owner: digitakt2-31, as the runtime step of the contract-surface work.
+- **Payoff:** most of the 15 hours on PRs like #1069; 8a also on every PR that catches up with a busy main.
+- **Confidence:** high for 8a. Moderate for 8b until the runtime contract tests exist.
+- **Risks:**
+  - 8a: an interaction between two PRs where neither diff alone reaches the test. 8b: a runtime change outside the contract (timing,
+    memory layout) passes a PR's gate.
+  - Both are caught by the full tier on main and recorded in the known-red list. 8b keeps the smoke set per PR.
+  - The backstop (decided): a rolling slice inside normal gates plus the full tier at milestones (no nightly runs), with red
+    results going to the known-red list and an owner. Today the full tier runs only when Em asks.
+- **Order:** 8a with 7b. 8b after step 4's contract suites, and after the runtime's contract tests cover module calls and boot effects.
+- **Status (2026-12-18):** 8b not started (8a rides with 7b). The inventory of the runtime contract tests is below. **Next step: build the
+  missing contract tests M1 to M7**, then wire the boundary.
+
+#### Inventory (2026-12-18)
+
+Method: read of the tests named below on `origin/main`. "Host" is a unit or host test; "assembly" is `core/runtime:test-assembly`
+(`*assembly_tests.rs`, real packed fixtures on `FakePlatform`); "device" boots firmware. Paths are under `runtime/core/` unless
+they start with `packages/` or `tests/`. [D] = read once, not run here.
+
+| # | Contract part | Proof (level) | Files | Host or assembly proof? |
+| --- | --- | --- | --- | --- |
+| 1 | Runtime exports (C ABI of `abi.toml`: structs, sizes, signatures) | build-time signature check and size/offset checks of the generated header (build); `runtime-abi` classifier (unit) | `src/rs/src/gen_abi_check.rs`, `packages/runtime-abi/tests/classify.test.ts` | yes |
+| 2 | Service imports (`SVC_IMPORTS`, SVC_ABI fingerprint, positional append rule) | interface C of a service on the real core (host); classifier cases for add, insert, reorder, remove (unit); module descriptor checks (host) | `src/rs/src/svc_contract_tests.rs`, `src/rs/src/contract_tests.rs`, `packages/runtime-abi/tests/service-surface.test.ts` | yes |
+| 3 | Resident table (`RESIDENT_MAJOR.MINOR`, appended groups) | accept equal or newer MINOR, refuse another kind or a short table (unit) | `src/rs/src/resident/tests/{check,append,groups}.rs`, `src/rs/src/stage1/tests/start_tests.rs` | yes |
+| 4 | Loader accept and refuse: format word, runtime version (major, minor, patch), fingerprint | `E_FORMAT`, `E_CONTRACT` cases and the "service-only file accepts any runtime" case (unit); registry accepts zero and its own fingerprint only (host) | `abi/src/image/tests.rs`, `abi/src/runtime_state/tests.rs`, `src/rs/src/package/loader/tests/plan.rs` | yes |
+| 5 | Loader refusals by status code | one fail and one pass proof per code in the table; 22 rows with a proof, 20 `host`, 12 `not-a-load`, 8 `open`, 5 `reserved`; the table itself is checked on the host | `tests/refusal/refusal-table.ts`, `tests/regression/host/refusal-table.test.ts`, `src/rs/src/package/loader/tests/{load,check,fit_check}.rs` | partly: the rows that name a device proof are device only (the 8 `open` have none) [D] |
+| 6 | Needs: service version (patch of the minor met, other minor refused), hard needs searched first, 24-name search list, inferred needs | assembly with packed fixtures | `loader/tests/{service_versions,plan}.rs`, `loader/tests/assembly_tests/inferred_needs.rs`, `loader/tests/assembly_tests.rs` | yes |
+| 7 | Service lifecycle: start (`init`), attach, detach, `fini`, orphan take-down, order of a shared service | seams over fakes (host); packed `local-ping` graph and manager (assembly) | `loader/tests/seam_tests.rs`, `src/rs/src/package/lifecycle/assembly_tests.rs`, `loader/tests/manager_assembly_tests.rs` | yes |
+| 8 | Reload and live load: closure reload, refusal that leaves nothing, state carry (kept, dropped, no room) | assembly; `can_stop` quiesce and the hook park rule (host); live job steps (assembly) | `loader/tests/state_reload_assembly_tests.rs`, `loader/tests/{park_tests,provider_reload,fit_check}.rs`, `loader/tests/assembly_tests/lfo_closure_reload.rs` | yes; the quiesce against real tasks is device only (`tests/reload/reload.device.test.ts`, `tests/live-services/`) |
+| 9 | Hooks and patches: stock check, site length, all or nothing, taken out at unload | assembly with the port file | `loader/tests/{patch_assembly_tests,port}.rs` | yes |
+| 10 | Log kinds and the debug log (kind ids, entry size, reasons fit an entry, `DlogFns` table) | reasons fit an entry (unit); lifecycle events in order (assembly) | `src/rs/src/resident/tests/check.rs`, `loader/tests/assembly_tests/lifecycle_events.rs` | partly: no test pins the numeric kind ids or the `DlogFns` order; the device diag tests read them (`tests/diag/`) |
+| 11 | Boot summary format (`boot_summary.rs`, the C view, per-module states, results) | report of modules, provider and DSP rows, load reply and C view (host) | `src/rs/src/boot/events/tests.rs` | partly: the parser on the other side (`packages/dk-session/src/boot-report.ts`) has no test against the runtime's bytes [D] |
+| 12 | Boot and live effects (start and take-down order, masked and flushed firmware writes, links, the card write, what a refusal leaves) | named checks over fixed fixtures (host) | `loader/tests/boot_effects.rs` | yes |
+| 13 | Resource limits (module count, arena, scratch, capacity checks) | twelve modules, fit counts, capacity checks (host); capacity on the device | `loader/tests/{many_modules,fit_check}.rs`, `tests/capacity/capacity.device.test.ts` | yes for the arithmetic; the limit values are read from `sdk/sdk.toml` and no test compares them with what a booted runtime enforces |
+| 14 | Memory layout modules rely on (relocation base, BSS cleared, arena whole after a refusal, block sizes from the need) | stage 1 assembly with a heap and a placed package; `memory.toml` read by the runtime | `src/rs/src/stage1/tests/assembly_tests.rs`, `core/runtime-boot-tests:boot-heap-and-identity` | placing yes; the real addresses and the heap of each device are device only (`tests/boot/boot-heap-and-identity.device.test.ts`) |
+| 15 | Platform adapter contract (identity, blocks, card write gate) | `FakePlatform` host test per row, device check per row | `tests/platform/contract.toml`, `src/rs/src/fake_platform.rs` | partly: rows marked `host_pending` or `device_pending` |
+| 16 | Timing guarantees (block clock, tick cadence, hook latency, DSP link settle) | block clock wrap (assembly); none other | `loader/tests/assembly_tests/block_clock.rs` | no: none declared as a guarantee; device tests happen to cover them |
+| 17 | Safe mode and fault behaviour a module can see (core missing, crashes, safe key) | boot and diag device tests | `tests/boot/safe-mode*.device.test.ts`, `tests/diag/*.device.test.ts` | no: device only |
+
+**Counts:** 17 parts. Proven at host or assembly level: 9 (rows 1 to 4, 6 to 9, 12). Partly (host or assembly for the logic,
+device for the rest): 6 (rows 5, 10, 11, 13, 14, 15). Device only: 2 (rows 16, 17).
+
+**Missing tests**, each at its lowest level:
+
+| # | Test | Level | Size | Closes |
+| --- | --- | --- | --- | --- |
+| M1 | Pin the log kind ids and the `DlogFns` order against `abi.toml`/`log.rs` and the table `dk-session` reads (one golden or a table test, not a freshness check of a generated file) | unit | 0.5 day | row 10 |
+| M2 | Boot summary bytes: encode a boot with `FakePlatform`, parse with `boot-report.ts` (the seam the TypeScript reader depends on) | integration (host bytes into the TS parser) | 1 day | row 11 |
+| M3 | A module-call rule table: what a module may call in each phase (`init`, run, `fini`), and the refusal of a call out of phase, over the real core | assembly | 1 day | rows 7, 17 (calls) |
+| M4 | The refusal rows named `open` get a host proof, or a `reserved` reason | unit/assembly | 1-2 days, by row | row 5 |
+| M5 | One fixture module that uses every export and every import of the contract at its declared version, loaded on both devices' fakes (a contract-surface smoke over `SVC_IMPORTS` and `abi.toml`) | assembly | 1.5 days | rows 1, 2 |
+| M6 | Limits: the values of `sdk/sdk.toml` `[limits]` against the constants the loader enforces (one table test), plus a load at each limit and one over | unit/assembly | 1 day | row 13 |
+| M7 | Version-only change: the minimal set of the next section, as a runtime-areas host test over a changed `module.toml` (`runtime-areas` host test: version-only line gives the area `runtime-manifest`, not `image`) | host | 0.5 day | the version case |
+
+Timing (row 16) and the heap addresses (row 14) are not proposed for the host: they are device facts, and the plan says so rather
+than inventing a model. Total about 6 to 7 days; payoff: 8b can drop the consumer halves of runtime PRs with a stated proof.
+Confidence: moderate until M1 to M6 exist; M7 and the version case are high.
+
+**The version-only case.** `runtime/core/module.toml` sits in the area `image` (`tests: ["@all"]`), so a version line change selects
+all 81 device test files (the same holds for a `requires` or an optional-import edit, which really can change the image). What proves the
+version rule is host: `abi/src/runtime_state/tests.rs` and `abi/src/image/tests.rs` (a file packed for another MAJOR, MINOR or a higher
+patch is `E_CONTRACT`; the runtime's own version, a lower patch and none load), `loader/tests/service_versions.rs` and the
+runtime-abi classifier (`classify.test.ts`: a patch bump alone is `none`; a MINOR move with no declared change is `breaking`). The
+packed fixtures take their version from the build, so the assembly tests rebuild and see the new version. The minimal set for a
+version-only change:
+
+- `core/runtime:test` and `core/runtime:test-assembly` (the rows above);
+- `runtime-abi:check` (class `none`, `additive` or `breaking`);
+- the boot tests, `core/runtime-boot-tests:*`, and `gate-device-check-basic` (the runtime still boots and reports its version).
+
+Proposal, as data only: split `runtime/core/module.toml` out of `image` into a new area `runtime-manifest` in `runtime-areas.json`:
+`globs: ["runtime/core/module.toml"]`, `tests: ["core/runtime-boot-tests:*"]`, `dependents: ["@all"]`. The existing `dependents`
+rule then does the rest: the 81 files run only when the runtime-abi class is `breaking` or cannot be read, and a version-only edit
+is `none`. The one code change is that `runtime-areas.mjs` accepts `@all` in `dependents` (today only in `tests` of `image`); it adds
+no selection rule. Check first that `runtime-abi` reads the manifest's `requires` and optional-import lines (a change there must
+come out `additive` or `breaking`); if it does not, add that to the classifier before the split (a classifier fix, with a case in
+`classify.test.ts`). Without that check an edit of the optional list would pass as `none`.
+
+### Step 9. Per-target coverage: absence fails the build (decided by Em, 2026-12-13; about 1.5-2 days; high confidence)
+
+- **Problem.** On Em's real Syntakt three shot gaps passed silently, each a silent degradation:
+  - shot's extra pages were dropped: `devices/syntakt.toml` has `page_rows = 0`, and the machines service keeps native pages only on
+    devices with page rows (services/machines/README.md:71);
+  - the SMP turn never reached our code: `ports/fw/page.toml` declares the page key and turn hook rules for dt2 and dn2 only;
+  - the SMP glyph is cropped in the Syntakt knob cell.
+- **Principle.** Device files and ports state only what exists. Absence is the declaration: no "unsupported" entries, no new TOML
+  schema, and no zero meaning "none" (values like `page_rows = 0` are removed).
+- **Check.** It runs per (module, target device) whenever a module is checked or built for that device (`module:check` and
+  `module:pack --device X`). It resolves the module's SDK calls and `[uses]` to the device keys, port anchors and hooks they need on that
+  device. Anything missing is a hard error naming the device, the call and the missing key or anchor. Other devices are unaffected.
+  Targets default to every device (machines register everywhere); there is no new target field.
+- **Runtime agrees.** An SDK call that cannot be honoured on the running device returns an error and logs an event. It never accepts and
+  drops (for example `dk_machine_add_page`).
+- **Glyphs.** `glyphs:check` measures each glyph against each device's knob cell from the existing screen data; a glyph that does not
+  fit is an error.
+- **Consequence.** The check lands together with the fixes that make shot build for st (turn hook, glyph fit), or with shot guarding its
+  page call for st in its own C code until Syntakt page support exists.
+- **Tests.** A module's flow tests are `everyDevice` records. Emulator-versus-hardware gaps are listed per device, so tests that depend
+  on them are marked as needing a hardware check. Examples: stock sample upload at boot, the 0xBEEF window fill, no peer cache model.
+- **Effort and payoff.** About 1.5-2 days: resolution in `module:check`, the runtime refusals, glyph fit, and removing the
+  zero-means-none values. Payoff: these gaps fail at pack or lint time instead of on hardware. Confidence: high.
 
 ## 6. Order, dependencies and expected effect
 
 ```text
-7a ─ 5c (alone) ─ 5d + 5a (back to back) ─ one full device tier on main ─ 5b (quiet window) ─ B (step 4) ─ 7b ─ 5e (after #995)
+7a ─ 5c ─ 5d + 5a ─ B1 to B3 ─ 7b static fixes ─ 5b (quiet window) ─ step 4 ─ 7b rest ─ 5e (after #995)
 ```
 
 - 7a first: it needs no layout and every later merge profits from the narrower keys.
 - 5c changes shape but no bytes, so it takes one provenance round on its own.
-- 5d and 5a each re-key every device half (`gen_proto.ts` is in every narrow key; so is the port file). They land back to back, then one
-  full device tier runs on main. Two separated merges would give two cold caches to every session.
-- 5b lands in a quiet window with the conversion command. B follows 5b, then 7b deletes what B made redundant.
+- 5d and 5a each re-key every device half (`gen_proto.ts` is in every narrow key; so is the port file). They land back to back.
+  No full device tier runs afterwards to warm the cache (Em, 2026-12-10): gates fill the cache lazily with the subject tests plus the
+  smoke set, and refactors merge on static proof only.
+- B1 to B3 land before 5b. 5b lands in a quiet window with the conversion command, then step 4, then 7b deletes what B made redundant.
 - 5e waits for #995 (`runtime/core/abi/core.toml` would be a new single-file aggregate).
 - Milestone A (steps 1 to 3) lands before this order starts; step 6 only if measured.
 
@@ -326,6 +560,11 @@ select broadly after steps 1 to 3.
 | #1017 (DSP contract) | 57 | 44-57 |
 | an import edit in `sdk.toml` | 17 or more | 0 resident tests unless the resident bytes change |
 | a `device`/`device-introblank` patch-set edit | every device test | none |
+
+Measured so far: #1057 cuts the Syntakt usb-fast halves (upper bounds) from 20.0 to about 8.4 minutes (usb-fast), 9.3 to about 3.4
+(power cut) and 2.0 to about 0.8 (mode). #1056 moves two inferred-needs assertions from full-tier boots to assembly tests. #1064 adds
+8 real conformance cells that were no-ops (8 to 16 more plan lines on a ports sample, none on the quick or merge selection). The
+estimates in the table above are not re-measured.
 
 In-flight interactions:
 
@@ -338,17 +577,56 @@ In-flight interactions:
 - Owner first: one owner and one declaration per concept. Generated files are never edited by hand. No compensating fixes in consumers.
 - Idempotent generators: a second run changes nothing; a freshness check fails on drift.
 - One reader per format. Code reads a declaration folder only through its loader.
+- Port files are read through one owner per language (patchkit `port.rs`, `tools/patchkit/port_files.py`, `@digi/devices`); a missing file fails (#1067).
 - Structural PRs are byte-identical for every built artifact and merge on static proof: byte manifest, moved lines, ledger, plan
   replay.
 - Selection PRs land with a plan replay, the read audit at 0 uncovered, and Em's approval.
+- Each non-mechanical PR gets an independent review of its diff before merge.
 - Keys use committed files as `{workspaceRoot}` inputs. No `runtime:` hash of built files (Nx hashes before dependencies run);
   declared outputs of a dependency (`dependentTasksOutputFiles`) are fine.
 - Selection follows Nx inputs. Custom selection code is for policy only (step 7).
 
-## 8. Decisions (Em, 2026-12-08)
+## 8. Decisions (Em; 1 to 4 on 2026-12-08, the rest dated)
 
 1. Declarations go in `sdk/decl/` (concept files, imports per provider, protocol per family); `sdk/sdk.toml` goes away.
 2. Ports become a folder per firmware version, `ports/<dev>-<ver>/<concern>.toml` plus `port.toml`; `.dkport` stays one packed file.
-3. `dk/gen/imports.h` stays as a thin include of the per-provider headers; modules keep including it.
+3. `dk/shared/imports.h` stays as a thin include of the per-provider headers; modules keep including it.
 4. The per-module contract test is a device run in the surface's contract suite, parameterized by module, besides the module's rig
-   conformance (answered "yes" to the first option; to confirm).
+   conformance (answered "yes" to the first option).
+5. B steps 1 to 3 land before 5b; only step 4 waits for it (Em, 2026-12-10). The fixture suites assert the full lifecycle (load,
+   init, param, process, unload, reload); a per-module case is load, param and unload; reload is tested only in the fixture suite.
+6. Device selection keeps "subject tests plus the smoke set, the rest left to the full tier" (Em, 2026-12-10).
+7. No full device tier runs to warm the cache after re-keys; refactors merge on static proof only (Em, 2026-12-10).
+8. Port files are read through one owner per language, and a missing file fails (Em, 2026-12-11; #1067).
+9. Each non-mechanical PR gets an independent review of its diff before merge (Em, 2026-12-11). Mechanical static-proof moves need
+   no reviewer beyond their hand-written readers.
+10. B3 and 5b are held until Em's other sessions settle (released after #1060 and #1069 merge); the static 7b selection fixes come
+    first.
+
+11. Step 8a, catch-up by intersection: yes (Em, 2026-12-12).
+12. Step 8b, the runtime contract boundary as a selection rule, keys unchanged: yes (Em, 2026-12-12). It is built after the contract
+    suites and uses `runtime-abi:check` (#1101).
+13. The backstop for 8a and 8b: a rolling slice of the full tier inside normal gates, plus the full tier at milestones. No nightly or
+    unattended runs on Em's machine (Em, 2026-12-12).
+14. The 7b calls, the FX and runtime assertion audits, the test names and locations convention, and coverage are decided as listed under
+    step 7 (Em, 2026-12-12).
+15. Step 9, per-target coverage: absence fails the build, the runtime refuses what it cannot honour, and glyphs are checked against
+    each device's knob cell (Em, 2026-12-13).
+
+## Remaining work (backlog)
+
+- **Remove band-aids once their causes are fixed:**
+  - the hub rule and the width refusal stay for the foundations (`dk-session`, `panel-waits.ts` (a group would need 17 consumer-family checks, wider than the hub rule), `gen_proto.ts`, the rig and emulator internals, `target`), see the next item; they go only for the shared files that can get helper groups, and those all have one now (the five busiest helpers; `guest-access` is in the `harness` group; docs/TESTING.md "Helper contracts");
+  - the rotating extra runs and the rotation slice are deleted (done; no measurement: the milestone full run is the designed safety net).
+- **Coverage-based selection for the foundations: measured and stopped (2026-12-14).** The replay of the last 30 merges would select nearly all device tests on 27 of 30 foundation merges, because the edits land in boot or module-level code that every test runs. So the hub rule and the width refusal stay by design for those files, and the layers are the basic device check plus the milestone full run.
+- **Keep** the basic device check and the milestone full run: they are real pyramid layers.
+- **Ratchets, not plan steps:** the 353 fixed settles (fixed-waits lint) and the about 149 remaining files with inline tests (test-source lint, `config/inline-tests-baseline.json`). Each file fixed lowers its baseline; nothing is scheduled.
+- **Not pursued: selection for rebuilt service objects.** An additive service change still selects every device test that loads the rebuilt object (#1155: 47 tasks). That is correct Nx `affected` behaviour, and the ABI class does not make a rebuilt object's behaviour safe. Trimming such a selection stays a call at gate time, recorded in the PR.
+- **Done since the last update:** the build cache with kache (#1135), the emulator-daemon key in TypeScript (#1147), inline tests out of the runtime and the services (#1150, #1154), the helper groups (#1140), and the deletion of the rotating extra runs and the rotation slice.
+- **Build cache, open part:** `sharc_gen` adaptive incremental.
+- **Contract tests at the edges of the shared foundations** (dk-session, panel-waits.ts, the rig and emulator internals, gen_proto.ts, target), so a change there is proven on the host plus the basic device check, the same pattern as helper groups.
+- **Assertion moves** for machines, UI, sequencer (after #1122) and sample pool (after #1126), from the four-area audit: about 43 to 32 device runs.
+- **Committed objects:** check every consumer of the committed `.dko.json` (web build, CI, module tooling); then a short design, leaning to a store keyed by the sidecar's source hash, so PRs stop committing objects.
+- **Flake steps:** B (measure input timing on a quiet machine) and C (pin inputs to emulated time). Evidence: the `ui.device.test.ts:72` flake from a host-timed key press.
+- **Nx affected step 2 not pursued:** keys and import closure see dependencies differently, so it added a second path beside the closure; coverage-based selection is stopped, so this stays closed.
+- **Capability narrowing** needs Rust/C capability reads declared or confined first; not useful while the Rust side reads every capability.

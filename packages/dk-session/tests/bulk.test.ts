@@ -34,7 +34,7 @@ const timeoutOf = (p: Promise<unknown>) =>
 describe('frames', () => {
   test('the header is the one of the plan', () => {
     const r = bulkRequest(BULK_CMD.DATA, 7, Uint8Array.of(1, 2, 3));
-    expect(Buffer.from(r.subarray(0, 12)).toString('hex')).toBe('444b4231030700000000' + '0003');
+    expect(Buffer.from(r.subarray(0, 12)).toString('hex')).toBe('444b42310307000000000003');
     const p = parseBulkReply(bulkReply(BULK_CMD.END, 9, -56, Uint8Array.of(0xaa)));
     expect([p.cmd, p.seq, p.status, [...p.body]]).toEqual([BULK_CMD.END, 9, -56, [0xaa]]);
   });
@@ -198,7 +198,7 @@ describe('BulkSession.put', () => {
     dev.mute.clear();
     await s.put(1, 'b', bytes(8192));
     expect(dev.files.get('b')).toEqual(bytes(8192));
-    expect(lines.some((l) => /ABORT, then BEGIN/.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes('ABORT, then BEGIN'))).toBe(true);
   });
 
   test('a wrong expected hash is refused by the device (E_HASH, no file); a wrong END hash throws', async () => {
@@ -244,7 +244,7 @@ describe('BulkSession.put', () => {
     expect((await timeoutOf(s.info())).kind).toBe('timeout');
     dev.release(); // the reply to the timed-out INFO arrives late
     expect((await s.info()).align).toBe(512);
-    expect(lines.some((l) => /late reply/.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes('late reply'))).toBe(true);
     expect(s.outstanding).toBe(0);
   });
 

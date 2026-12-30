@@ -1,0 +1,29 @@
+[protocol.caps]     # INFO capability bits (bit numbers of the `caps` word)
+LOG = 0
+PEEK = 1
+LOGCFG = 2
+SELECT = 3
+RESTART = 4
+MODULES = 5
+CAPACITY = 6
+READ = 7
+VERIFY = 8
+SERVICE_CMDS = 9    # modules register commands (dk_host_register)
+FOLDERS = 10        # LIST takes a prefix, MKDIR, CAPACITY kind STORE
+SETTINGS = 11       # the SETTINGS command (read the settings record), CAPACITY kind SETTINGS
+FILEHASH = 12       # store format 4: the 32-byte hash of BEGIN, END, LIST and VERIFY is the content hash (4 bytes, big-endian, then 28 zeros), not a SHA-256
+RENAME = 13         # the RENAME command (rename or move one store entry)
+READBACK = 14       # END (and the SDK file_close) read the written file back from the card and compare its content hash with the running hash and BEGIN's before the commit: a host may skip its VERIFY after a successful END
+LOADS = 15          # the LOADS command (the result of each module of the boot selection, and the missing module of an E_IMPORT)
+SVC_ABI = 16        # the INFO reply ends with `svc_abi`: u32, the ABI fingerprint of interfaces B and C (`dkrt_abi::SVC_ABI`) a service file (.dks) must carry in header word H_SVC_ABI
+RELOAD = 17         # the RELOAD and RELOAD_STATE commands (a content module is reloaded without a boot)
+FW_ID = 18          # the INFO reply ends with `fw_id` after `svc_abi`: 8 bytes, the first 8 bytes of the SHA-256 of the stock firmware the image was patched from (the `FW` item of its port file); set when the image has the `fw_id` entry
+LIVE = 19           # the LOAD and UNLOAD commands (a content module is loaded or unloaded without a boot); RELOAD_STATE reports them too
+
+MODULE_UI = 20      # loaded modules may expose public Workbench settings by instance
+MODULE_SECTIONS = 21 # a MODULES record ends with `u8 n_sections` and the sections of the services (runtime 0.13.0); a host that does not see this bit refuses the reply as an older layout
+MODULE_QUERIES = 22 # the MODULE_UI call verb: a loaded module answers read-only queries from its page (runtime 0.13.5)
+SERVICE_LIST = 24    # MODULES takes a second body byte (flags, bit 0: services) and then lists the loaded services after the modules, as records of index SERVICE_RECORD_BASE and up (PROVIDER_BASE and up in the kinds form, capability PAGED_LISTS)
+POOLS = 23           # the CAPACITY reply is the v2 reply: every pool of the resource ledger and the core pools, paged by start index (runtime 0.16.0)
+PAGED_LISTS = 25     # memory is the only module limit, so the lists page: MODULES takes flag bit 1 (the kinds form: every module record, each with its kind, the index the record number) and LOADS takes a start byte and answers version 3
+

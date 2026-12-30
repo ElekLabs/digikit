@@ -1,4 +1,5 @@
 // The native command boundary of the browser preview. Desktop components call the same TauriHost as in the app.
+import { dspBaseline } from './dsp-baseline-mock';
 import { previewHome } from './preview-home';
 import { previewEmulator } from './emulator-mock';
 import { cardCall, pickFolder, reloadCard } from './card-mock';
@@ -9,6 +10,7 @@ import * as firmware from './firmware-mock';
 import { sim } from './sim';
 import { previewSymbolImage } from './symbols-mock';
 import { workspaceCommand } from './workspace-mock';
+import { fields, num, text } from './wire-fields';
 
 const query = new URLSearchParams(location.search);
 // `seed`: a fixed clock, so time-relative views (the utilization window) are the same on every run
@@ -46,7 +48,13 @@ const symbolsSnapshot: RuntimeSnapshot = {
   },
 };
 
-export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: Record<string, string> }): Promise<T> {
+export async function invoke<T>(
+  cmd: string,
+  args?: unknown,
+  _options?: { headers?: Record<string, string> },
+): Promise<T> {
+  const a = fields(args);
+  const params = fields(a.params);
   const workspace = workspaceCommand(cmd, args);
   if (workspace) return workspace.value as T;
   switch (cmd) {
@@ -57,8 +65,8 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
     case 'emu_step':
       return (symbols ? symbolsSnapshot : await emulator.snapshot(false)) as T;
     case 'emu_tap':
-      emulator.screen.key(args.code, true);
-      emulator.screen.key(args.code, false);
+      emulator.screen.key(num(a.code), true);
+      emulator.screen.key(num(a.code), false);
       return (symbols ? symbolsSnapshot : await emulator.snapshot()) as T;
     case 'emu_audio_status':
       return emulator.audioStatus() as T;
@@ -82,6 +90,19 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
     case 'app_set_icon':
     case 'app_log_ready':
       return undefined as T;
+    case 'dsp_quality_modules':
+      return (dspBaseline.modules() ?? [{ id: 'acme/send-effect', name: 'Send Effect' }]) as T;
+    case 'dsp_baseline_load':
+      return (await dspBaseline.load(text(a.module))) as T;
+    case 'dsp_baseline_run':
+      return (await dspBaseline.run(text(a.module), a.progress as { onmessage(step: unknown): void })) as T;
+    case 'dsp_baseline_cancel':
+    case 'dsp_baseline_open':
+    case 'dsp_baseline_export':
+      return null as T;
+    case 'dsp_quality_reports':
+    case 'dsp_target_scenarios':
+      return [] as T;
     case 'remote_audio_inputs':
       return [{ id: 'audio-input', name: remotePort }] as T;
     case 'remote_audio_start':
@@ -90,10 +111,19 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return null as T;
     case 'remote_audio_stop':
       return undefined as T;
+    // the preview's computer has one virtual bus and the simulated device's port; nothing is ever played on them
+    case 'midi_inputs':
+      return ['IAC Driver Bus 1', ...firmware.midi.ports()] as T;
+    case 'midi_listen':
+    case 'midi_unlisten':
+      return undefined as T;
+    case 'midi_listen_recv':
+      await new Promise((resolve) => setTimeout(resolve, num(a.timeoutMs)));
+      return [] as T;
     case 'midi_ports':
       return firmware.midi.ports() as T;
     case 'midi_open':
-      firmware.midi.open(String(args?.name));
+      firmware.midi.open(text(a.name));
       return undefined as T;
     case 'midi_close':
       firmware.midi.close();
@@ -105,13 +135,18 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       firmware.midi.send(args as Uint8Array);
       return undefined as T;
     case 'midi_recv':
-      return (await firmware.midi.recv(Number(args?.timeoutMs))) as T;
+      return (await firmware.midi.recv(num(a.timeoutMs))) as T;
     case 'bulk_list':
       return [] as T;
     case 'imported_folder':
       return { path: '', custom: false } as T;
     case 'imported_scan':
       return [] as T;
+    case 'workbench_menu_set':
+      // the native menu: a browser has none, so the spec is accepted and nothing is drawn
+      return undefined as T;
+    case 'asset_status':
+      return { app: { state: 'ready' }, compiler: { state: 'ready' } } as T;
     case 'app_edition':
       return { listsRepoModules: true } as T;
     case 'dkprof_wasm':
@@ -126,6 +161,9 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
         _options?.headers?.['x-restore'] === '1',
         _options?.headers?.['x-set'] ?? '',
       )) as T;
+    case 'firmware_identity':
+      // the preview has no stock image to read a port file id from: its cards are not prepared, so the after-boot install shows
+      return null as T;
     case 'firmware_save':
       return firmware.save(
         decodeURIComponent(_options?.headers?.['x-name'] ?? 'firmware.syx'),
@@ -142,7 +180,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return `${previewHome}/Downloads/${name}` as T;
     }
     case 'emu_call': {
-      const method = String(args?.method);
+      const method = text(a.method);
       if (symbols && method === 'runtime.maps') {
         const { device, firmware, sha256 } = previewSymbolImage;
         return {
@@ -158,20 +196,22 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
           symbols: {},
         } as T;
       }
-      if (method === 'input.button') return emulator.screen.key(args.params.code, args.params.down) as T;
-      if (method === 'input.turn') return emulator.screen.turn(args.params.encoder, args.params.detents) as T;
-      if (method === 'firmware.load') return (await emulator.load(!!args.params.runtime, !!args.params.dsp)) as T;
+      if (method === 'input.button') return emulator.screen.key(num(params.code), !!params.down) as T;
+      if (method === 'input.turn') return emulator.screen.turn(num(params.encoder), num(params.detents)) as T;
+      if (method === 'firmware.load') return (await emulator.load(!!params.runtime, !!params.dsp)) as T;
       if (method === 'restart') return (await reloadCard()) as T;
+      // the preview has no build: a reload boots the emulator again, as `dev.reload` reports a boot
+      if (method === 'dev.reload')
+        return { path: 'boot', reason: 'the preview restarts the emulator', seconds: 0 } as T;
       if (method === 'status')
         return {
           mode: sim.paused ? 'paused' : 'running',
           ...emulator.status(),
         } as T;
-      if (method.startsWith('card.'))
-        return (await cardCall(method, (args?.params as Record<string, unknown>) ?? {})) as T;
+      if (method.startsWith('card.')) return (await cardCall(method, params)) as T;
       if (method === 'midi.usb.in') {
-        const text = String(args?.params?.bytes ?? '');
-        const bytes = Uint8Array.from(text.match(/../g) ?? [], (h) => parseInt(h, 16));
+        const hex = text(params.bytes ?? '');
+        const bytes = Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16));
         if (bytes.length) firmware.midi.usbIn(emulator.source.device, bytes);
         return { queued: bytes.length } as T;
       }

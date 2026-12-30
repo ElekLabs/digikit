@@ -1,13 +1,17 @@
 // The library model (src/library): entries of built files and imported packages, their compatibility with a target, the build cache and import.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { MODULE_TYPES } from '@digi/dk-session/gen_module_words';
 import { memoryBlobStore } from '../src/blob-store.ts';
+import { groupOfType } from '../src/library/manifest.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import { CompileError } from '../src/library/module-compiler.ts';
 import { A, B, compiler, dkm, folders, headers, manifest, memory, pkg, reader } from './library-fixtures.ts';
 import { AlreadyInLibraryError, createLibrary, type LibraryTarget } from '../src/library/library.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
 import { type RuntimeIdentity } from '../src/modules/services.ts';
+import { checkCardFile, serviceRefusalOf } from '../src/library/compatibility.ts';
+import { serviceRefusalText } from '../src/transfer/transfer-core.ts';
 
 const readOnly: LibrarySource = { id: 'ro', scan: async () => [], read: async () => new Uint8Array() };
 
@@ -65,7 +69,7 @@ test('a module that needs a service nobody provides is refused with the service 
   });
   const c = await verdict(lib, 'em/x');
   assert.deepEqual(whys(c), ['service']);
-  assert.ok(c?.kind === 'refused' && c.reasons[0]!.why === 'service' && c.reasons[0].refusal.kind === 'unknown-hash');
+  assert.ok(c?.kind === 'refused' && c.reasons[0]?.why === 'service' && c.reasons[0].refusal.kind === 'unknown-hash');
 });
 
 test('a file without the header table of this runtime is refused as built for an older runtime', async () => {
@@ -75,6 +79,50 @@ test('a file without the header table of this runtime is refused as built for an
     blobs: memoryBlobStore(),
   });
   assert.deepEqual(whys(await verdict(lib, 'em/x')), ['older-runtime']);
+});
+
+test('a module built for another minor of the runtime is refused before it is installed, saying what to do', async () => {
+  const lib = createLibrary({
+    headers,
+    sources: [memory('a', { 'x.dkm': dkm('em/x', { runtime: 0x001400 }) })],
+    blobs: memoryBlobStore(),
+  });
+  const on = (version: number) =>
+    target({ check: { identity: { ...identity, version }, services: [], ports: [], runtimeServices: new Set() } });
+  assert.deepEqual(await verdict(lib, 'em/x', on(0x001402)), { kind: 'ok' });
+  const c = await verdict(lib, 'em/x', on(0x001500));
+  const refusal = serviceRefusalOf(c);
+  assert.ok(refusal);
+  assert.equal(refusal.kind, 'runtime-build');
+  assert.match(
+    serviceRefusalText(refusal),
+    /built for runtime 0\.20\.0, device runs 0\.21\.0: repack with runtime 0\.21/,
+  );
+});
+
+test('a file on the card built for another runtime version is refused; an unknown device version judges only its table', () => {
+  const file = dkm('em/card', { runtime: 0x001400, salt: 1 });
+  assert.deepEqual(whys(checkCardFile(headers, file, 0x001500)), ['runtime-version']);
+  assert.deepEqual(checkCardFile(headers, file, 0x001400), { kind: 'ok' });
+  assert.deepEqual(checkCardFile(headers, file), { kind: 'ok' });
+});
+
+test('every declared module type has a group', () => {
+  for (const { name } of MODULE_TYPES) assert.ok(groupOfType(name), name);
+});
+
+test('a package of an undeclared type is not imported, and the reason names the declared types', async () => {
+  const info = { ...reader.read(pkg('em/y')), type: 'effect', manifest: manifest('em/y', [], [], 'effect') };
+  const lib = createLibrary({
+    headers,
+    sources: [memory('a')],
+    blobs: memoryBlobStore(),
+    dkmod: reader,
+  });
+  await assert.rejects(
+    lib.importFile(new TextEncoder().encode(JSON.stringify(info)), 'y.dkmod'),
+    /"effect" is not a module type; the types are: machine, fx, lfo-shape, tool, raw/,
+  );
 });
 
 test('a package for other devices is refused for this one, and is not compiled', async () => {
@@ -134,6 +182,21 @@ test('a package is compiled once for the same device, runtime, SDK and toolchain
   assert.deepEqual(fake.calls, [A]);
   assert.deepEqual(again.bytes, first.bytes);
   assert.equal(first.id, 'em/y');
+});
+
+test('two compiles of one package asked at once are one build', async () => {
+  const fake = compiler();
+  const lib = createLibrary({
+    headers,
+    sources: [memory('a', { 'y.dkmod': pkg('em/y') })],
+    blobs: memoryBlobStore(),
+    compiler: async () => fake,
+    dkmod: reader,
+  });
+  const [entry] = await lib.list(target());
+  const [a, b] = await Promise.all([lib.compile(entry!, target()), lib.compile(entry!, target())]);
+  assert.deepEqual(fake.calls, [A]);
+  assert.deepEqual(a.bytes, b.bytes);
 });
 
 test('a change of device, runtime version, SDK version, toolchain or package builds again', async () => {
@@ -257,7 +320,7 @@ test('an imported file is listed and a removed one is gone', async () => {
   await lib.importFile(dkm('em/x'), 'x.dkm');
   const [entry] = await lib.list(target());
   assert.equal(entry?.id, 'em/x');
-  await lib.remove(entry!);
+  await lib.remove(entry);
   assert.deepEqual(await lib.list(target()), []);
   await assert.rejects(
     createLibrary({ headers, sources: [readOnly], blobs: memoryBlobStore() }).remove({ source: 'ro', path: 'x' }),

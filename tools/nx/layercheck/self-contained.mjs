@@ -1,6 +1,7 @@
 // Rule `self-contained`: no tracked file outside a user content module's own directory (modules/<kind>/AUTHOR/NAME) names its id (`AUTHOR/NAME`)
 // or its path (`<kind>/AUTHOR/NAME`). Allowed: docs/**, any *.md, .agents/**, the fixtures (tests/fixtures/modules) and a module with `host = true`
-// in [module] (the workbench speaks its protocol).
+// in [module] (the workbench speaks its protocol). The story file of a module's screens, sdk/stories/scenarios/<module_name>.c, may name its own module:
+// it includes the module's *_screen.c (docs/DESIGN-SYSTEM.md).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,8 +10,14 @@ import { splitlines, violation } from './violation.mjs';
 
 // Files that may name any module: documentation, agent notes and the fixtures.
 const SC_ALLOWED_PREFIXES = ['docs/', '.agents/', 'tests/fixtures/modules/'];
-// The device-literal and fixed-wait baselines list file paths, among them module directories.
-const SC_PATH_LISTS = ['tools/nx/device-literals.baseline.json', 'tools/nx/fixed-waits.baseline.json'];
+// The ratchets list file paths, among them module directories: the fixed-wait, lint-warning and test-reach baselines and the ignore
+// list of the device-wait rule.
+const SC_PATH_LISTS = [
+  'tools/nx/fixed-waits.baseline.json',
+  'config/lint-warnings-baseline.json',
+  'config/test-reach-baseline.json',
+  'tools/lint/rules/device-wait-ends-on-state.yml',
+];
 // Generated lockfiles list every workspace package by path (generated file).
 const SC_GENERATED = ['pnpm-lock.yaml'];
 // Runtime integration acceptance uses shipped modules as fixtures. Only this test and the runtimeAcceptance metadata may name them; runtime implementation may not.
@@ -50,8 +57,11 @@ function trackedFiles(root) {
     }
   };
   walk(root);
-  return out.sort();
+  return out.toSorted();
 }
+
+/** The story file of the screens of the module in `dir`: its name with `_` for `-`. */
+const storyFile = (dir) => `sdk/stories/scenarios/${dir.slice(dir.lastIndexOf('/') + 1).replaceAll('-', '_')}.c`;
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -87,7 +97,7 @@ function jsonValueEnd(text, start) {
 function hits(root, mods) {
   const users = mods.map((m) => [m, rel(root, m.dir)]).filter(([m, r]) => r.startsWith('modules/') && !m.mod.host);
   const pats = users.map(([m, d]) => {
-    const names = [...new Set([m.id, d.slice('modules/'.length)])].sort();
+    const names = [...new Set([m.id, d.slice('modules/'.length)])].toSorted();
     return [m, d, new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${names.map(escapeRe).join('|')})(?![\\p{L}\\p{N}_-])`, 'u')];
   });
   const out = [];
@@ -112,7 +122,7 @@ function hits(root, mods) {
     }
     const lines = splitlines(text);
     for (const [m, d, pat] of pats) {
-      if (f.startsWith(`${d}/`)) continue;
+      if (f.startsWith(`${d}/`) || f === storyFile(d)) continue;
       lines.forEach((line, i) => {
         if (pat.test(line)) out.push({ file: f, line: i + 1, module: m, dir: d });
       });

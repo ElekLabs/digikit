@@ -21,3 +21,6 @@ crate-type = ["cdylib", "rlib"]
 [[bin]]
 name = "live_play"
 path = "src/bin/live_play.rs"
+
+[lints]
+workspace = true

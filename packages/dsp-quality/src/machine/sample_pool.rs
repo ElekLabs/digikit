@@ -1,6 +1,6 @@
 //! PCM planes and records published through the sample pool's rig setup.
 
-use super::MachineRig;
+use super::{MachineRig, placement::MachineBuild};
 use serde::Deserialize;
 use std::{fs, path::Path};
 
@@ -44,6 +44,34 @@ pub(super) fn publish(
         rig.poke(rec + i as u32, word);
     }
     rig.poke(rec, 1); // ready last
+}
+
+/// The frames of [`sine_sample`]: one third of a second, which fills a plane of the pool.
+const SINE_FRAMES: u32 = 16_000;
+
+/// Publish a mono sine at pool index 0, rounded to whole periods so that it can repeat without a step.
+pub(crate) fn sine_sample(
+    rig: &mut MachineRig<'_>,
+    built: &MachineBuild,
+    symbol: &str,
+    hz: f64,
+) -> Result<(), String> {
+    let records = *built
+        .data
+        .get(symbol)
+        .ok_or_else(|| format!("No sample-pool data symbol {symbol}."))?
+        / 4;
+    let cycles = (hz * f64::from(SINE_FRAMES) / 48_000.0).round();
+    let sample: Vec<u16> = (0..SINE_FRAMES)
+        .map(|i| {
+            let phase = std::f64::consts::TAU * cycles * f64::from(i) / f64::from(SINE_FRAMES);
+            (phase.sin() * 0.5 * f64::from(i16::MAX)).round() as i16 as u16
+        })
+        .collect();
+    publish(
+        rig, records, 0, 48_000, 1, TOKEN, &sample, &sample, PLANE_L, PLANE_R,
+    );
+    Ok(())
 }
 
 #[derive(Deserialize)]

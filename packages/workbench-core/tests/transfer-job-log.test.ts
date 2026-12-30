@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { JobLogLine } from '../src/jobs/jobs.ts';
+import { logTransferEvent } from '../src/transfer/event-log.ts';
 import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
 import { runLibrary } from '../src/transfer/run-library.ts';
 import { runTransfer } from '../src/transfer/run-transfer.ts';
@@ -14,18 +15,8 @@ const lines = (): { got: JobLogLine[]; env: Partial<TransferEnv> } => {
 
 test('a library job logs its start, the library notes as they happen and its result lines', async () => {
   const { got, env } = lines();
-  let say!: (t: string | undefined) => void;
-  const app = createFakeTransferApp({
-    env: {
-      ...env,
-      library: {
-        scan: async () => [],
-        read: async () => new Uint8Array(),
-        onNote: (l) => ((say = l), () => {}),
-      },
-    },
-  });
-  await runLibrary(app, 'Importing hello.dkmod', async () => {
+  const app = createFakeTransferApp({ env });
+  await runLibrary(app, 'Importing hello.dkmod', async (say) => {
     say('Compiling hello.dkmod for the device');
     return ['Added hello.dkmod'];
   });
@@ -46,22 +37,53 @@ test('a failed library job logs an error line and keeps the page error', async (
   await runLibrary(app, 'Importing x.dkmod', async () => {
     throw new Error('no compiler');
   });
-  assert.deepEqual(got.at(-1), { group: 'library', level: 'error', text: 'Importing x.dkmod: failed: no compiler' });
+  assert.deepEqual(got.at(-1), {
+    group: 'library',
+    job: 1,
+    level: 'error',
+    text: 'Importing x.dkmod: failed: no compiler',
+  });
   assert.equal(app.state.libraryError(), 'no compiler');
 });
 
-test('a target job logs its start and a failure at error level, and the page error stays', async () => {
-  const runs: TransferEnv extends { logRun(r: infer R): void } ? R[] : never = [];
+test('a target job logs its start, its result line and its end, and a failure at error level, which the banner shows and not a second page error', async () => {
   const { got, env } = lines();
-  const app = createFakeTransferApp({ env: { ...env, logRun: (r) => void runs.push(r) } });
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Deleting', async () => {});
+  assert.deepEqual(
+    got.map((l) => [l.group, l.level, l.text.replace(/ on .*/, ' on …')]),
+    [
+      ['target', 'info', 'Deleting…'],
+      ['target', 'info', 'deleted on …'],
+      ['target', 'info', 'Deleting: done in 0.0 s'],
+    ],
+  );
+  got.length = 0;
   await runTransfer(app, 'Deleting', async () => {
     throw new Error('refused');
   });
-  assert.equal(got[0]?.group, 'target');
-  assert.match(got[0]?.text ?? '', /^Deleting on /);
-  assert.equal(runs.length, 1);
-  assert.ok(runs[0]?.error, 'the result goes to the Log as an error entry (log-core transferEntry)');
-  assert.match(app.state.error(), /refused/);
+  assert.deepEqual(
+    got.map((l) => [l.group, l.level, l.text]),
+    [
+      ['target', 'info', 'Deleting…'],
+      ['target', 'error', 'Deleting: failed: refused'],
+    ],
+  );
+  // the banner shows the job's error line (bannerEntries); the page keeps no error text of its own for a write
+  assert.doesNotMatch(app.state.error(), /refused/);
+});
+
+test('a failed run keeps the lines of the run as detail, and a no reply reads as the page says it', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Installing', async () => {
+    app.state.setLog(['Uploading a.dkm (10 bytes)']);
+    throw Object.assign(new Error('no reply'), { kind: 'timeout' });
+  });
+  const failed = got.at(-1)!;
+  assert.equal(failed.level, 'error');
+  assert.match(failed.text, /^Installing: failed: No reply from /);
+  assert.equal(failed.detail, 'Uploading a.dkm (10 bytes)');
 });
 
 test.each([
@@ -105,23 +127,93 @@ test('a job handle writes its progress detail once per change', async () => {
   );
 });
 
-test('a note the library repeats (it restores the one before a nested step) is logged once', async () => {
+test("a job's note reaches its own job only", async () => {
   const { got, env } = lines();
-  let say!: (t: string | undefined) => void;
-  const app = createFakeTransferApp({
-    env: {
-      ...env,
-      library: { scan: async () => [], read: async () => new Uint8Array(), onNote: (l) => ((say = l), () => {}) },
-    },
+  const app = createFakeTransferApp({ env });
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const library = runLibrary(app, 'Adding', async (say) => {
+    await held;
+    say('from the library job');
+    assert.equal(app.jobs.jobs().list.find((j) => j.group === 'library')?.detail, 'from the library job');
   });
-  await runLibrary(app, 'Adding', async () => {
-    say('Compiling x.dkmod for a device…');
-    say('Building library…');
-    say('Compiling x.dkmod for a device…'); // the nested step ended: the library says the earlier note again
-    say(undefined);
+  await app.jobs.runJob('Flashing', { group: 'emulator' }, async (job) => job.note('from the other job'));
+  release();
+  await library;
+  assert.deepEqual(
+    got.filter((l) => l.text.startsWith('from')).map((l) => [l.group, l.text]),
+    [
+      ['emulator', 'from the other job'],
+      ['library', 'from the library job'],
+    ],
+  );
+});
+
+// what the run did stays in the Log when it is stopped, and a run of a session that was left says nothing
+test('a stopped run logs its file lines as detail and one cancelled line', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Uploading', async () => {
+    app.state.setLog(['Uploading a.dkm (10 bytes)', 'b.dkm already on the card']);
+    throw Object.assign(new Error('stopped'), { kind: 'cancelled' });
+  });
+  assert.deepEqual(
+    got.map((l) => [l.level, l.text, l.detail]),
+    [
+      ['info', 'Uploading…', undefined],
+      ['info', 'uploading cancelled', 'Uploading a.dkm (10 bytes)\nb.dkm already on the card'],
+      ['info', 'Uploading: cancelled', undefined],
+    ],
+  );
+});
+
+test('a run that returns its counts when stopped logs them with the file lines', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Uploading', async () => {
+    app.state.setLog(['Uploading a.dkm (10 bytes)']);
+    return { cancelled: '1 of 3 uploaded, 2 not sent' };
+  });
+  assert.deepEqual(
+    got.slice(1, 2).map((l) => [l.text, l.detail]),
+    [['uploading cancelled: 1 of 3 uploaded, 2 not sent', 'Uploading a.dkm (10 bytes)']],
+  );
+});
+
+test.each([
+  ['returns', async () => {}],
+  [
+    'throws',
+    async () => {
+      throw new Error('boom');
+    },
+  ],
+])('a run whose session was left while it %s logs only its start', async (_name, work) => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({
+    env: { ...env, extras: { samples: { lines: () => ['a.wav: verified'] } as never } },
+  });
+  app.state.setMode('samples');
+  await runTransfer(app, 'Uploading', async () => {
+    app.target.startOn({ kind: 'midi', port: 'other' });
+    await work();
   });
   assert.deepEqual(
     got.map((l) => l.text),
-    ['Adding…', 'Compiling x.dkmod for a device…', 'Building library…', 'Adding: done in 0.0 s'],
+    ['Uploading…'],
+  );
+});
+
+test('each event of a job with a progress line is one Log entry, and a compile failure stays a warning', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await app.jobs.runJob('Installing', { group: 'target' }, async (job) => {
+    const progress = (text: string) => job.progress(undefined, text);
+    logTransferEvent(app, { event: 'build', id: 'a/pluck' }, progress);
+    logTransferEvent(app, { event: 'compile-failed', id: 'a/pluck', reason: 'no such symbol' }, progress);
+  });
+  assert.deepEqual(
+    got.slice(1, -1).map((l) => l.level),
+    ['info', 'warn'],
   );
 });

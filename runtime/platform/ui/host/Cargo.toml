@@ -9,6 +9,25 @@ description = "Host test harness for <dk/platform/ui.h>: a fake of every dk_ui_*
 path = "src/lib.rs"
 
 [dependencies]
+# core/input's KeyCapture, the real owner that tests/c/views.c runs through src/key_capture.rs
+dkrt-input-keys = { path = "../../input/keys" }
+# the owner of the text hook the fake's text_hook.rs stands for
+dkrt-menu-list = { path = "../../../core/menu-list" }
+# the view pool of core/ui, the real owner that tests/c/views.c runs through src/views_pool.rs
+dkrt-ui-views = { path = "../views" }
+# the generated logical key numbers, for the key default table of tests/views.rs
+dkrt-sdk = { path = "../../../core/sdk" }
+# the focus behind the chooser view: the real dk_focus_* for the C
+dkrt-focus-host = { path = "../../../core/focus/host" }
+# UiTask, the cell of the pool
+dkrt-abi = { path = "../../../core/abi" }
+
+[dev-dependencies]
+# the hash of a page's `id`, which the pool gives and an action's `scope` is named by
+dkheader = { path = "../../../../packages/dkheader" }
 
 [build-dependencies]
 cc = "1"
+
+[lints]
+workspace = true

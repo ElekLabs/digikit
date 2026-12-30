@@ -82,7 +82,8 @@ test('incomplete pages and invalid section lengths fail as protocol errors', () 
   for (const body of malformed) {
     assert.throws(
       () => decodeModulesPage(body, NEW_CAPS),
-      (error) => error instanceof DkError && error.kind === 'protocol' && /Malformed MODULES reply/.test(error.message),
+      (error) =>
+        error instanceof DkError && error.kind === 'protocol' && error.message.includes('Malformed MODULES reply'),
     );
   }
 });

@@ -139,7 +139,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.last_hash = 0;
 
         // ---- checks (nothing is written outside the staging buffer) ----
-        let head = match image::head(f, size) {
+        let head = match image::head(f, size, self.m.arena_bytes()) {
             Ok(h) => h,
             Err(e) => return e,
         };
@@ -226,6 +226,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                         None => {}
                     }
                     self.import_name = name_hash;
+                    #[cfg(test)]
+                    std::eprintln!(
+                        "E_IMPORT: service import {:?} has no provider export",
+                        core::str::from_utf8(name)
+                    );
                     return E_IMPORT;
                 }
             }
@@ -254,6 +259,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             if a == 0 {
                 self.import_name = name_hash;
+                #[cfg(test)]
+                std::eprintln!(
+                    "E_IMPORT: import {:?} is unresolved",
+                    core::str::from_utf8(name)
+                );
                 // the first import that belongs to a module that is not in the image: the boot keeps its name (`MISSING`)
                 if let (Some(n), true) = (self.m.import_needs(p), self.missing[0] == 0) {
                     let b = n.as_bytes();
@@ -287,10 +297,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let reg = f.add(reg_off as usize);
         // the table is the keys table; the records come from the builder calls of `init` (complete)
-        c.keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(
-            reg,
-            reg_size as usize,
-        )) {
+        c.keys = match crate::package::collect::KeysCopy::from_bytes(
+            core::slice::from_raw_parts(reg, reg_size as usize),
+            role,
+        ) {
             Ok(k) => k,
             Err(e) => return e,
         };

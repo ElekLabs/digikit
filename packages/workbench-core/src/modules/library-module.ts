@@ -4,7 +4,7 @@ import type { ManifestNeed } from '../library/manifest.ts';
 import { KIND_FOLDER, modulePath, type Group } from './module-path.ts';
 import { ROLE_PORT, type HeaderReader } from './header-reader.ts';
 import { type Needs } from './fit.ts';
-import type { HeaderInfo, LibraryModule } from './transfer-types.ts';
+import type { HeaderInfo, InstallableModule, LibraryModule } from './transfer-types.ts';
 
 /** The header fields of a .dkm (its first 0xa0 bytes, or the whole file for the group); null when the bytes are not one. A port file (role 2) is not a module or a service: null. */
 export function headerInfo(reader: HeaderReader, h: Uint8Array): HeaderInfo | null {
@@ -25,27 +25,29 @@ export async function libraryModule(
 ): Promise<LibraryModule | null> {
   const h = headerInfo(reader, bytes);
   if (!h) return null;
-  let path: string;
-  let path_error: string | undefined;
-  try {
-    path = modulePath(h.name, h.group);
-  } catch (e) {
-    if (!(e instanceof DkError)) throw e;
-    path = `modules/${KIND_FOLDER[h.group === 'Services' ? 'Tools' : h.group]}/${h.name.replace(/\//g, '-')}.dkm`;
-    path_error = e.message;
-  }
-  return {
-    ...h,
+  const { group, ...head } = h;
+  const fields = {
+    ...head,
     needs: needsOf?.(bytes) ?? null,
     id: h.name,
     label: h.name.split('/').pop() ?? h.name,
     test: h.name.startsWith('test/'),
-    path,
-    ...(path_error ? { path_error } : {}),
     hash: fileHashHex(bytes),
     file_size: bytes.length,
     bytes,
   };
+  // unknown type: no card path to expect
+  if (group === null) return { ...fields, group };
+  let path: string;
+  let path_error: string | undefined;
+  try {
+    path = modulePath(h.name, group);
+  } catch (e) {
+    if (!(e instanceof DkError)) throw e;
+    path = `modules/${KIND_FOLDER[group === 'Services' ? 'Tools' : group]}/${h.name.replace(/\//g, '-')}.dkm`;
+    path_error = e.message;
+  }
+  return { ...fields, group, path, ...(path_error ? { path_error } : {}) };
 }
 
 /** The row of a source module that is not compiled yet: the fields its manifest gives, no bytes. The install compiles it for the device. */
@@ -58,7 +60,7 @@ export function uncompiledModule(u: {
   requires: string[];
   /** The size of the cached build, 0 when there is none. */
   size?: number;
-}): LibraryModule {
+}): InstallableModule {
   let path: string;
   let path_error: string | undefined;
   try {

@@ -2,8 +2,8 @@
 // panes. The divider moves with the pointer (or the arrow keys) between two minimum widths; a double click puts it back in the middle-ish
 // default. The position is remembered per viewer in the app's KeyValue under `id` (no storage: it lasts until the window closes).
 import { children, createSignal, type JSX } from 'solid-js';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { KEY_STEP, SPLIT_DEFAULT, clampSplit, parseSplit, splitAt } from '../../src/transfer/split-core';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { KEY_STEP, SPLIT_DEFAULT, clampSplit, parseSplit, splitAt } from '../../src/transfer/split-core.ts';
 import './split-pane.css';
 
 const KEY = (id: string) => `digikit.split.${id}`;

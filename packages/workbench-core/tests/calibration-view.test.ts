@@ -21,8 +21,8 @@ import {
   tableRows,
   type CalibrationDoc,
   type CalProfileDoc,
-} from '../src/profile/calibration-view';
-import { runCalibration } from '../src/calibration/runner';
+} from '../src/profile/calibration-view.ts';
+import { runCalibration } from '../src/calibration/runner.ts';
 
 import { MidiOut, type Clock } from '@digi/dk-session';
 
@@ -292,7 +292,7 @@ test('a fit refuses two profiles; the saved run name has no path characters', ()
 });
 
 test('the note before Run names the tracks and says they are left on the stock machine', async () => {
-  const { trackNote } = await import('../src/profile/calibration-view');
+  const { trackNote } = await import('../src/profile/calibration-view.ts');
   assert.equal(trackNote([]), '');
   assert.equal(trackNote([1]), 'Calibration uses track 1 and leaves it on the stock machine.');
   assert.equal(trackNote([1, 2]), 'Calibration uses tracks 1, 2 and leaves them on the stock machine.');

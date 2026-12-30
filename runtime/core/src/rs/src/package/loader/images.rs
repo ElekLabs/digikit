@@ -31,6 +31,8 @@ pub trait Images {
         self.alloc(n)
     }
     unsafe fn free(&mut self, addr: DevAddr);
+    /// The size of the arena those blocks come from, as its owner says it.
+    fn arena_bytes(&self) -> u32;
     /// The address of the import `name` (NUL-terminated), 0 when the runtime has none (`import_addr`).
     unsafe fn import_addr(&mut self, name: *const u8) -> u32;
     /// The address of the service-only import `name` (`SVC_IMPORTS`: the `dkc_*` of interface C, `dk_provider_declare_row`, `dkc_panic`), 0 when there is none. The loader
@@ -113,6 +115,10 @@ impl Images for RealImages {
             })
         }
     }
+    fn arena_bytes(&self) -> u32 {
+        crate::package::resident::arena::size()
+    }
+
     unsafe fn free(&mut self, addr: DevAddr) {
         crate::package::resident::arena::free(addr);
     }
@@ -139,7 +145,7 @@ impl Images for RealImages {
         crate::package::imports::import_needs(name)
     }
     unsafe fn enter_init(&mut self, rec: usize, init: u32, ctx: *const Ctx) -> i32 {
-        let call: unsafe extern "C" fn(*const Ctx) -> i32 = core::mem::transmute(init as usize);
+        let call: unsafe extern "C" fn(*const Ctx) -> i32 = dkrt_abi::dev_fn!(init);
         crate::package::resident::dlog::call_init(rec, call, ctx)
     }
     unsafe fn enter_fini(&mut self, rec: usize, fini: u32, ctx: *const Ctx) {
@@ -150,7 +156,7 @@ impl Images for RealImages {
         }
         #[cfg(not(test))]
         {
-            let call: unsafe extern "C" fn(*const Ctx) = core::mem::transmute(fini as usize);
+            let call: unsafe extern "C" fn(*const Ctx) = dkrt_abi::dev_fn!(fini);
             crate::package::resident::dlog::call_fini(rec, call, ctx);
         }
     }

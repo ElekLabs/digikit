@@ -129,7 +129,7 @@ translator caps at -14%. Stop rule met.
 
 Attribution of Pluck x4 against stock machines (`spike/sharc-module-tier`,
 a0cab4aeb): +11.25 G, split as fast-call glue 50% (about 3,300 host insns per
-call for about 14 SHARC insns; the kernel is about 190), engine dispatch 33%
+call for about 14 SHARC insns **[C]** exact all-in cost is about 1,400 for a `stop` exit and 2,100 to 2,600 for a `ret` exit, `out/call-cost/report.md` (finding 192); 3,300 was a model residual; the kernel is about 190), engine dispatch 33%
 (about 700 to 780 per loop iteration), interpreter 32% (about 1,000 per
 interpreted insn), less AOT work -17%, module kernels 2%. Module code runs per
 block: 48k entries per s is 1,500 blocks x 32 voice slots. The runtime voice

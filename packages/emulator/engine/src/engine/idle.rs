@@ -104,7 +104,7 @@ impl Engine {
         let base_sha = &self.loaded.as_ref().ok_or("no firmware loaded")?.base_sha;
         let root = runtime_patch::find_root(self.paths().repo_root.as_deref())
             .map_err(|e| format!("no repository root with ports/: {e}"))?;
-        let ports = patchkit::port::Registry::from_dir(&root.join("ports"))
+        let ports = patchkit_firmware::port::Registry::from_dir(&root.join("ports"))
             .map_err(|e| format!("ports/ unreadable: {e}"))?;
         let port = ports
             .find(base_sha)

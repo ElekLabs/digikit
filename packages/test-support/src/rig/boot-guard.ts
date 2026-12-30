@@ -1,4 +1,4 @@
-import type { RuntimeBaseline } from '../index.ts';
+import type { RuntimeBaseline } from '../device/session.ts';
 import { planSymbol, type PreparedRuntimePlan } from './runtime-plan.ts';
 
 /** The guard of a baseline: the runtime's boot identity (8 bytes at `DKRT_BOOT`) must not be written. A plain image has no runtime to protect. */

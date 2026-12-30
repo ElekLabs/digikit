@@ -1,6 +1,6 @@
 /* The dk_ui handle of a module, and what happens to its state when it unloads (owner_unload.h). */
 #include <dk/core/status.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include "dk_ui_core.h"
 #include "defer_queue.h"
 #include "dkrt.h"
@@ -8,10 +8,12 @@
 #include "menu_unload.h"
 #include "module_views.h"
 #include "name_view.h"
+#include "open_refused.h"
 #include "owner_unload.h"
 #include "poll.h"
 #include "settings_list.h"
 #include "tick_timers.h"
+#include "window_life.h"
 
 /* Called by the runtime (dkrt_unload_observer_add) with the owner id of a module or service file that is unloaded, after its fini and before its memory is freed: the
    record's views, menus (detached), SETTINGS rows and timers go. The owner key is the handle value (owner id + 1). */
@@ -21,11 +23,13 @@ static void ui_owner_gone(uint32_t owner)
     ui_settings_list_drop_owner(key);
     ui_dialog_windows_drop_owner(key);
     ui_module_views_drop_owner(key);
+    ui_window_drop_owner(key);
     if (ui_menu_unload_detach(key) != 0)
         ui_poll_start(); /* the retired menus are released from the poll */
     ui_tick_drop_owner(key);
     ui_defer_queue_drop_owner(key);
     ui_name_view_drop_owner(key);
+    ui_open_refused_drop_owner(key);
 }
 
 /* Watch for unloads, once. */

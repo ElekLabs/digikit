@@ -10,8 +10,8 @@ use crate::link_chunk::{CHUNK_OVERHEAD_WORDS, Chunk, Tail};
 /// Words of the slot block at the start of window 0 (`[dsp.slots] words` of `sdk/sdk.toml`): a chunk that starts in
 /// them must end in them.
 pub const SLOT_WORDS: u32 = 16;
-/// Words of the stats control window (window 3).
-const STATS_CONTROL_WORDS: u32 = 3;
+/// Words of the control window (window 3): the stats words and the playhead's track.
+const STATS_CONTROL_WORDS: u32 = 4;
 
 pub const STATUS_RUNNING: u32 = 0;
 pub const STATUS_DONE: u32 = 1;

@@ -6,6 +6,7 @@
    The pool rule (<dk/sample/pool.h>): `ready` and `token` of the record are read again in every block before the PCM is read, and the base is
    never kept from an earlier block. A record that is not ready or has another token than at note-on gives a silent block and DK_DONE. */
 #include "voice/shot_voice.h"
+#include "shot_piece.h"
 
 #define INLINE static inline __attribute__((always_inline)) SHOT_TEXT
 
@@ -19,6 +20,11 @@ SHOT_DATA const dk_machine_desc shot_desc = {
     .state_clear_bytes = offsetof(shot_state, pool),
     .max_call_depth = 0,
     .stack_bytes = 192,
+};
+
+/* The playhead word sits in the cleared part of the state, so a new note never starts from the old word (<dk/host/playhead.h>). */
+SHOT_DATA const dk_voice_playhead shot_playhead = {
+    .state_offset = offsetof(shot_state, playhead),
 };
 
 SHOT_DATA const dk_voice_pool shot_pool = {
@@ -62,6 +68,14 @@ INLINE uint32_t frame_of(int32_t word, uint32_t frames)
     if (2 * (rest % 32512u) >= 32512u)
         ++f;
     return f > frames ? frames : f;
+}
+
+/* The frames a note plays, [start, end) (src/shot_piece.h). */
+INLINE void region_of(const int32_t *params, uint32_t frames, uint32_t *start, uint32_t *end)
+{
+    *start = frame_of(params[SHOT_P_START], frames);
+    *end = frame_of(params[SHOT_P_END], frames);
+    shot_piece(start, end, frames);
 }
 
 /* The cursor rate magnitude, Q16.16: srcrate / 48000 * 2^x with x in octaves = (semitones * 2048) / 24576. */
@@ -150,10 +164,7 @@ SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t
     frames = e->frames;
     s->token = e->token;
     s->entry = index;
-    start = frame_of(params[SHOT_P_START], frames);
-    end = frame_of(params[SHOT_P_END], frames);
-    if (start >= end)
-        return 0; /* nothing to play */
+    region_of(params, frames, &start, &end);
     mode = (uint32_t)params[SHOT_P_PLAY] >> 8;
     s->index = (int32_t)(mode > SHOT_PLAY_REV_LOOP ? start : end - 1);
     s->frac = 0;
@@ -167,12 +178,13 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     uint32_t *out = (uint32_t *)in->out;
     const volatile dk_sample_pool_entry *e = &s->pool[s->entry & (SHOT_POOL_ENTRIES - 1)];
     int32_t v[DK_BLOCK];
-    uint32_t i, mode, frames, rate, base, gain, step;
+    uint32_t i, mode, frames, rate, base, gain, step, first, last;
     int32_t lo, hi, idx, end, start;
     uint32_t frac, forced = 0, done = 0, reverse, loop;
     const int16_t *pcm;
     for (i = 0; i < DK_BLOCK; ++i)
         out[i] = 0, v[i] = 0;
+    s->playhead = 0; /* set again below while the voice sounds */
     if (s->done || !s->token)
         return DK_DONE;
     /* the pool rule: ready and token before anything is read, the fields next, and the same check again before the PCM */
@@ -189,13 +201,28 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     mode = mode > SHOT_PLAY_FWD ? SHOT_PLAY_FWD : mode;
     reverse = mode <= SHOT_PLAY_REV_LOOP;
     loop = mode == SHOT_PLAY_REV_LOOP || mode == SHOT_PLAY_FWD_LOOP;
-    start = (int32_t)frame_of(params[SHOT_P_START], frames);
-    end = (int32_t)frame_of(params[SHOT_P_END], frames);
+    region_of(params, frames, &first, &last);
+    start = (int32_t)first;
+    end = (int32_t)last;
     rate = rate_of(in->pitch, params[SHOT_P_PITCH], rate);
     lo = reverse || loop ? start : 0;
     hi = end;
     idx = s->index;
     frac = s->frac;
+    /* In a loop a cursor behind the piece (below it forward, above it in reverse) plays on into it, so that an edge that moves faster than the
+       sound cannot restart it in every block. Not when the block can reach the far end: there the cursor goes into the region, as a wrap does. */
+    if (loop) {
+        const int32_t travel =
+            (int32_t)(rate >> 11) + 1; /* the frames a block of 32 can move, rounded up */
+        if (!reverse) {
+            /* one frame more: the interpolation reads the next frame too, and past `hi` it would wrap to the cursor's own start */
+            if (idx < lo && idx + travel + 1 < hi)
+                lo = idx;
+        } else if (idx >= hi && idx - travel >= lo) {
+            /* one frame above the cursor, the neighbour of the interpolation, inside the sample */
+            hi = idx + 2 < (int32_t)frames ? idx + 2 : (int32_t)frames;
+        }
+    }
     /* a cursor outside the range: a loop goes into the region, anything else renders this block over the whole sample and ends the voice */
     if (idx < lo || idx >= hi) {
         if (loop && lo < hi) {
@@ -247,6 +274,11 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     s->index = idx;
     s->frac = frac;
     s->done = done;
+    if (!done)
+        s->playhead = dk_playhead_pack(
+            s->entry & (SHOT_POOL_ENTRIES - 1),
+            (uint32_t)
+                idx); /* the entry this voice plays and the cursor, as the SHARC voice publishes them */
     gain = gain_q32(SHOT_GAIN_BITS);
     step = done ? gain_q32(SHOT_RAMP_STEP_BITS) : 0;
     for (i = 0; i < DK_BLOCK; ++i) {

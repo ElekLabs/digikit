@@ -30,3 +30,6 @@ path = "src/bin/wasmgen.rs"
 name = "clbench"
 path = "src/bin/clbench.rs"
 required-features = ["native-bench"]
+
+[lints]
+workspace = true

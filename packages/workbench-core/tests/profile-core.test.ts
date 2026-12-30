@@ -18,7 +18,7 @@ import {
   type ModuleRef,
   type Snapshot,
   type SpanIn,
-} from '../src/profile/profile-core';
+} from '../src/profile/profile-core.ts';
 
 const HZ = 132_000_000;
 const MODS: ModuleRef[] = [

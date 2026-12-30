@@ -28,6 +28,7 @@ import grimp
 
 from tools import python_env
 from tools.devtools.test_outcomes import SLOW_SKIP_REASON
+from tools.emulator.digi_env import run_dir
 from tools.patchkit.modroots import SHIPPED_ROOTS
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -45,8 +46,19 @@ PY_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("ruff", [sys.executable, "-m", "ruff", "check", "--no-cache"]),
     ("ruff-format", [sys.executable, "-m", "ruff", "format", "--check", "--no-cache"]),
     ("mypy", [sys.executable, "-m", "mypy"]),
-    # the generated sources match sdk/sdk.toml, devices/*.toml and abi.toml (mise run gen:modules)
+    # the generated sources match sdk/decl, devices/*.toml and abi.toml (mise run gen:modules)
     ("gen-check", [sys.executable, "-m", "tools.patchkit.patchkit", "gen", "--check"]),
+    # the Workbench's test schema of the reader views is what reader_views writes
+    (
+        "views-schema-check",
+        [
+            sys.executable,
+            "-m",
+            "tools.firmware.reader_views",
+            "--check",
+            "apps/desktop/src-tauri/src/symbols/index/fixtures/schema.sql",
+        ],
+    ),
 )
 PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
@@ -54,8 +66,12 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (
             "packages/patchkit/",
             "packages/dkaddrmap/",
+            "packages/dkports/",
+            "packages/dkpatchrecord/",
             "packages/dksharc/",
             "packages/dkheader/",
+            "packages/module-tables/",
+            "packages/dkdecl/",
             "ports/",
             "tools/patchkit/pk_",
             "tools/patchkit/modroots.py",
@@ -66,10 +82,29 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         ("tests/patchkit",),
     ),
     (
+        # The tests that put the system package on a card (`cell_card_folder` of the patchkit harness, or
+        # `install_system_package`; `core/runtime:package` builds it, and python-tests-integration-selected depends on it): no Python import
+        # reaches the package, so they run when a committed object it is built from, or its builder, changes.
+        "system-package",
+        (
+            "runtime/core/build/package.dko.json",
+            "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
+            "runtime/apps/ui-components/build/ui-components.dko.json",
+            "runtime/apps/package-shared/build/package-shared.dko.json",
+            "packages/patchkit-module/src/syspkg.rs",
+        ),
+        (
+            "tests/patchkit",
+            "tests/digikit",
+            "tests/control/test_runtime_load.py",
+            "tests/emulator/test_coupled_patched.py",
+        ),
+    ),
+    (
         "digikit-boot",
         (
-            "packages/patchkit/src/dkm.rs",
-            "packages/patchkit/src/register.rs",
+            "packages/patchkit-module/src/dkm.rs",
+            "packages/patchkit-module/src/register.rs",
             "packages/emulator/plusdrive/",
             "tools/patchkit/pk_dkrt",
             "tools/patchkit/pk_digikit_",
@@ -103,17 +138,13 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "tools/devtools/py_select.py",
             "tools/devtools/fx_tier.py",
             "tools/devtools/nx_graph.py",
-            "tools/devtools/agent_guard.py",
             ".claude/settings.json",
             "tools/devtools/verify_build.py",
             "tools/patchkit/pk_proofs.py",
             "tools/devtools/benchlock.py",
             "tools/devtools/test_outcomes.py",
         ),
-        (
-            "tests/devtools/test_agent_guard.py",
-            "tests/devtools/test_test_outcomes.py",
-        ),
+        ("tests/devtools/test_test_outcomes.py",),
     ),
     (
         "launcher",
@@ -690,8 +721,8 @@ def main(argv: list[str] | None = None) -> int:
             cmd.add_argument(
                 "--out",
                 type=Path,
-                default=ROOT / "out" / "runs" / "py-select",
-                help="default out/runs/py-select",
+                default=None,
+                help="default: a new out/runs/py-select/<stamp>/ (digi_env.run_dir)",
             )
     sub.add_parser("checks")
     args = parser.parse_args(argv)
@@ -709,6 +740,7 @@ def main(argv: list[str] | None = None) -> int:
         if not tests:
             print("py_select: no Python tests selected")
             return 0
+        args.out = args.out or run_dir("py-select")
         args.out.mkdir(parents=True, exist_ok=True)
         # DIGI_JOBS sets how many files run at once; if each file read it too, one run could start N*N daemons.
         child_env = {k: v for k, v in python_env().items() if k != "DIGI_JOBS"}

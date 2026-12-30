@@ -1,6 +1,7 @@
 // The site's save of module-page files (`FsHost.saveFiles` shape): with a directory picker (Chrome, Edge) one folder choice and each file written into it;
 // without one, one download per file. The app object builds it with the browser's functions; tests give fakes.
 import { checkSaveFiles, type SaveFile, type SaveResult } from '@digi/module-ui';
+import { errorText } from '@digi/error-text';
 
 /** The part of a File System Access directory handle the save uses. */
 export interface SaveDirectory {
@@ -26,12 +27,14 @@ export interface BrowserSaveDeps {
 
 /** A write into the folder failed after `saved` files were complete; `cause` is the failure. */
 export class PartialSaveError extends Error {
-  constructor(
-    readonly saved: number,
-    readonly total: number,
-    override readonly cause: unknown,
-  ) {
-    super(`Saved ${saved} of ${total} files, then failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+  readonly saved: number;
+  readonly total: number;
+  override readonly cause: unknown;
+  constructor(saved: number, total: number, cause: unknown) {
+    super(`Saved ${saved} of ${total} files, then failed: ${errorText(cause)}`);
+    this.saved = saved;
+    this.total = total;
+    this.cause = cause;
     this.name = 'PartialSaveError';
   }
 }

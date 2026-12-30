@@ -11,7 +11,7 @@ function fakeStorage(initial: Record<string, string> = {}): KeyValue & { data: M
     get: (key: string) => data.get(key) ?? null,
     set: (key: string, value: string) => void data.set(key, value),
     remove: (key: string) => void data.delete(key),
-  } as KeyValue & { data: Map<string, string> };
+  };
 }
 
 function make(initial?: Record<string, string>) {

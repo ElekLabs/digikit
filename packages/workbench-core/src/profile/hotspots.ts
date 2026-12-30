@@ -78,7 +78,7 @@ export function sampledPcs(raw: unknown[], cpu: Cpu, top = 10): Hotspot[] {
   }
   const total = [...samples.values()].reduce((sum, count) => sum + count, 0);
   return [...samples]
-    .sort(([addrA, countA], [addrB, countB]) => countB - countA || addrA - addrB)
+    .toSorted(([addrA, countA], [addrB, countB]) => countB - countA || addrA - addrB)
     .slice(0, top)
     .map(([addr, weight]) => ({ addr, weight, share: weight / total }));
 }

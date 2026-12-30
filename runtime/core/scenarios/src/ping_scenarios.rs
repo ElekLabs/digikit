@@ -53,11 +53,11 @@ fn a_service_reload_vacates_every_row_it_wrote_waits_the_grace_and_the_new_copy_
     w.ledger.release(dkrt_fit::ledger::OwnerId(0));
     let range = {
         let d = w.service.as_ref().unwrap();
-        d.owner_range().unwrap()
+        d.owner(&w.core).unwrap()
     };
     w.stop_service();
     // nothing points into the freed service, and every row holds the vacant value
-    assert_eq!(w.words_in(range.0 as u32..range.1 as u32), 0);
+    assert_eq!(w.words_in(range), 0);
     assert!(w.vacant(0) && w.vacant(1));
     // the new copy: its pool is declared again, its handle is new, and the consumers come back
     w.start_service();

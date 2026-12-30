@@ -24,6 +24,7 @@ pub(crate) use self::block::MachineBlock;
 use self::block_hook::BlockHook;
 use self::call_registers::CallRegisters;
 use self::placement::{BLOCK_BP, FRAME, MachineBuild, RELEASE, TYPE_CACHE, UNPACK_BP};
+pub(crate) use self::sample_pool::sine_sample;
 use self::spec::{Layout, MachineSpec};
 
 const RECORDS: u32 = 0x2009_3000;
@@ -121,6 +122,11 @@ impl<'a> MachineRig<'a> {
         self.track = track;
         self.trigger = false;
         self.release = false;
+    }
+
+    /// The byte address of the right channel of this voice's output block.
+    pub(crate) fn right_output(&self) -> Option<u32> {
+        self.right_output_at(output(self.spec.layout, self.voice()))
     }
 
     pub(crate) fn select_track(&mut self, track: u32) -> Result<(), String> {

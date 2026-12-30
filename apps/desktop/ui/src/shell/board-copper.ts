@@ -20,11 +20,12 @@ export class Copper {
   /** Extra cost per cell shared by the nets of the board, so they bend in the same places. */
   readonly noise: (cx: number, cy: number) => number;
   private id = 1;
+  readonly grid: Grid;
+  readonly random: Random;
 
-  constructor(
-    readonly grid: Grid,
-    readonly random: Random,
-  ) {
+  constructor(grid: Grid, random: Random) {
+    this.grid = grid;
+    this.random = random;
     this.router = new Router(grid);
     this.lineWidth = Math.max(1.2, grid.pitch * 0.22);
     this.noise = this.noiseField(0);
@@ -62,7 +63,7 @@ export class Copper {
     const dot = (goal.x - start.x) * along.x + (goal.y - start.y) * along.y;
     const perp = { x: goal.x - start.x - dot * along.x, y: goal.y - start.y - dot * along.y };
     const lateral = (p: Pair) => (at(p.from).x - start.x) * perp.x + (at(p.from).y - start.y) * perp.y;
-    const sorted = [...pairs].sort((a, b) => lateral(b) - lateral(a));
+    const sorted = [...pairs].toSorted((a, b) => lateral(b) - lateral(a));
     for (const pair of sorted) {
       const path = this.router.route(pair.from, pair.force, pair.goal, {
         limit: 1200,

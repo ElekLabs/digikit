@@ -5,9 +5,10 @@
 use patchkit::apply;
 use patchkit::firmware::Firmware;
 use patchkit::live::View;
-use patchkit::module::Library;
 use patchkit::port::Registry;
 use std::path::PathBuf;
+
+mod common;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -15,37 +16,13 @@ fn root() -> PathBuf {
 
 /// The firmware images each device's acceptance runs (`[acceptance] firmware` of `devices/*.toml`): the images of `firmware/` whose port is in the registry.
 fn acceptance_images(reg: &Registry) -> Vec<(String, Vec<u8>)> {
-    let Ok(dir) = std::fs::read_dir(root().join("firmware")) else {
-        return Vec::new();
-    };
-    let mut files: Vec<_> = dir
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "syx"))
-        .collect();
-    files.sort();
-    let mut out = Vec::new();
-    for path in files {
-        let Ok(raw) = std::fs::read(&path) else {
-            continue;
-        };
-        let Ok(fw) = Firmware::parse(&raw) else {
-            continue;
-        };
-        let (Some(device), Some(port)) = (
-            patchkit::devdata::by_syx_id(fw.device_id),
-            reg.find(&fw.syx_sha256),
-        ) else {
-            continue;
-        };
-        let accepted = device.identity.acceptance.as_ref().map(|a| &a.firmware);
-        if accepted == Some(&port.port.version) {
-            out.push((
-                path.file_name().unwrap().to_string_lossy().into_owned(),
-                raw,
-            ));
-        }
-    }
-    out
+    patchkit::devdata::all()
+        .iter()
+        .filter_map(|d| {
+            patchkit::test_input::acceptance_image(&root(), reg, &d.short)
+                .map(|raw| (d.short.clone(), raw))
+        })
+        .collect()
 }
 
 fn unhex(s: &str) -> Vec<u8> {
@@ -72,9 +49,7 @@ fn fill_records(main: &[u8], stock_len: usize) -> usize {
 
 #[test]
 fn memory_after_boot_holds_every_row_the_plan_records_and_the_free_rows_are_the_vacant_row() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
     for (file, raw) in acceptance_images(&reg) {
         let fw = Firmware::parse(&raw).unwrap();

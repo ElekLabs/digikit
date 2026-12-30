@@ -4,8 +4,10 @@
 use crate::boot;
 use crate::fake_platform::test_arena::{ScriptedArena, TestArena};
 use crate::package::core_api::{CoreApi, REAL_CORE};
-use crate::package::handlers::fx_fixture::{frows, reset_rows};
-use crate::package::handlers::machines_fixture::vrows;
+use crate::package::handlers::fx_fixture::{self, reset_rows};
+use crate::package::handlers::machines_fixture::{
+    claim_voice_rows, publish_voice_row, release_voice_rows, vrows,
+};
 use crate::package::{dsp, entry};
 use crate::platform::st;
 use dkrt_abi::dev_addr::DevAddr;
@@ -37,6 +39,8 @@ impl Drop for Hold {
     fn drop(&mut self) {
         unsafe { BLOCKS = (0, 0) }
         crate::package::fake_checked_images::watch(DevAddr::NULL);
+        // the loader is one static: a processor job a test holds would keep record 0 of the next one
+        unsafe { (*crate::package::loader::real()).processor_reclaimed(0) }
     }
 }
 
@@ -44,7 +48,6 @@ impl Drop for Hold {
 fn live(a: u32) -> bool {
     unsafe { crate::arena::is_live(DevAddr::new(a)) }
 }
-const PUB_PC: u32 = 0xc000;
 static VOICE_INFO: [u32; 12] = [0x4444_5350, 0, 1, 0x20000000, 4096, 0, 4, 8, 0, 0, 0, 0];
 static FX_INFO: [u32; 8] = [0x4446_5849, 0, 1, 0, 0, 4, 0, 24];
 
@@ -271,7 +274,7 @@ pub unsafe fn fini(rec: usize, addr: u32) {
     assert_eq!((rec, addr), (0, 1));
     assert!(!entry::has_tick(0), "the tick stops before fini");
     assert_eq!(vrows().row_pub[0], 0);
-    assert_eq!(frows().fx_pub[0], 0);
+    assert!(!fx_fixture::row(0).1);
     assert_eq!(crate::package::dsp::col().mod_len[0], 256); // invalidated but still owned at fini
     LINK.events.push(Event::Fini);
 }
@@ -307,6 +310,7 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
     *dsp::ds() = core::mem::zeroed();
     *dsp::col() = core::mem::zeroed();
     reset_rows();
+    crate::package::handlers::dks_decls::machines_start();
     *boot::info() = core::mem::zeroed();
     crate::package::loader::test_clear_torn();
     dsp::init_once();
@@ -348,19 +352,17 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
     crate::package::dsp::col().mod_len[0] = 256;
     d.transfers = 1;
     if fx {
-        let r = frows();
-        r.fx_pc[0] = PUB_PC;
-        r.fx_owner[0] = 1;
-        r.fx_pub[0] = u8::from(published);
-        r.fx_owner[1] = 1; // later row whose transfer fails
-        r.mod_fx[0] = 3;
+        // two rows of module 0: the first published or not, and a later row whose transfer fails
+        fx_fixture::claim_rows(0, 2);
+        if published {
+            fx_fixture::publish_row(0, 0);
+        }
         d.step = 18;
     } else {
-        vrows().row_pc[0] = PUB_PC;
-        vrows().row_owner[0] = 1;
-        vrows().row_pub[0] = u8::from(published);
-        vrows().row_owner[1] = 1;
-        vrows().mod_rows[0] = 3;
+        claim_voice_rows(0, 2, 0);
+        if published {
+            publish_voice_row(0, 0);
+        }
         d.step = 16; // the second voice row, after the latch-mask publication step
     }
     if queued {
@@ -384,9 +386,9 @@ fn voice_latch_mask_is_published_before_the_type() {
         let d = dsp::ds();
         idle_link();
         d.step = 13;
-        vrows().row_pub[0] = 0;
-        vrows().row_latched[0] = 5;
-        vrows().row_type[0] = 17;
+        // the same two rows, not published, with a latch mask
+        release_voice_rows(0);
+        claim_voice_rows(0, 2, 5);
         while LINK.events.len() < 4 {
             pass();
         }
@@ -397,7 +399,7 @@ fn voice_latch_mask_is_published_before_the_type() {
                 Event::Word(1, at + 22, 5),
                 Event::Word(1, at + 23, 0),
                 Event::Word(1, at + 10, 0),
-                Event::Word(1, at, 17)
+                Event::Word(1, at, 0) // the type word last (type 0: no profile)
             ]
         );
         assert_eq!(vrows().row_pub[0], 1);
@@ -415,11 +417,11 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
     // Publication metadata is inline now, rather than an arena-allocated step list.
     assert_eq!(
         if fx {
-            frows().fx_pc[0]
+            fx_fixture::row(0).2
         } else {
             vrows().row_pc[0]
         },
-        PUB_PC
+        fx_fixture::CLAIM_PC
     );
     assert_eq!(d.nwait, 1);
     assert_eq!(crate::package::dsp::col().waiting[0].send_buf.get(), 0xe000);
@@ -431,7 +433,7 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
     assert_eq!(crate::package::records::module(0).base, cf());
     assert_eq!(dsp::cleanup_test_first_fit(256, 64), Some(512));
     if fx {
-        assert_eq!((frows().fx_owner[0], frows().fx_pub[0]), (1, 1));
+        assert_eq!((fx_fixture::row(0).0, fx_fixture::row(0).1), (1, true));
     } else {
         assert_eq!((vrows().row_owner[0], vrows().row_pub[0]), (1, 1));
     }
@@ -456,7 +458,7 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
         !REAL_CORE.link_run(Owner::Core, &one),
         "a retained link sends nothing"
     );
-    assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_BUSY);
+    assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_RELOAD_RETAINED);
     dsp::cancel(0);
     dsp::release_range(0);
     dsp::launch(crate::package::dsp::col().waiting[0]);
@@ -567,14 +569,14 @@ unsafe fn successful_case(fx: bool, published: bool) {
     assert!(!entry::has_tick(0));
     assert_eq!(crate::package::records::module(0).used, 0);
     assert_eq!(crate::package::dsp::col().mod_len[0], 0);
-    assert_eq!((vrows().row_owner[0], frows().fx_owner[0]), (0, 0));
+    assert_eq!((vrows().row_owner[0], fx_fixture::row(0).0), (0, 0));
     assert_eq!(dsp::cleanup_test_first_fit(256, 64), Some(0));
     assert!(LINK.events.contains(&Event::Fini));
     assert!(LINK.events.contains(&Event::Registry));
     assert!(!live(cf()));
     assert_eq!(
         if fx {
-            frows().fx_pc[0]
+            fx_fixture::row(0).2
         } else {
             vrows().row_pc[0]
         },
@@ -586,6 +588,22 @@ unsafe fn successful_case(fx: bool, published: bool) {
     assert_eq!(dsp::ds().nwait, 0);
     assert_eq!(dsp::ds().transfers, 2);
     assert_eq!(dsp::ds().failures, 1);
+}
+/// A package that cannot leave keeps its DSP range and nothing else: its rows are cleared, so the loader goes on with the queued load.
+#[test]
+fn a_held_package_keeps_its_range_and_the_dsp_goes_on() {
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        // its processor never retires, so its stop does not end
+        (*crate::package::loader::real()).hold_processor_for_test(0);
+        pass();
+        assert!(!dsp::retained());
+        assert_eq!(crate::package::records::module(0).used, 1);
+        assert_eq!(crate::package::dsp::col().mod_len[0], 256);
+        assert_eq!(dsp::ds().pending.rec, 1);
+        assert_eq!(crate::boot::rows().results[0], E_DSP_XFER);
+    }
 }
 #[test]
 fn acknowledged_voice_cleanup_reclaims_and_advances_queue() {
@@ -696,7 +714,7 @@ fn on_loaded_runs_once_per_load_and_after_the_last_row() {
         idle_link();
         log().clear();
         let d = dsp::ds();
-        vrows().row_owner = [0; dsp::MAX_ROWS];
+        release_voice_rows(0);
         d.step = 0; // no row of module 0 in the fake's list: every row is in
         crate::package::lifecycle::get().unwrap().dsp_step(two());
         // each service hears it once, in list order, and the load is over
@@ -724,11 +742,12 @@ fn attribution_names_the_module_of_every_site_the_watch_reports() {
     let _fx = crate::package::handlers::fx_fixture::LoadedFx::new();
     unsafe {
         seed(Completion::Ack, false, true, false);
-        vrows().row_owner[0] = 2;
-        vrows().row_type[0] = 7;
-        frows().fx_owner[1] = 3;
+        // record 1 alone holds a voice row (type 0: no profile)
+        release_voice_rows(0);
+        claim_voice_rows(1, 1, 0);
+        fx_fixture::claim_row_at(2, 1);
         // a voice site: the module that owns the machine type
-        assert_eq!(services().attribute(SITE_VOICE, 7), Some(1));
+        assert_eq!(services().attribute(SITE_VOICE, 0), Some(1));
         assert_eq!(services().attribute(SITE_VOICE, 8), None);
         // every other site is an effect row of the chain's table, by the byte offset the DSP reports (`4 * FX_ROW_WORDS` bytes a row; first row 0 in the test table)
         let row_bytes = 4 * dkrt_abi::dsp::FX_ROW_WORDS;
@@ -744,6 +763,22 @@ fn attribution_names_the_module_of_every_site_the_watch_reports() {
 #[no_mangle]
 pub extern "C" fn dl_diag(_: *mut u32, _: u32) -> i32 {
     0
+}
+
+// core/dsp-link's playhead reader, absent in this host fixture.
+#[no_mangle]
+pub extern "C" fn dl_playhead(_: *mut u32) -> i32 {
+    -1
+}
+
+// core/peer-audio's playhead calls, absent in this host fixture.
+#[no_mangle]
+pub extern "C" fn peer_audio_playhead_select(_wire: u32) -> i32 {
+    -1
+}
+#[no_mangle]
+pub extern "C" fn peer_audio_playhead(_word: *mut u32) -> i32 {
+    -1
 }
 
 // core/dsp-link's feed of the stats pages, a no-op in this host fixture.
@@ -821,6 +856,11 @@ pub static dkrt_device_id: u32 = 0;
 pub extern "C" fn health_read() {}
 #[no_mangle]
 pub extern "C" fn health_heap() {}
+/// core/peer-audio is not in the host fixture: its event drain gives nothing.
+#[no_mangle]
+pub extern "C" fn peer_audio_events_next(_listening: u32, _out: *mut u8) -> u32 {
+    0
+}
 /// The device object of a device with a DSP, a store and an eSDHC (the host fixture's board).
 #[no_mangle]
 pub static dkrt_dev: dkrt_sdk::DkrtDevice = dkrt_sdk::DkrtDevice {
@@ -926,7 +966,10 @@ fn unload_of_a_module_without_fini_releases_its_sink() {
         LINK.events.push(Event::Fini); // the registry hook of this harness expects a fini before it; none runs
         let prev = crate::dlog::enter_module(0, crate::dlog::PHASE_INIT);
         assert_eq!(
-            crate::dlog::dk_sink_set(0, test_sink as *const () as usize as *mut u8),
+            crate::dlog::dk_sink_set(
+                0,
+                crate::test_lock::code_word(test_sink as *const ()) as *mut u8
+            ),
             OK
         );
         crate::dlog::leave_module(prev);
@@ -953,7 +996,9 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
         seed(Completion::Ack, false, true, true);
         (*core::ptr::addr_of_mut!(OBSERVED)).clear();
         assert_eq!(
-            crate::api::dkrt_unload_observer_add(test_observer as *const () as usize),
+            crate::api::dkrt_unload_observer_add(crate::test_lock::code_word(
+                test_observer as *const ()
+            )),
             OK
         );
         let removed: usize = 0x1234;
@@ -961,7 +1006,9 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
         crate::api::dkrt_unload_observer_remove(removed);
         pass();
         assert_eq!(crate::package::records::module(0).used, 0);
-        crate::api::dkrt_unload_observer_remove(test_observer as *const () as usize);
+        crate::api::dkrt_unload_observer_remove(crate::test_lock::code_word(
+            test_observer as *const (),
+        ));
         assert_eq!(
             *core::ptr::addr_of!(OBSERVED),
             [(0, 1)],
@@ -1005,11 +1052,129 @@ fn a_loaded_dsp_part_makes_its_module_active() {
         seed(Completion::Ack, false, true, false);
         idle_link();
         let d = dsp::ds();
-        vrows().row_owner = [0; dsp::MAX_ROWS];
+        release_voice_rows(0);
         d.step = 0;
         dsp_loading();
         crate::package::lifecycle::get().unwrap().dsp_step(two());
         assert_eq!(crate::boot::rows().results[0], OK);
         assert_eq!(crate::boot::rows().states[0], STATE_ACTIVE);
+    }
+}
+
+/// No DSP load can follow a retained state, so the check of a file with a DSP section refuses it: a load or a reload ends before anything is taken down.
+#[test]
+fn a_dsp_section_is_refused_at_the_check_while_the_dsp_state_is_retained() {
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let mut file = [0u8; dsp::DSP_HEADER as usize];
+        file[dsp::DSP_H_MAGIC as usize..][..4].copy_from_slice(&dsp::DSP_MAGIC.to_be_bytes());
+        file[dsp::DSP_H_VERSION as usize..][..4].copy_from_slice(&dsp::DSP_V1.to_be_bytes());
+        dsp::ds().phase = dsp::PH_RETAINED;
+        let mut job: dsp::Job = core::mem::zeroed();
+        let size = dsp::DSP_HEADER;
+        assert_eq!(
+            dsp::check(file.as_ptr(), 0, size, size, &mut job),
+            E_RELOAD_RETAINED
+        );
+    }
+}
+
+/// The owner of the guarded service of the next test, and the way its table reaches it.
+static GATE: dkrt_svc_rt::Owner<crate::package::fixture_provider::Nothing> =
+    dkrt_svc_rt::Owner::new();
+struct Gated;
+impl dkrt_abi::provider::Enter<crate::package::fixture_provider::Nothing> for Gated {
+    unsafe fn begin(_: *mut core::ffi::c_void) -> *mut crate::package::fixture_provider::Nothing {
+        GATE.enter()
+    }
+    unsafe fn end(_: *mut core::ffi::c_void) {
+        GATE.leave()
+    }
+}
+
+/// A call that is inside a service when the manager comes to stop it: the answer is "not yet" and nothing is freed until the call has left.
+#[test]
+fn a_service_whose_owner_is_taken_is_neither_stopped_nor_freed_until_the_call_leaves() {
+    use crate::package::fixture_provider::{Fixture, Nothing};
+    use dkrt_abi::package::PackageId;
+    use dkrt_lifecycle::State;
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let rec = dkrt_abi::PROVIDER_BASE;
+        let id = PackageId(rec as u8);
+        GATE.start(|slot| {
+            slot.write(Nothing);
+            Ok(())
+        })
+        .unwrap();
+        let row = Fixture::guarded::<Nothing, Gated>("gated").source();
+        assert_eq!(crate::package::provider_rows::add(rec, row, None), OK);
+        crate::package::lifecycle::test_up(1, &[rec]);
+        let m = crate::package::lifecycle::get().unwrap().manager().unwrap();
+        assert!(!GATE.enter().is_null());
+        assert!(m.take_down_closure(id).is_err());
+        for _ in 0..4 {
+            m.step();
+            assert_eq!(m.state_of(id), Some(State::Stopping));
+        }
+        GATE.leave();
+        m.step();
+        assert_eq!(m.state_of(id), None);
+        crate::package::provider_rows::remove(rec);
+        GATE.stop(|_| {});
+    }
+}
+
+/// A service waits for module changes while the manager takes a package down with no job, and not for a package that is only held: it would wait for ever.
+#[test]
+fn a_take_down_with_no_job_is_a_pending_module_change_until_the_package_is_held() {
+    use crate::package::fixture_provider::{Fixture, Nothing};
+    use crate::package::settings_reload::module_changes_pending;
+    use dkrt_abi::package::PackageId;
+    static GATE: dkrt_svc_rt::Owner<Nothing> = dkrt_svc_rt::Owner::new();
+    struct Gated;
+    impl dkrt_abi::provider::Enter<Nothing> for Gated {
+        unsafe fn begin(_: *mut core::ffi::c_void) -> *mut Nothing {
+            GATE.enter()
+        }
+        unsafe fn end(_: *mut core::ffi::c_void) {
+            GATE.leave()
+        }
+    }
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let rec = dkrt_abi::PROVIDER_BASE;
+        let id = PackageId(rec as u8);
+        GATE.start(|slot| {
+            slot.write(Nothing);
+            Ok(())
+        })
+        .unwrap();
+        let row = Fixture::guarded::<Nothing, Gated>("gated").source();
+        assert_eq!(crate::package::provider_rows::add(rec, row, None), OK);
+        crate::package::lifecycle::test_up(1, &[rec]);
+        let m = crate::package::lifecycle::get().unwrap().manager().unwrap();
+        assert!(!module_changes_pending());
+        // a call that never leaves
+        assert!(!GATE.enter().is_null());
+        assert!(m.take_down_closure(id).is_err());
+        assert!(module_changes_pending(), "the manager drives it");
+        for _ in 0..10_000 {
+            if m.restart_needed(id) {
+                break;
+            }
+            m.step();
+        }
+        assert!(m.restart_needed(id));
+        assert!(
+            !module_changes_pending(),
+            "a held package is not waited for"
+        );
+        GATE.leave();
+        crate::package::provider_rows::remove(rec);
+        GATE.stop(|_| {});
     }
 }

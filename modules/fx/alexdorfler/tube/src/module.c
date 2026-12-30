@@ -1,10 +1,16 @@
-/* The effect of alexdorfler/tube: a valve stage for the master or a send, in the spirit of the groovebox valve output. GAIN drives it, LEVEL sets
-   the output; the framework's MIX blends dry and wet. Saved kits keep the effect by module id + effect id: never rename either. */
+/* The effect of alexdorfler/tube, declared by tables: a valve stage for the master or a send, in the spirit of the groovebox valve output.
+   GAIN drives it, LEVEL sets the output; the framework's MIX blends dry and wet (default 127). Saved kits keep the effect by module id +
+   effect id: never rename either. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
-#include <dk/platform/ui.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk/page/preset_list.h>
-#include "module_ids.h"
+#include <dk/platform/declaration.h>
+#include <dk/platform/parameters.h>
+#include <dk/page/page.h>
+
+/* The fx service's click-flow setter for the framework's MIX word of the clicked effect (word 7);
+   no header of the current SDK declares it yet. */
+int32_t dk_fx_param_set(uint32_t word, int32_t raw);
 
 /* The presets: a click on GAIN lists them, YES sets GAIN, LEV and MIX (knob units; the words 0, 1 and 7 of the effect). LEV 100 is 1.00. */
 typedef struct preset {
@@ -43,29 +49,27 @@ static const char *preset_name(int32_t i)
 static void preset_pick(int32_t index)
 {
     const preset *q = &presets[index];
-    dk_fx_param_set(0, (int32_t)q->gain << 8);
-    dk_fx_param_set(1, (int32_t)q->level << 8);
+    static const char *const knobs[2] = {"gain", "level"};
+    for (int32_t k = 0; k < 2; k++) {
+        dk_param_id p;
+        if (dk_param_find("alexdorfler/tube", knobs[k], &p) == DK_OK)
+            dk_param_set(p, 0, (int32_t)(k ? q->level : q->gain) << 8);
+    }
     dk_fx_param_set(TUBE_WORD_MIX, (int32_t)q->mix << 8);
 }
 
 static dk_preset_list preset_list = DK_PRESET_LIST("TUBE PRESET", TUBE_PRESETS, preset_name, preset_pick);
 
-static void gain_click(void *arg, uint32_t track)
+static void gain_click(void *arg, uint32_t track, int32_t value)
 {
     (void)arg;
     (void)track;
+    (void)value;
     dk_preset_list_open(&preset_list);
 }
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_TUBE, "Tube", "TUB");
-    dk_page *p = dk_fx_add_page(fx, "Tube", "TUB");
-    dk_param *gain = dk_fx_page_add_param(p, "Gain", "GAIN", DK_PERCENT, 0.0f, 1.0f, 0.5f);
-    dk_fx_param_on_click(gain, gain_click, 0); /* a click lists the presets */
-    dk_fx_page_add_param(p, "Level", "LEV", DK_PERCENT, 0.0f, 1.27f, 1.0f);
-    dk_fx_set_routes(fx, DK_ROUTE_MASTER | DK_ROUTE_SEND, DK_ROUTE_MASTER);
-    dk_fx_set_mix(fx, 127);
     /* without core/ui a click on GAIN does nothing: the effect plays as before */
     dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
@@ -78,3 +82,39 @@ static void fini(dk_module_ctx *ctx)
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
+
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def),
+     .id = "tube",
+     .label = "Tube",
+     .short_label = "TUB",
+     .routes = DK_ROUTE_MASTER | DK_ROUTE_SEND,
+     .route_def = DK_ROUTE_MASTER,
+     .flags = DK_EFFECT_MIX_SET,
+     .mix_def = 127},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "gain",
+     .unit = "tube",
+     .label = "Gain",
+     .short_label = "GAIN",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.5f,
+     .on_click = gain_click}, /* a click lists the presets */
+    {.size = sizeof(dk_parameter_def),
+     .id = "level",
+     .unit = "tube",
+     .label = "Level",
+     .short_label = "LEV",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.27f,
+     .dsp_def = 1.0f},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];

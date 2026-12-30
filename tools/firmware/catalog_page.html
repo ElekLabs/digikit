@@ -471,6 +471,22 @@
   }
 </style>
 
+<!-- sharc:begin -->
+<style>
+  .chip.src-port {
+    background: var(--keep);
+    color: var(--accent-ink);
+  }
+  .chip.src-finding {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .chip.src-rule {
+    color: var(--muted);
+  }
+</style>
+
+<!-- sharc:end -->
 <div class="wrap">
   <header class="top">
     <div>
@@ -487,6 +503,9 @@
       placeholder="Search name, role, proposed anchor, class, string"
       aria-label="Search candidates"
     />
+    <!-- sharc:begin -->
+    <label id="f-cand-label" hidden><input type="checkbox" id="f-cand" /> Candidates only</label>
+    <!-- sharc:end -->
     <label><input type="checkbox" id="f-lab" checked /> Labelled only</label>
     <label><input type="checkbox" id="f-open" /> Undecided only</label>
     <label><input type="checkbox" id="f-grade" /> Anchor-grade only</label>
@@ -496,6 +515,9 @@
   </div>
 
   <div class="banner" id="banner" hidden></div>
+  <!-- sharc:begin -->
+  <div class="banner" id="hidden-hits" hidden></div>
+  <!-- sharc:end -->
   <div class="controls" id="cf-discovery">
     <span>Glyph/bitmap discovery:</span>
     <button type="button" id="find-bitmaps">Bitmap candidates</button>
@@ -545,6 +567,39 @@
     $('address-map').hidden = false;
   }
   if (DATA.full_inventory || !DATA.rows.some((r) => r.lab.length)) $('f-lab').checked = false;
+  // sharc:begin
+  const hasCandidates = DATA.rows.some((r) => r.cand !== undefined);
+  $('f-cand').checked = hasCandidates;
+  $('f-cand-label').hidden = !hasCandidates;
+
+  function renderHiddenHits() {
+    const box = $('hidden-hits');
+    const rel = $('f-rel').value;
+    const hits =
+      $('f-cand').checked && $('q').value.trim()
+        ? DATA.rows.filter(
+            (r) => r.cand === false && rowMatches(r) && (!rel || groupById.get(r.g)?.labels.some((l) => l.rel === rel)),
+          ).length
+        : 0;
+    box.hidden = !hits;
+    box.replaceChildren(
+      ...(hits
+        ? [
+            el('span', { text: hits + (hits === 1 ? ' match is' : ' matches are') + ' hidden by “Candidates only”. ' }),
+            el('button', {
+              type: 'button',
+              id: 'show-all',
+              text: 'Show all functions',
+              onclick: () => {
+                $('f-cand').checked = false;
+                render();
+              },
+            }),
+          ]
+        : []),
+    );
+  }
+  // sharc:end
 
   function el(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -570,6 +625,14 @@
   }
 
   function rowVisible(r) {
+    // sharc:begin
+    if ($('f-cand').checked && r.cand === false) return false;
+    return rowMatches(r);
+  }
+
+  // Every filter except “Candidates only”, so that a search can count what that one hides.
+  function rowMatches(r) {
+    // sharc:end
     const q = $('q').value.trim().toLowerCase();
     if ($('f-lab').checked && !r.lab.length) return false;
     if ($('f-open').checked && statusOf(r.a)) return false;
@@ -586,6 +649,13 @@
         r.tags,
         r.hash,
         r.anchors,
+        // sharc:begin
+        ...(r.known ? [r.known.name, r.known.src, r.known.text] : []),
+        r.params,
+        // observed:begin
+        ...(r.obs || []),
+        // observed:end
+        // sharc:end
         groupTitle(groupById.get(r.g)),
         ...r.lab.flatMap((l) => [l.role, l.anchor, l.sig, l.ev, l.use]),
       ]
@@ -631,6 +701,15 @@
         labelled + ' labelled · ' + DATA.rows.length + ' shown',
       ),
     );
+    // sharc:begin
+    if ($('f-cand').checked)
+      p.lastChild.replaceChildren(
+        el('i', { class: 'dot-none' }),
+        document.createTextNode(
+          labelled + ' labelled · ' + DATA.rows.filter((r) => r.cand !== false).length + ' candidates',
+        ),
+      );
+    // sharc:end
   }
 
   function renderGroups() {
@@ -787,8 +866,21 @@
         { class: 'rtop' },
         el('a', { class: 'mono', href: '#r-' + r.a, text: r.a, onclick: () => jump(r.a) }),
         el('span', { class: 'rname', text: r.n }),
+        // sharc:begin
+        r.known ? el('span', { class: 'rname', text: r.known.name }) : null,
+        r.known
+          ? el('span', {
+              class: 'chip src-' + r.known.src,
+              text: r.known.src,
+              title: 'Name from ' + r.known.src + ': ' + r.known.ref + ' [' + r.known.mark + ']',
+            })
+          : null,
+        // sharc:end
         r.wn ? el('span', { class: 'muted mono', text: r.wn }) : null,
         r.cls ? el('span', { class: 'chip', text: r.cls }) : null,
+        // sharc:begin
+        r.cand ? el('span', { class: 'chip', text: 'candidate', title: 'Candidate: ' + r.tags }) : null,
+        // sharc:end
         r.gr ? el('span', { class: 'chip grade', text: 'anchor-grade' }) : null,
         lab.conf ? el('span', { class: 'chip conf-' + lab.conf, text: 'confidence ' + lab.conf }) : null,
         el('span', { class: 'muted mono', text: 'score ' + r.sc.toFixed(2) }),
@@ -797,6 +889,28 @@
       el(
         'dl',
         { class: 'kv' },
+        // sharc:begin
+        r.known
+          ? [
+              el('dt', { text: 'Name source' }),
+              el('dd', { text: r.known.src + ' · ' + r.known.ref + ' · [' + r.known.mark + ']' }),
+              r.known.text ? [el('dt', { text: 'Description' }), el('dd', { text: r.known.text })] : null,
+            ]
+          : null,
+        r.params ? [el('dt', { text: 'Reads parameters' }), el('dd', { text: r.params })] : null,
+        // observed:begin
+        r.obs
+          ? [
+              el('dt', { text: 'Observed' }),
+              el(
+                'dd',
+                {},
+                r.obs.map((line) => el('div', { text: line })),
+              ),
+            ]
+          : null,
+        // observed:end
+        // sharc:end
         lab.sig ? [el('dt', { text: 'Signature' }), el('dd', { class: 'mono', text: lab.sig })] : null,
         lab.ev ? [el('dt', { text: 'Evidence' }), el('dd', { text: lab.ev })] : null,
         ...r.lab.filter((l) => l.use).map((l) => [el('dt', { text: 'SDK use' }), el('dd', { text: l.use })]),
@@ -931,6 +1045,9 @@
       $('f-open').checked = false;
       $('f-grade').checked = false;
       $('f-rel').value = '';
+      // sharc:begin
+      if (r.cand === false) $('f-cand').checked = false;
+      // sharc:end
     }
     render();
     const t = document.getElementById('r-' + a);
@@ -1037,6 +1154,9 @@
     renderProgress();
     renderGroups();
     renderDetail();
+    // sharc:begin
+    renderHiddenHits();
+    // sharc:end
   }
 
   function selectGroup(id) {
@@ -1066,7 +1186,13 @@
     $(id).addEventListener('input', () => {
       renderGroups();
       renderDetail();
+      // sharc:begin
+      renderHiddenHits();
+      // sharc:end
     });
+  // sharc:begin
+  $('f-cand').addEventListener('input', render);
+  // sharc:end
   const m = /^#g(-?\d+)$/.exec(location.hash);
   if (m) state.group = Number(m[1]);
   function followHash() {
@@ -1075,6 +1201,11 @@
     const group = /^#g(-?\d+)$/.exec(location.hash);
     if (group) {
       state.group = Number(group[1]);
+      // sharc:begin
+      // A link to a group that “Candidates only” hides turns that filter off.
+      const members = rowsByGroup.get(state.group);
+      if (members?.every((r) => r.cand === false)) $('f-cand').checked = false;
+      // sharc:end
       render();
     }
   }
@@ -1091,6 +1222,20 @@
     DATA.image +
     (isDsp ? ' --cpu sharc' : '') +
     '.';
+  // sharc:begin
+  if (hasCandidates)
+    $('foot').textContent =
+      DATA.groups.length +
+      ' of ' +
+      DATA.total_groups +
+      ' groups and ' +
+      DATA.rows.length +
+      ' of ' +
+      DATA.total_rows +
+      ' functions in this page. All of them on the command line: uv run python -m tools.coldfire.fw catalog -i ' +
+      DATA.image +
+      ' --cpu sharc --all.';
+  // sharc:end
   render();
   followHash();
 

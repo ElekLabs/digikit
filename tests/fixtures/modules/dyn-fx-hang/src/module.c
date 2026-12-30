@@ -1,15 +1,29 @@
-/* The effect of test/dyn-fx-hang: one effect `hang` with one knob (unused by the routine), declared with builder calls in init. Starts as a send. */
+/* The effect of test/dyn-fx-hang: one effect `hang` with one knob (unused by the routine), declared by tables. Starts as a send. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
-#include "module_ids.h"
+#include <dk/platform/declaration.h>
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_HANG, "Test FX Hang", "HNG");
-    dk_fx_set_routes(fx, DK_ROUTE_SEND | DK_ROUTE_MASTER, DK_ROUTE_SEND);
-    dk_page *p = dk_fx_add_page(fx, "Test FX Hang", "HNG");
-    dk_fx_page_add_param(p, "Gain", "GAIN", DK_PERCENT, 0.0f, 1.27f, 0.5f);
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def),
+     .id = "hang",
+     .label = "Test FX Hang",
+     .short_label = "HNG",
+     .routes = DK_ROUTE_SEND | DK_ROUTE_MASTER,
+     .route_def = DK_ROUTE_SEND},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "gain",
+     .unit = "hang",
+     .label = "Gain",
+     .short_label = "GAIN",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.27f,
+     .dsp_def = 0.5f},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];

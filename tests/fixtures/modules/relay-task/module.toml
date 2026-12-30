@@ -1,0 +1,31 @@
+[module]
+id = "test/relay-task"
+version = "0.1.0"
+name = "Relay task service"
+category = "test"
+role = "service"
+service = "relay-task"
+callback_order = 300
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Fixture for the site relay: a service with one row on the task site cf.project.hook.update_mirror.relay (the BgWorker job Project::updateMirror) that logs its call count"
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[export]]
+name = "relay_task_value"
+
+[[hook]]
+name = "cf.project.hook.update_mirror.relay"
+entry = "relay_task_row"
+devices = ["dt2"]
+
+[[object]]
+path = "build/relay-task.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"

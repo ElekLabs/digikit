@@ -1,6 +1,6 @@
 import { createEffect, type JSX } from 'solid-js';
-import { drawFrame } from '../../src/runtime/runtime';
-import type { ScreenFrame } from './screen-frame';
+import { drawFrame } from '../../src/runtime/runtime.ts';
+import type { ScreenFrame } from './screen-frame.ts';
 
 export const SCREEN_WIDTH = 128;
 export const SCREEN_HEIGHT = 64;

@@ -85,7 +85,7 @@ export class DkNeeds implements HeaderReader {
   }
 
   /**
-   * The key rules of the file `bytes` (`pk_keys_check`: packages/patchkit/src/dkm.rs): `repeat` is a key it provides twice; with `other` (another module, or the old version of
+   * The key rules of the file `bytes` (`pk_keys_check`: packages/patchkit-module/src/dkm.rs): `repeat` is a key it provides twice; with `other` (another module, or the old version of
    * the same one) `shared` is a key both provide and `missing` one that only `other` provides. Throws with the reason when a file is not a .dkm.
    */
   keys(bytes: Uint8Array, other?: Uint8Array): KeysCheck {

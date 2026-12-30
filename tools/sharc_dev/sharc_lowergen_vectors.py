@@ -51,6 +51,10 @@ def pick(rng: random.Random, label: str, width: int, form: str) -> int:
     if form in ("14a", "15a") and stem == "addr":
         # Inside the test engine's data block (0x25f000..) most of the time.
         base = 0x25F000 + 4 * rng.randint(0, 0x80)
+        if form == "14a" and rng.random() < 0.4:
+            # The same words as a mapped normal-word address (0x90000 maps
+            # the word at byte 0x240000): the lowering resolves it to DATA.
+            base = 0x90000 + (base - 0x240000) // 4
         if form == "15a":
             base = 4 * rng.randint(0, 0x20)  # an offset from Ia
         if rng.random() < 0.8:
@@ -107,6 +111,19 @@ def encode(f: dict, rng: random.Random, name: str) -> tuple[int, int]:
     return word, f["width"]
 
 
+def boundary_14a() -> list[int]:
+    """Long-word absolute accesses at the end of the plain range. The first
+    half is plain up to 0x3FFFFFC; its second half is then word 0x4000000,
+    which the core maps (`memory._dm_read` resolves each half again), so the
+    kernel must map it too. One word further the first half is mapped: refused."""
+    out = []
+    for addr in (0x3FFFFF8, 0x3FFFFFC, 0x4000000):
+        for d in (0, 1):
+            for ureg in (0, 2):
+                out.append(0x100000000000 | (1 << 39) | (d << 40) | (ureg << 32) | addr)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("forms", nargs="+")
@@ -130,6 +147,10 @@ def main() -> None:
             lines.append(
                 '    ("%s", %d, [%#06x, %#06x, %#06x]),' % (name, parcels, *ps)
             )
+        if name == "14a":
+            for word in boundary_14a():
+                ps = [(word >> 32) & 0xFFFF, (word >> 16) & 0xFFFF, word & 0xFFFF]
+                lines.append('    ("14a", 3, [%#06x, %#06x, %#06x]),' % tuple(ps))
     lines.append("];")
     open(a.out, "w").write("\n".join(lines) + "\n")  # noqa: SIM115
 

@@ -21,7 +21,7 @@ Durations come from the Nx terminal outputs (vitest `Duration`, nextest summary,
 | --- | ---: | ---: |
 | `modules/machines/pluck/src/dsp/pluck.s` | 1 | 3 task-min |
 | `modules/machines/pluck/src/module.c` | 2 | 4 task-min |
-| `sdk/sdk.toml`, `sdk/include/dk/gen/machine.h` | 63 | 293 task-min |
+| `sdk/sdk.toml`, `sdk/include/dk/machines/gen/machine.h` | 63 | 293 task-min |
 | `modules/core/runtime/src/rs/src/loader.rs` | 63 | 293 task-min |
 | `dsp-voice.s`, `params.s` (core adapters) | 62 | 291 task-min |
 | `devices/digitakt-ii.toml` | 63 | 293 task-min |

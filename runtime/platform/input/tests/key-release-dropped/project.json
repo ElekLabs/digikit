@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/input-key-release-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/input", "core/platform"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["key-release-dropped.device.test.ts"],
+        "devices": { "where": "patch_sets.emulator", "contains": "core/input" },
+        "modules": [],
+        "sources": []
+      }
+    ]
+  }
+}

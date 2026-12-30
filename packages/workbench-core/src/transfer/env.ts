@@ -4,17 +4,20 @@
 //   desktop: apps/desktop/ui/src/desktop-env.ts (Tauri commands: the library folder, MIDI ports, the emulator, samples, the card)
 //   site:    apps/web/src/transfer/web-env.ts (WebMIDI, the built modules the site ships, their sources)
 import type { JSX } from 'solid-js';
+import type { AssetStatus } from '../assets/asset-status.ts';
 import type { BulkOpener } from '@digi/dk-session/bulk-select';
 import type { DkTransport } from '@digi/dk-session';
-import type { JobLogLine } from '../jobs/jobs';
-import type { WasmSource } from '../wasm-source';
-import type { SystemPackage } from '../runtime/activate-system-package';
-import type { Group } from '../modules/module-path';
+import type { JobLogLine } from '../jobs/jobs.ts';
+import type { WasmSource } from '../wasm-source.ts';
+import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { Group } from '../modules/module-path.ts';
 import type { ManifestNeed } from '../library/manifest.ts';
-import type { Target } from './target';
+import type { Note } from '../library/module-compiler.ts';
+import type { Target } from './target.ts';
 import type { ImportedPage } from '../module-ui/imported-page-loader.ts';
-import type { BarInfo } from './transfer-core';
-import type { PageCtx } from '../../ui/transfer/TransferParts';
+import type { BarInfo } from './transfer-core.ts';
+import type { LogStore } from '../log/log-store.ts';
+import type { PageCtx } from '../../ui/transfer/TransferParts.tsx';
 
 /** A built module file of the library: the path inside the device's folder and its size. */
 export interface LibraryFile {
@@ -34,13 +37,13 @@ export interface TransferLibrary {
    * read again at each call (a rebuild shows up at the next read).
    */
   scan(device: string): Promise<LibraryFile[]>;
-  /** The bytes of one file of `scan`. */
-  read(device: string, path: string): Promise<Uint8Array>;
+  /** The bytes of one file of `scan`; `note` is the line of the job that reads, told when a compile has to wait. An abort of `signal` ends a compile. */
+  read(device: string, path: string, note?: Note, signal?: AbortSignal): Promise<Uint8Array>;
   /**
    * Files the user adds (the "Add .dkm" button, a drop): the site keeps them in the library list, to install from there. The desktop leaves it out;
    * its Add puts the files on the card at once. Throws a readable error for a file that is not a .dkm.
    */
-  addFiles?(files: { name: string; data: Uint8Array }[]): Promise<string[]>;
+  addFiles?(files: { name: string; data: Uint8Array }[], note?: Note): Promise<string[]>;
   /** Whether the file at `path` (of `scan`) is one the user imported and can remove (`removeFiles`). */
   removable?(path: string): boolean;
   /**
@@ -53,11 +56,6 @@ export interface TransferLibrary {
    * imported package of that id carries a page. Absent where the app runs no imported pages (the site). Throws a readable error for a page that is refused.
    */
   importedPage?(id: string): Promise<ImportedPage | undefined>;
-  /**
-   * What the library is doing that takes a while (reading or building its modules, compiling an added package), as a short line for the page, and
-   * undefined when it is idle. Calls the listener at once with the current line; returns the unsubscribe.
-   */
-  onNote?(listener: (text: string | undefined) => void): () => void;
 }
 
 /** The read-only sources of the library's modules (the site ships them; the desktop's library has none). */
@@ -96,22 +94,6 @@ export interface TransferTargets {
   preflight?(target: Target): Promise<void>;
 }
 
-/** One run of the pane (Installing, Deleting, ...), for the app's log. */
-export interface TransferRun {
-  /** The page's busy label: Installing, Restarting, Uploading, Deleting, Creating. */
-  what: string;
-  target: string;
-  /** The error text of a failed run. */
-  error?: string;
-  cancelled?: boolean;
-  /** A cancelled upload run: what it did (`87 of 357 uploaded, 270 not sent`). */
-  counts?: string;
-  /** The text the progress bar ended with. */
-  message?: string;
-  /** The events of the run (Modules mode), one line each. */
-  lines: string[];
-}
-
 /** The Samples mode, which only the desktop app has (it needs the folders of the computer). The pane shows the mode only when this is given. */
 export interface SamplesSlot {
   /** The body of the mode: both columns. */
@@ -120,6 +102,8 @@ export interface SamplesSlot {
   read(): Promise<void>;
   /** The current read has lost its target binding or started while the target was switching. */
   readInterrupted(): boolean;
+  /** The device's folder listing of the chosen location has arrived (the device is known before its listing). */
+  listed(): boolean;
   /** Refresh only local files, without contacting the target. */
   readLocal(): Promise<void>;
   /** The bar along the bottom for a running or finished upload. */
@@ -145,6 +129,8 @@ export interface TransferEnv {
   library: TransferLibrary;
   /** The wasm files of the app (`patchkit.wasm`: its `pk_needs` tells what a .dkm takes of the device). */
   wasm: WasmSource;
+  /** Whether the files the app reads on demand are built (the site: always). */
+  assets: AssetStatus;
   /** The name of the device with this id (`[device] name`). */
   deviceName(device: string): Promise<string>;
   targets: TransferTargets;
@@ -154,10 +140,10 @@ export interface TransferEnv {
   source?: TransferSource;
   /** The `[files]` table of the module with this id, or none; the pane shows a files area only for a module that has one. */
   moduleFiles?(id: string): ModuleFilesSpec | undefined;
-  /** The app's log of what happened (a run that ended, with its result). */
-  logRun(run: TransferRun): void;
   /** The app's Log, one line of a running job (its start, a note, a library result): the page keeps no run lines of its own. */
   logJob(line: JobLogLine): void;
+  /** The entries `logJob` wrote and the app's other writers wrote: what a page's banner shows. */
+  log: LogStore;
   /** The devices whose library can be browsed before a device answers. */
   libraryDevices?: string[];
   /** Only the desktop app has these; the pane shows a part only when it is given. */

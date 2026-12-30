@@ -8,12 +8,15 @@
 //! (`settings.rs`, `files.rs`, `tracks.rs`) keeps, as a pointer. The imports that need no handle point at the functions of `imports.rs`.
 
 use crate::package::files;
+use crate::package::module_scope::ModuleScope;
 use crate::package::resident::platform::PLATFORM;
-use crate::package::resident::{dlog, settings, store, store_writer};
+use crate::package::resident::{dlog, store, store_writer};
+use crate::package::settings::settings;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module::{Ctx, CTX_MAGIC};
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::REC_CEIL;
 use dkrt_abi::REC_MAX;
 use dkrt_sdk::*;
@@ -86,6 +89,7 @@ pub(crate) unsafe fn ctx_owner(ctx: *mut u8) -> Option<usize> {
 }
 
 unsafe fn ctx_rec(ctx: *mut u8) -> Option<usize> {
+    // ast-grep-ignore: no-raw-device-address -- a table-bound check of a host or device pointer: through DevAddr the package object moves by a few bytes
     let base = addr_of!(DKRT_CTXS) as usize;
     let at = ctx as usize;
     let size = core::mem::size_of::<Ctx>();
@@ -121,12 +125,13 @@ pub unsafe fn tick_all() {
     while rec < REC_MAX {
         let t = read_volatile(addr_of!(DKRT_TICKS[rec]));
         if t != 0 {
-            let call: unsafe extern "C" fn(*const Ctx) = core::mem::transmute(t as usize);
-            let prev = dlog::enter_module(rec, dlog::PHASE_TICK);
-            let t0 = dlog::span_t0();
-            call(addr_of!(DKRT_CTXS[rec]));
-            dlog::leave_module(prev);
-            // The emit runs after `leave_module`: the sink's own work and faults are not the module's.
+            let call: unsafe extern "C" fn(*const Ctx) = dkrt_abi::dev_fn!(t as u32);
+            let t0 = ModuleScope::run(rec, dlog::PHASE_TICK, || {
+                let t0 = dlog::span_t0();
+                call(addr_of!(DKRT_CTXS[rec]));
+                t0
+            });
+            // The emit runs after the scope ended: the sink's own work and faults are not the module's.
             if let Some(t) = t0 {
                 dlog::span_end(rec as u32, t);
             }
@@ -143,6 +148,7 @@ pub(crate) fn handle(client: i32) -> *mut u8 {
 }
 
 pub(crate) fn client(h: *mut u8) -> u32 {
+    // ast-grep-ignore: no-raw-device-address -- a client handle as the word its caller keeps: through DevAddr the package object moves, as above
     h as usize as u32
 }
 
@@ -179,7 +185,7 @@ pub unsafe extern "C" fn dk_settings_open(ctx: *mut u8, out: *mut *mut u8) -> i3
     if out.is_null() || own_rec(ctx).is_none() {
         return E_CONTRACT;
     }
-    give(out, settings::module_client())
+    give(out, settings().module_client())
 }
 
 pub unsafe extern "C" fn dk_settings_get(
@@ -188,7 +194,7 @@ pub unsafe extern "C" fn dk_settings_get(
     out: *mut u8,
     cap: u32,
 ) -> i32 {
-    settings::module_get(client(s), key, out, cap)
+    module_get(client(s), key, out, cap)
 }
 
 pub unsafe extern "C" fn dk_settings_put(
@@ -204,12 +210,19 @@ pub unsafe extern "C" fn dk_settings_remove(s: *mut u8, key: *const u8) -> i32 {
     module_remove(client(s), key)
 }
 
+/// The value of a module's own key, as `dk_settings_get` gives it: the length (0 is valid) or the store's refusal.
+pub(super) unsafe fn module_get(client: u32, key: *const u8, out: *mut u8, cap: u32) -> i32 {
+    Refusal::status_of(settings().module_get(client, key, out, cap))
+}
+
 pub(super) unsafe fn module_put(client: u32, key: *const u8, value: *const u8, len: u32) -> i32 {
-    note_setting_change(settings::module_put(client, key, value, len), client, key)
+    let result = settings().put_with_card_copy(client, key, value, len);
+    note_setting_change(Refusal::status_of(result.map(|()| 0)), client, key)
 }
 
 pub(super) unsafe fn module_remove(client: u32, key: *const u8) -> i32 {
-    note_setting_change(settings::module_remove(client, key), client, key)
+    let result = settings().remove_with_card_copy(client, key);
+    note_setting_change(Refusal::status_of(result.map(|()| 0)), client, key)
 }
 
 unsafe fn note_setting_change(result: i32, client: u32, key: *const u8) -> i32 {
@@ -313,97 +326,4 @@ pub unsafe extern "C" fn dk_files_pending(_f: *mut u8) -> i32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_context_is_one_live_entry_of_the_table() {
-        let _g = crate::test_lock::LOCK
-            .lock_with_package()
-            .unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            let rec = REC_CEIL - 1;
-            // the table of contexts at a device address
-            let map = crate::fake_platform::address_map::AddressMap::new();
-            map.map(
-                0x3000_0000..0x3000_0000 + core::mem::size_of::<[Ctx; REC_MAX]>() as u32,
-                addr_of_mut!(DKRT_CTXS) as *mut u8,
-            );
-            let _space = map.install();
-            unbind(rec);
-            let before = addr_of!(DKRT_CTXS[rec]) as usize as *mut u8;
-            assert!(
-                ctx_rec(before).is_none(),
-                "an unbound record is not a context"
-            );
-            assert_eq!(dk_module_ctx_device(before), 0);
-            let c = bind(rec);
-            assert_eq!(c as usize, before as usize);
-            assert_eq!(ctx_rec(before), Some(rec));
-            assert!(is_entry(rec) && ctx_addr(rec) == DevAddr::of_ptr(before));
-            assert!(
-                ctx_rec((before as usize + 1) as *mut u8).is_none(),
-                "an unaligned pointer is no context"
-            );
-            assert!(ctx_rec(core::ptr::null_mut()).is_none());
-            assert!(
-                ctx_rec(addr_of!(DKRT_TICKS) as usize as *mut u8).is_none(),
-                "another table is no context"
-            );
-            unbind(rec);
-            assert!(ctx_rec(before).is_none() && ctx_addr(rec).is_null());
-        }
-    }
-
-    #[test]
-    fn a_bound_context_gives_the_device_and_the_runtime_version_and_an_unbound_one_gives_zero() {
-        let _g = crate::test_lock::LOCK
-            .lock_with_package()
-            .unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            let rec = REC_CEIL - 1;
-            unbind(rec);
-            let ctx = bind(rec) as usize as *mut u8;
-            assert_eq!(
-                dk_module_ctx_device(ctx),
-                crate::package::resident::platform::device()
-            );
-            assert_eq!(dk_module_ctx_runtime_version(ctx), RUNTIME_VERSION);
-            unbind(rec);
-            assert_eq!(
-                (
-                    dk_module_ctx_device(ctx),
-                    dk_module_ctx_runtime_version(ctx)
-                ),
-                (0, 0)
-            );
-        }
-    }
-
-    #[test]
-    fn a_handle_is_the_client_number() {
-        unsafe {
-            let mut out: *mut u8 = core::ptr::null_mut();
-            assert_eq!(give(&mut out, 3), OK);
-            assert_eq!(client(out), 3);
-            assert_eq!(give(&mut out, E_NOT_FOUND), E_NOT_FOUND);
-            assert_eq!(client(out), 3, "a refusal leaves the handle as it was");
-            let mut none: *mut u8 = core::ptr::null_mut();
-            assert_eq!(give(&mut none, 0), E_NOT_FOUND);
-            assert!(none.is_null());
-        }
-    }
-
-    #[test]
-    fn open_needs_the_running_modules_own_context() {
-        unsafe {
-            let mut out: *mut u8 = core::ptr::null_mut();
-            assert_eq!(
-                dk_settings_open(core::ptr::null_mut(), &mut out),
-                E_CONTRACT
-            );
-            assert_eq!(dk_files_open(core::ptr::null_mut(), &mut out), E_CONTRACT);
-            assert!(out.is_null());
-        }
-    }
-}
+mod tests;

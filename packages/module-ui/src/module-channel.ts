@@ -14,7 +14,10 @@ export interface ModuleFileEntry {
 }
 
 /** A notification the module side sends without a request. */
-export type ModuleChannelEvent = { kind: 'file-progress'; job: number; done: number; total: number };
+export type ModuleChannelEvent =
+  | { kind: 'file-progress'; job: number; done: number; total: number }
+  /** The host's word on repeated reads: `paused` during an upload or a flash; `changes` moves when the module set or the device changed. */
+  | { kind: 'live'; paused: boolean; changes: number };
 
 /**
  * The only interface that crosses a sandbox boundary between a module page and the app. Every request is async and takes and returns

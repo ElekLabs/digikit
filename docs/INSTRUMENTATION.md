@@ -127,7 +127,7 @@ Two instruments for the native ColdFire core, off by default. They extend the wr
 |---|---|
 | `DIGI_WRITE_WATCH=LO-HI[,..]` | report every write into these guest ranges (hex; `LO+LEN` also works; HI exclusive). Alias addresses `0x48000000..0x4fffffff` fold onto DDR, so a range is given once, in the cached view. |
 | `DIGI_WRITE_WATCH_ALLOW_PC=LO-HI[,..]` | stores from these PCs are not reported (the runtime's own code). DMA has no PC and is always reported. |
-| `DIGI_WRITE_WATCH_AFTER=cacr\|ICOUNT` | start reporting at the first CACR write that enables a cache, or at an instruction count. Without it the reset-path RAM clear is reported too. |
+| `DIGI_WRITE_WATCH_AFTER=cacr\|store:HEXADDR\|ICOUNT` | start reporting at the first CACR write that enables a cache, at the first non-zero 32-bit store to HEXADDR (a guest event, such as the runtime recording its package claim), or at an instruction count. Without it the reset-path RAM clear is reported too. |
 | `DIGI_FLUSH_CHECK=1` | the flush check (below). Independent of `DIGI_WRITE_WATCH`. |
 | `DIGI_WRITE_WATCH_OUT=PATH` | JSONL log; default `$DIGI_DIAG_DIR/writewatch.jsonl`, else stderr. The summary goes to `PATH` with the extension `summary.json`. |
 | `DIGI_WRITE_WATCH_LIMIT=N` | log at most N events (default 100000); the counts go on. |
@@ -211,7 +211,7 @@ path, and the probe adds only its own PCs to the observed set (`boot/src/pcprobe
 guest state. A probe made for a task switch or a hook site settles questions that static reach cannot, such as whether an
 interrupt can enter the code of a patched site (R12 design, `docs/plans/runtime-and-services.md` section 13.2).
 
-For each hit of a probed PC, before its instruction runs, the probe counts the hit per (task, IPL) and, for the first `keep`
+For each hit of a probed PC, a hit is counted when its instruction is about to execute, after the step's interrupt deliveries: a step that an interrupt takes over counts nothing, and the task's later resume at the same PC counts once (finding 139). The probe counts the hit per (task, IPL) and, for the first `keep`
 hits (default 8), records: the instruction count (`icount`), SR and its IPL, SP, the task word, `words` (guest longs at given
 addresses; null when unmapped) and `stack` (longs from SP: at a function's first instruction, the return address and the
 arguments). "Task" is the long at the address `task_ptr`, the current-task pointer, which the caller gives (DT2 1.17
@@ -294,11 +294,50 @@ not scenario events, so check 1 has the MIDI DIN note and the card of the boot o
 Check 2 uses FUNC+SRC for the machine list and FUNC+FX for the FX view (the FX key alone does not open it on DN2); on a device where that is not the list, the SRC page and the hooks of the list
 still fire from the page, and the report shows which probes had no hit.
 
+## Running now (live measurement)
+
+Which functions of the running target's main processor run, how often and called by whom. The Workbench's Explore page shows it with
+its **Running now** and **Cost** (`normal`) switches. Every target, device or emulator, is measured by the sampler of its debug module
+([modules/tool/digikit/debug](../modules/tool/digikit/debug/README.md) "Sampler"); an emulator is also seen from outside (what ran and the
+calls below), and its `cf.profile` measures the cost only where the sampler cannot. One owner,
+`LiveRun` (`packages/workbench-core/src/live/live-run.ts`): idle, starting, measuring, stopping, failed. It reads a window about every second
+from a `LiveSource` and ends by itself when the target stops, reloads or restores, or another one is selected. Nothing is on until it starts.
+
+| measure | turned on by | instrument | how |
+|---|---|---|---|
+| a function ran in the window, or did not | `start` | `coverage.start/dump` | counted: every executed instruction |
+| its share of the window's instructions (not of what it calls) | `showCost(setting)` | the sampler (250, 1000 or 4000 a second); without it `cf.profile {interval, timing: false}` | sampled |
+| calls of one chosen function, callers of the first 256 of a window | `watch(entry)` | `pc.probe.set/report` | counted |
+
+The second ColdFire of a two-CPU board has `cf.profile` only, so its samples are also what says which code runs. An instrument that another tool
+has is left alone (`coverage.dump` has `ranges`, `cf.profile` has `owner`), and a Profile recording takes `cf.profile` back. An instrument that
+a measurement left on when the app went away is known as ours by the same and taken back by the next one. Addresses are named by the image's ship map and its load table (our modules, read with `mem.cf.peek`, again for each window) and by
+the firmware index (functions). While it measures, the requests wake a guest that the idle gate holds.
+A request is answered between two run chunks (about 5 ms each on a free-running guest), so a range of memory is read in one
+`mem.cf.peek`. A window closes in about 1.2 s and the first one in about 1.5 s (DT2 1.17, DSP `link`, a playing pattern).
+
+`cf.profile` cost on the emulator, one run (DT2 1.17 with the runtime, DSP `link`, a playing pattern; host instructions retired by the daemon
+over 2 emulated seconds, median of 3, spread 0.1%, against the profile off):
+
+| interval (instructions per sample) | `timing: false` | with path timing | of the 20 heaviest functions at 64, still in the top 20 |
+|---|---|---|---|
+| 64 (`fine`) | +5.2% | +20.6% | 20 (same setting again) |
+| 256 | +4.7% | +20.2% | 20 |
+| 1024 (`normal`) | +4.5% | +20.0% | 16 |
+| 4096 (`coarse`) | +4.6% | +20.0% | 15 |
+
+The interval hardly changes the cost; the path timing does.
+
+With the profile off the branch that added the interval retired 22.147 G instructions against 22.098 G before it (+0.2%, not
+explained; both plain builds without PGO, DT2 1.17 with the runtime, DSP `link`, a playing pattern, 2 emulated seconds stepped, median
+of 3, spread 0.08%). Keeping the profile in an `Option<Box<CfProf>>` instead of behind a switch gave 22.138 G, within the spread, so it
+was not taken.
+
 ## Instruction spans (ColdFire)
 
 `coupled-run --span NAME=ENTRY:EXIT` (repeatable) counts the ColdFire instructions from the PC ENTRY to the PC EXIT on each pass.
 It also counts the instructions from one entry to the next. The count starts with the sample phase. The exit instruction is not
-counted. An exit with no open entry is ignored, and a second entry before the exit counts as `nested`. The instrument
+counted. An exit with no open entry is ignored, and a second entry before the exit counts as `nested`. A pass starts and ends at the instruction that executes: an entry or exit that an interrupt preempts is taken at the resume, not at the arrival, so it is neither counted twice nor `nested`. The instrument
 (`boot/src/spans.rs`, `Emulator::add_span`) reads no guest state.
 
 The report has `spans`: one object per span, with `length` and `gap` (`count`, `min`, `mean`, `p50`, `p99`, `max`,
@@ -584,14 +623,34 @@ a channel by calling `dk_sink_set(channel, sink)` (an import, runtime 0.7.1). Th
 
 The runtime logs each step of the package lifecycle as a `LIFECYCLE` event (kind 66), so a host can see where a boot, a live load, an unload or a reload is and where it hangs.
 
-- **What.** The package manager reaches the world through four seams (place and free, link and unbind, install and restore, and the calls into the package's own code). Each call is announced with a `begin` event before it runs and answered with an `end` event, carrying the status, after it returns (`runtime/core/lifecycle`, `Traced`). The live job adds a begin and an end for each of its steps (check, quiesce, unload, load, dsp), a `done` note with the job's result, a `busy_retry` note each time it asks a step again after `E_BUSY`, and the installer adds a `park_wait` note (detail: the place of the task that is not parked) when a hook write waits for a task. A `note` has no end. The words are `op, name_hash, info, status, detail`; the kind's comment in `sdk/sdk.toml` lists the steps and the layout of `info`. `op` groups the events of one boot, load, unload or reload; `name_hash` is the FNV-1a of the package's file name without the extension (`nameHash` in dk-session), which a record number is not (the next package takes the number).
+- **What.** The package manager reaches the world through four seams (place and free, link and unbind, install and restore, and the calls into the package's own code). Each call is announced with a `begin` event before it runs and answered with an `end` event, carrying the status, after it returns (`runtime/core/lifecycle`, `Traced`). The live job adds a begin and an end for each of its steps (check, quiesce, unload, load, dsp), a `done` note with the job's result, a `busy_retry` note each time it asks a step again after `E_BUSY`, and the installer adds a `park_wait` note (detail: the place of the task that is not parked) when a hook write waits for a task. A `note` has no end. The words are `op, name_hash, info, status, detail`; the kind's comment in `sdk/decl` lists the steps and the layout of `info`. `op` groups the events of one boot, load, unload or reload; `name_hash` is the FNV-1a of the package's file name without the extension (`nameHash` in dk-session), which a record number is not (the next package takes the number).
 - **Gating.** Events are sent only while a log sink listens (the debug module sets one when it loads; `dlog::log_on`). Without one a producer pays that one test and builds no event. They are never kept in the runtime's small ring, so a boot without a debug module is unchanged, and a debug module that loads later does not see the earlier events (the boot's, before it started). They are not error events and have no level.
-- **Reading them.** In the workbench log and `dklog` they show as `LIFECYCLE` with the fields `op, hash, phase, step, kind, package, status, detail`. In a test, `events.untilLifecycle(file, step, phase)` waits for one (`file` is the path or the name; the helper hashes it).
+- **Reading them.** In the workbench log and `wb log` they show as `LIFECYCLE` with the fields `op, hash, phase, step, kind, package, status, detail`. In a test, `events.untilLifecycle(file, step, phase)` waits for one (`file` is the path or the name; the helper hashes it).
 - **A hang** is a `begin` without its `end`: the last `LIFECYCLE` event of the log that is a begin names the step, the package and the operation that has not returned. A step that answers busy ends with `status` `E_BUSY` and is asked again by the caller, so a run of end events with `E_BUSY` and `busy_retry` notes is a wait, not a hang.
 - **Refusal detail.** The `detail` word of the `end` of a refused `check` and of the job's `done` note says which rule refused: `rule << 24 | package << 16 | arg` (`runtime/core` `refusal_detail.rs`, `refusalDetail` in dk-session). Rules: 1 need not met (`package` has the need, `arg` the service's name hash, low 16 bits), 2 need at another major, 3 need cycle, 4 provider not startable (on the card, refused at the boot), 5 pool short (`package` the pool's owner, 0xff the core; `arg` the pool's name hash), 6 store busy, 7 admission refused (`arg` the status), 9 file refused (8 is retired) (`arg` the status), 10 needed service refused, 11 other (`arg` the status), 12 the DSP section's entries have no owner (no service that owns voices or effects is up, and the file needs none from the card). A DSP section whose owner service is down but startable is not refused at the check: the place step checks it again with the service up. A refusal before the check (a loaded name, no free index, a safe mode) is rule 11 with its status.
 - **Place detail.** The `detail` word of a good place `end` is the device address the package's image was placed at, so a program counter seen in a device run maps to its package.
 - **State handoff.** A reload of a service that has the `State` part sends one `STATE_CARRIED` event (kind 67) for each service whose old copy exported bytes: `outcome` 0 when they went to the new copy, 1 to 3 when the runtime dropped them (another name, a layout outside the new copy's range, a new copy without the part). It is a normal event, not a stream: it is sent whether or not a sink listens, and only when bytes existed.
 - **Cost.** One more test of the log's sink word per seam call while nothing listens. With a sink, each call logs two events (32 bytes each, copied to the sink under the interrupt mask like any other event).
+
+## Peer events
+
+The peer CPU of a two-CPU device (the Syntakt) runs its own audio program, and its boot and its receiver cannot be seen from MAIN except through the link window. `core/peer-audio` keeps a small versioned record area there, and MAIN's drain turns it into events of the runtime's log, so a peer that does not come up leaves a trace in `wb log` and the workbench log like any other part of the runtime.
+
+- **Where.** `[adapter.peer_audio] events_base`, `main_events` and `events_bytes` of the device file (`PA_EVENTS`, `PA_MAIN_EVENTS`, `PA_EVENTS_BYTES` of `build/gen/layout.h`): window offset 0x5b0, 80 bytes, in the gap that finding 172 found unused (the peer's view at address 0x5b0, MAIN's at 0x100005b0). Window 0x1000 and up is not used because the window repeats every 4 KB (finding 172; a hardware peek of MAIN 0x10001000 returned the stock handshake words of window 0x0 (`42 30 00 02 a5 a5 ...`, finding 136), which fits that mirror): only the gap 0x5b0..0x5ff lies below 0x1000 and outside every stock range, so the area lives there.
+- **Format** (`PeerAudioEvents` in `runtime/platform/peer-audio/src/wire.h`, 32-bit big-endian words): `magic` ('PEVT'), `version << 16 | cpu` (version 1; cpu 1 the peer, 2 reserved for the SHARC), `generation` (counts up at each peer boot), `enable` (the one word MAIN writes), `step` and `detail[6]` (the boot record), `head` and a ring of four-word records `{code, a, b, c}` (two slots at 80 bytes; the slot count follows `events_bytes`). A version or magic the drain does not know is ignored and reported once.
+- **Boot record.** `peer_audio_entry` (`src/peer/entry.s`) writes steps 1 to 4 before any C runs, the receiver steps 5 and 6: 1 entered (its program counter), 2 receiver copied (read back: 0 or the first address that differs), 3 state area cleared (read back: 0 or the first non-zero address), 4 jumping to the stock entry (the stack pointer), 5 the receiver's first call from the stock audio interrupt (the mailbox address it got), 6 ready (the mailbox version it wrote, read back). `step` is the last one reached and `detail[step - 1]` its word, written first; a boot that stops shows its last step. The read-backs are the peer's own view, which its cache can satisfy: a copy that never reached DDR can pass step 2.
+- **Events.** The drain (`src/main/events.c`, called once for each UI pass by `runtime/core/src/rs/src/peer_events.rs` as an optional symbol: an image without the module calls nothing) logs `PEER_STAGE` (kind 71: `generation, step, detail`) for each boot step and `PEER_EVENT` (kind 72: `generation, code, a, b, c`) for each ring record, at info level, each once (it remembers the generation, the last step and the head, so a call repeats nothing and a new generation starts again). Codes: 1 the voice guard saw a fault (`a` type, `b` faults in the window, `c` 1 when it silenced the type); 0x80 the area is not in a format the drain reads (`a` magic, `b` version and cpu word; once for each distinct window); 0x81 the ring overwrote `a` records before they were read; 0x82 PeerLink changed state (`generation` is the link's epoch, `a` the new state, `b` the old, `c` the cause; README "Peer lifecycle" of `runtime/platform/peer-audio`); 0x83 a request waited for the peer past its bound and was refused. The drain is also the UI pass's tick of PeerLink and sets `enable` again for each new generation (the first boot of the peer clears it). dk-session names the kinds and the steps (`peer-event.ts`); the program counter of step 1 is named with the `peer` address map (ADDRMAP.md "Peer CPU").
+- **Gating.** As the other opt-in streams: the drain reads the window only while a log sink listens (`dlog::log_on`); with none it is called with `listening` 0 and costs one test, plus the one write that clears `enable` when a sink goes away. The peer writes ring records only while `enable` is set (set by the drain when a sink listens, cleared when it goes), tested when a record would be written, so with it clear the receiver pays one load there and nothing else; there are no per-frame counters in it. The **boot steps are not gated**: they are a few words written once for each boot, nothing reads or logs them unless the sink is on, and a boot that fails does so before debug can be enabled, so a later sink still finds where the last boot stopped. The guard's own counters (`PeerAudioStats`) are health data and always on; only their report is gated.
+- **Reading them.** `mise run dk:log -- --emu follow` shows `PEER_STAGE` and `PEER_EVENT` with their fields; `events.until('PEER_STAGE')` waits for one in a test.
+
+## `RESTART_SETTLED`: a restart that never came back (kind 79)
+
+A software restart (`dkrt_restart`: the menu's APPLY & RESTART, a module, the host's RESTART command, the mailbox) marks the boot selection record's flags before it resets (`restart_note.rs`; docs/design/digikit-store.md "The restart note"). The next boot settles the note, so a restart that never came back is reported by the first boot that works: the log and the crash record live in RAM and are gone after a power-off.
+
+- **Arguments.** `outcome, reason, seq, version, rsr`. `outcome`: 1 the restart came back (info level; this boot began with a software reset), 2 it never came back (warn level; this boot began with a power-on reset), 3 unknown (info level: the register was unreadable or its bits do not tell the two apart). `reason`: 1 `dkrt_restart` called by a module or the menu, 2 the host's RESTART command, 3 the mailbox; plus 0x100 (`NOT_CLEARED`) when the card refused the write that clears the mark (the next boot settles it again). The event is logged after the clear is on the card. `seq`: the seq of the marked record (the one the restart wrote). `version`: the runtime version of the boot that settles it. `rsr`: `RCM.RSR` (0xEC090001) as this boot read it, `0xffffffff` when it could not be read.
+- **Where it shows.** Both levels carry `f_keep`, so the event is in the runtime's small ring with no debug module (`readSmallRing`, `ringEvents(session, plan, 'RESTART_SETTLED')`) and in `wb log`. It is not in `DkrtBootInfo` or INFO: that needs an ABI change. A boot whose record has no mark (a cold start, a restart under a runtime from before the mark) logs nothing.
+- **Crash resets** are not noted: the crash handler writes the fault record (`dk/fault`) before it resets, and the next boot reports it as `FAULT_FOUND`.
+- **Register values.** The runtime treats RSR bit 5 (software reset) alone as "came back" and bit 3 (power-on reset) alone as "never came back"; anything else is unknown. The emulator sets 0x08 for a cold start and 0x20 for a boot after a guest reset (`machine::board::RSR_*`) **[O]**: what the chip leaves in RSR when the runtime runs, and whether the bits are sticky, is for a device to show (the `rsr` argument is logged for that).
 
 ## `MACHINE_TYPE_EVICTED` of the machines service (E5d)
 
@@ -661,7 +720,7 @@ A profile is one JSON file, schema `dk.profile/1` (design: [profiling.md](plans/
 - `emu.sharc.tier.decline`, one row per entry requirement failure class of a root, `addr` = the root pc: `reason` (string), `count`.
 - `emu.sharc.tier.exit`, one row per (exit pc, kind), `addr` = the exit pc: `root` (the root pc), `kind` (`stop`, `guard`, `exit`, a guard name or an instruction mnemonic), `count`, `insns` (retired by the kernel before these exits), `gap_insns` (until the next tier call, capped per exit).
 
-`wb profile report FILE` names the raw counters through address maps and adds up self counts per function and per owner (a module id, `runtime`, `firmware`, `unnamed`) for each series and CPU.
+`wb profile report FILE` names the raw counters through address maps and adds up self counts per function and per owner (a module id, `runtime`, `firmware`, `unnamed`) for each series and CPU. `--stages PORT` (`dt2-1.17`, `dn2-1.12`) adds the SHARC counts per part of each stage of the device's chain file (`[[chain.stage.part]]`, the functions in `ports/fw/dsp/stage.toml`): one row per part, then `unassigned` and the total, which the rows add up to ([stage-profile](design/stage-profile.md)); `--format json` adds `stages` to the SHARC series.
 Callers are not credited with their callees. `--map F` (several times) and `--image X.syx` give the maps, `--loads F` a load table (the one in `run.loads` is used too), `--top N` the
 length of the function lists (default 30), `--format json` prints the report as JSON. From a synthetic file (the pluck module, loaded at `0x47e10000`, DSP image at `0xb81000`):
 
@@ -825,7 +884,7 @@ events and **Fit** shows the full trace window. A partial trace has omitted
 events. Empty time after the last retained call does not establish idle time.
 Use **Show current target** to return to the live target.
 
-**Profile pane (desktop workbench).** The Profile tab of the right-hand column (Emulator page and Remote page; `apps/desktop/ui/src/profile/ProfilePanel.tsx`) shows the same span counters live. The Performance recorder starts the spans (`PROFILE_STATE`) and emulator ColdFire counters when supported. On an emulator built with SHARC profiling support, select **Include DSP hotspots** before Start to collect DSP instruction counts. The DSP block option depends on the debug runtime and is separate from PC sampling. Both options start off. Syntakt's main CPU spans do not require profiling its audio peer. Stop freezes the collected measurements. While the tab is shown and the target records, the pane reads once per second (`profileAll`, one read at a time). Shares are `sum_ticks / elapsed`: `PROFILE_STATE` reports the elapsed ticks of the span clock (a u64 after the row count; the module adds the 32-bit counter difference at every UI pass and every `PROFILE_STATE`, so one read per wrap period, about 32.5 s at 132 MHz, keeps it exact). The graph keeps the last 60 readings, coloured by the owner type (machine, effect, tool, runtime). A maximum of at least 100 µs and more than 4 times the mean shows red. The DSP section on the emulator lists the modules' instructions per DSP block against the device headroom (`DSP_COST` of CAPACITY), from `sharc.profile` named with the maps of the running image; on a device it shows the whole-block load of the newest HEALTH event. **Save capture…** writes the available measurements to one `dk.profile/1` with the same builder as `wb profile` (`packages/workbench-core/src/profile/profile-artifact.ts`). The Profile table can show the saved run's span shares as one more column. Phase names come from `[spans]` of `sdk/sdk.toml`. The poll set changes at run time (`dkrt_poll_add`), so the runtime records the owner of each slot (the module record whose code holds the function, or the firmware image) and `PROFILE_STATE` reports it with the function address (`dk_debug_poll`); a row reads `<module> poll` or `runtime poll`, with `: <function>` when the address maps name the function (the Log pane's maps), and `poll N` only when the debug module is too old to say. Without the debug module the pane offers to add it (Transfer upload, one restart). `node tools/devtools/ui_shots.mjs profile-emulator profile-device profile-nodebug` draws the three states over the preview (`preview/profile-backend.mock.ts`; the first two take a minute for the 60 s graph).
+**Profile pane (desktop workbench).** The Profile tab of the right-hand column (Emulator page and Remote page; `apps/desktop/ui/src/profile/ProfilePanel.tsx`) shows the same span counters live. The Performance recorder starts the spans (`PROFILE_STATE`) and emulator ColdFire counters when supported. On an emulator built with SHARC profiling support, select **Include DSP hotspots** before Start to collect DSP instruction counts. The DSP block option depends on the debug runtime and is separate from PC sampling. Both options start off. Syntakt's main CPU spans do not require profiling its audio peer. Stop freezes the collected measurements. While the tab is shown and the target records, the pane reads once per second (`profileAll`, one read at a time). Shares are `sum_ticks / elapsed`: `PROFILE_STATE` reports the elapsed ticks of the span clock (a u64 after the row count; the module adds the 32-bit counter difference at every UI pass and every `PROFILE_STATE`, so one read per wrap period, about 32.5 s at 132 MHz, keeps it exact). The graph keeps the last 60 readings, coloured by the owner type (machine, effect, tool, runtime). A maximum of at least 100 µs and more than 4 times the mean shows red. The DSP section on the emulator lists the modules' instructions per DSP block against the device headroom (`DSP_COST` of CAPACITY), from `sharc.profile` named with the maps of the running image; on a device it shows the whole-block load of the newest HEALTH event. **Save capture…** writes the available measurements to one `dk.profile/1` with the same builder as `wb profile` (`packages/workbench-core/src/profile/profile-artifact.ts`). The Profile table can show the saved run's span shares as one more column. Phase names come from `[spans]` of `sdk/decl`. The poll set changes at run time (`dkrt_poll_add`), so the runtime records the owner of each slot (the module record whose code holds the function, or the firmware image) and `PROFILE_STATE` reports it with the function address (`dk_debug_poll`); a row reads `<module> poll` or `runtime poll`, with `: <function>` when the address maps name the function (the Log pane's maps), and `poll N` only when the debug module is too old to say. Without the debug module the pane offers to add it (Transfer upload, one restart). `node tools/devtools/ui_shots.mjs profile-emulator profile-device profile-nodebug` draws the three states over the preview (`preview/profile-backend.mock.ts`; the first two take a minute for the 60 s graph).
 
 **Peer profile (`--cpu peer`).** On a two-CPU device (Syntakt) `wb profile record --cpu peer --seconds N --out FILE` records `cf.profile {core: "peer"}` ([CONTROL.md](CONTROL.md)): rows `{cpu: "cf", series: "peer_pc"}` (the schema has no peer CPU yet, so a report does not name them), clock `emu.peer.insn`, and metrics `peer.icount`, `peer.frames_taken`, `peer.isr_instructions` and `peer.isr_max`.
 
@@ -920,7 +979,7 @@ Missing for later: a tier tag per pc row in `sharc.profile`, several voices, FX 
 
 ## SHARC shapes
 
-`test/sharc-shapes` (`tests/fixtures/modules/sharc-shapes`) is one machine, `probe`, that runs one SHARC+ instruction or loop shape per value of its PROBE parameter (0 to 13; the list and the instruction forms they stand for are the header of `src/dsp/sharc_shapes.s`). Each shape is a routine with its own symbol, a fixed amount of work per block and an output that depends on it, so a profile of a run with one value says what that shape costs: the rig counts its instructions, the emulator adds what the fast tier did with it (the `emu.sharc.tier*` annotations of the profile file, section "Annotation series"), a device gives its cycles. The module is the same on all three; the value is chosen at run time, so no rebuild switches the shape. `tests/shapes.rig.test.ts` checks every shape's output against a model on both devices.
+`test/sharc-shapes` (`tests/fixtures/modules/sharc-shapes`) is one machine, `probe`, that runs one SHARC+ instruction or loop shape per value of its PROBE parameter (0 to 20; the list and the instruction forms they stand for are the header of `src/dsp/sharc_shapes.s`). Each shape is a routine with its own symbol, a fixed amount of work per block and an output that depends on it, so a profile of a run with one value says what that shape costs: the rig counts its instructions, the emulator adds what the fast tier did with it (the `emu.sharc.tier*` annotations of the profile file, section "Annotation series"), a device gives its cycles. The module is the same on all three; the value is chosen at run time, so no rebuild switches the shape. `tests/shapes.rig.test.ts` checks every shape's output against a model on both devices.
 
 ```bash
 # the rig, per shape (a second each; the word is the value times 256, so probe 6 is 1536)
@@ -1011,6 +1070,133 @@ more. The report copies available validated media alongside the automatic compar
 `--progress` prints stages and case verdicts to stderr. A terminal also shows block progress
 for long cases. With `--format json`, stdout contains the final outcome and output paths.
 A failed report exits nonzero and preserves the requested report files.
+
+### DSP baseline of a module
+
+The baseline moves every declared knob of a machine or effect while it sounds on the rig, runs the
+checks that need no knob movement and the shared conformance cases, and gives a verdict for four
+levels. It fails nothing in CI or in module checks. The Workbench's DSP tab and `dsp-motion` run it.
+From a checkout prepared as above (core libraries exported):
+
+```sh
+node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+pnpm nx:pilot run @digi/desktop:dsp-report   # the report page that html results are made from
+nice "${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion" \
+  [--out out/runs/dsp-baseline [--emit json,html]] [--quick] [--raw] [--modules 3] [--jobs 3] [MODULE ...]
+```
+
+Without module ids it takes every machine and effect under `modules/` and in `PATCHKIT_MODULES`.
+It prints for each module the level reached, the four levels and each failure, for example
+`FAIL Click: 8 dB, limit -30 dB  [MIX (runtime)]  (dn2, sine 220 Hz -12 dBFS, jump)`.
+With `--out` it also writes `baseline.json` (the result, `dk.dsp-baseline/1`) and `baseline.html`
+(one self-contained page: verdict, failures with plot and sound, parameter matrix) and prints their
+paths. Without the built page it writes the json only and says how to build the page.
+
+| Option | Meaning |
+| --- | --- |
+| `--emit json,html` | The files that `--out` writes; default both |
+| `--quick` | First device, one sound, no fast wiggle, shorter checks |
+| `--raw` | Write knob values to the DSP in the same block, without the device path |
+| `--modules N`, `--jobs N` | Modules at a time, and renders of one module at a time |
+
+| Level | Passes when |
+| --- | --- |
+| Safe | The conformance cases pass: hooks, finite output, instruction budget |
+| Clean | No clipping, DC, endless tail, growth, swapped channels, opposite-phase channels or dropout |
+| Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
+| Specified | Not declared: modules cannot declare values yet |
+
+The limits are data: `packages/dsp-quality/expectations.json`, with exceptions and their reasons.
+A level passes only when every check that applies was judged and passed. A check on a knob is judged
+when each device of the run judged it with at least one sound. One failure makes the level `FAIL`;
+otherwise a check that was not judged, or a conformance case that did not run, makes it `Not judged`.
+A stepped knob's zipper noise and a pitch knob's click and zipper noise do not apply. A level reached needs every level under it to pass.
+The measures keep their own definitions (full scale for clipping, the -90 dBFS floor of a tail,
+6 dB over rest for an added click or zipper).
+Sample position knobs (START, END, LOOP) have no Elektron reference: the provisional limit still
+judges them and the result says so. The Elektron worst value on a plot is `worst` of
+`reference/stock-motion.json`.
+
+In the Workbench: DSP tab, choose a module, **Run baseline (quick)** or **(full)**. The run can be
+cancelled between renders. A failure opens in the dock (**Test result**). The last result of each
+module is kept in the runs folder (`dsp-baseline/`). It is marked outdated when what was measured
+changed: the module's folder, the SHARC code the rig runs for it (SDK and effect or machine service
+included) or the measuring tool (its expectations and the runtime version included). A new SHARC core
+library does not mark it. **Export…** writes it as HTML or JSON; **Open result…** shows a result file
+under its name, and **Close file** returns to the module's own result.
+
+Checks: click, zipper noise and dropout while a knob moves; clipping, DC, tail, stability, stereo;
+for information loudness, true peak, idle noise, THD+N, inharmonic energy, retrigger and voice
+stealing.
+
+By default a knob takes the device path: a machine word passes the ColdFire's one-pole filter
+([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are not
+filtered and are updated at an assumed 30 Hz. Each result says `device path` or `rig only`.
+
+The measures (`packages/dsp-quality/src/measure.rs`) work on sample arrays. For knob faults the
+output is predicted sample by sample from the samples before it, so that tones and their slow
+change vanish and steps stay; each 20 ms window is compared with the rest at the neighbouring knob
+positions. They cannot tell whether a fault is heard, or whether a change the knob asks for (a new
+pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
+
+A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
+and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only) when its
+word is latched at note-on or its range holds 16 positions or fewer: no declaration says so yet.
+
+### Stock reference for knob movements
+
+The same knob measures run on Elektron's own machines and effects, recorded on the emulator with
+the SHARC DSP (DT2 OS 1.17, DN2 OS 1.12). From a checkout with the ready snapshots:
+
+```sh
+pnpm nx:pilot run digi-control:daemons
+pnpm nx:pilot run patchkit:wasm
+node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+bin="${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion"
+nice node tools/devtools/stock-reference/record.ts --out out/runs/stock-reference/cap --dsp-motion "$bin"
+"$bin" --judge out/runs/stock-reference/cap --out out/runs/stock-reference/judged
+```
+
+`record.ts` prints one line per knob with the range that the value covered on each path, for
+example `record: dt2 sample start: knob 0.00..1.00, midi 0.00..1.00 (231 s)`. `--device dt2,dn2`
+and `--knob NAME,...` narrow a run (names: `tools/devtools/stock-reference/knobs.ts`). Each knob
+starts a fresh emulator; under a loaded host it takes 1 to 4 minutes. A new run into the same
+folder replaces the captures of the knobs it records.
+
+`--judge` writes `reference.json` (numbers only) and, with the report page built, `captured.html`
+(each capture judged, with plot and players). The captures and `captured.html` hold sound of the stock firmware:
+keep them under `out/` and never commit them. The stored numbers are
+`packages/dsp-quality/reference/stock-motion.json`.
+
+- The course and the measures are those of the module baseline. `dsp-motion --course` prints the
+  course, the encoder events of a turning hand and the MIDI values.
+- `knob`: encoder events at the panel. `midi`: control changes on MIDI DIN, at most one each
+  millisecond; only where the control change moves the value. A value written straight to the DSP
+  is not possible on stock: the ColdFire writes the DSP words itself.
+- The knob position is read in each 32 samples from the sound object or, for send and master
+  effects, from the kit after it. `reached` holds the lowest and highest position read.
+- A knob whose start is silent (filter closed, volume 0) is struck every 0.25 s: a voice that is
+  silent for long ends.
+- A row is `unjudged` when the knob was not read over 90 % of its range, or when the note ended.
+  A held note ends when it falls silent. A struck note ends when it is silent at a rest and sounds
+  at another rest with the knob at the same position: silence that the knob makes is judged.
+- Struck notes: 50 ms before and after each start is not judged.
+- A recording that ends early is judged up to its end. It is not filled with silence.
+
+A limit is taken from these rows with one rule, applied by `--judge`:
+
+- `excluded` says, for click and for zipper, why a row does not count: unjudged, a pitch knob,
+  a resting sound that hides the fault, or a knob declared in `knobs.ts` with `addsSound` or with
+  `nextNote` (the firmware applies it only to a new note).
+- `worst` is the highest level that a movement adds (6 dB or more over rest) among the rows
+  that count.
+
+The comparison with modules is not like for like. Stock is measured at the master output, after
+filter, amp and master, with its own test sounds: a sine sample on DT2, an FM note on DN2.
+Modules are measured on the rig before those stages, with other sounds. A filter after the knob
+can lower a stock click, and a noisy module sound raises the residual. Both make a module look
+worse against stock than it is; how much is not measured. Use a failed module as an indication
+and listen to it.
 
 ### Listen to a send return
 

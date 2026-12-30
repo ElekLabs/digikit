@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use digi_control::runtime_patch;
 use digi_coupled::AudioOptions;
-use patchkit::fixture_card::uses_sample_pool;
-use patchkit::module::{LibrarySource, Module, ModuleKind, library_with};
-use patchkit::services::service_carrier;
+use patchkit_apply::fixture_card::uses_sample_pool;
+use patchkit_module::module::{LibrarySource, Module, ModuleKind, library_with};
+use patchkit_module::services::service_carrier;
 
 use crate::card::read_stock;
 use crate::checkout::{runs_directory, valid_module_id};

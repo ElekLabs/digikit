@@ -1,7 +1,8 @@
 // A public settings endpoint belongs to one loaded module instance on one session.
 import { moduleUiRequester } from './module-ui-request.ts';
-import { be32 } from './bytes.ts';
-import { deviceError, DkError, statusName, u32, type DkSession } from './dkupload-core.ts';
+import { be32, u32 } from './bytes.ts';
+import type { DkSession } from './dkupload-core.ts';
+import { deviceError, DkError, statusName } from './dk-error.ts';
 import { poll } from './waits.ts';
 
 /** A stored value as the device holds it: raw bytes (absent while unset) and the setting's revision. */

@@ -1,7 +1,7 @@
 [module]
 id = "test/dyn-demo-stray"
 version = "0.1.0"
-name = "Run-time module with a stray store"
+name = "Stray store demo"
 category = "test"
 type = "raw"
 author = "digikit"

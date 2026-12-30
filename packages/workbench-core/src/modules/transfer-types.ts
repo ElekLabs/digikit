@@ -1,5 +1,6 @@
 // The shapes of the Transfer list and install: rows, view, events, install dependencies and the library module.
-import type { ModuleStateName, PoolEntry } from '@digi/dk-session';
+import type { Held } from './holders.ts';
+import type { DkInfoFull, ModuleStateName, PoolEntry } from '@digi/dk-session';
 import type { ManifestNeed } from '../library/manifest.ts';
 import type { Group } from './module-path.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
@@ -11,18 +12,25 @@ import {
   type ServiceRef,
   type ServiceRefusal,
 } from './services.ts';
-import type { DkInfoFull } from '@digi/dk-session';
 import { type Compatibility } from '../library/compatibility.ts';
 
 /** One row of the list: a built module (`id` set) or a card file that matches none (`id` null). */
 export interface TransferRow {
   id: string | null;
-  path: string;
+  /** Where the file is on the card; absent when it is not on the card. What delete, load, reload and LOADS names use. */
+  card_path?: string;
+  /** Where an install puts the library's build; absent on a card file row (`id` null). */
+  target_path?: string;
+  /** The header's id is not in the library (absent while the header is not read). */
+  not_in_library?: boolean;
+  /** The id of the module that this card file is a second copy of: another card file is that module. */
+  second_copy?: string;
   /** The library entry the row came from, when its path differs from the card path (an imported file's own path): what Remove acts on. */
   entry?: string;
   name: string;
   label?: string;
-  group: Group;
+  /** Null: the type is unknown (the header table cannot be read). */
+  group: Group | null;
   test: boolean;
   version: string | null;
   /** The size of the library file; 0 for a source module with no build yet (shown as a dash). */
@@ -36,14 +44,24 @@ export interface TransferRow {
   /** The platform modules the module's manifest requires (a source module only): ids the firmware image must carry, shown in the dependency popover. */
   platform_requires?: string[];
   on_card: 'yes' | 'no' | 'other version';
+  /** Why this runtime does not load the card file because it was built for another one: the loader's header rule, or, while the header is unknown, its verdict at the last boot. */
+  other_runtime?: string;
+  /** The card file has a higher version than the library's: an install would downgrade it. */
+  card_newer?: boolean;
+  /** This runtime does not load the library's own built file (an old imported `.dkm`): an install cannot update the module. */
+  library_old?: boolean;
   loaded: boolean;
-  /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file. */
+  /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file, and for a loaded one the device holds until a restart. */
   not_loaded?: string;
   /** The module's state at the last boot (REFUSED, FAILED or SKIPPED) when `not_loaded` is set. */
   load_state?: ModuleStateName;
+  /** The runtime word the card file was built for, when `not_loaded` is set and its header is read. */
+  built_runtime?: number;
   fits?: boolean | null;
   warnings?: string[];
   known?: boolean;
+  /** A card-only file whose header is not read or cannot be decoded yet: its name, group and version are not known. */
+  unread?: boolean;
   /** The library services a module needs, with their state on the card. */
   services?: ServiceRef[];
   /** Hard service needs of the copy on the card, including dependencies of its installed services. */
@@ -65,6 +83,8 @@ export interface TransferView {
   runtime: string;
   free_bytes: number;
   loaded: string[];
+  /** What the loaded modules hold of the services' pools (`loadedClaims`), for the sentence of a full resource. */
+  held?: readonly Held[];
   /** CAPACITY of the device (null: it has none): the figures the fit of each module is judged by. */
   capacity?: readonly PoolEntry[] | null;
   /** The resident core is running without the system package. */
@@ -75,6 +95,12 @@ export interface TransferView {
   usage?: StoreUsage;
   /** Keep service files selectable when incomplete card reads prevent automatic service cleanup. */
   incomplete_card_needs?: boolean;
+  /** The library of this device is not known (not read yet, or it failed): nothing is said of what it does or does not hold. */
+  library_unknown?: boolean;
+  /** Card headers are still to be read or decoded: nothing is said of unused services or the port file. */
+  facts_pending?: boolean;
+  /** Why the device's header reads ended early: shown on the device side with Try Again. */
+  read_error?: string;
   /** The service refusals of the library modules (also on their rows); set only when the view was built with `InstallDeps`. */
   refusals?: ServiceRefusal[];
 }
@@ -95,7 +121,7 @@ export interface InstallDeps {
 /**
  * The events of install and delete. `upload`, `skip`, `progress` and `verify` of a service carry `kind: 'service'` (absent: a module); a service-aware
  * install also emits `{ event: 'refuse', refusal }` (a module that fails the service check), a delete emits `{ event: 'delete', path, why?: 'unused-service' }`
- * and `{ event: 'keep', path, by }` (a `.dks` that a module on the card still needs). A service that runs now keeps its card file: `{ event: 'held', id, kind: 'service', path }`.
+ * and `{ event: 'keep', path, by }` (a `.dks` that a module on the card still needs), and `{ event: 'unchecked', paths }` (files whose needs are unknown, so nothing is deleted as unused). A service that runs now keeps its card file: `{ event: 'held', id, kind: 'service', path }`.
  */
 export interface TransferEvent {
   event: string;
@@ -112,23 +138,37 @@ export type Emit = (e: TransferEvent) => void;
 export interface HeaderInfo {
   name: string;
   version: string;
-  group: Group;
+  group: Group | null;
   size: number;
 }
 
+/** A module of the library that can be installed: its type is known. */
+export interface InstallableModule extends LibraryModuleFields {
+  group: Group;
+  /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
+  path: string;
+  /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
+  path_error?: string;
+}
+
+/** A built file whose header table cannot be read: listed (refused as built for an older runtime) and removable, never installed. It has no card path. */
+export interface UnreadableModule extends LibraryModuleFields {
+  group: null;
+  path?: never;
+  path_error?: never;
+}
+
+export type LibraryModule = InstallableModule | UnreadableModule;
+
 /** A built module of the library folder: its header fields, its needs (none when the loader would refuse the file), its hash and its bytes. */
-export interface LibraryModule extends HeaderInfo {
+interface LibraryModuleFields extends Omit<HeaderInfo, 'group'> {
   needs: Needs | null;
   /** The module id (the header's name: `<author/name>`). */
   id: string;
   label: string;
   test: boolean;
-  /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
-  path: string;
   /** The library file this module was read from (its scan path), when that is not `path`. */
   entry?: string;
-  /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
-  path_error?: string;
   /** `fileHashHex` of the file: what the store's LIST and VERIFY say of it. */
   hash: string;
   file_size: number;

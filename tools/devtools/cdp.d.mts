@@ -4,7 +4,8 @@ import type { ChildProcess } from 'node:child_process';
 export function sleep(ms: number): Promise<void>;
 export function chromePath(preferred?: string): string;
 export class Cdp {
-  send(method: string, params?: Record<string, unknown>): Promise<any>;
+  /** The reply of a DevTools command: `T` is the shape the caller reads. */
+  send<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
   ws: WebSocket;
 }
 export interface Tab {
@@ -14,4 +15,5 @@ export interface Tab {
 export function connect(port: number): Promise<Tab>;
 export function closeTab(port: number, tab: Tab): Promise<void>;
 export function launchChrome(port: number, preferred?: string): { process: ChildProcess; stop(): Promise<void> };
-export function evaluate(cdp: Cdp, js: string): Promise<any>;
+/** The value of a script run in the page: `T` is the shape the caller expects. */
+export function evaluate<T = unknown>(cdp: Cdp, js: string): Promise<T>;

@@ -41,7 +41,7 @@ interface Pending {
 
 const bytes = (b64: string): ArrayBuffer => {
   const buffer = Buffer.from(b64, 'base64');
-  return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
+  return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 };
 
 /** The `TargetFixtureHost` port over the stdio protocol of the `dsp-fixture` binary (JSON lines, replies in any order). */

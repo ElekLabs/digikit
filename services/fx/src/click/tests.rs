@@ -28,7 +28,7 @@ fn armed() -> Clicks {
 
 /// The code of word `j` of effect row `k`.
 fn code(k: usize, j: usize) -> i32 {
-    (FIRST as usize + k * fxpage::ROW_WORDS + j) as i32
+    (FIRST as usize + k * image::ROW_WORDS + j) as i32
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn only_knobs_of_this_service_with_an_action_queue_a_click() {
     assert_eq!(c.take_click(), None, "a row with no effect");
     c.queue(FIRST, FIRST as i32 - 1);
     assert_eq!(c.take_click(), None, "a stock code below the rows");
-    c.queue(FIRST, code(1, fxpage::ROW_WORDS - 1));
+    c.queue(FIRST, code(1, image::ROW_WORDS - 1));
     assert_eq!(c.take_click(), None, "MIX has no action");
 }
 
@@ -85,8 +85,8 @@ fn the_flow_of_param_set_lasts_from_the_click_until_the_next_input() {
     c.queue(FIRST, code(1, 0));
     c.take_click().unwrap();
     assert_eq!(c.target(2), Ok((1, 2)));
-    assert_eq!(c.target(fxpage::ROW_WORDS as u32 - 1), Ok((1, 7)), "MIX may be set");
-    assert_eq!(c.target(fxpage::ROW_WORDS as u32), Err(E_ARG));
+    assert_eq!(c.target(image::ROW_WORDS as u32 - 1), Ok((1, 7)), "MIX may be set");
+    assert_eq!(c.target(image::ROW_WORDS as u32), Err(E_ARG));
     c.key(VIEW, 5, F_PRESS);
     assert_eq!(c.target(0), Err(E_STATE), "the page got a key");
     c.queue(FIRST, code(1, 0));
@@ -114,7 +114,7 @@ fn the_module_that_goes_takes_its_actions_its_click_and_its_flow() {
 
 #[test]
 fn a_code_maps_to_its_row_and_word() {
-    assert_eq!(fxpage::row_word(FIRST, code(2, 3)), Some((2, 3)));
-    assert_eq!(fxpage::row_word(FIRST, -1), None);
-    assert_eq!(fxpage::row_word(FIRST, code(MAX_FX, 0)), None);
+    assert_eq!(image::row_word(FIRST, code(2, 3)), Some((2, 3)));
+    assert_eq!(image::row_word(FIRST, -1), None);
+    assert_eq!(image::row_word(FIRST, code(MAX_FX, 0)), None);
 }

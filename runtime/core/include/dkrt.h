@@ -27,19 +27,21 @@
 #define DKRT_LIVE_LOAD 1
 /* dkrt_live op: unload the loaded content module that came from a store path. */
 #define DKRT_LIVE_UNLOAD 2
+/* dkrt_live op flag, or-ed into a load or an unload: more jobs of the same change follow, so no service leaves yet. */
+#define DKRT_LIVE_MORE 128
 /* dkrt_live op: replace the loaded content module that came from a store path by the file now at that path. */
 #define DKRT_LIVE_RELOAD 3
 /* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX). */
 #define DKRT_POOL_MAX 64
 /* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin. */
 #define DKRT_CLAIM_MAX 256
-/* The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
-#define DKRT_ARENA_BYTES 524288
+/* The module arena: 2 MiB less the two 16-byte guards, so that the arena with its guards is exactly one 2 MiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
+#define DKRT_ARENA_BYTES 2097120
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). */
 #define DKRT_STAGE_BYTES 131072
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
 #define DKRT_MACHINE_ROWS 8
-/* The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names. */
+/* The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/shared/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names. */
 #define DKRT_DEV_KEYS 64
 /* DkrtDevice.magic: DKDV. */
 #define DKRT_DEV_MAGIC 0x444b4456u
@@ -135,8 +137,8 @@
 #define DKRT_DIAG_MAGIC 0x44494147u
 /* Store leases (dkrt_store_lease) that can be live at once, RAM only: a reboot clears them. The sample pool takes one per request and one per peak-window step (one at a time); its request count plus a reserve of 8 must fit (checked at compile time in the adapter). */
 #define DKRT_STORE_LEASES 24
-/* Entries of a dkrt_scan and rows of a dkrt_fit. */
-#define DKRT_SCAN_MAX 32
+/* Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all. */
+#define DKRT_SCAN_MAX 128
 /* Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader). */
 #define DKRT_SCAN_CLAIMS 8
 /* DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot). */
@@ -149,6 +151,12 @@
 #define DKRT_SCAN_LOADING 8
 /* DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it. */
 #define DKRT_SCAN_TRACE 16
+/* DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service. */
+#define DKRT_SCAN_NEED_UNMET 32
+/* Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time). */
+#define DKRT_SCAN_AUTHOR 16
+/* Bytes of DkrtScan.name: the NAME entry's field (MODULE_DISPLAY_NAME_BYTES of dkheader; the runtime checks it at compile time). */
+#define DKRT_SCAN_NAME 20
 /* Bytes of DkrtFitOut.line, with the NUL. */
 #define DKRT_FIT_LINE 24
 /* Bytes of DkrtFitRow.reason, with the NUL. */
@@ -157,6 +165,36 @@
 #define DKRT_FIT_BRIEF 32
 /* Bytes of DkrtFitRow.mem, with the NUL. */
 #define DKRT_FIT_MEM 8
+/* dkrt_ui_text_key / dkrt_ui_text_turn answer: the event is not the page's, the firmware's handler gets it. */
+#define DKRT_UI_TEXT_UNHANDLED 0
+/* dkrt_ui_text_key / dkrt_ui_text_turn answer: the page moved, draw it again. */
+#define DKRT_UI_TEXT_MOVED 1
+/* dkrt_ui_text_key / dkrt_ui_text_turn answer: the page took the event and nothing moved (an end of the page). */
+#define DKRT_UI_TEXT_CONSUMED 2
+/* DkrtScan.kind: a machine: sound-generating voices with a page */
+#define DKRT_SCAN_KIND_MACHINE 1
+/* DkrtScan.kind: an effect with its own FX page */
+#define DKRT_SCAN_KIND_FX 2
+/* DkrtScan.kind: a pack of LFO shapes */
+#define DKRT_SCAN_KIND_LFO_SHAPE 3
+/* DkrtScan.kind: a run-time module without machines or effects */
+#define DKRT_SCAN_KIND_TOOL 4
+/* DkrtScan.kind: a raw module: its own init and nothing the store describes */
+#define DKRT_SCAN_KIND_RAW 5
+/* DkrtScan.category: machines */
+#define DKRT_SCAN_CAT_MACHINES 1
+/* DkrtScan.category: effects */
+#define DKRT_SCAN_CAT_FX 2
+/* DkrtScan.category: LFO shapes */
+#define DKRT_SCAN_CAT_LFO 3
+/* DkrtScan.category: tools */
+#define DKRT_SCAN_CAT_TOOLS 4
+/* DkrtScan.category: the runtime's own modules */
+#define DKRT_SCAN_CAT_CORE 5
+/* DkrtScan.category: modules of the reserved `test/` namespace (fixtures and checks) */
+#define DKRT_SCAN_CAT_TEST 6
+/* DkrtScan.category: no group of its own */
+#define DKRT_SCAN_CAT_OTHER 0
 /* Paths of the saved selection in the v1 card format ([limits.format] sel_v1_paths of sdk/sdk.toml). */
 #define DKRT_SEL_V1_PATHS 8
 /* Paths a saved selection holds in all: the first DKRT_SEL_V1_PATHS in the head record, the rest in a tail file ([limits.max] selection_paths of sdk/sdk.toml). */
@@ -177,50 +215,28 @@
 #define DKRT_HOST_PACKAGE_LO 4
 /* One past the last byte of that block. */
 #define DKRT_HOST_PACKAGE_HI 5
-/* DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes). */
-#define DKRT_HOST_MENU_LOAD 6
-/* DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD. */
-#define DKRT_HOST_MENU_LOAD_N 7
 /* DK_POPUP of the DIGIKIT menu: the title of the last dialog the menu opened. */
 #define DKRT_HOST_MENU_POPUP 8
 /* DK_POPUP_TEXT of the DIGIKIT menu: the text of the last dialog the menu opened. */
 #define DKRT_HOST_MENU_POPUP_TEXT 9
 /* DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened. */
 #define DKRT_HOST_MENU_POPUPS 10
-/* DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes). */
-#define DKRT_HOST_MENU_ABOUT 11
-/* DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT. */
-#define DKRT_HOST_MENU_ABOUT_N 12
-/* DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes). */
-#define DKRT_HOST_MENU_PANEL 13
-/* DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL. */
-#define DKRT_HOST_MENU_PANEL_N 14
-/* DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes). */
-#define DKRT_HOST_MENU_MEM 15
-/* DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM. */
-#define DKRT_HOST_MENU_MEM_N 16
-/* TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row. */
+/* The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows. */
 #define DKRT_HOST_MENU_TICK 17
-/* DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran. */
-#define DKRT_HOST_MENU_APPLIES 21
-/* LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads. */
+/* What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order. */
 #define DKRT_HOST_MENU_LOADED 24
-/* DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes). */
-#define DKRT_HOST_MENU_LINES 25
 /* DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew. */
 #define DKRT_HOST_MENU_REDRAWS 26
 /* DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime. */
 #define DKRT_HOST_MENU_POLLS 27
 /* DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read. */
 #define DKRT_HOST_MENU_HEALTH 28
-/* DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4). */
-#define DKRT_HOST_MENU_HEALTH_MENU 29
 /* DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them). */
 #define DKRT_HOST_DSP_RANGES 30
 #define DKRT_HOST_COUNT 31
 
 /* Result codes (negative = error), from [load.status] of sdk/sdk.toml. Additive: a code is never renumbered. */
-#define DKRT_E_NOT_FOUND (-1)            /* no store, or no such file or module */
+#define DKRT_E_NOT_FOUND (-1)            /* no store, file, module or other item with this name or number; or a call that works only in init came too late */
 #define DKRT_E_BAD_STORE (-2)            /* store header or table check failed */
 #define DKRT_E_READ (-3)                 /* the firmware's block read failed */
 #define DKRT_E_SHA (-4)                  /* store file hash or .dkm sha256 does not match */
@@ -231,9 +247,9 @@
 #define DKRT_E_INIT (-9)                 /* init returned non-zero */
 #define DKRT_E_LOADED (-10)              /* a module of that name is loaded */
 #define DKRT_E_BUSY (-12)                /* a task is still inside the module, or the store is in use, or a table row is not free (try again) */
-#define DKRT_E_TOO_BIG (-13)             /* larger than the staging buffer */
+#define DKRT_E_TOO_BIG (-13)             /* larger than the staging buffer, the given buffer or the path limit */
 #define DKRT_E_TABLE_FULL (-14)          /* no free module record, or no free row in a platform table */
-#define DKRT_E_LOST (-15)                /* the sample backing was lost and the reload failed */
+#define DKRT_E_LOST (-15)                /* the sample backing was lost and the reload failed; or a file listing ended after 10 seconds without a poll */
 #define DKRT_E_POOL (-16)                /* the sample pool is full */
 #define DKRT_E_CHANGED (-17)             /* the data changed since it was read */
 #define DKRT_E_EXISTS (-18)              /* the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table */
@@ -242,10 +258,10 @@
 #define DKRT_E_REG_DEVICE (-21)          /* the records are for another device */
 #define DKRT_E_TYPE_RANGE (-22)          /* machine type outside the range, or bad clone_of */
 #define DKRT_E_TYPE_USED (-23)           /* the type number is in use */
-#define DKRT_E_PARAM_FULL (-24)          /* no free reserved parameter row */
+#define DKRT_E_PARAM_FULL (-24)          /* no free reserved parameter row, or the machine has more words than the device has knob positions */
 #define DKRT_E_PAGE_FULL (-25)           /* no free reserved page row (Digitone II) */
 #define DKRT_E_TYPE_IN_USE (-26)         /* reserved (hot reload is archived); never returned */
-#define DKRT_E_DECL_ID (-27)             /* a builder call names a machine or effect id that the keys table of the header lacks */
+#define DKRT_E_DECL_ID (-27)             /* the module declares machines or effects that the keys table of the header does not list */
 #define DKRT_E_DECL_USES (-28)           /* init declared more machine, param or page rows than the [uses] counts of the header say */
 #define DKRT_E_FX_ID_DUP (-29)           /* reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned */
 #define DKRT_E_NO_DSP (-30)              /* DSP code in the file, no DSP loader in the image */
@@ -262,12 +278,12 @@
 #define DKRT_E_CARD_BUSY (-43)           /* a card transfer is in flight */
 #define DKRT_E_SAFE_MODE (-44)           /* this boot is in safe mode: no module was loaded */
 #define DKRT_E_BOOT_ONLY (-45)           /* the module set is fixed after the boot hook: a service that must start at boot cannot load now, restart the device to load it (a reload of a loaded module is the only later load) */
-#define DKRT_E_RANGE (-46)               /* a card write outside the store range */
+#define DKRT_E_RANGE (-46)               /* a value is out of range, for example a card write outside the store, a track or a sink channel */
 #define DKRT_E_CARD_RO (-47)             /* the card's store area is not ours and not blank */
-#define DKRT_E_CONTRACT (-48)            /* the module needs another runtime version than this one (another major or minor, or a higher patch) */
+#define DKRT_E_CONTRACT (-48)            /* an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
 #define DKRT_E_TABLE (-49)               /* the runtime's tables failed their check */
 #define DKRT_E_MISSING (-73)             /* the service is not in the image (the module that provides it is not loaded) */
-#define DKRT_E_DECL_FULL (-74)           /* init made more builder calls than the record limit allows */
+#define DKRT_E_DECL_FULL (-74)           /* the module declares more than the device has rows or slots for */
 #define DKRT_E_PLAN_KIND (-75)           /* the boot plan refused the module: a record kind of its header table has no owning service */
 #define DKRT_E_PLAN_OWNER (-76)          /* the boot plan refused the module: another module owns the kind, slot or hook site it takes */
 #define DKRT_E_PLAN_KEY (-77)            /* the boot plan refused the module: another module of the selection has the same key for a kind */
@@ -276,12 +292,17 @@
 #define DKRT_E_SVC_ABI (-81)             /* a service file was built for another runtime ABI (its header word H_SVC_ABI differs from the runtime's fingerprint) */
 #define DKRT_E_HOOK_STOCK (-82)          /* a hook site of a service does not hold the stock bytes the bind recorded (another firmware, or a patched site): the service is refused before its init */
 #define DKRT_E_RELOAD_PLAYING (-83)      /* reload refused: the sequencer plays or is paused (or the firmware's transport state cannot be read) */
-#define DKRT_E_RELOAD_MENUS (-84)        /* reload refused: the module built menus of its own */
+#define DKRT_E_RELOAD_MENUS (-84)        /* reload refused: the SETTINGS page of the module is open */
 #define DKRT_E_RELOAD_ROUTED (-85)       /* reload refused: a service cannot give back the module's state now */
 #define DKRT_E_RELOAD_KEYS (-86)         /* reload refused: the new file lacks a key of the file it replaces */
-#define DKRT_E_RELOAD_RETAINED (-87)     /* reload refused: the DSP loader holds a module it could not release; restart the device */
+#define DKRT_E_RELOAD_RETAINED (-87)     /* restart needed: a module or service could not be released; restart the device */
 #define DKRT_E_MEMORY_DAMAGED (-92)      /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
 #define DKRT_E_PTR_RANGE (-93)           /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
+#define DKRT_E_CLAIMED (-94)             /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
+#define DKRT_E_PEER_NOT_READY (-95)      /* peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
+#define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
+#define DKRT_E_HELD (-99)                /* a mode key (TRK, FUNC or PAGE) is held, so the knob was not turned; a set or a received value lands */
+#define DKRT_E_UNMAPPABLE (-101)         /* the knob cannot be mapped: it is a Trig or MIDI knob, or no knob */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */
@@ -545,9 +566,10 @@ typedef struct DkrtDiag {
 /* dkrt_module_header result: what the DIGIKIT menu shows of a .dkm header. The layout only grows at the end. */
 typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
+    uint32_t needs_runtime;                      /* the runtime version the file needs, when this runtime does not load it; 0 else */
 } DkrtModuleHeader;
 
-/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set. */
+/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set. */
 typedef struct DkrtScan {
     uint8_t path[64];                            /* store path, NUL-terminated, for example modules/dyn-demo.dkm */
     uint32_t first;                              /* first sector (relative to the store) */
@@ -560,6 +582,12 @@ typedef struct DkrtScan {
     uint32_t need_dsp_align;
     uint32_t claims_n;                           /* valid entries of claims */
     DkrtClaim claims[DKRT_SCAN_CLAIMS];          /* the module's claims on counted pools (its USES, the voice and effect rows of its DSP section) */
+    uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch (the file header's word); valid when SCAN_NEEDS is set */
+    uint8_t kind;                                /* SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set */
+    uint8_t category;                            /* SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type) */
+    uint8_t author[DKRT_SCAN_AUTHOR];            /* the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set */
+    uint8_t name[DKRT_SCAN_NAME];                /* the module's name as a person reads it, NUL padded; empty for a file without a NAME entry, valid when SCAN_NEEDS is set */
+    uint8_t pad[2];                              /* 0: the struct is a multiple of 4 bytes */
 } DkrtScan;
 
 /* The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short pool (its owner and name hashes, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text. */
@@ -749,9 +777,10 @@ _Static_assert(offsetof(DkrtDiag, ram_kept) == 64, "DkrtDiag.ram_kept");
 _Static_assert(offsetof(DkrtDiag, dsp_crumb) == 68, "DkrtDiag.dsp_crumb");
 _Static_assert(offsetof(DkrtDiag, fault_rows) == 72, "DkrtDiag.fault_rows");
 _Static_assert(offsetof(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_text");
-_Static_assert(sizeof(DkrtModuleHeader) == 4, "DkrtModuleHeader size");
+_Static_assert(sizeof(DkrtModuleHeader) == 8, "DkrtModuleHeader size");
 _Static_assert(offsetof(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
-_Static_assert(sizeof(DkrtScan) == 196, "DkrtScan size");
+_Static_assert(offsetof(DkrtModuleHeader, needs_runtime) == 4, "DkrtModuleHeader.needs_runtime");
+_Static_assert(sizeof(DkrtScan) == 240, "DkrtScan size");
 _Static_assert(offsetof(DkrtScan, path) == 0, "DkrtScan.path");
 _Static_assert(offsetof(DkrtScan, first) == 64, "DkrtScan.first");
 _Static_assert(offsetof(DkrtScan, size) == 68, "DkrtScan.size");
@@ -763,6 +792,12 @@ _Static_assert(offsetof(DkrtScan, need_dsp_area) == 88, "DkrtScan.need_dsp_area"
 _Static_assert(offsetof(DkrtScan, need_dsp_align) == 92, "DkrtScan.need_dsp_align");
 _Static_assert(offsetof(DkrtScan, claims_n) == 96, "DkrtScan.claims_n");
 _Static_assert(offsetof(DkrtScan, claims) == 100, "DkrtScan.claims");
+_Static_assert(offsetof(DkrtScan, version) == 196, "DkrtScan.version");
+_Static_assert(offsetof(DkrtScan, kind) == 200, "DkrtScan.kind");
+_Static_assert(offsetof(DkrtScan, category) == 201, "DkrtScan.category");
+_Static_assert(offsetof(DkrtScan, author) == 202, "DkrtScan.author");
+_Static_assert(offsetof(DkrtScan, name) == 218, "DkrtScan.name");
+_Static_assert(offsetof(DkrtScan, pad) == 238, "DkrtScan.pad");
 _Static_assert(sizeof(DkrtFitRow) == 100, "DkrtFitRow size");
 _Static_assert(offsetof(DkrtFitRow, wont) == 0, "DkrtFitRow.wont");
 _Static_assert(offsetof(DkrtFitRow, short_owner) == 4, "DkrtFitRow.short_owner");
@@ -772,7 +807,7 @@ _Static_assert(offsetof(DkrtFitRow, short_free) == 16, "DkrtFitRow.short_free");
 _Static_assert(offsetof(DkrtFitRow, reason) == 20, "DkrtFitRow.reason");
 _Static_assert(offsetof(DkrtFitRow, brief) == 60, "DkrtFitRow.brief");
 _Static_assert(offsetof(DkrtFitRow, mem) == 92, "DkrtFitRow.mem");
-_Static_assert(sizeof(DkrtFitOut) == 3228, "DkrtFitOut size");
+_Static_assert(sizeof(DkrtFitOut) == 12828, "DkrtFitOut size");
 _Static_assert(offsetof(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 _Static_assert(offsetof(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 _Static_assert(offsetof(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");
@@ -785,7 +820,7 @@ void dkrt_status(DkrtStatus *out);
 /* Load the module at store path (NUL-terminated). Only at boot: after it, E_BOOT_ONLY. */
 int32_t dkrt_load(const uint8_t *path);
 
-/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD, path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
+/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD (a load or an unload may carry LIVE_MORE: more jobs of the same change follow; without it, or when it does not end OK, the job ends by taking down the services nothing needs that may leave; so does a later load or unload that is refused here, other than with E_BUSY), path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
 int32_t dkrt_live(uint32_t op, const uint8_t *path);
 
 /* Fill out: the phase, result and step of the live job and whether the module was torn down. */
@@ -799,6 +834,9 @@ int32_t dkrt_fx(uint32_t index, DkrtFx *out);
 
 /* Resident query v1. UI task only, synchronous. Use the provider's typed wrapper. E_MISSING means the provider or facet is absent, E_CONTRACT an incompatible provider or invalid call, E_CONTEXT outside the UI task, E_BUSY for a nested call. */
 int32_t dkrt_service_query(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
+
+/* Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged (its E_MISSING is E_NOT_FOUND, as in a query) and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was. */
+int32_t dkrt_service_command(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
 
 /* CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most. */
 void dkrt_health(DkrtHealth *out);
@@ -832,6 +870,12 @@ uint32_t dkrt_phase(void);
 
 /* The owner id of a module context (`dk_module_ctx *`): the record index of a content module or of a service file, the same number the unload observers get. A negative code (E_CONTRACT) for a pointer that is not the live context of a loaded module or service file. */
 int32_t dkrt_ctx_owner(uintptr_t ctx);
+
+/* Called by core/ui before it calls code of a module or service file (a view's draw, a timer, a dialog's done): the record `owner` (the number `dkrt_ctx_owner` gave) is the running source, in the callback phase, so what the code logs, the calls that check their caller (the sequencer's claim, the sink channels) and a fault record name that module and not core/ui. Returns what ran before, for `dkrt_owner_leave`. A number that is no record index changes nothing. UI task. */
+uint32_t dkrt_owner_enter(uint32_t owner);
+
+/* Gives back what `dkrt_owner_enter` returned: the source and phase that ran before. Calls nest: each leave restores the enter it pairs with. */
+void dkrt_owner_leave(uint32_t prev);
 
 /* A module record is held (the DIGIKIT menu calls it with the module's `menu` function while the module's SETTINGS page is open): the module record whose loaded range holds `code`, else `data`, owns one more hold, and the page's rows point into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the hold is released. core/ui does not call it: a menu that a module built with dk_ui_menu_new is detached when the module unloads. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect. */
 void dkrt_menu_built(uintptr_t code, uintptr_t data);
@@ -919,6 +963,27 @@ int32_t dkrt_aux_wait(void);
 
 /* Called by core/ui at the end of the SETTINGS rebuild (the `ui.settings_rows` hook of the system package): the package adds its rows to the stock menu `settings_menu` (the menu object the rebuild's hook gets) with dk_ui_stock_row. With no package, a package built before the hook, or a null hook entry, it does nothing: the stock menu stays as it is. */
 void dkrt_ui_settings_rows(uint8_t *settings_menu);
+
+/* Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE), before dkrt_ui_text_init: the bytes the package's page state needs, as the package's own build sizes it (so a device and a host each get their own size, and no number is kept in step by hand). core/ui gives each text page that many bytes, only for text pages, and writes the number into the slot's first word. 0 when there is no `ui.text_page` hook (no package: host and dev images only); core/ui then refuses the page. */
+uint32_t dkrt_ui_text_slot_bytes(void);
+
+/* Called by core/ui when it makes a text page (DK_UI_TEXT_PAGE): the package's scroll view is made in `slot`, the text page slot of the menu, whose first word is its size in bytes (what dkrt_ui_text_slot_bytes answered). 0, or E_CONTRACT when the slot is null or smaller than the package's state (nothing is written then), or E_NOT_FOUND when there is no `ui.text_page` hook (no package: host and dev images only; a package on a device always has it, the boot refuses one without). core/ui refuses to make the page and logs it. Safe to call again. */
+int32_t dkrt_ui_text_init(uint8_t *slot);
+
+/* The page of `slot` is `count` rows and the screen holds `fit`: the top stays, kept valid. Safe on every draw. Does nothing for a slot the package refuses (size word) or with no hook. */
+void dkrt_ui_text_rows(uint8_t *slot, uint32_t count, uint32_t fit);
+
+/* The page of `slot` goes back to its first row. */
+void dkrt_ui_text_to_top(uint8_t *slot);
+
+/* The first row shown by the page of `slot` (0 for a slot the package refuses or with no hook). */
+uint32_t dkrt_ui_text_top(const uint8_t *slot);
+
+/* A firmware key for the page of `slot`: `key` the logical key of its panel code, `flags` the event's flag word, `now` the block clock. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED. */
+uint32_t dkrt_ui_text_key(uint8_t *slot, uint32_t now, uint32_t key, uint32_t flags);
+
+/* A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED. */
+uint32_t dkrt_ui_text_turn(uint8_t *slot, uint32_t now, int32_t delta, uint32_t coarse);
 
 /* Called by core/ui: the name of the loaded record `owner` (the number `dkrt_ctx_owner` gave: a content module or a service file) into `out`, 32 bytes, NUL padded, as the file's header has it. core/ui keys the SETTINGS rows of an owner by it. OK, or E_NOT_FOUND for a record that is not loaded, with no package, or with a package built before the entry. */
 int32_t dkrt_record_name(uint32_t owner, uint8_t *out);

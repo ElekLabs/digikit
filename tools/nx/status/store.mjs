@@ -52,6 +52,6 @@ export class SampleStore {
         }
       }
     }
-    return out.sort((a, b) => a.at - b.at);
+    return out.toSorted((a, b) => a.at - b.at);
   }
 }

@@ -20,7 +20,8 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function fixture() {
+/** Mono renders have one plot to draw in a comparison, stereo two: a case that is not about channels asks for mono. */
+function fixture(channels = 2) {
   const dir = mkdtempSync(path.join(tmpdir(), 'dk-audio-'));
   dirs.push(dir);
   const source = (samples: number[], hash = 'a'): RenderedCase => ({
@@ -31,7 +32,7 @@ function fixture() {
     workload: { sha256: hash.repeat(64), seed: 1, settings: { inputSha256: 'c'.repeat(64) } },
     build: { rigSha256: '1'.repeat(64), linkedSha256: '2'.repeat(64) },
     cost: { blocks: 1, instructionUnit: 'rig-instruction', worstBlock: 1, worstSteady: 1 },
-    pcm: { rate: 48000, channels: 2, samples },
+    pcm: { rate: 48000, channels, samples },
   });
   const save = (name: string, samples: number[], emit: AudioExport[], hash?: string) =>
     writeAudioRender(source(samples, hash), path.join(dir, name), new Set(emit));
@@ -125,7 +126,7 @@ test('a manifest cannot silently use a replaced WAV', () => {
 });
 
 test('portable audio omits a WAV replaced after comparison', () => {
-  const { dir, save } = fixture();
+  const { dir, save } = fixture(1);
   const a = save('a', [0.25, 0.25], ['wav', 'json']);
   const b = save('b', [0.5, 0.5], ['wav', 'json']);
   const { file } = writeAudioComparison(a.files.json!, b.files.json!, path.join(dir, 'ab'));

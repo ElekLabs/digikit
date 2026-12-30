@@ -1,19 +1,16 @@
 //! The state a reload of the service carries (`State` of the owner) over a `FakeCore`: the sticky map keeps the numbers, a row that reads MISSING is held again at the start of the
 //! next copy and keeps its number away from a new machine, and bytes that do not parse leave the copy as a first start makes it.
-use core::mem::MaybeUninit;
 use dkrt_abi::provider::State;
 use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
-use dkrt_svc_machines::assign::{map_used, resolve, SETTING};
-use dkrt_svc_machines::carry::BYTES;
 use dkrt_svc_machines::machines::Machines;
+use dkrt_svc_machines::type_numbers::carry::BYTES;
 use dkrt_svc_rows::rows_info::w as r;
-use dkrt_test_support::{start_in_as_service, FakeCore, SettleBacking};
-use std::sync::Mutex;
+use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, SettleBacking};
 
-/// The tests drive the statics of the crate (`DKRT_ASSIGN`, `DKRT_MF_TAB`).
-static TURN: Mutex<()> = Mutex::new(());
+/// The stored key of the map.
+const SETTING: &[u8] = b"machines.types";
 
 const A: u32 = 0x00aa_00;
 const B: u32 = 0x00bb_00;
@@ -64,11 +61,8 @@ fn core() -> FakeCore {
     c
 }
 
-fn started(core: &FakeCore) -> Box<Machines> {
-    let mut slot = Box::new(MaybeUninit::<Machines>::uninit());
-    start_in_as_service::<Machines>(core, &mut slot).expect("starts");
-    // SAFETY: `start_in` wrote the whole value
-    unsafe { Box::from_raw(Box::into_raw(slot) as *mut Machines) }
+fn started(core: &FakeCore) -> OwnerBox<Machines> {
+    start_boxed::<Machines>(core).expect("starts")
 }
 
 fn selection(backing: &mut SettleBacking, keys: &[u32]) -> SettleCtx {
@@ -85,10 +79,9 @@ fn settle(owner: &mut Machines, core: &FakeCore, keys: &[u32]) {
     dkrt_abi::provider::Provider::<FakeCore>::settle(owner, core, &selection(&mut backing, keys));
 }
 
-fn number(core: &FakeCore, key: u32) -> u32 {
+fn number(owner: &Machines, core: &FakeCore, key: u32) -> u32 {
     core.boot_index.set(0);
-    // SAFETY: the test holds the turn
-    unsafe { resolve(core, key) }
+    owner.numbers().resolve(core, key)
 }
 
 fn export(owner: &mut Machines, core: &FakeCore) -> Vec<u8> {
@@ -99,11 +92,14 @@ fn export(owner: &mut Machines, core: &FakeCore) -> Vec<u8> {
 }
 
 /// A copy that numbered A and B, with the settings key it saved gone (a store that refused the write, or was erased): the carry is the only record of the numbers.
-fn old_copy() -> (Box<Machines>, FakeCore) {
+fn old_copy() -> (OwnerBox<Machines>, FakeCore) {
     let core = core();
     let mut owner = started(&core);
     settle(&mut owner, &core, &[A, B]);
-    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
+    assert_eq!(
+        (number(&owner, &core, A), number(&owner, &core, B)),
+        (first(), first() + 1)
+    );
     (owner, core)
 }
 
@@ -116,9 +112,10 @@ fn reads_missing(core: &FakeCore, k: u32) -> bool {
 
 #[test]
 fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
     let bytes = export(&mut old, &old_core);
+    drop(old);
     assert_eq!(bytes.len(), BYTES);
     // the next copy: a new core without the settings key, the modules in another order
     let core = core();
@@ -126,21 +123,30 @@ fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
     let mut owner = started(&core);
     State::<FakeCore>::import(&mut *owner, &core, Some(&bytes)).expect("takes the carry");
     settle(&mut owner, &core, &[B, A]);
-    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
-    assert_eq!(map_used(), 2);
+    assert_eq!(
+        (number(&owner, &core, A), number(&owner, &core, B)),
+        (first(), first() + 1)
+    );
+    assert_eq!(owner.numbers().map_used(), 2);
     // the plan after it reads the settings key again, which the carried plan saved
     settle(&mut owner, &core, &[B, A]);
-    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
+    assert_eq!(
+        (number(&owner, &core, A), number(&owner, &core, B)),
+        (first(), first() + 1)
+    );
 }
 
 #[test]
 fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
-    // A's module is down for the reload: its number reads MISSING
-    // SAFETY: the image has the registry
-    unsafe { old.hold_missing_for_test(&old_core, 0) };
+    // A's module is down for the reload: its number reads MISSING. The carry that names row 0 (the last word, one bit for each row) holds the row, as the start of a copy does
+    let mut held = export(&mut old, &old_core);
+    *held.last_mut().expect("the carry has bytes") |= 1;
+    State::<FakeCore>::import(&mut *old, &old_core, Some(&held)).expect("takes the carry");
+    assert!(reads_missing(&old_core, 0));
     let bytes = export(&mut old, &old_core);
+    drop(old);
     let core = core();
     let mut owner = started(&core);
     assert!(!reads_missing(&core, 0));
@@ -155,9 +161,9 @@ fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
     );
     // a new machine C comes while A is not there: it takes the lowest number no entry references, not A's
     settle(&mut owner, &core, &[B, 0x00cc_00]);
-    assert_eq!(number(&core, B), first() + 1);
+    assert_eq!(number(&owner, &core, B), first() + 1);
     assert_eq!(
-        number(&core, 0x00cc_00),
+        number(&owner, &core, 0x00cc_00),
         first() + 2,
         "A's number is not given away"
     );
@@ -165,9 +171,10 @@ fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
 
 #[test]
 fn a_carry_that_does_not_parse_or_is_absent_starts_as_a_first_start() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
     let (mut old, old_core) = old_copy();
     let bytes = export(&mut old, &old_core);
+    drop(old);
     let mut held_row = bytes.clone();
     // a row past the machine rows
     held_row[4 * MAP_N..].copy_from_slice(&(1u32 << 31).to_be_bytes());
@@ -187,10 +194,10 @@ fn a_carry_that_does_not_parse_or_is_absent_starts_as_a_first_start() {
         // no map was taken: the plan numbers from the (empty) settings key as a boot does
         settle(&mut owner, &core, &[B]);
         assert_eq!(
-            number(&core, B),
+            number(&owner, &core, B),
             first(),
             "B is the first machine of an empty map"
         );
-        assert_eq!(map_used(), 1);
+        assert_eq!(owner.numbers().map_used(), 1);
     }
 }

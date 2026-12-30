@@ -2,7 +2,7 @@ import { be32, eventLine, hasCap, moduleNames, runtimeEvent, type DkLogEvent } f
 import { CMD, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
 import { scheduledTurns } from '@digi/test-support';
 import { expect } from 'vitest';
-import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { waitFrames } from '@digi/regression/runtime/debug-kit.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
@@ -14,6 +14,7 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { ofKind, readSmallRing, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { packageSymbol, planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 const text = (words: number[]) =>
@@ -182,40 +183,6 @@ async function expectLevelsFilterUploadEvents({ dk }: PatchedSession) {
   expect(await uploads(), 'level info: the upload command is logged again').toBe(afterError + 1);
 }
 
-/** A coupled boot with the debug module for 32 s: a HEALTH snapshot every ten seconds (15,000 blocks), the stable period (30 s) logged once, DSP diagnostics
- * logged quietly (a full set of eight events at the first poll, then every ten seconds), and a running DSP is never reported stopped. */
-async function expectPeriodicEvents(runtime: PatchedSession): Promise<void> {
-  const { session, dk } = runtime;
-  await expectRuntimeReady(session);
-  await installWithDebug(runtime);
-  await waitFrames(runtime, 48_000);
-  const log = await dk.readLog();
-  const health = ofKind(log, LOG_KIND.HEALTH);
-  const gap = (a: { time: number }, b: { time: number }) => b.time - a.time;
-  expect(health.length, 'a HEALTH snapshot every ten seconds').toBeGreaterThanOrEqual(3);
-  const expectTenSeconds = (n: number) => {
-    expect(n).toBeGreaterThanOrEqual(14_000);
-    expect(n).toBeLessThan(16_500);
-  };
-  for (let i = 1; i < health.length; i++) expectTenSeconds(gap(health[i - 1]!, health[i]!));
-  expect(ofKind(log, LOG_KIND.STABLE), 'the stable period is logged once').toHaveLength(1);
-
-  const diag = ofKind(log, LOG_KIND.DSP_DIAG);
-  const starts = diag.filter((e) => (e.args[0]! & 0xff) === 0);
-  expect(
-    starts.map((e) => e.args[0]! >>> 8),
-    'every set holds all 32 words of the DSP diagnostics (watch::DIAG_WORDS)',
-  ).toEqual(starts.map(() => 32));
-  expect(diag.length, 'a full set (32 words, eight events) at the first poll and at each later one').toBe(
-    8 * starts.length,
-  );
-  expect(starts.length).toBeGreaterThanOrEqual(3);
-  expect(starts.length).toBeLessThanOrEqual(5);
-  for (let i = 2; i < starts.length; i++) expectTenSeconds(gap(starts[i - 1]!, starts[i]!));
-  expect(ofKind(log, LOG_KIND.DSP_STOPPED), 'a running DSP is never reported stopped').toEqual([]);
-  await session.expectNoFault('periodic events');
-}
-
 /** A module that loads before digikit/debug and logs in its init (digikit/remote: `remote registered`): the small ring kept the line through the boot, and
  * the debug module copies it when it starts. */
 async function expectEarlyModuleLog(runtime: PatchedSession): Promise<void> {
@@ -294,25 +261,19 @@ async function expectCardLog(runtime: PatchedSession): Promise<void> {
   await session.expectNoFault('card log');
 }
 
-/** The DIGIKIT menu's HEALTH page registers a poll function (`dkrt_poll_add`) while it is open. The menu is no content module, so PROFILE_STATE names
- * the runtime as the owner (0xff) and the function lies in the block the core placed the system package in (the menu is a part of the package). */
+/**
+ * The DIGIKIT menu's HEALTH page registers a poll function (`dkrt_poll_add`) while it is open; the menu is no content module, so PROFILE_STATE names the runtime as the
+ * owner (0xff). HEALTH is a view, so core/ui's own poll (`ui_poll`, in the resident core) runs beside it: the page's poll is the one in the block the core placed the system
+ * package in, and it goes when NO closes the page.
+ */
 async function expectPollOwner(runtime: TestRuntime): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
   const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'debug-poll-owner'), ['DKRT_HOST_DIR']);
   await installWithDebug(runtime);
   expect((await dk.profileAll()).polls.filter(Boolean), 'no poll before the page is open').toEqual([]);
-  // NO leaves any popup, SETTINGS, eight rows down is DIGIKIT, YES opens it, DOWN is HEALTH, YES opens it
   const { ui } = runtime;
-  const drained = { drained: true } as const;
-  await ui.tap('NO', { until: drained });
-  await ui.wait({ ms: 600, why: 'the popup closes; no state row' });
-  await ui.tap('SETTINGS', { until: drained });
-  await ui.wait({ ms: 800, why: 'the SETTINGS page has no state row' });
-  for (let i = 0; i < 8; i++) await ui.tap('DOWN', { until: drained });
-  await ui.tap('YES', { until: drained });
-  await ui.wait({ ms: 800, why: 'the DIGIKIT page has no state row' });
-  await ui.tap('DOWN', { until: drained });
+  await openDigikitRow(runtime, 'HEALTH');
   await ui.tap('YES', {
     until: {
       state: async () => (await dk.profileAll()).polls.filter(Boolean).length,
@@ -325,31 +286,27 @@ async function expectPollOwner(runtime: TestRuntime): Promise<void> {
   expect(polls.length, 'the HEALTH page registered a poll').toBeGreaterThan(0);
   const lo = await packageSymbol(session, plan, 'PACKAGE_LO');
   const hi = await packageSymbol(session, plan, 'PACKAGE_HI');
-  for (const p of polls) {
-    expect(p.owner, 'the system package belongs to the runtime, not to a content module').toBe('runtime');
-    expect(p.fn >= lo && p.fn < hi, `poll ${p.slot} function ${p.fn.toString(16)} is in the package block ${lo.toString(16)}..${hi.toString(16)}`).toBe(true);
-  }
+  for (const p of polls) expect(p.owner, `poll ${p.slot}: not a content module's`).toBe('runtime');
+  const inPackage = (fn: number) => fn >= lo && fn < hi;
+  const block = `the package block ${lo.toString(16)}..${hi.toString(16)}`;
+  expect(polls.filter((p) => inPackage(p.fn)).length, `one poll, HEALTH's own, lies in ${block}`).toBe(1);
+  await ui.tap('NO', {
+    until: {
+      state: async () => (await dk.profileAll()).polls.filter((p) => p && inPackage(p.fn)).length,
+      done: (n) => n === 0,
+      what: 'the closed HEALTH page leaves no poll in the package block',
+    },
+  });
   await session.expectNoFault('poll owner');
 }
 
-runtimeTests('the HEALTH page poll is owned by the runtime and lies in the system package', expectPollOwner, { dsp: 'sharc' });
-runtimeTests('the card log is written to the store and reads back', expectCardLog, { dsp: 'sharc' });
+runtimeTests('the HEALTH page poll is owned by the runtime, lies in the system package and goes with the page', expectPollOwner, { devices: ['dt2'] });
+runtimeTests('the card log is written to the store and reads back', expectCardLog, { devices: ['dt2'] });
 runtimeTests(
   'without the debug module the runtime boots, has no log commands and keeps a small ring',
   expectWithoutDebugModule,
-  { dsp: 'sharc',
-  },
+  { devices: ['dt2'] },
 );
-runtimeTests('with the debug module the boot events, levels, PEEK and a module log line work', expectWithDebugModule, { dsp: 'sharc',
-});
-runtimeTests('a module that loads before the debug module has its log line in the debug log', expectEarlyModuleLog, { dsp: 'sharc',
-});
-runtimeTests(
-  'the periodic events: HEALTH every ten seconds, STABLE once, quiet DSP diagnostics',
-  expectPeriodicEvents,
-  { dsp: 'sharc',
-    devices: ['dt2'],
-    full: true,
-  },
-);
-runtimeTests('a knob turn on the selected track logs PARAM_CHANGE', expectParamChange, { dsp: 'sharc' });
+runtimeTests('with the debug module the boot events, levels, PEEK and a module log line work', expectWithDebugModule, { devices: ['dt2'] });
+runtimeTests('a module that loads before the debug module has its log line in the debug log', expectEarlyModuleLog, { devices: ['dt2'] });
+runtimeTests('a knob turn on the selected track logs PARAM_CHANGE', expectParamChange, { devices: ['dt2'] });

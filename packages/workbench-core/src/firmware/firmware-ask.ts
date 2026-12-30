@@ -1,8 +1,8 @@
 // What the device on a session says of itself: SoftwareVersion (the stock firmware and the runtime both answer it) and INFO (the runtime only).
 // Pure over the session, so the page, the headless run against the emulator and the tests ask the same way.
 import { fmtVersion, type DkSession } from '@digi/dk-session';
-import { parseSoftwareVersion, RPC_SOFTWARE_VERSION } from '../transfer/connection-core';
-import type { Answer } from './firmware-core';
+import { parseSoftwareVersion, RPC_SOFTWARE_VERSION } from '../transfer/connection-core.ts';
+import type { Answer } from './firmware-core.ts';
 
 /** The model INFO names (a device id), when the runtime answered. Throws when neither answers. */
 export async function askSession(s: Pick<DkSession, 'rpc' | 'info'>): Promise<Answer & { model?: string }> {

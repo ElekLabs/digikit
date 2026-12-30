@@ -1,0 +1,23 @@
+[[import]]
+name = "dk_machine_page_set_turn_scale"
+service = "machines"
+provided = true
+wrapper = "fw"
+since = "0.15.0"
+context = "ui"
+sig = "i32 (u32 slot, u32 raw_per_step)"
+doc = "Makes an encoder of the page on the screen change its value in smaller steps, for example when your page is zoomed in. Call it in your `draw` function, each time: the next draw sets it back. The feel of the knob stays the same, only the size of a step changes. It does not apply to a turn that sets a p-lock."
+params = { slot = "the encoder, 0 to 7", raw_per_step = "the size of one step in raw units, from 1 to the usual step of the parameter (256 for whole units)" }
+returns = "0, or DK_PARAM_E_ARG when `slot` is above 7 or `raw_per_step` is not 1 to 256; the runtime also logs PARAM_REFUSED"
+
+[[import]]
+name = "dk_machine_show_sample_slot"
+service = "machines"
+provided = true
+wrapper = "fw"
+since = "0.11.1"
+context = "init"
+sig = "void (dk_machine *m)"
+doc = "The machine plays its track's own sample slot (with dk_sample_stock_open): its page shows the stock sample slot knob there, as the stock sample machine does (on the Digitakt II knob D, \"A001\", banks A on). No module parameter may sit on that knob. Does nothing on a device without the row."
+params = { m = "the machine" }
+returns = "nothing; a machine that never calls it shows no stock sample slot knob"

@@ -19,6 +19,7 @@ fn column(core: &FakeCore, at: u16) -> Vec<u8> {
 
 #[test]
 fn the_service_takes_one_row_with_the_routine_address_when_it_starts() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let _s = start_boxed::<Owner>(&core).expect("the start");
     let report = core.tables().tables().report().next().unwrap();
@@ -29,6 +30,7 @@ fn the_service_takes_one_row_with_the_routine_address_when_it_starts() {
 
 #[test]
 fn the_table_clears_the_row_when_the_service_stops_and_the_service_writes_no_vacant_value() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     // `stop` of the service changes no row: the table does it
@@ -41,6 +43,7 @@ fn the_table_clears_the_row_when_the_service_stops_and_the_service_writes_no_vac
 
 #[test]
 fn an_image_without_the_table_refuses_the_start() {
+    let _g = dkrt_test_support::contract::locked();
     let core = FakeCore::new();
     assert_eq!(start_boxed::<Owner>(&core).err(), Some(E_MISSING));
 }
@@ -57,6 +60,7 @@ fn other_service_holds(core: &FakeCore, n: u32) {
 
 #[test]
 fn a_shared_table_admits_the_service_while_a_row_is_left_and_a_second_copy_is_refused() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     other_service_holds(&core, ROWS as u32 - 1);
     let _first = start_boxed::<Owner>(&core).expect("the last row");
@@ -69,6 +73,7 @@ fn a_shared_table_admits_the_service_while_a_row_is_left_and_a_second_copy_is_re
 
 #[test]
 fn a_table_with_no_row_left_refuses_the_start() {
+    let _g = dkrt_test_support::contract::locked();
     let core = core_with_table();
     other_service_holds(&core, ROWS as u32);
     assert_eq!(start_boxed::<Owner>(&core).err(), Some(E_TABLE_FULL));

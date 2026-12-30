@@ -24,6 +24,25 @@ flash map, expansion region), [20](findings/20-patch-toolchains.md) (toolchains)
 
 Run every command from the repository root.
 
+### Two programs: `patchkit` and `patchkit-tools`
+
+`patchkit` holds what shapes a device byte or what a device test runs: `apply`, `pack`, `pack-all`, `build`, `objects`, `owners`,
+`gen`, `port`, `needs`, `decode`, `fit`, `records --json` and the rest of this document unless a section says otherwise.
+`patchkit-tools` (`packages/patchkit-tools`) holds the host commands that only read and report: `size`, `uses set`,
+`service-check`, `catalog-check`, `imports`, `coverage`, `records --problems`, `store dump`, `workbench-ts`,
+`wire`, `flash` and `syspkg install`. The split exists so that an edit of a report does not move the cache key of a device
+test (docs/plans/narrow-device-deps.md): the key of a live device test follows what cargo compiled into `patchkit`.
+
+```sh
+pnpm nx:pilot run patchkit-tools:cli        # builds dist/patchkit-tools/patchkit-tools (cached; takes seconds after patchkit)
+dist/patchkit-tools/patchkit-tools --root . catalog-check      # catalog ok: N module manifests, ...
+dist/patchkit-tools/patchkit-tools size --device st --no-drop-one
+```
+
+Run a command that moved with the old program and it fails: `patchkit size` prints "`patchkit size` moved to patchkit-tools"
+and exits 1. No package may depend on `patchkit-tools` (`mise run check:layers`, rule `host-tools`). A device test that must run
+one imports `tests/regression/runtime/patchkit-tools.ts`; its key then holds the tools binary.
+
 ### Prerequisites
 
 ```sh
@@ -89,6 +108,48 @@ mise run patch:mem -- core/rows core/rows --device dt2 --firmware 1.17    # byte
   after, and the SHARC+ listing of DSP sites. Its output contains disassembly of firmware code: keep it out of
   commits.
 
+### The canonical form of a Rust object
+
+A Rust object does not depend on where its code lives. The compiler names each function and static after its module path and numbers its
+constants in the order it meets them, so a move or a rename changes names and order though the code is the same, and the object, the packed
+file and every device test key that holds them would change with it. `patchkit build` therefore writes a Rust object in a canonical form
+(`packages/patchkit-build/src/build/canon.rs`, one owner, `Canonical::of`):
+
+- Sections are placed by kind, then the strictest alignment first, then by a fingerprint of their content and of what they point at
+  (colour refinement over the relocations, so a cycle of calls gives the same result as a chain). Sections that still share a fingerprint are
+  interchangeable (equal bytes, equal links, an automorphism of the links takes one to the other); they are told apart one at a time, so the
+  result does not depend on the order the compiler listed them. Sections that look alike from what they point at are first told apart by
+  who points at them (a static used twice by one function and two used once each). A group whose members are not interchangeable (a ring of
+  three equal functions beside a ring of six) is ordered by the leaf name of the section without its module path, then the compiler's
+  order, and the build prints one warning for the object that names two of them: a move of one of them may then give the object another
+  file (and re-key the tests that hold it); it never hides a change, and the build does not fail. A relocation that names a section the
+  object does not have (the build keeps no section of size 0, so the address of a static with no bytes is one), and a section of an
+  unknown kind, are errors, with the reason in the message.
+- A section the compiler named (`_R...` paths, `global.N`, `anon.N`) gets a name made of the fingerprint (`.text.@3fa9...`). A local symbol
+  with a mangled name is dropped, and a relocation that named it names its section, with the symbol's offset in the addend: the compiler
+  writes a call to a function through its symbol or through its section depending on which crate the caller is in, and the target is the
+  same. Exports, `#[no_mangle]` names, C and assembly symbols, undefined symbols and sections named after a symbol (`.text.dk_machine_add`,
+  `.bss.DKRT_ASSIGN`) keep theirs. The crate's name is part of every fingerprint, so two objects of two crates (a package and its part) never
+  give one name to two items.
+- The origin note `x.dko.origin.json` (the hash of the sources the file was built from and of the file itself) is written by every build and by the objects
+  store; see [layout](LAYOUT.md#the-objects-store).
+- The compiler's section names go to `x.dko.names.json` beside the object (`dksharc::dko::Names`, never part of a key or a pack). It records the
+  SHA-256 of the object file it was made for: a sidecar of another build, or none for a canonical object, is not used, and the reader shows the
+  canonical names and says so once on stderr. `Dko::named` gives the names back with the section order unchanged. The readers that show
+  names take them: the plan's symbols, `objdiff`, `owners`, `size` and `lines`.
+- The address map of a pack is split the same way. `<leaf>.addrmap.json` holds what a move leaves alone: kept names (exports, `no_mangle`,
+  C and assembly) with address and size, and canonical names (`@<hash>`) for the rest, so it is an input of the device test keys (a test looks
+  up a kept name, `serviceSymbol`, and a rename of one changes the map). `<leaf>.addrmap.names.json` (`dkaddrmap::AddrNames`, tied to the map
+  by the SHA-256 of its text, no input of any key) holds canonical name -> the compiler's readable name. The one reader per language joins
+  them: `AddrMap::read` (`patchkit addr`, so the Python tool `addrnames.py`) and `tools/devtools/addrmap-file.ts` (the profile
+  report, module cost, coverage). A map read without a matching names file shows the canonical names and says so once. The ship map of
+  `apply` is written with the readable names.
+- The compiler may still produce other code after a move (inlining, merged strings); the file then differs, as it should.
+
+`canon::GENERATION` is part of the source hash of a Rust object: raise it with every change of the form, which re-keys every Rust object.
+
+The path dev-dependencies of a crate are no part of an object: the staged manifest has no `[dev-dependencies]` table (cargo would need the manifests of crates that stage cannot copy), the source hash reads the manifests without them, and the pack inputs (`tools/nx/pack-inputs.mjs`) skip them. An edit of a dev-only crate does not re-key the object. After a move the object, the pack and the address map stay byte-identical; only the sidecar changes (and the hash of the sources in `<leaf>.addrmap.names.json`, which is no key input).
+
 ### Compare two objects after a move
 
 Cargo uses the staged dependency path when identifying a Rust crate. If a directory rename must preserve ColdFire object bytes, set `staged-dir = "old-name"` under `[package.metadata.patchkit]` in the moved dependency’s Cargo manifest. Use its previous directory name. Patchkit accepts ASCII letters, digits, hyphens and underscores. The E8 [byte manifest](../tools/nx/README.md#byte-manifests-for-repository-moves) verifies the resulting build.
@@ -140,15 +201,15 @@ c-symbol  dkrt_poll_set
 
 ### Size gate
 
-`patchkit size` reports the numbers that the runtime work is held to ([plan](plans/runtime-contract-and-lifecycle.md) section 11). It reads the stock firmware in `firmware/` (the newest one of each device that has a port; `--device dt2,dn2,st` selects, `--firmware FILE` names one) and the runtime object `runtime/core/build/runtime.dko.json` (`--runtime-object FILE`). It builds nothing. From a clean checkout, build the CLI with `pnpm nx:pilot run patchkit:cli` (it writes `dist/patchkit/patchkit`; run it again after patchkit sources change). The runtime object `runtime/core/build/runtime.dko.json` is committed, so a clean checkout has it (it is only as current as the last commit of that file). About 1 minute with all three devices, no emulator. `--device` takes the device short names `dt2`, `dn2`, `st` (it also filters `--firmware` files); an unknown flag or device is an error, and `--help` prints the usage.
+`patchkit-tools size` reports the numbers that the runtime work is held to ([plan](plans/runtime-contract-and-lifecycle.md) section 11). It reads the stock firmware in `firmware/` (the newest one of each device that has a port; `--device dt2,dn2,st` selects, `--firmware FILE` names one) and the runtime object `runtime/core/build/runtime.dko.json` (`--runtime-object FILE`). It builds nothing. From a clean checkout, build the CLI with `pnpm nx:pilot run patchkit:cli` (it writes `dist/patchkit/patchkit`; run it again after patchkit sources change). The runtime object `runtime/core/build/runtime.dko.json` is committed, so a clean checkout has it (it is only as current as the last commit of that file). The package object section also prints and records `placed` (`package/placed` in a baseline): the bytes stage 1 asks the heap for, `BodyHeader::placed_bytes` of the linked package including the DIGIKIT menu part (`runtime/apps/digikit-menu/build/digikit-menu.dko.json`), about 36 KB more than the text, data and bss of the package object alone (finding 219). About 1 minute with all three devices, no emulator. `--device` takes the device short names `dt2`, `dn2`, `st` (it also filters `--firmware` files); an unknown flag or device is an error, and `--help` prints the usage.
 
 ```sh
-dist/patchkit/patchkit size                              # tables for every device and the runtime object
-dist/patchkit/patchkit size --device st --no-drop-one    # one device, only the two stored sizes
-dist/patchkit/patchkit size --write-baseline out/size-base.json
-dist/patchkit/patchkit size --baseline out/size-base.json   # the same tables, then every number that changed, is new or is gone
-dist/patchkit/patchkit size --device st --baseline out/size-base.json   # only the keys of the measured devices are compared
-dist/patchkit/patchkit size --json                       # JSON only
+dist/patchkit-tools/patchkit-tools size                              # tables for every device and the runtime object
+dist/patchkit-tools/patchkit-tools size --device st --no-drop-one    # one device, only the two stored sizes
+dist/patchkit-tools/patchkit-tools size --write-baseline out/size-base.json
+dist/patchkit-tools/patchkit-tools size --baseline out/size-base.json   # the same tables, then every number that changed, is new or is gone
+dist/patchkit-tools/patchkit-tools size --device st --baseline out/size-base.json   # only the keys of the measured devices are compared
+dist/patchkit-tools/patchkit-tools size --json                       # JSON only
 ```
 
 Per device the output has the stored container of the patch set (`--set NAME`, default `device`) against the port's `container_max`, the stored container of `core/runtime` with its `requires` (and the modules a device rule such as `needed_when` adds), and the saving of dropping each module of the set. The sizes are measured without the flash cap, so an image over the limit still gets a number (`OVER by N`); `apply` keeps the limit check. A saving of 0 marked "re-added by requires or a device rule" means that another module of the set pulls the module back in. Savings are not additive, because the pack compresses the whole image.
@@ -240,9 +301,10 @@ device, the stock base image for the card builder and the `plus_drive/<device>/`
 keeps. Then:
 
 1. Upload the module: the Transfer page of the desktop app, or
-   `uv run python -m tools.device.dkupload --emu put out/patch/pluck-dt2.dkm` (it lands in `modules/` of the store).
-2. On the emulated device: SETTINGS > DIGIKIT > MODULES, select the module, APPLY & RESTART.
-3. After the restart check the module in HEALTH and ABOUT (the same menu).
+   `mise run dk:store -- --emu put out/patch/pluck-dt2.dkm` (it lands in `modules/` of the store).
+2. On the emulated device: SETTINGS > DIGIKIT > MODULES, press **YES** on the module (it reads `WILL LOAD`), press **NO**, and answer
+   **YES** to `APPLY 1 CHANGE?`. The module loads with no restart.
+3. Check the module in MODULES (`LOADED`) and in ABOUT (the same menu).
 4. Quit the emulator: the card's files, including the module store (`digikit/`), are exported back to
    `plus_drive/<device>/` (`-- --no-sync` turns that off). The next start loads them again.
 
@@ -253,8 +315,8 @@ Use `DIGI_PLUS_DRIVE=DIR` or `-- --plus-drive DIR` for a scratch folder instead 
 The desktop app has a target selector in the Transfer and Remote pages: the emulator, or a MIDI port (the app opens it itself, through the Rust crate
 midir; it starts no process). The Transfer page then lists, installs and deletes on the device. The Remote page shows the target's own screen (the
 firmware's Screenshot, polled) on the faceplate, and its keys and knobs press and turn on the target through `digikit/remote`, a run-time module:
-install it on the Transfer page (`out/modules/<device>/digikit/remote.dkm`; the workbench app builds and packs it when it reads the library), select it in MODULES on the device, apply and
-restart. The commands work while the module is loaded; its check mark in MODULES is the only switch, and its SETTINGS... page (in the MODULES side panel) shows the held keys and
+install it on the Transfer page (`out/modules/<device>/digikit/remote.dkm`; the workbench app builds and packs it when it reads the library), press YES on it in MODULES on the device, then NO, and
+answer YES to `APPLY 1 CHANGE?`. The commands work while the module is loaded; its check mark in MODULES is the only switch, and its SETTINGS... page (in the MODULES side panel) shows the held keys and
 has RELEASE ALL KEYS (`modules/tool/digikit/remote/README.md`). From a terminal: `uv run python -m tools.device.dkupload --emu remote state|key CODE|turn ENC N`
 (`--port NAME` for a device).
 
@@ -284,7 +346,7 @@ mise run patch:test -- --cell "dt2-1.17:core/fx,test/cf-demo"   # one cell; modu
 mise run patch:test -- --cell "..." --update                           # record frame goldens for a new module set
 uv run python -m tools.patchkit.pk_harness list                                 # the cells of tests/patchkit/smoke/matrix.toml
 cargo test -p patchkit                                                 # the patching library
-uv run python -m pytest tests/patchkit/test_patchkit.py tests/patchkit/test_pk_prims.py  # codec, linker, primitives (about 2 minutes)
+cargo test -p patchkit --test prims --test codec                       # codec, linker, primitives
 uv run python -m pytest tests/patchkit/smoke --slow                    # the matrix through pytest
 ```
 
@@ -297,8 +359,7 @@ recorded goldens fails with "no golden"; record them with `--update`. A frame th
 and `diff.png` under `out/runs/patchkit/frames/<cell>/mismatch/` and prints the changed box and pixel count; `want.png` comes
 from the last passing frame of that golden, kept locally in `out/cache/smoke-frames/` (filled by a passing run or `--update`,
 never committed). `run --goldens FILE` compares against a copy of the goldens. Our own screens are better checked by the state they
-are drawn from: `expect_text` (rows a module keeps in RAM) and `expect_mem` with `symbol` (a symbol of the image's plan), see
-`runtime/apps/digikit-menu/tests/menu.toml`. Details: the docstring of `tools/patchkit/pk_harness.py`
+are drawn from: `expect_mem` with `symbol` (a symbol of the image's plan). Details: the docstring of `tools/patchkit/pk_harness.py`
 and [finding 17](findings/17-emulator-control.md). The proof tools `tools/patchkit/pk_proof_*.py` (PCM and behaviour proofs per
 module family) are slower and are run before a merge, not in the loop.
 
@@ -307,13 +368,12 @@ module family) are slower and are run before a merge, not in the loop.
 ```sh
 mise run module:new -- machine alice/drone     # a run-time machine
 mise run module:new -- fx alice/crunch         # a run-time effect
-mise run module:new -- tool alice/hello     # a ColdFire service in C
+mise run module:new -- tool alice/hello        # a ColdFire tool in C
 mise run module:build                         # rebuild all objects (`-- modules/fx/alice/my_effect` for one, `-- --check` only checks)
 ```
 
-The command writes `modules/<category>/<name>/` (manifest, source stubs, `tests/smoke.toml`, `README.md`, `gallery/icon.svg`) and
-builds it, so the template is known to compile. [modules/README.md](../modules/README.md) is the authoring guide and
-the manifest reference.
+The command writes `modules/<kind>/AUTHOR/NAME` from `sdk/templates` (manifest, source, `README.md`) and builds it, so the template is known to compile.
+[The module guide](MODULE-AUTHORING.md) section 3 lists the options and the files.
 
 ### Register liveness at a hook site
 
@@ -415,9 +475,9 @@ emulator's control socket.
 
 ```sh
 mise exec -- pnpm nx:pilot run patchkit:cli
-dist/patchkit/patchkit syspkg install --port Digitakt
-dist/patchkit/patchkit syspkg install out/patch/digikit-dt2.dksp --port Digitakt
-dist/patchkit/patchkit syspkg install --emulator /path/to/control.sock
+dist/patchkit-tools/patchkit-tools syspkg install --port Digitakt
+dist/patchkit-tools/patchkit-tools syspkg install out/patch/digikit-dt2.dksp --port Digitakt
+dist/patchkit-tools/patchkit-tools syspkg install --emulator /path/to/control.sock
 ```
 
 With no file, Patchkit builds the package from this checkout. A supplied file must match that package byte for byte.
@@ -509,7 +569,8 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   repeats one write over many anchors.
 - **Hooks.** A hook is declared in `ports/fw/` (site, `mode`, register contract). A `hook` op names it
   (`hook = "<hook name>"`, `to = "<symbol>"`). Mode `before` copies the displaced instructions to a tail
-  (`hook.<site>[.<offset>].tail`; PC-relative forms are re-encoded or refused) so that the routine can run them and
+  (`hook.<site>[.<offset>].tail`; PC-relative forms are re-encoded or refused by the `Relocator`,
+  `packages/patchkit/src/relocator.rs`, the one owner of that decision) so that the routine can run them and
   return (`.return`). Mode `replace` drops them. Mode `retarget` rewrites the target of an existing call.
 - **Pointer-slot stubs.** A `[[slot]] name = "frame_type"` reserves a 4-byte word, zero at build, in the module's
   `cf.expansion` data (`place =` changes the region); `slot.<name>` is the address of the word. An `op = "stub"` (`hook`, `slot`, `scratch`, optional `tail`) puts a `jmp.l`
@@ -524,17 +585,17 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   beq.b +4; move.l dN,-(sp); rts` (12 bytes each). A site whose displaced code patchkit cannot re-encode (a `(d8,PC,Xn)`
   operand) is refused with the site named; `tail = "<symbol>"` gives a hand-written stock path (`jmp.l` there) and the
   displaced instructions are dropped.
-- **DSP slots.** A `[[slot]] name = "voice_render", space = "dsp"` is a slot of a SHARC hook stub, not a ColdFire word: the name is an entry of `[dsp.slots]` in `sdk/sdk.toml` (the slots of
+- **DSP slots.** A `[[slot]] name = "voice_render", space = "dsp"` is a slot of a SHARC hook stub, not a ColdFire word: the name is an entry of `[dsp.slots]` in `sdk/decl` (the slots of
   the hook stubs, in index order) and the module reserves nothing. The slots are words 0 to 15 of window 0 of core/dsp-link (`_dl_slots`, `.PKDATA`, zero at boot); the stub of the image reads one,
   zero takes the stock path and anything else is the pc of dispatch code. `patchkit gen` writes the byte offsets as `DK_SLOT_*` into `sdk/dsp/contract/dk_stub.inc`, which is part of the
   service ABI hash. The info table entry has kind 2 and the slot's index as its value. A service fills it with `[[fill]] slot = "voice_render", entry = "_dv_run", space = "dsp"`: the entry is a global
   text symbol of the service's DSP object (one `[[object]]` with `place = "dsp.l2"` per device, sources in `dks/dsp/*-<device>.s`). `pack` writes the DSP section of the file (code, relocations and imports,
   no voices or effects) and a `SLOTS` item with the flag `SLOT_DSP` and the byte offset of the entry in the DSP image. Every `.EXTERN` of the dispatch code is a `DSP_IMPORT` of core/dyndsp
-  for the device (`patchkit service-check`).
+  for the device (`patchkit-tools service-check`).
 - **The image's info table.** The image has one export table, `dkrt_info_table`: big endian `{magic 0x444b4954 "DKIT", count}`,
   then per entry `{FNV-1a name hash, address, kind}` (kind 1: a `[[slot]]` word, 0: an `[[info]]` data table; 12 bytes per entry). patchkit writes it from the `[[slot]]` entries (the address of the word) and the
   `[[info]]` entries (`name`, `symbol`: an expression that gives the address, by default the symbol `name`; `devices`) of every
-  adapter of the image, and refuses two entries with one hash (`slots_max` and `info_max` in `sdk/sdk.toml` bound the counts).
+  adapter of the image, and refuses two entries with one hash (`slots_max` and `info_max` in `sdk/decl` bound the counts).
   The runtime reads it through `Platform::info(name_hash)` (`CoreApi::info`, the core import `dkc_info`) and names no adapter
   table: a service finds the data table of its adapter, or a slot word, by the hash of the name. A service file's `SLOTS` item fills only an entry of kind slot
   (`Platform::info_slot`); a fill that names a data entry refuses the file (`E_FORMAT`) before anything is installed. An image without entries has no
@@ -554,6 +615,13 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   `tail = true`. The asm refers to the tail by the undefined symbol `dk_tail_<8 hex digits of name_hash(hook)>`, which `patchkit pack` keeps as an import. The runtime resolves it at load to the copy of the
   displaced instructions of the site that the port file holds in its bss (followed by a jump to site + length); the port file lists the site with its stock bytes check value, so the loader refuses a
   firmware that differs with E_HOOK_STOCK before it installs anything. A `.dks` has no firmware bytes.
+- **Relay tails.** A relay hook (`relay = true` in `ports/fw/`, [site relay](plans/site-relay.md)) has no tail copy in the port file's bss: its pool entry builds its own tail when the site is
+  claimed. The port file carries a recipe, never bytes of the firmware: `patchkit port facts` (run by `port_resolve` with the local firmware) asks the same `Relocator` as above what each displaced
+  instruction becomes, restricted to what a recipe can say, and the committed port gets `tail = ["jsr 0x400d6982", "jmp 0x400d821e"]` and `resume = 6`. The steps are `copy <offset> <len>` (bytes of
+  the live site, copied as they are), `jsr <address>` and `jmp <address>` (`jsr (d16,pc)` and `bsr` become the first, `bra` the second); every other PC-dependent instruction is refused with its
+  address. The file packs the steps in the `TAILS` item (`dkheader::TailRecipe`). At claim, after the stock check of the live site, the runtime (`TailBuild`) writes `4EB9`/`4EF9` and the
+  address for the jumps, copies the displaced bytes for a `copy`, and adds `jmp.l` behind the site unless the last step is a `jmp`. `resume` is the byte offset in the built tail after the
+  consumed call (0 for a hook that does not `consumes`).
 - **Firmware references.** A service names firmware in five ways, all resolved at load by the runtime from the port file (`fwnames::FwRef`); `patchkit pack` makes the import names
   from the `[object.externs]` of the service module (`alias = "target"`) and renames the `cf.*` symbols a Rust service takes from the `dkfw` crate to `dk_fw_`.
   H is the 8 hex digits of `name_hash`.
@@ -576,20 +644,31 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   a `HOOKS` item whose entry word is `HOOK_ENTRY_PATCH` (the 23 offset bits set; the device mask works as for a hook). The installer takes hooks and patches of a file together: the layout (overlaps, at most
   `install_patches` over all providers), the stock copy of each site and its check value are checked outside the interrupt mask, nothing is written when one differs (`E_HOOK_STOCK`, or `E_FORMAT` for a declared
   length that is not the site's, `E_RANGE` for a patch on a hook site, a hook on a patch site, or a value wider than its length), and one mask holds only the compare of the live bytes with the saved copy, the writes and the flush. The restore
-  writes the saved bytes back, the patches in the reverse of the order they went in, then the hooks, before the service's `fini`. `patchkit service-check` compares `[[patch]]` and `patches` per device.
+  writes the saved bytes back, the patches in the reverse of the order they went in, then the hooks, before the service's `fini`. `patchkit-tools service-check` compares `[[patch]]` and `patches` per device.
 - **Hooks per device.** One `.dks` serves every device. `[[hook]]` in the module's `module.toml` has `devices` (a device set), `when = { sample_pool = "ddr" }` (a capability
   filter: the devices whose `[capabilities]` key has the word; an unknown key or word, or one no runtime device has, is refused at pack time; not with `devices`) or `optional = true`
   (a hook only some firmwares have: it installs on a device exactly when that device's port declares the hook's own site; no mask; not with `devices` or `when`); `[[fill]]` and
   `[[patch]]` take `devices` and `when`. The `service!` call lists `(name, entry)` for every device, `(name, entry, sample_pool = "ddr")` for a capability and `(name, entry, optional)` for an
   optional hook, and declares all of them at `init`: the filter is resolved by the packer into the device mask, and the commit drops the declarations of hooks, patches and fills that the table lists for another
-  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit service-check` reports the same lines (one function, `port::hooks_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
+  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit-tools service-check` reports the same lines (one function, `port::takes_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
   and the top byte of the word is a device mask (bit `id - 1` of the runtime id of the device, `[digikit] id`; 0: every device), bit 23 is `HOOK_OPTIONAL` (the hook is `optional`; the entry word changed in runtime 0.14.0, so every file carries need 0.14.0 and a 0.13 runtime refuses it by version) and the low
   23 bits are the entry's image offset. A hook name may appear once per disjoint device set; the loader takes the entry for its own device (`HOOK_ENTRY_MASK`) and refuses a duplicate. The port file's `absent` flag says which hooks the firmware has, and a hook that the port
   file does not list at all refuses the service file (`E_IMPORT`).
-  A reader of the file masks the word with `0x007fffff`. `patchkit service-check` compares the manifest and the call per device.
+  A reader of the file masks the word with `0x007fffff`. `patchkit-tools service-check` compares the manifest and the call per device.
   A `[[fill]]` of a ColdFire slot with `devices` works the same way: the `SLOTS` item keeps the device set in bits 16 to 23 of its flags (bit `id - 1` for the device with `[digikit] id` `id`;
   0: every device), and the loader skips an item whose mask lacks its own device before it looks the slot up, and leaves it out of the table copy that it compares with the declarations of `init`.
   An unmasked slot that the image lacks still refuses the file (`E_FORMAT`). A DSP fill is built from the DSP object of its device, so the packer leaves the DSP fills of other devices out.
+- **A name that a device lacks.** A service that uses a firmware name which a port of one of its devices does not have does not build. When one file serves several devices and only some
+  of them may make the call, name the devices that have it in the service `module.toml`, and guard the use in the code on the others:
+
+  ```toml
+  [[firmware]]
+  name = "cf.page.fn.native_library_sound"
+  devices = ["dn2"]
+  ```
+
+  A name that every device of the module has needs no entry. When the ports gain the name on all the other devices, the build refuses the entry until you remove it. When only some of them
+  gain it, add those to `devices`; the build does not ask for this.
 - **Sections copied from the image.** `[[section]]` copies bytes of the user's image at patch time (a stock table),
   may append one row per registry entry, and places the result. This is how a framework extends a firmware table
   without storing it.
@@ -712,7 +791,7 @@ decoder runs away before MAIN starts and the unit stays at its logo. The **in-pl
 - An image for flashing has a container of at most `container_max` (`0x1FFE00` bytes, a port limit): the OS-upgrade
   receiver copies the image into a 2 MiB RAM stage without a size check ([finding 146](findings/146-syntakt-os-upgrade-receiver.md)).
   The limit applies to images built for flashing: the Firmware page, `patchkit apply` without `--no-flash-cap`, and the
-  flash checks (`patchkit flash`, `patchkit preflight`; `patchkit verify` alone does not check it). An image that only the emulator boots (the runtime patch of the
+  flash checks (`patchkit-tools flash`, `patchkit preflight`; `patchkit verify` alone does not check it). An image that only the emulator boots (the runtime patch of the
   workbench, `patchkit apply --no-flash-cap`) has no container limit. The OS container is written to flash at `0x80000`;
   the record sectors (tagged fields, serial number) start at `0x380000`. Stock images are about 1.5 MB.
 - patchkit re-decodes and verifies every output before it reports success: checksums, HMAC, size limits (the container limit only for an image built to flash), the patch
@@ -724,9 +803,46 @@ decoder runs away before MAIN starts and the unit stays at its logo. The **in-pl
 
 Firmware (`*.syx`), sections extracted from it, snapshots, ready states, card images, patched images, `plan.json` and
 `explain` output of a real patch, databases derived from firmware, and users' sample audio. Ports hold addresses and
-SHA-256 values. Modules hold our code, our objects and SHA-256 of the bytes they replace. Frame goldens are SHA-256
+SHA-256 values; a relay site's tail is a recipe of offsets and addresses that the runtime turns into bytes from the live firmware ("Relay tails" above), so no instruction bytes of the firmware
+are committed either. Modules hold our code, our objects and SHA-256 of the bytes they replace. Frame goldens are SHA-256
 only. Modules that need firmware words (oracles) are generated under `out/modules/` and read through `--modules-dir`
 or `PATCHKIT_MODULES`. The web page builds its module data from committed files only.
+
+## Privileged forms
+
+ColdFire code that patchkit builds may hold ISA_A/B/C and EMAC instructions. Of the privileged ones it may hold `cpushl` and the two status
+register moves. patchkit decodes every instruction of an object and refuses every other one (`check_isa`, `PRIVILEGED_OK`).
+
+### `rte`, for one interrupt handler
+
+`rte` returns from an exception frame. In any other place it takes the processor to a wild address, so card code may not hold it, with one
+exception: an interrupt handler. The sampler of `digikit/debug` needs one, because a sample is an interrupt at a level above the audio handler.
+
+A module takes a handler with two declarations. Both are necessary.
+
+1. The lock, `ports/fw/interrupt.toml`: the interrupt source (vector, controller, level, the firmware's stock vector value), the devices that
+   have it and `users`, the module ids that may take it. patchkit embeds this file. A change to it needs the same review as a change to this
+   rule. Today: PIT1, DT2 and DN2, `digikit/debug`.
+2. The module's `module.toml`: `[[interrupt]]` with `source` and `handler` (a global function of the object, with `.type` and `.size`).
+
+The lock compares the module id in `module.toml`. A copied id, or a file made by hand, passes it: the lock stops accidents, not intent.
+
+patchkit then allows one `rte`: the last instruction of that handler. A module has at most one handler. A handler with no size, two `rte`, or
+another way out (`rts`, `jmp`, a branch out of it) is refused. `mise run gen:modules` writes `src/gen_interrupt.h` (the vector word and the
+source) from the declaration and the port files.
+
+Where it is checked:
+
+patchkit decodes the text sections only. Bytes in a data section are not checked.
+
+| Path | Check |
+| --- | --- |
+| `patchkit build` of a ColdFire object (C, assembly or Rust) | the user list, the object's `devices`, the `rte` |
+| `patchkit pack`, the desktop app and the browser packer (all pack through `dkm::pack`) | the user list, the device of the file, the `rte`, also on a finished object older than its `module.toml` |
+| Shared objects of the system package, objects of custom C in the browser | no handler: every `rte` is refused |
+
+The loader on the device does not check this, and the Workbench installs a finished `.dkm` without decoding it again. A file that a person
+makes by hand, without these tools, can hold any privileged instruction; that is the same for every privileged form.
 
 ## Safety and hardware
 
@@ -759,18 +875,18 @@ the stock file over 5-pin MIDI DIN.
 
 ```sh
 # the full set: the workbench Firmware page, or from the command line
-patchkit flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device
+patchkit-tools flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device
 # optional first flash, the peer image alone
-patchkit flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device-peer
-patchkit flash STOCK.syx --port NAME --set device --dry-run --save OUT.syx   # patch and check only; then `patchkit preflight OUT.syx`
+patchkit-tools flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device-peer
+patchkit-tools flash STOCK.syx --port NAME --set device --dry-run --save OUT.syx   # patch and check only; then `patchkit preflight OUT.syx`
 ```
 
-The public site does not offer the Syntakt (patched image and module gallery): which devices it offers is a publication decision kept in one place, `SITE_DEVICES` in
-`apps/web/src/data/site-devices.mjs` (device ids; the Digitakt II and Digitone II are in it, the Syntakt is not). The site's Firmware page prepares no patched image for another
+The public site offers the Syntakt after its hardware proof (patched image and module gallery): which devices it offers is a publication decision kept in one place, `SITE_DEVICES` in
+`apps/web/src/data/site-devices.mjs` (device ids; currently dt2, dn2 and st). The site's Firmware page prepares no patched image for another
 device and says so; restoring stock stays available for every device. To offer a device after its hardware proof, add its `[device] short` to that list in a change of its own.
 The desktop workbench has no such list.
 
-After a flash of an image without the runtime (`device-peer`) the workbench and `patchkit flash` do not look for a runtime: a patch without the runtime has no image id, so INFO is not asked.
+After a flash of an image without the runtime (`device-peer`) the workbench and `patchkit-tools flash` do not look for a runtime: a patch without the runtime has no image id, so INFO is not asked.
 The restart is confirmed by the stock identity instead (MidiRpc Ping names the model, [finding 144](findings/144-stock-device-identity.md)), the page reports the flash as done
 ("patched without a runtime"), and it skips binding services and installing the default modules (`leavesRuntime` in `firmware-core.ts`, `Prepared::leaves_runtime`).
 A device that still runs a runtime after such a flash is an error. After a `device` flash they follow as on the other devices.
@@ -840,7 +956,7 @@ device.
 - Rung C: the module list of rung B, built again (the DSP wrapper and the debug log changed since rung B, finding 48), plus the test module
   uploaded over USB at run time. The whole procedure is the section "Rung C" below.
 
-**Flashing with `patchkit flash`** (built 2026-10-28, RPC route 2026-10-29; proof in the emulator only, [finding 75](findings/75-os-upgrade-receive.md)). One command
+**Flashing with `patchkit-tools flash`** (built 2026-10-28, RPC route 2026-10-29; proof in the emulator only, [finding 75](findings/75-os-upgrade-receive.md)). One command
 patches the stock file with the device's patch set, checks the image and the exact messages it will send the way the device's receiver does
 (checksums, HMAC, the DT2 build floor, the product byte, the container limits, an image id), sends it to the device, waits for the restart and reads
 INFO: the runtime version and the image id must match. The default route is **MidiRpc** (`--route rpc`): the device needs no menu step, takes the image in
@@ -860,6 +976,28 @@ identity, then verifies and activates the package. If the flash completes but pa
 [package-only repair](#repair-module-support-from-the-command-line) on the core-only target. A stock restore skips
 package setup. The package activation flow still needs physical hardware validation.
 
+#### Flash and set up from the command line (`wb flash`)
+
+`patchkit flash` alone leaves the card as it was. A flash changes the runtime version, so the old `digikit/debug` on the card is refused (E_CONTRACT, -48) and the
+next boot runs without it. The workbench installs the default modules after a flash; `wb flash` does the same from the command line, through the same TypeScript
+(the Provisioner, `packages/workbench-core/src/firmware/flash-setup.ts`):
+
+```sh
+pnpm nx:pilot run patchkit:cli; mise run wasm:patchkit                         # once
+mise run flash -- firmware/Digitakt_II_OS1.17.syx --port Digitakt --set device --yes   # packs the services and the default modules first (the way to call it)
+node tools/devtools/wb.mjs flash firmware/Digitakt_II_OS1.17.syx --dry-run     # preflight and checks only: writes nothing, needs no device
+node tools/devtools/wb.mjs --emu --run-dir DIR flash FIRMWARE --yes            # the same on a running emulator (mise run emu:serve)
+```
+
+Options: `--set`, `--route`, `--chunk`, `--restore`, `--yes` and `--dry-run` go to `patchkit flash` unchanged; `--modules ID,...` adds modules to the edition's defaults
+(`digikit/debug` and `digikit/remote` in the developer edition); `--library DIR` reads the built `.dkm`, `.dks` and `.dkport` files from `DIR/<device>/` (default
+`dist/modules/<device>/`, what `mise run flash` just packed from this checkout, so a flash never installs an older build; ids named with `--modules` need their own `nx run ID:pack`); `--format text` prints the Transfer lines. `--port` is a part of the port name, as for every `wb` command.
+
+The steps: (1) `patchkit flash`, which sends the image, writes and activates the system package and confirms the new boot; (2) the services on the card are replaced by this
+checkout's build; (3) each default module is uploaded and verified; (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
+included, is loaded. A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable, and
+`wb transfer install ID... --restart` (with `--port NAME` or `--emu`) repeats the setup. A restore and a dry run stop after step 1.
+
 `--chunk N` sets the stream bytes per chunk (the largest size a real device takes is not known). It prints the checks and the steps for the device (power
 adapter, the cable stays in), asks once, and sends. With `--route menu` it prints the old steps (SETTINGS > SYSTEM > OS UPGRADE until WAITING FOR SYSEX),
 waits for the word `flash`, and sends the plain stream one message every 2 ms (no reply exists on that route). The OS UPGRADE screen asks no YES on either
@@ -875,7 +1013,7 @@ after that the button is gone. Flash is on only when every check
 passed and the device is the image's model. A small link, "Use the OS UPGRADE menu instead", brings back the old flow (the box "The device shows WAITING FOR
 SYSEX", paced sending, six steps). The page code is `apps/web/src/firmware/` (rules in `firmware-core.ts`, the runs in `firmware-flow.ts`); the checks, the
 2 ms sender and the RPC state machine (`patchkit::flash_rpc::RpcFlash`) are the Rust ones (`patchkit.wasm` in the browser and in the workbench).
-Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.wasm.test.ts` (the wasm image equals `patchkit flash --save`), the
+Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.wasm.test.ts` (the wasm image equals `patchkit-tools flash --save`), the
 state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emulator.wasm.test.ts`, which runs the page's flash against an emulated device
 (`tools/emulator/os_upgrade_rig.py ... --rpc --exec`, finding 75). Screenshots of both apps: `node tools/devtools/firmware_shots.mjs --app web|desktop`.
 
@@ -886,9 +1024,9 @@ state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emu
 3. In Transfer, open the DROP page and drop `out/patch/dt2-1.17-rungX.syx`. Wait for the device to finish and restart. Do not touch it
    or remove power while it writes.
 4. After the restart the device shows the main screen. Rung A: SETTINGS lists DIGIKIT; DIGIKIT > ABOUT shows the runtime; HEALTH shows
-   the CPU load and heap; the store line shows "STORE FREE" / "STORE USED" (a read of the store area, no write). Rung B: normal audio from
+   the CPU load and heap; it also shows `STORE USED` and `STORE FREE` (a read of the store area, no write). Rung B: normal audio from
    a pattern, and HEALTH shows the DSP block time. Rung C: the upload ends with a matching sha256, the module appears in MODULES, after
-   APPLY & RESTART the machine plays; HEALTH and ABOUT list it.
+   `APPLY 1 CHANGE?` the machine plays and ABOUT counts it as loaded.
 5. If the device does not reach the main screen, or a rung misbehaves, go back to stock (below). Tell the maintainer which rung and what
    was on the OLED before taking the next rung.
 
@@ -910,7 +1048,7 @@ mise run module:pack -- digikit/pluck --device dt2           # out/patch/pluck-d
 shasum -a 256 out/patch/rungC-dt2-1.17.syx out/patch/pluck-dt2.dkm
 ```
 
-Image: 1,885,088 bytes, sha256 `fb6caf044c633db18c803b0797731fcfec78a73e9b2e30a717e45c1ecd779cbf`; module: 4,484 bytes, sha256 `e66c4660c028fda721e680f3b1aa0c3106133647f9016aa0531773c1d6e64b41`. (`pack` prints a second sha256, that of the image inside the module; the one to compare is the file's, as `shasum` and `dkupload ls` print it.) A different hash means
+Image: 1,885,088 bytes, sha256 `fb6caf044c633db18c803b0797731fcfec78a73e9b2e30a717e45c1ecd779cbf`; module: 4,484 bytes, sha256 `e66c4660c028fda721e680f3b1aa0c3106133647f9016aa0531773c1d6e64b41`. (`pack` prints a second sha256, that of the image inside the module; the one to compare is the file's, as `shasum` prints it. `dk:store ls` prints the store's own content hash, which is a different number.) A different hash means
 the sources changed since this text was written: use the printed value and the preflight result.
 
 **2. Flash it** over rung B (or over stock) the way rungs A and B were flashed: Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx`
@@ -919,7 +1057,7 @@ on DROP, wait for the restart. Keep the volume low. The module store on the card
 **3. Check the log before any module** (nothing is written to the card by these commands):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-1.log
 ```
 
 Good: `BOOT_START`, `CARD_CHECK state=blank`, `RAM_KEEP`, `UI_FIRST`, no `SAFE`; then one `DSP_DIAG` set (five events, 17 words: `count=17`,
@@ -930,29 +1068,30 @@ a word other than a beat or a counter changes, and a `HEALTH` line every ten sec
 **4. Upload the module** (the same subcommands as in the rehearsal, `--port Digitakt` where it used `--emu --run-dir`):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info    # reads only: protocol 1, runtime 3, free_bytes about 12.5 MB
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt put out/patch/pluck-dt2.dkm
-uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt ls      # modules/pluck-dt2.dkm  4484  <the sha256 of the file>
+mise run dk:store -- --port Digitakt info    # reads only: protocol 1, runtime 3, free_bytes about 12.5 MB
+mise run dk:store -- --port Digitakt put out/patch/pluck-dt2.dkm
+mise run dk:store -- --port Digitakt ls      # modules/pluck-dt2.dkm  4484  <the hash of the file>
 ```
 
-`put` ends with `4484 bytes in ... (sha256 checked on the device)`. In the rehearsal the upload wrote 12 sectors, all inside the store area
-(the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dkupload ... clear`
+On Linux (WSL2 included) upload with `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt put FILE.dkm --chunk 8192`
+instead: large SysEx messages through `dkmidi` are not verified there.
+
+`put` ends with `4484 bytes in ... (hash checked on the device)`. In the rehearsal the upload wrote 12 sectors, all inside the store area
+(the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dk:store ... clear`
 empties the store (it changes only that range).
 
-**5. Tick it and restart** (on the device): SETTINGS > DIGIKIT > MODULES. The list shows `[ ] PLUCK-DT2.DKM`. Press **YES** (it shows
-`[X]`), press **DOWN** (the cursor goes to `APPLY & RESTART`), press **YES**: the row reads `CONFIRM RESTART` and a popup says `UNSAVED CHANGES LOST`.
-Press **NO** to dismiss the popup, then **YES** again on the row: the selection is saved and the device restarts (a few seconds, the OLED goes
-dark and the main screen returns).
+**5. Check it and load it** (on the device): SETTINGS > DIGIKIT > MODULES. The large row shows `PLUCK` (the `[module] name` in the file), `MACHINE` at its right and no status.
+Press **YES** (it reads `WILL LOAD`), press **NO**, and answer **YES** to `APPLY 1 CHANGE?`. The selection is saved and the module loads with no
+restart. Then restart the device once (power off and on) to check that it loads at boot.
 
-**6. After the restart:** SETTINGS > DIGIKIT > ABOUT shows `BOOT: 1 OF 1 OK`, `PLUCK-DT2.DKM`, `- OK` and `RAM KEPT: YES` (RAM survived this
-restart; `NO` would mean it did not, which is still open on the device). HEALTH (one row down) shows CPU about 20-30 %, DSP about 30-40 %, RAM free
-about 26 MB. Log:
+**6. After the restart:** SETTINGS > DIGIKIT > ABOUT shows `BOOT ... OK` and `MODULES 1 LOADED`. HEALTH (one row down) shows the CPU and DSP load.
+Log:
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
+mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
 ```
 
-Good: `RAM_KEEP kept=1`, `MOD_LOAD index=0 result=1 name=pluck-dt2.dk` (the CF part is in; result 1 means the DSP part follows), a moment later
+Good: `MOD_LOAD index=0 result=1 name=pluck-dt2.dk` (the CF part is in; result 1 means the DSP part follows), a moment later
 `MOD_DSP index=0 result=0` (the DSP part is in), `BOOT_RECORD ... selected=1`, no `SAFE`.
 
 **7. Choose the machine on track 1** (user manual A.1): select track 1 (TRK + TRIG 1), press **FUNC + SRC** to open the MACHINE menu (`MACHINE SEL >
@@ -996,8 +1135,8 @@ says a routine never came back, `link_beat` equal in the two replies says the wh
 no diagnostic block at all (the DMA did not keep sending the last record): then the frozen `heartbeat` is all there is. Save the log (`follow --once --out FILE`)
 and send it with the ABOUT screen. This is the case the whole of rung C exists to see.
 
-**Back to stock.** Remove the module without a flash: SETTINGS > DIGIKIT > MODULES, **YES** on the ticked row (`[ ]`), **DOWN** to `APPLY & RESTART`, YES, NO, YES
-as in step 5; or `dkupload --port Digitakt clear` (empties the store) and restart. To go back to the stock firmware flash `firmware/Digitakt_II_OS1.17.syx`
+**Back to stock.** Remove the module without a flash: SETTINGS > DIGIKIT > MODULES, **YES** on the module (it reads `WILL UNLOAD`), **NO**, and **YES** to `APPLY 1 CHANGE?`
+as in step 5; or `mise run dk:store -- --port Digitakt clear` (empties the store) and restart. To go back to the stock firmware flash `firmware/Digitakt_II_OS1.17.syx`
 (shasum `26c22f66...`) the same way as the rungs; the bootstrap recovery in "Recovery" below is the way back from a device that does not start.
 
 **Safe mode.** If a module crashes the boot twice, the third boot is a safe boot (no module loads); a selection is kept. Holding RECORD at
@@ -1087,7 +1226,7 @@ shasum -a 256 out/patch/rungC3?-dt2-1.17.syx
 ```
 
 **Run**, for the variants in the order **a, b, c** (stop at the first that does not halt): before flashing, make sure track 1 holds a stock machine (the project with type 18 on a track halts the DSP
-at the next boot with the module loaded). Flash the image (as for rung C: "Rung C" steps 2 to 4; the module may still be on the card and selected from rung C2: `dkupload ls`, MODULES, APPLY & RESTART only if it is not),
+at the next boot with the module loaded). Flash the image (as for rung C: "Rung C" steps 2 to 4; the module may still be on the card and selected from rung C2: `dk:store ... ls`, MODULES, APPLY & RESTART only if it is not),
 choose PLUCK on track 1, hold TRIG 1 for **60 s**, keep the log (`follow --once --out out/runs/device-logs/rungC3a-1.log`) and the ABOUT screen, then flash `firmware/Digitakt_II_OS1.17.syx` back (or the next variant).
 
 **Reading the result** (full table: finding 49 section 9.6). No halt and the pluck sounds: the removed suspect was the cause (a: the delayed forms are the fix). Halt: the log's `DSP_STOPPED` names the
@@ -1112,7 +1251,7 @@ All three `PREFLIGHT OK` (sections 3 and 7 differ from stock, nothing else); 1,8
 Emulator (scenarios `rung-c3d1`, `rung-c3d2`, `rung-c3d3`, full tier): see "Emulator proof" below. The emulator accepts the excluded stores, so d1 does not halt there; a pass in the emulator says the
 variants keep the path working, not that the cause is found.
 
-**Build** (a module build with a store the ISA does not allow fails, and `patchkit preflight` and every `patchkit flash` check scan section 7 for them: `packages/patchkit/src/dspscan.rs`; d1 can no longer be built, the old image shows 17):
+**Build** (a module build with a store the ISA does not allow fails, and `patchkit preflight` and every `patchkit-tools flash` check scan section 7 for them: `packages/patchkit/src/dspscan.rs`; d1 can no longer be built, the old image shows 17):
 
 ```sh
 for v in d2:DV_C3_FINE d3:DV_C3_FINE,DV_C3_DEEP; do
@@ -1124,7 +1263,7 @@ shasum -a 256 out/patch/rungC3d?-dt2-1.17.syx
 ```
 
 **Run** d2 first (then d3 if d2 halts, d1 if the mechanism is to be shown), exactly as "Rung C3": track 1 on a stock machine before flashing, flash the image, choose PLUCK on track 1, hold TRIG 1 for **60 s**, keep the log
-(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `dklog` names the stages 11 to 22.
+(`follow --once --out out/runs/device-logs/rungC3d2-1.log`) and the ABOUT screen, flash `firmware/Digitakt_II_OS1.17.syx` back (or the next image). `mise run dk:log` names the stages 11 to 22.
 
 **Reading the result.**
 
@@ -1184,19 +1323,16 @@ written: use the printed value and the preflight result).
 **2. Flash it** as before (Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx` on DROP). Keep the volume low. A card that already holds the store and the
 selection of rung C4 keeps both.
 
-**3. Check the runtime version** (read-only): `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info` must print `runtime: 4`.
+**3. Check the runtime version** (read-only): `mise run dk:store -- --port Digitakt info` must print `runtime: 0.0.4 (4)`.
 
-**4. Run a module** (build, pack, upload if the sha256 differs, SELECT, RESTART, wait for the boot, then the log for 30 s; the Digitakt restarts and its USB port
-comes back, the tool connects again within 90 s):
+**4. Run a module** ([DEVELOPMENT.md](DEVELOPMENT.md#run-a-module-wb-run); the Digitakt restarts):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dkrun digikit/pluck --port Digitakt --seconds 30
-# or: mise run dk:run -- digikit/pluck --port Digitakt --seconds 30
+mise run dk:run -- digikit/pluck --port Digitakt --seconds 30
 ```
 
-It prints one `dk run:` line per step, then the boot's `MOD_LOAD ... result=1` (the DSP part is loading) and `MOD_DSP ... result=0` (loaded), and exits 1 with the reason
-when a step fails (a runtime older than 4 says "flash a runtime-4 image"; a card that is not ours and not blank says so). The selection becomes this module
-only. Play a note of the machine on track 1.
+It exits 1 with the reason when the module did not load. It adds the module to the boot selection (`--only`: the module and
+`digikit/debug` alone). Play a note of the machine on track 1.
 
 **5. Screenshot** (the firmware's own MidiRpc Screenshot, read-only, no runtime needed):
 
@@ -1230,11 +1366,11 @@ Image: 1,887,392 bytes, sha256 `ced22f18eb8c1a955be440b3d6bffe8b776fd00d0ce1d200
 
 **2. Flash it** as for runtime 4 (Transfer, SETTINGS > SYSTEM > OS UPGRADE, drop the `.syx` on DROP). Keep the volume low.
 
-**3. Check** `uv run --with python-rtmidi python -m tools.device.dkupload --port Digitakt info` prints `runtime: 5`. A `.dkm` packed for runtime 4 (DSP section version 1) still loads
+**3. Check** `mise run dk:store -- --port Digitakt info` prints `runtime: 0.0.5 (5)`. A `.dkm` packed for runtime 4 (DSP section version 1) still loads
 (every range undeclared, so the guard clamps to 0 .. 0x7f00), but the pluck inside it has the old arithmetic: run `dk run digikit/pluck` again so that the new file is uploaded.
 
 **4. Run the pluck with an LFO on TUNE** (`dk run` as for runtime 4, then the LFO on the TUNE knob of the SRC page, depth over the whole range, a note held on track 1):
-the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`uv run --with python-rtmidi python -m tools.device.dklog --port Digitakt`):
+the sound follows the pitch to the limits of the string and stays; no track goes silent. Read the log (`mise run dk:log -- --port Digitakt follow`):
 there should be **no** `MACHINE_FAULT` (the clamp in the routine prevents the cause). A `MACHINE_FAULT` names the type, the track, the kind (`nonfinite`, `overlevel`) and the knob words of the call; a
 `MACHINE_DISABLED` says the guard switched that machine off (it plays silence until the next restart). ABOUT and the `DSP_DIAG` events carry the guard's words 17 to 23 (`runtime/platform/dsp-link/README.md`).
 
@@ -1267,7 +1403,7 @@ and a table named like the kind. Kinds:
 | Kind | Checks |
 | --- | --- |
 | `equiv` | Machine, parameter, page and voice rows of a boot with set S equal those of a boot of no module (apart from S's own machines); the note is audible, and the TypeScript cells pin its PCM with a `<case>.pcm.json` fingerprint pin ("PCM pins"; a change in how the note sounds goes to Em). |
-| `upload` | Module upload over USB SysEx: only `rust` is Python. The other parts are in `runtime/core/tests/upload.device.test.ts` and `upload-faults.device.test.ts`. |
+| `upload` | Module upload over USB SysEx: only `rust` is Python. The other parts are in `runtime/core/tests/transfer/upload.device.test.ts` and `upload-faults.device.test.ts`. |
 | `menu` | Ticking a set in SETTINGS > DIGIKIT > MODULES and restarting loads the set: the machine is in the list, claims its voice row and plays an audible note. |
 | `pages` | Parameter pages of a machine on track 1: an added machine has one SRC page (no page dots, no sample view) and the stock sample machines keep two. |
 
@@ -1279,7 +1415,7 @@ Jobs: `DIGI_JOBS`. `DIGIKIT_PROFILE=1` prints the phase table,
 
 The memory audit proves that a loaded module set writes no ColdFire memory outside what each module
 owns while the UI is driven. The clean sets and the negative control (`test/dyn-demo-stray` stores one
-word in the arena) are `runtime/core/tests/memaudit.device.test.ts`; `mise run module:audit NAME`
+word in the arena) are `runtime/core/tests/diag/memaudit.device.test.ts`; `mise run module:audit NAME`
 runs it for one module as `memaudit-module.manual.device.test.ts` (docs/MODULE-AUTHORING.md). The shared code
 is `tests/regression/runtime/memaudit-kit.ts` and `memaudit-suite.ts`. The rig is ColdFire-only. The
 first daemon protects the `cpu = "cf"` regions of `ports/<image>/port.toml` minus each module's
@@ -1292,7 +1428,7 @@ no whole free DSP granule.
 The quick TypeScript capacity tests in `runtime/core/tests/capacity/capacity.device.test.ts` fill runtime limits with
 synthetic modules (`patchkit synth-dkm`, built by `tests/regression/runtime/synth.ts`; limits in `[limits]` of `devices/*.toml`) and check refusal codes and
 the reference module's DSP bytes. The separate full-tier `runtime/core/tests/capacity/inferred/inferred-needs.device.test.ts` checks needs inferred
-by `patchkit needs` against real modules and fixtures. The MODULES page (rows, the fit refusal) is a host test of the menu with a fake runtime (`runtime/platform/ui/host/tests/menu.rs`, `menu_mechanism.rs`).
+by `patchkit needs` against real modules and fixtures. The MODULES page (rows, the fit refusal) is a host test of the menu with a fake runtime (`runtime/apps/digikit-menu/tests/host/tests/menu.rs`, `menu_mechanism.rs`).
 `tests/patchkit/test_limits.py` keeps tools from repeating a limit as a number.
 
 ## DSP budget gate (patchkit smoke)

@@ -54,6 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tools.patchkit.port_files import load_port as load_port_dir
+from tools.patchkit.port_files import port_dir
 
 ROOT = Path(__file__).resolve().parents[2]
 LANG_DIR = (
@@ -174,7 +175,7 @@ class Image:
 def load_port(arg: str) -> tuple[Path, dict]:
     p = Path(arg)
     if not p.is_dir():
-        p = ROOT / "ports" / arg
+        p = port_dir(arg, ROOT)
     return p, load_port_dir(p.name, p.parent.parent)
 
 

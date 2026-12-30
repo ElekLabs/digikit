@@ -49,6 +49,35 @@ range code.
 - **SAVE PROJECT (FUNC+SETTINGS) [D]:** a project that has a slot gets the confirm "SAVE ALL PATTERNS AND PROJ SETTINGS? Y/N" (`tests/regression/runtime/project-kit.ts`
   `savePanelProject`); YES saves in the project's own slot (`PROJECT_SAVED` of it). The flow expects the confirm view class here and presses YES.
 
+**[D] the two questions on a saved, changed project (DN2 1.12 and DT2 1.17 emulator, screens read, 2026-12-24).** Loading another project asks "SAVE
+'<name>' BEFORE LOADING? Y/N": YES saves it and loads in one flow; NO leads to "ANY CHANGES WILL BE LOST. PROCEED WITH LOADING? Y/N" (YES loads, NO cancels).
+**[C]** So NO on the first question does not load by itself, as the hardware report above has it for DN2 (not rechecked). Loading the open project asks only
+the second question; YES loads it again with a new live stamp. In the save-and-load flow the digikit service logged the save and wrote the saved project's file
+before the load. The test is `services/fx/tests/pages/project-values.device.test.ts`; the answers are `DirtyAnswer` of
+`tests/regression/runtime/project-menus.ts`.
+
+### Save, then load: which task, and what lies between **[D]** static, not second-checked
+
+- The stock save `int save(Project *, int slot, progress)` (DT2 `0x40043a30`, DN2 `0x40040190`, Syntakt `0x4001a6e6`) is reached only through the wrappers
+  `0x40043b28`, `0x40043b3c`, `0x40043b78` and the load wrapper (DT2). The wrappers' callers are job callbacks (DT2 `0x400a227a`, `0x400a21d0`, and the job
+  `saveProjectToMmc(tempProject)`), so a save and the load after it run on the BgWorker (p2, below the UI task's p6: finding 184 section 1).
+- The save wrapper `0x40043b78` saves the slot, then the mirror (slot 0x80, call at `0x40043bea`). The load job calls `0x40046c38`, which calls
+  `loadProjectFromMmc` `0x40046906` (the new project's kits are decoded there), saves the mirror (`0x40046c84`) and calls the slot setter.
+- Which job the dialog's YES queues was not traced **[O]**, and whether the UI loop waits on anything the job holds was not traced **[O]**.
+- **[D] UI passes of the project service around a stock save** (emulator, 2026-12-25, a write watch on the service's hook record and fx's kit marks during
+  `services/fx/tests/pages/project-values.device.test.ts`; DN2 1.12 / DT2 1.17):
+
+  | Save | Passes from the save's entry to its exit | Passes from the exit to the next project's first kit |
+  | --- | --- | --- |
+  | First save (SAVE PROJECT) | 14 / 15 | no load follows |
+  | Save-as, a load later | 15 / 15 | 115 / 116 |
+  | "Save before loading", YES | 15 / 13 | 30 / 32 (about 100 million instructions) |
+
+  So the UI loop does pass during a stock save: finding 236 section 9's "a UI pass cannot run between the entry and the exit" (**[O]** there) does not
+  hold. A real card changes these numbers in both directions.
+- So digikit does not count UI passes between a save's end and the next project's kits. The project service asks its record parts at the **entry** of the save
+  (`cf.project.hook.save_entry`): stock reads its own kits from RAM for the whole save, so nothing can have replaced them then (docs/design/digikit-project.md section 9).
+
 ## PROJECT submenu cursor and the two load confirms [D]
 
 - The PROJECT submenu has three items (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) on DN2 1.12 and DT2 1.17 (emulator screens). It remembers its

@@ -15,10 +15,11 @@
 //! 42  ..  sections: u8 tag | u16 length | body; a tag this version does not know is skipped
 //!           tag 1, the module list: u8 id length | id | u32 hash, repeated
 //!           tag 2, the data of one owner: u8 owner length | owner | entries (u8 key length | key | u16 value length | value), each key `<owner>/<key>`
+//!           tag 3 and up, the bytes of one record part of a service: opaque to this format (the part's own version byte is inside)
 //! ```
 //! All integers are big-endian. The RAM image is the file's own bytes: a `put` splices into the owner's section and keeps `used` current; `seal` writes the counter and the crc32.
 //!
-//! Layout: `format` (constants), `image`, `head`, `section`, `check`, `modules`, `entries`, `scope`.
+//! Layout: `format` (constants), `image`, `room` (the size rule), `head`, `section`, `check`, `modules`, `part` (the window of a record part), `entries`, `scope`.
 mod check;
 mod entries;
 mod format;
@@ -27,6 +28,8 @@ mod image;
 #[cfg(test)]
 mod json;
 mod modules;
+mod part;
+mod room;
 mod scope;
 mod section;
 #[cfg(test)]
@@ -38,5 +41,7 @@ pub use format::*;
 pub use head::*;
 pub use image::*;
 pub use modules::*;
+pub use part::*;
+pub use room::Room;
 pub use scope::*;
 use section::*;

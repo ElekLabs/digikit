@@ -7,6 +7,9 @@
 .equ ConfirmWindow_lines, 0x58
 .equ ConfirmWindow_cb, 0x5c
 .equ ConfirmWindow_flag, 0x6c
+/* cf.window.struct.MessageWindow: MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open. */
+.equ MessageWindow_size, 0x70
+.equ MessageWindow_countdown, 0x68
 /* cf.window.struct.MultiChoiceWindow: MultiChoiceWindow (OverlayWindow base, Observer sub-object at +0x58), 0xd8 bytes; the make_shared block is 0xe8. items is a vector of COW strings (4 bytes each), title the title lines, cb `std::function<void(int)>`, selected the index passed to cb. The constructor clears `selected` (DT2 0x40116c52, DN2 0x401185c6: `clr.l (0x9c,A6)`); the key handler, the paint and the callback read only that field, so a store after the constructor sets the start item (`dk_ui_choice_at`). */
 .equ MultiChoiceWindow_size, 0xd8
 .equ MultiChoiceWindow_items_begin, 0x74
@@ -27,3 +30,11 @@
 .equ NameView_maxlen, 0x6c
 .equ NameView_done, 0x7c
 .equ NameView_allow_empty, 0x94
+/* cf.window.struct.PopupWindow: PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1). */
+.equ PopupWindow_size, 0xa0
+.equ PopupWindow_countdown, 0x60
+/* cf.window.struct.ProgressWindow: ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui). */
+.equ ProgressWindow_size, 0x88
+.equ ProgressWindow_value, 0x6c
+.equ ProgressWindow_max, 0x70
+.equ ProgressWindow_indeterminate, 0x74

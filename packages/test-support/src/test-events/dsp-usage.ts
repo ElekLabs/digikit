@@ -1,9 +1,9 @@
 import { beforeEach, TestRunner, type RunnerTestCase as Test } from 'vitest';
 
-/** What a test did with the DSP: the DSP-only calls, captured audio or PCM, and DSP modules it loaded. */
+/** What a test did with the DSP: the DSP-only calls, captured audio or PCM, or the reason its file gives (`usesRealDspFor`). */
 export interface DspUsage {
   used: boolean;
-  /** Distinct call names (RPC methods, `load:<module>`), in first-use order. */
+  /** Distinct call names (RPC methods, `reason: <text>`), in first-use order. */
   calls: string[];
 }
 
@@ -11,6 +11,8 @@ export interface DspUsage {
 export interface Declared {
   device: string;
   dsp: string;
+  /** The mode runs the device's real DSP: the SHARC, or the second CPU's program. */
+  realDsp: boolean;
 }
 
 /** The Vitest `task.meta` keys the reporter reads. */
@@ -71,9 +73,17 @@ export function routeDspUse(
   }
 }
 
-/** Attributes a DSP use (a DSP-only RPC, captured audio or PCM, a DSP module load) to the running test, or to the file. */
+/** Attributes a DSP use (a DSP-only RPC, captured audio or PCM) to the running test, or to the file. */
 export function noteDspUse(name: string): void {
   routeDspUse(currentTest() as { meta: Meta; concurrent?: boolean } | undefined, fileMeta(), name);
+}
+
+/**
+ * Says why a file runs the real DSP when no call shows it: a word that DSP code writes and the ColdFire reads, or a fault or the timing of DSP code. Call it
+ * once at the top of the test file. A file on the real DSP with neither a call nor a reason is named at the end of a gate.
+ */
+export function usesRealDspFor(reason: string): void {
+  noteDspUse(`reason: ${reason}`);
 }
 
 // What the file's sessions declared. The file task's meta may reach the reporter after the file's tests ran (Vitest batches

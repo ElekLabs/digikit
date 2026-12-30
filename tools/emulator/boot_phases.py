@@ -26,8 +26,9 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from tools.control import emu_session as H
 from tools.control.digi_client import Emu
-from tools.patchkit import pk_harness as H
+from tools.patchkit import pk_device
 
 ROOT = H.ROOT
 FIRMWARE = {"dt2": "1.17", "dn2": "1.12"}
@@ -36,7 +37,6 @@ MARKER = (
     "DKRT_BOOT"  # the runtime's boot-info static (boot.rs); `magic` is its first word
 )
 MARKER_VALUE = 0x444B4254  # INFO_MAGIC, "DKBT"
-MS = H.MS
 
 
 def emulator_set(device: str) -> list[str]:
@@ -56,9 +56,10 @@ def is_ready(cf: dict[str, Any]) -> bool:
 
 
 def step_until(
-    emu: Emu, marker: int, step_ms: float, wall_limit: float
+    emu: Emu, device: str, marker: int, step_ms: float, wall_limit: float
 ) -> dict[str, Any]:
     """Run from power-on in STEP_MS slices; note the first slice after which the marker changed and the one that reached ready."""
+    ms = pk_device.instructions_per_ms(device)
     out: dict[str, Any] = {"phases": []}
     t0 = time.monotonic()
     n = 0
@@ -66,7 +67,7 @@ def step_until(
     first = None
     while time.monotonic() - t0 < wall_limit:
         n += 1
-        emu.run_until(icount=int(n * step_ms * MS), timeout_wall_s=wall_limit)
+        emu.run_until(icount=int(n * step_ms * ms), timeout_wall_s=wall_limit)
         cf = emu.status()["cf"]
         wall = time.monotonic() - t0
         if cf.get("error"):
@@ -132,7 +133,7 @@ def run(device: str, cold: bool, step_ms: float, wall_limit: float) -> dict[str,
                 e2.call("run.mode", mode="paused")
                 if e2.status()["cf"]["icount"] != 0:
                     raise RuntimeError("the stepped daemon did not start at power-on")
-                result["stepped"] = step_until(e2, marker, step_ms, wall_limit)
+                result["stepped"] = step_until(e2, device, marker, step_ms, wall_limit)
                 snap2 = work / "stepped-ready.state"
                 result["state_save2_s"] = timed(e2, "state.save", path=str(snap2))
             # state.load restores into a runtime that has not run (power-on): a fresh daemon, as after a firmware.load of a new image
@@ -148,15 +149,16 @@ def run(device: str, cold: bool, step_ms: float, wall_limit: float) -> dict[str,
 def table(r: dict[str, Any]) -> str:
     c, s = r["coupled"], r["stepped"]
     first, ready = s["first"], s["ready"]
+    ms = pk_device.instructions_per_ms(r["device"])
     rows = [
         f"{'device':6} {'mark':14} {'emu s':>8} {'wall s':>8} {'icount':>14}",
-        f"{r['device']:6} {'first runtime':14} {first['icount'] / MS / 1000:8.2f} {first['wall']:8.2f} {first['icount']:14,}",
-        f"{r['device']:6} {'ready':14} {ready['icount'] / MS / 1000:8.2f} {ready['wall']:8.2f} {ready['icount']:14,}",
+        f"{r['device']:6} {'first runtime':14} {first['icount'] / ms / 1000:8.2f} {first['wall']:8.2f} {first['icount']:14,}",
+        f"{r['device']:6} {'ready':14} {ready['icount'] / ms / 1000:8.2f} {ready['wall']:8.2f} {ready['icount']:14,}",
         f"before runtime: {100 * first['icount'] / ready['icount']:.1f}% of emulated boot, "
         f"{100 * first['wall'] / ready['wall']:.1f}% of stepped wall (no DSP in this boot)",
         f"stepped boot phases (phase, icount, wall s): {[(p, i, round(w, 2)) for p, i, w in s['phases']]}",
         f"coupled boot ({c['start_used']}): load {c['load_s']:.2f} s wall, {c['icount']:,} instr at ready "
-        f"({c['icount'] / MS / 1000:.2f} emu s); first runtime at {100 * first['icount'] / c['icount']:.1f}% of its instructions, "
+        f"({c['icount'] / ms / 1000:.2f} emu s); first runtime at {100 * first['icount'] / c['icount']:.1f}% of its instructions, "
         f"about {c['load_s'] * first['icount'] / c['icount']:.1f} s wall if the wall time is linear in instructions",
         f"marker {MARKER} at {r['marker']:#x}; step {r.get('step_ms')} ms",
         f"coupled ready: state.save {r['state_save_s']:.3f} s ({r['state_save_mb']:.1f} MB), "

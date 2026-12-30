@@ -2,38 +2,36 @@
 // and an info pane with the .dkm header, the load state and the library match. The emulator and a device go through the same StoreOps
 // (src/target-ops/ops.ts); nothing is written. The tree rows are the Transfer page's ListRow.
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
-import CopyErrorButton from '../components/CopyErrorButton';
-import UsageBar, { type UsagePart } from '../components/UsageBar';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { targetLabel } from '../../src/transfer/target';
-import { failureLine } from '../../src/transfer/wait-core';
-import { formatBytes } from '../../src/modules/backend';
-import type { RowTag } from '../../src/transfer/transfer-core';
-import type { StoreOps, StoreSnapshot } from '../../src/target-ops/ops';
-import { sessionStoreOps } from '../../src/target-ops/session-store';
+import CopyErrorButton from '../components/CopyErrorButton.tsx';
+import UsageBar, { type UsagePart } from '../components/UsageBar.tsx';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { targetLabel } from '../../src/transfer/target.ts';
+import { failureLine } from '../../src/transfer/wait-core.ts';
+import { formatBytes } from '../../src/modules/backend.ts';
+import type { RowTag } from '../../src/transfer/transfer-core.ts';
+import type { StoreOps, StoreSnapshot } from '../../src/target-ops/ops.ts';
+import { sessionStoreOps } from '../../src/target-ops/session-store.ts';
 import {
   CATEGORIES,
   buildTree,
   categoryOf,
   hexDump,
-  isDirEntry,
-  libraryMarks,
   orphanPaths,
   visibleRows,
   type DkmHeader,
   type LibraryMark,
   type StoreUsage,
   type TreeNode,
-} from '../../src/target-ops/store';
-import { ListRow } from '../transfer/TransferParts';
+} from '../../src/target-ops/store.ts';
+import { ListRow } from '../transfer/TransferParts.tsx';
+import { errorText } from '@digi/error-text';
+import { isFolderEntry } from '@digi/dk-session';
 import '../transfer/transfer-page.css';
 import './files-page.css';
 
 export interface FilesPageProps {
   /** The store to read; default: sessionStoreOps(() => app.target.session()), which follows the selected target. */
   store?: StoreOps;
-  /** The built modules, services and port files of the library for a device id (StoreFacts.device); default: app.loadLibraryFiles. Errors only drop the library marks. */
-  library?: (device: string) => Promise<readonly { path: string; hash: string }[]>;
   /** Read again when this value changes (desktop: cardRefresh after a Transfer job). */
   refresh?: () => unknown;
   /** Why nothing can be read now (desktop: the emulator is paused), or null. */
@@ -71,9 +69,8 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       group: 'target',
       level: 'warn',
       text: `Files: ${what}`,
-      detail: e instanceof Error ? e.message : String(e),
+      detail: errorText(e),
     });
-  const library = props.library ?? ((device: string) => app.loadLibraryFiles(device));
 
   const [snap, setSnap] = createSignal<StoreSnapshot>();
   const [busy, setBusy] = createSignal(false);
@@ -140,7 +137,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
     try {
       // one at a time: SysEx replies come on one stream
       for (const e of s.entries) {
-        if (isDirEntry(e) || !isLoadable(e.path)) continue;
+        if (isFolderEntry(e) || !isLoadable(e.path)) continue;
         if (my !== gen) return;
         await ensureHeader(e.path.replace(/\/+$/, ''), e.hash, my);
       }
@@ -158,8 +155,9 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
 
   async function marksFor(s: StoreSnapshot, my: number): Promise<void> {
     try {
-      const lib = await library(s.facts.device);
-      if (my === gen) setMarks(libraryMarks(s.entries, lib));
+      await app.backend.cardMarks(s.facts.device, (found) => {
+        if (my === gen) setMarks(found);
+      });
     } catch (e) {
       note('no library marks', e);
       if (my === gen) setMarks(new Map());
@@ -201,8 +199,9 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
         ),
       );
       setOrphans(new Set<string>());
-      void marksFor(s, my);
-      void scan(s, my);
+      // no mark of an older card stays; the marks read after the header scan (SysEx replies come on one stream)
+      setMarks(new Map());
+      void scan(s, my).then(() => (my === gen ? marksFor(s, my) : undefined));
     } catch (e) {
       if (my === gen) setError(failureLine(e, targetLabel(t)));
     } finally {
@@ -293,7 +292,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = at < 0 ? 0 : Math.min(list.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)));
-      if (list[next]) select(list[next]!.node.path);
+      if (list[next]) select(list[next].node.path);
     } else if (e.key === 'ArrowRight' && cur?.dir && !open().has(cur.path)) {
       e.preventDefault();
       toggle(cur.path);
@@ -329,7 +328,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       );
     }
     const mark = marks().get(n.path);
-    if (mark) out.push({ text: mark, tone: mark === 'other version' ? 'warn' : 'dim' });
+    if (mark) out.push({ text: mark, tone: mark === 'not in library' ? 'dim' : 'warn' });
     if (orphans().has(n.path))
       out.push({ text: 'orphan', tone: 'warn', title: 'No module on the card owns this file.' });
     return out;
@@ -445,7 +444,13 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
             <Show when={mark()}>
               <Field
                 k="Library"
-                v={mark() === 'other version' ? 'A different build is in the library.' : 'Not in the library.'}
+                v={
+                  mark() === 'other version'
+                    ? 'A different build is in the library.'
+                    : mark() === 'second copy'
+                      ? 'Another file on the card is this module.'
+                      : 'Not in the library.'
+                }
                 plain
               />
             </Show>
@@ -463,7 +468,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
                   <h4>Header</h4>
                   <dl>
                     <Field k="Name" v={h().name} />
-                    <Field k="Role" v={typeof h().role === 'number' ? `unknown (${h().role})` : (h().role as string)} />
+                    <Field k="Role" v={typeof h().role === 'number' ? `unknown (${h().role})` : h().role} />
                     <Field k="Version" v={h().version} />
                     <Field k="Needs runtime" v={h().runtime} />
                     <Field k="Trace build" v={h().trace ? 'yes' : 'no'} />
@@ -619,6 +624,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
         <div class="treebox">
           <Show when={snap()} fallback={<p class="empty">{busy() ? 'Reading…' : 'Nothing read yet.'}</p>}>
             <Show when={rows().length} fallback={<p class="empty">The store has no files.</p>}>
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the tree list takes focus and handles its own arrow keys (onKeyDown) */}
               <ul class="rows tree" tabindex="0" aria-label="Card store" onKeyDown={onKey}>
                 <For each={rows()}>
                   {(r) => {

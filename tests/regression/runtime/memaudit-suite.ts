@@ -28,18 +28,11 @@ import {
   type GuardPlan,
 } from './memaudit-kit.ts';
 import { needsOf } from './dkm.ts';
-import { dynType, type PanelMachine } from './project-kit.ts';
+import { dynType } from './machine-type.ts';
+import type { PanelMachine } from './panel-project.ts';
 import { dmaHoles } from './write-safety.ts';
-import {
-  DSP_GRANULE,
-  fullSetOnBoot,
-  geometryOf,
-  LOADED,
-  packSynth,
-  usageOf,
-  type SynthSpec,
-  type Want,
-} from './synth.ts';
+import { DSP_GRANULE, fullSetOnBoot, geometryOf, LOADED, usageOf, type SynthSpec, type Want } from './synth.ts';
+import { packSynth } from './packsynth.ts';
 import { needPool } from '@digi/dk-session';
 
 /**
@@ -215,7 +208,9 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
               cap: await dk.capacity(),
             }));
             const arena = await arenaBounds(session, h.plan);
-            expect(modules.map((m) => m.name).sort(), 'MODULES lists the loaded modules').toEqual([...loaded].sort());
+            expect(modules.map((m) => m.name).toSorted(), 'MODULES lists the loaded modules').toEqual(
+              [...loaded].toSorted(),
+            );
             for (const m of modules)
               expect(
                 arena[0] <= m.cf_base && m.cf_base + m.cf_size <= arena[1],

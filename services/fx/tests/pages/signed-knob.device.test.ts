@@ -1,0 +1,149 @@
+import { encoder } from '@digi/test-support';
+import { describe, expect, test } from 'vitest';
+import { rows } from '@digi/regression/runtime/dsp-state.ts';
+import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
+import { bits, mainPage, masterEffectPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
+import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
+import { record } from '@digi/regression/runtime/artifacts.ts';
+import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
+import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+// The effect pages' reaction in the firmware's kit path for the signed knob of test/dyn-fx-gain-bipolar: the row words after a turn, the MIX endpoints, kit save and load, all on the link responder. The DSP's PCM and its per-block fault count are the rig's (the conformance suite, packages/sharc-rig-kit/src/checks.ts).
+// The host proves the rest: the page row, the strings and the parameter records, the signed knob's raw range with its default in the middle (services/fx/tests/contract.rs), the send amounts (fx-track-route and sends/tests.rs), and the gain law of the bias and of MIX (the rig of
+// tests/fixtures/modules/dyn-fx-gain-bipolar). The kit and project persistence of test/dyn-fx-gain is in kit-persistence.device.test.ts.
+
+const BIPOLAR = 'test/dyn-fx-gain-bipolar';
+const BIPOLAR_ROUTE = `fx/route/${BIPOLAR}`;
+const biasFloat = (raw: number) => Math.fround(-64 + Math.fround(127 * Math.fround(raw / 32512)));
+const floatWord = (raw: number) => {
+  const bytes = Buffer.alloc(4);
+  bytes.writeUInt32LE(raw);
+  return bytes.readFloatLE();
+};
+
+for (const device of DEVICES) {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX contract, signed knob, row words`, () => {
+    const context = withPreparedFxSession(device, 'FX contract bipolar row words', {
+      image: {
+        name: 'fx-bipolar',
+        modules: rootsOf('rt-dynfx'),
+        inventory: [BIPOLAR],
+        symbols: ['DKRT_BOOT', 'fx.rows', 'params.fp0.index', 'pf_table'],
+        // The kit library and the runtime settings are written, as in the route and kit tests.
+        policy: 'fx-routes',
+      },
+      initial: 'dry',
+      presets: {
+        dry: { selection: [] },
+        // The fixture starts on the send route; the master is stored.
+        master: { selection: ['modules/m0.dkm'], settings: [[BIPOLAR_ROUTE, '00']] },
+      },
+      // No PCM here: the row words and the kit are the evidence, all ColdFire state (`dsp: 'link'`).
+      dsp: 'link',
+      requireAudible: false,
+    });
+
+    test('a turn of the signed knob reaches the row, MIX ends at its limits, and a loaded kit gets the defaults', async () => {
+      const { fixture, plan, profile, artifacts, slots } = context;
+      let runtime = fixture.runtime;
+      const row = async () => (await rows(runtime.session, plan, slots))[0]!;
+      const words = async () => {
+        const r = await row();
+        return [r[4], r[13]];
+      };
+      const boot = async (tag: string, names: string[], reload = true) => {
+        if (reload) {
+          const previous = runtime;
+          runtime = await fixture.reload(context.baseline(tag));
+          expect(runtime.session).toBe(previous.session);
+          expect(runtime.epoch).toBeGreaterThan(previous.epoch);
+          await expect(previous.dk.info()).rejects.toThrow();
+        }
+        const state = await inspectFxBoot(runtime, plan, names, artifacts, `${tag}-boot`);
+        return state;
+      };
+      // The row words and the kit are firmware state: a knob change is waited for on them.
+      const rowIs = (what: string, done: (r: number[]) => boolean) =>
+        runtime.ui.wait({ state: row, done, withinMs: 5000, what });
+      const NO_PAGE_STATE = 'no firmware word shows the FX page change (only the page list and its rows)';
+
+      await boot('dry', [], false);
+      await mainPage(runtime);
+
+      // Master route: the signed values and the PCM.
+      await boot('master', [BIPOLAR]);
+      await masterEffectPage(runtime);
+      await runtime.ui.wait({ ms: 600, why: NO_PAGE_STATE });
+      await shot(runtime.session, artifacts, 'gbp-page-default');
+      const kit = pageKit(runtime, profile);
+      const ui = createFxKitUi(runtime, plan, profile, artifacts);
+      // the defaults the page seeds: BIAS 0 is raw 0x4000 in the middle of the range (host: the signed knob unit), and the row words follow
+      expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
+      expect(await words()).toEqual([0, bits(1)]);
+      await mainPage(runtime);
+
+      // The MIX endpoints: approach, sixty fast events, settle.
+      const endpoint = async (near: number, direction: number, target: number, tag: string) => {
+        await ui.fxPage(0);
+        await kit.setRaw('LEVEL', 7, near);
+        for (let i = 0; i < 60; i++) {
+          await runtime.session.client.inputTurn(encoder('LEVEL'), direction * 8);
+          await runtime.ui.wait({ ms: 2, why: 'fast encoder events: the legacy burst spacing' });
+        }
+        await runtime.ui.wait({
+          state: () => kit.raw(7),
+          done: (v: number) => v === target,
+          withinMs: 5000,
+          what: 'the MIX knob is at its end',
+        });
+        expect(await kit.raw(7)).toBe(target);
+        await rowIs('the MIX word at target', (r) => r[13] === (target ? bits(1) : 0));
+        expect((await words())[1]).toBe(target ? bits(1) : 0);
+        await shot(runtime.session, artifacts, tag);
+      };
+      const bias: Record<string, number> = {};
+      const turn = async (raw: number, tag: string) => {
+        await ui.fxPage(0);
+        const got = await kit.setRaw('ENC A', 0, raw);
+        const value = biasFloat(got);
+        await rowIs('the SHIFT word follows the knob', (r) => r[4] === bits(value));
+        await shot(runtime.session, artifacts, `gbp-page-bias-${tag}`);
+        expect(await words()).toEqual([bits(value), bits(1)]);
+        bias[tag] = value;
+      };
+      await turn(0x6800, 'up');
+      await mainPage(runtime);
+      // MIX bypass after a nonzero bias: a MIX that fails to bypass shows as gain.
+      await endpoint(0x1000, -1, 0, 'gbp-page-mix-zero');
+      await mainPage(runtime);
+      await endpoint(0x7000, 1, 0x7f00, 'gbp-page-mix-top');
+      await mainPage(runtime);
+      await ui.fxPage(0);
+      const halfRaw = await kit.setRaw('LEVEL', 7, 0x4000);
+      await rowIs('the MIX word follows the knob', (r) => Math.abs(floatWord(r[13]!) - halfRaw / 0x7f00) < 1e-4);
+      expect(Math.abs(floatWord((await row())[13]!) - halfRaw / 0x7f00)).toBeLessThan(1e-4);
+      await mainPage(runtime);
+      await endpoint(0x7000, 1, 0x7f00, 'gbp-page-mix-top-again');
+      await mainPage(runtime);
+      await turn(0x1800, 'down');
+      await mainPage(runtime);
+      const saved = [await kit.raw(0), await kit.raw(7)];
+      await mainPage(runtime);
+      await ui.saveKit(2, 'gbp');
+      await ui.fxPage(0);
+      await kit.setRaw('ENC A', 0, 0x6800);
+      await mainPage(runtime);
+      const upRaw = await kit.raw(0);
+      const loaded = await ui.loadKit(2, 'gbp');
+      record(artifacts, 'gbp-load-observations', loaded);
+      // a kit file holds no module values and the project was not saved: the loaded kit gets the defaults, not the values it was saved with
+      expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
+      expect(saved[0]).not.toBe(0x4000);
+      expect(upRaw).not.toBe(saved[0]);
+      expect(await words()).toEqual([0, bits(1)]);
+      await ui.fxPage(0);
+      await runtime.ui.wait({ ms: 300, why: NO_PAGE_STATE });
+      await shot(runtime.session, artifacts, 'gbp-page-loaded');
+      await mainPage(runtime);
+    });
+  });
+}

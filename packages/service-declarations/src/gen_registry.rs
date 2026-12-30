@@ -5,10 +5,12 @@ pub fn declarations() -> Vec<crate::Declaration> {
     vec![
         crate::Declaration::new("fx", "core/services/fx", dkrt_svc_fx_dks::dk_svc_declare),
         crate::Declaration::new("lfo", "core/services/lfo", dkrt_svc_lfo_dks::dk_svc_declare),
-        crate::Declaration::new("local-count", "test/local-count", dkrt_fixture_local_count_dks::dk_svc_declare),
+        crate::Declaration::new("local-count", "test/local-count", dkrt_svc_local_count_dks::dk_svc_declare),
         crate::Declaration::new("machines", "core/services/machines", dkrt_svc_machines_dks::dk_svc_declare),
+        crate::Declaration::new("midi", "core/services/midi", dkrt_svc_midi_dks::dk_svc_declare),
         crate::Declaration::new("project", "core/services/project", dkrt_svc_project_dks::dk_svc_declare),
         crate::Declaration::new("samples", "core/services/samples", dkrt_svc_samples_dks::dk_svc_declare),
+        crate::Declaration::new("sequencer", "core/services/sequencer", dkrt_svc_sequencer_dks::dk_svc_declare),
         crate::Declaration::new("shortcuts", "core/services/shortcuts", dkrt_svc_shortcuts_dks::dk_svc_declare),
     ]
 }

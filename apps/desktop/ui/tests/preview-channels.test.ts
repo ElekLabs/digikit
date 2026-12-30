@@ -23,8 +23,8 @@ function open(factory: ReturnType<typeof createPreviewChannels>, target: string,
 
 describe('the preview channels of simulated targets', () => {
   it('reads each module id and name from its generated schema, and seeds the sample the fixtures ship', () => {
-    expect(schemas().get(sample.module)).toMatchObject({ name: 'Boot settings' });
-    expect(schemas().get(bootscreen.module)).toMatchObject({ name: 'Boot screen' });
+    expect(schemas().get(sample.module)).toMatchObject({ name: 'Boot Settings' });
+    expect(schemas().get(bootscreen.module)).toMatchObject({ name: 'Boot Screen' });
     expect(previewSampleIds).toContain(sample.module);
   });
   it('keeps one settings store per target across reloads of the instance and shares none between targets', async () => {

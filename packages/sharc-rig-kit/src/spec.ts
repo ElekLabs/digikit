@@ -6,6 +6,7 @@
 import { globSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
+import { deviceFacts, type DeviceFacts } from './device-facts.ts';
 import { ROOT } from './rig.ts';
 import { patchkit } from './toolchain.ts';
 import { galleryGaps as rigGalleryGaps, hasGallery } from './gallery-gaps.mjs';
@@ -24,6 +25,8 @@ export type Device = (typeof DEVICES)[number];
 const STOCK_KNOBS: Record<number, [string, number, number, number]> = {
   0xca: ['tune', 0, 0x7f00, 0x4000],
 };
+/** The row template of the stock TUNE knob (`DK_ROW_TUNE`): a parameter of the gallery with it sits on the device's tune slot. */
+const TUNE_ROW = 202;
 /** Level bound of a block: full scale is +-1.0; a bound 18 dB above it flags a runaway, not a loud but valid sound. */
 export const LEVEL_BOUND = 8.0;
 
@@ -50,6 +53,12 @@ export interface Param {
   /** a stock knob of the base machine (the tune knob), not a `[[param]]` of the module */
   stock: boolean;
   latchedWord: number | null;
+  /**
+   * A parameter on the device's stock tune slot (`tune_slot` of `[adapter.machine]`; the page knob is the stock TUNE, whose word is folded into the pitch): the knob the VOICE reads its
+   * word from (`param_slots[word]`). The machines service declares that knob's range as the default alone (`voice_range` in `services/machines/src/declared/voices.rs`), so the voice reads the
+   * neutral word and the stock tune is the only offset. Absent for every other parameter, which the voice reads on its own `knob`.
+   */
+  voiceKnob?: number;
 }
 
 /** A value on the UI grid (words are UI * 256). */
@@ -93,13 +102,16 @@ export function checkMachineGallery(spec: MachineSpec): void {
     throw new Error(`${spec.module}: ${gaps.join('; ')}; run \`mise run module:check ${spec.module}\` to write it`);
 }
 
-/** What decides the behaviour of the routine: two modules built from the same sources and parameters run once. */
-export const machineKey = (s: MachineSpec): string => JSON.stringify([s.device, s.sources, s.params]);
+/** What decides the behaviour of the routine and the cases run on it: two modules built from the same sources, parameters, fixtures and sample records run once. */
+export const machineKey = (s: MachineSpec): string =>
+  JSON.stringify([s.device, s.sources, s.params, s.fixtures, s.sampleRecords]);
 
 export interface FxSpec {
   module: string;
   moddir: string;
   sources: string[];
+  /** the devices whose manifest names a DSP object for the effect: the rig runs it on each */
+  devices: Device[];
   process: string;
   desc: string;
   /** always "": the runtime reserves the state of a run-time effect (the rig does the same) */
@@ -115,24 +127,23 @@ type Toml = Record<string, any>; // oxlint-disable-line no-explicit-any
 const tomlCache = new Map<string, Toml>();
 function readToml(file: string): Toml {
   let t = tomlCache.get(file);
-  if (!t) tomlCache.set(file, (t = parse(readFileSync(file, 'utf8')) as Toml));
+  if (!t) tomlCache.set(file, (t = parse(readFileSync(file, 'utf8'))));
   return t;
 }
 const manifest = (moddir: string): Toml => readToml(path.join(moddir, 'module.toml'));
 
 /** Module id -> module directory: the committed roots, then PATCHKIT_MODULES (tools/patchkit/modroots.py). */
 export function moduleDirs(): Map<string, string> {
-  const extra = process.env.PATCHKIT_MODULES ?? '';
-  const selected = process.env.DIGI_CONFORM_ROOT ?? '';
-  const key = JSON.stringify([extra, selected]);
+  const selected = process.env.DIGI_CONFORM_ROOT;
+  const key = rootsKey();
   const known = dirsCache.get(key);
   if (known) return known;
-  const roots = selected
-    ? [path.resolve(ROOT, selected)]
-    : [...CONFORMANCE_ROOTS.map((r) => path.join(ROOT, r)), ...extra.split(path.delimiter).filter(Boolean)];
+  const roots = moduleRoots();
   const found = new Map<string, string>();
   for (const root of roots) {
-    const files = globSync(selected ? 'module.toml' : '**/module.toml', { cwd: root }).sort((a, b) => cmpPath(a, b));
+    const files = globSync(selected ? 'module.toml' : '**/module.toml', { cwd: root }).toSorted((a, b) =>
+      cmpPath(a, b),
+    );
     for (const file of files) {
       const dir = path.dirname(path.join(root, file));
       const id = manifest(dir).module.id as string;
@@ -156,15 +167,43 @@ function cmpPath(a: string, b: string): number {
 
 /** The id of the module whose directory is `dir`. */
 export function moduleIdOfDir(dir: string): string {
-  const real = path.resolve(dir);
-  for (const [id, d] of moduleDirs()) if (path.resolve(d) === real) return id;
-  throw new ConformError(`no module in ${dir}`);
+  if (!existsSync(path.join(dir, 'module.toml'))) throw new ConformError(`no module in ${dir}`);
+  return manifest(path.resolve(dir)).module.id as string;
 }
 
+/**
+ * The directory of module `id`. A folder named as the id's name is tried first, so that a lookup reads no other module's manifest (a
+ * cached rig target has only its own module's as an input); a module in a folder of another name is found in `moduleDirs`. A second
+ * module of one id in a folder of another name is found by `moduleDirs`, which the DSP fingerprint task runs over every manifest.
+ */
 export function moduleDir(id: string): string {
-  const dir = moduleDirs().get(id);
+  const key = rootsKey();
+  const dir = dirsCache.get(key)?.get(id) ?? namedCache.get(`${key}\n${id}`) ?? namedFolder(id) ?? moduleDirs().get(id);
   if (!dir) throw new ConformError(`unknown module ${id}`);
+  namedCache.set(`${key}\n${id}`, dir);
   return dir;
+}
+const namedCache = new Map<string, string>();
+const rootsKey = () => JSON.stringify([process.env.PATCHKIT_MODULES ?? '', process.env.DIGI_CONFORM_ROOT ?? '']);
+
+function namedFolder(id: string): string | undefined {
+  if (process.env.DIGI_CONFORM_ROOT) return undefined;
+  const name = id.slice(id.indexOf('/') + 1);
+  const named = moduleRoots().flatMap((root) =>
+    globSync(`**/${name}/module.toml`, { cwd: root })
+      .map((file) => path.dirname(path.join(root, file)))
+      .filter((dir) => manifest(dir).module.id === id),
+  );
+  if (named.length > 1) throw new ConformError(`duplicate module id ${id}: ${named.join(' and ')}`);
+  return named[0];
+}
+
+/** The folders that hold modules: `DIGI_CONFORM_ROOT` alone, else the committed roots and PATCHKIT_MODULES. */
+function moduleRoots(): string[] {
+  const selected = process.env.DIGI_CONFORM_ROOT;
+  if (selected) return [path.resolve(ROOT, selected)];
+  const extra = (process.env.PATCHKIT_MODULES ?? '').split(path.delimiter).filter(Boolean);
+  return [...CONFORMANCE_ROOTS.map((r) => path.join(ROOT, r)), ...extra];
 }
 
 function voices(man: Toml, n = 0): { render: string; noteOn: string; desc: string } | null {
@@ -215,6 +254,9 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
   if (!dev) return [];
   const decl = new Map<string, Toml>((gallery.params?.[device] ?? []).map((p: Toml) => [p.id, p]));
   const out: Param[] = [];
+  const adapter = facts(device).adapterMachine;
+  const declared = (gallery.params as Record<string, { id: string; template?: number }[]> | undefined)?.[device] ?? [];
+  const ids = declared.map((p) => p.id);
   (dev.knobs ?? []).forEach((k: unknown, j: number) => {
     if (typeof k !== 'object' || k === null) return;
     const knob = k as Toml;
@@ -228,6 +270,10 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
         default: Number(p.default),
         stock: false,
         latchedWord: p.latched_word !== undefined && p.latched_word !== null ? Number(p.latched_word) : null,
+        voiceKnob:
+          j === adapter?.tune_slot && p.template === TUNE_ROW
+            ? adapter.param_slots[ids.indexOf(String(knob.param))]
+            : undefined,
       });
     } else if (knob.stock in STOCK_KNOBS) {
       const [name, lo, hi, dflt] = STOCK_KNOBS[knob.stock]!;
@@ -237,14 +283,8 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
   return out;
 }
 
-const deviceFiles = new Map<string, Toml>();
-function deviceFile(short: string): Toml {
-  if (deviceFiles.size === 0)
-    for (const file of globSync('*.toml', { cwd: path.join(ROOT, 'devices') }).sort()) {
-      const d = readToml(path.join(ROOT, 'devices', file));
-      if (d.device) deviceFiles.set(d.device.short, d);
-    }
-  const d = deviceFiles.get(short);
+function facts(short: string): DeviceFacts {
+  const d = deviceFacts(ROOT).find((f) => f.short === short);
   if (!d) throw new ConformError(`no device file for ${short}`);
   return d;
 }
@@ -283,7 +323,8 @@ export function machineSpec(mid: string, device: Device): MachineSpec | null {
   if (!row) return null;
   const sources = dspSources(man, moddir, device);
   if (!sources.length) return null;
-  const f = deviceFile(device).modules.frame;
+  const frame = facts(device).frame;
+  if (!frame) throw new ConformError(`${device}: its device file has no [modules.frame]`);
   const v = voices(man, n);
   return {
     module: mid,
@@ -293,7 +334,7 @@ export function machineSpec(mid: string, device: Device): MachineSpec | null {
     entry: row[0],
     machineType: typeNumber(base, man, device, row[1], n),
     params: machineParams(moddir, man, device, n),
-    frame: { base: f.base, stride: f.stride, group: f.group ?? 0, gap: f.gap ?? 0 },
+    frame: { ...frame },
     noteOn: v?.noteOn ?? null,
     desc: v?.desc ?? null,
     fixtures: [...(man.conformance?.fixtures ?? [])],
@@ -341,6 +382,7 @@ export function fxSpec(mid: string): FxSpec | null {
             module: mid,
             moddir,
             sources: s,
+            devices: DEVICES.filter((d) => dspSources(man, moddir, d).length > 0),
             process: fx.process,
             desc: fx.desc,
             state: '',
@@ -364,11 +406,7 @@ export function fxSpecs(negative = false): FxSpec[] {
 
 /** Effects in the chain: the most a digikit device has (devices/*.toml `[limits] fx_slots`). */
 function fxMax(): number {
-  deviceFile('dt2');
-  const slots = [...deviceFiles.values()]
-    .filter((d) => d.digikit && d.card?.store)
-    .map((d) => Number(d.limits.fx_slots));
-  return Math.max(...slots);
+  return Math.max(...deviceFacts(ROOT).flatMap((f) => f.fxSlots ?? []));
 }
 
 export interface Budget {

@@ -1,6 +1,7 @@
 //! The ledger's verdict before anything is taken down: a reload and a live check refuse a shortage and touch nothing (docs/plans/extensibility.md section 7).
 use super::*;
 use crate::package::refusal_detail::*;
+use crate::package::reload::Change;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::plan::{CORE, POOL_ARENA};
 use dkrt_fit::ledger::{Owner, PoolKey};
@@ -93,7 +94,7 @@ fn a_reload_that_fits_only_with_its_own_claim_returned_is_accepted() {
         assert!(limit - others > limit - arena_used(&mut rt));
         put_b(&mut l, limit - others - settle());
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), OK);
-        assert_eq!(rt.unload(1), OK);
+        assert_eq!(rt.unload(1), Change::Over(OK));
         assert_eq!(rt.reload_load(1, PATH_B.as_ptr()), OK);
         assert!(rt.manager().unwrap().live().contains(PackageId(1)));
     }
@@ -151,10 +152,10 @@ fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tabl
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
         let limit = arena_limit(&mut rt);
-        put_b(&mut l, limit / 4);
+        put_b(&mut l, (limit / 4 & !15));
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
         let table_of_a = l.tables.table(0).to_vec();
-        let others = arena_used(&mut rt) - limit / 4;
+        let others = arena_used(&mut rt) - (limit / 4 & !15);
         // too big for B alone: refused for package 1, though module 0's claims alone would fit it
         put_b(&mut l, limit - others - settle() + 1);
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);

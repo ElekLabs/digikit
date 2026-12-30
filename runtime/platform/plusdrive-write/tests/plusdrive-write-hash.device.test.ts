@@ -49,7 +49,7 @@ pdwSuite('+Drive writes through core/plusdrive-write: the close hash', { devices
       expect(hashWords(fast.table).some((w) => (w >>> 1) === (h >>> 1)), `hash ${h.toString(16)} is in the table after the rebuild`).toBe(true);
     }
     expect(fast.table, 'the RAM hash table after the rebuild at the idle point').toEqual(slow.table);
-    expect([...fast.writes.keys()].sort((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].sort((x, y) => x - y));
+    expect([...fast.writes.keys()].toSorted((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].toSorted((x, y) => x - y));
     expect(fast.writes.size, 'the card was written').toBeGreaterThan(20);
     for (const [sector, data] of fast.writes) expect(data, `sector 0x${sector.toString(16)}`).toBe(slow.writes.get(sector));
     await rig.session.expectNoFault('close hash');
@@ -59,7 +59,7 @@ pdwSuite('+Drive writes through core/plusdrive-write: the close hash', { devices
     const fallback = await bothHashes(10);
     const slow = await bothHashes(0x80);
     expect(fallback.table, 'the RAM hash table after the rebuild').toEqual(slow.table);
-    expect([...fallback.writes.keys()].sort((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].sort((x, y) => x - y));
+    expect([...fallback.writes.keys()].toSorted((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].toSorted((x, y) => x - y));
     for (const [sector, data] of fallback.writes) expect(data, `sector 0x${sector.toString(16)}`).toBe(slow.writes.get(sector));
     await rig.session.expectNoFault('close hash fallback');
   }, 1_800_000);

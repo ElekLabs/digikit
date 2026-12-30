@@ -15,7 +15,7 @@ export function rigSuite(testsDir: string): void {
   const dir = path.join(testsDir, 'rig');
   for (const name of readdirSync(dir)
     .filter((f) => f.endsWith('.toml'))
-    .sort()) {
+    .toSorted()) {
     const file = path.join(dir, name);
     if (process.env.DIGI_RIG_REPORT === '1') {
       it(`${module} ${name}: report`, async () => {
@@ -37,11 +37,9 @@ export function rigSuite(testsDir: string): void {
     }
     describe(`${module} ${name}`, () => {
       const cases = loadRigFile(file).case.map((c) => c.name);
-      let results: ReturnType<typeof runRigFile> | undefined;
       for (const caseName of cases)
         it(caseName, async () => {
-          results ??= runRigFile(module, file);
-          const mine = (await results).filter((r) => r.case === caseName);
+          const mine = await runRigFile(module, file, { only: caseName });
           const bad = mine.filter((r) => !r.ok);
           expect(mine.length, `${caseName}: nothing was checked`).toBeGreaterThan(0);
           if (bad.length) expect.fail(bad.map((r) => `  [${r.device}] ${r.kind}: ${r.message}`).join('\n'));

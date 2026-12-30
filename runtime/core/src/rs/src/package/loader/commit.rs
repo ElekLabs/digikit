@@ -11,6 +11,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         c: &crate::package::collect::Collect,
         keys: &crate::package::collect::KeysCopy,
         image_size: u32,
+        place: &PlaceArgs,
     ) -> i32 {
         use crate::package::collect as col;
         let base = records::module(rec).base;
@@ -118,13 +119,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     ) -> Result<(u32, u32, (u32, u32, u32)), i32> {
         use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
         let mut sink = RecordSink::measure();
-        let ctx = ModuleCommitCtx {
-            phase: commit_phase::PREPARE,
-            base,
-            image_size,
-            keys,
-            sink: &mut sink,
-        };
+        // what the module declares with tables; a service file declares none
+        let declared = crate::package::declarations::counts(rec);
+        let mut ctx =
+            ModuleCommitCtx::new(commit_phase::PREPARE, base, image_size, keys, &mut sink);
+        ctx.declared = declared;
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {
             return Err(r);
@@ -143,13 +142,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Some(b) => RecordSink::over(b.ptr, size),
             None => RecordSink::over(core::ptr::null_mut(), 0),
         };
-        let ctx = ModuleCommitCtx {
-            phase: commit_phase::WRITE,
-            base,
-            image_size,
-            keys,
-            sink: &mut out,
-        };
+        let mut ctx = ModuleCommitCtx::new(commit_phase::WRITE, base, image_size, keys, &mut out);
+        ctx.declared = declared;
         let r = self.r.module_commit(rec, &ctx);
         let free = |l: &mut Self| {
             if let Some(b) = blk {
@@ -179,13 +173,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return Err(r);
             }
         }
-        let ctx = ModuleCommitCtx {
-            phase: commit_phase::DECLARE,
-            base,
-            image_size,
-            keys,
-            sink: &mut out,
-        };
+        let mut ctx = ModuleCommitCtx::new(commit_phase::DECLARE, base, image_size, keys, &mut out);
+        ctx.declared = declared;
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {
             free(self);
@@ -205,7 +194,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 None => E_NOT_FOUND,
             }
         } else {
-            crate::package::registry::apply(rec as u8 + 1, b.ptr, size as u32, base)
+            crate::package::registry::apply(
+                rec as u8 + 1,
+                b.ptr,
+                size as u32,
+                base,
+                records::module(rec).size,
+            )
         };
         if r != OK {
             free(self);

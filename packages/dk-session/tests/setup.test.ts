@@ -62,15 +62,12 @@ test('with a clock the request is repeated while the module answers E_STATE (its
     },
   };
   const events = { until: async () => done(4, 0) };
-  const t = trackSetup(dk as never, events as never, { ready: { clock, withinMs: 1000 } });
+  const t = trackSetup(dk, events, { ready: { clock, withinMs: 1000 } });
   assert.deepEqual(await t.setMachine(0, 1), { seq: 4, status: 0 });
   assert.deepEqual(clock.pauses, [100, 100, 100]);
   // another error is not retried, and the time limit ends the retries
   const other = { setup: async () => Promise.reject(new DkError({ error: 'busy', kind: 'device', status: 'E_BUSY' })) };
-  await assert.rejects(
-    trackSetup(other as never, events as never, { ready: { clock, withinMs: 1000 } }).setMachine(0, 1),
-    /busy/,
-  );
+  await assert.rejects(trackSetup(other, events, { ready: { clock, withinMs: 1000 } }).setMachine(0, 1), /busy/);
   refused = 1000;
   await assert.rejects(t.setMachine(0, 1), /E_STATE/);
 });
@@ -89,7 +86,7 @@ test('a run-time machine type that no loaded module has is refused before SETUP 
     reads++;
     return [{ types: [16, 18] }, { types: [] }];
   };
-  const t = trackSetup(dk as never, events as never, { runTime: { first: 16, modules } });
+  const t = trackSetup(dk, events, { runTime: { first: 16, modules } });
   await t.setMachine(0, 3);
   assert.equal(reads, 0, 'a stock type needs no MODULES read');
   await t.setMachine(0, 18);
@@ -109,11 +106,11 @@ test('without options trackSetup checks a run-time machine type against the MODU
     modules: async () => [{ types: [16, 18] }],
   };
   const events = { until: async () => done(7, 0) };
-  const t = trackSetup(dk as never, events as never);
+  const t = trackSetup(dk as never, events);
   await t.setMachine(0, 18);
   await assert.rejects(t.setMachine(0, 17), (e: unknown) => e instanceof SetupRefused && e.status === -46);
   assert.deepEqual(sent, ['machine 0 18']);
-  await trackSetup(dk as never, events as never, { runTime: false }).setMachine(0, 17);
+  await trackSetup(dk as never, events, { runTime: false }).setMachine(0, 17);
   assert.deepEqual(sent, ['machine 0 18', 'machine 0 17']);
 });
 

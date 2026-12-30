@@ -48,7 +48,7 @@ function install() {
   fs.openSync = function (this: unknown, file: fs.PathLike, flags: fs.OpenMode = 'r', mode?: fs.Mode | null) {
     if (readOnly(flags)) note(file);
     return open.call(this, file, flags, mode);
-  } as typeof fs.openSync;
+  };
   const promises = fs.promises as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   for (const [name, listing] of [['readFile', false] as const, ['readdir', true] as const]) {
     const original = promises[name]!;
@@ -87,13 +87,17 @@ if (dir) {
       project: process.env.NX_TASK_TARGET_PROJECT ?? null,
       target: process.env.NX_TASK_TARGET_TARGET ?? null,
       device: process.env.DIGI_DEVICE ?? null,
-      reads: [...reads].sort(),
-      modules: [...new Set(loadedModules())].sort(),
+      reads: [...reads].toSorted(),
+      modules: [...new Set(loadedModules())].toSorted(),
     };
     fs.mkdirSync(dir, { recursive: true });
     // the writes below go through the patched fs but name no repository file that counts: the audit directory is ignored by the compare step
     fs.writeFileSync(
-      path.join(dir, `${testFile.replaceAll('/', '__')}.${body.device ?? 'x'}.json`),
+      // without a device the project tells the targets that share a test file apart (the conformance suites)
+      path.join(
+        dir,
+        `${testFile.replaceAll('/', '__')}.${body.device ?? body.project?.replaceAll('/', '__') ?? 'x'}.json`,
+      ),
       JSON.stringify(body, null, 2),
     );
   });

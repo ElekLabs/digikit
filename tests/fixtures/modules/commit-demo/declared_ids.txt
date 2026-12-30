@@ -1,0 +1,6 @@
+machine cmach
+effect cfx
+parameter cmach tone
+parameter cmach mode
+parameter cmach go
+parameter cfx gain

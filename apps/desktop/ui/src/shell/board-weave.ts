@@ -5,7 +5,7 @@ import { isOpen, placeIn, type PartState, type PlaceKind, type Refs } from './bo
 
 const distance = (a: PartState, b: PartState) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
 const others = (states: PartState[], from: PartState) =>
-  states.filter((s) => s !== from).sort((a, b) => distance(from, a) - distance(from, b));
+  states.filter((s) => s !== from).toSorted((a, b) => distance(from, a) - distance(from, b));
 
 /**
  * Chip to chip and connector to chip nets, spreading out from the parts the buses reached: each part links to
@@ -13,7 +13,7 @@ const others = (states: PartState[], from: PartState) =>
  */
 export function linkAll(copper: Copper, states: PartState[], reach: (state: PartState, hops: number) => void) {
   const { random } = copper;
-  const queue = states.filter((s) => s.hops !== undefined).sort((a, b) => a.hops! - b.hops!);
+  const queue = states.filter((s) => s.hops !== undefined).toSorted((a, b) => a.hops! - b.hops!);
   const visit = (parent: PartState, near: PartState[]) => {
     for (const other of near.slice(0, 6)) {
       if (other.hops !== undefined) continue;
@@ -57,7 +57,7 @@ export function powerRails(copper: Copper, states: PartState[]) {
       const free = connector.sides.flat().filter((t) => !t.used && isOpen(grid, t));
       if (free.length === 0) break;
       const pin = free[random.int(0, free.length - 1)]!;
-      const target = [...chips].sort((a, b) => distance(connector, a) - distance(connector, b)).slice(0, 3);
+      const target = [...chips].toSorted((a, b) => distance(connector, a) - distance(connector, b)).slice(0, 3);
       let done = false;
       for (const chip of target) {
         const cands = chip.sides
@@ -66,7 +66,7 @@ export function powerRails(copper: Copper, states: PartState[]) {
           .filter(
             (t) => !t.used && isOpen(grid, t) && (connector.cx - chip.cx) * t.dx + (connector.cy - chip.cy) * t.dy > 0,
           )
-          .sort((a, b) => Math.hypot(a.cx - pin.cx, a.cy - pin.cy) - Math.hypot(b.cx - pin.cx, b.cy - pin.cy));
+          .toSorted((a, b) => Math.hypot(a.cx - pin.cx, a.cy - pin.cy) - Math.hypot(b.cx - pin.cx, b.cy - pin.cy));
         for (const goal of cands.slice(0, 2)) {
           const hops = Math.min(chip.hops ?? 3, connector.hops ?? 3) + 1;
           const ok = copper.connect(
@@ -152,7 +152,7 @@ export function fillBoard(copper: Copper, refs: Refs, states: PartState[], targe
     const pool = states.filter((s) => s.part.kind !== 'resistor' && s.part.kind !== 'capacitor');
     const a = pool[random.int(0, pool.length - 1)];
     const far = a && others(pool, a).slice(-4);
-    const b = far && far[random.int(0, far.length - 1)];
+    const b = far?.[random.int(0, far.length - 1)];
     if (!a || !b || !linkParts(copper, a, b, random.int(3, 5), Math.min(hopsOf(a), hopsOf(b)) + 1)) worst.fails++;
   }
 }

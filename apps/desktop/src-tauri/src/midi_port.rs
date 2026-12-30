@@ -8,7 +8,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use dkmidi::{Open, Recv, recv_message};
+use dkmidi::{Listen, Open, Recv, recv_message};
 use midir::MidiInput;
 use tauri::State;
 
@@ -18,6 +18,8 @@ use tauri::State;
 pub struct MidiPort {
     open: Arc<Mutex<Option<Open>>>,
     cancel: Arc<AtomicU64>,
+    /// The input the MIDI Controller listens to: its own port beside `open`, receive only.
+    listen: Arc<Mutex<Option<Listen>>>,
 }
 
 /// One MIDI client that lives as long as the app and is created on the main thread (`Builder::setup`).
@@ -116,6 +118,58 @@ pub async fn midi_recv(
             Recv::Timeout | Recv::Cancelled => Ok(tauri::ipc::Response::new(Vec::new())),
             Recv::Closed => Err("the MIDI port closed".to_string()),
         }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The computer's MIDI input ports.
+#[tauri::command]
+pub async fn midi_inputs() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| dkmidi::inputs("digikit"))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Listen to the input called `name` (closing the one before).
+#[tauri::command]
+pub async fn midi_listen(state: State<'_, MidiPort>, name: String) -> Result<(), String> {
+    let slot = state.listen.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let listening = dkmidi::listen("digikit", &name)?;
+        *slot.lock().map_err(|e| e.to_string())? = Some(listening);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Stop listening; a waiting `midi_listen_recv` ends.
+#[tauri::command]
+pub async fn midi_unlisten(state: State<'_, MidiPort>) -> Result<(), String> {
+    let slot = state.listen.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        *slot.lock().map_err(|e| e.to_string())? = None;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The messages of the listened input since the last call, after up to `timeout_ms` for the first one.
+#[tauri::command]
+pub async fn midi_listen_recv(
+    state: State<'_, MidiPort>,
+    timeout_ms: u64,
+) -> Result<Vec<Vec<u8>>, String> {
+    let rx = {
+        let guard = state.listen.lock().map_err(|e| e.to_string())?;
+        guard.as_ref().ok_or("no MIDI input is open")?.rx.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let rx = rx.lock().map_err(|e| e.to_string())?;
+        dkmidi::recv_waiting(&rx, Duration::from_millis(timeout_ms))
+            .ok_or_else(|| "the MIDI input closed".to_string())
     })
     .await
     .map_err(|e| e.to_string())?

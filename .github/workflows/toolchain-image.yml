@@ -1,0 +1,81 @@
+name: Toolchain image
+
+# Builds the image that the CI object build runs in (tools/ci/toolchain.Dockerfile, docs/LAYOUT.md "The objects store"): the m68k GCC, the pinned
+# nightly Rust and the codegen-gcc back end. The tag is a hash of the pins and the recipe (tools/ci/toolchain-tag.sh), so a change of either
+# builds a new image and nothing else does. About 2 to 3 hours on a hosted runner.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/ci/toolchain.Dockerfile'
+      - 'tools/ci/toolchain.Dockerfile.dockerignore'
+      - 'tools/ci/toolchain-tag.sh'
+      - 'tools/ci/prune-toolchains.sh'
+      - 'tools/ci/TOOLCHAIN-SOURCES.md'
+      - 'tools/patchkit/pk_toolchains.py'
+      - 'tools/patchkit/toolchain/**'
+      - '.github/workflows/toolchain-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolchain-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/eleklabs/digikit-toolchain
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Tag
+        id: tag
+        run: echo "tag=$(tools/ci/toolchain-tag.sh)" >> "$GITHUB_OUTPUT"
+      - name: Log in to ghcr.io
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Is the tag already there?
+        id: exists
+        run: |
+          if docker manifest inspect "$IMAGE:${{ steps.tag.outputs.tag }}" > /dev/null 2>&1; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE:${{ steps.tag.outputs.tag }} exists, nothing to build"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.exists.outputs.present != 'true'
+        run: |
+          # the runner's disk holds the image and its build stages only after the preinstalled toolchains are gone
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          docker build --platform linux/amd64 -f tools/ci/toolchain.Dockerfile \
+            --build-arg "SOURCE_URL=${{ github.server_url }}/${{ github.repository }}" \
+            -t "$IMAGE:${{ steps.tag.outputs.tag }}" .
+          docker images "$IMAGE" --format 'image {{.Repository}}:{{.Tag}} {{.Size}} (uncompressed)'
+      - name: Push
+        if: steps.exists.outputs.present != 'true'
+        run: docker push "$IMAGE:${{ steps.tag.outputs.tag }}"
+      # Keeps the newest three versions of the package (by creation time) and deletes the rest, untagged ones included. The newest is the one
+      # just pushed or, when the tag already existed, the one in use. A failure here never fails the build.
+      - name: Keep the last 3
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          name="${IMAGE##*/}"
+          for kind in orgs users; do
+            if gh api "$kind/$OWNER/packages/container/$name/versions?per_page=100" > versions.json 2>/dev/null; then break; fi
+          done
+          [ -s versions.json ] || { echo "no package versions listed"; exit 0; }
+          jq -r 'sort_by(.created_at) | reverse | .[3:] | .[].id' versions.json | while read -r id; do
+            echo "deleting version $id"
+            gh api -X DELETE "$kind/$OWNER/packages/container/$name/versions/$id"
+          done

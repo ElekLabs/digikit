@@ -3,8 +3,7 @@
 #define TRACK_TEXT_H
 #include <stdint.h>
 
-/* The stock font: glyphs are 6 pixels high. Layout rows are multiples of it plus a gap; widths come from `dk_canvas.text_width`, never from a character count. */
-#define TM_GLYPH_H 6
+#include "track_names.h"
 
 /* Two digits of `track + 1` and a terminator (tracks 100 and up show the last two digits). */
 static inline void track_text_number(char out[3], uint32_t track)
@@ -35,6 +34,24 @@ static inline void track_text_label(char out[9], uint32_t track)
     out[6] = number[0];
     out[7] = number[1];
     out[8] = 0;
+}
+
+#define TRACK_TEXT_LINE_MAX (4 + TRACK_NAME_MAX + 1) /* "NN  ", the name and a terminator */
+
+/* The line that says which track is selected: "NN  NAME", or "TRACK NN" for a track with no name. */
+static inline void track_text_line(char out[TRACK_TEXT_LINE_MAX], uint32_t track, const char *name)
+{
+    if (!name[0]) {
+        track_text_label(out, track);
+        return;
+    }
+    track_text_number(out, track);
+    out[2] = ' ';
+    out[3] = ' ';
+    uint32_t at = 4;
+    while (*name && at < TRACK_TEXT_LINE_MAX - 1)
+        out[at++] = *name++;
+    out[at] = 0;
 }
 
 #endif

@@ -3,18 +3,20 @@ import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-sessi
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
-import { storeSampleCard } from './store-sample-card.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
+import { storeSampleCard } from '../store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewChanged, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { emulatorClock, encoder, waitClock } from '@digi/test-support';
+import { emulatorClock, encoder, scheduledTurns, waitClock } from '@digi/test-support';
+import { ENCODER, enc, overlayAt } from './overlay-screen.ts';
+import { onScreen } from './second-page-rig.ts';
 import { afterAll, expect, test } from 'vitest';
 
-// A click on SHOT's SMP encoder (B on the Syntakt) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
-// service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/slots) ends the flow on a
+// A click on SHOT's SMP encoder (D on every device: the overlay page's binding) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
+// service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/controls/click_queue) ends the flow on a
 // turn, a mode key or a release. Only the firmware shows that the hooks reach the page: which view is on top comes from the view observer (VIEW_CHANGED), never from a screen hash,
 // and SMP is the sound object's stored word. The pool is empty on this card: the list opens with 16 unused slots, and a pick fills slot 1 from a file of the store.
 
@@ -39,7 +41,6 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
       // The store holds one file and no pool entry names it: the pool is empty.
@@ -69,9 +70,9 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     const smpPosition = profile.modules!.knobs!.param_slots![0]!;
     const smpOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8;
     expect(await smpOf(), 'SHOT starts with its default SMP').toBe(0);
-    // The SMP encoder: the knob position is the SYN knob number, A is position 0.
-    const smpPush = `PUSH ${'ABCDEFGH'[smpPosition]}`;
-    const smpEnc = `ENC ${'ABCDEFGH'[smpPosition]}`;
+    // The SMP encoder is the one the overlay page binds; smpPosition is only where the word is stored.
+    const smpPush = `PUSH ${'ABCDEFGH'[ENCODER.smp]}`;
+    const smpEnc = enc(ENCODER.smp);
 
     await withViewObserver(dk, events, async (base, generation) => {
       const watch: ViewWatch = viewWatch(dk, generation);
@@ -81,8 +82,8 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       const closed = viewChanged(watch, (c) => c.view === base.object);
 
       // SHOT's own SRC page, with the encoder click: the pool list opens above the main screen.
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      // TRIG shows the SRC page, whose first page is the SYN page with SHOT's overlay; the SYN key would page on a SHOT track
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (screen) => overlayAt(screen) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the overlay page'));
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       expect(await top(), 'the click opened a view above the main screen').not.toBe(base.object);
       await ui.tap('NO', { holdMs: 40, until: closed });
@@ -107,8 +108,8 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       expect(await top(), 'the click on a stock SRC page opened no list').toBe(base.object);
 
       // A pick: the list, slot 1 (the cursor to the top, one down), the file browser of the store, the file. SMP follows the slot.
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      // TRIG shows the SRC page, whose first page is the SYN page with SHOT's overlay; the SYN key would page on a SHOT track
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (screen) => overlayAt(screen) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the overlay page'));
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       for (let i = 0; i < 20; i++) await ui.tap('UP', tap);
       await ui.tap('DOWN', tap);
@@ -116,9 +117,19 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       await quiet();
       for (let i = 0; i < 4; i++) await ui.tap('UP', tap);
       await ui.tap('DOWN', tap);
-      await ui.tap('YES', tap);
+      await ui.tap('YES', { holdMs: 40, until: closed });
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 8000, message: 'SMP follows the picked slot (finding 178: dk_param_set on st)' });
       expect(await top(), 'the picker closed to the page').toBe(base.object);
+
+      // YES on a filled slot selects it: a turn moves SMP off slot 1 (the stock filter swallows the first counts, finding 201: turn until it moves, then read it back),
+      // the click opens the list on that slot, the cursor goes to slot 1 and YES selects it. Nothing loads; SMP is slot 1 again and the page is back.
+      const moved = (await scheduledTurns(session, rt.clock).turnUntilMoved(smpEnc, smpOf)).value;
+      expect(moved, 'the turn moved SMP off slot 1').not.toBe(1);
+      await ui.tap(smpPush, { holdMs: 40, until: opened });
+      for (let i = 0; i < Math.abs(moved - 1); i++) await ui.tap(moved > 1 ? 'UP' : 'DOWN', tap);
+      await ui.tap('YES', { holdMs: 40, until: closed });
+      await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'YES on the filled slot 1 selects it' });
+      expect(await top(), 'selecting closed the whole flow to the page').toBe(base.object);
     });
     for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
     await session.expectNoFault('SMP click on the Syntakt');

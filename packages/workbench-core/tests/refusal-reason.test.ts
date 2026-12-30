@@ -2,9 +2,9 @@
 import { nameHash, type DkLogEvent } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect, test } from 'vitest';
-import { logMark, refusalWord } from '../src/modules/refusal-word';
-import { liveResult } from '../src/transfer/live-ops';
-import { refusalReason } from '../src/transfer/refusal-text';
+import { logMark, refusalWord } from '../src/modules/refusal-word.ts';
+import { liveResult } from '../src/transfer/live-ops.ts';
+import { refusalReason } from '../src/transfer/refusal-text.ts';
 
 const word = (rule: number, pkg: number, arg: number) => ((rule << 24) | (pkg << 16) | arg) >>> 0;
 const hashOf = (name: string, bits = 0xffff) => nameHash(name) & bits;

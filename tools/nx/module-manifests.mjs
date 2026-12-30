@@ -25,9 +25,10 @@ export const moduleManifests = (root) =>
       return [manifest.id, { root: dir, manifest }];
     }),
   );
-// The files that `Library::read_paths` (packages/patchkit/src/module.rs) opens besides module.toml and the committed objects, as repository paths: the
-// payload bodies (`[[object]]` with `payload`), the `index_table` of each `[[registry]]` and the `[system_package]` object. Derived from the manifests,
+// The files that `Library::read_paths` (packages/patchkit-module/src/module.rs) opens besides module.toml and the committed objects, as repository paths: the
+// payload bodies (`[[object]]` with `payload`), the `index_table` of each `[[registry]]`, the committed id list of its declaration tables and the `[system_package]` object. Derived from the manifests,
 // so a new module or one more such field needs no hand edit here.
+const ID_LIST = 'declared_ids.txt';
 export const loaderFiles = (root) => {
   const files = new Set();
   for (const { root: dir, file } of moduleFiles(root)) {
@@ -36,9 +37,25 @@ export const loaderFiles = (root) => {
     for (const o of m.object ?? []) if (o.payload) add(o.path);
     for (const r of m.registry ?? []) add(r.index_table);
     add(m.system_package?.path);
+    if (existsSync(join(root, dir, ID_LIST))) add(ID_LIST);
   }
-  return [...files].sort();
+  return [...files].toSorted();
 };
+// The ids of the modules whose committed id list has a line of `kind` (`effect`, `machine`): the modules with a table of that kind. The host contract cases find
+// them by the same convention (`dkrt_test_support::declared_modules`), so their packs are made before the cases run.
+export const modulesDeclaring = (root, kind) =>
+  moduleFiles(root)
+    .filter(({ root: dir }) => {
+      const list = join(root, dir, ID_LIST);
+      return (
+        existsSync(list) &&
+        readFileSync(list, 'utf8')
+          .split('\n')
+          .some((l) => l.startsWith(`${kind} `))
+      );
+    })
+    .map(({ file }) => read(root, file).module.id)
+    .toSorted();
 // Whether module `id` has a pack for `dev` (packs follow the module's ports).
 export const packsFor = (manifests, id, dev) =>
   !!manifests.get(id) && packDevices(manifests.get(id).manifest).includes(dev);
@@ -57,12 +74,15 @@ export const packOut = (dev, manifest, id = manifest.id) =>
 export const servicesOut = (dev, manifest, id = manifest.id) =>
   packOut(dev, manifest, id).replace(/\.dk[ms]$/, '.services.json');
 export const packMap = (dev, manifest) => packOut(dev, manifest).replace(/\.dk[ms]$/, '.addrmap.json');
+/** The compiler's readable names for the entries of the map, beside it (only a module with a Rust object has them; no key holds it). */
+export const packMapNames = (dev, manifest) =>
+  packMap(dev, manifest).replace(/\.addrmap\.json$/, '.addrmap.names.json');
 export const records = (root) => {
   const file = join(root, 'project.json');
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).metadata?.runtimeAcceptance ?? []) : [];
 };
-// The authored `implicitDependencies` of the project at `root` (its subjects).
-export const subjectsOf = (root) => {
+// The authored `implicitDependencies` of the project at `root` (its modules under test).
+export const modulesUnderTestOf = (root) => {
   const file = join(root, 'project.json');
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).implicitDependencies ?? []) : [];
 };
@@ -78,7 +98,7 @@ export const manifestClosure = (byId, ids) => {
     for (const required of module.manifest.requires ?? []) visit(required);
   };
   for (const id of ids) visit(id);
-  return [...files].sort();
+  return [...files].toSorted();
 };
 export const manifestArgs = (files) => files.map((file) => `--manifest ${file}`).join(' ');
 

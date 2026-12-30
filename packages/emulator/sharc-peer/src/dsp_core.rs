@@ -110,6 +110,29 @@ pub fn spawn_dsp(
 /// (a slow host must not fail it). Normal init is much shorter (see
 /// `examples/dsp_cold.rs`); the budget only ends a DSP that never reaches idle.
 const COLD_INIT_LIMIT: u64 = 800_000_000;
+/// Instructions per step of the cold initialization.
+const COLD_INIT_CHUNK: u64 = 250_000;
+/// Consecutive steps that end in the idle loop before the DSP counts as at rest.
+const COLD_INIT_RESTS: u32 = 8;
+
+/// The rule that ends a cold initialization, as part of a stored result's name (`dsp_init`).
+pub(crate) fn init_rule() -> String {
+    format!("{COLD_INIT_LIMIT}:{COLD_INIT_CHUNK}:{COLD_INIT_RESTS}")
+}
+
+/// The identity text of a core: a key part of the coupled pair.
+pub fn core_identity(core: &GenCore) -> String {
+    identity_text(
+        core.image,
+        core.image_sha256,
+        core.core_sha256,
+        core.generator_version,
+    )
+}
+
+fn identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u32) -> String {
+    format!("{image}:{image_sha}:{core_sha}:{generator}")
+}
 
 /// Initialize a changed DSP before attaching the ColdFire. Exporting here keeps
 /// the worker's restore path ordinary: its input has no patch left to apply.
@@ -193,7 +216,7 @@ fn run_cold_to_idle(
                 "DSP initialization did not reach idle after {done} instructions"
             ));
         }
-        let n = engine.step((limit - done).min(250_000) as u32);
+        let n = engine.step((limit - done).min(COLD_INIT_CHUNK) as u32);
         done += u64::from(n);
         if let Some(halt) = engine.halt_reason() {
             return Err(format!("DSP halted during initialization: {halt}"));
@@ -207,7 +230,7 @@ fn run_cold_to_idle(
         progress(done);
         if (idle.range.0..=idle.range.1).contains(&engine.pc()) {
             rested += 1;
-            if rested == 8 {
+            if rested == COLD_INIT_RESTS {
                 return Ok(());
             }
         } else {
@@ -305,6 +328,19 @@ mod tests {
                 .unwrap_err()
                 .contains("regenerate ready inputs")
         );
+    }
+
+    #[test]
+    fn each_field_of_the_core_identity_counts() {
+        let base = identity_text("dn2-1.12", "a", "b", 1);
+        for other in [
+            identity_text("dn2-1.11", "a", "b", 1),
+            identity_text("dn2-1.12", "c", "b", 1),
+            identity_text("dn2-1.12", "a", "c", 1),
+            identity_text("dn2-1.12", "a", "b", 2),
+        ] {
+            assert_ne!(base, other);
+        }
     }
 
     #[test]

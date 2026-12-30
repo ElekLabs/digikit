@@ -1,4 +1,4 @@
-import type { PatchedSession } from '../test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { DEBUG_MODULE } from './debug-module.ts';
 import { moduleArtifact } from './module-artifact.ts';
 import { installModules } from './module-install.ts';

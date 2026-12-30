@@ -5,11 +5,11 @@ use super::*;
 fn includes_runtime(modules: &[String]) -> bool {
     modules
         .iter()
-        .any(|module| patchkit::live::owner_id(module) == "core/runtime")
+        .any(|module| patchkit_apply::live::owner_id(module) == "core/runtime")
 }
 
 pub(in crate::engine) fn patch_runtime_info(image: &[u8]) -> Option<Value> {
-    patchkit::verify::patch_record(image)
+    patchkit_apply::verify::patch_record(image)
         .ok()
         .flatten()
         .map(|record| {

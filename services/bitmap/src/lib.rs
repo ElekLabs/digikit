@@ -54,9 +54,16 @@ pub const NONE: Graph = Graph {
 /// shared mask of [`TILE_W`] words.
 ///
 /// # Safety
-/// `g` and `mask` are valid for writes; one writer at a time.
+/// `g` and `mask` are valid for writes; one writer at a time. `device` gives the address a pointer has in the device's space (the words the cell reads are such addresses; this crate has
+/// no dependency, so the owner passes its conversion: `DevAddr::of_static` over its statics).
 #[inline(always)]
-pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar: bool) {
+pub unsafe fn publish(
+    g: *mut Graph,
+    mask: *mut u32,
+    tiles: &[Tile; 4],
+    unipolar: bool,
+    device: impl Fn(*const u8) -> u32,
+) {
     let mut k = 0;
     while k < 4 {
         let mut c = 0;
@@ -79,12 +86,12 @@ pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar
             write_volatile(e.add(1), TILE_W as u32);
             write_volatile(e.add(2), 15);
             write_volatile(e.add(3), 1);
-            write_volatile(e.add(4), addr_of_mut!((*g).tiles[k]) as usize as u32);
-            write_volatile(e.add(5), mask as usize as u32);
+            write_volatile(e.add(4), device(addr_of_mut!((*g).tiles[k]) as *const u8));
+            write_volatile(e.add(5), device(mask as *const u8));
             write_volatile(e.add(6), 0);
             k += 1;
         }
-        let begin = addr_of_mut!((*g).elems) as usize as u32;
+        let begin = device(addr_of_mut!((*g).elems) as *const u8);
         write_volatile(addr_of_mut!((*g).vec[0]), begin);
         write_volatile(addr_of_mut!((*g).vec[1]), begin + 4 * 28);
         write_volatile(addr_of_mut!((*g).vec[2]), begin + 4 * 28);
@@ -172,62 +179,4 @@ pub unsafe fn digest(mut d: u32, g: *mut Graph, salt: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn tiles() -> [Tile; 4] {
-        let mut t = [[0u32; TILE_W]; 4];
-        for (k, tile) in t.iter_mut().enumerate() {
-            for (c, w) in tile.iter_mut().enumerate() {
-                *w = 0x8000_0000 >> (k + c % 15);
-            }
-        }
-        t
-    }
-
-    #[test]
-    fn publish_writes_the_header_the_cell_reads_and_retract_withdraws_it() {
-        let mut g = NONE;
-        let mut mask = [0u32; TILE_W];
-        let gp = &mut g as *mut Graph;
-        let t = tiles();
-        unsafe {
-            assert!(is_empty(gp));
-            publish(gp, mask.as_mut_ptr(), &t, true);
-            assert!(!is_empty(gp));
-            assert_eq!(tiles_of(gp), Some(t));
-            assert_eq!(*unipolar_word(gp), 1);
-            assert!(mask.iter().all(|w| *w == MASK_WORD));
-            // vector header: begin, end and end of storage over four 28-byte Bitmaps
-            let begin = gp.cast::<u8>().add(core::mem::offset_of!(Graph, elems)) as usize as u32;
-            assert_eq!(g.vec, [begin, begin + 112, begin + 112]);
-            for k in 0..4 {
-                let e = g.elems[k];
-                assert_eq!(&e[1..4], &[TILE_W as u32, 15, 1]);
-                assert_eq!(e[4], addr_of_mut!(g.tiles[k]) as usize as u32);
-                assert_eq!((e[5], e[6]), (mask.as_ptr() as usize as u32, 0));
-            }
-            retract(gp);
-            assert!(is_empty(gp));
-            assert_eq!(tiles_of(gp), None);
-        }
-    }
-
-    #[test]
-    fn the_vtable_word_of_each_element_is_addressable_and_the_digest_follows_the_tiles() {
-        let mut g = NONE;
-        let mut mask = [0u32; TILE_W];
-        let gp = &mut g as *mut Graph;
-        unsafe {
-            assert_eq!(digest(7, gp, 1), 7, "an unpublished graph changes nothing");
-            publish(gp, mask.as_mut_ptr(), &tiles(), false);
-            for k in 0..4 {
-                write_volatile(vtable_word(gp, k), 0x1000 + k as u32);
-            }
-            assert_eq!(g.elems.map(|e| e[0]), [0x1000, 0x1001, 0x1002, 0x1003]);
-            let a = digest(0, gp, 1);
-            assert_ne!(a, digest(0, gp, 2));
-            assert_ne!(a, 0);
-        }
-    }
-}
+mod tests;

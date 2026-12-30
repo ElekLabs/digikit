@@ -1,0 +1,30 @@
+[module]
+id = "test/relay-chain-user"
+version = "0.1.0"
+name = "Relay chain client"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Fixture for the site relay: a module with a hard need on both relay chain services, so the card loads them"
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[service_import]]
+service = "relay-chain-first"
+min_version = "0.1.0"
+names = ["relay_chain_first_value"]
+
+[[service_import]]
+service = "relay-chain-second"
+min_version = "0.1.0"
+names = ["relay_chain_second_value"]
+
+[[object]]
+path = "build/relay-chain-user.dko.json"
+sources = ["src/c/user.c"]
+place = "cf.expansion"

@@ -1,0 +1,5 @@
+# The DIGIKIT menu's host tests moved from dkui-host to dkmenu-host (delete after the merge).
+rust|runtime/platform/ui/host/tests/menu.rs|* -> rust|runtime/apps/digikit-menu/tests/host/tests/menu.rs|*
+rust|runtime/platform/ui/host/tests/menu_mechanism.rs|* -> rust|runtime/apps/digikit-menu/tests/host/tests/menu_mechanism.rs|*
+rust|runtime/platform/ui/host/tests/browser_view.rs|* -> rust|runtime/apps/digikit-menu/tests/host/tests/browser_view.rs|*
+rust|runtime/platform/ui/host/tests/root_view.rs|* -> rust|runtime/apps/digikit-menu/tests/host/tests/root_view.rs|*

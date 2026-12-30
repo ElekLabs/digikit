@@ -49,7 +49,8 @@ window stops the transfer with status 3; a bad check word counts in nerr and the
 check (the DSP reads the check word through a register that only a payload sets). The DSP holds the counts only as immediates linked into its code (`R3 = _dl_win1_rows`), so the responder takes them from the
 same link: the daemon re-applies the image's record modules to the stock image (`runtime_patch::dsp_window_rows`) and reads
 `Plan::dsp_window_rows` (`window1.count`, `window2.count`). An image that is not what those modules build now is refused at
-`--dsp link`, as is one without the code channel hook; the image and its patch record carry nothing extra for it.
+`--dsp link`, as is one without the code channel hook; the image and its patch record carry nothing extra for it. The check runs
+when an image is seen for the first time by this patching code; later loads take the stored answer.
 
 ## Shadow comparison (`DIGI_LINK_SHADOW`, `link_replay`)
 
@@ -123,7 +124,7 @@ a named error (`DSP_ONLY_RPC`), so a test that moved wrongly fails loudly. **[V]
 | diag/memaudit | the clean, stray and full sets | sharc -> link | ColdFire write watch; the machines service needs the code channel acknowledged | 211 |
 | boot/boot-restart | select, restart, boot | sharc -> link | voice rows now read from the ColdFire pool `machines.voice_rows` (CAPACITY); the per-row type check read the DSP registry and is dropped | 209.9 |
 | boot/safe-mode | counter, flag, power cuts, reset in init | sharc -> link | `dsp.peek` of the rows replaced by the pool read | 80.6 |
-| boot/safe-mode-key | cold boot with REC held / released | sharc (kept, split out) | `initial_buttons` is refused without the coupled engine (`firmware_load/inner.rs`), not a DSP read | 127.7 |
+| boot/safe-mode-key | cold boot with REC held / released | sharc -> link (2026-12-27) | ColdFire only; `initial_buttons` works without the DSP now | 127.7 |
 | capacity/inferred-needs | MODULES against CAPACITY | sharc -> link | CAPACITY and MODULES are ColdFire | 88.3 |
 | machines/machine-rows-dn2, frametype-hook | tables, rows, frame type hook | sharc -> link | ColdFire tables and the frame-type interrupt | 83.0 |
 | machines/roundtrip, src-page-dt2 | project round trip, SRC page | sharc -> link | page and row assertions on ColdFire | 57.5 |
@@ -131,9 +132,16 @@ a named error (`DSP_ONLY_RPC`), so a test that moved wrongly fails loudly. **[V]
 | fixtures/module-load, conformance load-dn2, load-dt2 | module loads | sharc -> link, `patchSet: 'device'` | nothing from the DSP is compared; the emulator set widens the wire, link refuses it | 148.7 |
 | introblank | no boot screen, boot screen selected | sharc -> link | intro frame hash and tick counter (ColdFire) | 61.3 |
 | introblank-note | a note plays | sharc (kept, split out) | PCM peak | (in the line above) |
-| bootscreen-safe | REC held | sharc (kept) | `initial_buttons`, as safe-mode-key | 53.0 |
-| bootscreen-fault | a fault in the intro callback halts | sharc (kept) | on link the halt reaches the client as `RpcError: Halted (code 6)`, on sharc as `guest fault during boot: Halted`: a difference of the daemon's halt report, not of DSP state | 17.4 |
+| bootscreen-safe | REC held | sharc -> link (2026-12-27) | as safe-mode-key | 53.0 |
+| bootscreen-fault | a fault in the intro callback halts | sharc -> link (2026-12-27; the test reads only `Halted`) | on link the halt reaches the client as `RpcError: Halted (code 6)`, on sharc as `guest fault during boot: Halted`: a difference of the daemon's halt report, not of DSP state | 17.4 |
 | fx-track-route-kit test 2 | project save controls | sharc (kept) | the shared booter `inspectFxBoot` compares DSP image bytes and starts a PCM tap | 65.1 |
+| shot/smp-turn (dn2, dt2) | the slot box and the knob glyph | sharc -> link | the box shows a number for a pool entry the DSP took; link acknowledges the pool pages (2026-12-20) | not audited |
+| shot/shot-picker (dt2) | the slot list, the browser, a file loaded into a pool slot | sharc -> link | SMP is read from the stock sound object instead of the DSP word `_dv_params`; shot-user-samples (dt2) and shot-supersede (dn2) prove on sharc that the value reaches the DSP | not audited |
+| reload/reload-bookkeeping (dn2, dt2) | the code-only reload, the transport refusal, a project load without its machine | split from reload.device | ColdFire state only; the cases that compare sound stay on sharc in reload.device | not audited |
+| fx/route-persistence, fx/signed-knob (dn2, dt2) | route words, pages, row words, the kit round trip | sharc -> link | ColdFire state only; they ran on sharc through a hidden default of `withPreparedFxSession`, now removed | not audited |
 
-Moved: about 947 recorded minutes of the 4,712 on sharc (20%; the records span 5.1 days, so a week is more). **[O]** `initial_buttons` on link
-(the cold boot with a key held) would move safe-mode-key and bootscreen-safe, about 181 minutes; **[O]** the halt report of link.
+Moved: about 947 recorded minutes of the 4,712 on sharc (20%; the records span 5.1 days, so a week is more). safe-mode-key, bootscreen-safe and bootscreen-fault moved later. **[O]** the halt report of link.
+
+The Syntakt's DSP is a peer CPU, not a SHARC: its `link` mode answers the peer's mailbox instead of the DSPI2 record ([209](209-syntakt-link-mode.md)).
+
+On 2026-12-18 another session's runtime log check found that `dk:dev --module digikit/shot` boots on DN2 and DT2 link with no runtime log error specific to link. Its only error, `MOD_LOAD ... result=1`, is the same on sharc; result 1 is DKRT_LOADING, and #1304 stops flagging it.

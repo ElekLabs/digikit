@@ -60,10 +60,14 @@ export interface FirmwareLoadParams {
   patch_set?: string;
   /** With `replace`: a DSP session (true, default) or ColdFire only with the mailbox responder for a peer CPU (false). Kept for the loads after it. */
   dsp?: boolean;
-  /** At most 32 transitions; requires a patched coupled boot. The buttons are part of the ready-pair key: a cached pair of the same buttons restores (start auto), another press never hits. Empty preserves the existing key. */
+  /** At most 32 transitions; requires a patched cold boot, with or without the DSP. The buttons are part of the key of the cached ready state: one of the same buttons restores (start auto), another press never hits. Empty preserves the existing key. */
   initial_buttons?: readonly InitialButton[];
   /** A snapshot pair kept outside the controller's store (a desktop workspace's own folder): plain files, offered to this load (docs/design/emulator-control.md). */
   resume_pair?: ResumePair;
+  /** The sha256 the `syx` file must have: a load of other bytes fails with FIRMWARE_REJECTED (a saved session's firmware changed on disk). */
+  source_sha256?: string;
+  /** The sha256 of the patched image a saved session ran: a load whose patched image differs is rejected (a workspace pins its image). */
+  image_sha256?: string;
 }
 
 /** The snapshot pair of `firmware.load {resume_pair}`: `snap` and `dsp` are paths of plain files, `main` and `core` the boot the pair was saved on. */
@@ -194,6 +198,8 @@ export interface StatusResult {
   load?: LoadStatus | null;
   /** Progress of a cold boot inside `firmware.load`, null otherwise. `icount` restarts at 0 on a soft reset: any change is progress. */
   boot?: { icount: number; wall_s: number } | null;
+  /** The running emulator's number among the process's (`DIGI_WRITE_WATCH_SEQ`; docs/CONTROL.md), null without a watch or an emulator. */
+  watch_seq?: number | null;
   [key: string]: unknown;
 }
 
@@ -263,4 +269,10 @@ export interface PcProbeReport {
       frame?: { long: string; vector: number; stacked_sr: string; stacked_ipl: number };
     }[];
   }[];
+}
+
+/** The series of `mem.cf.sample`: one entry per read, the longword at each address (null when unmapped). */
+export interface MemSampleResult {
+  addrs: number[];
+  samples: { at: number; values: (number | null)[] }[];
 }

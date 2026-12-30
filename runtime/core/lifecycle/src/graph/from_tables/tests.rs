@@ -517,3 +517,88 @@ fn a_platform_need_is_not_met_by_a_service_of_that_name_and_a_soft_one_is_droppe
         }
     );
 }
+
+mod check_needs {
+    use crate::{Api, PackageGraph, PackageId, Refusal};
+    use dkheader::Need;
+
+    fn hard(service: u32) -> Need {
+        Need {
+            service,
+            min_version: 0x0001_0000,
+            hard: true,
+        }
+    }
+
+    fn unmet(service: u32) -> Refusal {
+        Refusal::Unmet {
+            package: PackageId(0),
+            service,
+        }
+    }
+
+    #[test]
+    fn a_need_nothing_provides_is_unmet() {
+        assert_eq!(
+            PackageGraph::check_needs(&[hard(7)], &[], &[], &[]),
+            Err(unmet(7))
+        );
+        assert_eq!(
+            PackageGraph::check_needs(&[hard(7)], &[], &[8, 9], &[Api::new(10, 0x0001_0000)]),
+            Err(unmet(7))
+        );
+    }
+
+    #[test]
+    fn a_service_on_the_card_meets_the_need_selected_or_not() {
+        let any_version = Need {
+            min_version: 0,
+            ..hard(7)
+        };
+        assert_eq!(
+            PackageGraph::check_needs(&[any_version], &[], &[8, 7], &[]),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_service_on_the_card_is_judged_by_its_name_only() {
+        // its file's version is not read: a need of a version is `Incompatible`, never `Unmet`
+        assert_eq!(
+            PackageGraph::check_needs(&[hard(7)], &[], &[7], &[]),
+            Err(Refusal::Incompatible {
+                package: PackageId(0),
+                service: 7
+            })
+        );
+    }
+
+    #[test]
+    fn an_api_of_the_core_meets_the_need() {
+        assert_eq!(
+            PackageGraph::check_needs(&[hard(7)], &[], &[], &[Api::new(7, 0x0001_0000)]),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_soft_need_that_nothing_provides_is_not_a_refusal() {
+        let soft = Need {
+            hard: false,
+            ..hard(7)
+        };
+        assert_eq!(PackageGraph::check_needs(&[soft], &[], &[], &[]), Ok(()));
+    }
+
+    #[test]
+    fn a_platform_capability_the_image_lacks_is_unmet() {
+        assert_eq!(
+            PackageGraph::check_needs(&[], &[hard(3)], &[3], &[]),
+            Err(unmet(3))
+        );
+        assert_eq!(
+            PackageGraph::check_needs(&[], &[hard(3)], &[], &[Api::new(3, 0x0001_0000)]),
+            Ok(())
+        );
+    }
+}

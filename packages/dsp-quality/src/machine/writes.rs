@@ -31,16 +31,21 @@ impl MachineRig<'_> {
             .collect()
     }
 
-    fn allowed(&self, out: u32) -> Vec<Region<'static>> {
-        let mut allowed = vec![Region::new(out, 4 * BLOCK_WORDS, "output block")];
-        let right = match self.spec.layout {
+    /// Where a stereo voice of the block at `out` writes its right channel.
+    pub(super) fn right_output_at(&self, out: u32) -> Option<u32> {
+        match self.spec.layout {
             Layout::Track => Some(out + 0x80),
             Layout::Slot => self
                 .built
                 .data
                 .get("_gs_rbuf")
                 .map(|base| base + 4 * BLOCK_WORDS * self.voice()),
-        };
+        }
+    }
+
+    fn allowed(&self, out: u32) -> Vec<Region<'static>> {
+        let mut allowed = vec![Region::new(out, 4 * BLOCK_WORDS, "output block")];
+        let right = self.right_output_at(out);
         if let Some(right) = right {
             allowed.push(Region::new(right, 4 * BLOCK_WORDS, "right output block"));
         }

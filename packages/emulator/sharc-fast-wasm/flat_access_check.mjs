@@ -30,6 +30,14 @@ const dec = 0xb0000;
 const decPage = 0xf0000;
 const guestPage = 0x80010000;
 const index = guestPage >>> layout.page_bits;
+// The direct entries of the blocks of the guest page: null, so that the access
+// takes the page table, or (the direct pass) as `DirectMap` fills them. The table
+// address is biased (mod 2^32) to put them here.
+const directSlots = 0xf8000;
+const directBytes = (layout.page_size >>> layout.block_bits) * layout.pointer_bytes;
+const directTable = (directSlots - (guestPage >>> layout.block_bits) * layout.pointer_bytes) >>> 0;
+// An entry plus the guest address is the host address: the same for every block.
+const directEntry = (page - guestPage) >>> 0;
 const c = layout.ctx;
 const sentinel = 0xdeadbeef;
 const results = [];
@@ -40,6 +48,7 @@ assert.equal(watch + 65536, page);
 assert.ok(page + layout.page_dirty_off + layout.page_size / 8 <= audio);
 assert.ok(audio + 4096 <= dec);
 assert.ok(dec + 65536 * layout.pointer_bytes <= decPage);
+assert.ok(decPage + 8192 <= directSlots);
 
 for (const spec of layout.kernels) {
   assert.ok([1, 2, 4].includes(spec.bytes));
@@ -52,10 +61,11 @@ for (const spec of layout.kernels) {
   const view = new DataView(memory.buffer);
   const kernel = instance.exports.k0;
 
-  const runCase = (name, offset, ok, options = {}) => {
+  const runPass = (name, offset, ok, options, direct) => {
     bytes.fill(0x6d);
     bytes.fill(0, eff, watch + 65536);
     bytes.fill(0, dec, decPage + 8192);
+    bytes.fill(0, directSlots, directSlots + directBytes);
     // Both null-address storage and the real page have valid bitmap bits.
     // Without the null guard the refused access would succeed against low
     // memory, rather than getting rejected by an unrelated later bitmap test.
@@ -74,7 +84,14 @@ for (const spec of layout.kernels) {
     };
     if (options.missing)
       clearBit(spec.write ? layout.page_dirty_off : layout.page_present_off, offset + spec.bytes - 1);
-    view.setUint32(eff + index * layout.pointer_bytes, options.nullPointer ? 0 : page, true);
+    if (direct) {
+      for (let i = 0; i < directBytes; i += layout.pointer_bytes) view.setUint32(directSlots + i, directEntry, true);
+    }
+    // With no page-table entry the rules leave the kernel, so an aligned access
+    // of the direct pass completes only through its direct entry. An unaligned
+    // one must still take the rules.
+    const directHit = direct && offset % spec.bytes === 0;
+    view.setUint32(eff + index * layout.pointer_bytes, options.nullPointer || directHit ? 0 : page, true);
     bytes[watch + index] = options.codeWatch ? 1 : options.decodeUnit !== undefined || options.decodeNoTable ? 2 : 0;
     if (options.decodeUnit !== undefined) {
       // A decode table with this 2-byte unit of the page marked.
@@ -91,6 +108,8 @@ for (const spec of layout.kernels) {
     view.setBigUint64(ctx + c.flat_eff, BigInt(eff), true);
     view.setBigUint64(ctx + c.flat_watch, BigInt(watch), true);
     view.setBigUint64(ctx + c.flat_dec, BigInt(dec), true);
+    view.setBigUint64(ctx + layout.direct_load, BigInt(directTable), true);
+    view.setBigUint64(ctx + layout.direct_store, BigInt(directTable), true);
     const expected = bytes.slice();
     const expectedView = new DataView(expected.buffer);
     expectedView.setUint32(ctx + c.done, ok ? 1 : 0, true);
@@ -104,9 +123,18 @@ for (const spec of layout.kernels) {
     }
     // Reuse the same compiled instance as the table entry changes between
     // normal, null and restored cases. A refusal must be a guard exit, not a trap.
-    assert.equal(kernel(ctx, 0), ok ? 0 : 1, `${spec.name}: ${name}: return`);
-    assert.deepEqual(bytes, expected, `${spec.name}: ${name}: all memory, including audio and null storage`);
-    results.push({ kernel: spec.name, case: name, result: ok ? 'completed' : 'guard_exit' });
+    const label = direct ? `${name} (direct)` : name;
+    assert.equal(kernel(ctx, 0), ok ? 0 : 1, `${spec.name}: ${label}: return`);
+    assert.deepEqual(bytes, expected, `${spec.name}: ${label}: all memory, including audio and null storage`);
+    results.push({ kernel: spec.name, case: label, result: ok ? 'completed' : 'guard_exit' });
+  };
+
+  const runCase = (name, offset, ok, options = {}) => {
+    runPass(name, offset, ok, options, false);
+    // `DirectMap` has no entry for a block with an absent byte, a code watch or
+    // a decoded unit, and the null-pointer case is about the page table.
+    const { nullPointer, missing, codeWatch, decodeUnit } = options;
+    if (!nullPointer && !missing && !codeWatch && decodeUnit === undefined) runPass(name, offset, ok, options, true);
   };
 
   runCase('normal', 0x100, true);

@@ -2,12 +2,11 @@
 //!
 //! ```text
 //! Idle --call--> Called --end(pending)--> Restoring --end(not pending, down)--> Down
-//!                   |  \--wait_retained--> Retained --done--> Idle
-//!                   \--done--> Idle                    Restoring/Down/Retained --stop_waiting / reset--> ...
+//!                   |  \--wait_attaching--> Attaching --done--> Idle
+//!                   \--done--> Idle                    Restoring/Down/Attaching --stop_waiting / reset--> ...
 //! ```
-//! `Called`: the reload has its room and the take-down may begin, so the menus of the consumers are not asked any more (the closure may be down). `Retained`: the closure is
-//! up again but an old copy's memory is not back (the job asks again). `Restoring`: a restore of a member waits for a task to park; the manager's pending take-down belongs to the
-//! reload and the DSP step leaves it alone. `Down`: a member is down for good.
+//! `Called`: the reload has its room and the take-down may begin, so the menus of the consumers are not asked any more (the closure may be down). `Attaching`: the closure is
+//! up again and a member still attaches (the job asks again). `Restoring`: the manager's pending take-down belongs to the reload (`PackageManager::step` drives it). `Down`: a member is down for good.
 //!
 //! The state blocks of a reload (`CarriedState`) live exactly while the reload is `Restoring` or going toward it. Every move that leaves the reload (`reset`, `done`, `failed`,
 //! `stop_waiting`) takes the carry and the arena and frees the blocks unless it lands in `Restoring`, so no way out can keep them.
@@ -18,7 +17,7 @@ use super::carried_state::{Blocks, CarriedState};
 pub(crate) enum ReloadState {
     Idle,
     Called,
-    Retained,
+    Attaching,
     Restoring,
     Down,
 }
@@ -44,13 +43,13 @@ impl ReloadState {
         }
     }
 
-    /// The closure is up again and an old copy's memory is not back: the job asks again.
-    pub(crate) unsafe fn wait_retained(
+    /// The closure is up again and a member still attaches: the job asks again.
+    pub(crate) unsafe fn wait_attaching(
         &mut self,
         carry: &mut CarriedState,
         arena: &mut impl Blocks,
     ) {
-        *self = ReloadState::Retained;
+        *self = ReloadState::Attaching;
         self.settle(carry, arena);
     }
 
@@ -88,15 +87,15 @@ impl ReloadState {
     ) {
         *self = match *self {
             ReloadState::Restoring => ReloadState::Down,
-            ReloadState::Retained => ReloadState::Idle,
+            ReloadState::Attaching => ReloadState::Idle,
             other => other,
         };
         self.settle(carry, arena);
     }
 
-    /// Does the reload ask to be called again (the job's next pass finishes it)? The DSP step leaves a pending take-down to it.
+    /// Does the reload ask to be called again (the job's next pass finishes it)?
     pub(crate) fn is_waiting(&self) -> bool {
-        matches!(self, ReloadState::Retained | ReloadState::Restoring)
+        matches!(self, ReloadState::Attaching | ReloadState::Restoring)
     }
 
     /// Has the reload taken a member down?

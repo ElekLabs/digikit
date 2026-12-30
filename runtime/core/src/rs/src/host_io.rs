@@ -28,6 +28,8 @@ pub(crate) struct HostCard {
     pub writes: u32,
     /// A read that covers one of these sectors fails.
     pub bad_reads: Vec<u32>,
+    /// A write that covers one of these sectors fails and leaves them as they were.
+    pub bad_writes: Vec<u32>,
     /// Every sector written, in order (a test asks which sectors a step touched).
     pub log: Vec<u32>,
 }
@@ -46,6 +48,7 @@ impl CardGuard {
             reads: 0,
             writes: 0,
             bad_reads: Vec::new(),
+            bad_writes: Vec::new(),
             log: Vec::new(),
         });
         CardGuard
@@ -104,7 +107,9 @@ pub(crate) fn card_write(sector: u32, bytes: u32, buf: *const u8) -> Option<i32>
     let c = g.as_mut()?;
     c.writes += 1;
     let n = bytes / 512;
-    if sector as u64 + n as u64 > c.total as u64 {
+    if sector as u64 + n as u64 > c.total as u64
+        || (0..n).any(|i| c.bad_writes.contains(&(sector + i)))
+    {
         return Some(-1);
     }
     for i in 0..n {

@@ -166,7 +166,6 @@ export function createWebLibrary(
     compile: async (entry, target) => ((await full()) ?? (await plain())).compile(entry, target),
     importFile: async (bytes, name) => ((await full()) ?? (await plain())).importFile(bytes, name),
     remove: async (entry) => ((await full()) ?? (await plain())).remove(entry),
-    compiledGroup: async (device, id) => ((await full()) ?? (await plain())).compiledGroup(device, id),
     compiledSize: async (device, id) => ((await full()) ?? (await plain())).compiledSize(device, id),
   };
 

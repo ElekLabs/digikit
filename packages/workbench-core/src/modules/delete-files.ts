@@ -5,12 +5,14 @@ import { planDelete } from './services.ts';
 import type { Emit } from './transfer-types.ts';
 import { requireRuntime, PORT_EXT, isProvider, leafName } from './card-store.ts';
 import { cardFacts } from './card-facts.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * DELETE each path (one request each), then LIST to confirm each is gone. A path that is not on the card is an error before anything is sent.
  * When the card has `.dks` files (and READ works) the delete is planned first: deleting a module also deletes each `.dks` that no remaining module
  * hard-needs (`delete` event with `why: 'unused-service'`), a `.dks` that a remaining module needs is kept (`keep` event), and a needed `.dks` named
  * alone is refused before any DELETE. A failure half way names the files deleted and the files left.
+ * While the needs of a file that stays are unknown, nothing is deleted as unused, and an `unchecked` event names those files.
  */
 export async function deleteFiles(
   s: DkSession,
@@ -27,26 +29,27 @@ export async function deleteFiles(
   if (missing.length) throw new DkError({ error: `not on the card: ${missing.join(', ')}`, kind: 'request' });
   let extra: string[] = [];
   let kept: { path: string; by: string[] }[] = [];
+  let unchecked: string[] = [];
   const dkFiles = entries.filter((c) => isProvider(c.path) || c.path.endsWith('.dkm'));
   if (hasCap(info, 'READ') && dkFiles.some((c) => isProvider(c.path))) {
     const facts = await cardFacts(s, reader, dkFiles, []);
-    if (!facts.unread) {
-      const plan = planDelete(facts.needs, want);
-      if (plan.refused.length)
-        throw new DkError({
-          error: plan.refused
-            .map(
-              (r) =>
-                `${leafName(r.path)} ${r.path.endsWith(PORT_EXT) ? 'port file' : 'service'} is needed by ${r.by.map(leafName).join(', ')}. Delete that module first (its services go with it).`,
-            )
-            .join(' '),
-          kind: 'request',
-        });
-      extra = plan.delete.filter((p) => !want.includes(p));
-      kept = plan.kept;
-    }
+    unchecked = facts.unknown.filter((p) => !want.includes(p));
+    const plan = planDelete(facts.needs, want);
+    if (plan.refused.length)
+      throw new DkError({
+        error: plan.refused
+          .map(
+            (r) =>
+              `${leafName(r.path)} ${r.path.endsWith(PORT_EXT) ? 'port file' : 'service'} is needed by ${r.by.map(leafName).join(', ')}. Delete that module first (its services go with it).`,
+          )
+          .join(' '),
+        kind: 'request',
+      });
+    extra = unchecked.length ? [] : plan.delete.filter((p) => !want.includes(p));
+    kept = plan.kept;
   }
   emit({ event: 'start', device: info.port, paths: want });
+  if (unchecked.length) emit({ event: 'unchecked', paths: unchecked });
   for (const k of kept) emit({ event: 'keep', path: k.path, by: k.by });
   const all = [...want, ...extra];
   const done: string[] = [];
@@ -57,7 +60,7 @@ export async function deleteFiles(
     } catch (e) {
       const left = all.filter((p) => !done.includes(p));
       throw new DkError({
-        error: `${e instanceof Error ? e.message : String(e)}. Deleted: ${done.join(', ') || 'nothing'}. Not deleted: ${left.join(', ')}`,
+        error: `${errorText(e)}. Deleted: ${done.join(', ') || 'nothing'}. Not deleted: ${left.join(', ')}`,
         kind: e instanceof DkError ? e.kind : 'device',
       });
     }

@@ -3,8 +3,9 @@
 // and keeps the Firmware page's `postRun` state. Callers (the Provisioner) own when it runs; the ticked list is the user's choice over the edition's list.
 import { createSignal } from 'solid-js';
 import { isCancelled } from '../modules/backend.ts';
-import { DefaultModuleError, type DefaultProgress } from './default-modules-core.ts';
+import { DefaultModuleError, installsDefaults, type DefaultProgress } from './default-modules-core.ts';
 import type { FirmwareEnv } from './env.ts';
+import { errorText } from '@digi/error-text';
 
 /** The run of the default modules after a flash, as the Firmware page shows it. */
 export type PostRun =
@@ -37,8 +38,6 @@ export interface ModuleInstallerPorts {
   log: (entry: { level: 'info' | 'error'; text: string; detail?: string }) => void;
 }
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 export function createModuleInstaller({ ticked, install, log }: ModuleInstallerPorts) {
   const [postRun, setPostRun] = createSignal<PostRun>({ kind: 'idle' });
   const postWorking = (): boolean => postRun().kind === 'working';
@@ -49,7 +48,7 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
    */
   async function run(device: string, opts: InstallOptions = {}): Promise<InstallOutcome> {
     const ids = ticked(device);
-    if (!install || ids.length === 0) return { kind: 'skipped' };
+    if (!install || !installsDefaults(ids)) return { kind: 'skipped' };
     const { where = 'device', progress: onProgress, signal, stillBooting, page = true } = opts;
     const show = (state: PostRun) => {
       if (page) setPostRun(state);
@@ -76,13 +75,13 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
         kind: 'failed',
         message: named
           ? `Default module ${e.message}. The firmware flash is done; install it on the Transfer page.`
-          : `Default modules: ${message(e)}. The firmware flash is done.`,
+          : `Default modules: ${errorText(e)}. The firmware flash is done.`,
       });
       log({
         level: 'error',
-        text: named ? `default module ${e.message} failed` : `default modules failed: ${message(e)}`,
+        text: named ? `default module ${e.message} failed` : `default modules failed: ${errorText(e)}`,
       });
-      return { kind: 'failed', ...(named ? { moduleId: e.id } : {}), message: message(e) };
+      return { kind: 'failed', ...(named ? { moduleId: e.id } : {}), message: errorText(e) };
     }
   }
 
@@ -90,6 +89,6 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
     if (!postWorking()) setPostRun({ kind: 'idle' });
   };
 
-  return { postRun, postWorking, resetPostRun, run };
+  return { postRun, postWorking, resetPostRun, run, ticked };
 }
 export type ModuleInstaller = ReturnType<typeof createModuleInstaller>;

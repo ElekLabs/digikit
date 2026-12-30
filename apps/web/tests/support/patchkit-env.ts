@@ -44,15 +44,47 @@ export const patchkit = (...args: string[]): string =>
     maxBuffer: 1 << 28,
   });
 
+/** The prebuilt patchkit-tools binary: `DIGI_PATCHKIT_TOOLS`, else dist/patchkit-tools/patchkit-tools (`nx run patchkit-tools:cli`; the `test-wasm` target depends on it). */
+export const patchkitToolsBinary = (): string => {
+  const binary = process.env.DIGI_PATCHKIT_TOOLS ?? join(root, 'dist/patchkit-tools/patchkit-tools');
+  if (!existsSync(binary)) throw new Error(`missing ${binary}: run nx run patchkit-tools:cli`);
+  return binary;
+};
+
+/** Run `patchkit-tools --root <repository> args...` and return its stdout. */
+export const patchkitTools = (...args: string[]): string =>
+  execFileSync(patchkitToolsBinary(), ['--root', root, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+
 /** A new temporary directory. */
 export const workDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
 
 /** The whole module bundle (every device, with the test fixtures) built by the Nx target `modules-bundle` (`gen-modules.mjs --test-bundle`); the tests only read it. */
 export const testBundlePath = join(root, 'dist/web-test/bundle.json');
 export const siteModulesDir = join(root, 'apps/web/public/modules');
-export const readTestBundle = (): any => {
+/** The bundle as the tests read it: the module and device files (the rest is carried through untouched). */
+export interface TestBundle {
+  modules: { manifest: string; files: Record<string, unknown> }[];
+  ports: unknown[];
+  devices: string[];
+}
+const isTestBundle = (v: unknown): v is TestBundle =>
+  typeof v === 'object' &&
+  v !== null &&
+  'modules' in v &&
+  Array.isArray(v.modules) &&
+  'ports' in v &&
+  Array.isArray(v.ports) &&
+  'devices' in v &&
+  Array.isArray(v.devices);
+export const readTestBundle = (): TestBundle => {
   if (!existsSync(testBundlePath)) throw new Error(`missing ${testBundlePath}: run nx run @digi/web:modules-bundle`);
-  return JSON.parse(readFileSync(testBundlePath, 'utf8'));
+  const bundle: unknown = JSON.parse(readFileSync(testBundlePath, 'utf8'));
+  if (!isTestBundle(bundle)) throw new Error(`${testBundlePath}: not a module bundle (modules, ports, devices)`);
+  return bundle;
 };
 
 /**

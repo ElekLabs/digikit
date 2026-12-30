@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import {
   CONFORMANCE_ROOTS,
@@ -15,7 +15,7 @@ import { sourceIncludeInputs } from './pack-inputs.mjs';
 
 export const RIG_KIT_ROOT = 'packages/sharc-rig-kit';
 export const DSP_CONFORMANCE = 'test-dsp-conformance';
-export const DSP_CONFORMANCE_ALL = 'test-dsp-conformance-all';
+export const DSP_CONFORMANCE_ALL_MODULES = 'test-dsp-conformance-all-modules';
 // A rig runs the SHARC DSP: only the profiles of devices with one are its inputs.
 const sharcProfiles = profileFilesOf(sharcShorts()).map((glob) => `{workspaceRoot}/${glob}`);
 const PINS = 'tools/patchkit/toolchain/pins.toml';
@@ -36,6 +36,30 @@ const fxAdapters = ['{workspaceRoot}/runtime/platform/fx/**/*', '{workspaceRoot}
 export const DSP_FINGERPRINT = 'dsp-fingerprint';
 const fingerprintTask = '@digi/sharc-rig-kit:dsp-fingerprint';
 const fingerprintFile = (name) => `dist/dsp-fingerprint/${encodeURIComponent(name)}.json`;
+// The device facts (packages/sharc-rig-kit/src/device-facts.ts): the fields of devices/*.toml that the kit uses, in one file. A cached rig
+// target takes the file as its input and names it in DIGI_DEVICE_FACTS, so it keys on those fields and not on the device files; a read of
+// a device file by such a target is a gap of the read audit.
+export const DEVICE_FACTS = 'device-facts';
+const factsTask = '@digi/sharc-rig-kit:device-facts';
+const factsFile = 'dist/device-facts/rig.json';
+const factsEnv = { DIGI_DEVICE_FACTS: factsFile };
+export const deviceFacts = () => ({
+  executor: 'nx:run-commands',
+  cache: true,
+  description: 'Writes dist/device-facts/rig.json: the fields of devices/*.toml that the sharc rig kit uses.',
+  inputs: [
+    'jsToolchain',
+    `{workspaceRoot}/${RIG_KIT_ROOT}/src/device-facts.ts`,
+    `{workspaceRoot}/${RIG_KIT_ROOT}/package.json`,
+    '{workspaceRoot}/devices/*.toml',
+  ],
+  outputs: ['{workspaceRoot}/dist/device-facts'],
+  options: { command: `node ${RIG_KIT_ROOT}/src/device-facts.ts ${factsFile}`, cwd: '.' },
+});
+
+// What the kit reads of the SDK in the test process. What the linked output takes from the rest of the SDK is in the fingerprint.
+const sdkDsp = ['{workspaceRoot}/sdk/dsp/**/*', ...NOT_DOCS_OR_CONFIG];
+
 // The builds that the rig tests run on: the rig binary and its hash file, the fingerprint files of the named modules.
 const throughFingerprint = (names) => [
   { dependentTasksOutputFiles: 'dist/bin/sharc-rig' },
@@ -48,22 +72,26 @@ const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAda
   return {
     executor: 'nx:run-commands',
     cache: fixed,
-    dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(fingerprint ? [fingerprintTask] : [])],
+    dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(fingerprint ? [fingerprintTask, factsTask] : [])],
     inputs: [
       'jsToolchain',
       '{workspaceRoot}/vitest.host.config.ts',
       '{workspaceRoot}/vitest.host/sharc-rig-conformance.json',
-      '{workspaceRoot}/tsconfig*.json',
+      `{workspaceRoot}/${RIG_KIT_ROOT}/tsconfig.json`,
       `{workspaceRoot}/${RIG_KIT_ROOT}/package.json`,
       'dspTestTooling',
       `{workspaceRoot}/${RIG_KIT_ROOT}/conformance/${file ?? '**/*'}`,
       ...suiteAdapters,
-      ...SHARED_SDK_INPUTS,
-      ...sharcProfiles,
-      '{workspaceRoot}/devices/cycle-factors.json',
+      ...(fingerprint
+        ? [...sdkDsp, ...throughFingerprint(fingerprint), { dependentTasksOutputFiles: factsFile }]
+        : [
+            ...SHARED_SDK_INPUTS,
+            ...sharcProfiles,
+            '{workspaceRoot}/devices/cycle-factors.json',
+            { dependentTasksOutputFiles: '**/*' },
+          ]),
       `{workspaceRoot}/${PINS}`,
       { externalDependencies: ['vitest'] },
-      ...(fingerprint ? throughFingerprint(fingerprint) : [{ dependentTasksOutputFiles: '**/*' }]),
       // Report provenance is embedded in the JSON and must match this worktree.
       ...(reports ? [{ runtime: `node -p "require('node:fs').realpathSync('.')"` }] : []),
       ...inputs,
@@ -93,6 +121,7 @@ const conformance = ({ root = '', file, inputs, reports, fixed = false, suiteAda
               PATCHKIT_MODULES: '',
               DIGI_PATCHKIT: '',
               DIGI_SHARC_RIG: '',
+              ...factsEnv,
             },
           }
         : {}),
@@ -205,22 +234,33 @@ export const moduleRigConformance = (workspaceRoot, file, manifest) => {
 };
 
 // The `test-dsp` target of a module: its sound checks (tests/rig/*.toml, tests/*.rig.test.ts) on the SHARC-only rig. No daemon, firmware or
-// emulator. The key holds the module's own files (the DSP sources and the tables of the checks), the kit, the two adapters the rig wraps
-// the code in, the SDK, the device profiles, the hashes of the two binaries it runs and the hash of the stock DSP section (or "absent":
-// the stock-image suites skip without the firmware). The synthetic shadow-replay fixtures of tests/fixtures/dsp are inputs of the stereo proof's
-// shadow replay test.
+// emulator. The key is what decides the result: the module's own files and what the kit reads in the test process (the DSP sources and
+// includes, the two adapters, sdk/dsp, the kit), the hashes of the linked output (the fingerprint) and of the rig binary, the device facts
+// and the hash of the stock DSP section (or "absent": the stock-image suites skip without the firmware).
 const STEREO_PROOF_ROOT = 'tests/fixtures/modules/dsp-stereo-proof';
 
 // Projects whose tests place code at bases of their own, or assemble sources that are no module's (the adapters, the stereo hooks, the
 // sample pool, the dsp-link stats), keep the patchkit binary as an input: the fingerprint does not cover what they link.
 const rawRigProject = (root) => ['runtime/', 'services/', STEREO_PROOF_ROOT].some((p) => root.startsWith(p));
 
-export const rigTarget = (root, moduleInputs, moduleId) => {
+// What those tests assemble besides their own project and the adapters: the shared test sources and fixtures and, when a test takes
+// modules through the kit's specs (`machineSpec`, `machineSpecs`, `fxSpec`, `fxSpecs`), the DSP sources of the modules.
+const rawRigInputs = (workspaceRoot, root) => [
+  // the loose DSP sources of tests/support and of the fixture folders, by their extension
+  '{workspaceRoot}/tests/{support,fixtures/*}/*.{s,inc}',
+  ...(globSync(`${root}/tests/**/*.ts`, { cwd: workspaceRoot }).some((file) =>
+    /\b(machine|fx)Specs?\(/.test(readFileSync(join(workspaceRoot, file), 'utf8')),
+  )
+    ? allSources()
+    : []),
+];
+
+export const rigTarget = (workspaceRoot, root, moduleInputs, moduleId) => {
   const fingerprint = moduleInputs && moduleId && !rawRigProject(root) ? [moduleId] : null;
   return {
     executor: 'nx:run-commands',
     cache: true,
-    dependsOn: ['patchkit:cli', 'sharc-rig:build', ...(fingerprint ? [fingerprintTask] : [])],
+    dependsOn: ['patchkit:cli', 'sharc-rig:build', factsTask, ...(fingerprint ? [fingerprintTask] : [])],
     inputs: [
       'jsToolchain',
       ...(moduleInputs ?? ['{projectRoot}/**/*']),
@@ -232,19 +272,26 @@ export const rigTarget = (root, moduleInputs, moduleId) => {
       '{workspaceRoot}/vitest.host/module-rig.json',
       ...machineAdapters,
       ...fxAdapters,
-      ...(root === STEREO_PROOF_ROOT ? ['{workspaceRoot}/tests/fixtures/dsp/stereo-*shadow-replay.s'] : []),
-      '{workspaceRoot}/sdk/dsp/**/*',
-      ...NOT_DOCS_OR_CONFIG,
-      '{workspaceRoot}/sdk/sdk.toml',
-      '{workspaceRoot}/sdk/include/**/*',
-      ...sharcProfiles,
+      ...(rawRigProject(root) ? rawRigInputs(workspaceRoot, root) : []),
+      ...sdkDsp,
+      ...(fingerprint
+        ? []
+        : [
+            '{workspaceRoot}/sdk/decl/**/*.toml',
+            '{workspaceRoot}/sdk/proto/**/*.proto',
+            '{workspaceRoot}/sdk/include/**/*',
+            ...sharcProfiles,
+          ]),
       '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
       { runtime: 'node tools/nx/stock-section-hash.mjs' },
-      ...(fingerprint ? throughFingerprint(fingerprint) : [{ dependentTasksOutputFiles: '**/*' }]),
+      ...(fingerprint
+        ? [...throughFingerprint(fingerprint), { dependentTasksOutputFiles: factsFile }]
+        : [{ dependentTasksOutputFiles: '**/*' }]),
     ],
     outputs: [],
     options: {
       forwardAllArgs: false,
+      env: factsEnv,
       command: `pnpm exec vitest run --config vitest.host.config.ts --project module-rig ${root}/tests/`,
       cwd: '.',
     },

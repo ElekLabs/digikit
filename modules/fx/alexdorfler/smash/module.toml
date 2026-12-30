@@ -18,7 +18,7 @@ conflicts = []
 
 # `patchkit pack alexdorfler/smash --device dt2 -o smash.dkm` makes the .dkm. The digikit runtime sends the DSP object to the DSP and
 # publishes a free effect row of core/dynfx for the effect.
-# The effect is declared by builder calls in `init` (src/module.c): its page in the FX view (the title, its knobs and the MIX knob). The id `smash` is what the
+# The effect is declared by constant tables in `src/module.c`: its page in the FX view (the title, its knobs and the MIX knob). The id `smash` is what the
 # keys hash; the DSP symbols are _<id>_process and _<id>_desc (`dk_fx_desc`, <dk/gen/fx.h>). `[uses.<device>]` (the rows and `record_bytes`, the payload of the records `init` commits) is written by `mise run module:check`.
 [[fx]]
 id = "smash"

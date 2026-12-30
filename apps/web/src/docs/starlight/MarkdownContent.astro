@@ -1,0 +1,18 @@
+---
+// An overview shows its lists as galleries; a header page has its own rules (starlight.css).
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const kind = 'kind' in data ? data.kind : undefined;
+---
+
+<div
+  class:list={[
+    'docs-content',
+    { 'docs-gallery': kind === 'index' || kind === 'overview', 'docs-header': kind === 'header' },
+  ]}
+>
+  <Default>
+    <slot />
+  </Default>
+</div>

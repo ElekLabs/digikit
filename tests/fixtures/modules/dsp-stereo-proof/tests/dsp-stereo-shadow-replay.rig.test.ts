@@ -12,8 +12,8 @@
  * `LoadRule` data per group below, checked on the loads the rig records (`loads: true`, docs/TESTING.md "SHARC-only rig"); `checkLoads` fails
  * a load of the right instruction at a wrong address, which a count of executions passes.
  */
-import { describe, expect, it } from 'vitest';
-import { DN2_112, loadFailures, stockAvailable, stockSkipReason, wordToFloat, type LoadRule } from '@digi/sharc-rig-kit';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DN2_112, loadFailures, stockAvailable, requireStock, wordToFloat, type LoadRule } from '@digi/sharc-rig-kit';
 import {
   BACK,
   CONTROL,
@@ -35,7 +35,6 @@ import {
 
 const STOCK_BASE = { _control: 0x1cdb56, _first: 0xb80c39, _uy: 0xb81368 };
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'the synthetic shadow replay of the stereo stages (DN2 1.12)';
 
 const range = (n: number, from = 0): number[] => Array.from({ length: n }, (_, i) => from + i);
@@ -113,7 +112,8 @@ function zeroRightHistories(s: Shadow): void {
   for (const [base, indices] of [[FIRST + 0x100, [24, 25]], [UY + 0x100, [6, 7]]] as const) for (const i of indices) s.poke(base + i, 0);
 }
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const base: ShadowBuild = enabled ? buildShadow('base', ['stereo-shadow-replay.s'], 0xb90000, STOCK_BASE) : (undefined as never);
 
   it('multiblock: the shadow matches isolated mono, and a reset reproduces the first block', async () => {
@@ -325,7 +325,7 @@ async function filterCall(s: Shadow, family: string, side: string, histories: nu
   if (side === 'prepare') {
     const allowed = coefficients.map((i) => CONTROL + 0x100 + i);
     const counts = checkStores(s, allowed);
-    expect([...counts.keys()].sort()).toEqual([...allowed].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...allowed].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
     return;
   }
@@ -347,7 +347,8 @@ async function filterCall(s: Shadow, family: string, side: string, histories: nu
   }
 }
 
-suite(enabled ? `${title}: filter leaves` : `${title}: filter leaves: ${stockSkipReason(DN2_112)}`, () => {
+describe(`${title}: filter leaves`, () => {
+  beforeEach(requireStock(DN2_112));
   const filter: ShadowBuild = enabled ? buildShadow('filter', FILTER_FILES, 0xb92000, FILTER_STOCK) : (undefined as never);
 
   it.each(Object.keys(FILTER_FAMILIES).flatMap((family) => [false, true].map((corrupt) => [family, corrupt] as const)))(
@@ -388,7 +389,7 @@ suite(enabled ? `${title}: filter leaves` : `${title}: filter leaves: ${stockSki
           const authoritative = await words(stereo!, CONTROL, size);
           if (corruptHistory) {
             // Deliberately alias all audited histories/snapshots to the left end state.
-            for (const i of histories) stereo!.poke(CONTROL + 0x100 + i, (await stereo!.peek(CONTROL + i)) as number);
+            for (const i of histories) stereo!.poke(CONTROL + 0x100 + i, (await stereo!.peek(CONTROL + i)));
           }
           await filterCall(stereo!, family, 'right', histories, coefficients);
           await filterCall(left!, family, 'left', histories, coefficients);
@@ -486,7 +487,7 @@ suite(enabled ? `${title}: filter leaves` : `${title}: filter leaves: ${stockSki
           await filterCall(stereo, family, 'left', histories, shared, writes);
           const authoritative = await words(stereo, CONTROL, size);
           if (fault === 'advanced-controls') await filterCall(stereo, family, 'prepare', histories, shared);
-          else if (fault === 'shared-history') for (const i of histories) stereo.poke(CONTROL + 0x100 + i, (await stereo.peek(CONTROL + i)) as number);
+          else if (fault === 'shared-history') for (const i of histories) stereo.poke(CONTROL + 0x100 + i, (await stereo.peek(CONTROL + i)));
           await filterCall(stereo, family, 'right', histories, shared, writes);
           await filterCall(left, family, 'left', histories, shared, writes);
           await filterCall(right, family, 'left', histories, shared, writes);
@@ -544,7 +545,7 @@ async function gainCall(s: Shadow, side: string, control = 0): Promise<number[]>
   if (side === 'prepare') {
     const allowed = range(11).map((i) => CONTROL + 0x100 + i);
     const counts = checkStores(s, allowed);
-    expect([...counts.keys()].sort()).toEqual([...allowed].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...allowed].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
     return [];
   }
@@ -558,7 +559,8 @@ async function gainCall(s: Shadow, side: string, control = 0): Promise<number[]>
   return GAIN_TABLE_PCS.filter((pc) => ran.has(pc));
 }
 
-suite(enabled ? `${title}: gain` : `${title}: gain: ${stockSkipReason(DN2_112)}`, () => {
+describe(`${title}: gain`, () => {
+  beforeEach(requireStock(DN2_112));
   const build = enabled ? gainBuild() : (undefined as never);
 
   it.each([false, true].flatMap((advanced) => [false, true].map((hold) => [advanced, hold] as const)))(
@@ -616,8 +618,8 @@ suite(enabled ? `${title}: gain` : `${title}: gain: ${stockSkipReason(DN2_112)}`
             expect(range(19).some((i) => JSON.stringify(expected.slice(i, i + 14)) === JSON.stringify(originalRight.slice(i, i + 14)))).toBe(true);
           }
           expect(await words(stereo, LEFT, 32)).not.toEqual(actual);
-          phases.push((await stereo.peek(CONTROL + 7)) as number);
-          markers.push((await stereo.peek(CONTROL + 10)) as number);
+          phases.push((await stereo.peek(CONTROL + 7)));
+          markers.push((await stereo.peek(CONTROL + 10)));
           for (const s of sessions) for (const output of s === stereo ? [LEFT, RIGHT] : [LEFT]) expect(finite(await words(s, output, 32))).toBe(true);
         }
         // The first attack crosses the -1 clamp in block 2, then reaches phase 1 or the finite hold/phase 4 path. Entry control 1 later restarts
@@ -659,7 +661,7 @@ async function ringCall(s: Shadow, side: string, initialization = false): Promis
   if (side === 'prepare') {
     const allowed = RING_SHARED.map((i) => CONTROL + 0x100 + i);
     const counts = checkStores(s, allowed);
-    expect([...counts.keys()].sort()).toEqual([...allowed].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...allowed].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
     return;
   }
@@ -676,7 +678,7 @@ async function ringCall(s: Shadow, side: string, initialization = false): Promis
     try {
       return checkStores(s, allowed, 'ring store bounds', { [CONTROL + offset + 17]: 1 });
     } catch (error) {
-      throw new Error(`ring store bounds: ${(error as Error).message}`);
+      throw new Error(`ring store bounds: ${(error instanceof Error ? error.message : String(error))}`, { cause: error });
     }
   })();
   if (initialization) {
@@ -702,7 +704,8 @@ async function initializedRing(build: ShadowBuild, stereo = false): Promise<Shad
   return s;
 }
 
-suite(enabled ? `${title}: ring` : `${title}: ring: ${stockSkipReason(DN2_112)}`, () => {
+describe(`${title}: ring`, () => {
+  beforeEach(requireStock(DN2_112));
   const build = enabled ? buildShadow('ring', ['stereo-ring-shadow-replay.s'], 0xb96000, { _ring: 0xb806f5, _ring_init: 0xb80575 }) : (undefined as never);
 
   it.each([false, true])('ring: the shadow matches isolated mono, shared pointer %s', async (sharedPointer) => {
@@ -801,7 +804,8 @@ async function sourceCall(s: Shadow, side: string, depth: number): Promise<void>
   }
 }
 
-suite(enabled ? `${title}: source` : `${title}: source: ${stockSkipReason(DN2_112)}`, () => {
+describe(`${title}: source`, () => {
+  beforeEach(requireStock(DN2_112));
   const build = enabled ? buildShadow('source', ['stereo-source-shadow-replay.s'], 0xb98000, { _source: 0xb8251b }) : (undefined as never);
 
   it.each([[0, 0], [0.25, 8], [0.5, 4], [0.75, 2], [1, 1]] as const)('source continuation matches isolated mono: control %f, depth %i', async (control, depth) => {
@@ -929,7 +933,7 @@ async function orderedCall(s: Shadow, side: string, phase: Phase, control = 0): 
   // every load, whichever instruction makes it, reads one of the words the phase may read or a word of its tables
   checkLoads(s, `${side} ${phase}`, [{ label: 'ordered-route read bounds', within: [...reads.map((a) => wordRange(a, 1)), ...tables.map((t) => imageRange(t, 128))] }]);
   if (phase === 'prepare' || phase === 'pan') {
-    expect([...counts.keys()].sort()).toEqual([...new Set(writes)].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...new Set(writes)].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
   } else if (phase === 'prefix') {
     expect(range(32).map((i) => count(counts, audio + i))).toEqual(Array(32).fill(2));
@@ -985,7 +989,8 @@ async function runOrderedChannel(s: Shadow, side: string, control: number, overw
   return { prefix, scratch, blend, gain, planes: await Promise.all(planes.map((plane) => words(s, plane, 32))) };
 }
 
-suite(enabled ? `${title}: ordered route` : `${title}: ordered route: ${stockSkipReason(DN2_112)}`, () => {
+describe(`${title}: ordered route`, () => {
+  beforeEach(requireStock(DN2_112));
   const build = enabled
     ? buildShadow('ordered', ['stereo-ordered-shadow-replay.s'], 0xb9a000, { _source: 0xb8251b, _first: 0xb80c39, _case5: 0xb81526, _gain: 0xb80345 })
     : (undefined as never);
@@ -1029,7 +1034,7 @@ suite(enabled ? `${title}: ordered route` : `${title}: ordered route: ${stockSki
           const leftScratch = await words(stereo, ORDER_SCRATCH, 32);
           if (fault === 'shared-history') {
             for (const [base, indices] of [[FIRST, [24, 25]], [UY, [9, 10]]] as const)
-              for (const i of indices) stereo.poke(base + 0x100 + i, (await stereo.peek(base + i)) as number);
+              for (const i of indices) stereo.poke(base + 0x100 + i, (await stereo.peek(base + i)));
           } else if (fault === 'advanced-gain') {
             await orderedCall(stereo, 'left', 'prepare');
           }
@@ -1061,7 +1066,7 @@ suite(enabled ? `${title}: ordered route` : `${title}: ordered route: ${stockSki
             expect(snapshots.gain).not.toEqual(snapshots.blend);
             for (const plane of [...snapshots.planes, snapshots.prefix, snapshots.scratch, snapshots.blend, snapshots.gain]) expect(finite(plane)).toBe(true);
           }
-          phases.push((await left.peek(ORDER_GAIN + 7)) as number);
+          phases.push((await left.peek(ORDER_GAIN + 7)));
         }
         expect(phases).toEqual([2, 2, 1, 1]);
         if (fault !== null) expect(differences.some(Boolean)).toBe(true);
@@ -1102,7 +1107,8 @@ async function resetCall(s: Shadow, family: string, side: string): Promise<void>
   ]);
 }
 
-suite(enabled ? `${title}: helper resets` : `${title}: helper resets: ${stockSkipReason(DN2_112)}`, () => {
+describe(`${title}: helper resets`, () => {
+  beforeEach(requireStock(DN2_112));
   const resetBuild = (): ShadowBuild => {
     const filter = buildShadow('filter', FILTER_FILES, 0xb92000, FILTER_STOCK);
     return buildShadow('reset', ['stereo-reset-shadow-replay.s'], 0xb9c000, RESET_STOCK, [filter]);

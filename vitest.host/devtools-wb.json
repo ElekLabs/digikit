@@ -1,5 +1,5 @@
 {
   "name": "devtools-wb",
   "dir": "tools/devtools",
-  "include": "tests/*.test.mjs"
+  "include": "tests/*.test.{mjs,ts}"
 }

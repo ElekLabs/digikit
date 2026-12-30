@@ -1,0 +1,17 @@
+# A screen header is what another screen may include (docs/DESIGN-SYSTEM.md), so it holds types, constants and declarations only. Clang checks what it includes, not what it holds.
+id: screen-header-declares-only
+language: C
+severity: error
+message: 'A *_screen.h holds types, constants and declarations: no function body and no macro that calls (docs/DESIGN-SYSTEM.md).'
+files:
+  - '**/*_screen.h'
+rule:
+  any:
+    - kind: function_definition
+    - any:
+        - kind: preproc_def
+        - kind: preproc_function_def
+      has:
+        kind: preproc_arg
+        regex: '[A-Za-z_]\w*\s*\('
+        not: { regex: '\bsizeof\b' }

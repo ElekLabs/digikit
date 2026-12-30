@@ -8,7 +8,7 @@ pub struct Loaded {
     pub base: Option<Vec<u8>>,
     pub base_sha: String,
     /// The firmware as running now (the base plus injected changes).
-    pub current: Vec<u8>,
+    pub current: HashedImage,
     /// The patch report belongs to these installed bytes, never to a load still in progress.
     pub runtime_info: Option<Value>,
     pub card: Option<PathBuf>,
@@ -35,11 +35,12 @@ pub struct PairInputs {
 
 impl Loaded {
     pub fn stock(bytes: Vec<u8>, card: Option<PathBuf>) -> Self {
+        let current = HashedImage::new(bytes);
         Self {
-            base_sha: firmware::sha256_hex(&bytes),
-            base: Some(bytes.clone()),
-            runtime_info: patch_runtime_info(&bytes),
-            current: bytes,
+            base_sha: current.sha256().to_string(),
+            base: Some(current.to_vec()),
+            runtime_info: patch_runtime_info(&current),
+            current,
             card,
             base_analysis: None,
             current_analysis: None,
@@ -49,10 +50,13 @@ impl Loaded {
     /// A patched image loaded as stock (the daemon's command line) is its own base here. Its patch record names the real base:
     /// take the stock image of that SHA-256 from `firmware/` (the ready inputs and the DSP at boot belong to the base).
     pub fn find_base(&mut self) -> Result<(), String> {
-        if self.base.as_deref() != Some(self.current.as_slice()) {
+        if self.base.as_deref() != Some(&*self.current) {
             return Ok(());
         }
-        let Some(record) = patchkit::verify::patch_record(&self.current).ok().flatten() else {
+        let Some(record) = patchkit_apply::verify::patch_record(&self.current)
+            .ok()
+            .flatten()
+        else {
             return Ok(());
         };
         if record.base_sha256 == self.base_sha {
@@ -99,7 +103,7 @@ impl Loaded {
         }
         if self.base_analysis.is_none() {
             self.base_analysis = match &self.base {
-                Some(base) if *base == self.current => self.current_analysis.clone(),
+                Some(base) if base[..] == self.current[..] => self.current_analysis.clone(),
                 Some(base) => Some(Analysis::of(base)?),
                 None => None,
             };

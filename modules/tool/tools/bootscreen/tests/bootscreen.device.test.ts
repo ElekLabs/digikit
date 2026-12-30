@@ -17,17 +17,6 @@ import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 cardRigs('boot screen', { relaxFs: true, roots: rootsOf('rt-ui'), symbols: CARD_SYMBOLS } /* the module requires core/ui: a platform need the image must meet */, (h) => {
   test(
-    'a valid file with active set: the intro shows its frames and the boot reaches the UI',
-    async () => {
-      await h.load('valid', spec(h, { name: 'test.dkbs', file: valid }));
-      const info = await bootInfoLoaded(h.session, h.plan);
-      expect(info).toMatchObject({ safe: 0, loaded: 1 });
-      expect(await intro(h)).toEqual(lastFrame);
-      await expectPollEmulated(h.session, async () => (await bootInfo(h.session, h.plan)).uiReached, (value) => expect(value).toBe(1), { emulatedMs: 30000 });
-    },
-  );
-
-  test(
     'every tick runs once and in order: the frame callback hash of ticks 0..39 and the tick count',
     async () => {
       const ticks = h.mod('test/intro-ticks', 'intro-ticks');
@@ -48,6 +37,19 @@ cardRigs('boot screen', { relaxFs: true, roots: rootsOf('rt-ui'), symbols: CARD_
       console.log(`TICKHASH ${h.device} ${want.toString(16)}`);
     },
   );
+});
+
+cardRigs('boot screen, stock intro', { relaxFs: true, roots: rootsOf('stock-intro'), symbols: CARD_SYMBOLS }, (h) => {
+  test(
+    'a valid file with active set: the intro shows its frames and the boot reaches the UI',
+    async () => {
+      await h.load('valid', spec(h, { name: 'test.dkbs', file: valid }));
+      const info = await bootInfoLoaded(h.session, h.plan);
+      expect(info).toMatchObject({ safe: 0, loaded: 1 });
+      expect(await intro(h)).toEqual(lastFrame);
+      await expectPollEmulated(h.session, async () => (await bootInfo(h.session, h.plan)).uiReached, (value) => expect(value).toBe(1), { emulatedMs: 30000 });
+    },
+  );
 
   let stock: Buffer | undefined;
   for (const [label, o] of [
@@ -64,7 +66,7 @@ cardRigs('boot screen', { relaxFs: true, roots: rootsOf('rt-ui'), symbols: CARD_
         const raw = await intro(h);
         expect(raw.equals(lastFrame), 'not the module frame').toBe(false);
         stock ??= raw;
-        expect(raw.equals(stock!), 'the same stock intro every time').toBe(true);
+        expect(raw.equals(stock), 'the same stock intro every time').toBe(true);
         await expectPollEmulated(h.session, async () => (await bootInfo(h.session, h.plan)).uiReached, (value) => expect(value).toBe(1), { emulatedMs: 30000 });
       },
     );

@@ -1,0 +1,182 @@
+/* The Mantra page: its own layout, built on the module-ui components. Colours and fonts come from the host's tokens (--ink, --action, --panel-2, --line-2). */
+.mt-page {
+  display: grid;
+  grid-template-columns: minmax(18rem, 26rem) 1fr;
+  align-items: start;
+  min-height: 24rem;
+  font-size: 13px;
+}
+.mt-wait {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 24px;
+  color: var(--ink-3);
+}
+.mt-list {
+  align-self: stretch;
+  padding: 12px 24px 0 0;
+  border-right: 1px solid var(--shell-divider);
+}
+.mt-right {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 12px 24px;
+}
+.mt-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mt-hint {
+  margin: 0;
+  color: var(--ink-3);
+}
+.mt-begin {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-s, 8px);
+  color: var(--ink-2);
+}
+
+/* the track rows */
+.mt-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-block: 1px solid var(--shell-divider);
+}
+.mt-rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--shell-divider);
+}
+.mt-rows li:last-child {
+  border-bottom: 0;
+}
+.mt-rows li.sel {
+  background: color-mix(in srgb, var(--action) 16%, transparent);
+}
+.mt-select {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mt-select:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+.mt-num {
+  flex: none;
+  min-width: 2ch;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.mt-gen {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.mt-rows li.off .mt-gen {
+  color: var(--ink-3);
+}
+.mt-strip-gap {
+  flex: none;
+}
+
+/* steps: a cell is lit when the step plays */
+.mt-cells {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+}
+.mt-beat {
+  display: inline-flex;
+  gap: 2px;
+}
+.mt-cell {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: var(--panel-2);
+}
+.mt-cell.on {
+  border-color: var(--action);
+  background: var(--action);
+}
+/* as wide as the strip of 16 steps (four beats of 23px and three gaps), so that a shorter track starts at the same place as the others */
+.mt-cells.small {
+  gap: 3px;
+  min-width: 101px;
+}
+.mt-cells.small .mt-beat {
+  gap: 1px;
+}
+.mt-cells.small .mt-cell {
+  width: 5px;
+  height: 12px;
+  border-radius: 1px;
+}
+
+/* the next passes */
+.mt-passes {
+  display: grid;
+  gap: 8px;
+}
+.mt-pass-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.mt-pass {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.mt-pass-name {
+  flex: none;
+  min-width: 4ch;
+  /* the height of a cell, so the label sits on the line of the steps of its first row */
+  line-height: 14px;
+  font-family: var(--font-mono);
+  color: var(--ink-3);
+}
+.mt-pass.now .mt-pass-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+.mt-pass-rows {
+  display: grid;
+  gap: 3px;
+}
+.mt-details {
+  display: grid;
+  gap: 20px;
+}

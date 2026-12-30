@@ -121,7 +121,16 @@ DIAG_NAMES = (
 )
 
 # The fault table's sites (the `site` byte of a fault) and the core steps (stage 4 and 5 of the breadcrumb).
-SITES = {0: "unknown", 1: "voice", 2: "fx master", 3: "fx send"}
+SITE_RUNNING = (
+    4  # a CPU crash only: the named module was running and does not hold the PC
+)
+SITES = {
+    0: "unknown",
+    1: "voice",
+    2: "fx master",
+    3: "fx send",
+    SITE_RUNNING: "running",
+}
 FAULT_KINDS = {1: "cpu crash", 2: "dsp stopped", 3: "cpu panic"}
 FAULT_MAGIC = 0x464C5431  # "FLT1": the value of the settings key dk/fault
 FAULT_BYTES = 40
@@ -154,7 +163,7 @@ def crumb_text(w: int) -> str:
     return f"{c['stage']} voice={c['voice']} type={c['type']}"
 
 
-# kind -> (name, argument names): `KINDS` and `GUARD_KINDS` come from sdk/sdk.toml (`dklog_kinds.py`). The argument words are as
+# kind -> (name, argument names): `KINDS` and `GUARD_KINDS` come from sdk/proto/dk/log (`dklog_kinds.py`). The argument words are as
 # `runtime/core/src/rs/src` writes them; docs/findings/46-digikit-debug.md.
 K = {name: kid for kid, (name, _) in KINDS.items()}
 CARD_STATES = {
@@ -209,7 +218,11 @@ def fields_of(kind: int, a: tuple[int, ...]) -> dict[str, Any]:
         f["state"] = CARD_STATES.get(a[0], a[0])
         f["first_nonblank"] = None if a[1] == 0xFFFFFFFF else a[1]
         f["hash"] = f"{a[2]:08x}"
-    elif name in ("MOD_LOAD", "MOD_LIST", "CRASH_MOD") and kind != 22:
+    elif (
+        name
+        in ("MOD_LOAD", "MOD_LIST", "CRASH_MOD", "SEQ_CLAIM_REFUSED", "SEQ_MASK_LATE")
+        and kind != 22
+    ):
         f = {k: v for k, v in f.items() if not k.startswith("name")}
         f["name"] = ascii_of(a[2], a[3], a[4])
         if name == "MOD_LOAD":
@@ -568,6 +581,8 @@ def crash_record(
             if a[0] == 0x100:
                 rec["frame_word"] = a[1]
                 rec["faults_in_handler"] = a[2]
+                if rec["module"] and a[4] == SITE_RUNNING:
+                    rec["module"]["running"] = True
             else:
                 rec["module"] = {
                     "index": None if a[0] == 0xFFFFFFFF else a[0],
@@ -629,12 +644,13 @@ def fault_rows(f: dict[str, Any]) -> list[str]:
     """The ABOUT rows of a fault (the same text as `dkrt_sdk::fault::rows`)."""
     head = {"cpu crash": "FAULT: CPU CRASH", "cpu panic": "FAULT: CPU PANIC"}
     rows = [head.get(f["kind"], "FAULT: DSP STOP")]
-    name = f["module"].rsplit("/", 1)[-1].upper()[:15]
-    rows.append(
-        f"IN {name}"
-        if name
-        else ("IN FIRMWARE" if f["kind"] == "cpu crash" else "IN UNKNOWN")
-    )
+    name = f["module"].rsplit("/", 1)[-1].upper()
+    cpu = f["kind"] == "cpu crash"
+    if cpu and name and f["site"] == "running":
+        rows += [f"WHILE {name[:12]}", "WAS RUNNING"]
+    else:
+        none = "IN FIRMWARE" if cpu else "IN UNKNOWN"
+        rows.append(f"IN {name[:15]}" if name else none)
     if f["kind"] == "cpu panic":
         pass
     elif f["kind"] == "cpu crash":
@@ -796,8 +812,9 @@ def crash_text(rec: dict[str, Any], names: AddrNames | None = None) -> str:
             if m["index"] is not None
             else f"outside any module, {m['name']!r}"
         )
+        how = f"while {where} was running" if m.get("running") else f"in {where}"
         lines.append(
-            f"  in {where}; during {PHASES.get(m['phase'], 'phase ' + str(m['phase']))}; the boot had {'already' if m['boot_was_stable'] else 'not yet'} reached its stable period"
+            f"  {how}; during {PHASES.get(m['phase'], 'phase ' + str(m['phase']))}; the boot had {'already' if m['boot_was_stable'] else 'not yet'} reached its stable period"
         )
     if rec["regs"]:
         for i in range(0, 16, 4):

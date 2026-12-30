@@ -1,14 +1,15 @@
 // What the Firmware page takes from the app it runs in. The page (FirmwarePage.tsx and the files beside it) is the same code in the desktop
 // workbench and on the site; the parts that differ are behind this interface. The MIDI side is the Transfer pane's (`TransferEnv.targets`:
 // ports, open, close), so the target selector and the connection indicator are the same on every page.
-//   desktop: apps/desktop/ui/src/desktop-firmware.ts (patchkit in process through a Tauri command, the system's save dialog)
+//   desktop: apps/desktop/ui/src/firmware/desktop-firmware.ts (patchkit in process through a Tauri command, the system's save dialog)
 //   site:    apps/web/src/firmware/web-env.ts (patchkit.wasm in a worker, a download link)
 import type { DkSession, EmuStatus } from '@digi/dk-session';
-import type { SystemPackage } from '../runtime/activate-system-package';
-import type { FlashSender, PreparedFlash, RpcMachine } from '../patch/patchkit-core';
-import type { TargetApp } from '../transfer/target';
-import type { DeviceState, FlashState } from './firmware-core';
-import type { DefaultModuleEntry, DefaultProgress } from './default-modules-core';
+import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { OnPageLeave } from '../host/page-leave.ts';
+import type { FlashSender, PreparedFlash, RpcMachine } from '../patch/patchkit-core.ts';
+import type { TargetApp } from '../transfer/target.ts';
+import type { DeviceState, FlashState } from './firmware-core.ts';
+import type { DefaultModuleEntry, DefaultProgress } from './default-modules-core.ts';
 
 /** One run of the page (a flash, a restore, a download), for the app's log. */
 export interface FirmwareRun {
@@ -36,6 +37,8 @@ export interface EmulatorFlash {
 }
 
 export interface FirmwareEnv {
+  /** The page's leaving: a flash that is being sent is cancelled on it, and the site asks first. */
+  onPageLeave: OnPageLeave;
   emulatorFlash?: EmulatorFlash;
   /**
    * Which devices' patched images this app offers. The public site passes its own list (apps/web/src/firmware/site-policy.ts: a publication decision, not a device

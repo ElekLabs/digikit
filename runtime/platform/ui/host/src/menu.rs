@@ -56,6 +56,11 @@ pub(crate) fn refill(id: usize) {
     if let Some(f) = d.fill {
         f(handle(id), d.arg);
     }
+    // The real menu keeps the selected row number and clamps it to the rows of the fill (runtime/platform/ui/src/menu.c ui_menu_refill).
+    with(|s| {
+        let n = s.menus[id].rows.len();
+        s.menus[id].selected = s.menus[id].selected.min(n.saturating_sub(1));
+    });
 }
 
 pub(crate) fn open_id(id: usize) -> c_int {
@@ -146,6 +151,10 @@ pub extern "C" fn dk_ui_menu_select(m: *mut DkUiMenu, row: c_int) {
             s.log(format!("select {id} {row}"));
             s.menus[id].selected = row as usize;
         });
+        // An open menu is filled again at once, as the real one is (ui_select): the row is clamped to the rows it has now.
+        if with(|s| s.stack.contains(&id)) {
+            refill(id);
+        }
     }
 }
 
@@ -159,10 +168,6 @@ pub extern "C" fn dk_ui_menu_refresh(m: *mut DkUiMenu) {
     let Some(id) = id_of(m) else { return };
     with(|s| s.log(format!("refresh {id}")));
     refill(id);
-    with(|s| {
-        let n = s.menus[id].rows.len();
-        s.menus[id].selected = s.menus[id].selected.min(n.saturating_sub(1));
-    });
 }
 
 #[no_mangle]

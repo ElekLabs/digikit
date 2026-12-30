@@ -11,6 +11,16 @@ mark = "D"
 rule = "fw/window:cf_func"
 
 [[anchor]]
+name = "cf.window.fn.message_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x40117a4a
+len = 4
+sha256 = "e6752da589244235a571742b2dee4d2a6fa6ebd021048ad3b93613e00213360d"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
 name = "cf.window.fn.multichoice_ctor"
 cpu = "cf"
 kind = "code"
@@ -40,6 +50,36 @@ len = 4
 sha256 = "763c9ca825a3c90532f3d216b86b386464ff32c1f1c2085ebcb3e40ea3c692ad"
 mark = "D"
 rule = "fw/window:cf_ptr"
+
+[[anchor]]
+name = "cf.window.fn.popup_text_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x4011a85c
+len = 4
+sha256 = "0a035a96c5f98782833c495bfb3529a3105d38be9772f5157dae27fa03ee5018"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
+name = "cf.window.fn.progress_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x4011ad58
+len = 4
+sha256 = "160a09b66f6c0b9c7f6a532b7bb38424d35bb5bc883498bdb42edacdb4b7f54f"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
+name = "cf.window.fn.progress_set"
+cpu = "cf"
+kind = "code"
+addr = 0x4011acbe
+len = 4
+sha256 = "9b452917d2c5d39ac109b9847aa1b7a6b43f3a292c343ce5867673dc6ac5e67f"
+mark = "D"
+rule = "fw/window:cf_func"
 
 [[anchor]]
 name = "cf.window.fn.toast"
@@ -79,6 +119,17 @@ addr = 0x401dd3d4
 src = 0x4007f280
 len = 4
 sha256 = "77f254bc53e71fa7eaba59a254e66af2c93b8c756238c80083120fcc881cd13c"
+mark = "D"
+rule = "fw/window:cf_ptr"
+
+[[anchor]]
+name = "cf.window.site.message_cb_vptr_lit"
+cpu = "cf"
+kind = "data"
+addr = 0x401e64e4
+src = 0x401a8172
+len = 4
+sha256 = "c87399e1965aa12718a5bf5dca2ef8d1db03b6c56dfe30dcaeb9350eba804b85"
 mark = "D"
 rule = "fw/window:cf_ptr"
 

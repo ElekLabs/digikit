@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { loadDevices } from '@digi/devices/node';
-import { addModuleCases, canonicalJson, parseCalCase, parseCalProfile } from '../src/calibration/calprofile';
-import { resolveRef, parseStepFile, type StepLibrary } from '../src/calibration/steps';
+import { addModuleCases, canonicalJson, parseCalCase, parseCalProfile } from '../src/calibration/calprofile.ts';
+import { resolveRef, parseStepFile, type StepLibrary } from '../src/calibration/steps.ts';
 
 const base = `schema = "dk.calprofile/1"\nname = "p"\nwarmup_s = 1\ncapture_s = 2\nrepeats = 2\n`;
 const stock = `[[case]]\nid = "stock"\nsteps = "s"\n`;
@@ -29,8 +29,7 @@ test('a profile parses with its cases and defaults', () => {
 test('a profile without the module-free case "stock" is refused, and so is a stock case that loads a module', () => {
   assert.throws(() => parseCalProfile(base + `[[case]]\nid = "x"\nsteps = "s"\n`, 'p'), /module-free case "stock"/);
   assert.throws(
-    () =>
-      parseCalProfile(base + 'modules = ["a/b"]\n' + `[[case]]\nid = "stock"\nmodules = ["a/b"]\nsteps = "s"\n`, 'p'),
+    () => parseCalProfile(base + `modules = ["a/b"]\n[[case]]\nid = "stock"\nmodules = ["a/b"]\nsteps = "s"\n`, 'p'),
     /"stock" loads no modules/,
   );
 });

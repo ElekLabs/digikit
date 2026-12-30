@@ -1,6 +1,7 @@
 // The calibration setup of a track on a device with the debug module: its machine or filter type, set through the firmware's own kit commit in the UI task
 // (SETUP, dkupload-core.ts `DkSession.setup`) and awaited on the log event SETUP_DONE, never on a fixed time.
-import { DkError, type DkModule, type DkSession } from './dkupload-core.ts';
+import type { DkModule, DkSession } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import { LOAD_STATUS, STATUS } from './gen_proto.ts';
 import type { RuntimeEvents } from './runtime-events.ts';
 import type { Clock } from './waits.ts';

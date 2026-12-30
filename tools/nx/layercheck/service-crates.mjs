@@ -18,9 +18,10 @@ import { lineOf, violation } from './violation.mjs';
 
 // the crates of the services of the runtime and of the test services (a service is a folder under one of them)
 const SERVICE_ROOTS = ['services', 'tests/fixtures/services'];
-// dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo
-const DEPS = new Set(['dkrt-abi', 'dkrt-sdk', 'dkheader', 'dkrt-svc-rows', 'dkrt-svc-bitmap']);
-const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-svc-rt']);
+// dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo;
+// dkcontrols is the pure no_std knob turn rule (curve and motion) that machines applies
+const DEPS = new Set(['dkrt-abi', 'dkrt-sdk', 'dkheader', 'dkrt-svc-rows', 'dkrt-svc-bitmap', 'dkcontrols', 'dkchain']);
+const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-service-suite', 'dkrt-svc-rt']);
 // `dkrt_svc_rt` is the support crate of a service file (runtime/core/svc-rt), not a service
 const CRATE_REF = /\bdkrt_svc_(?!rt\b)\w+/;
 // The services that are folders of the runtime crate: none; every service is a crate (`services/NAME`).
@@ -52,8 +53,9 @@ function testOnlyDeps(root, manifest, data, text) {
   for (const { label, key, real, spec } of manifestDeps(data)) {
     if (label.endsWith('dev-dependencies')) continue;
     const fake = real === 'dkrt-link' && isTable(spec) && (spec.features ?? []).includes('fake');
-    if (real === 'dkrt-test-support' || fake) {
-      const what = real === 'dkrt-test-support' ? 'dkrt-test-support' : 'the fake feature of dkrt-link';
+    if (real === 'dkrt-test-support' || real === 'dkrt-service-suite' || fake) {
+      const what =
+        real === 'dkrt-test-support' || real === 'dkrt-service-suite' ? real : 'the fake feature of dkrt-link';
       out.push(
         violation(
           `${rel(root, manifest)}:${lineOf(text, key)}`,
@@ -70,7 +72,7 @@ function testOnlyDeps(root, manifest, data, text) {
 const subdirs = (dir) =>
   isDir(dir)
     ? readdirSync(dir)
-        .sort()
+        .toSorted()
         .map((n) => join(dir, n))
     : [];
 
@@ -93,7 +95,7 @@ export function checkServiceCrates(root) {
             `${rel(root, manifest)}:${lineOf(text, key)}`,
             'service-crates',
             `the service crate depends on ${real}${alias} ([${label}])`,
-            `a service crate depends only on ${[...allowed].sort().join(', ')}; reach the core through CoreApi (dkrt-abi), and put test fakes in dkrt-test-support`,
+            `a service crate depends only on ${[...allowed].toSorted().join(', ')}; reach the core through CoreApi (dkrt-abi), and put test fakes in dkrt-test-support`,
           ),
         );
       }

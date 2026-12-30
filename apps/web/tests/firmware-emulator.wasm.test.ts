@@ -104,7 +104,7 @@ test.skipIf(!socket)(
             stable = st.programs > 0 && now[0] === last[0] && now[1] === last[1] ? stable + 1 : 0;
             last = now;
           }
-          assert.ok(last[1]! > 0, 'the device wrote nothing to its flash');
+          assert.ok(last[1] > 0, 'the device wrote nothing to its flash');
           const want = containerOf(p);
           const got = new Uint8Array(want.length);
           for (let at = 0; at < want.length; at += 1 << 20) {

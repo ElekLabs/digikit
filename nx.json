@@ -29,11 +29,10 @@
         "releaseTag": { "pattern": "runtime@{version}" },
         "changelog": { "file": "{workspaceRoot}/CHANGELOG.md" },
         "version": {
-          "manifestRootsToUpdate": ["sdk"],
+          "manifestRootsToUpdate": ["sdk/decl"],
           "versionActionsOptions": {
-            "manifestFilename": "sdk.toml",
-            "versionTable": "runtime",
-            "mirrorProjectManifest": true
+            "manifestFilename": "version.toml",
+            "versionTable": "runtime"
           }
         }
       }
@@ -65,6 +64,25 @@
     }
   },
   "namedInputs": {
+    "moduleBuildSources": [
+      "{workspaceRoot}/{modules,runtime,services}/**/*.{rs,c,h,s,inc,toml,proto,hex,txt,lock}",
+      "{workspaceRoot}/runtime/core/vectors/**/*",
+      "{workspaceRoot}/sdk/**/*.{c,h,s,inc,toml,proto,mjs,baseline}",
+      "{workspaceRoot}/sdk/gen/**/*",
+      "{workspaceRoot}/ports/{bindings,fw}/**/*",
+      "{workspaceRoot}/ports/*-*/**/*.toml",
+      "{workspaceRoot}/packages/dkcontrols/{Cargo.toml,src/**/*.rs}",
+      "{workspaceRoot}/tests/fixtures/**/*.{rs,c,h,s,inc,toml,proto,hex,txt,lock}",
+      "{workspaceRoot}/devices/**/*",
+      "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+      "{workspaceRoot}/config/test-source-patterns.json"
+    ],
+    "coldfireToolchain": [
+      "{workspaceRoot}/tools/nx/firmware-hash.mjs",
+      {
+        "runtime": "node tools/nx/firmware-hash.mjs out/tools/m68k-elf/bin/* out/tools/m68k-elf/libexec/gcc/m68k-elf/*/cc1 out/tools/m68k-elf/lib/libgcc-cf54418.a out/tools/m68k-elf/lib/gcc/m68k-elf/*/include/*.h out/tools/codegen-gcc/rustc_codegen_gcc/target/debug/librustc_codegen_gcc.dylib out/tools/codegen-gcc/rustc_codegen_gcc/target/debug/librustc_codegen_gcc.so out/tools/codegen-gcc/jitlib/libgccjit.so"
+      }
+    ],
     "source": ["default", "!{projectRoot}/**/*.md", "!{projectRoot}/**/surface.toml"],
     "dspTestTooling": ["{workspaceRoot}/packages/sharc-rig-kit/src/**/*", "{workspaceRoot}/packages/signal/src/**/*"],
     "hostTests": [
@@ -87,13 +105,11 @@
       "{workspaceRoot}/ports/bindings/include/**/*"
     ],
     "jsToolchain": [
-      "{workspaceRoot}/pnpm-workspace.yaml",
-      "{workspaceRoot}/nx.json",
+      { "runtime": "node tools/nx/package-slice.mjs pnpm-workspace.yaml" },
       {
         "externalDependencies": [
           "vitest",
           "typescript",
-          "vite",
           "@types/node",
           "smol-toml",
           "@napi-rs/canvas",
@@ -126,7 +142,7 @@
       }
     ],
     "jsLintTooling": [
-      "{workspaceRoot}/package.json",
+      { "runtime": "node tools/nx/package-slice.mjs package.json" },
       {
         "externalDependencies": ["oxlint", "eslint-plugin-solid", "prettier", "prettier-plugin-astro"]
       }
@@ -136,6 +152,9 @@
       "!{projectRoot}/**/tests/**/*",
       "!{projectRoot}/**/*.md",
       "!{projectRoot}/**/surface.toml",
+      "!{projectRoot}/**/*.dko.prov.json",
+      "!{projectRoot}/**/*.dko.names.json",
+      "!{projectRoot}/**/*.dko.origin.json",
       "!{projectRoot}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}"
     ]
   },

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { DkSession } from '@digi/dk-session';
 import { test } from 'vitest';
-import { targetOps } from '../src/target-ops/session-store';
-import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
-import type { Target } from '../src/transfer/target';
+import { targetOps } from '../src/target-ops/session-store.ts';
+import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app.ts';
+import type { Target } from '../src/transfer/target.ts';
 
 for (const origin of [{ kind: 'emulator' }, { kind: 'midi', port: 'A' }] satisfies Target[]) {
   test(`switching from ${origin.kind} discards a pending file read before requesting another chunk`, async () => {

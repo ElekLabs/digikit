@@ -1,7 +1,13 @@
 //! `ImportCore`: a zero-size `CoreApi` over the `dkc_*` imports of `dkrt_abi::core_imports`, and `sys`, the `extern "C"` block of those names.
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::binding::TargetId;
+use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ResourceId, ITEMS_TOO_SMALL};
+use dkrt_abi::declared::{kind, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::provider::ConsumerId;
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_reply::SettingsReply;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
 /// The imports (`dkrt_abi::core_imports`): the names the runtime's `SVC_IMPORTS` resolves when the file is loaded.
@@ -24,12 +30,20 @@ pub struct ImportCore;
 
 impl dkrt_abi::mem::FwMem for ImportCore {}
 
+/// `dkc_declared` into the entry type of `kind`.
+fn declared<T>(owner: u8, kind: u32, index: u32, out: &mut T) -> i32 {
+    unsafe { dkc_declared(u32::from(owner), kind, index, (out as *mut T).cast()) }
+}
+
 impl CoreApi for ImportCore {
     fn boot_index(&self) -> u32 {
         unsafe { dkc_boot_index() }
     }
-    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-        unsafe { dkc_keys_of(at, service, kind, out.as_mut_ptr()) as usize }
+    fn header_items(&self, at: u32, tag: u16, out: &mut [u8]) -> Result<usize, ItemsTooSmall> {
+        match unsafe { dkc_header_items(at, u32::from(tag), out.as_mut_ptr(), out.len() as u32) } {
+            ITEMS_TOO_SMALL => Err(ItemsTooSmall),
+            count => Ok(count as usize),
+        }
     }
     fn legacy_state(&self) -> [u8; 32] {
         let mut b = [0u8; 32];
@@ -47,6 +61,13 @@ impl CoreApi for ImportCore {
     }
     unsafe fn module_name(&self, owner: u8) -> *const u8 {
         dkc_module_name(owner)
+    }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        unsafe { dkc_module_title(owner, out.as_mut_ptr()) }
     }
     unsafe fn module_of(&self, ctx: *const u8) -> u8 {
         dkc_module_of(ctx)
@@ -107,21 +128,54 @@ impl CoreApi for ImportCore {
             let _ = sr;
         }
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        dkc_settings_get(
+    #[inline]
+    unsafe fn settings_get(
+        &self,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get(
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             out.as_mut_ptr(),
             out.len() as u32,
-        )
+        ))
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        dkc_settings_put(
+    #[inline]
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get_from(
+            scope.code(),
+            core::ptr::from_ref(owner).cast(),
+            key.as_ptr(),
+            key.len() as u32,
+            out.as_mut_ptr(),
+            out.len() as u32,
+        ))
+    }
+    #[inline]
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_put(
+            scope.code(),
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             value.as_ptr(),
             value.len() as u32,
-        )
+        ))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         dkc_settings_overlay_set(overlay)
@@ -131,6 +185,9 @@ impl CoreApi for ImportCore {
     }
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         dkc_reload_when_possible(id.as_ptr(), id.len() as u32)
+    }
+    unsafe fn module_changes_pending(&self) -> bool {
+        dkc_module_changes_pending() != 0
     }
     unsafe fn live(&self, op: u32, path: *const u8) -> i32 {
         dkc_live(op, path)
@@ -161,6 +218,29 @@ impl CoreApi for ImportCore {
     fn current_source(&self) -> u8 {
         unsafe { dkc_current_source() }
     }
+    fn load_generation(&self, owner: u8) -> u16 {
+        unsafe { dkc_load_generation(owner) }
+    }
+    unsafe fn call_module(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: dkrt_abi::core_api::ModuleFn,
+        arg: *mut u8,
+        index: u32,
+    ) -> i32 {
+        dkc_call_module(owner, generation, f, arg, index)
+    }
+    #[inline(always)]
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        dkc_call_module_args(owner, generation, f, args.as_ptr(), args.len() as u32)
+    }
     unsafe fn job_post(
         &self,
         owner: u8,
@@ -172,6 +252,54 @@ impl CoreApi for ImportCore {
     }
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {
         dkc_job_cancel(owner, id)
+    }
+    fn bindings_revision(&self) -> u32 {
+        unsafe { dkc_bindings_revision() }
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        match unsafe { dkc_bindings(u32::from(kind), from, out.as_mut_ptr(), out.len() as u32) } {
+            n if n < 0 => Err(n),
+            n => Ok(n as usize),
+        }
+    }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        match unsafe { dkc_actions(from, out.as_mut_ptr(), out.len() as u32) } {
+            n if n < 0 => Err(n),
+            n => Ok(n as usize),
+        }
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        unsafe { dkc_action(target.module.0, target.item.0, out) }
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        unsafe { dkc_fire(target.module.0, target.item.0, index, down) }
+    }
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        declared(owner, kind::MACHINE, index, out)
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        declared(owner, kind::EFFECT, index, out)
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        declared(owner, kind::PARAMETER, index, out)
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        declared(owner, kind::PAGE, index, out)
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        unsafe { dkc_track_type(track) }
+    }
+    fn parameter_code(&self, target: TargetId, track: u32) -> i32 {
+        unsafe { dkc_parameter_code(target.module.0, target.item.0, track) }
     }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *dkc_dsp() }
@@ -213,11 +341,11 @@ impl CoreApi for ImportCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         unsafe { dkc_table_release(handle, at) }
     }
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
-        unsafe { dkc_pool_claim(service, pool, units) }
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        unsafe { dkc_pool_claim(of.service(), of.pool(), module.get(), place) }
     }
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
-        unsafe { dkc_pool_release(service, pool, units) }
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        unsafe { dkc_pool_release(of.service(), of.pool(), module.get(), place) }
     }
     fn table_row(&self, handle: u32, key: u32) -> i32 {
         unsafe { dkc_table_row(handle, key) }

@@ -1,130 +1,403 @@
 /* test/glyph-set: every knob-size glyph of the default set with more than one frame (all value and states glyphs), one per parameter: 5 machines g0 to g4 of 6 parameters
-   and two effects f0 (7 parameters) and f1 (5). A value glyph is on a range of 0 to 127 (a machine) or on the unit range of the effect, a bipolar one on -64 to 63 (an effect), a states glyph on 0 to
+   and two effects f0 (7 parameters) and f1 (5 with a glyph and one without). A value glyph is on a range of 0 to 127 (a machine) or on the unit range of the effect, a bipolar one on -64 to 63 (an effect), a states glyph on 0 to
    its state count minus one. The DSP routines do nothing. The fixture of services/machines/tests/device/glyph-set.device.test.ts. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/platform/declaration.h>
 #include <dk_glyphs.h>
-#include "module_ids.h"
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_machine *m;
-    dk_page *p;
-    dk_param *q;
+const dk_module_def dk_module = {0};
 
-    m = dk_machine_add(ctx, DK_MACHINE_ID_G0, "Glyphs 0", "GL0");
-    p = dk_machine_add_page(m, "Glyphs 0", "GL0");
-    q = dk_machine_page_add_param(p, "lfo/trig-mode", "TRIGM", 0);
-    dk_machine_param_set_range(q, 0, 4);
-    dk_machine_param_set_glyph(q, &dk_glyph_lfo_trig_mode);
-    q = dk_machine_page_add_param(p, "env/curve", "CURVE", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_env_curve);
-    q = dk_machine_page_add_param(p, "pitch/bend-amount", "BENDA", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_pitch_bend_amount);
-    q = dk_machine_page_add_param(p, "play/mode", "MODE", 0);
-    dk_machine_param_set_range(q, 0, 3);
-    dk_machine_param_set_glyph(q, &dk_glyph_play_mode);
-    q = dk_machine_page_add_param(p, "mod/depth", "DEPTH", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_mod_depth);
-    q = dk_machine_page_add_param(p, "pitch/detune", "DETUN", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_pitch_detune);
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "g0", .label = "Glyphs 0", .short_label = "GL0"},
+    {.size = sizeof(dk_machine_def), .id = "g1", .label = "Glyphs 1", .short_label = "GL1"},
+    {.size = sizeof(dk_machine_def), .id = "g2", .label = "Glyphs 2", .short_label = "GL2"},
+    {.size = sizeof(dk_machine_def), .id = "g3", .label = "Glyphs 3", .short_label = "GL3"},
+    {.size = sizeof(dk_machine_def), .id = "g4", .label = "Glyphs 4", .short_label = "GL4"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
 
-    m = dk_machine_add(ctx, DK_MACHINE_ID_G1, "Glyphs 1", "GL1");
-    p = dk_machine_add_page(m, "Glyphs 1", "GL1");
-    q = dk_machine_page_add_param(p, "wave/saw-square", "SAWSQ", 0);
-    dk_machine_param_set_range(q, 0, 1);
-    dk_machine_param_set_glyph(q, &dk_glyph_wave_saw_square);
-    q = dk_machine_page_add_param(p, "pitch/bend", "BEND", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_pitch_bend);
-    q = dk_machine_page_add_param(p, "play/end-knob", "ENDKN", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_play_end_knob);
-    q = dk_machine_page_add_param(p, "widget/switch", "SWITC", 0);
-    dk_machine_param_set_range(q, 0, 1);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_switch);
-    q = dk_machine_page_add_param(p, "widget/knob-bipolar", "KNOBB", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_knob_bipolar);
-    q = dk_machine_page_add_param(p, "play/start-knob", "START", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_play_start_knob);
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def),
+     .id = "f0",
+     .label = "Glyph FX 0",
+     .short_label = "GF0",
+     .routes = DK_ROUTE_MASTER,
+     .route_def = DK_ROUTE_MASTER},
+    {.size = sizeof(dk_effect_def),
+     .id = "f1",
+     .label = "Glyph FX 1",
+     .short_label = "GF1",
+     .routes = DK_ROUTE_MASTER,
+     .route_def = DK_ROUTE_MASTER},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];
 
-    m = dk_machine_add(ctx, DK_MACHINE_ID_G2, "Glyphs 2", "GL2");
-    p = dk_machine_add_page(m, "Glyphs 2", "GL2");
-    q = dk_machine_page_add_param(p, "widget/pan", "PAN", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_pan);
-    q = dk_machine_page_add_param(p, "tone/bright", "BRIGH", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_bright);
-    q = dk_machine_page_add_param(p, "widget/tune", "TUNE", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_tune);
-    q = dk_machine_page_add_param(p, "tone/drive", "DRIVE", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_drive);
-    q = dk_machine_page_add_param(p, "tone/fm", "FM", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_fm);
-    q = dk_machine_page_add_param(p, "tone/fold", "FOLD", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_fold);
-
-    m = dk_machine_add(ctx, DK_MACHINE_ID_G3, "Glyphs 3", "GL3");
-    p = dk_machine_add_page(m, "Glyphs 3", "GL3");
-    q = dk_machine_page_add_param(p, "tone/pd-curve", "PDCUR", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_pd_curve);
-    q = dk_machine_page_add_param(p, "tone/pd", "PD", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_pd);
-    q = dk_machine_page_add_param(p, "tone/ratio", "RATIO", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_ratio);
-    q = dk_machine_page_add_param(p, "tone/softness", "SOFTN", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_softness);
-    q = dk_machine_page_add_param(p, "tone/sub-fold", "SUBFO", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_tone_sub_fold);
-    q = dk_machine_page_add_param(p, "voice/pick", "PICK", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_voice_pick);
-
-    m = dk_machine_add(ctx, DK_MACHINE_ID_G4, "Glyphs 4", "GL4");
-    p = dk_machine_add_page(m, "Glyphs 4", "GL4");
-    q = dk_machine_page_add_param(p, "wave/pulse", "PULSE", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_wave_pulse);
-    q = dk_machine_page_add_param(p, "wave/saw-pulse", "SAWPU", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_wave_saw_pulse);
-    q = dk_machine_page_add_param(p, "widget/bar", "BAR", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_bar);
-    q = dk_machine_page_add_param(p, "widget/fader", "FADER", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_fader);
-    q = dk_machine_page_add_param(p, "widget/knob", "KNOB", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_knob);
-    q = dk_machine_page_add_param(p, "widget/steps", "STEPS", 64);
-    dk_machine_param_set_glyph(q, &dk_glyph_widget_steps);
-
-    dk_fx *fx;
-
-    fx = dk_fx_add(ctx, DK_FX_ID_F0, "Glyph FX 0", "GF0");
-    dk_fx_set_routes(fx, DK_ROUTE_MASTER, DK_ROUTE_MASTER);
-    p = dk_fx_add_page(fx, "Glyph FX 0", "GF0");
-    q = dk_fx_page_add_param(p, "fx/freqshift", "FREQS", DK_BIPOLAR, -64.0f, 63.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_freqshift);
-    q = dk_fx_page_add_param(p, "fx/sweep-dir", "SWEEP", DK_BIPOLAR, -64.0f, 63.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_sweep_dir);
-    q = dk_fx_page_add_param(p, "fx/feedback", "FEEDB", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_feedback);
-    q = dk_fx_page_add_param(p, "fx/mix", "MIX", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_mix);
-    q = dk_fx_page_add_param(p, "fx/notch-density", "NOTCH", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_notch_density);
-    q = dk_fx_page_add_param(p, "fx/rate", "RATE", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_rate);
-    q = dk_fx_page_add_param(p, "fx/spread", "SPREA", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_fx_spread);
-
-    fx = dk_fx_add(ctx, DK_FX_ID_F1, "Glyph FX 1", "GF1");
-    dk_fx_set_routes(fx, DK_ROUTE_MASTER, DK_ROUTE_MASTER);
-    p = dk_fx_add_page(fx, "Glyph FX 1", "GF1");
-    q = dk_fx_page_add_param(p, "filter/cutoff", "CUTOF", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_filter_cutoff);
-    q = dk_fx_page_add_param(p, "filter/notch-depth", "NOTCH", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_filter_notch_depth);
-    q = dk_fx_page_add_param(p, "filter/resonance", "RESON", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_filter_resonance);
-    q = dk_fx_page_add_param(p, "env/decay", "DECAY", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_env_decay);
-    q = dk_fx_page_add_param(p, "wave/morph", "MORPH", DK_PERCENT, 0.0f, 1.0f, 0.0f);
-    dk_fx_param_set_glyph(q, &dk_glyph_wave_morph);
-    return DK_OK;
-}
-
-const dk_module_def dk_module = {.init = init};
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "lfo-trig-mode",
+     .unit = "g0",
+     .label = "lfo/trig-mode",
+     .short_label = "TRIGM",
+     .glyph = &dk_glyph_lfo_trig_mode,
+     .max = 4 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "env-curve",
+     .unit = "g0",
+     .label = "env/curve",
+     .short_label = "CURVE",
+     .glyph = &dk_glyph_env_curve,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "pitch-bend-amount",
+     .unit = "g0",
+     .label = "pitch/bend-amount",
+     .short_label = "BENDA",
+     .glyph = &dk_glyph_pitch_bend_amount,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "play-mode",
+     .unit = "g0",
+     .label = "play/mode",
+     .short_label = "MODE",
+     .glyph = &dk_glyph_play_mode,
+     .max = 3 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "mod-depth",
+     .unit = "g0",
+     .label = "mod/depth",
+     .short_label = "DEPTH",
+     .glyph = &dk_glyph_mod_depth,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "pitch-detune",
+     .unit = "g0",
+     .label = "pitch/detune",
+     .short_label = "DETUN",
+     .glyph = &dk_glyph_pitch_detune,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "wave-saw-square",
+     .unit = "g1",
+     .label = "wave/saw-square",
+     .short_label = "SAWSQ",
+     .glyph = &dk_glyph_wave_saw_square,
+     .max = 1 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "pitch-bend",
+     .unit = "g1",
+     .label = "pitch/bend",
+     .short_label = "BEND",
+     .glyph = &dk_glyph_pitch_bend,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "play-end-knob",
+     .unit = "g1",
+     .label = "play/end-knob",
+     .short_label = "ENDKN",
+     .glyph = &dk_glyph_play_end_knob,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-switch",
+     .unit = "g1",
+     .label = "widget/switch",
+     .short_label = "SWITC",
+     .glyph = &dk_glyph_widget_switch,
+     .max = 1 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-knob-bipolar",
+     .unit = "g1",
+     .label = "widget/knob-bipolar",
+     .short_label = "KNOBB",
+     .glyph = &dk_glyph_widget_knob_bipolar,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "play-start-knob",
+     .unit = "g1",
+     .label = "play/start-knob",
+     .short_label = "START",
+     .glyph = &dk_glyph_play_start_knob,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-pan",
+     .unit = "g2",
+     .label = "widget/pan",
+     .short_label = "PAN",
+     .glyph = &dk_glyph_widget_pan,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-bright",
+     .unit = "g2",
+     .label = "tone/bright",
+     .short_label = "BRIGH",
+     .glyph = &dk_glyph_tone_bright,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-tune",
+     .unit = "g2",
+     .label = "widget/tune",
+     .short_label = "TUNE",
+     .glyph = &dk_glyph_widget_tune,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-drive",
+     .unit = "g2",
+     .label = "tone/drive",
+     .short_label = "DRIVE",
+     .glyph = &dk_glyph_tone_drive,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-fm",
+     .unit = "g2",
+     .label = "tone/fm",
+     .short_label = "FM",
+     .glyph = &dk_glyph_tone_fm,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-fold",
+     .unit = "g2",
+     .label = "tone/fold",
+     .short_label = "FOLD",
+     .glyph = &dk_glyph_tone_fold,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-pd-curve",
+     .unit = "g3",
+     .label = "tone/pd-curve",
+     .short_label = "PDCUR",
+     .glyph = &dk_glyph_tone_pd_curve,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-pd",
+     .unit = "g3",
+     .label = "tone/pd",
+     .short_label = "PD",
+     .glyph = &dk_glyph_tone_pd,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-ratio",
+     .unit = "g3",
+     .label = "tone/ratio",
+     .short_label = "RATIO",
+     .glyph = &dk_glyph_tone_ratio,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-softness",
+     .unit = "g3",
+     .label = "tone/softness",
+     .short_label = "SOFTN",
+     .glyph = &dk_glyph_tone_softness,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tone-sub-fold",
+     .unit = "g3",
+     .label = "tone/sub-fold",
+     .short_label = "SUBFO",
+     .glyph = &dk_glyph_tone_sub_fold,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "voice-pick",
+     .unit = "g3",
+     .label = "voice/pick",
+     .short_label = "PICK",
+     .glyph = &dk_glyph_voice_pick,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "wave-pulse",
+     .unit = "g4",
+     .label = "wave/pulse",
+     .short_label = "PULSE",
+     .glyph = &dk_glyph_wave_pulse,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "wave-saw-pulse",
+     .unit = "g4",
+     .label = "wave/saw-pulse",
+     .short_label = "SAWPU",
+     .glyph = &dk_glyph_wave_saw_pulse,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-bar",
+     .unit = "g4",
+     .label = "widget/bar",
+     .short_label = "BAR",
+     .glyph = &dk_glyph_widget_bar,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-fader",
+     .unit = "g4",
+     .label = "widget/fader",
+     .short_label = "FADER",
+     .glyph = &dk_glyph_widget_fader,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-knob",
+     .unit = "g4",
+     .label = "widget/knob",
+     .short_label = "KNOB",
+     .glyph = &dk_glyph_widget_knob,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "widget-steps",
+     .unit = "g4",
+     .label = "widget/steps",
+     .short_label = "STEPS",
+     .glyph = &dk_glyph_widget_steps,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx-freqshift",
+     .unit = "f0",
+     .label = "fx/freqshift",
+     .short_label = "FREQS",
+     .glyph = &dk_glyph_fx_freqshift,
+     .display = DK_BIPOLAR,
+     .dsp_min = -64.0f,
+     .dsp_max = 63.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx-sweep-dir",
+     .unit = "f0",
+     .label = "fx/sweep-dir",
+     .short_label = "SWEEP",
+     .glyph = &dk_glyph_fx_sweep_dir,
+     .display = DK_BIPOLAR,
+     .dsp_min = -64.0f,
+     .dsp_max = 63.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx-feedback",
+     .unit = "f0",
+     .label = "fx/feedback",
+     .short_label = "FEEDB",
+     .glyph = &dk_glyph_fx_feedback,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx-mix",
+     .unit = "f0",
+     .label = "fx/mix",
+     .short_label = "MIX",
+     .glyph = &dk_glyph_fx_mix,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx-notch-density",
+     .unit = "f0",
+     .label = "fx/notch-density",
+     .short_label = "NOTCH",
+     .glyph = &dk_glyph_fx_notch_density,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx-rate",
+     .unit = "f0",
+     .label = "fx/rate",
+     .short_label = "RATE",
+     .glyph = &dk_glyph_fx_rate,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "fx-spread",
+     .unit = "f0",
+     .label = "fx/spread",
+     .short_label = "SPREA",
+     .glyph = &dk_glyph_fx_spread,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "filter-cutoff",
+     .unit = "f1",
+     .label = "filter/cutoff",
+     .short_label = "CUTOF",
+     .glyph = &dk_glyph_filter_cutoff,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "filter-notch-depth",
+     .unit = "f1",
+     .label = "filter/notch-depth",
+     .short_label = "NOTCH",
+     .glyph = &dk_glyph_filter_notch_depth,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "filter-resonance",
+     .unit = "f1",
+     .label = "filter/resonance",
+     .short_label = "RESON",
+     .glyph = &dk_glyph_filter_resonance,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "env-decay",
+     .unit = "f1",
+     .label = "env/decay",
+     .short_label = "DECAY",
+     .glyph = &dk_glyph_env_decay,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "wave-morph",
+     .unit = "f1",
+     .label = "wave/morph",
+     .short_label = "MORPH",
+     .glyph = &dk_glyph_wave_morph,
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+    {.size = sizeof(dk_parameter_def),
+     .id = "plain",
+     .unit = "f1",
+     .label = "Plain",
+     .short_label = "PLAIN",
+     .display = DK_PERCENT,
+     .dsp_min = 0.0f,
+     .dsp_max = 1.0f,
+     .dsp_def = 0.0f},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];

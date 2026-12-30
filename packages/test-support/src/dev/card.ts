@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildBaseImage } from '../card/card-store.ts';
 import { cachedCard, cardKey, fileSha } from '../card/card-cache.ts';
-import { moduleStorePathOf, type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { cardPortFile, servicePath } from '../rig/service-files.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 
@@ -78,6 +78,10 @@ export function cardChange(
 export interface PackIo {
   patchkit(args: string[]): Promise<{ stdout: string }>;
   manifest(id: string): ModuleManifest;
+  /** The store path of a packed module (`moduleStorePathOf`). */
+  storePath(id: string, bytes: Uint8Array): string;
+  /** The file of a module that Nx packs and caches (`<id>:pack`) instead of this call; undefined for a module the call packs itself. */
+  prebuilt?(id: string, device: Device): string | undefined;
 }
 
 /** A store entry of `--store`, read. */
@@ -115,7 +119,7 @@ function filesBelow(src: string, dest: string): CardEntry[] {
       const file = path.join((e as { parentPath?: string }).parentPath ?? (e as { path: string }).path, e.name);
       return entryOf(`${dest}/${path.relative(src, file).split(path.sep).join('/')}`, file);
     })
-    .sort((a, b) => (a.path < b.path ? -1 : 1));
+    .toSorted((a, b) => (a.path < b.path ? -1 : 1));
 }
 
 /**
@@ -151,13 +155,16 @@ export async function packCard(
     } else if (io.manifest(e.id).role === 'service') {
       explicitServices.push(e.id);
       continue;
+    } else if (io.prebuilt?.(e.id, device)) {
+      id = e.id;
+      file = io.prebuilt(e.id, device)!;
     } else {
       id = e.id;
       file = path.join(dir, `${e.id.split('/').pop()}.dkm`);
       await io.patchkit(['pack', e.id, '--device', device, '-o', file, ...(o.trace ? ['--trace'] : [])]);
     }
     const bytes = fs.readFileSync(file);
-    plan.modules.push({ ...entryOf(moduleStorePathOf(id, bytes), file), id, select: e.select });
+    plan.modules.push({ ...entryOf(io.storePath(id, bytes), file), id, select: e.select });
   }
   // the services of the card: those named, then those the packed modules need
   const packDir = path.join(dir, 'services');

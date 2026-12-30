@@ -1,9 +1,9 @@
 // `StoreOps` over a `DkSession`: the same code reads the store of the emulator and of a device.
 import { READ_MAX, storeFree, type DkSession } from '@digi/dk-session';
-import { systemPackageReads } from '../runtime/system-package';
-import type { TargetApp } from '../transfer/target';
-import { factsOf, type RunOps, type StoreOps, type TargetOps } from './ops';
-import { parseDkmHeader, usageOf } from './store';
+import { systemPackageReads } from '../runtime/system-package.ts';
+import type { TargetApp } from '../transfer/target.ts';
+import { factsOf, type RunOps, type StoreOps, type TargetOps } from './ops.ts';
+import { parseDkmHeader, usageOf } from './store.ts';
 
 export function sessionStoreOps(session: () => Promise<DkSession>, check?: () => void): StoreOps {
   async function read<T>(call: () => Promise<T>): Promise<T> {
@@ -66,11 +66,12 @@ export function sessionStoreOps(session: () => Promise<DkSession>, check?: () =>
 
 export function targetOps(
   app: Pick<TargetApp, 'bindSession'>,
-  emulator?: Pick<RunOps, 'pause' | 'resume' | 'reset'>,
+  emulator?: Pick<RunOps, 'pause' | 'resume' | 'reset' | 'hold'>,
 ): TargetOps {
   const binding = app.bindSession();
   const actions = binding.target.kind === 'emulator' ? emulator : undefined;
   const run: RunOps = { why: (op) => (run[op] ? null : 'This operation is unavailable on this target.') };
+  if (actions?.hold) run.hold = actions.hold;
   for (const op of ['pause', 'resume', 'reset'] as const) {
     const act = actions?.[op];
     if (act)

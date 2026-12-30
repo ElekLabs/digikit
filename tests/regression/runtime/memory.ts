@@ -1,4 +1,5 @@
-import { peekedWord, wordBase, type Session } from '@digi/test-support';
+import { peekedWord, wordBase } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 
 /** Read-only ColdFire and DSP memory access over the control socket. */
 export function memory(session: Session) {
@@ -13,12 +14,7 @@ export function memory(session: Session) {
     return values;
   }
   async function dsp(addr: number, len: number) {
-    return (await session.client.call('dsp.peek', { addr, len })) as {
-      addr: number;
-      len: number;
-      hex: string;
-      unknown: number;
-    };
+    return session.client.call<{ addr: number; len: number; hex: string; unknown: number }>('dsp.peek', { addr, len });
   }
   /** Halfword at a ColdFire address (big endian, read through the aligned word). */
   async function half(addr: number): Promise<number> {

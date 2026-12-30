@@ -1,28 +1,16 @@
 // The Firmware page, shared by the desktop Workbench and the site. The rules are in firmware-core.ts, the run in firmware-flow.ts, and
 // the state in firmware-state.ts. Transfer supplies the MIDI port, hardware connection indicator, and target selector.
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  batch,
-  createEffect,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-  type JSX,
-} from 'solid-js';
+import { For, Match, Show, Switch, batch, createEffect, createSignal, on, onMount, type JSX } from 'solid-js';
 import { ErrorLine } from '@digi/module-ui/ui';
-import Segmented from '../components/Segmented';
-import AutoRefresh from '../transfer/AutoRefresh';
-import ConnectionBadge from '../transfer/ConnectionBadge';
-import TargetSelect from '../transfer/TargetSelect';
-import { useFirmwareApp } from '../../src/transfer/app-context';
-import DefaultModules from './DefaultModules';
-import { CUSTOM_BOOT_SCREEN_HELP } from '../../src/firmware/default-modules-core';
-import { createEffectOn } from '../../src/firmware/on-change';
-import { newestReleasesText, runtimeDeviceIds } from '../../src/data/device-profiles';
+import Segmented from '../components/Segmented.tsx';
+import AutoRefresh from '../transfer/AutoRefresh.tsx';
+import ConnectionBadge from '../transfer/ConnectionBadge.tsx';
+import TargetSelect from '../transfer/TargetSelect.tsx';
+import { useFirmwareApp } from '../../src/transfer/app-context.ts';
+import DefaultModules from './DefaultModules.tsx';
+import { CUSTOM_BOOT_SCREEN_HELP } from '../../src/firmware/default-modules-core.ts';
+import { createEffectOn } from '../../src/firmware/on-change.ts';
+import { newestReleasesText, runtimeDeviceIds } from '../../src/data/device-profiles.ts';
 import {
   deviceNameOf,
   PREPARE_STEPS,
@@ -42,7 +30,7 @@ import {
   stepMarks,
   groups,
   type StepMark,
-} from '../../src/firmware/firmware-core';
+} from '../../src/firmware/firmware-core.ts';
 import './firmware-page.css';
 
 const SEND_OPTIONS = [
@@ -152,16 +140,6 @@ export default function FirmwarePage(): JSX.Element {
     }
   };
   onMount(() => void read());
-  // Leaving the page while the image is sent: the device gets End with commit 0 and keeps its flash.
-  const leave = () => {
-    const r = run();
-    if (r.phase === 'sending' && !r.flashing) cancelFlash();
-  };
-  onMount(() => window.addEventListener('pagehide', leave));
-  onCleanup(() => {
-    window.removeEventListener('pagehide', leave);
-    leave();
-  });
   // another port: the old reading is not shown
   createEffectOn(target, () => {
     forgetDevice();

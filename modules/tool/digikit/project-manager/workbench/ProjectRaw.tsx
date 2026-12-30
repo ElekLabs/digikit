@@ -28,8 +28,9 @@ export function hexLines(bytes: Uint8Array, decoded: Decoded | undefined = decod
   const lines: Line[] = [];
   for (let offset = 0; offset < bytes.length; offset += LINE_BYTES) {
     const cells: Cell[] = [];
-    for (let at = offset; at < Math.min(offset + LINE_BYTES, bytes.length); at++) {
-      cells.push({ offset: at, hex: hexByte(bytes[at]), ascii: asciiChar(bytes[at]), kind: spans && kindAt(spans, at) });
+    for (const [i, byte] of bytes.subarray(offset, offset + LINE_BYTES).entries()) {
+      const at = offset + i;
+      cells.push({ offset: at, hex: hexByte(byte), ascii: asciiChar(byte), kind: spans && kindAt(spans, at) });
     }
     lines.push({ offset, cells });
   }
@@ -47,7 +48,8 @@ function groups(fields: Field[]): { section: string; fields: Field[] }[] {
   return result;
 }
 
-/** The raw bytes of a project's file in hex with byte offsets, coloured by section. All pages are fetched when the view is created; it stops when it is removed. */
+/** The raw bytes of a project's file in hex with byte offsets, coloured by section. All pages are fetched when the view is created; it stops when it is removed. The
+ * file changes only when the project is saved, so whoever shows the view makes a new one when the write counter moves, in place of reading the file again and again. */
 export default function ProjectRaw(props: { client: ModuleClient; slot: number }) {
   // oxlint-disable-next-line solid/reactivity -- the view is made for one project and removed when the selection changes
   const { client, slot } = props;
@@ -57,7 +59,7 @@ export default function ProjectRaw(props: { client: ModuleClient; slot: number }
   onCleanup(() => {
     active = false;
   });
-  void readProjectFile(service, slot, () => active).then((result) => {
+  void client.live.during(() => readProjectFile(service, slot, () => active)).then((result) => {
     if (result) setRead(result);
   });
 

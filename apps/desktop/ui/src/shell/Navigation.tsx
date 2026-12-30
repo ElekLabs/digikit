@@ -1,5 +1,17 @@
 import { For, Show } from 'solid-js';
-import { DEVICE, FIRMWARE, FOLDER, Icon, INFO, MODULES, NAV_STROKE, SETTINGS, TRANSFER, WAVEFORM } from '../icons';
+import {
+  CHIP,
+  DEVICE,
+  FIRMWARE,
+  FOLDER,
+  Icon,
+  INFO,
+  MODULES,
+  NAV_STROKE,
+  SETTINGS,
+  TRANSFER,
+  WAVEFORM,
+} from '../icons';
 import type { Page } from '../page-core';
 import './page-layout.css';
 
@@ -7,8 +19,10 @@ export default function Navigation(props: {
   /** Expanded with labels, or folded to icons (the title bar's sidebar toggle owns it). */
   open: boolean;
   page: Page;
-  modules: readonly { id: string; name: string }[];
+  modules: readonly { id: string; name: string; icon?: string }[];
   moduleId: string;
+  /** The host can read firmware databases. */
+  explore?: boolean;
   onNavigate(page: Exclude<Page, 'module'>): void;
   onOpenModule(id: string): void;
   /** The sidebar's own fold arrow: the same state as the title bar's Sidebar button. */
@@ -59,6 +73,17 @@ export default function Navigation(props: {
         title="Review DSP quality reports"
         go={props.onNavigate}
       />
+      <Show when={props.explore}>
+        <NavButton
+          open={props.open}
+          page={props.page}
+          id="explore"
+          label="Explore"
+          icon={CHIP}
+          title="Browse the code of a firmware release"
+          go={props.onNavigate}
+        />
+      </Show>
       <span class="side-group">Hardware</span>
       <NavButton
         open={props.open}
@@ -100,7 +125,7 @@ export default function Navigation(props: {
               title={item.name}
               onClick={() => props.onOpenModule(item.id)}
             >
-              <Icon d={MODULES} width={NAV_STROKE} />
+              <Icon d={item.icon ?? MODULES} width={NAV_STROKE} />
               <span>{item.name}</span>
             </button>
           )}

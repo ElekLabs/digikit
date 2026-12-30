@@ -111,7 +111,7 @@ def generate(check: bool) -> None:
         ch = f'channel = "{channel}"\n' if channel else ""
         return f'kind = "matches-table"\nfile = "ref/{fname}.f32"\n{r}{ch}atol = 0'
 
-    DEF = {"sample": 0, "start": 0, "end": 0x7F00, "play": t.FWD, "pitch": 0x4000}
+    DEF = {"smp": 0, "start": 0, "end": 0x7F00, "play": t.FWD, "pitch": 0x4000}
 
     def playback(
         name, devices, note=60, blocks=8, shot_kw=None, pool_kw=None, **params
@@ -122,7 +122,7 @@ def generate(check: bool) -> None:
             s, note=note, blocks=blocks, **params
         )
         assert np.array_equal(gl, wl) and np.array_equal(gr, wr)
-        p = {**DEF, "sample": kw.get("index", 0) << 8, **params}
+        p = {**DEF, "smp": kw.get("index", 0) << 8, **params}
         want = t.expected_rate(
             note, p["pitch"], kw.get("rate", t.RATE_HZ), p["play"] >> 8 <= 1
         )
@@ -232,13 +232,13 @@ def generate(check: bool) -> None:
                 {
                     "note": 60,
                     "vel": 100,
-                    "params": {**DEF, "sample": 2 << 8},
+                    "params": {**DEF, "smp": 2 << 8},
                     "blocks": 8 + e,
                 },
                 {
                     "note": 60,
                     "vel": 100,
-                    "params": {**DEF, "sample": 5 << 8},
+                    "params": {**DEF, "smp": 5 << 8},
                     "blocks": 8 + e,
                 },
             ],
@@ -272,7 +272,7 @@ def generate(check: bool) -> None:
                 {
                     "note": 60,
                     "vel": 100,
-                    "params": {**DEF, "sample": w},
+                    "params": {**DEF, "smp": w},
                     "blocks": 8 + e,
                 }
                 for w, _ in picks
@@ -295,7 +295,7 @@ def generate(check: bool) -> None:
             f"an unpublished or out-of-range SMP plays the nearest published entry: {label}",
             PAIRED,
             [pool_text()],
-            [{"note": 60, "vel": 100, "params": {**DEF, "sample": smp}, "blocks": 8}],
+            [{"note": 60, "vel": 100, "params": {**DEF, "smp": smp}, "blocks": 8}],
             [
                 f'kind = "matches-table"\nfile = "ref/default-{slug(PAIRED[0])}-l.f32"\natol = 0',
                 f'kind = "matches-table"\nfile = "ref/default-{slug(PAIRED[0])}-r.f32"\nchannel = "right"\natol = 0',
@@ -523,6 +523,300 @@ def generate(check: bool) -> None:
         {0: (True, 20, n), 2: (True, 120, 100)},
         ['kind = "voice-ends"\nafter = 0\nwithin = 4'],
     )
+    # an END at or before START plays the piece between them (src/shot_piece.h), at least the closest knobs' (2 frames of the 200)
+    w = t.word_of
+    between = {"start": w(100), "end": w(40)}
+    ends = {"start": 0x7F00, "end": 0}
+    crossed_cases = (
+        ("end before start", between, (40, 100)),
+        ("reverse", {**between, "play": t.REV}, (40, 100)),
+        ("fwd loop", {**between, "play": t.FWD_L}, (40, 100)),
+        ("rev loop", {**between, "play": t.REV_L}, (40, 100)),
+        (
+            "end one frame after start loops",
+            {"start": w(100), "end": w(101), "play": t.FWD_L},
+            (100, 102),
+        ),
+        ("end equal to start", {"start": w(100), "end": w(100)}, (100, 102)),
+        ("end one frame before start", {"start": w(101), "end": w(100)}, (100, 102)),
+        ("start and end at the very end", {"start": 0x7F00, "end": 0x7F00}, (198, 200)),
+        (
+            "start and end at the very start loops",
+            {"start": 0, "end": 0, "play": t.FWD_L},
+            (0, 2),
+        ),
+        ("start at the very end and end at the very start", ends, (0, 200)),
+        ("the whole sample in reverse", {**ends, "play": t.REV}, (0, 200)),
+    )
+    for tag, params, (a, b) in crossed_cases:
+        p = {**DEF, **params}
+        assert t.region(p["start"], p["end"], n) == (a, b), tag
+        reverse, loop = p["play"] >> 8 <= 1, p["play"] >> 8 in (1, 2)
+        slug_tag = "crossed-" + tag.replace(" ", "-")
+        step = -65536 if reverse else 65536
+        for device in ALL:
+            s = t.Shot(device)
+            left, right = s.play(60, 8, params)
+            wl, wr = (
+                t.model(plane, a, b, step, reverse, 8, loop=loop)
+                for plane in (s.left, s.right)
+            )
+            assert np.array_equal(left, wl), (tag, device)
+            e = 0 if device in PAIRED else 1
+            checks = [eq(table(f"{slug_tag}-l", wl), blocks=(e, 8 + e))]
+            if device in PAIRED:
+                assert np.array_equal(right, wr), (tag, device)
+                checks.append(eq(table(f"{slug_tag}-r", wr), channel="right"))
+            checks.append('kind = "peak"\nmin = 0.001')
+            if loop and device in PAIRED:  # DN2's rig has no active word
+                checks.append(f'kind = "voice-active"\nblock = {7 + e}')
+            case(
+                f"an end at or before start plays the piece between: {tag} ({device_label(device)})",
+                [device],
+                [pool_text()],
+                [{"note": 60, "vel": 100, "params": p, "blocks": 8 + e}],
+                checks,
+                right=device in PAIRED,
+            )
+    # the shortest is the knobs' closest gap (16 words): 3 frames of 6400, the same output as END turned as close to START as it goes
+    tone = t.sine_plane(6400, 64)
+    first = int(np.ceil(3216 * 32512 / 6400))
+    assert t.region(first, first + 16, 6400) == (3216, 3219)
+    want = table("crossed-length-6400", t.model(tone, 3216, 3219, 65536, False, 2))
+    for tag, (start, end) in (
+        ("at the closest knob positions", (first, first + 16)),
+        ("equal", (first, first)),
+        ("crossed by less", (first + 8, first)),
+    ):
+        assert t.region(start, end, 6400) == (3216, 3219), tag
+        case(
+            f"the shortest piece of a longer sample: {tag}",
+            PAIRED,
+            [pool_text(frames=6400, planes="ref/gen-tone-6400.i16")],
+            [
+                {
+                    "note": 60,
+                    "vel": 100,
+                    "params": {**DEF, "start": start, "end": end},
+                    "blocks": 2,
+                }
+            ],
+            [eq(want), eq(want, channel="right")],
+            right=True,
+        )
+    # 5080 frames are 2.5 frames of the closest gap: a tie, which the SHARC's FIX rounds to even (2), and the C must too
+    first = int(np.ceil(2576 * 32512 / 5080))
+    assert t.region(first, first, 5080) == (2576, 2578)
+    want = table("crossed-tie-5080", t.model(tone[:5080], 2576, 2578, 65536, False, 2))
+    case(
+        "the shortest piece at a rounding tie is even",
+        PAIRED,
+        [pool_text(frames=5080, planes="ref/gen-tone-6400.i16")],
+        [
+            {
+                "note": 60,
+                "vel": 100,
+                "params": {**DEF, "start": first, "end": first},
+                "blocks": 2,
+            }
+        ],
+        [eq(want)],
+    )
+    live(
+        "a live crossing behind the cursor ends the voice with the ramp",
+        {},
+        3,
+        {"start": w(60), "end": w(20)},
+        3,
+        {0: (False, 0, n), 3: (False, 20, 60)},
+        ['kind = "voice-ends"\nafter = 0\nwithin = 5'],
+    )
+    live(
+        "a live crossing ahead of the cursor plays on to the later marker",
+        {},
+        1,
+        {"start": w(150), "end": w(100)},
+        6,
+        {0: (False, 0, n), 1: (False, 100, 150)},
+        ['kind = "voice-ends"\nafter = 0\nwithin = 6'],
+    )
+    # in a loop END sweeps down past START and back: the region shrinks to the shortest and grows on the other side
+    s = t.Shot(PAIRED[0])
+    params = {"start": w(100), "end": w(140), "play": t.FWD_L}
+    sweep = (
+        (101, (100, 102)),
+        (100, (100, 102)),
+        (99, (99, 101)),
+        (60, (60, 100)),
+        (100, (100, 102)),
+        (140, (100, 140)),
+    )
+    s.start(params=params)
+    left, right = s.step(3)
+    lefts, rights, expect = [left], [right], {0: (False, 100, 140, True)}
+    for k, (end, frames) in enumerate(sweep):
+        assert t.region(params["start"], w(end), n) == frames, end
+        expect[3 + 2 * k] = (False, *frames, True)
+        left, right = s.step(2, {"end": w(end)})
+        lefts.append(left)
+        rights.append(right)
+    blocks = 3 + 2 * len(sweep)
+    wl, wr = (
+        t.model(plane, 100, 140, 65536, False, blocks, expect, loop=True)
+        for plane in (s.left, s.right)
+    )
+    assert np.array_equal(np.concatenate(lefts), wl) and np.array_equal(
+        np.concatenate(rights), wr
+    )
+    case(
+        "a live end swept past start and back in a loop keeps looping",
+        PAIRED,
+        [pool_text()],
+        [{"note": 60, "vel": 100, "params": {**DEF, **params}, "blocks": 3}]
+        + [
+            {"trigger": False, "params": {"end": w(end)}, "blocks": 2}
+            for end, _ in sweep
+        ],
+        [
+            eq(table("crossed-live-sweep-l", wl)),
+            eq(table("crossed-live-sweep-r", wr), channel="right"),
+            f'kind = "voice-active"\nblock = {blocks - 1}',
+        ],
+        right=True,
+    )
+    # an LFO on one edge of a loop, a block at a time: the cursor may move only when it wraps, never in every block (a ramp sample shows each move as
+    # a jump). Two octaves down, so that the edge moves much faster than the sound
+    frames = 1600
+    ramp = np.rint(np.linspace(-16000, 16000, frames)).astype(np.int16)
+    ramp_file = out / "ref/gen-ramp-1600.i16"
+    ramp_bytes = np.concatenate([ramp, ramp]).astype("<i2").tobytes()
+    if check:
+        assert ramp_file.read_bytes() == ramp_bytes
+    else:
+        ramp_file.write_bytes(ramp_bytes)
+    # (name, PLAY, the edge the LFO moves, its range, the other edge, the blocks of a cycle)
+    for tag, mode, edge, lo, hi, other, periods in (
+        ("forward loop, END across START", t.FWD_L, "end", 8, 120, 64, (75, 24, 8)),
+        (
+            "forward loop, START rising and falling",
+            t.FWD_L,
+            "start",
+            8,
+            100,
+            127,
+            (75, 24),
+        ),
+        ("reverse loop, END rising and falling", t.REV_L, "end", 16, 120, 8, (75, 24)),
+        ("reverse loop, END across START", t.REV_L, "end", 8, 120, 64, (75, 24, 8)),
+    ):
+        reverse = mode == t.REV_L
+        fixed = "start" if edge == "end" else "end"
+        for period in periods:
+            blocks = min(max(2 * period, 96), 300)
+            words = [
+                int(
+                    (lo + hi) / 2 * 256
+                    - (hi - lo) / 2 * 256 * np.cos(2 * np.pi * k / period)
+                )
+                for k in range(blocks)
+            ]
+            expect = {}
+            for k, word in enumerate(words):
+                region = {edge: word, fixed: other * 256}
+                expect[k] = (
+                    reverse,
+                    *t.region(region["start"], region["end"], frames),
+                    True,
+                )
+            wraps: list[int] = []
+            _, a, b, _ = expect[0]
+            y = t.model(
+                ramp,
+                a,
+                b,
+                -16384 if reverse else 16384,
+                reverse,
+                blocks,
+                expect,
+                loop=True,
+                moved=wraps,
+            )
+            name = f"lfo-{'rev' if reverse else 'fwd'}-{edge}-{lo}-{hi}-{period}"
+            steps = [
+                f"{{ note = 36, vel = 100, params = {params_text({**DEF, edge: words[0], fixed: other * 256, 'play': mode})} }}"
+            ] + [
+                f"{{ trigger = false, params = {{ {edge} = {word} }} }}"
+                for word in words[1:]
+            ]
+            pool = pool_text(frames=frames, planes="ref/gen-ramp-1600.i16")
+            cases.append(
+                f'[[case]]\nname = "an LFO, {tag}: {period} blocks a cycle"\ndevices = ["{PAIRED[0]}"]\ncontext = "friendly"\n'
+                f'pool_ctl = "_shot_sample_ctl"\nstep = [\n  '
+                + ",\n  ".join(steps)
+                + f",\n]\n\n{pool}\n"
+                f"[[case.check]]\n{eq(table(name, y))}\n\n"
+                f'[[case.check]]\nkind = "jumps"\nabove = 0.001\nmax = {len(wraps)}\nper_second = 750\n'
+            )
+    # a moving edge at a pitch between frames: every sample as the model with exact neighbours. The difference stays far below the linear
+    # interpolation's own error on this tone (about -74 dB), also at each place in a block
+    tone = t.sine_plane(1600, 160)
+    # pitches where both voices round the rate the same way. On DT2 the fine pitch is the stock tune word (256 for a semitone): `tune`
+    for pitch_tag, note, pitch, tune in (
+        ("7 semitones up", 67, 0x4000, None),
+        ("7 semitones down", 53, 0x4000, None),
+        ("three quarters of a semitone up", 60, 0x4000 + 512, 0x4000 + 192),
+    ):
+        for tag, mode, edge, lo, hi, other in (
+            ("forward loop, START moving", t.FWD_L, "start", 8, 100, 127),
+            ("reverse loop, END moving", t.REV_L, "end", 16, 120, 8),
+        ):
+            reverse, blocks, period = mode == t.REV_L, 150, 75
+            fixed = "start" if edge == "end" else "end"
+            words = [
+                int(
+                    (lo + hi) / 2 * 256
+                    - (hi - lo) / 2 * 256 * np.cos(2 * np.pi * k / period)
+                )
+                for k in range(blocks)
+            ]
+            expect = {}
+            for k, word in enumerate(words):
+                region = {edge: word, fixed: other * 256}
+                expect[k] = (
+                    reverse,
+                    *t.region(region["start"], region["end"], 1600),
+                    True,
+                )
+            _, a, b, _ = expect[0]
+            y = t.model(
+                tone,
+                a,
+                b,
+                t.expected_rate(note, pitch, reverse=reverse),
+                reverse,
+                blocks,
+                expect,
+                loop=True,
+            )
+            name = f"pitched-{edge}-{note}-{pitch}"
+            steps = [
+                f"{{ note = {note}, vel = 100, params = {params_text({**DEF, edge: words[0], fixed: other * 256, 'play': mode, 'pitch': tune or pitch})} }}"
+            ]
+            steps += [
+                f"{{ trigger = false, params = {{ {edge} = {word} }} }}"
+                for word in words[1:]
+            ]
+            pool = pool_text(frames=1600, planes="ref/sine-plane.i16")
+            ref = table(name, y)
+            on_tune = "pitch_on_tune = true\n" if tune else ""
+            cases.append(
+                f'[[case]]\nname = "exact neighbours with a moving edge: {tag}, {pitch_tag}"\ndevices = ["{PAIRED[0]}"]\ncontext = "friendly"\n{on_tune}'
+                f'pool_ctl = "_shot_sample_ctl"\nstep = [\n  '
+                + ",\n  ".join(steps)
+                + f",\n]\n\n{pool}\n"
+                f"[[case.check]]\n{eq(ref)}\n\n"
+                f'[[case.check]]\nkind = "residual"\nfile = "ref/{ref}.f32"\nmax_db = -90\nblock_db = -90\n'
+            )
     # a pure tone keeps its level at any pitch (the fit of test_a_pure_tone_keeps_its_level_at_any_pitch)
     amp = 16000 / 32768 * float(t.STOCK_GAIN)
     for tag, note in (("unison", 60), ("octave-up", 72), ("octave-down", 48)):
@@ -544,3 +838,6 @@ def generate(check: bool) -> None:
     if not check:
         (out / "shot.toml").write_text(header + "\n".join(cases))
         print(f"{out / 'shot.toml'}: {len(cases)} cases")
+    from rig_refs_playback import generate_playback  # type: ignore[import-not-found]
+
+    generate_playback(out, t, check)

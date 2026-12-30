@@ -64,7 +64,7 @@ test('decodes 8 and 24-bit PCM and reads from a subarray of a larger buffer', ()
     ]);
   };
   expect(parseWave(pcm(8, '008080ff')).samples).toEqual([-1, 0, 0, 127 / 128]);
-  expect(parseWave(pcm(24, '000080' + '000040' + 'ffff7f')).samples).toEqual([-1, 0.5, 8388607 / 8388608]);
+  expect(parseWave(pcm(24, '000080000040ffff7f')).samples).toEqual([-1, 0.5, 8388607 / 8388608]);
   const padded = Buffer.concat([Buffer.from([1, 2, 3]), pcm(24, '000080')]);
   expect(parseWave(padded.subarray(3)).samples).toEqual([-1]);
 });

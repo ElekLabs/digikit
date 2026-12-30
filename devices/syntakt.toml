@@ -48,6 +48,8 @@ dsp = "peer"
 seal = "none"
 sample_pool = "none"
 card = "slots"
+# The peer CPU runs the stock gain stage (FUN_4000112c, a soft saturator) on every voice, digikit voices included (finding 197 "Stock drive"). Absent = none.
+stock_drive = "stock"
 
 # Container section roles. Section 1 holds the FPGA bitstream, 6 and 7 the peer CPU: none of them is ever written.
 # repack: section 7 is stored raw (383,760 bytes) and the image is 32 KB over the container limit without a change. A module that unpacks it in MAIN
@@ -55,6 +57,8 @@ card = "slots"
 [container]
 main = 3
 cf2 = 7
+# The peer program loads at 0x40000400, the address of MAIN's image on its own CPU (the section's container destination is 0).
+cf2_base = 0x40000400
 fpga = 1
 readonly = [1, 2, 4, 6, 7, 8]
 repack = ["cf2"]
@@ -79,6 +83,11 @@ bits = 16
 byte_order = "big"
 apply = "restart"
 
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 # The Brain pointer global (the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). 1.42 evidence: the Brain getter 0x4016e044 tests it
 # (`tst.l` at +8), allocates 0xf0 bytes and stores the pointer there. The view stack offsets are those of the Digitakt II: the manager getter (0x40008392) returns Brain + 0x40, and the
 # controller push (0x40100d86) walks the list from controller + 0x14 (the sentinel), takes each node's next at +0 and its View pointer at +8. The top view is the node before the sentinel.
@@ -99,6 +108,42 @@ node_view_off = 8
 # type of the row the cursor is on (0x1cc, written by stock_select 0x4002f2ae), the type when the list opened (0x1b4: the confirm bar shows while they differ), the track (0x200).
 # Keys by name of the key table: the key handler vfunc_2 (0x4002fdf0) steps by -1 on key id 14 and +1 on 15 (wire codes 40 UP and 30 DOWN through the decoder table 0x401d7a48), commits on id 12
 # (YES, finding 153) and reverts on 13 (NO). How the list opens (`open_key` pressed with `open_held` down, on the selected track) is **[O]**: the same gesture as the other devices' SRC page.
+# The named views of this device (`[ui.views]`, see devices/digitone-ii.toml); the machine list is `[ui.machine_list]` below. Classes read from the 1.42 firmware database (`fw.py sql` on the vtables); sound_menu and confirm were then seen in the Syntakt tests **[D]**.
+# The current project's slot, a signed byte (-1: none, a project that was never saved; finding 168). The save keys read it: a project with a slot gets the confirmation on FUNC + SETTINGS, one without gets the slot list.
+# **[D]** resolved statically on the 1.42 image against DT2 1.17 (finding 181), the same address as the workbench's project-flow facts (packages/workbench-core/src/data/device-facts/project-flow.toml); not yet read on a device.
+current_slot_byte = 0x40653441
+
+[ui.views]
+# The project flow views (the workbench's project-flow facts hold the same classes). **[D]** resolved statically on the 1.42 image against DT2 1.17 (finding 181), not yet seen on the Syntakt stack.
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start.
+help_bubble = 0x402374f0
+# The SETTINGS menu.
+settings = 0x401d0db0
+# ProjectMenuView, the PROJECT menu of SETTINGS (the View sub-object of a menu).
+project_menu = 0x401d0c64
+# ProjectManager, the project list (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS and FUNC + SETTINGS before the first save).
+project_list = 0x401d07c4
+# NameView, the name editor of a project slot.
+name_editor = 0x40241510
+# PopupWindow, a short info popup (COPY PROJECT) that closes by itself.
+popup = 0x4024182c
+# SoundMenuView, the SOUND menu (FUNC + SOUND): the View sub-object of the menu (vtable with offset_to_top -56, like the other stock menus). Seen as the class of a VIEW_CHANGED in the peer-store-sample test on Syntakt **[D]**.
+sound_menu = 0x401d28a8
+# ConfirmWindow, a YES/NO question (CLEAR TRACK SOUND?). The peer-store-sample test waits for it on Syntakt **[D]**.
+confirm = 0x40240cb4
+# The views the ui-demo and design-stories tests wait for, derived from the 1.42 RTTI (`fw.py class NAME -i st-1.42`): the class is the vtable + 8 of the object's first vtable, as on the other devices. **[D]** read from the image, **[O]** seen on the stack after the first Syntakt run of those tests. help_bubble, settings (DiddySettingsMenu) and popup above agree with this reading.
+# VerticalMenuView, the stock menu of the ui-demo module menu (the View sub-object, vtable offset -56).
+vertical_menu = 0x40241ce8
+# MessageWindow and MultiChoiceWindow, the stock message and choice (PopupWindow is `popup` above).
+message = 0x40241270
+multi_choice = 0x4024138c
+
+# The data pointers of the two COW strings of a ConfirmWindow (its first and second line): offsets in the object, read from the constructor cf.window.fn.confirm_ctor (0x400f6156
+# constructs the title argument's string at this + 0x50 and the text argument's at this + 0x54, as the Digitakt II's does) **[D]**.
+[ui.confirm]
+title_off = 0x50
+text_off = 0x54
+
 [ui.machine_list]
 vptr = 0x401c7760
 type_off = 0x1cc
@@ -216,7 +261,8 @@ sample_path_max = 151
 keep_base = 0x47bf0000
 keep_bytes = 0x1000
 # RAM the PEEK command may read: image, data, bss and heap up to the first DMA arena, then the runtime's region with the keep area.
-peek = [[0x40000000, 0x45570000], [0x478c0000, 0x47bf1000]]
+# The FlexBus range [0x10000000, 0x10001100] is the shared peer window (read-only RAM); a peek over time shows the peer's boot states (finding 198).
+peek = [[0x40000000, 0x45570000], [0x478c0000, 0x47bf1000], [0x10000000, 0x10001100]]
 # The profiling clock: DTIM2 DTCN2 (not DTIM0 as on the DT2 and DN2), started by the boot loader; MAIN only reads it (6 reads, no write to
 # 0xfc078000..0xfc07800f) and stamps it per audio frame itself (0x400a2058, 0x40101d30). Bus clock 132 MHz with prescale 1 assumed **[D]**.
 span_clock = 0xfc07800c
@@ -226,14 +272,12 @@ span_clock_hz = 132000000
 [limits]
 modules = 64
 machine_rows = 0
-arena_bytes = 524288
+arena_bytes = 2097120
 stage_bytes = 131072
-fx_slots = 0
-send_slots = 0
 send_rows = 0
 param_rows = 0
 page_rows = 0
-key_subscribers = 16    # rows of the platform table key_subscribers (core/input; KEY_SUBSCRIBER_SLOTS of key_subscribers.h, checked by tools/nx/key-slots.mjs)
+key_subscribers = 16    # rows of the platform table key_subscribers (core/input; SLOTS of input/keys/src/subscribers.rs, checked by tools/nx/key-slots.mjs)
 machine_type_rows = 16  # rows of the platform table machine_types, from the first run-time type (core/rows). The first `machine_rows` of them are the run-time types the DSP has voice rows for; the others are gap rows until Phase 2 gives them voice rows
 lfo_waves = 0  # no LFO table to extend on this device
 shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service (at most `[limits.max] shortcut_bindings` of sdk/sdk.toml, its array size)
@@ -284,6 +328,52 @@ onoff = 0xd5
 tune = 0x9e
 play = 0xd5
 
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
+# The Syntakt (finding 201 section 3): continuous 0 .. 127 are B, TUNE A with factors 1 and 12. Its copies 0xd5 (onoff, play) are class B rows and no stock Syntakt row is the
+# sample slot, but the roles keep the feel of their kind: the stepped kinds (onoff, play) take D and the slot X3, as on the other devices. That is a decision, not a firmware fact: the
+# seven config lambdas are byte-identical on all three images, and the Syntakt has D rows (71) of its own.
+
+[modules.feel.roles.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.tune]
+class = "A"
+mult = 1
+coarse_mult = 12
+
+[modules.feel.roles.play]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
+
 # The eight SYN knobs of a digital track are table indices 18 .. 23, 25, 26: index 24 is the gate and 17 the machine type
 # (docs/findings/173-syntakt-peer-frame-layout.md). The MAIN-to-peer frame holds index i of voice v at halfword
 # 10 v + (i - 17), so knob position j is at base + 10 v + j + (j / 6).
@@ -296,37 +386,40 @@ mirror_base = 18
 
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
 # renderer slots immediately below the voice arena and the PCM space. The stock stack starts below
-# the reservation. The receiver slot holds the receiver (6 KB at most), the state slot its state: the voice host's tables and the sample pool bookkeeping of
+# the reservation (it grows down from `renderer_base`), and the reservation sits above the stock bss end (0x4404f980) with 1.69 MiB (1,773,184 bytes) of stack room, so the PCM heap runs to `ddr_end`
+# (finding 198). The receiver slot holds the receiver (7 KB at most; it was 6 KB until the peer events), the state slot its state: the voice host's tables and the sample pool bookkeeping of
 # every voice type (`voice_types` times `pool_entries` entries). The PCM space (`heap_bytes`) is the SampleStore heap that all voice types share
-# (docs: sdk/README.md "SampleStore v1"); the two 750,000-frame PCM16 banks of the old sample commands (15.6 seconds each at 48 kHz) are the same memory, so `heap_bytes` covers them.
+# (docs: sdk/README.md "SampleStore v1"); `heap_bytes` is 64,931,840 bytes, 11.3 minutes of mono PCM16 at 48 kHz, and covers the two 750,000-frame banks (15.6 seconds each) of the old sample commands, which were 3,000,000 bytes at the top of the DDR.
 # `pool_entries` is the number of sample pool entries of each voice type, as a SHARC module has 16.
 # `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 171 (the stock
 # frame handler leaves between 0 and about 36,000 of 126,600 instructions per frame, depending on the CPI) and raised only after the voice counters have been read on hardware.
 # The voice arena holds `voice_types` slots of `voice_stride` bytes: the packed voice (a 48-byte header and at most `voice_code_bytes` of
-# code) and the states of its voices. `stats_base` is the voice counter block in the link window (finding 172: 0x1000..0x10ff is free;
-# `main_stats` is the same bytes on MAIN). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
+# code) and the states of its voices. The voice counters are the peer's own (in its state); MAIN reads them with the STATS command (finding 172: the link window repeats every 4 KB, so it has no free block). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
 # ports/fw/peer.toml, finding 173). `timer` is the peer's DTIM0 counter DTCN (finding 136: the stock peer runs DTIM0); that it free-runs
 # and counts at the core clock is [O] until a hardware run reads it. MAIN sends the frame halfword `knob_invert_word` as
 # `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 173: word 5; types 0x25 and 0x2c). The knob
 # halfword of parameter n is the one of knob position `param_slots[n]` ([modules.frame]); `tune_slot` is the knob position of TUNE, whose word is folded
 # into the pitch (`tune_center` is its value at rest) and is no parameter, as on the DT2 (`[adapter.machine] tune_slot`).
 [adapter.peer_audio]
-renderer_base = 0x47d10800
-receiver_base = 0x47d11000
-state_base = 0x47d12800
-voice_base = 0x47d13800
+renderer_base = 0x44200800
+receiver_base = 0x44201000
+state_base = 0x44202c00
+voice_base = 0x44203800
 voice_types = 4
 voice_stride = 0x4000
 voice_code_bytes = 0x2000
 voice_budget = 8000
-pcm_base = 0x47d23800
-heap_bytes = 3000000
+pcm_base = 0x44213800
+heap_bytes = 64931840
 pool_entries = 16
 ddr_end = 0x48000000
 peer_mailbox = 0x600
 main_mailbox = 0x10000600
-stats_base = 0x1000
-main_stats = 0x10001000
+# The record area of the peer events (docs/INSTRUMENTATION.md "Peer events"), 80 bytes in the free gap 0x5b0..0x5ff of the link window (finding 172). It is the
+# one range that a 4 KB mirror of the window (a hardware peek at MAIN 0x10001000 returned the handshake words of 0x0) would not overlap.
+events_base = 0x5b0
+main_events = 0x100005b0
+events_bytes = 0x50
 stock_frame = 0x80008000
 # MAIN's copy of the MAIN-to-peer frame (finding 173).
 main_frame = 0x80002000
@@ -339,19 +432,24 @@ digital_tracks = 8
 knob_invert_word = 5
 knob_invert_top = 0x7f00
 knob_invert_skip = [0x25, 0x2c]
+# The stock gain stage `FUN_4000112c` scales a track by 0.153 + 0.847 * min(1, 2 (level / 32768)^2) (finding 196), `level` being the halfword at record + 0x50, the copy of
+# frame word 9 (knob position 7). A digikit voice has no stock level knob and its seventh parameter sits in that word, so the voice host writes the knob top here for the
+# tracks it plays: the stage then passes the lane at 0.987.
+record_level = 0x7f00
 
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").
 #   `device`: the default runtime and its core adapters, with core/peer-image (it stores the peer CPU's section 7 packed and unpacks it in MAIN;
 #     without it the image is 32 KB over the container limit), and the peer DSP: core/peer-audio and core/rows (ports since #870). The workbench Firmware page flashes this set.
 #   `device-peer`: core/peer-image alone (core/expansion comes with it), no runtime: an optional first flash that proves the packed section 7 on its
-#     own, with `patchkit flash STOCK.syx --port NAME --set device-peer`.
+#     own, with `patchkit-tools flash STOCK.syx --port NAME --set device-peer`.
 #   `emulator`: the same, without core/sdhc-large; it has core/usb-bulk and core/usb-bulk-audio so usb-fast loads. No content module is built into the image.
+#     It also has core/introblank: the Elektron animation is about 70 % of a cold boot; a real device (`device`) keeps it.
 # There is no `device-introblank`: the boot screen module has no Syntakt port.
 [patch_sets]
 device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows", "core/usb-bulk", "core/usb-bulk-audio", "core/sdhc-large"]
 device-peer = ["core/peer-image"]
-emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows", "core/usb-bulk", "core/usb-bulk-audio"]
+emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows", "core/usb-bulk", "core/usb-bulk-audio", "core/introblank"]
 
 # Explicit transport-only diagnostic set and the compatibility name for the former rows preview.
 emulator-peer = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio"]
@@ -432,6 +530,9 @@ calibration_record = "synthetic"
 # model only streams the image and stands in for the stage-1 loader (finding 136 "Peer CPU model"). "mailbox-responder": no peer code; hello,
 # 0xA5A5, IRQ4 and the DSPI2 image stream answer MAIN's handshake (finding 70 "Mailbox responder"), the fallback.
 peer = "coldfire"
+# peer_window_fill: the stock firmware leaves 0xBEEFBEEF in the mailbox area (peer_mailbox, 0x600) from the peer's boot until our peer program writes its words (finding 198); the
+# model stores it when the peer has booted (IRQ4 #1), so MAIN-side code sees a word that is not the peer-audio version first.
+peer_window_fill = { offset = 0x600, words = 8, word = 0xBEEFBEEF }
 # instructions_per_second: the core clock 264 MHz over the busy CPI of MAIN, 1.39 (devices/cycle-factors.json). The other devices run the
 # base rate of one instruction per 132 MHz bus tick (CPI 2.0), which is too slow for the Syntakt's MAIN: its frame needs about 117,000
 # instructions in 1/1500 s (finding 136). `DIGI_CF_IPS` overrides it.
@@ -461,11 +562,13 @@ backend = "panel-uart"
 # These are not the wire codes that `dk_input_key` injects.
 # The names that the panel labels the same way as the SDK's logical keys (sdk/sdk.toml `[keys] order`) are listed too, so that a service can bind them (core/services/shortcuts):
 # each id is the table word of the decoder table (0x401d7a48, indexed by the wire position) at the key's position, read from the image **[D]**; the ids do not follow the wire code
-# by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 18 = 1, FUNC 17 = 2, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
-# A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0.
+# by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 17 = 2, FUNC 18 = 1, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
+# A name that no key here has (PRESET, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0. The page keys are named by what they open, as on the other
+# devices: PAGE_TRIG (printed TRIG), SRC (printed SYN) and MOD (printed LFO, the modulation page). Their ids 19, 20 and 23 are the words of the decoder table at
+# 0x401d7a48 for panel codes 19, 20 and 24 (finding 153) **[D]**.
 [input.keys]
-TRK = 1
-FUNC = 2
+TRK = 2
+FUNC = 1
 PTN = 3
 SETTINGS = 6
 FX = 7
@@ -480,8 +583,11 @@ DOWN = 15
 LEFT = 16
 RIGHT = 17
 PAGE = 18
+PAGE_TRIG = 19
+SRC = 20
 FLTR = 21
 AMP = 22
+MOD = 23
 TRIG1 = 24
 TRIG2 = 25
 TRIG3 = 26
@@ -499,6 +605,18 @@ TRIG14 = 37
 TRIG15 = 38
 TRIG16 = 39
 LEVEL_PUSH = 48
+
+# What the panel prints on a key, only where that is not the logical name: `dk_key_label` of <dk/shared/key_labels.h>.
+[input.key_labels]
+# The panel photo of the faceplate, the manual's combinations (syntakt-keys.toml) and the firmware's LED names SYNPAGE and LFOPAGE.
+SRC = "SYN"
+MOD = "LFO"
+
+# The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
+# core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.
+[input.swallowed_release]
+held = "FUNC"
+key = "DOWN"
 
 # The encoder pushes A to H: panel codes 45,44,47,46,43,42,41,48 through the decoder table's channel 5 (46,45,44,41,40,43,42,47 for bits 0 to 7) give the ids 40 to 47 (finding 183 **[V]**;
 # the other devices have 41 to 48; every device gives its base here). They are not logical keys here (nothing binds them as shortcuts, and a name would change the profile every service is built against): only the machines

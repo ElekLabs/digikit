@@ -5,14 +5,17 @@
 //! reload never ask), from the table copy the port file keeps and its image:
 //!
 //! - a name or an exit: the address of its `FWNAMES` item;
-//! - a tail or a stock path: the copy of the displaced instructions of the site, followed by `jmp.l` behind the site, in the bss of the port file (`tail_off`);
+//! - a tail or a stock path: the copy of the displaced instructions of the site, followed by `jmp.l` behind the site, in the bss of the port file (`tail_off`), built by `TailBuild`;
+//!   a relay site has no copy there: its `TAILS` recipe builds the tail into its pool entry at claim (`hook_mode`);
 //! - a `dk_ret_`: the `rts` at the start of the port file's image.
 //!
 //! A name that the firmware of the port lacks (flag `absent`, or a site of that flag) resolves to 0 and is accepted: the code that uses it never runs on this firmware.
 //! A name that the port file does not list is `Lookup::Unlisted`, which refuses the service file with `E_IMPORT`.
+use super::install::HookMode;
+use super::tail_build::TailBuild;
 use dkheader::{
-    PackageHeader, SiteRec, FLAG_ABSENT, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH, SITE_RAW,
-    SITE_STOCK,
+    PackageHeader, RelayPolicy, SiteRec, FLAG_ABSENT, FLAG_POLICY_MASK, FLAG_RELAY,
+    FLAG_RESERVED_MASK, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH, SITE_RAW, SITE_STOCK,
 };
 
 /// The longest displaced run of a site (the longest stock run a bound file held).
@@ -121,12 +124,17 @@ pub fn parse_import(name: &[u8]) -> Option<Ref> {
     Some(Ref::new(R_EXIT, hex8(&rest[..8])?, n))
 }
 
-/// Does the site carry a copy of its displaced bytes (a tail or a stock path)?
-pub fn copies(s: &SiteRec) -> bool {
+/// Does the site carry a displaced run that the port file checks (a tail or a stock path, relay or not)?
+pub fn checks_stock(s: &SiteRec) -> bool {
     s.kind != SITE_RAW && s.kind != SITE_PATCH
 }
 
-/// A site the runtime can use: a length of whole instructions that `jmp.l` fits in, a known kind and no fixups (the encoder is not there). A patch site is plain bytes of
+/// Does the site carry a copy of its displaced bytes in the bss of the port file (a tail or a stock path, not a relay site: its entry builds its own tail at claim)?
+pub fn copies(s: &SiteRec) -> bool {
+    checks_stock(s) && s.flags & FLAG_RELAY == 0
+}
+
+/// A site the runtime can use: a length of whole instructions that `jmp.l` fits in, a known kind, a policy that is one of the three and no reserved bit (flag bits 6 and 7). A patch site is plain bytes of
 /// 1, 2 or 4 (`patch_ok`); no hook takes it, and no tail is copied for it.
 pub fn site_ok(s: &SiteRec) -> bool {
     if s.kind == SITE_PATCH {
@@ -136,7 +144,9 @@ pub fn site_ok(s: &SiteRec) -> bool {
         && s.len <= SITE_LEN_MAX
         && s.len % 2 == 0
         && s.kind <= SITE_STOCK
-        && s.flags >> 4 == 0
+        && s.flags & FLAG_RESERVED_MASK == 0
+        && RelayPolicy::from_flags(s.flags).is_some()
+        && (s.flags & FLAG_RELAY != 0 || s.flags & FLAG_POLICY_MASK == 0)
 }
 
 /// A patch site: kind patch, a length of 1, 2 or 4 and no fixups.
@@ -195,6 +205,21 @@ pub fn tail_off(keys: &PackageHeader, image_size: u32, hash: u32) -> Option<u32>
     None
 }
 
+/// How the hooks of the site `s` are installed: a relay site (`FLAG_RELAY`, set by `[[hook]] relay = true`) goes through the relay pool and continues through a tail that its `TAILS`
+/// recipe builds into the pool entry at claim (the mode carries the builder); any other site is patched plain. `E_FORMAT` for a relay site that has no recipe.
+pub fn hook_mode(keys: &PackageHeader, s: &SiteRec) -> Result<HookMode, i32> {
+    if s.flags & FLAG_RELAY == 0 {
+        return Ok(HookMode::Plain);
+    }
+    let policy = dkheader::RelayPolicy::from_flags(s.flags).ok_or(dkrt_sdk::E_FORMAT)?;
+    keys.find_tail(s.hash)
+        .map(|t| HookMode::Relay {
+            tail: TailBuild::new(t.recipe),
+            policy,
+        })
+        .ok_or(dkrt_sdk::E_FORMAT)
+}
+
 /// Resolve `r` against the table `keys` of the port file loaded at `base` with an image of `image_size` bytes.
 pub fn lookup(keys: &PackageHeader, base: u32, image_size: u32, r: Ref) -> Lookup {
     if r.kind == R_NAME || r.kind == R_EXIT {
@@ -245,190 +270,4 @@ pub unsafe fn site_check<P: dkrt_abi::package_platform::PackagePlatform>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use dkheader::{write_table, NameRec, Pair, Table, SITE_TAIL};
-    use std::vec;
-
-    fn site(hash: u32, addr: u32, len: u16, kind: u8, flags: u8) -> SiteRec {
-        SiteRec {
-            hash,
-            addr,
-            len,
-            kind,
-            flags,
-            check: [0; 8],
-        }
-    }
-
-    fn table() -> std::vec::Vec<u8> {
-        let names = [
-            NameRec {
-                hash: 5,
-                addr: 0x100,
-                n: 0,
-                kind: NAME_FW,
-                flags: 0,
-            },
-            NameRec {
-                hash: 6,
-                addr: 0,
-                n: 0,
-                kind: NAME_FW,
-                flags: FLAG_ABSENT,
-            },
-            NameRec {
-                hash: 9,
-                addr: 0x240,
-                n: 1,
-                kind: NAME_EXIT,
-                flags: 0,
-            },
-        ];
-        let sites = [
-            site(7, 0x1000, 8, SITE_TAIL, 0),
-            site(8, 0x2000, 6, SITE_RAW, 0),
-            site(10, 0x3000, 10, SITE_STOCK, 0),
-            site(11, 0, 0, SITE_RAW, FLAG_ABSENT),
-        ];
-        let t = Table {
-            names: &names,
-            sites: &sites,
-            fw: &[[1; 8]],
-            provides: &[Pair { a: 1, b: 2 }],
-            ..Table::default()
-        };
-        let mut b = vec![0u8; dkheader::table_size(&t)];
-        write_table(&t, &mut b).unwrap();
-        b
-    }
-
-    #[test]
-    fn the_import_names_of_the_firmware_references_are_parsed() {
-        assert_eq!(
-            parse_import(b"dk_fw_0000beef"),
-            Some(Ref::new(R_NAME, 0xbeef, 0))
-        );
-        assert_eq!(
-            parse_import(b"dk_tail_deadbeef"),
-            Some(Ref::new(R_TAIL, 0xdead_beef, 0))
-        );
-        assert_eq!(
-            parse_import(b"dk_stock_00000001"),
-            Some(Ref::new(R_STOCK, 1, 0))
-        );
-        assert_eq!(
-            parse_import(b"dk_ret_00000002"),
-            Some(Ref::new(R_RET, 2, 0))
-        );
-        assert_eq!(
-            parse_import(b"dk_exit_00000003_0"),
-            Some(Ref::new(R_EXIT, 3, 0))
-        );
-        assert_eq!(
-            parse_import(b"dk_exit_00000003_12"),
-            Some(Ref::new(R_EXIT, 3, 12))
-        );
-        // another name, upper-case digits, a short hash or a bad exit number is no reference
-        for bad in [
-            &b"dk_alloc"[..],
-            b"dk_fw_0000BEEF",
-            b"dk_fw_beef",
-            b"dk_exit_00000003_",
-            b"dk_exit_00000003_x",
-            b"dk_exit_00000003_123",
-            b"dk_exit_00000003",
-            b"dk_tail_",
-        ] {
-            assert_eq!(parse_import(bad), None, "{:?}", std::str::from_utf8(bad));
-        }
-    }
-
-    #[test]
-    fn a_name_resolves_to_its_address_to_zero_when_absent_and_is_refused_when_not_listed() {
-        let b = table();
-        let k = PackageHeader::parse(&b).unwrap();
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_NAME, 5, 0)),
-            Lookup::Addr(0x100)
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_NAME, 6, 0)),
-            Lookup::Absent
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_NAME, 99, 0)),
-            Lookup::Unlisted(99)
-        );
-        // a name is not an exit and an exit is not a name
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_EXIT, 5, 0)),
-            Lookup::Unlisted(5)
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_EXIT, 9, 1)),
-            Lookup::Addr(0x240)
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_EXIT, 9, 2)),
-            Lookup::Unlisted(9)
-        );
-    }
-
-    #[test]
-    fn the_copies_follow_the_image_in_sites_order_and_raw_and_absent_sites_have_none() {
-        let b = table();
-        let k = PackageHeader::parse(&b).unwrap();
-        // site 7: 8 + 6 bytes at the image's end; site 10 behind it
-        assert_eq!(tail_off(&k, 16, 7), Some(16));
-        assert_eq!(tail_off(&k, 16, 10), Some(16 + 14));
-        assert_eq!(tail_off(&k, 16, 8), None);
-        assert_eq!(tail_off(&k, 16, 11), None);
-        assert_eq!(tails_total(&k), 14 + 16);
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_TAIL, 7, 0)),
-            Lookup::Addr(0x4010)
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_STOCK, 10, 0)),
-            Lookup::Addr(0x4000 + 30)
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_TAIL, 8, 0)),
-            Lookup::Unlisted(8),
-            "a raw site has no copy"
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_TAIL, 11, 0)),
-            Lookup::Absent
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_TAIL, 77, 0)),
-            Lookup::Unlisted(77)
-        );
-        // the return stub is the first word of the image, for every listed site
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_RET, 8, 0)),
-            Lookup::Addr(0x4000)
-        );
-        assert_eq!(
-            lookup(&k, 0x4000, 16, Ref::new(R_RET, 11, 0)),
-            Lookup::Absent
-        );
-    }
-
-    #[test]
-    fn a_site_the_runtime_can_use_has_whole_instructions_a_known_kind_and_no_fixups() {
-        assert!(site_ok(&site(1, 0, 6, SITE_RAW, 0)));
-        assert!(site_ok(&site(1, 0, 64, SITE_TAIL, 0)));
-        for bad in [
-            site(1, 0, 4, 0, 0),
-            site(1, 0, 7, 0, 0),
-            site(1, 0, 66, 0, 0),
-            site(1, 0, 6, 3, 0),
-            site(1, 0, 6, 0, 0x10),
-        ] {
-            assert!(!site_ok(&bad), "{bad:?}");
-        }
-    }
-}
+mod tests;

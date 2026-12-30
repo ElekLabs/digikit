@@ -42,7 +42,7 @@ for (const device of selectDevices(devicesOf(hasSdhcLarge))) {
       uploads: true,
       relaxFs: true,
     });
-    const call = <T>(method: string, params?: Record<string, unknown>) => rig.session.client.call(method, params) as Promise<T>;
+    const call = <T>(method: string, params?: Record<string, unknown>) => rig.session.client.call<T>(method, params);
     /** [block write calls, of them raised, block read calls, of them raised] */
     const counters = async () => {
       const at = planSymbol(rig.plan, 'sl_cnt');

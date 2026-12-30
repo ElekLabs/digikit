@@ -1,0 +1,200 @@
+=== device 1
+== boot
+SettingsGet([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115])
+legacy_state
+Log { kind: 30, flags: 4, args: [41217, 16, 0, 0, 0] }
+Log { kind: 30, flags: 4, args: [45570, 17, 0, 0, 0] }
+SettingsPut([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115], [0, 161, 1, 16, 0, 178, 2, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+legacy_state
+== the loader is busy
+== a placeholder the DSP refuses
+wire 1 0x3a [10, 00, 00, 00]
+== the absent numbers are parked
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+wire 1 0x30 [10, 00, 00, 00]
+wire 1 0x52 [11, 00, 00, 00]
+wire 1 0x49 [00, 00, b8, 00]
+wire 1 0x48 [11, 00, 00, 00]
+== a load takes a free row
+wire 1 0x62 [00, 00, 00, 00]
+wire 1 0x63 [00, 00, 00, 7f]
+wire 1 0x64 [00, 00, 00, 00]
+wire 1 0x65 [00, 00, 00, 00]
+wire 1 0x66 [00, 00, 00, 00]
+wire 1 0x67 [00, 00, 00, 00]
+wire 1 0x68 [00, 00, 00, 00]
+wire 1 0x69 [00, 00, 00, 00]
+wire 1 0x61 [26, 08, b8, 00]
+wire 1 0x70 [46, 08, b8, 00]
+wire 1 0x71 [00, 10, 00, 20]
+wire 1 0x72 [30, 00, 00, 00]
+wire 1 0x73 [18, 00, 00, 00]
+wire 1 0x76 [00, 00, 00, 00]
+wire 1 0x77 [00, 00, 00, 00]
+wire 1 0x6a [00, 00, 00, 00]
+wire 1 0x60 [15, 00, 00, 00]
+view 3: rows 0x4 types [21]
+== a load takes the last free row
+wire 1 0x7a [00, 00, 00, 00]
+wire 1 0x7b [00, 00, 00, 7f]
+wire 1 0x7c [00, 00, 00, 00]
+wire 1 0x7d [00, 00, 00, 00]
+wire 1 0x7e [00, 00, 00, 00]
+wire 1 0x7f [00, 00, 00, 00]
+wire 1 0x80 [00, 00, 00, 00]
+wire 1 0x81 [00, 00, 00, 00]
+wire 1 0x79 [26, 08, b8, 00]
+wire 1 0x88 [46, 08, b8, 00]
+wire 1 0x89 [00, 10, 00, 20]
+wire 1 0x8a [30, 00, 00, 00]
+wire 1 0x8b [18, 00, 00, 00]
+wire 1 0x8e [00, 00, 00, 00]
+wire 1 0x8f [00, 00, 00, 00]
+wire 1 0x82 [00, 00, 00, 00]
+wire 1 0x78 [16, 00, 00, 00]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+== a placeholder the DSP does not give up
+wire 1 0x48 [ff, ff, ff, ff]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+== a placeholder gives way
+wire 1 0x48 [ff, ff, ff, ff]
+wire 1 0x52 [00, 00, 00, 00]
+Log { kind: 31, flags: 1, args: [45570, 17, 1, 0, 0] }
+wire 1 0x4a [00, 00, 00, 00]
+wire 1 0x4b [00, 00, 00, 7f]
+wire 1 0x4c [00, 00, 00, 00]
+wire 1 0x4d [00, 00, 00, 00]
+wire 1 0x4e [00, 00, 00, 00]
+wire 1 0x4f [00, 00, 00, 00]
+wire 1 0x50 [00, 00, 00, 00]
+wire 1 0x51 [00, 00, 00, 00]
+wire 1 0x49 [26, 08, b8, 00]
+wire 1 0x58 [46, 08, b8, 00]
+wire 1 0x59 [00, 10, 00, 20]
+wire 1 0x5a [30, 00, 00, 00]
+wire 1 0x5b [18, 00, 00, 00]
+wire 1 0x5e [00, 00, 00, 00]
+wire 1 0x5f [00, 00, 00, 00]
+wire 1 0x52 [00, 00, 00, 00]
+wire 1 0x48 [17, 00, 00, 00]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+view 5: rows 0x2 types [23]
+== no row is free
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+view 5: rows 0x2 types [23]
+== a row frees and is parked again
+wire 1 0x48 [ff, ff, ff, ff]
+wire 1 0x52 [11, 00, 00, 00]
+wire 1 0x49 [00, 00, b8, 00]
+wire 1 0x48 [11, 00, 00, 00]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+== the rest unload
+wire 1 0x78 [ff, ff, ff, ff]
+wire 1 0x60 [ff, ff, ff, ff]
+
+=== device 2
+== boot
+SettingsGet([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115])
+legacy_state
+Log { kind: 30, flags: 4, args: [41217, 16, 0, 0, 0] }
+Log { kind: 30, flags: 4, args: [45570, 17, 0, 0, 0] }
+SettingsPut([109, 97, 99, 104, 105, 110, 101, 115, 46, 116, 121, 112, 101, 115], [0, 161, 1, 16, 0, 178, 2, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+legacy_state
+== the loader is busy
+== a placeholder the DSP refuses
+wire 1 0x3a [10, 00, 00, 00]
+== the absent numbers are parked
+wire 1 0x3a [10, 00, 00, 00]
+wire 1 0x31 [00, 00, b8, 00]
+wire 1 0x30 [10, 00, 00, 00]
+wire 1 0x52 [11, 00, 00, 00]
+wire 1 0x49 [00, 00, b8, 00]
+wire 1 0x48 [11, 00, 00, 00]
+== a load takes a free row
+wire 1 0x62 [00, 00, 00, 00]
+wire 1 0x63 [00, 00, 00, 7f]
+wire 1 0x64 [00, 00, 00, 00]
+wire 1 0x65 [00, 00, 00, 00]
+wire 1 0x66 [00, 00, 00, 00]
+wire 1 0x67 [00, 00, 00, 00]
+wire 1 0x68 [00, 00, 00, 00]
+wire 1 0x69 [00, 00, 00, 00]
+wire 1 0x61 [26, 08, b8, 00]
+wire 1 0x70 [46, 08, b8, 00]
+wire 1 0x71 [00, 10, 00, 20]
+wire 1 0x72 [30, 00, 00, 00]
+wire 1 0x73 [18, 00, 00, 00]
+wire 1 0x76 [00, 00, 00, 00]
+wire 1 0x77 [00, 00, 00, 00]
+wire 1 0x6a [00, 00, 00, 00]
+wire 1 0x60 [15, 00, 00, 00]
+view 3: rows 0x4 types [21]
+== a load takes the last free row
+wire 1 0x7a [00, 00, 00, 00]
+wire 1 0x7b [00, 00, 00, 7f]
+wire 1 0x7c [00, 00, 00, 00]
+wire 1 0x7d [00, 00, 00, 00]
+wire 1 0x7e [00, 00, 00, 00]
+wire 1 0x7f [00, 00, 00, 00]
+wire 1 0x80 [00, 00, 00, 00]
+wire 1 0x81 [00, 00, 00, 00]
+wire 1 0x79 [26, 08, b8, 00]
+wire 1 0x88 [46, 08, b8, 00]
+wire 1 0x89 [00, 10, 00, 20]
+wire 1 0x8a [30, 00, 00, 00]
+wire 1 0x8b [18, 00, 00, 00]
+wire 1 0x8e [00, 00, 00, 00]
+wire 1 0x8f [00, 00, 00, 00]
+wire 1 0x82 [00, 00, 00, 00]
+wire 1 0x78 [16, 00, 00, 00]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+== a placeholder the DSP does not give up
+wire 1 0x48 [ff, ff, ff, ff]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+== a placeholder gives way
+wire 1 0x48 [ff, ff, ff, ff]
+wire 1 0x52 [00, 00, 00, 00]
+Log { kind: 31, flags: 1, args: [45570, 17, 1, 0, 0] }
+wire 1 0x4a [00, 00, 00, 00]
+wire 1 0x4b [00, 00, 00, 7f]
+wire 1 0x4c [00, 00, 00, 00]
+wire 1 0x4d [00, 00, 00, 00]
+wire 1 0x4e [00, 00, 00, 00]
+wire 1 0x4f [00, 00, 00, 00]
+wire 1 0x50 [00, 00, 00, 00]
+wire 1 0x51 [00, 00, 00, 00]
+wire 1 0x49 [26, 08, b8, 00]
+wire 1 0x58 [46, 08, b8, 00]
+wire 1 0x59 [00, 10, 00, 20]
+wire 1 0x5a [30, 00, 00, 00]
+wire 1 0x5b [18, 00, 00, 00]
+wire 1 0x5e [00, 00, 00, 00]
+wire 1 0x5f [00, 00, 00, 00]
+wire 1 0x52 [00, 00, 00, 00]
+wire 1 0x48 [17, 00, 00, 00]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+view 5: rows 0x2 types [23]
+== no row is free
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+view 5: rows 0x2 types [23]
+== a row frees and is parked again
+wire 1 0x48 [ff, ff, ff, ff]
+wire 1 0x52 [11, 00, 00, 00]
+wire 1 0x49 [00, 00, b8, 00]
+wire 1 0x48 [11, 00, 00, 00]
+view 3: rows 0x4 types [21]
+view 4: rows 0x8 types [22]
+== the rest unload
+wire 1 0x78 [ff, ff, ff, ff]
+wire 1 0x60 [ff, ff, ff, ff]
+

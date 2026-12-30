@@ -74,6 +74,8 @@ fn a_slot_that_cannot_be_built_leaves_the_old_slot_and_no_staging_folder() {
             runtime: true,
             dsp: false,
             restore_checkpoint: None,
+            prepared: Default::default(),
+            additions: Default::default(),
         },
     );
     assert!(result.is_err());

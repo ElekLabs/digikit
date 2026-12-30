@@ -2,9 +2,9 @@
 // computer (a cheap listing), and the MIDI ports are listed again with each tick. Pages can also opt in to read on a tick.
 // Nothing here starts while a job runs. No visible parts.
 import { onCleanup, onMount, type JSX } from 'solid-js';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { canAutoRefresh, focusReadDue, POLL_MS } from '../../src/transfer/refresh-core';
-import { errorLine } from '../../src/modules/backend';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { canAutoRefresh, focusReadDue, POLL_MS } from '../../src/transfer/refresh-core.ts';
+import { errorLine } from '../../src/modules/backend.ts';
 
 export default function AutoRefresh(props: {
   busy: () => string;

@@ -5,8 +5,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { registry } from '@digi/devices/node';
+import { portIds } from '@digi/devices/ports';
 import { parse } from 'smol-toml';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { isShipped, shippedDevices } from '../src/data/shipped.mjs';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
@@ -31,10 +32,7 @@ test('bundle lists the committed modules and ports', () => {
     manifestFiles().length + manifestFiles(join(root, 'tests/fixtures/modules')).length,
   );
   assert.ok(bundle.modules.some((m: { manifest: string }) => m.manifest.includes('id = "core/fx"')));
-  assert.equal(
-    bundle.ports.length,
-    readdirSync(join(root, 'ports')).filter((f) => existsSync(join(root, 'ports', f, 'port.toml'))).length,
-  );
+  assert.equal(bundle.ports.length, portIds().length);
   // Module content only: no firmware blobs or out/modules oracles.
   assert.ok(!JSON.stringify(bundle).includes('out/modules'));
 });
@@ -49,7 +47,7 @@ test('bundle carries the device knob models and the gallery JSON of typed module
   const g = JSON.parse((sine.files as Record<string, string>)['build/gen/gallery.json']);
   assert.equal(g.module, 'test/sine');
   const m = g.machines[0];
-  assert.deepEqual(Object.keys(m.devices).sort(), ['dn2', 'dt2']);
+  assert.deepEqual(Object.keys(m.devices).toSorted(), ['dn2', 'dt2']);
   assert.equal(m.devices.dt2.knobs[1].param, 'level');
   assert.equal(m.devices.dn2.knobs[1].slot, 26);
   assert.deepEqual(
@@ -72,9 +70,9 @@ test('the shipped modules: the index describes them, the sources hold no build o
         isShipped(d, relative(root, dirname(file)).split(sep).join('/')) && shippedDevices(d, SITE_DEVICES).length,
     )
     .map(({ d }) => d.module.id)
-    .sort();
+    .toSorted();
   assert.ok(expected.length > 0);
-  assert.deepEqual(modules.map((m: { id: string }) => m.id).sort(), expected);
+  assert.deepEqual(modules.map((m: { id: string }) => m.id).toSorted(), expected);
   for (const m of modules as {
     id: string;
     source: string[];
@@ -126,7 +124,7 @@ test.skipIf(!have)(
     const files: Record<string, string> = { dt2: 'digitakt-ii', dn2: 'digitone-ii' };
     for (const [name, path] of Object.entries(images)) {
       const set = (
-        parse(readFileSync(join(root, 'devices', `${files[name]!}.toml`), 'utf8')) as {
+        parse(readFileSync(join(root, 'devices', `${files[name]}.toml`), 'utf8')) as {
           patch_sets: { device: string[] };
         }
       ).patch_sets.device;
@@ -151,16 +149,58 @@ test.skipIf(!have)('worker core: a firmware of the other device, and garbage, ar
   if (existsSync(old)) {
     const c = kit.check(new Uint8Array(readFileSync(old)));
     assert.equal(c.port, null);
-    assert.ok(c.modules.every((m) => !m.ok && /no port/.test(m.error ?? '')));
+    assert.ok(c.modules.every((m) => !m.ok && (m.error ?? '').includes('no port')));
   }
 });
 
 test('the site bundle (SITE_DEVICES) holds the ports and modules of the site list only; the device files stay whole', () => {
   const all = readTestBundle();
   const site = JSON.parse(readFileSync(join(siteModulesDir, 'bundle.json'), 'utf8'));
-  assert.ok(site.ports.length > 0 && site.ports.length < all.ports.length, 'the Syntakt port is left out');
-  assert.ok(site.modules.length < all.modules.length, 'a module for the Syntakt only is left out');
+  const offered = (id: string) => (SITE_DEVICES as readonly string[]).includes(id);
+  // a port folder is `ports/<device>-<version>`; the site holds the ports of the site list, as many as the folders say
+  const portDirs = readdirSync(join(root, 'ports')).filter((f) => existsSync(join(root, 'ports', f, 'port.toml')));
+  assert.equal(site.ports.length, portDirs.filter((f) => offered(f.split('-')[0])).length);
+  // a module is for the devices of its `ports` and `[targets]`, or for every device when it names none
+  const forDevices = (m: { manifest: string }) => {
+    const d = parse(m.manifest) as { module: { ports?: string[] }; targets?: object };
+    return [...(d.module.ports ?? []), ...Object.keys(d.targets ?? {})].map((p) => p.split('-')[0]);
+  };
+  const kept = all.modules.filter((m: { manifest: string }) => {
+    const mine = forDevices(m);
+    return mine.length === 0 || mine.some(offered);
+  });
+  assert.deepEqual(
+    site.modules.map((m: { manifest: string }) => m.manifest).toSorted(),
+    kept.map((m: { manifest: string }) => m.manifest).toSorted(),
+  );
   assert.ok(site.modules.some((m: { manifest: string }) => m.manifest.includes('"core/runtime"')));
-  assert.ok(!site.modules.some((m: { manifest: string }) => m.manifest.includes('id = "core/peer-image"')));
   assert.deepEqual(site.devices, all.devices);
+});
+
+// These read every module through src/data/modules.ts (about a second, several under load): here, with the other tests that do real work, not in the 5 s host project.
+test('the gallery names only the devices the site offers, whatever the modules list in [targets]', async () => {
+  const { modules } = await import('../src/data/modules.ts');
+  const { SITE_DEVICES } = await import('../src/firmware/site-policy.ts');
+  assert.ok(modules.length > 0);
+  for (const m of modules) {
+    for (const d of m.devices) assert.ok(SITE_DEVICES.includes(d), `${m.id} names ${d}`);
+  }
+});
+
+test('adding a device to the site list is the only change the gallery needs', async () => {
+  vi.resetModules();
+  vi.doMock('../src/firmware/site-policy.ts', async (orig) => {
+    const real = await orig<typeof import('../src/firmware/site-policy.ts')>();
+    return { ...real, siteDevices: () => real.siteDevices([...real.SITE_DEVICES, 'st']) };
+  });
+  try {
+    const { modules } = await import('../src/data/modules.ts');
+    assert.ok(
+      modules.some((m) => m.devices.includes('st')),
+      'a module that lists the Syntakt in [targets] shows it',
+    );
+  } finally {
+    vi.doUnmock('../src/firmware/site-policy.ts');
+    vi.resetModules();
+  }
 });

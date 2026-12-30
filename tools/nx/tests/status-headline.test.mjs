@@ -44,22 +44,19 @@ describe('verdict', () => {
 });
 
 describe('tiles', () => {
-  const merge = { state: 'held', holder: '/w/gate', pr: 913, since: 100_000, queue: ['x'] };
   it('colours the tiles by state and carries the figures', () => {
-    const t = tiles(sample({ waiting: waiters(2, { waitedS: 2460 }), busy: 95 }), { mergeSlot: merge, now: 1_500_000 });
+    const t = tiles(sample({ waiting: waiters(2, { waitedS: 2460 }), busy: 95 }));
     expect(t.map((x) => [x.id, x.state])).toEqual([
       ['cpu', 'bad'],
       ['emulators', 'warn'],
       ['waiting', 'bad'],
-      ['merge', 'warn'],
     ]);
     expect(t[0].value).toBe('13.3 of 14 cores');
     expect(t[2].detail).toContain('longest 41m00s');
-    expect(t[3]).toMatchObject({ value: 'gate', detail: 'PR #913, held 23m20s, 1 queued' });
   });
-  it('is calm when nothing waits, and idle with no slots or merge file', () => {
-    const t = tiles(sample({ slots: [], busy: 10 }), { mergeSlot: { state: 'unknown' }, now: 0 });
-    expect(t.map((x) => x.state)).toEqual(['ok', 'idle', 'ok', 'idle']);
+  it('is calm when nothing waits, and idle with no slots', () => {
+    const t = tiles(sample({ slots: [], busy: 10 }));
+    expect(t.map((x) => x.state)).toEqual(['ok', 'idle', 'ok']);
   });
 });
 
@@ -70,22 +67,12 @@ describe('alert cards', () => {
       waiting: waiters(3, { cores: 1 }),
       alerts: [{ id: 'budget-underused', level: 'warn', text: 'x' }],
     });
-    const [c] = alertCards(s, {});
+    const [c] = alertCards(s);
     expect(c.body).toBe('Emulators use about 3.0 cores but are budgeted 9 of 12; up to 6 more could run.');
     expect(c.next).toBeTruthy();
   });
-  it('flags other lanes using 2 cores or more while a gate runs, never the gate lane', () => {
-    const merge = { state: 'held', holder: 'x', lane: '/w/gate', since: 60_000 };
-    const s = sample({ waiting: waiters(1), laneCpu: { '/w/gate': 6, '/w/busy': 5, '/w/small': 1, '': 4 } });
-    const cards = alertCards(s, { mergeSlot: merge, now: 120_000 });
-    expect(cards).toHaveLength(1);
-    expect(cards[0].body).toBe(
-      'Lane busy uses 5.0 cores while the merge gate in gate runs (held 1m00s) and 1 tasks wait.',
-    );
-    expect(alertCards(s, { mergeSlot: { ...merge, lane: undefined }, now: 0 })).toEqual([]);
-  });
   it('keeps unknown alerts readable', () => {
-    expect(alertCards(sample({ alerts: [{ id: 'new', level: 'warn', text: 'hello' }] }), {})[0]).toMatchObject({
+    expect(alertCards(sample({ alerts: [{ id: 'new', level: 'warn', text: 'hello' }] }))[0]).toMatchObject({
       title: 'new',
       body: 'hello',
     });

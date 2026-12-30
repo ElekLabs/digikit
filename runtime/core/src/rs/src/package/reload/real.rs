@@ -75,10 +75,17 @@ pub unsafe extern "C" fn dkrt_live_state(out: *mut DkrtLive) {
     };
 }
 
+/// Is a live change under way (`Job::change_pending`)?
+pub unsafe fn change_pending() -> bool {
+    job().change_pending()
+}
+
 /// One step of the job, once per UI pass (`dkrt_tick`).
 pub unsafe fn poll() {
-    if job().phase == 1 {
+    if job().pending() {
         job().poll(&mut RealOps);
+    } else {
+        job().idle_pass();
     }
 }
 
@@ -147,6 +154,9 @@ impl Ops for RealOps {
             }
         }
     }
+    unsafe fn removed(&mut self, path: &[u8]) {
+        crate::package::settings_overlay::module_removed(path);
+    }
     unsafe fn refusal_detail(&mut self) -> u32 {
         crate::package::loader::take_refusal().word()
     }
@@ -176,21 +186,23 @@ impl Ops for RealOps {
             Target::Module(rec) => crate::package::records::menus_held(rec),
         }
     }
-    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32 {
-        crate::package::lifecycle::get()
-            .map_or(dkrt_sdk::E_NOT_FOUND, |rt| rt.reload_closure(rec, path))
+    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> Change {
+        match crate::package::lifecycle::get() {
+            Some(rt) => rt.reload_closure(rec, path),
+            None => Change::Unchanged(dkrt_sdk::E_NOT_FOUND),
+        }
     }
-    unsafe fn unload(&mut self, rec: usize) -> i32 {
+    unsafe fn unload(&mut self, rec: usize) -> Change {
         match crate::package::lifecycle::get() {
             Some(rt) => rt.unload(rec),
-            None => dkrt_sdk::E_NOT_FOUND,
+            None => Change::Unchanged(dkrt_sdk::E_NOT_FOUND),
         }
     }
     unsafe fn retain_unload(&mut self, rec: usize) -> bool {
         crate::package::lifecycle::get().is_some_and(|rt| rt.retain_unload(rec))
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
-        crate::package::loader::dsp_retained()
+    unsafe fn dsp_retained(&mut self, rec: usize) -> bool {
+        crate::package::loader::dsp_retained(rec)
     }
     unsafe fn dsp_progress(&mut self) -> u32 {
         crate::package::loader::dsp_progress()
@@ -221,6 +233,13 @@ impl Ops for RealOps {
             &crate::package::loader::last_name(),
         );
         r
+    }
+    unsafe fn may_sweep(&mut self) -> bool {
+        let platform = &crate::package::resident::platform::PLATFORM;
+        refusal(platform, &Facts::of(None, false)).is_none()
+    }
+    unsafe fn sweep(&mut self) -> i32 {
+        crate::package::lifecycle::get().map_or(dkrt_sdk::OK, |rt| rt.sweep())
     }
     unsafe fn unloaded(&mut self, k: usize) {
         // the row went UNLOADED when the module's block was freed (`Loader::keep_unloaded`)

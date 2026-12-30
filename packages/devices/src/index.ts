@@ -15,3 +15,5 @@ export type {
 } from './parse.ts';
 export { normalizeKeyName } from './panel-keys.ts';
 export type { PanelKey, PanelKeys } from './panel-keys.ts';
+export { PortFileError, concernOf } from './ports.ts';
+export type { PortFiles } from './ports.ts';

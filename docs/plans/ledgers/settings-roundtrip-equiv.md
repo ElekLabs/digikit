@@ -59,7 +59,7 @@ settings | S:530 | the parts run in parallel threads on separate daemons | DROPP
 roundtrip | P:359 | boot k: every module loaded, no safe mode (ColdFire part, results 0 or LOADING) | DROPPED: cf engine only; the coupled variant below replaces it
 roundtrip | P:267 | boot k: coupled boot check, loaded == selection, safe 0, all results 0 (thread) | -> roundtrip.test.ts: a project passes through the module sets (checked for every boot)
 roundtrip | P:370 | boot k: every module loaded (coupled engine) | -> roundtrip.test.ts: a project passes through the module sets
-roundtrip | P:302 | set X: machine keeps its type number (DKRT_ASSIGN) in later boots | -> roundtrip.test.ts: a project passes through the module sets (dynType in project-kit.ts)
+roundtrip | P:302 | set X: machine keeps its type number (DKRT_ASSIGN) in later boots | -> roundtrip.test.ts: a project passes through the module sets (dynType in machine-type.ts)
 roundtrip | P:185 | DT2: track holds the wanted type after trying the list positions | -> roundtrip.test.ts: buildProject
 roundtrip | P:411 | control: the panel script changed the project (first save differs from the untouched one, pattern bytes) | -> roundtrip.test.ts: a project passes through the module sets
 roundtrip | P:418 | control: pattern 1 gained trig bytes and lock data | -> roundtrip.test.ts: a project passes through the module sets

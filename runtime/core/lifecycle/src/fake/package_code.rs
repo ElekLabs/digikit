@@ -1,6 +1,7 @@
 use super::{Probe, SeamCall};
 use crate::{LiveSet, PackageCode, PackageGraph, PackageId};
 use dkrt_abi::provider::{Declarations, Limit, Status, Step};
+use dkrt_sdk::E_BUSY;
 use dkrt_tables::Quiet;
 use std::vec::Vec;
 
@@ -72,6 +73,7 @@ impl PackageCode for FakePackageCode {
 
     fn attach(&mut self, consumer: PackageId, services: &[PackageId]) -> Result<Step, Status> {
         self.probe.walk(consumer, services);
+        self.probe.run_attach_work(consumer);
         self.probe.record(SeamCall::Attach(consumer))?;
         Ok(if self.probe.take_pending_attach(consumer) {
             Step::Pending
@@ -91,7 +93,15 @@ impl PackageCode for FakePackageCode {
     }
 
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status> {
-        self.probe.record(SeamCall::CanStop(package))
+        self.probe.record(SeamCall::CanStop(package))?;
+        if self.probe.working(package) {
+            return Err(E_BUSY);
+        }
+        Ok(())
+    }
+
+    fn can_leave(&mut self, package: PackageId) -> bool {
+        !self.probe.stays_up(package)
     }
 
     fn export_state(&mut self, package: PackageId) {
@@ -110,8 +120,13 @@ impl PackageCode for FakePackageCode {
         self.probe.take_quiet(package)
     }
 
-    fn stop(&mut self, package: PackageId) {
+    fn stop(&mut self, package: PackageId) -> Step {
         let _ = self.probe.record(SeamCall::Stop(package));
+        if self.probe.take_pending_stop(package) || self.probe.working(package) {
+            Step::Pending
+        } else {
+            Step::Done
+        }
     }
 
     fn start_dsp(&mut self, package: PackageId) -> bool {

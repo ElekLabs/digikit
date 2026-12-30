@@ -1,0 +1,223 @@
+import type { DkSession } from '@digi/dk-session';
+import { word } from '@digi/test-support';
+import { describe, expect, test } from 'vitest';
+import { withWaitApi } from '@digi/regression/wait-api.ts';
+import { type TestRuntime } from '@digi/test-support/device/test-runtime';
+import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rows } from '@digi/regression/runtime/dsp-state.ts';
+import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
+import { GAIN } from '@digi/regression/runtime/fixtures.ts';
+import { createFxKitUi, type FxKitObservation } from '@digi/regression/runtime/fx-kit-ui.ts';
+import { mainPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
+import {
+  inspectFxBoot,
+  shot,
+  withPausedFxProtocol,
+  withPreparedFxSession,
+} from '@digi/regression/runtime/fx-session.ts';
+import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
+import { record } from '@digi/regression/runtime/artifacts.ts';
+import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
+import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
+import { emulatorDk, pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
+// The effect pages' reaction in the firmware's kit and project paths: the kit and project values of test/dyn-fx-gain (with test/dyn-fx-gain-b as the second effect): round trips, another pattern's kit object, no transient zero in a load, the storage record the hooks write, and the seeding of rows 0 and 1 from their effect's defaults after a reorder.
+// The host proves the rest: the defaults and ids tables of a reorder (services/fx/tests/contract.rs; the assembler hook that reads them runs only here). The signed knob is in signed-knob.device.test.ts.
+
+const GAIN_B = 'test/dyn-fx-gain-b';
+const defaultsAB = [0x3200, ...Array<null>(6).fill(null), 0x7f00, 0x1900, ...Array<null>(6).fill(null), 0x4000];
+const defaultsBA = [...defaultsAB.slice(8, 16), ...defaultsAB.slice(0, 8)];
+const defaultsOne = defaultsAB.slice(0, 8);
+const isDefault = (got: number[], want: (number | null)[]) =>
+  want.every((value, i) => value === null || Math.abs(got[i]! - value) <= 1);
+for (const device of DEVICES) {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX kit and project values`, () => {
+    const full = device === 'dt2';
+    const context = withPreparedFxSession(device, 'FX kit and project values', {
+      image: {
+        name: 'fx-kit-persist',
+        modules: rootsOf('rt-dynfx'),
+        inventory: [GAIN, GAIN_B],
+        symbols: ['DKRT_BOOT', 'fx.rows'],
+        policy: 'fx-kit',
+      },
+      initial: full ? 'stock' : 'effects',
+      presets: {
+        stock: { selection: [] },
+        effects: { selection: ['modules/m0.dkm', 'modules/m1.dkm'] },
+      },
+      // Every assertion reads what the ColdFire wrote (kit words, DSP registry rows, the storage record), never audio or a word the DSP writes.
+      dsp: 'link',
+      requireAudible: false,
+    });
+
+    test('keeps the values in every kit, writes none of them into a kit file, and gives a loaded kit the defaults', async () => {
+      const { fixture, plan, profile, artifacts } = context;
+      let runtime: TestRuntime = fixture.runtime;
+      const session = runtime.session;
+      const fx = profile.fx;
+      const count = fx.value_indices.length / 8;
+      // the state of the hooks is in the fx service file: `symbolsOf` has its symbols after each boot (`inspectFxBoot`)
+      const sym = (name: string) => symbolsOf(runtime, plan)(name);
+      const cell = (name: string) => word(session, sym(name));
+      const halfwords = async (base: number, n: number) =>
+        Promise.all(Array.from({ length: n }, (_, i) => halfword(session, base + 2 * i)));
+      const ids = () => halfwords(sym('fxp_ids'), count);
+      const kit = pageKit(runtime, profile);
+      const kitBase = async () => (await word(session, fx.kit_ptr)) + fx.array_off;
+      const values = async () => {
+        const base = await kitBase();
+        return Promise.all(fx.value_indices.map((index) => halfword(session, base + 2 * index)));
+      };
+      const stock = async () => halfword(session, (await kitBase()) + 64);
+      const rowWords = async () => {
+        const words = (await rows(session, plan, count)).slice(0, 1).map((row) => [row[4], row[13]]);
+        // on the link responder a word the ColdFire did not write reads NaN, which `toEqual` accepts against NaN: the words must be known
+        expect(words.flat().every(Number.isFinite), 'the row words are ColdFire-written').toBe(true);
+        return words;
+      };
+      const ui = () => createFxKitUi(runtime, plan, profile, artifacts);
+      const noZero = (tag: string, seen: FxKitObservation[]) => {
+        record(artifacts, `${tag}-row-transitions`, seen);
+        expect(
+          seen.filter(([, , p0, mix]) => p0 === 0 || mix === 0),
+          `${tag}: no transient zero p0/mix`,
+        ).toEqual([]);
+      };
+      const inspect = async (names: string[], tag: string, afterEpoch?: number) => {
+        await inspectFxBoot(runtime, plan, names, artifacts, tag, undefined, { afterEpoch });
+      };
+      const protocols: DkSession[] = [];
+      const restart = async (selection: string[], tag: string, names: string[]) => {
+        await context.evidence(runtime, `${tag}-before-restart`);
+        await withPausedFxProtocol(runtime, (dk) => dk.select(selection));
+        const epoch = (await session.status()).epoch;
+        expect(typeof epoch).toBe('number');
+        await rpc(session, 'run.mode', { mode: 'free' });
+        // a boot counts against the card until it has been up for the stable period: a restart before that adds up to safe mode
+        await pollEmulated(
+          session,
+          async () => (await bootInfo(session, plan)).stable,
+          (stable) => stable === 1,
+          { emulatedMs: 40_000, intervalMs: 500, message: 'the boot before the restart is stable' },
+        );
+        await runtime.dk.restart();
+        runtime.dk.cancelPending();
+        const dk = emulatorDk(session);
+        protocols.push(dk);
+        runtime = withWaitApi({ session, dk, close: runtime.close });
+        // Keep the original epoch for both barriers; neither silence nor a stale UI proves restart.
+        await expectRuntimeUi(session, plan, artifacts, { afterEpoch: Number(epoch) });
+        await session.client.guardSet(context.baseline('effects').guard);
+        await inspect(names, `${tag}-boot`, Number(epoch));
+      };
+      const page = async (tag: string) => {
+        await ui().fxPage(0);
+        await runtime.ui.wait({ ms: 600, why: SETTLE });
+        return shot(session, artifacts, tag);
+      };
+      try {
+        let stockK1 = 0x4800;
+        if (full) {
+          await inspect([], 'stock-boot');
+          const raw = await stock();
+          await kit.poke(32, 0x4800);
+          stockK1 = await stock();
+          expect(stockK1).not.toBe(raw);
+          // the stock boot has no fx service (no hook cells): only the stock kit values are checked
+          await ui().saveKit(1, 'k1');
+          await kit.poke(32, 0x2000);
+          const moved = await stock();
+          expect(moved).not.toBe(stockK1);
+          await ui().loadKit(1, 'k1');
+          expect(Math.abs((await stock()) - stockK1)).toBeLessThanOrEqual(0x40);
+          expect(await stock()).not.toBe(moved);
+          await restart(['modules/m0.dkm', 'modules/m1.dkm'], 'effects', [GAIN, GAIN_B]);
+        } else await inspect([GAIN, GAIN_B], 'effects-boot');
+        const effectIds = await ids();
+        expect(effectIds[0]).toBe(0x4625);
+        expect(effectIds[1], 'the second effect has its own id').not.toBe(0);
+        expect(effectIds.slice(2)).toEqual(Array(count - 2).fill(0));
+        console.info(
+          `fx service counters: ${(await Promise.all(['fxp_ninit', 'fxp_nload', 'fxp_nsound'].map(async (n) => `${n}=${await cell(n)}`))).join(' ')}`,
+        );
+        // the init hook is not observable in this test (boot init runs before fx.dks binds; Load Kit does not call the initialiser, finding 61); the service seeds a live kit on activation and tick
+        expect(isDefault(await values(), defaultsOne)).toBe(true);
+        if (!full) {
+          await kit.poke(32, stockK1);
+          // the kit file of slot 1 that Load Kit reads below (the Digitakt II saved it in its stock boot)
+          await ui().saveKit(1, 'k1');
+          await mainPage(runtime);
+        }
+        await ui().fxPage(0);
+        const rowKit = pageKit(runtime, profile, 0);
+        const turned = [await rowKit.setRaw('ENC A', 0, 0x6400), await rowKit.setRaw('LEVEL', 7, 0x4000)];
+        await kit.poke(32, 0x3000);
+        const stockSaved = await stock();
+        await mainPage(runtime);
+        const saved = await values();
+        expect([saved[0], saved[7]]).toEqual(turned);
+        const wordsSaved = await rowWords();
+        await page('fx-page4-turned');
+        await mainPage(runtime);
+        const firstKit = await word(session, fx.kit_ptr);
+        await runtime.ui.tap('PTN', { until: { ms: 800, why: REDRAW } });
+        await runtime.ui.tap('TRIG 2', { until: { ms: 300, why: REDRAW } });
+        await runtime.ui.wait({ ms: 800, why: SETTLE });
+        expect(await word(session, fx.kit_ptr), 'A02 owns another kit object').not.toBe(firstKit);
+        // every kit got the values of the placed effect when it arrived: another pattern's kit holds the defaults, with no pass of the effect pages over it
+        expect(isDefault(await values(), defaultsOne)).toBe(true);
+        expect((await values()).slice(0, 8)).not.toEqual(saved.slice(0, 8));
+        await runtime.ui.wait({ ms: 1200, why: SETTLE });
+        await runtime.ui.tap('PTN', { until: { ms: 800, why: REDRAW } });
+        await runtime.ui.tap('TRIG 1', { until: { ms: 1500, why: REDRAW } });
+        expect(await word(session, fx.kit_ptr), 'A01 retains its kit object').toBe(firstKit);
+        expect((await values()).slice(0, 8)).toEqual(saved.slice(0, 8));
+        await ui().saveKit(2, 'k2');
+        await kit.poke(fx.value_indices[0]!, 0x1800);
+        await kit.poke(fx.value_indices[7]!, 0x7f00);
+        await kit.poke(32, 0x1000);
+        await runtime.ui.wait({ ms: 300, why: SETTLE });
+        await mainPage(runtime);
+        const changed = await values();
+        for (const index of [0, 7]) expect(changed[index]).not.toBe(saved[index]);
+        // the row words the hook feeds the DSP follow the changed values: they are not the saved ones, so the load below has to restore them
+        expect(await rowWords(), 'the registry row words follow the changed values').not.toEqual(wordsSaved);
+        const loads = await cell('fxp_nload');
+        const loaded = await ui().loadKit(2, 'k2');
+        expect(await cell('fxp_nload')).toBeGreaterThan(loads);
+        // the kit file holds the stock fields only: the kit that Save Kit wrote and Load Kit read gives the module values their defaults, not the turned ones
+        expect(isDefault(await values(), defaultsOne)).toBe(true);
+        expect((await values()).slice(0, 8)).not.toEqual(saved.slice(0, 8));
+        expect(Math.abs((await stock()) - stockSaved)).toBeLessThanOrEqual(0x40);
+        noZero('kit', loaded.seen);
+        // leave the KIT menu through the effect page: one NO leaves the menu open under its "KIT LOADED" toast, and the next Load Kit would close it instead of opening it
+        await page('fx-page4-loaded');
+        await mainPage(runtime);
+        const stockLoaded = await ui().loadKit(1, 'k1b');
+        const defaults = await values();
+        expect(isDefault(defaults, defaultsOne)).toBe(true);
+        expect(defaults.slice(0, 8)).not.toEqual(saved.slice(0, 8));
+        noZero('stock-kit', stockLoaded.seen);
+        expect(Math.abs((await stock()) - stockK1)).toBeLessThanOrEqual(0x40);
+        // the load hook seeds a row from the defaults of its effect, found by id: after a reorder (B, A) a kit without a record gives row 0 the defaults of B and row 1 those of A.
+        // The table is host-tested (contract.rs); the assembler hook that reads it runs only here.
+        await restart(['modules/m1.dkm', 'modules/m0.dkm'], 'swap', [GAIN_B, GAIN]);
+        expect((await ids()).slice(0, 3)).toEqual([effectIds[1], effectIds[0], 0]);
+        const swapped = await ui().loadKit(2, 'swap');
+        const swappedValues = await values();
+        expect(
+          isDefault(swappedValues.slice(0, 16), defaultsBA),
+          'rows 0 and 1 are seeded by their effect after the reorder',
+        ).toBe(true);
+        expect(swappedValues[0]).not.toBe(saved[0]);
+        noZero('swap', swapped.seen);
+        await context.evidence(runtime, 'persistence-complete');
+      } finally {
+        for (const dk of protocols) dk.cancelPending();
+      }
+    });
+  });
+}

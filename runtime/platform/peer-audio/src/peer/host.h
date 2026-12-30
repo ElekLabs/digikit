@@ -2,14 +2,14 @@
 #define DK_PEER_AUDIO_HOST_H
 
 /* The voice host of the peer: plays digikit machine voices (the SDK contract of
- * <dk/gen/machine.h>) on the digital tracks whose machine type is an installed voice type. It runs
- * after the stock render, reads the machine type of each track (the high byte of its word 0), the
+ * <dk/machines/gen/machine.h>) on the digital tracks whose machine type is an installed voice type. It runs
+ * after the stock machine stage (before the stock filter and amp), reads the machine type of each track (the high byte of its word 0), the
  * notes, masks and knob words from the stock frame (`PeerFrame`, ports/fw/peer.toml) and writes the
  * lane of a track that plays an installed type; a track whose type has no voice any more is silent. The code is copied to peer DDR
  * with the rest of the receiver: no absolute references, no tables, no library calls, and every
  * function in the receiver section (PEER_TEXT).*/
 
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk_fw_peer.h>
 #include "../wire.h"
 #include "payload.h"
@@ -70,6 +70,12 @@ typedef struct PeerVoiceType {
     uint32_t pool_offset;  /* byte offset of the pool table in each voice state (payload.h) */
     uint32_t pool_entries; /* its entries: 0 for a type without a pool */
     uint32_t
+        header_bytes; /* the header of the payload in the slot: the code follows it (payload.h, per ABI) */
+    uint32_t
+        playhead_offset; /* byte offset of the playhead word in each voice state, PEER_VOICE_NO_PLAYHEAD for none (an ABI 3 payload has none) */
+    uint32_t
+        playhead_logged; /* the absence of a playhead was reported once for this install (PEER_EVENT_NO_PLAYHEAD) */
+    uint32_t
         keep_offset; /* the geometry of the pool that a retire kept for its owner's next install (0 entries: none) */
     uint32_t keep_entries;
     uint32_t window_start; /* the guard window: the frame of its first fault and the faults in it */
@@ -80,12 +86,15 @@ typedef struct PeerVoiceType {
 
 typedef struct PeerVoice {
     uint32_t running;
+    uint32_t pending; /* a start of the block before, to open in this one */
     uint32_t gate;
     uint32_t block; /* blocks since note_on */
 } PeerVoice;
 
 typedef struct PeerVoiceHost {
-    uint32_t frame;         /* frames since the receiver started, for the guard window */
+    volatile PeerAudioEvents
+        *events;    /* the record area of wire.h, set by the frame hook before each frame's work */
+    uint32_t frame; /* frames since the receiver started, for the guard window */
     uint32_t counting;      /* VOICE_COUNT */
     uint32_t overrun_ticks; /* VOICE_COUNT threshold */
     uint32_t seen[8];       /* bit k is set once a voice was installed for machine type k */
@@ -106,8 +115,8 @@ typedef struct PeerVoiceHost {
  *                                                 also resets the type's `pool` entries, unless
  *                                                 MAIN keeps the pool for the same owner's next
  *                                                 install (wire.h, `offset` of RETIRE and INSTALL)
- *   peer_voice_frame(host, wire, stock, output, arena, stats, timer)
- *                                                 one frame, after the stock render: `output` is
+ *   peer_voice_frame(host, wire, stock, output, records, arena, stats, timer)
+ *                                                 one frame, after the stock machine stage (before the stock filter and amp): `output` is
  *                                                 the stock lanes (PEER_AUDIO_TRACKS lanes of
  *                                                 PEER_AUDIO_BLOCK_FRAMES words); `timer` is read
  *                                                 only while the counters run */

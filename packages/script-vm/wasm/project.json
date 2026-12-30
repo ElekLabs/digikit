@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "script-vm-wasm",
+  "targets": {
+    "wasm": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The interpreter for wasm32-unknown-unknown, in dist/script-vm-wasm/wasm32-unknown-unknown/release/.",
+      "inputs": [
+        "{workspaceRoot}/packages/script-vm/Cargo.toml",
+        "{workspaceRoot}/packages/script-vm/src/**/*",
+        "{projectRoot}/Cargo.toml",
+        "{projectRoot}/src/**/*",
+        "{workspaceRoot}/tools/nx/rust-env.mjs",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "outputs": ["{workspaceRoot}/dist/script-vm-wasm/wasm32-unknown-unknown/release/script_vm_wasm.wasm"],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs -- cargo build -p script-vm-wasm --release --locked --offline --target wasm32-unknown-unknown --target-dir dist/script-vm-wasm",
+        "cwd": "."
+      }
+    },
+    "rust-clippy": {
+      "cache": false
+    }
+  }
+}

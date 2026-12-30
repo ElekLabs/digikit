@@ -26,6 +26,7 @@ play = ["digi-coupled/play", "digi-control/play"]
 [build-dependencies]
 tauri-build = { version = "2.5.1", features = [] }
 toml = "0.9"
+dkports = { path = "../../../packages/dkports" }
 
 [dependencies]
 tauri = { version = "2.9.1", features = [] }
@@ -49,7 +50,9 @@ digi-coupled = { path = "../../../packages/emulator/coupled" }
 digi-control = { path = "../../../packages/emulator/control" }
 plusdrive-format = { path = "../../../packages/emulator/plusdrive" }
 device-profile = { path = "../../../packages/emulator/device-profile" }
-patchkit = { path = "../../../packages/patchkit" }
+patchkit-firmware = { path = "../../../packages/patchkit-firmware" }
+patchkit-module = { path = "../../../packages/patchkit-module" }
+patchkit-apply = { path = "../../../packages/patchkit-apply" }
 dsp-quality = { path = "../../../packages/dsp-quality" }
 dsp-fixture = { path = "../../../packages/dsp-fixture" }
 dkmidi = { path = "../../../packages/dkmidi" }
@@ -80,3 +83,6 @@ windows = { version = "0.62", features = [
   "Win32_System_Variant",
   "Win32_UI_Shell_PropertiesSystem",
 ] }
+
+[lints]
+workspace = true

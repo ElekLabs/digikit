@@ -41,6 +41,16 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.input.site.key_decoder.swallow_map_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4011e36c
+len = 4
+sha256 = "e187c6fdacd9f1a06386e1aaa07eaca4c6f90f26f10c840708408fcc1fcede62"
+mark = "V"
+rule = "fw/input:cf_func"
+
+[[anchor]]
 name = "cf.input.site.key_event_walk"
 cpu = "cf"
 kind = "code"
@@ -50,8 +60,24 @@ sha256 = "3d25d06bf11f3a7bccef894d0016b52adbb4ae468a0f475dd497d7b5966e2694"
 mark = "V"
 rule = "fw/input:cf_func"
 
+[[anchor]]
+name = "cf.input.site.key_release_dropped"
+cpu = "cf"
+kind = "code"
+addr = 0x4011e566
+len = 6
+sha256 = "d5f9973f70a66d0c3ff337e1ed3171b5646d61946e136b07948ba48a91ee0577"
+mark = "V"
+rule = "fw/input:cf_func"
+
 [[hook]]
 name = "cf.input.hook.key_event"
 site = "cf.input.site.key_event_walk"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.input.hook.key_release_dropped"
+site = "cf.input.site.key_release_dropped"
+mode = "before"
+clobbers = ["d0", "d7", "a0", "ccr"]

@@ -24,6 +24,7 @@ class Wire {
     this.maxOpen = Math.max(this.maxOpen, this.open);
     const cmd = msg[5];
     const seq = msg[6];
+    if (cmd === undefined || seq === undefined) throw new Error('request shorter than a service header');
     setTimeout(() => {
       this.open--;
       // the reply carries the command and the request's seq, and the body echoes the cmd

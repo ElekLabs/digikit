@@ -1,14 +1,13 @@
-/* digikit/project-manager: a read-only screen of the current project, in SETTINGS. `init` adds the row PROJECT (core/ui). The calls
+/* digikit/project-manager: a read-only screen of the current project, opened from the DIGIKIT menu (`dk_module_menu_row`). The calls
  * dk_project_current and dk_project_status make the project service a hard need of the module. */
 
 #include <dk/core/module.h>
+#include <dk/platform/menu_row.h>
 #include <dk/platform/ui.h>
 
-#include "project_screen.h"
+#include "project_view.h"
 #include "workbench_descriptor.h"
 #include "workbench_queries.h"
-
-#define SETTINGS_ROW_TEXT "PROJECT"
 
 static int32_t init(dk_module_ctx *ctx)
 {
@@ -23,9 +22,12 @@ static int32_t init(dk_module_ctx *ctx)
     r = dk_workbench_register_queries(ctx, dk_workbench_queries, DK_WORKBENCH_QUERY_COUNT);
     if (r != DK_OK)
         return r;
-    project_screen_init(ui);
-    return dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, project_screen_open, 0);
+    project_view_init(ui);
+    return DK_OK;
 }
+
+const dk_menu_row_def dk_module_menu_row = {.size = sizeof(dk_menu_row_def),
+                                            .open = project_view_open};
 
 /* The runtime closes the module's views when it unloads. */
 static void fini(dk_module_ctx *ctx)

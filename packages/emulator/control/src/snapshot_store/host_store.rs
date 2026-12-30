@@ -53,8 +53,9 @@ impl digi_engine::PairStore for HostStore {
         entry: &Path,
         ready: &dyn Fn() -> bool,
         cancel: &AtomicBool,
+        on_wait: &dyn Fn(u64),
     ) -> BootClaim {
-        match claim_boot_for(fresh, entry, BootWait::from_env(), ready, cancel) {
+        match claim_boot_for(fresh, entry, BootWait::from_env(), ready, cancel, on_wait) {
             Claim::Boot(lock) => BootClaim::Boot(Box::new(lock)),
             Claim::Ready { waited } => BootClaim::Ready { waited },
             Claim::Unlocked { waited } => BootClaim::Unlocked { waited },

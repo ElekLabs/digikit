@@ -484,7 +484,7 @@ fn absurd_sizes_and_counts_are_refused_without_a_panic() {
     assert_eq!(of(&d(0x20, u32::MAX)), Err(Error::Dsp));
     assert_eq!(of(&d(0x28, MAX_IMPORTS + 1)), Err(Error::Dsp));
     assert_eq!(of(&d(0x2c, u32::MAX)), Err(Error::Dsp));
-    assert_eq!(of(&d(0x30, MAX_VOICES + 1)), Err(Error::Dsp));
+    assert_eq!(of(&d(0x30, MAX_VOICE_ROWS + 1)), Err(Error::Dsp));
     assert_eq!(of(&d(0x30, u32::MAX)), Err(Error::Dsp));
     assert_eq!(of(&d(0x30, 8)), Err(Error::Dsp)); // eight voice records do not fit this section
     let v = DSP_HEADER as usize;
@@ -715,12 +715,35 @@ fn a_peer_voice_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
     assert!(peer_voice::Voice::parse(&payload[..peer_voice::HEADER_BYTES - 4], &table).is_err());
 }
 
+/// A module packed before the playhead (ABI 3, an 88-byte header) is a voice without one: it parses and its file passes the loader's checks, so a Syntakt module that was built earlier loads without a repack.
+#[test]
+fn a_peer_voice_of_abi_3_is_still_read() {
+    let table = register(&[KIND_MACHINE]);
+    let code = [0x70, 0x00, 0x4e, 0x75];
+    let mut old = voice_section(3, 0x100, &code);
+    old[4..8].copy_from_slice(&peer_voice::ABI_3.to_be_bytes());
+    old.drain(peer_voice::HEADER_BYTES_ABI_3..peer_voice::HEADER_BYTES);
+    assert_eq!(old.len(), peer_voice::HEADER_BYTES_ABI_3 + code.len());
+    let voice = peer_voice::Voice::parse(&old, &table).unwrap();
+    assert_eq!(voice.header().machine_key(), 0x100);
+    assert!(peer_voice::section_len_fits(old.len()));
+    needs_of(&mut &dkm(32, 0, &table, &old)[..]).unwrap();
+    // the code of an ABI 3 voice does not start after an ABI 4 header
+    let mut mixed = old.clone();
+    mixed[4..8].copy_from_slice(&peer_voice::ABI.to_be_bytes());
+    assert!(peer_voice::Voice::parse(&mixed, &table).is_err());
+}
+
 #[test]
 fn a_module_that_registers_settings_takes_the_part_behind_its_record() {
-    let plain = of(&with_imports(dkm(12, 20, &[], &[]), &["dk_machine_add"])).unwrap();
+    let plain = of(&with_imports(
+        dkm(12, 20, &[], &[]),
+        &["dk_machine_page_set_turn_scale"],
+    ))
+    .unwrap();
     let ui = of(&with_imports(
         dkm(12, 20, &[], &[]),
-        &["dk_machine_add", "dk_workbench_register"],
+        &["dk_machine_page_set_turn_scale", "dk_workbench_register"],
     ))
     .unwrap();
     assert_eq!(plain.arena, in_block(32) + ARENA_HDR);
@@ -737,4 +760,120 @@ fn a_service_file_takes_no_record() {
     let mut f = dkm(12, 20, &[], &[]);
     put(&mut f, H_ROLE as usize, 1);
     assert_eq!(of(&f).unwrap().arena, 32 + ARENA_HDR);
+}
+
+#[test]
+fn a_listing_carries_the_declared_identity_and_the_version_of_the_header() {
+    let mut keys = [0u8; 256];
+    let id = Identity::new(module_type::MACHINE, category::MACHINES, "tom").unwrap();
+    let size = write_table(
+        &Table {
+            identity: Some(id),
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    let mut f = dkm(4, 0, &keys[..size], &[]);
+    put(&mut f, H_VERSION as usize, 0x0001_0203);
+    let l = listing_of(&mut &f[..]).unwrap();
+    assert_eq!((l.identity, l.version), (id, 0x0001_0203));
+    assert_eq!(l.needs, of(&f).unwrap());
+}
+
+#[test]
+fn a_listing_carries_the_name_of_a_file_that_has_one_and_an_empty_one_else() {
+    for name in [DisplayName::new("Frequency shifter"), None] {
+        let mut keys = [0u8; 256];
+        let size = write_table(
+            &Table {
+                display_name: name,
+                ..Table::default()
+            },
+            &mut keys,
+        )
+        .unwrap();
+        let l = listing_of(&mut &dkm(4, 0, &keys[..size], &[])[..]).unwrap();
+        assert_eq!(l.name, name.unwrap_or_default());
+    }
+}
+
+#[test]
+fn a_listing_of_a_file_without_the_entry_infers_the_identity_from_the_claims() {
+    let t = {
+        let mut t = [0u8; 256];
+        let size = write_keys((1, 2, 1), 0, &[0x11], &[], &mut t).unwrap();
+        t[..size].to_vec()
+    };
+    let l = listing_of(&mut &dkm(4, 0, &t, &[])[..]).unwrap();
+    assert_eq!(
+        (
+            l.identity.kind(),
+            l.identity.category(),
+            l.identity.author()
+        ),
+        (module_type::MACHINE, category::MACHINES, "")
+    );
+}
+
+#[test]
+fn an_identity_entry_with_a_bad_item_makes_the_file_unreadable() {
+    let mut keys = [0u8; 256];
+    let id = Identity::new(module_type::TOOL, category::TOOLS, "x").unwrap();
+    let size = write_table(
+        &Table {
+            identity: Some(id),
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    keys[table::HEAD + table::ENTRY_HEAD] = 0;
+    assert_eq!(
+        listing_of(&mut &dkm(4, 0, &keys[..size], &[])[..]).err(),
+        Some(Error::Register)
+    );
+}
+
+fn listing_with(needs: &[Need], platform_needs: &[Need]) -> Result<Listing, Error> {
+    let mut keys = [0u8; 1024];
+    let size = write_table(
+        &Table {
+            needs,
+            platform_needs,
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    listing_of(&mut &dkm(4, 0, &keys[..size], &[])[..])
+}
+
+#[test]
+fn a_listing_keeps_the_hard_needs_and_drops_the_soft_ones() {
+    let need = |service, hard| Need {
+        service,
+        min_version: 0x0001_0000,
+        hard,
+    };
+    let l = listing_with(
+        &[need(1, true), need(2, false), need(3, true)],
+        &[need(9, true), need(8, false)],
+    )
+    .unwrap();
+    assert_eq!(l.hard_needs.services(), [need(1, true), need(3, true)]);
+    assert_eq!(l.hard_needs.platform(), [need(9, true)]);
+}
+
+#[test]
+fn more_hard_needs_than_a_package_may_have_make_the_file_unreadable() {
+    let n = |i| Need {
+        service: i,
+        min_version: 0,
+        hard: true,
+    };
+    let most: Vec<Need> = (0..PROVIDER_MAX).map(n).collect();
+    assert!(listing_with(&most, &[]).is_ok());
+    let over: Vec<Need> = (0..=PROVIDER_MAX).map(n).collect();
+    assert_eq!(listing_with(&over, &[]).err(), Some(Error::Register));
 }

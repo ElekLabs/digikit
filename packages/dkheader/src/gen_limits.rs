@@ -14,17 +14,23 @@ pub const COLLECT_BYTES: u32 = 1650;
 pub const RECORD_BYTES: u32 = 212;
 pub const RECORD_UI_BYTES: u32 = 2074;
 pub const RECORD_ALIGN: u32 = 2;
+pub const MODULE_AUTHOR_BYTES: u32 = 16;
+pub const MODULE_DISPLAY_NAME_BYTES: u32 = 20;
 pub const TABLE_MAGIC: u32 = 1145787458;
 pub const TABLE_VERSION: u32 = 4;
 pub const PROVIDER_MAX: u32 = 12;
 pub const BOOT_TABLE_MAX: u32 = 896;
 pub const INSTALL_SITES: u32 = 48;
+pub const RELAY_ENTRY_BYTES: u32 = 128;
+pub const RELAY_SITES: u32 = 16;
+pub const RELAY_ROW_BYTES: u32 = 16;
+pub const RELAY_ROWS: u32 = 32;
 pub const INSTALL_PATCHES: u32 = 16;
 pub const SERVICE_PATCHES_MAX: u32 = 8;
 pub const SLOTS_MAX: u32 = 16;
 pub const INFO_MAX: u32 = 64;
 pub const DSP_SLOT_WORDS: u32 = 16;
-pub const MAX_VOICES: u32 = 8;
+pub const MAX_VOICE_ROWS: u32 = 8;
 pub const MAX_FX: u32 = 4;
 pub const SEL_V1_PATHS: u32 = 8;
 pub const SERVICE_RECORD_BASE: u32 = 8;
@@ -34,6 +40,10 @@ pub const REC_CEIL: u32 = 64;
 pub const MAX_MACHINE_TYPES: u32 = 64;
 pub const MAX_MACHINE_PAGES: u32 = 16;
 pub const MAX_SHORTCUT_BINDINGS: u32 = 16;
+pub const MAX_SHORTCUT_ACTIONS: u32 = 32;
+pub const RESERVED_MODULE_AUTHORS: &[&str] = &["fx"];
+pub const RESERVED_MODULE_NAMES: &[&str] = &["dk", "fx"];
+pub const RESERVED_MODULE_ADVICE: &str = "digikit keeps its own settings under this name: choose an id AUTHOR/NAME with your own name or handle as the author";
 
 /// Magic of a `.dkm`, "DKMF" (0x444b4d46).
 pub const MAGIC: u32 = 1145785670;
@@ -257,11 +267,11 @@ pub const KIND_NATIVE_PAGE_V2: u32 = 6;
 /// The `name_hash` of the service that owns `KIND_NATIVE_PAGE_V2`: a record head and a `KEYS` group name it with the kind.
 pub const SERVICE_NATIVE_PAGE_V2: u32 = 0x55408fa7;
 pub const LEN_NATIVE_PAGE_V2: u32 = 0x98;
-/// The kind `shortcut` of the service `shortcuts`: a number local to the service.
-pub const KIND_SHORTCUT: u32 = 1;
-/// The `name_hash` of the service that owns `KIND_SHORTCUT`: a record head and a `KEYS` group name it with the kind.
-pub const SERVICE_SHORTCUT: u32 = 0xcc015000;
-pub const LEN_SHORTCUT: u32 = 0x44;
+/// The kind `param_v2` of the service `machines`: a number local to the service.
+pub const KIND_PARAM_V2: u32 = 7;
+/// The `name_hash` of the service that owns `KIND_PARAM_V2`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_PARAM_V2: u32 = 0x55408fa7;
+pub const LEN_PARAM_V2: u32 = 0x54;
 /// Every record kind, by service and number: (local kind, record length with its header, owning service).
 pub const KINDS: [(u32, u32, &str); 10] = [
     (KIND_EFFECT, LEN_EFFECT, "fx"),
@@ -273,7 +283,7 @@ pub const KINDS: [(u32, u32, &str); 10] = [
     (KIND_ACTION, LEN_ACTION, "machines"),
     (KIND_NATIVE_PAGE, LEN_NATIVE_PAGE, "machines"),
     (KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2, "machines"),
-    (KIND_SHORTCUT, LEN_SHORTCUT, "shortcuts"),
+    (KIND_PARAM_V2, LEN_PARAM_V2, "machines"),
 ];
 /// What one record of a kind claims: (local kind, `name_hash` of the owning service, `name_hash` of the pool, units). The packer sums them over the records of a module.
 pub const KIND_CLAIMS: [(u32, u32, u32, u32); 8] = [
@@ -284,16 +294,17 @@ pub const KIND_CLAIMS: [(u32, u32, u32, u32); 8] = [
     (KIND_MACHINE, 0x55408fa7, 0xffe0c49a, 1),
     (KIND_MACHINE, 0x55408fa7, 0x05fd1bd7, 1),
     (KIND_PAGE, 0x55408fa7, 0x2fce9006, 1),
-    (KIND_SHORTCUT, 0xcc015000, 0x1b1cc8c3, 1),
+    (KIND_PARAM_V2, 0x55408fa7, 0x37b31182, 1),
 ];
 /// The kinds of the `machines` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
-pub const KINDS_MACHINES: [(u32, u32); 6] = [
+pub const KINDS_MACHINES: [(u32, u32); 7] = [
     (KIND_PARAM, LEN_PARAM),
     (KIND_MACHINE, LEN_MACHINE | KIND_DSP_VOICE),
     (KIND_PAGE, LEN_PAGE),
     (KIND_ACTION, LEN_ACTION),
     (KIND_NATIVE_PAGE, LEN_NATIVE_PAGE),
     (KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2),
+    (KIND_PARAM_V2, LEN_PARAM_V2),
 ];
 /// The kinds of the `fx` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_FX: [(u32, u32); 1] = [
@@ -302,10 +313,6 @@ pub const KINDS_FX: [(u32, u32); 1] = [
 /// The kinds of the `lfo` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_LFO: [(u32, u32); 1] = [
     (KIND_LFO_SHAPE, LEN_LFO_SHAPE | KIND_GENERIC),
-];
-/// The kinds of the `shortcuts` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
-pub const KINDS_SHORTCUTS: [(u32, u32); 1] = [
-    (KIND_SHORTCUT, LEN_SHORTCUT),
 ];
 /// The kinds of the `local-count` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_LOCAL_COUNT: [(u32, u32); 1] = [
@@ -331,7 +338,7 @@ pub const KIND_NAMES: [(&str, u32, u32); 10] = [
     ("action", SERVICE_ACTION, KIND_ACTION),
     ("native_page", SERVICE_NATIVE_PAGE, KIND_NATIVE_PAGE),
     ("native_page_v2", SERVICE_NATIVE_PAGE_V2, KIND_NATIVE_PAGE_V2),
-    ("shortcut", SERVICE_SHORTCUT, KIND_SHORTCUT),
+    ("param_v2", SERVICE_PARAM_V2, KIND_PARAM_V2),
 ];
 /// The kinds a DSP section binds to: (owning service, local kind, `KIND_DSP_VOICE` or `KIND_DSP_FX`).
 pub const DSP_KINDS: [(u32, u32, u32); 2] = [
@@ -379,7 +386,98 @@ pub const RESOURCES: [(u32, &str); 8] = [
     (RES_FX_SLOTS, "fx_slots"),
 ];
 
-/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/gen/fx_consts.h>).
+/// The type of a module (`[module] type`): what it contributes. Declared in `[[limits.format.module_type]]` of sdk/decl.
+pub mod module_type {
+    /// a machine: sound-generating voices with a page.
+    pub const MACHINE: u8 = 1;
+    /// an effect with its own FX page.
+    pub const FX: u8 = 2;
+    /// a pack of LFO shapes.
+    pub const LFO_SHAPE: u8 = 3;
+    /// a run-time module without machines or effects.
+    pub const TOOL: u8 = 4;
+    /// a raw module: its own init and nothing the store describes.
+    pub const RAW: u8 = 5;
+    /// The manifest string and the value of every one, in file order.
+    pub const NAMES: [(&str, u8); 5] = [
+        ("machine", MACHINE),
+        ("fx", FX),
+        ("lfo-shape", LFO_SHAPE),
+        ("tool", TOOL),
+        ("raw", RAW),
+    ];
+    /// Every value with its words, in the declared (display and sort) order: (manifest string, value, word, tag).
+    pub const ROWS: [(&str, u8, &str, &str); 5] = [
+        ("machine", MACHINE, "MACHINE", "MACH"),
+        ("fx", FX, "FX", "FX"),
+        ("lfo-shape", LFO_SHAPE, "LFO SHAPE", "LFO"),
+        ("tool", TOOL, "TOOL", "TOOL"),
+        ("raw", RAW, "RAW", "RAW"),
+    ];
+    /// The row of `value` in [`ROWS`], or none for a value that is not declared.
+    pub fn row(value: u8) -> Option<&'static (&'static str, u8, &'static str, &'static str)> {
+        ROWS.iter().find(|r| r.1 == value)
+    }
+    /// The word of `value`.
+    pub fn word(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.2)
+    }
+    /// The short tag of `value`.
+    pub fn tag(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.3)
+    }
+}
+/// The display group of a module (`[module] category`). Declared in `[[limits.format.module_category]]` of sdk/decl.
+pub mod category {
+    /// machines.
+    pub const MACHINES: u8 = 1;
+    /// effects.
+    pub const FX: u8 = 2;
+    /// LFO shapes.
+    pub const LFO: u8 = 3;
+    /// tools.
+    pub const TOOLS: u8 = 4;
+    /// the runtime's own modules.
+    pub const CORE: u8 = 5;
+    /// modules of the reserved `test/` namespace (fixtures and checks).
+    pub const TEST: u8 = 6;
+    /// no group of its own.
+    pub const OTHER: u8 = 0;
+    /// The manifest string and the value of every one, in file order.
+    pub const NAMES: [(&str, u8); 7] = [
+        ("machines", MACHINES),
+        ("fx", FX),
+        ("lfo", LFO),
+        ("tools", TOOLS),
+        ("core", CORE),
+        ("test", TEST),
+        ("other", OTHER),
+    ];
+    /// Every value with its words, in the declared (display and sort) order: (manifest string, value, word, tag).
+    pub const ROWS: [(&str, u8, &str, &str); 7] = [
+        ("machines", MACHINES, "MACHINE", "SYN"),
+        ("fx", FX, "FX", "FX"),
+        ("lfo", LFO, "LFO SHAPE", "LFO"),
+        ("tools", TOOLS, "TOOL", "TOOL"),
+        ("core", CORE, "CORE", "CORE"),
+        ("test", TEST, "TEST", "TEST"),
+        ("other", OTHER, "OTHER", "?"),
+    ];
+    /// The row of `value` in [`ROWS`], or none for a value that is not declared.
+    pub fn row(value: u8) -> Option<&'static (&'static str, u8, &'static str, &'static str)> {
+        ROWS.iter().find(|r| r.1 == value)
+    }
+    /// The word of `value`.
+    pub fn word(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.2)
+    }
+    /// The short tag of `value`.
+    pub fn tag(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.3)
+    }
+}
+
+/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/fx/gen/fx_consts.h>).
 pub mod fx {
     pub const DK_FX_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;
@@ -413,7 +511,7 @@ pub mod fx {
     pub const DK_FX_DESC_WORDS: u32 = 6;
 }
 
-/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/gen/machine_consts.h>).
+/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/machines/gen/machine_consts.h>).
 pub mod machine {
     pub const DK_MACHINE_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;

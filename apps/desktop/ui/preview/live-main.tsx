@@ -6,6 +6,7 @@
 //   live.html?page=emulator|transfer|remote[&idle=1][&log=1]   window.__live: { page(name), frames() }
 // `log=1` keeps the Log drawer visible and follows the running emulator's runtime log for the duration of the preview.
 // `idle=1` leaves the panels out (the status ticks stay): the baseline a measurement of the panels is compared with.
+import { stageFiles } from '../src/profile/stage-files';
 import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
 import '@fontsource-variable/archivo/wdth.css';
@@ -13,23 +14,23 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@digi/workbench-core/ui/styles/site.css';
 import '../src/console.css';
-import '../src/native.css';
+import '../src/native/native.css';
 import { createDesktopApps } from '../src/desktop-app';
-import { supportsDevice } from '../src/default-modules-data';
+import { supportsDevice } from '../src/modules/default-modules-data';
 import { resolveEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { createTauriHost } from '../src/host/tauri-host';
-import { installNativeFeel } from '../src/native';
+import { installNativeFeel } from '../src/native/native';
 import LivePanel from '@digi/workbench-core/ui/components/LivePanel.tsx';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
+import { panelOf } from '@digi/workbench-core/data/faceplates.ts';
 import RemotePage from '../src/remote/RemotePage';
-import SidePanels from '../src/SidePanels';
+import SidePanels from '../src/layout/SidePanels';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
-import { createLogFollow, followSession } from '../src/log-follow';
-import LogPanel from '../src/LogPanel';
+import { createLogFollow, followSession } from '../src/log/log-follow';
+import LogPanel from '../src/log/LogPanel';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 
 const host = createTauriHost();
-const apps = createDesktopApps(host, await resolveEdition(host, supportsDevice));
+const apps = createDesktopApps(host, (await resolveEdition(host, supportsDevice)).edition);
 const { emulatorSession } = apps.app.target;
 type Page = 'emulator' | 'transfer' | 'remote';
 const query = new URLSearchParams(location.search);
@@ -70,7 +71,7 @@ function Shell() {
   // as WorkbenchShell.tsx: a memo, so the panels hear of a change of this value only
   const shown = createMemo(() => page() === 'emulator' && !!status());
   const device = () => (status()?.device === 'dt2' ? 'dt2' : 'dn2');
-  const panel = () => panels[device()];
+  const panel = () => panelOf(device());
   (window as unknown as Record<string, unknown>).__live = {
     page: (p: Page) => setPage(p),
     frames: () => frames,
@@ -98,7 +99,7 @@ function Shell() {
           <For each={['emulator', 'transfer', 'remote'] as const}>
             {(p) => (
               <button type="button" class="side" classList={{ on: page() === p }} onClick={() => setPage(p)}>
-                <span>{p[0].toUpperCase() + p.slice(1)}</span>
+                <span>{p.charAt(0).toUpperCase() + p.slice(1)}</span>
               </button>
             )}
           </For>
@@ -111,7 +112,13 @@ function Shell() {
               </div>
             </main>
             <Show when={!idle}>
-              <SidePanels dock={apps.dock} host={host} visible={shown()} source={apps.app.target.bindSession()} />
+              <SidePanels
+                dock={apps.layout}
+                host={host}
+                stageFiles={stageFiles}
+                visible={shown()}
+                source={apps.app.target.bindSession()}
+              />
             </Show>
           </div>
           <Show when={page() === 'transfer'}>
@@ -128,10 +135,8 @@ function Shell() {
             host={host}
             follow={follow!}
             log={apps.log}
-            close={() => {}}
             emulatorRunning={() => !!status()}
             devicePort={() => undefined}
-            toggleKey="⌘J"
           />
         </section>
       </Show>

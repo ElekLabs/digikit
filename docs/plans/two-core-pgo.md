@@ -54,7 +54,7 @@ build against non-PGO single-core binaries only.
    Missing or stale profile keeps the current fallback to the plain two-core build and its
    notice. The new task `perf:pgo:both` trains the two-core profile. `perf:pgo` runs dn2, dt2,
    both, then the launcher build.
-5. Verify: `native_pgo check --device both`; after the profile-use build run
+5. Verify: `wb pgo check --device both`; after the profile-use build run
    `verify_binary` (crate hashes) on `digiemu-desktop`. A mismatch on `sharc_gen_2` means the
    profile did nothing for core 2. `verify --device both` ignores `elektron_native_boot`, like
    the DT2 check. `GUARDED_CRATES` includes `sharc_gen_2`.
@@ -109,7 +109,7 @@ mise run perf:pgo:dt2
 Two-core training (after the implementation above):
 
 ```sh
-uv run python -m tools.emulator.native_pgo train --device both
-uv run python -m tools.emulator.native_pgo check --device both
+node tools/devtools/wb.mjs pgo train --device both
+node tools/devtools/wb.mjs pgo check --device both
 uv run python -m tools.emulator.native_emu --build-only
 ```

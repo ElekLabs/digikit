@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "dkcontrols"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkfw"
 version = "0.1.0"
 
@@ -16,6 +23,25 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-fit"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-lifecycle"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-fit",
+ "dkrt-sdk",
+ "dkrt-tables",
 ]
 
 [[package]]
@@ -33,11 +59,15 @@ version = "0.1.0"
 [[package]]
 name = "dkrt-svc-bitmap"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-svc-machines"
 version = "0.1.0"
 dependencies = [
+ "dkcontrols",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -98,8 +128,19 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-abi",
+ "dkrt-lifecycle",
  "dkrt-link",
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
+]
+
+[[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
 ]

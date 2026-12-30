@@ -15,6 +15,7 @@ mod imports;
 mod intro;
 mod io;
 mod links;
+mod parameters;
 mod platform;
 mod sdk_files;
 mod selection;

@@ -1,14 +1,13 @@
-// Measured run seconds of the device test halves of one gate run.
+// Measured run seconds of the device test device runs of one gate run.
 //   node tools/nx/device-timings.mjs [LOG] [--durations DIR] [--md] [--top N] [--audit audit.md]
 // LOG is a launcher run log (out/runs/nx/*.log; default: the newest). Its `nx run` lines name the tasks of the run, their
 // cache status and the run duration. The seconds come from tools/devtools/emu-slot.mjs, which records the seconds a passed
 // task held its emulator slot (slot wait excluded) in `<git common dir>/emu-slots/durations/`: one file per target,
 // overwritten by the next passed run, so a file whose mtime lies outside the run window is marked `*` (another run).
 // Project, test file and DSP mode (coupled = DIGI_EMU_DSP sharc) come from the Nx project graph (.nx/workspace-data).
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { stripAnsi } from './failures.mjs';
 
@@ -22,7 +21,7 @@ export const parseRunLog = (text, name = '') => {
     // "✔  nx run ID  [cache status]"; Nx cuts a long line at the left ("...ID  [existing outputs match the cache, l...")
     const m = /^(?:([✔✖])\s+nx run )?(\.{3}\S+|[\w@./-]+:[\w.-]+)(?:\s+\[(.*))?$/.exec(line.trimEnd());
     if (m && (m[1] || m[2].startsWith('...')))
-      tasks.push({ id: m[2], cached: m[3] !== undefined && /cache/.test(m[3]), failed: m[1] === '✖' });
+      tasks.push({ id: m[2], cached: m[3] !== undefined && m[3].includes('cache'), failed: m[1] === '✖' });
   }
   const failed = new Set();
   const at = lines.indexOf('Failed tasks:');
@@ -43,7 +42,7 @@ export const parseRunLog = (text, name = '') => {
   };
 };
 
-// Task ids of a device test target: `project:test-device...`; a cut id ("...e/fx:test-device--half") resolves by suffix.
+// Task ids of a device test target: `project:test-device...`; a cut id ("...e/fx:test-device--device run") resolves by suffix.
 export const resolveId = (id, known) => {
   if (!id.startsWith('...')) return id;
   const tail = id.slice(3);
@@ -67,7 +66,7 @@ export const buildRows = (run, graph, durDir) => {
     const cut = id.indexOf(':');
     const project = id.slice(0, cut);
     const target = id.slice(cut + 1);
-    if (!/^test-device(-all)?(--|$)/.test(target)) continue;
+    if (!/^test-device(-all-modules)?(--|$)/.test(target)) continue;
     const facts = targetFacts(nodes[project]?.data?.targets?.[target]);
     const file = durDir && join(durDir, durationName(id));
     let seconds;
@@ -79,14 +78,14 @@ export const buildRows = (run, graph, durDir) => {
       if (Number.isFinite(run.end)) outside = m < run.start - 60000 || m > run.end + 60000;
       else unverified = true; // run window unknown: the file may belong to any run
     }
-    const half = /--([^-]+)$/.exec(target)?.[1];
+    const deviceRun = /--([^-]+)$/.exec(target)?.[1];
     // the plain `test-device` parent runs nothing: it carries no files
     if (!facts.files.length && seconds === undefined) continue;
     rows.push({
       id,
       project,
       target,
-      device: half ?? '',
+      device: deviceRun ?? '',
       files: facts.files,
       mode: facts.mode,
       seconds,
@@ -117,17 +116,17 @@ export const summarize = (rows, run) => {
 };
 
 export const table = (rows, { top = 20 } = {}) => {
-  const sorted = [...rows].sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
+  const sorted = [...rows].toSorted((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
   const line = (r) =>
     `| ${r.device || '-'} | ${fmt(r.seconds)}${r.outside ? ' *' : ''}${r.unverified ? ' ?' : ''} | ${r.mode} | ${r.project} | ${r.files.map(base).join(', ') || r.target} | ${r.cached ? 'cached' : r.failed ? 'failed' : 'ran'} |`;
-  const head = '| half | run time | mode | project | file | this run |\n|---|---|---|---|---|---|';
+  const head = '| device run | run time | mode | project | file | this run |\n|---|---|---|---|---|---|';
   return {
     all: `${head}\n${sorted.map(line).join('\n')}`,
     slowest: `${head}\n${sorted.slice(0, top).map(line).join('\n')}`,
   };
 };
 
-// Minutes per file of a device suite audit table (`| file | project | halves | min before | ...`, out/runs/device-suite/audit.md).
+// Minutes per file of a device suite audit table (`| file | project | device runs | min before | ...`, out/runs/device-suite/audit.md).
 export const parseAudit = (text) => {
   const out = new Map();
   for (const l of text.split('\n')) {
@@ -137,26 +136,26 @@ export const parseAudit = (text) => {
   return out;
 };
 
-// Per test file: measured minutes summed over its halves, next to the audit's; `factor` (default 2) marks a larger gap.
+// Per test file: measured minutes summed over its device runs, next to the audit's; `factor` (default 2) marks a larger gap.
 export const compareAudit = (rows, audit, factor = 2) => {
   const per = new Map();
   for (const r of rows)
     if (r.files.length === 1 && r.seconds !== undefined && !r.cached && !stale(r))
       per.set(base(r.files[0]), (per.get(base(r.files[0])) ?? 0) + r.seconds / 60);
   const lines = [];
-  for (const [file, min] of [...per].sort((a, b) => b[1] - a[1])) {
+  for (const [file, min] of [...per].toSorted((a, b) => b[1] - a[1])) {
     const was = audit.get(file);
     if (was === undefined) continue;
     const ratio = Math.max(was / min, min / was);
     if (ratio > factor) lines.push(`| ${file} | ${min.toFixed(1)} | ${was.toFixed(1)} | ${ratio.toFixed(1)}x |`);
   }
-  return `| file | measured min (halves summed) | audit min | gap |\n|---|---|---|---|\n${lines.join('\n')}`;
+  return `| file | measured min (device runs summed) | audit min | gap |\n|---|---|---|---|\n${lines.join('\n')}`;
 };
 
 const newestLog = (dir) => {
   const logs = readdirSync(dir)
     .filter((f) => f.endsWith('.log'))
-    .sort();
+    .toSorted();
   return logs.length ? join(dir, logs[logs.length - 1]) : undefined;
 };
 
@@ -177,10 +176,10 @@ const main = () => {
   const s = summarize(rows, run);
   const t = table(rows, { top: Number(opt('--top') ?? 20) });
   console.log(
-    `log ${logFile}: ${run.tasks.length} tasks, ${rows.length} device halves (${rows.filter((r) => r.cached).length} cached)`,
+    `log ${logFile}: ${run.tasks.length} tasks, ${rows.length} device runs (${rows.filter((r) => r.cached).length} cached)`,
   );
   console.log(
-    `summed run time of ${s.ran.length} halves that ran: ${fmt(s.sum)} (coupled ${fmt(s.byMode('coupled'))}, zero-DSP ${fmt(s.byMode('zero'))}); run wall ${fmt(s.wall)}`,
+    `summed run time of ${s.ran.length} device runs that ran: ${fmt(s.sum)} (coupled ${fmt(s.byMode('coupled'))}, zero-DSP ${fmt(s.byMode('zero'))}); run wall ${fmt(s.wall)}`,
   );
   if (rows.some((r) => r.unverified))
     console.warn(

@@ -402,7 +402,7 @@ export class FxRig {
     q.poke(nw(STACK) - 1, RETURN_SW - 1);
     q.poke(nw(STACK), 0x20000ff0);
     const marks = { ...MARKS, ...regs };
-    const names = Object.keys(marks).sort();
+    const names = Object.keys(marks).toSorted();
     const reads: [number, number][] = [[nw(FX_MASTER), 64]];
     for (let i = 0; i < MAX_ROWS; i++) reads.push([nw(TABLE) + i * ROW_WORDS + NFAULT, 1]);
     const scratch = this.built.data._fx_scratch;

@@ -43,6 +43,7 @@ import {
 } from '@digi/workbench-core/transfer/select-core.ts';
 import { countLabel, applyEvent, modulesBar, startProgress } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { createFakeTransferApp } from '@digi/workbench-core/transfer/fake-app.ts';
+import { runTransfer } from '@digi/workbench-core/transfer/run-transfer.ts';
 import { WAIT_QUIET_MS, createActivity, waitShown } from '@digi/workbench-core/transfer/wait-core.ts';
 
 test('select all: none, some or all of the visible rows; a click ticks all, or clears them when all are ticked', () => {
@@ -55,11 +56,11 @@ test('select all: none, some or all of the visible rows; a click ticks all, or c
   assert.equal(selectState(keys, new Set(['x', 'y'])), 'none');
   assert.equal(selectState(keys, new Set(['a', 'b', 'c', 'x'])), 'all');
   // a click: none and some tick everything visible; all clears the visible rows
-  assert.deepEqual([...toggleAll(keys, new Set())].sort(), ['a', 'b', 'c']);
-  assert.deepEqual([...toggleAll(keys, new Set(['b']))].sort(), ['a', 'b', 'c']);
+  assert.deepEqual([...toggleAll(keys, new Set())].toSorted(), ['a', 'b', 'c']);
+  assert.deepEqual([...toggleAll(keys, new Set(['b']))].toSorted(), ['a', 'b', 'c']);
   assert.deepEqual([...toggleAll(keys, new Set(['a', 'b', 'c']))], []);
   // rows of another folder (not visible) keep their ticks either way
-  assert.deepEqual([...toggleAll(keys, new Set(['x']))].sort(), ['a', 'b', 'c', 'x']);
+  assert.deepEqual([...toggleAll(keys, new Set(['x']))].toSorted(), ['a', 'b', 'c', 'x']);
   assert.deepEqual([...toggleAll(keys, new Set(['a', 'b', 'c', 'x']))], ['x']);
   const ticked = new Set(['a']);
   toggleAll(keys, ticked);
@@ -342,7 +343,7 @@ test('the bar of an upload: the bytes that went, a cancel is not red and not 100
 
 const KEYS = ['a', 'b', 'c', 'd', 'e', 'f'];
 const NONE = { shift: false, mod: false };
-const sorted = (s: { selected: Set<string> }) => [...s.selected].sort();
+const sorted = (s: { selected: Set<string> }) => [...s.selected].toSorted();
 
 test('click: a plain click or Cmd or Ctrl toggles a row; Shift adds the range from the anchor and keeps earlier ticks', () => {
   let s = clickSelect(KEYS, new Set(), undefined, 'b', NONE);
@@ -451,7 +452,7 @@ test('a drag carries the whole selection when it starts on a selected row, else 
   const sel = new Set(['d', 'b']);
   assert.deepEqual(dragKeys(KEYS, sel, 'd'), ['b', 'd'], 'list order');
   assert.deepEqual(dragKeys(KEYS, sel, 'e'), ['e']);
-  assert.deepEqual([...sel].sort(), ['b', 'd'], 'the selection is unchanged');
+  assert.deepEqual([...sel].toSorted(), ['b', 'd'], 'the selection is unchanged');
   assert.deepEqual(dragKeys(KEYS, new Set(), 'a'), ['a']);
 });
 
@@ -466,9 +467,13 @@ test('drop targets: the folder row the drop is on, else the open folder; rows of
   assert.equal(dragKind(['Files', ROWS_TYPE]), 'rows', 'our own drag wins');
 });
 
-test('the busy action outlives the page: a page that comes back during an upload sees it, and its end clears it once', () => {
-  const { beginJob, busy, endJob, error, setError } = createFakeTransferApp().state;
-  assert.equal(beginJob('Uploading'), true);
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test('the busy action outlives the page: a page that comes back during an upload sees it, and its end clears it once', async () => {
+  const app = createFakeTransferApp();
+  const { busy, error, setError } = app.state;
+  let finish!: () => void;
+  const upload = runTransfer(app, 'Uploading', () => new Promise<void>((resolve) => (finish = resolve)));
   // a second page (a new mount) reads busy from the shared state: the bar stays running, the buttons stay off, no job starts
   assert.equal(busy(), 'Uploading');
   let u = applyUpload(
@@ -481,53 +486,56 @@ test('the busy action outlives the page: a page that comes back during an upload
     'Transferring 1 of 1 · k.wav',
     'still running, not "1 of 1 uploaded."',
   );
-  assert.equal(beginJob('Uploading'), false, 'no second upload');
-  assert.equal(beginJob('Deleting'), false);
-  assert.equal(busy(), 'Uploading', 'a refused job does not change the running one');
+  let second = false;
+  void runTransfer(app, 'Uploading', async () => void (second = true));
+  void runTransfer(app, 'Deleting', async () => {});
+  assert.equal(second, false, 'no second upload while one runs');
+  assert.equal(busy(), 'Uploading', 'a job asked for during the running one does not change it');
+  assert.deepEqual(
+    app.jobs.jobs().list.map((j) => j.label),
+    ['Uploading'],
+  );
   // a failure that arrives after the new page was made is on the error line it shows
   setError('Cancelled.');
   assert.equal(error(), 'Cancelled.');
   // a read asked for during the job is remembered and runs once at its end
-  assert.equal(beginJob('Reading'), false);
-  assert.equal(endJob(), true);
-  assert.equal(busy(), '');
-  assert.equal(beginJob('Reading'), true);
-  assert.equal(endJob(), false, 'the read is asked for once');
+  void runTransfer(app, 'Reading', async () => {});
+  finish();
+  await upload;
+  await settle();
   assert.equal(busy(), '');
   setError('');
 });
 
-test('a write job is a target job in the shared store, a read is not', () => {
+test('a write job is a target job in the shared store, a read is not', async () => {
   const app = createFakeTransferApp();
-  const { beginJob, busy, endJob } = app.state;
   const { jobs } = app.jobs;
-  assert.equal(beginJob('Uploading'), true);
-  assert.deepEqual(
-    jobs().list.map((j) => [j.group, j.label]),
-    [['target', 'Uploading']],
-  );
-  endJob();
+  let inJob: [string, string][] = [];
+  await runTransfer(app, 'Uploading', async () => {
+    inJob = jobs().list.map((j) => [j.group, j.label]);
+  });
+  assert.deepEqual(inJob, [['target', 'Uploading']]);
   assert.equal(jobs().list.length, 0);
-  assert.equal(beginJob('Reading'), true);
-  assert.equal(jobs().list.length, 0);
-  assert.equal(busy(), 'Reading');
-  endJob();
+  let inRead: number | undefined;
+  const reading = runTransfer(app, 'Reading', async () => {});
+  inRead = jobs().list.length;
+  assert.equal(app.state.busy(), 'Reading');
+  await reading;
+  assert.equal(inRead, 0);
 });
 
-test('a completed install stops offering Cancel while its inventory refresh is still in flight', () => {
+test('an install offers Cancel; once it completed, the inventory refresh holds the page as a read without Cancel', async () => {
   const app = createFakeTransferApp();
-  const { beginJob, beginReadback, busy, endJob, readingAfterJob } = app.state;
-  assert.equal(
-    beginJob('Installing', () => {}),
-    true,
-  );
-  assert.equal(typeof app.jobs.jobs().list[0]?.cancel, 'function');
+  const { busy, readingAfterJob, beginReadback, endRead } = app.state;
+  let cancelOffered = false;
+  await runTransfer(app, 'Installing', async () => {
+    cancelOffered = typeof app.jobs.jobs().list[0]?.cancel === 'function';
+  });
+  assert.equal(cancelOffered, true);
   beginReadback();
   assert.equal(busy(), 'Reading');
   assert.equal(readingAfterJob(), true);
-  assert.equal(app.jobs.jobs().list.length, 0);
-  assert.equal(beginJob('Deleting'), false);
-  assert.equal(endJob(), false);
+  assert.equal(endRead(), false);
   assert.equal(readingAfterJob(), false);
   assert.equal(busy(), '');
 });

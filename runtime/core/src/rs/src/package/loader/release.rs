@@ -1,13 +1,18 @@
-//! The one place a record's memory and registrations are given back (`Loader::release_record`), and the smaller `free_unstarted` for a record that never started.
+//! The one place a record's code is ended (`Loader::stop_record`) and its memory given back (`Loader::free_stopped`), and the smaller `free_unstarted` for a record
+//! that never started.
 use super::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
-    /// The rest of the take-down of record `rec`, after a service's `quiesce_service`: jobs retired, tick stopped, DSP quiesced, the UI withdrawn, `fini`, the registrations
-    /// dropped, the role undone, the reg block and the block freed, the resident cells cleared and the entry unbound. `E_BUSY` (or the processor's refusal) leaves the record
-    /// whole for a repeat: the steps that ran are not run again (`torn`).
-    pub(super) unsafe fn release_record(&mut self, rec: usize) -> i32 {
+    /// The stop of record `rec`, after a service's `quiesce_service`: new commands refused, the jobs retired (the queued ones dropped at once, a running one
+    /// cancelled), tick stopped, DSP quiesced, the UI withdrawn, `fini`, the registrations dropped and the role undone. The block stays (`free_stopped`). `E_BUSY`
+    /// while a job or a command still runs, the DSP does not clear or the processor does not retire: it comes before `fini`, the caller asks again, and the record is
+    /// never given back.
+    pub(super) unsafe fn stop_record(&mut self, rec: usize) -> i32 {
         let module = rec < PROVIDER_BASE;
-        // the listing client and the I/O jobs of a module or a service file go before its code does; a queued job's `done` must not point into freed code
+        // the listing client and the I/O jobs of a module or a service file go before its code does; a queued job's `done` must not point into freed code.
+        // A way here that did not pass the live job's drain (a failed DSP part) still has its commands open
+        crate::package::module_cmds::set_draining(rec as u8 + 1, true);
+        self.torn[rec] |= TORN_LEAVING;
         if !retire_jobs(rec) {
             return E_BUSY;
         }
@@ -31,10 +36,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return processor;
         }
         crate::package::module_ui::withdraw(rec);
-        // 2. fini, 3. free
-        if m.fini != 0 && self.torn[rec] & TORN_FINI == 0 {
-            // from here the old code is gone for good: a reload cannot give the tick back
-            self.torn[rec] |= TORN_FINI;
+        if module {
+            crate::package::bindings::withdraw(rec);
+            crate::package::declarations::withdraw(rec);
+        }
+        crate::package::menu_rows::withdraw(rec);
+        // fini, after it nothing of the record can be given back to the job
+        self.torn[rec] |= TORN_STOPPED;
+        if m.fini != 0 {
             let ctx = crate::package::entry::ctx_ptr(rec);
             self.m.enter_fini(rec, m.fini, ctx);
         }
@@ -42,11 +51,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // the unload observers end what they hold for the module (`dkrt_unload_observer_add`): the code and memory are still there, but nothing may call into the module
         crate::package::resident::api::notify_unload(rec, m.base, m.size);
         // the machine row first, then the DSP voice rows, then the range in the DSP area
-        if self.torn[rec] & TORN_UNDO == 0 {
-            self.torn[rec] |= TORN_UNDO;
-            (RoleSteps::<P, M, R>::of(self.roles[rec] as u32).undo)(self, rec);
-            self.r.remove(rec);
-        }
+        (RoleSteps::<P, M, R>::of(self.roles[rec] as u32).undo)(self, rec);
+        self.r.remove(rec);
+        OK
+    }
+
+    /// The memory of the stopped record `rec`: the reg block, the DSP range and the block freed, the resident cells cleared and the entry unbound. The caller has
+    /// checked that nothing still runs (`cannot_retire`).
+    pub(super) unsafe fn free_stopped(&mut self, rec: usize) {
+        let module = rec < PROVIDER_BASE;
         if module {
             if let Some(record) = records::index().get(rec) {
                 record.clear_reg();
@@ -64,7 +77,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             let b = crate::package::resident::boot::info();
             b.unloads = b.unloads.wrapping_add(1);
         }
-        OK
     }
 
     /// The memory of record `rec` when its code never ran or `fail` already undid what it did: the block is freed, the record unused and its entries unbound. The caller has
@@ -89,5 +101,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if let Some(gone) = gone {
             self.keep_unloaded(rec, &gone);
         }
+        self.changes = self.changes.wrapping_add(1);
     }
 }

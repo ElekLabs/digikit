@@ -91,11 +91,14 @@ pub enum BootClaim {
 }
 
 /// Claim the right to boot `entry` of the store. `ready` tells whether the entry is published; `cancel` ends a wait early.
+/// `on_wait` is called on every look while another process holds the lock, with how far its boot has advanced: the lock file's
+/// mtime in milliseconds since the epoch, which grows each time the holder touches it and stops when the holder does.
 pub fn claim_boot(
     entry: &Path,
     wait: BootWait,
     ready: impl Fn() -> bool,
     cancel: &AtomicBool,
+    on_wait: impl Fn(u64),
 ) -> BootClaim {
     let Some(lock_path) = lock_path(entry) else {
         return BootClaim::Unlocked {
@@ -125,6 +128,7 @@ pub fn claim_boot(
                     continue;
                 }
                 waited_on_other = true;
+                on_wait(holder_advance(&lock_path));
             }
             Err(Create::Unwritable(e)) => {
                 eprintln!(
@@ -149,13 +153,23 @@ pub fn claim_boot_for(
     wait: BootWait,
     ready: impl Fn() -> bool,
     cancel: &AtomicBool,
+    on_wait: impl Fn(u64),
 ) -> BootClaim {
     if fresh {
         return BootClaim::Unlocked {
             waited: Duration::ZERO,
         };
     }
-    claim_boot(entry, wait, ready, cancel)
+    claim_boot(entry, wait, ready, cancel, on_wait)
+}
+
+/// How far the holder's boot has advanced: the lock file's mtime in milliseconds since the epoch (0 when it cannot be read).
+fn holder_advance(lock: &Path) -> u64 {
+    fs::metadata(lock)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 fn lock_path(entry: &Path) -> Option<PathBuf> {

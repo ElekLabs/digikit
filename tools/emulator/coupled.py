@@ -203,7 +203,7 @@ def feature_variant(features: str | None = None) -> str:
 
 
 def pgo_dir(gen, device):
-    """The target dir of the PGO coupled-run: the same one `native_pgo coupled-build` uses (a host holds no generated core:
+    """The target dir of the PGO coupled-run: the one `native_pgo.build_coupled` builds into (a host holds no generated core:
     the no-core dir, GEN is unused)."""
     return native_target.target_dir("", "pgo-cr-" + device)
 
@@ -242,14 +242,13 @@ def build(device: str = "dn2", image=None, pgo: bool = False) -> pathlib.Path:
         gen = generated(device, image)
         digi_env.check_generated(gen)
         profile, state, message = pgo_profile(device, gen)
-        native_pgo.report_profile(device, state, message, applied=False)
+        native_pgo.report_profile(state, message)
         if profile:
             pgo_target = pgo_dir(gen, device)
             pgo_target.mkdir(parents=True, exist_ok=True)
             return native_pgo.build_coupled(
                 pgo_target,
                 native_pgo.profile_use_flags(profile),
-                gen,
                 pgo_target / "build.log",
             )
     target = native_target.target_dir("", feature_variant())
@@ -281,7 +280,7 @@ def ensure_binary(
         return build(device, image, pgo)
     if pgo:
         profile, state, message = pgo_profile(device, generated(device, image))
-        native_pgo.report_profile(device, state, message, applied=False)
+        native_pgo.report_profile(state, message)
     binary = binary_path(device, image, pgo)
     if not binary.is_file():
         raise SystemExit(f"coupled: no binary at {binary} (drop --no-build)")

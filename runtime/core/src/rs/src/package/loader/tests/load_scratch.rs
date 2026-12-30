@@ -1,4 +1,4 @@
-//! The load scratch: the arena block the services' builder calls use between the placing of a module and the end of its commit.
+//! The load scratch: the arena block the services use between the placing of a module and the end of its commit.
 use super::*;
 use dkrt_abi::service::commit_phase::{DECLARE, PREPARE, WRITE};
 

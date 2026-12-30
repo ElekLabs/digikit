@@ -26,6 +26,10 @@ def concern_of(name: str) -> str:
     return f"dsp/{parts[1]}" if parts[0] == "dsp" else parts[1]
 
 
+class PortFileError(Exception):
+    """A port file that is required and absent, a port that is not there, or a name two files of one port both declare."""
+
+
 def port_dir(name: str, root: Path = REPO_ROOT) -> Path:
     """The folder of port `name` (`<device>-<version>`)."""
     return root / "ports" / name
@@ -44,11 +48,33 @@ def concern_paths(name: str, root: Path = REPO_ROOT) -> list[Path]:
     return sorted(p for p in d.rglob("*.toml") if p.name != PORT_FILE or p.parent != d)
 
 
+def port_file_paths(name: str, root: Path = REPO_ROOT) -> list[Path]:
+    """The files of port `name`: `port.toml` first, then the concern files by path."""
+    return [port_dir(name, root) / PORT_FILE, *concern_paths(name, root)]
+
+
 def port_text(name: str, root: Path = REPO_ROOT) -> str:
     """The files of port `name` joined, `port.toml` first: a TOML document that parses as the whole port (entries in file order; use
-    `load_port` for the name order)."""
+    `load_port` for the name order). Two files that declare the same anchor or hook are an error."""
     d = port_dir(name, root)
-    return "\n".join(p.read_text() for p in [d / PORT_FILE, *concern_paths(name, root)])
+    if not (d / PORT_FILE).is_file():
+        raise PortFileError(f"port {name}: {d / PORT_FILE} is missing")
+    paths = port_file_paths(name, root)
+    seen: dict[tuple[str, str], str] = {}
+    for p in paths:
+        doc = tomllib.loads(p.read_text())
+        rel = p.relative_to(d).as_posix()
+        for kind in ("anchor", "hook"):
+            for e in doc.get(kind, []):
+                first = seen.setdefault((kind, e["name"]), rel)
+                if (
+                    first != rel
+                    or sum(1 for x in doc.get(kind, []) if x["name"] == e["name"]) > 1
+                ):
+                    raise PortFileError(
+                        f"port {name}: {kind} `{e['name']}` is declared in {first} and in {rel}"
+                    )
+    return "\n".join(p.read_text() for p in paths)
 
 
 def load_port(name: str, root: Path = REPO_ROOT) -> dict:
@@ -59,10 +85,17 @@ def load_port(name: str, root: Path = REPO_ROOT) -> dict:
     return out
 
 
-def load_concern(name: str, concern: str, root: Path = REPO_ROOT) -> dict:
-    """One concern file of port `name` (`concern` as `concern_of` gives it; no file is a port without that concern: an empty dict)."""
+def load_concern(
+    name: str, concern: str, root: Path = REPO_ROOT, optional: bool = False
+) -> dict:
+    """One concern file of port `name` (`concern` as `concern_of` gives it). A missing file is an error naming the port and the file; `optional=True`
+    gives an empty dict instead."""
     p = port_dir(name, root) / f"{concern}.toml"
-    return tomllib.loads(p.read_text()) if p.is_file() else {}
+    if p.is_file():
+        return tomllib.loads(p.read_text())
+    if optional:
+        return {}
+    raise PortFileError(f"port {name}: {concern}.toml is missing")
 
 
 def has_port(name: str, root: Path = REPO_ROOT) -> bool:
@@ -71,4 +104,22 @@ def has_port(name: str, root: Path = REPO_ROOT) -> bool:
 
 def load_head(name: str, root: Path = REPO_ROOT) -> dict:
     """`port`, `limits` and `region` of port `name` (its `port.toml`, one file)."""
-    return tomllib.loads((port_dir(name, root) / PORT_FILE).read_text())
+    return load_concern(name, "port", root)
+
+
+def write_port(out: Path, files: dict[str, str]) -> None:
+    """Write `files` into the port folder `out`. Only a folder `ports/<device>-<version>/` is a target (not `ports/fw`, not a file path), and only a
+    file this writer generated earlier (it carries `HEADER`) and that is not in `files` is removed; every other file stays."""
+    if out.suffix == ".toml" or out.name in ("fw", "bindings") or "-" not in out.name:
+        raise PortFileError(
+            f"{out}: not a port folder (ports/<device>-<version>/); refusing to write or delete there"
+        )
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.rglob("*.toml"):
+        if old.relative_to(out).as_posix() not in files and old.read_text().startswith(
+            HEADER
+        ):
+            old.unlink()
+    for rel, text in files.items():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text(text)

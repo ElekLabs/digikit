@@ -1,8 +1,9 @@
 import path from 'node:path';
-import { emulatorClock, stepWithProgress, waitClock, type Session } from '@digi/test-support';
+import { emulatorClock, waitClock } from '@digi/test-support';
+import { stepWithProgress, type Session } from '@digi/test-support/device';
 import { record } from './artifacts.ts';
 import { frames, runToFrame } from './dsp-state.ts';
-import { bounded, rpc } from './guest-access.ts';
+import { rpc } from './guest-access.ts';
 import { pickSine, type Rt } from './panel-waits.ts';
 
 export interface NoteOptions {
@@ -42,18 +43,18 @@ export async function captureNote(session: Session, opts: NoteOptions): Promise<
     await runToFrame(session, trigger);
     if (!opts.skipStep) await stepWithProgress(session.client, 44_000);
     await rpc(session, 'pcm.tap', { action: 'capture', path: file });
-    if (!opts.noPress) await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
+    if (!opts.noPress) await session.client.inputButton(session.key('TRIG 1'), true);
     await opts.during?.();
     await runToFrame(session, trigger + length);
   } finally {
     try {
       await rpc(session, 'pcm.tap', { action: 'capture_stop' });
     } finally {
-      await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
+      await session.client.inputButton(session.key('TRIG 1'), false);
     }
   }
   await waitClock(emulatorClock(session), 50); // the last frames of the note reach the capture
-  await bounded(() => session.expectNoFault(tag));
+  await session.expectNoFault(tag);
 }
 
 /** Future-frame choice follows the legacy restarted-note path; boundary offset and 1500-frame hold are unchanged. */

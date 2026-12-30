@@ -1,6 +1,7 @@
 //! The load of one file: records, relocation, `init`, the undo of a failed load, providers and slot fills.
 use super::*;
 use crate::package::records::RecordBlock;
+use crate::package::reload::Change;
 
 #[test]
 fn a_module_loads_and_unloads_and_gives_back_every_block() {
@@ -26,7 +27,7 @@ fn a_module_loads_and_unloads_and_gives_back_every_block() {
         assert_eq!(l.r.log, vec![Ev::Add(0)]);
 
         let mut rt = adopt(&mut l, &[0]);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         // the module's block is back; what is left is the small image-less record that keeps its row (UNLOADED)
         assert_eq!(l.m.live.len(), 1);
         assert_eq!(
@@ -94,6 +95,22 @@ fn a_failed_commit_undoes_the_load() {
         l.r.log.clear();
         assert_eq!(l.load(PATH.as_ptr()), OK);
         assert_eq!(crate::package::records::module(0).used, 1);
+    }
+}
+
+/// A call added since the last release (`since = "next"`) is packed as the version of the tree, which a runtime from before the call has too: the
+/// version passes and the load is refused by the name, with no module named as missing.
+#[test]
+fn a_call_that_a_runtime_of_the_same_version_lacks_is_refused_as_an_import() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut f = module_file_with(&[(12, 1 << 24)], &[b"dk_not_yet"]);
+        put(&mut f, dkheader::H_RUNTIME, dkrt_sdk::RUNTIME_VERSION);
+        seal(&mut f);
+        let mut l = loader_of(Init::Ok, f);
+        assert_eq!(l.load(PATH.as_ptr()), E_IMPORT);
+        assert_eq!(l.m.allocs, 0);
+        assert_eq!(l.missing()[0], 0);
     }
 }
 
@@ -627,7 +644,7 @@ fn a_service_file_gets_the_listing_client_in_init_runs_its_tick_and_loses_both_w
             base + 8,
             "the tick of a service file runs as a module's"
         );
-        assert_eq!(adopt(&mut l, &[rec]).unload(rec), OK);
+        assert_eq!(adopt(&mut l, &[rec]).unload(rec), Change::Over(OK));
         assert_eq!(
             (
                 crate::package::files::ready_state(rec),
@@ -879,7 +896,7 @@ fn a_provider_with_an_export_past_the_image_or_a_table_copy_that_does_not_fit_is
         assert_provider_undone(&l, 0);
         assert!(
             !l.m.log.iter().any(|e| matches!(e, Ev::Init(..))),
-            "place runs before init"
+            "the check refuses the file before anything is placed"
         );
 
         // the arena has room for the image but not for the copy of the table

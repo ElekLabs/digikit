@@ -34,6 +34,14 @@ impl Engine {
         self.runtime.as_ref().map(|r| r.icount())
     }
 
+    /// Emulated milliseconds the runtime has run (instructions at its base rate), or `None` without one: the clock of the host's
+    /// quiet periods, so that they follow the guest and not the wall clock.
+    pub fn emulated_ms(&self) -> Option<u64> {
+        self.runtime
+            .as_ref()
+            .map(|r| r.icount() / (r.cf_ips() / 1000).max(1))
+    }
+
     pub fn mode(&self) -> Mode {
         self.mode
     }
@@ -98,11 +106,6 @@ impl Engine {
         self.job.as_ref().map(|j| j.label)
     }
 
-    /// `card.load {auto_no}`: press NO once the card's runtime is ready.
-    pub fn set_auto_no(&mut self, on: bool) {
-        self.auto_no = on;
-    }
-
     /// The runtime and firmware go away (the webview stopped the session).
     pub fn unload(&mut self) {
         self.runtime = None;
@@ -132,6 +135,8 @@ impl Engine {
         error: Option<CardReadError>,
     ) -> Snapshot {
         self.loaded = Some(Loaded::stock(bytes, image));
+        // the webview asks for no NO: what a cancelled card or load wanted ends here
+        self.want_auto_no(false);
         self.install(runtime, error);
         let snapshot = self.runtime.as_mut().expect("new runtime").snapshot();
         self.startup_snapshot = Some(snapshot.clone());
@@ -146,13 +151,14 @@ impl Engine {
         error: Option<CardReadError>,
     ) -> Snapshot {
         self.loaded = self.loaded.take().map(|mut l| {
-            if l.current != bytes {
+            if l.current[..] != bytes[..] {
                 l.runtime_info = patch_runtime_info(&bytes);
             }
-            l.current = bytes;
+            l.current = HashedImage::new(bytes);
             l.current_analysis = None;
             l
         });
+        self.want_auto_no(false);
         self.install(runtime, error);
         self.runtime.as_mut().expect("restarted runtime").snapshot()
     }

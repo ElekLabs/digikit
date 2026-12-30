@@ -54,6 +54,8 @@ pub enum Un {
     Not,
     /// Count of leading zero bits (i32; 32 for 0).
     Clz,
+    /// u64 -> i32: 1 when zero.
+    IsZero64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -267,7 +269,11 @@ pub const CTX_FLAT_WATCH: u32 = CTX_FLAT_EFF + 8;
 /// The host address of the per-page decode-watch bitmap pointers (one bit per
 /// 2-byte unit a cached decode read; a null entry: none on that page).
 pub const CTX_FLAT_DEC: u32 = CTX_FLAT_WATCH + 8;
-pub const CTX_SIZE: u32 = (CTX_FLAT_DEC + 8 + 7) & !7;
+/// The host addresses (u64) of the engine memory's direct load and store
+/// tables (`Mem::direct_tables`: a host address per 4 KiB block, or null).
+pub const CTX_DIRECT_LOAD: u32 = CTX_FLAT_DEC + 8;
+pub const CTX_DIRECT_STORE: u32 = CTX_DIRECT_LOAD + 8;
+pub const CTX_SIZE: u32 = (CTX_DIRECT_STORE + 8 + 7) & !7;
 
 /// Context offsets of register-like kernel inputs/outputs: UREG codes below
 /// `NREGS` (R, I, M), then the pseudo registers (code `NREGS + i`).
@@ -460,6 +466,7 @@ impl Kernel {
                                     Un::IToF => (Ty::I32, Ty::F32),
                                     Un::Zext => (Ty::I32, Ty::I64),
                                     Un::Not | Un::Clz => (Ty::I32, Ty::I32),
+                                    Un::IsZero64 => (Ty::I64, Ty::I32),
                                 };
                                 if ty(a) != Some(need) {
                                     return err("unary operand type");
@@ -690,7 +697,7 @@ pub trait KernelBackend {
 
 // -- serialisation (the plug-in boundary) ----------------------------------------
 
-const UNS: [Un; 9] = [
+const UNS: [Un; 10] = [
     Un::FNeg,
     Un::FAbs,
     Un::BitsToF,
@@ -700,6 +707,7 @@ const UNS: [Un; 9] = [
     Un::Zext,
     Un::Not,
     Un::Clz,
+    Un::IsZero64,
 ];
 
 const BINS: [Bin; 27] = [

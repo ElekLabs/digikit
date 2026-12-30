@@ -6,16 +6,20 @@
 // native_target.target_dir: the Python tools still build into the same dirs. targetDir uses an
 // explicit gen, where native_target falls back to $SHARC_GEN_DIR.
 import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { constants as osConstants } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { parse } from 'smol-toml';
 import { sha256Of } from './digest.mjs';
 import { benchlockCommand } from './bench-lock.mjs';
+import { BUILD_NICE, compileJobs, niceCommand } from './resources.mjs';
+import { archiveNextestJunit } from './junit-archive.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TOOLCHAIN = parse(readFileSync(join(ROOT, 'mise.toml'), 'utf8')).tools.rust;
+// The host triple of the PGO and daemon builds: config/rust-host.json, which tools/emulator/digi_env.py reads too.
+export const TRIPLE = JSON.parse(readFileSync(join(ROOT, 'config', 'rust-host.json'), 'utf8')).triple;
 export const DEFAULT_GENERATED = join(ROOT, 'out', 'native', 'dn2-audio', 'gen');
 
 const CORE_FINGERPRINT_FILE = 'CORE_FINGERPRINT';
@@ -98,7 +102,11 @@ export const targetDir = (gen, variant = '') => {
     const resolved = real(gen);
     if (resolved === real(DEFAULT_GENERATED)) key = 'prod';
     else if (!existsSync(join(resolved, 'image.rs'))) key = 'generic';
-    else key = 'g-' + sha256Of(resolved).slice(0, 8);
+    else {
+      // A gen dir inside the checkout hashes by its path from the root, so every lane names it alike.
+      const inside = relative(real(ROOT), resolved);
+      key = 'g-' + sha256Of(inside.startsWith('..') || isAbsolute(inside) ? resolved : inside).slice(0, 8);
+    }
   }
   const path = join(root, key);
   return variant ? join(path, variant) : path;
@@ -142,6 +150,7 @@ const main = (argv) => {
     process.exit(2);
   }
   const env = toolchainEnv();
+  env.CARGO_BUILD_JOBS ??= String(compileJobs());
   if (withGen) {
     const gen = generatedDir(env);
     checkGenerated(gen, env);
@@ -153,19 +162,40 @@ const main = (argv) => {
   }
   const [head, ...rest] = cmd;
   const run = head === 'cargo' ? ['rustup', ['run', TOOLCHAIN, 'cargo', ...rest]] : [head, rest];
-  // A cargo build is heavy work: it holds a shared slot of the build lock. Tests (nextest) and the other commands do not.
-  const locked =
-    head === 'cargo' && rest[0] === 'build'
-      ? benchlockCommand('build', 'cargo build', [run[0], ...run[1]], env)
-      : undefined;
-  const [bin, ...args] = locked ?? [run[0], ...run[1]];
+  // A cargo build is heavy work: it holds a shared slot of the build lock and runs at a lower priority than emulators, with or
+  // without the lock. Tests (nextest) and the other commands do neither.
+  const isBuild = head === 'cargo' && rest[0] === 'build';
+  const plain = [run[0], ...run[1]];
+  const direct = isBuild ? niceCommand(BUILD_NICE, plain) : plain;
+  const locked = isBuild ? benchlockCommand('build', 'cargo build', direct, env) : undefined;
+  const [bin, ...args] = locked ?? direct;
   const child = spawn(bin, args, { stdio: 'inherit', env, cwd: ROOT });
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => child.kill(signal));
   child.on('error', (error) => {
     console.error(`rust-env: ${error.message}`);
     process.exit(1);
   });
-  child.on('close', (code, signal) => process.exit(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1)));
+  const since = Date.now() - 1000;
+  child.on('close', (code, signal) => {
+    // a nextest task keeps its per-test timings in the gate's trace dir (junit-archive.mjs)
+    if (head === 'cargo' && rest[0] === 'nextest' && rest[1] === 'run')
+      archiveNextestJunit(junitLabel(rest), storeRoot(rest), since);
+    process.exit(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1));
+  });
+};
+
+// Where nextest keeps its store: `target` of the workspace of the crate (a standalone crate has its own).
+const storeRoot = (args) => {
+  const manifest = args.indexOf('--manifest-path');
+  return manifest >= 0 ? join(dirname(args[manifest + 1]), 'target') : 'target';
+};
+
+// The report label of a nextest command: its crate (`-p NAME`) or the directory of its manifest.
+const junitLabel = (args) => {
+  const crate = args.indexOf('-p');
+  if (crate >= 0) return args[crate + 1];
+  const manifest = args.indexOf('--manifest-path');
+  return manifest >= 0 ? args[manifest + 1].replace(/\/?Cargo\.toml$/, '') : 'cargo';
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

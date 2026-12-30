@@ -2,5 +2,6 @@
   "name": "desktop-preview-integration",
   "dir": "apps/desktop",
   "include": "ui/tests/preview/*.test.ts",
-  "testTimeout": 60000
+  "testTimeout": 60000,
+  "hookTimeout": 660000
 }

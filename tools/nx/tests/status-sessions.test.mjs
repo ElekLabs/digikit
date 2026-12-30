@@ -70,7 +70,7 @@ describe('session rows', () => {
   it('maps a session to its lanes, tasks and the gate below it', () => {
     const s = rows.find((r) => r.pid === 1);
     expect(s).toMatchObject({ title: 'Test performance optimization', name: 'digitakt2-c0', gate: true });
-    expect(s.lanes.sort()).toEqual([A, B]);
+    expect(s.lanes.toSorted()).toEqual([A, B]);
     expect(s.tasks).toEqual(['p:build', 'q:test']);
     const idle = rows.find((r) => r.pid === 7);
     expect(idle).toMatchObject({ title: undefined, gate: false, tasks: [], lanes: [B] });
@@ -84,10 +84,9 @@ describe('session rows', () => {
       'gate-throughput · tools/gate-throughput',
     );
     expect(laneLabel({ name: 'x' })).toBe('x');
-    expect(sessionRuns(s, { state: 'held', pr: 914 })).toBe('merge gate #914; p:build, q:test');
-    expect(sessionRuns(s, { state: 'free' })).toBe('merge gate; p:build, q:test');
-    expect(sessionRuns({ tasks: [] }, undefined)).toBe('idle');
+    expect(sessionRuns(s)).toBe('merge gate; p:build, q:test');
+    expect(sessionRuns({ tasks: [] })).toBe('idle');
     expect(sessionRuns({ tasks: ['a', 'b', 'c', 'd', 'e'] })).toBe('a, b, c +2 more');
-    expect(sessionRow(s, undefined)).toMatchObject({ home: 'main', lanes: 'alpha, beta' });
+    expect(sessionRow(s)).toMatchObject({ home: 'main', lanes: 'alpha, beta' });
   });
 });

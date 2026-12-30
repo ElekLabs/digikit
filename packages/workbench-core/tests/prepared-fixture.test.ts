@@ -19,13 +19,16 @@ const checkTakes = async (checks: readonly object[]) => checks.map(() => ({ pass
 const pcm = () => new Float32Array(48_000 * 2).fill(0.25).buffer;
 
 function link(midi: number[][] = []): PreparedFixtureSession {
-  const session = { info: async () => ({ safe_mode: false }), clock: {} } as unknown as DkSession;
+  const session = {
+    info: async () => ({ safe_mode: false }),
+    clock: {},
+    sendMidi: async (messages: readonly Uint8Array[]) => void midi.push(...messages.map((m) => [...m])),
+  } as unknown as DkSession;
   return {
     session,
     capture: { start: async () => 1, finish: async () => pcm() },
     source: { kind: 'emulator', session: 0 },
     button: async () => {},
-    midi: { send: async (bytes) => void midi.push([...bytes]) },
   };
 }
 
@@ -44,7 +47,7 @@ describe('runPreparedFixture', () => {
       withSession: async (phase, run) => (phases.push(phase), run(link())),
     });
     expect(phases).toEqual(['selected', 'baseline']);
-    expect(Object.keys(report.takes ?? {}).sort()).toEqual(['dry', 'wet']);
+    expect(Object.keys(report.takes ?? {}).toSorted()).toEqual(['dry', 'wet']);
   });
 
   it('plays a scenario stimulus as MIDI on Track 1 instead of tapping the trigger', async () => {

@@ -1,5 +1,5 @@
 // The reading side of one gate run's trace dir: JSON-lines files, and the per-task times of nx-profile.json joined with the emulator
-// slot spans of slots-trace.json. One parser for both; the summary and the selection report read it.
+// slot spans of slots-trace.json. One parser for both; the summary and the all-lanes report read it.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

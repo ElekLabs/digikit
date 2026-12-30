@@ -46,6 +46,11 @@ impl Needs {
         }
     }
 
+    /// What a load takes of the arena: the module's blocks and the block of its DSP image, which are in the arena together until the transfer ends.
+    pub fn arena_total(&self) -> u32 {
+        self.arena.saturating_add(self.arena_xfer)
+    }
+
     /// The claims on pools, in the order the file lists them.
     pub fn claims(&self) -> &[Claim] {
         &self.claims[..self.n_claims as usize]
@@ -126,6 +131,98 @@ fn inside(off: u32, len: u32, size: u32) -> bool {
 
 /// The needs of the file `src` reads: see the module's text. `Err` for a file the loader would refuse for its format, or one that cannot be read.
 pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
+    read_file(src).map(|(needs, _, _)| needs)
+}
+
+/// What the DIGIKIT menu lists of a `.dkm`, read in the one pass of [`needs_of`]: the needs, the version of the module (the header word `H_VERSION`) and its identity (the
+/// file's `IDENTITY` entry, or [`Identity::inferred`] for a file packed without one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub needs: Needs,
+    pub identity: Identity,
+    /// The name a person reads (the `NAME` entry), empty for a file packed without one.
+    pub name: DisplayName,
+    /// major << 16 | minor << 8 | patch
+    pub version: u32,
+    /// The hard `NEEDS` items of the file's header table (the services and platform capabilities it cannot load without), for the planner's resolver to judge.
+    pub hard_needs: HardNeeds,
+}
+
+/// The hard `NEEDS` items a file lists, kept as the menu reads them: at most [`PROVIDER_MAX`] services (the most a package may need: the lifecycle's `MAX_NEEDS`) and as many
+/// platform capabilities. A file with more is refused as malformed, never judged in part.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HardNeeds {
+    services: [Need; PROVIDER_MAX as usize],
+    n_services: u8,
+    platform: [Need; PROVIDER_MAX as usize],
+    n_platform: u8,
+}
+
+impl HardNeeds {
+    /// The hard items of `services` and `platform` (a soft one is dropped, as the file reader does); `None` when more are hard than a package may have.
+    pub fn of(services: &[Need], platform: &[Need]) -> Option<HardNeeds> {
+        let mut h = HardNeeds::default();
+        for n in services {
+            h.add(*n, false).ok()?;
+        }
+        for n in platform {
+            h.add(*n, true).ok()?;
+        }
+        Some(h)
+    }
+
+    /// The hard service needs, in the order the file lists them.
+    pub fn services(&self) -> &[Need] {
+        &self.services[..self.n_services as usize]
+    }
+
+    /// The hard platform capability needs, in the order the file lists them.
+    pub fn platform(&self) -> &[Need] {
+        &self.platform[..self.n_platform as usize]
+    }
+
+    /// Takes in a `NEEDS` item; a soft one is dropped (it never refuses a load), too many hard ones are `Error::Register`.
+    fn add(&mut self, need: Need, platform: bool) -> Result<(), Error> {
+        if !need.hard {
+            return Ok(());
+        }
+        let (list, n) = if platform {
+            (&mut self.platform, &mut self.n_platform)
+        } else {
+            (&mut self.services, &mut self.n_services)
+        };
+        if *n as usize == list.len() {
+            return Err(Error::Register);
+        }
+        list[*n as usize] = need;
+        *n += 1;
+        Ok(())
+    }
+}
+
+/// What the header table says of the module itself.
+#[derive(Default)]
+struct Declared {
+    identity: Option<Identity>,
+    name: DisplayName,
+}
+
+/// The listing of the file `src` reads; `Err` as for [`needs_of`].
+pub fn listing_of<B: Bytes>(src: &mut B) -> Result<Listing, Error> {
+    let (needs, declared, hard_needs) = read_file(src)?;
+    Ok(Listing {
+        hard_needs,
+        identity: declared
+            .identity
+            .unwrap_or_else(|| Identity::inferred(&needs)),
+        name: declared.name,
+        version: word(src, H_VERSION)?,
+        needs,
+    })
+}
+
+/// The needs of the file and what its table says of the module.
+fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Declared, HardNeeds), Error> {
     let size = src.size();
     if size < HEADER || word(src, H_MAGIC)? != MAGIC || word(src, H_FORMAT)? != FORMAT {
         return Err(Error::Header);
@@ -175,14 +272,16 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
         return Err(Error::Sizes);
     }
     // every file has a header table (a file of the 0.7 format has none, or another one: the loader refuses it)
-    keys_table(src, reg_off, reg_size, &mut n)?;
+    let mut hard = HardNeeds::default();
+    let declared = keys_table(src, reg_off, reg_size, &mut n, &mut hard)?;
     let (dsp_off, dsp_size) = (word(src, H_DSP_OFF)?, word(src, H_DSP_SIZE)?);
     if !inside(dsp_off, dsp_size, size) {
         return Err(Error::Sizes);
     }
     if dsp_size >= 4 && word(src, dsp_off)? == peer_voice::MAGIC {
         // STOPGAP: the packed voice of the peer voice host passes these checks (peer_voice.rs).
-        let mut header = [0; peer_voice::HEADER_BYTES];
+        // the words the check reads lie in the 88 bytes that every ABI has
+        let mut header = [0; peer_voice::HEADER_BYTES_ABI_3];
         if dsp_size < header.len() as u32 {
             return Err(Error::PeerVoice);
         }
@@ -194,7 +293,7 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
     } else if dsp_size != 0 {
         dsp(src, dsp_off, dsp_size, &mut n)?;
     }
-    Ok(n)
+    Ok((n, declared, hard))
 }
 
 /// A peer voice must be content modules, with a boot-sized table that binds
@@ -218,8 +317,15 @@ fn check_peer_keys<B: Bytes>(
 }
 
 /// The header table of the file (`keys.rs`): the resources the packer wrote in its `USES` entry. The table is read entry by entry (the head, then
-/// each entry head; only `USES` is read in full), so the menu never holds the whole table.
-fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Result<(), Error> {
+/// each entry head; only `USES`, `NEEDS`, `IDENTITY` and `NAME` are read in full), so the menu never holds the whole table. The file's `IDENTITY` and `NAME` items, when it has them.
+fn keys_table<B: Bytes>(
+    src: &mut B,
+    off: u32,
+    size: u32,
+    n: &mut Needs,
+    hard: &mut HardNeeds,
+) -> Result<Declared, Error> {
+    let mut declared = Declared::default();
     let mut head = [0u8; table::HEAD];
     if (size as usize) < head.len() || !size.is_multiple_of(4) || !src.read(off, &mut head) {
         return Err(Error::Register);
@@ -249,11 +355,14 @@ fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Resu
             return Err(Error::Register);
         }
         last = tg;
-        if tg == table::tag::USES {
-            // 12 bytes an item (owner, pool, count); the pools of `[records.resources]` (`POOL_*`) are the ones the menu sums, each read as it comes
-            if count.checked_mul(USE_BYTES as u32) != Some(len) {
+        // the entry holds `count` items of its tag's size, as `PackageHeader::parse` checks it
+        if let Some(w) = table::item_bytes(tg) {
+            if count.checked_mul(w as u32) != Some(len) {
                 return Err(Error::Register);
             }
+        }
+        if tg == table::tag::USES {
+            // 12 bytes an item (owner, pool, count); the pools of `[records.resources]` (`POOL_*`) are the ones the menu sums, each read as it comes
             let mut k = 0;
             while k < count {
                 let mut u = [0u8; USE_BYTES];
@@ -279,13 +388,51 @@ fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Resu
                 k += 1;
             }
         }
+        if tg == table::tag::NEEDS {
+            // 12 bytes an item (service hash, minimum version, flags), as `PackageHeader::needs` reads them
+            let mut k = 0;
+            while k < count {
+                let mut w = [0u8; 12];
+                if !src.read(off + at + e.len() as u32 + 12 * k, &mut w) {
+                    return Err(Error::Register);
+                }
+                let flags = u32::from_be_bytes([w[8], w[9], w[10], w[11]]);
+                if !needs::flags_ok(flags) {
+                    return Err(Error::Register);
+                }
+                hard.add(
+                    Need {
+                        service: u32::from_be_bytes([w[0], w[1], w[2], w[3]]),
+                        min_version: u32::from_be_bytes([w[4], w[5], w[6], w[7]]),
+                        hard: flags & NEED_HARD != 0,
+                    },
+                    flags & NEED_PLATFORM != 0,
+                )?;
+                k += 1;
+            }
+        }
+        if tg == table::tag::IDENTITY {
+            let mut item = [0u8; IDENTITY_BYTES];
+            // one item of `IDENTITY_BYTES`: the shape is checked above (`valid_tag`, `item_bytes`), the item here (`Identity::read`)
+            if !src.read(off + at + e.len() as u32, &mut item) {
+                return Err(Error::Register);
+            }
+            declared.identity = Some(Identity::read(&item).ok_or(Error::Register)?);
+        }
+        if tg == table::tag::NAME {
+            let mut item = [0u8; DISPLAY_NAME_BYTES];
+            if !src.read(off + at + e.len() as u32, &mut item) {
+                return Err(Error::Register);
+            }
+            declared.name = DisplayName::read(&item).ok_or(Error::Register)?;
+        }
         at += e.len() as u32 + len;
         i += 1;
     }
     if at != size {
         return Err(Error::Register);
     }
-    Ok(())
+    Ok(declared)
 }
 
 /// The DSP section at `off` (`size` bytes): the arena block of its relocated image, the range it takes of the DSP area and its voice rows. The
@@ -332,7 +479,7 @@ fn dsp<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Result<(), 
         || align & (align - 1) != 0
         || nreloc > MAX_RELOCS
         || nimport > MAX_IMPORTS
-        || nvoice > MAX_VOICES
+        || nvoice > MAX_VOICE_ROWS
         || nfx > MAX_FX
         || !inside(image_off, image, size)
         || !inside(reloc_off, nreloc * RELOC_LEN, size)

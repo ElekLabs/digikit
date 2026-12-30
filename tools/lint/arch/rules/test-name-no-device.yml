@@ -1,0 +1,14 @@
+# A one-device fact is in the test's record (`capabilities`, `devices`), not in its name. `*` crosses `/`, so a folder name matches too: the two
+# `ignores` are the folders that are one device's by design.
+id: test-name-no-device
+language: TypeScript
+severity: error
+message: A device id or name does not belong in a test file name; put the fact in the test's record (docs/TESTING.md).
+# The device list is written out here: add a new device of devices/*.toml to this glob too.
+files:
+  - { glob: '**/*{dt2,dn2,digitakt,digitone,syntakt}*.test.{ts,tsx,mjs}', caseInsensitive: true }
+ignores:
+  - 'modules/machine/*/shot/tests/syntakt/**'
+  - 'tests/regression/dt2/**'
+rule:
+  any: [{ kind: program }, { kind: ERROR }]

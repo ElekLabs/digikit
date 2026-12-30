@@ -8,8 +8,9 @@ use dkrt_abi::module::ENTRY_MAGIC;
 pub(crate) fn host_module(rec: usize) -> &'static mut Module {
     unsafe {
         if ModuleEntries::get(rec).is_none() {
-            let entry: &'static mut ModuleEntry = Box::leak(Box::new(ModuleEntry::new()));
-            (*addr_of_mut!(DKRT_INDEX))[rec] = entry;
+            // the index holds records (the entry first): the package reads the fields behind it
+            let record = crate::package::records::ModuleRecord::leaked_for_test(rec);
+            (*addr_of_mut!(DKRT_INDEX))[rec] = record.entry_mut();
         }
         ModuleEntries::get(rec).unwrap().module_mut()
     }

@@ -2,13 +2,14 @@ import { execFile } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, type Session } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
 import { expectRemoveTree, expectSkipOnUpload } from './samples-tree.ts';
 import { RpcFiles, putVerified, verifyWritten } from '@digi/dk-session/rpcfiles';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, liveCheck as check } from '@digi/regression/runtime/artifacts.ts';
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
@@ -113,7 +114,7 @@ async function expectSamplesLive({ session }: PatchedSession): Promise<void> {
     const entry = listing.find((e) => e.name === 'test');
     check(
       'ReadDir lists it as a file with the size sent',
-      entry?.kind === 'F' && entry!.size === prep.bytes.length,
+      entry?.kind === 'F' && entry.size === prep.bytes.length,
       JSON.stringify(entry),
     );
     check(
@@ -177,7 +178,7 @@ async function expectSamplesLive({ session }: PatchedSession): Promise<void> {
     await expectSampleCard(session, out, verified.firmware!);
 
     // removeTree and a resumed upload through the backend the page uses, on the real +Drive (scratch folders only)
-    const backend = openSamples('stock-rpc', { session: protocol as never, hashOf });
+    const backend = openSamples('stock-rpc', { session: protocol, hashOf });
     await expectRemoveTree(backend, (name) => prepareUpload(sample, `${name}.wav`, wav));
     await expectSkipOnUpload(backend, wav, (name, w) => prepareUpload(sample, `${name}.wav`, w));
   } finally {

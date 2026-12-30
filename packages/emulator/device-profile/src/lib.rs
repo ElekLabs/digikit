@@ -24,6 +24,8 @@ pub use card::{
 
 // The profiles embedded at compile time: file name under `devices/` and its text, one for every device file (`build.rs`).
 include!(concat!(env!("OUT_DIR"), "/device_files.rs"));
+// `KEY_TABLES` (same file): the panel key tables (`*-leds.toml`), read for the label of a key. They come from the build, not from
+// `$DIGI_DEVICES_DIR`: a key code is not a firmware hash.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registry {
@@ -60,13 +62,31 @@ pub struct DeviceProfile {
     pub calibration_record: Option<CalibrationRecord>,
     /// `[emulator] peer`: the model that stands in for the second CPU's mailbox, when the device has one.
     pub peer: Option<PeerModel>,
+    /// `[emulator] peer_window_fill`: the stock firmware's fill of the shared window, which stays until the peer's own program writes its words.
+    pub peer_window_fill: Option<PeerWindowFill>,
     /// `[emulator.peer_audio]`: where MAIN's own mixed output of the peer's voices is found, when the device has audio from its peer.
     pub peer_audio: Option<PeerAudio>,
+    /// `[adapter.peer_audio]`: the geometry of the peer receiver's mailbox and memory, which its link model (`dsp: 'link'`) answers from.
+    pub peer_wire: Option<PeerWireProfile>,
     /// `[emulator] led_protocol`: how the panel UART carries LED state. `Indexed` when absent.
     pub led_protocol: LedProtocol,
     /// `[emulator] instructions_per_second`: the device's default instruction rate of the emulated ColdFire core (core clock over the
     /// busy CPI of its MAIN). `None`: the emulator's base rate (one instruction per bus tick). `DIGI_CF_IPS` overrides it.
     pub instructions_per_second: Option<u64>,
+}
+
+/// `[adapter.peer_audio]` as far as the link model needs it: where the mailbox sits in the shared window and the sizes of the voice arena
+/// and the sample heap. The names are the device file's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct PeerWireProfile {
+    /// `peer_mailbox`: byte offset of the 512-byte mailbox in the window.
+    pub peer_mailbox: u32,
+    pub digital_tracks: u32,
+    pub voice_types: u32,
+    pub voice_stride: u32,
+    pub voice_code_bytes: u32,
+    pub pool_entries: u32,
+    pub heap_bytes: u32,
 }
 
 /// The DSP code channel of a device: the reserved L2 area and the frame tail the chunks ride in.
@@ -95,6 +115,17 @@ pub enum CalibrationRecord {
 pub enum PeerModel {
     MailboxResponder,
     Coldfire,
+}
+
+/// `[emulator] peer_window_fill`: `words` words of `word` at `offset` of the shared window, stored when the peer has booted (IRQ4 #1). The stock
+/// firmware leaves such a fill (0xBEEFBEEF) in the mailbox area until our peer program starts, so a MAIN-side reader sees a word that is not
+/// the peer's version for a while (finding 198).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeerWindowFill {
+    pub offset: u32,
+    pub words: u32,
+    pub word: u32,
 }
 
 /// `[emulator.peer_audio]`: MAIN mixes the peer's voices itself and streams the result to the converter by eDMA. The channel's TCD names the
@@ -131,7 +162,7 @@ impl DeviceProfile {
 }
 
 /// `[capabilities]`: closed sets of words (`dsp`: sharc | peer | none; `seal`: hmac | none; `sample_pool`: stock | ddr | none; `card`:
-/// path-fs | slots | none | unknown).
+/// path-fs | slots | none | unknown; `stock_drive`: stock | none, optional).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
@@ -139,6 +170,9 @@ pub struct Capabilities {
     pub seal: String,
     pub sample_pool: String,
     pub card: String,
+    /// `stock` | `none`; absent reads as empty (none).
+    #[serde(default)]
+    pub stock_drive: String,
 }
 
 /// `[container]`: section ids by role; roles a device lacks are absent. `readonly` sections are never changed.
@@ -148,6 +182,9 @@ pub struct ContainerProfile {
     pub main: u32,
     pub dsp: Option<u32>,
     pub cf2: Option<u32>,
+    /// The address the program of `cf2` loads at on its own CPU (patchkit `[container] cf2_base`; the emulator maps it itself).
+    #[serde(default)]
+    pub cf2_base: Option<u32>,
     pub fpga: Option<u32>,
     #[serde(default)]
     pub readonly: Vec<u32>,
@@ -172,9 +209,20 @@ pub struct PanelProfile {
     pub linear_channels: u8,
     pub encoders: u8,
     pub exceptions: BTreeMap<u8, (u8, u8)>,
+    /// The panel code of the key labelled "NO" in the device's key table (`devices/<stem>-leds.toml`, `[[key]]`); `None` when the
+    /// table has no such key.
+    pub no_code: Option<u8>,
 }
 
 impl PanelProfile {
+    /// The panel code of NO, which closes a dialog. An error when the device's key table has no NO key: a press must never fall back to
+    /// another device's code.
+    pub fn no_button(&self) -> Result<u8, String> {
+        self.no_code.ok_or_else(|| {
+            "the device's *-leds.toml has no [[key]] with label \"NO\"; auto-NO needs it".into()
+        })
+    }
+
     pub fn button(&self, code: u8) -> Option<(u8, u8)> {
         if code == 0 {
             return None;
@@ -314,6 +362,7 @@ struct SourceDocument {
 #[derive(Debug, Deserialize)]
 struct SourceAdapter {
     sample_pool: Option<SourcePool>,
+    peer_audio: Option<PeerWireProfile>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -330,6 +379,7 @@ struct SourceEmulator {
     board_revision: Option<u8>,
     calibration_record: Option<CalibrationRecord>,
     peer: Option<PeerModel>,
+    peer_window_fill: Option<PeerWindowFill>,
     peer_audio: Option<PeerAudio>,
     #[serde(default)]
     led_protocol: LedProtocol,
@@ -479,6 +529,7 @@ impl Registry {
                 board_revision: None,
                 calibration_record: None,
                 peer: None,
+                peer_window_fill: None,
                 peer_audio: None,
                 led_protocol: LedProtocol::default(),
                 instructions_per_second: None,
@@ -549,7 +600,9 @@ impl Registry {
                 board_revision: emulator.board_revision,
                 calibration_record: emulator.calibration_record,
                 peer: emulator.peer,
+                peer_window_fill: emulator.peer_window_fill,
                 peer_audio: emulator.peer_audio,
+                peer_wire: parsed.adapter.as_ref().and_then(|a| a.peer_audio),
                 led_protocol: emulator.led_protocol,
                 instructions_per_second: emulator.instructions_per_second,
             });
@@ -787,7 +840,51 @@ fn validate_panel(source: &str, panel: SourcePanel) -> Result<PanelProfile, Regi
         linear_channels: panel.linear_channels,
         encoders: panel.encoders,
         exceptions,
+        no_code: key_code(source, "NO")?,
     })
+}
+
+/// `[[key]]` rows of a `*-leds.toml`: the labels of the panel codes.
+#[derive(Debug, Deserialize)]
+struct SourceKeys {
+    #[serde(default)]
+    key: Vec<SourceKey>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SourceKey {
+    code: u8,
+    label: String,
+}
+
+/// The panel code of the key labelled `label` in the key table that belongs to the device file `source` (`<stem>.toml` has
+/// `<stem>-leds.toml`, embedded at build time); `None` when the device has no table or no such key.
+fn key_code(source: &str, label: &str) -> Result<Option<u8>, RegistryError> {
+    let stem = source
+        .rsplit(['/', '\\'])
+        .next()
+        .and_then(|file| file.strip_suffix(".toml"))
+        .unwrap_or(source);
+    let table = format!("{stem}-leds.toml");
+    let Some(&(_, text)) = KEY_TABLES.iter().find(|&&(name, _)| name == table) else {
+        return Ok(None);
+    };
+    let keys: SourceKeys = toml::from_str(text).map_err(|error| RegistryError::Parse {
+        source: table.clone(),
+        detail: error.to_string(),
+    })?;
+    let mut found = keys.key.iter().filter(|k| k.label == label);
+    let first = found.next();
+    if let (Some(first), Some(second)) = (first, found.next()) {
+        return invalid(
+            &table,
+            format!(
+                "duplicate [[key]] label \"{label}\": codes {} and {}",
+                first.code, second.code
+            ),
+        );
+    }
+    Ok(first.map(|k| k.code))
 }
 
 fn invalid<T>(source: &str, detail: impl Into<String>) -> Result<T, RegistryError> {

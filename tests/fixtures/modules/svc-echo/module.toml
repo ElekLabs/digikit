@@ -1,7 +1,7 @@
 [module]
 id = "test/svc-echo"
 version = "0.1.0"
-name = "Service command echo"
+name = "Command echo"
 category = "test"
 type = "raw"
 author = "digikit"

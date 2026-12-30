@@ -14,7 +14,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   NEGATIVE,
   conformMachine,
+  groupsWithoutResult,
   jobsFromEnv,
+  machineGroups,
   machineKey,
   machineLabel,
   machineSpecs,
@@ -24,7 +26,6 @@ import {
   type MachineSpec,
 } from '../src/index.ts';
 
-const GROUPS = ['limits', 'corners', 'modulation', 'long', 'retrigger', 'writes'];
 const MAX_SHOWN = 6;
 
 const wanted = new Set((process.env.DIGI_CONFORM_MODULES ?? '').split(',').filter(Boolean));
@@ -49,10 +50,13 @@ beforeAll(async () => {
 });
 
 if (specs.length > 0) {
+  // the groups are the ones each module's generated cases name (src/conform.ts machineGroups), so none can go unasserted
+  const groupsOf = new Map(specs.map((s) => [machineLabel(s), machineGroups(s)]));
+  const GROUPS = [...new Set([...groupsOf.values()].flat())];
   describe.each(GROUPS)('machine conformance, group %s', (group) => {
-    it.each(specs.map(machineLabel))('%s', (label) => {
+    it.each(specs.map(machineLabel).filter((l) => groupsOf.get(l)!.includes(group)))('%s', (label) => {
       const cases = reports.get(label)!.cases.filter((c) => c.group === group);
-      expect(cases.length, `${label}: no cases in group ${group}`).toBeGreaterThan(0);
+      expect(groupsWithoutResult([group], cases), `${label}: generated group has no result`).toEqual([]);
       const bad = cases.filter((c) => c.failure);
       if (bad.length) {
         const shown = bad

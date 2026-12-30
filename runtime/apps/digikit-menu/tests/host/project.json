@@ -1,0 +1,18 @@
+{
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkmenu-host",
+  "tags": [
+    "test-only"
+  ],
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/runtime/apps/digikit-menu/src/**/*",
+      "{workspaceRoot}/runtime/apps/ui-components/{src,focus}/**/*",
+      "{workspaceRoot}/runtime/core/include/**/*",
+      "{workspaceRoot}/runtime/platform/ui/include/**/*",
+      "{workspaceRoot}/runtime/platform/ui/host/tests/c/**/*",
+      "{workspaceRoot}/sdk/include/**/*",
+      "ccEnv"
+    ]
+  }
+}

@@ -52,7 +52,7 @@ and `core/sample-pool` reach `main` with that branch. Paths without a directory 
   (`apps/web/src/modules/dktransfer.ts:77` `groupOf`, `tools/device/dkmodule.py` `group_of`). **A `raw` machine would show under
   Tools.** This is the defect that the category field fixes.
 - The module gallery shows the manifest category (`apps/web/src/data/modules.ts:26` and `:87`, `apps/web/src/components/ModuleCard.tsx`).
-- `module:new` picks the folder from the type (`tools/patchkit/pk_new.py:28`, `KIND_DIRS`).
+- `module:new` picks the folder from the type (`tools/generators/module/module-folder.ts`).
 - `raw` in `docs/design/module-sdk.md` D2: "no contract, only the generic load checks, shown as unchecked in the menu". The badge is not
   built.
 
@@ -187,7 +187,7 @@ SELECT writes the selection record and loads nothing; RESTART applies it at the 
 
 - `mise run check:layers` runs `tools/nx/layercheck.mjs`. Rules: roles fit folders; content modules and apps include only their own
   files and the SDK (C `#include`, assembly `.include`, Rust `dkfw::`, Cargo path deps); built objects of apps and content modules import
-  only SDK symbols, never anchors; apps have no `[[op]]` or `[[claim]]`; `<dk/ui.h>` functions are SDK imports; no tracked file names a
+  only SDK symbols, never anchors; apps have no `[[op]]` or `[[claim]]`; `<dk/ui/ui.h>` functions are SDK imports; no tracked file names a
   user module (self-contained).
 - layercheck does not check the core layers against each other, or the `requires` graph.
 - Nx 22.7 runs the TypeScript host tests with a local cache and `affected` (`docs/plans/nx-pilot.md`). 8 projects, no tags, no boundary
@@ -351,14 +351,15 @@ A `raw` machine adds one line: `contract = "raw"`.
 ### 6.4 Files that change in step 1
 
 - patchkit: `packages/patchkit/src/module.rs` (the enum and the field), `packages/patchkit/src/dkm.rs` (the header, the contract check).
-- Python tools: `tools/patchkit/pk_new.py` (folder from the category), `tools/patchkit/pk_package.py`, `tools/device/dkmodule.py`
+- Generator: `tools/generators/module/module-folder.ts` (folder from the category).
+- Python tools: `tools/patchkit/pk_package.py`, `tools/device/dkmodule.py`
   (`group_of`), `tools/devtools/verify_route.py`, `tools/nx/layercheck.mjs`.
 - Web and desktop: `apps/web/src/modules/dktransfer.ts` (`groupOf`), `apps/web/src/transfer/transfer-core.ts`,
   `apps/web/src/data/modules.ts`, `apps/web/src/data/shipped.mjs`, `apps/web/src/components/ModuleCard.tsx`,
-  `apps/desktop/ui/src/memory-backend.ts` and its preview fixtures.
+  `apps/desktop/ui/src/memory/memory-backend.ts` and its preview fixtures.
 - Templates: `sdk/templates/*/module.toml`.
 - Manifests: the 9 content modules, every fixture in `tests/fixtures/modules/`, the 21 `core/*` modules (`type` removed).
-- Tests that pin the strings: `tests/patchkit/test_pk_new.py`, `tests/patchkit/test_pk_package.py`,
+- Tests that pin the strings: `tools/generators/module/tests/generator.test.ts`, `tests/patchkit/test_pk_package.py`,
   `tests/devtools/test_verify.py`, `tests/conformance/load.ts`.
 - Docs: `docs/MODULE-AUTHORING.md`, `docs/design/digikit-dkm.md`, `docs/design/module-sdk.md` (D2, D10).
 
@@ -746,7 +747,7 @@ None of them changes D1 to D24. They decide how much of the adapter layer can lo
 - **A boundary check** reads `nx graph --file` and the rules table, and reports each edge that breaks a rule, with file and line.
 - **TypeScript packages** get tags and the Oxlint boundary rule.
 - **layercheck keeps** the rules a graph cannot express: undefined symbols of built objects, apps without `[[op]]` and `[[claim]]`, the
-  self-contained rule, `<dk/ui.h>` imports.
+  self-contained rule, `<dk/ui/ui.h>` imports.
 - **layercheck adds:** the absolute-address check on content objects (7.2); no device-named include in a source (rule 7); capability
   folders do not use core internals (rule 3); `requires` as code dependencies (rule 6).
 - **The gap:** a number typed into a source instead of taken from TOML cannot be found reliably. Review and the AGENTS.md rule cover it;

@@ -1,8 +1,8 @@
 // The Firmware page's rules, without the screen: what the checks are called, when Flash is allowed, how a device is matched with an image,
 // how the progress reads, and what the device's answer after the restart means. Pure; apps/web/tests/firmware-core.test.ts. The page is
 // FirmwarePage.tsx, the run itself (sending, waiting for the restart) is firmware-flow.ts.
-import type { PreparedFlash } from '../patch/patchkit-core';
-import { deviceNameOf, deviceOfPort, isDeviceId, type DeviceId } from '../data/device-profiles';
+import type { PreparedFlash } from '../patch/patchkit-core.ts';
+import { deviceNameOf, deviceOfPort, isDeviceId, type DeviceId } from '../data/device-profiles.ts';
 
 export { deviceNameOf, isDeviceId, type DeviceId };
 
@@ -164,6 +164,10 @@ export const IDLE: FlashState = { phase: 'idle' };
 
 /** A run is in progress (Cancel is shown; nothing else may start). */
 export const running = (s: FlashState): boolean => s.phase === 'sending' || s.phase === 'rebooting';
+
+/** The image can still be taken back: nothing is committed (the RPC route commits after the device's check, the menu route with its last message). */
+export const canTakeBack = (s: FlashState): boolean =>
+  s.phase === 'idle' || (s.phase === 'sending' && !s.flashing && (s.unit === 'bytes' || s.sent < s.total));
 
 const THIN = ' ';
 /** 9812 as "9 812" (a thin space). */
@@ -383,22 +387,25 @@ function stepMarksMenu(i: FlashInputs): StepMark[] {
 // ---- recovery text (docs/PATCHING.md, "Recovery") ---------------------------------------------------------------------------
 
 export const RECOVERY_STEPS: string[] = [
-  'Power off. Hold FUNC and power on. The STARTUP menu comes from the bootloader, which digikit never changes.',
-  'Press TRIG 4 (OS UPGRADE). This path takes firmware over MIDI DIN only. USB MIDI is not available there, so connect a DIN MIDI interface to the device’s MIDI IN.',
-  'Send the stock .syx of the version that was on the device (choose it above and tick Restore stock, or use any MIDI SysEx sender). Wait until the device restarts.',
-  'If the device shows UPGRADE ABORTED, nothing was written: send again.',
+  'Power off the device.',
+  'Hold FUNC and power the device on. The STARTUP menu opens. It runs from the bootloader, which digikit never changes.',
+  'Press TRIG 4 (OS UPGRADE). This mode takes firmware over MIDI DIN only. USB MIDI does not work here.',
+  'Connect a DIN MIDI interface to the MIDI IN of the device.',
+  'Send the stock .syx file of the version that was on the device. Choose it above and tick Restore stock, or use any MIDI SysEx sender.',
+  'Wait until the device restarts.',
+  'If the device shows UPGRADE ABORTED, nothing was written. Send the file again.',
 ];
 
 /** The Prepare step of the RPC route: the device needs no menu. */
 export const PREPARE_STEPS_RPC: string[] = [
   'Connect the power adapter.',
-  'Keep the USB cable in until the device has restarted. The device does not need to be in any menu.',
+  'Keep the USB cable connected until the device has restarted. The device does not need to be in any menu.',
 ];
 
 export const PREPARE_STEPS: string[] = [
-  'On the device open SETTINGS > SYSTEM > OS UPGRADE. It shows WAITING FOR SYSEX.',
+  'On the device, open SETTINGS > SYSTEM > OS UPGRADE. The screen shows WAITING FOR SYSEX.',
   'Connect the power adapter.',
-  'Keep the USB cable in until the device has restarted.',
+  'Keep the USB cable connected until the device has restarted.',
 ];
 
 /** The seconds a send takes (the pace of the sender), for the line above the button. */

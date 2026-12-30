@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static worst-case stack depth of the functions in a patchkit object (`build/*.dko.json`).
+"""Static worst-case stack depth of the functions in a patchkit object (`build/*.dko.json`; core objects are not committed: `patchkit objects fetch OBJECT` makes the file first).
 
     uv run python -m tools.coldfire.frame_depth runtime/core/build/runtime.dko.json dkrt_load dkrt_unload ...
 
@@ -19,8 +19,10 @@ import argparse
 import json
 import re
 import sys
+from pathlib import Path
 
 from tools.coldfire.disasm import disasm
+from tools.patchkit import patchkit
 
 
 def _num(t: str) -> int:
@@ -115,7 +117,7 @@ def scan(sec: dict, relocs: list[dict]) -> Fn:
 
 
 def depths(path: str) -> tuple[dict[str, Fn], dict[str, str]]:
-    d = json.load(open(path))  # noqa: SIM115
+    d = json.loads(patchkit.checked_object(Path(path)).read_text())
     fns = {
         ".sec." + s["name"]: scan(s, d["relocs"])
         for s in d["sections"]

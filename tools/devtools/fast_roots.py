@@ -388,13 +388,17 @@ def patched_image_lines(device: str) -> str:
 
 
 def current_key(device: str, state: str = "first-boot") -> str:
-    from tools.devtools import emud_key
     from tools.emulator import coupled
 
     stock = ROOT / "firmware" / STOCK_SYX[device]
     if not stock.is_file():
         raise SystemExit(f"fast_roots: stock firmware {stock} is missing")
-    gen = emud_key.tree_files(coupled.generated(device))
+    gen_dir = coupled.generated(device)
+    if not gen_dir.is_dir():
+        raise SystemExit(f"fast_roots: generated core {gen_dir} is missing")
+    gen = {
+        p.relative_to(gen_dir).as_posix(): p for p in gen_dir.rglob("*") if p.is_file()
+    }
     return fixture_key(
         sha256_file(stock), tracked_files(), gen, state, patched_image_lines(device)
     )
@@ -408,7 +412,7 @@ def fixture_store(device: str) -> pathlib.Path:
 
 def ensure_fixture(device: str, state: str = "first-boot") -> tuple[object, str]:
     """(Fixture, key) of the current runtime in STATE; built on a cache miss by tools/devtools/runtime_fixture.ts."""
-    from tools.emulator import native_pgo
+    from tools.emulator import runtime_fixture
 
     key = current_key(device, state)
     store = fixture_store(device)
@@ -445,7 +449,7 @@ def ensure_fixture(device: str, state: str = "first-boot") -> tuple[object, str]
         from tools.devtools import verify_build
 
         verify_build.evict(store, key)
-    return native_pgo.load_fixture(device, final), key
+    return runtime_fixture.load_fixture(device, final), key
 
 
 def measure(

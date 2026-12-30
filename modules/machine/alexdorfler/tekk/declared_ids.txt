@@ -1,0 +1,7 @@
+machine tekk
+parameter tekk decay
+parameter tekk tone
+parameter tekk drive
+parameter tekk sub
+parameter tekk punch
+parameter tekk level

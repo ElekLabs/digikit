@@ -7,6 +7,13 @@ import { writeAudioComparison } from '../src/audio-artifact.ts';
 import { Raster } from '../src/plot.ts';
 import { qualityJson, qualityMarkdown, writeQualityReport, type QualityReport } from '../src/quality-report.ts';
 
+/** The first item, which the test needs to exist: a report without one fails here, naming what was missing. */
+function first<T>(items: readonly T[]): T {
+  const item = items[0];
+  if (item === undefined) throw new Error('the report has no first item');
+  return item;
+}
+
 it('renders the same findings and non-finite numbers in JSON and Markdown', () => {
   const location = { case: 'noise range', device: 'fx' };
   const report: QualityReport = {
@@ -106,7 +113,7 @@ it('exports portable comparison media while keeping case and source evidence ref
     expect(report.mediaDiagnostics).toBeUndefined();
     expect(files.markdown).toBeUndefined();
     expect(existsSync(path.join(out, 'quality.md'))).toBe(false);
-    const [comparison] = report.comparisons;
+    const comparison = first(report.comparisons);
     expect(comparison.file).toMatch(/^quality-media\/comparison-[a-f0-9]{64}\.json$/);
     expect(comparison.baseline.file).toBe("../be'fore).wav");
     expect(qualityMarkdown(report)).toContain("../be'fore%29.wav");
@@ -117,14 +124,14 @@ it('exports portable comparison media while keeping case and source evidence ref
     rmSync(baseline);
     expect(readFileSync(path.join(moved, comparison.file))).toEqual(comparisonBytes);
     expect(readFileSync(path.join(moved, comparison.baseline.wav!))).toEqual(baselineBytes);
-    expect(readFileSync(path.join(moved, comparison.plots[0]))).toEqual(
+    expect(readFileSync(path.join(moved, first(comparison.plots)))).toEqual(
       readFileSync(path.join(path.dirname(file), 'waveform.png')),
     );
     const html = readFileSync(path.join(moved, path.basename(files.html!)), 'utf8');
     expect(html).toContain('&lt;script&gt;evil()&lt;/script&gt;');
     expect(html).not.toContain('<script>evil()</script>');
     expect(html).toContain('src="./' + comparison.baseline.wav + '"');
-    expect(html).toContain('src="./' + comparison.plots[0] + '"');
+    expect(html).toContain('src="./' + first(comparison.plots) + '"');
     expect(html).toContain('href="./../be&#39;fore).wav"');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -191,7 +198,7 @@ it('retains available evidence when optional comparison media is missing', async
       expect.stringContaining('Restore the saved file or regenerate its comparison.'),
     ]);
     expect(report.comparisons[0]).toMatchObject({ candidate: { file: '../after.wav' }, plots: [] });
-    expect(report.comparisons[0].candidate.wav).toBeUndefined();
+    expect(first(report.comparisons).candidate.wav).toBeUndefined();
     expect(readFileSync(files.html!, 'utf8')).toContain('Media diagnostics');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -231,16 +238,16 @@ it('omits a valid PNG replaced after comparison and accepts legacy comparisons',
     const wav = path.join(dir, 'audio.wav');
     writeFileSync(wav, wavBytes(Array(64).fill(0), FS));
     const { file, report: comparison } = writeAudioComparison(wav, wav, path.join(dir, 'comparison'));
-    writeFileSync(path.join(path.dirname(file), comparison.plots[0]), new Raster(1, 1).png());
+    writeFileSync(path.join(path.dirname(file), first(comparison.plots)), new Raster(1, 1).png());
     const { report } = await writeQualityReport('test/no-such-module', dir, [file], new Set(['html']));
-    expect(report.comparisons[0].plots).toEqual([]);
+    expect(first(report.comparisons).plots).toEqual([]);
     expect(report.mediaDiagnostics).toEqual([expect.stringContaining('PNG hash does not match the saved evidence.')]);
 
     const legacy = JSON.parse(readFileSync(file, 'utf8'));
     delete legacy.plotSha256;
     writeFileSync(file, JSON.stringify(legacy));
     const result = await writeQualityReport('test/no-such-module', dir, [file], new Set(['html']));
-    expect(result.report.comparisons[0].plots).toHaveLength(1);
+    expect(first(result.report.comparisons).plots).toHaveLength(1);
     expect(result.report.mediaDiagnostics).toBeUndefined();
   } finally {
     rmSync(dir, { recursive: true, force: true });

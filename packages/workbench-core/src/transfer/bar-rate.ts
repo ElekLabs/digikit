@@ -1,6 +1,6 @@
 // The speed of the progress bar as reactive code (tests: apps/desktop/ui/tests/bar-rate.test.ts, which runs Solid). Call it in a component.
 import { createEffect, createSignal, on, onCleanup, type Accessor } from 'solid-js';
-import { createRate } from './rate-core';
+import { createRate } from './rate-core.ts';
 
 /**
  * The bar's speed. Every change of `getSent` is a sample; a ticker lets the number fall when the reports stop. The samples start over when

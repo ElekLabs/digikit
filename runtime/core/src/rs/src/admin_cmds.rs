@@ -1,16 +1,16 @@
 //! The upload commands about the runtime itself: INFO, SETTINGS, FAULT and RESTART (with the pending restart that `restart_poll` runs).
 
-use dkrt_abi::platform::Platform;
+use crate::platform::{rd32, tx_in_flight, wr32};
+use crate::store_cmds::state;
 use crate::store_writer::{self as sw};
 use crate::store_writer::{copy, free_bytes};
-use crate::platform::{rd32, tx_in_flight, wr32};
+use crate::transport::MAX_CHUNK;
+use crate::transport::*;
 use crate::{boot, card, dlog};
 use core::ptr::addr_of_mut;
+use dkrt_abi::platform::Platform;
 use dkrt_sdk::proto::*;
-use dkrt_sdk::{logk, OK, RUNTIME_VERSION, BOOT_ROWS};
-use crate::transport::*;
-use crate::transport::MAX_CHUNK;
-use crate::store_cmds::state;
+use dkrt_sdk::{logk, BOOT_ROWS, OK, RUNTIME_VERSION};
 
 pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     let st = state(buf);
@@ -31,7 +31,11 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
         | if sw::is_open() { 2 } else { 0 }
         | if card::writable() { 0 } else { 4 }
         | if dlog::sink_present() { 8 } else { 0 }
-        | if crate::fault::seen().found != 0 { 16 } else { 0 };
+        | if crate::fault::seen().found != 0 {
+            16
+        } else {
+            0
+        };
     *rb.add(16) = flags as u8;
     // the log range (bytes 17 to 24) stays zero: the log is the debug module's, whose LOG command has the range
     wr32(rb.add(17), 0);
@@ -41,13 +45,42 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     // the firmware identity of the image (the key of the port file), when the image has it
     let fw_id = dkrt_abi::fw_id::image_fw_id(&crate::platform::RealPlatform);
     let fw_cap = if fw_id.is_some() { CAP_FW_ID } else { 0 };
-    let log_caps = if dlog::sink_present() { CAP_LOG | CAP_PEEK | CAP_LOGCFG } else { 0 };
+    let log_caps = if dlog::sink_present() {
+        CAP_LOG | CAP_PEEK | CAP_LOGCFG
+    } else {
+        0
+    };
     let module_ui_cap = if crate::hooks::command_flags(CMD_MODULE_UI).is_some() {
         CAP_MODULE_UI | CAP_MODULE_QUERIES
     } else {
         0
     };
-    wr32(rb.add(29), log_caps | CAP_SELECT | CAP_RESTART | CAP_MODULES | CAP_CAPACITY | CAP_POOLS | CAP_READ | CAP_VERIFY | CAP_SERVICE_CMDS | CAP_FOLDERS | CAP_SETTINGS | CAP_FILEHASH | CAP_RENAME | CAP_READBACK | CAP_LOADS | CAP_SVC_ABI | CAP_RELOAD | CAP_LIVE | CAP_MODULE_SECTIONS | CAP_SERVICE_LIST | CAP_PAGED_LISTS | module_ui_cap | fw_cap);
+    wr32(
+        rb.add(29),
+        log_caps
+            | CAP_SELECT
+            | CAP_RESTART
+            | CAP_MODULES
+            | CAP_CAPACITY
+            | CAP_POOLS
+            | CAP_READ
+            | CAP_VERIFY
+            | CAP_SERVICE_CMDS
+            | CAP_FOLDERS
+            | CAP_SETTINGS
+            | CAP_FILEHASH
+            | CAP_RENAME
+            | CAP_READBACK
+            | CAP_LOADS
+            | CAP_SVC_ABI
+            | CAP_RELOAD
+            | CAP_LIVE
+            | CAP_MODULE_SECTIONS
+            | CAP_SERVICE_LIST
+            | CAP_PAGED_LISTS
+            | module_ui_cap
+            | fw_cap,
+    );
     // appended after the capability bits: the id of the flashed image (patchkit stamps it; zeros when there is none)
     let id = crate::platform::image_id();
     let mut i = 0;
@@ -159,7 +192,12 @@ pub(crate) unsafe fn cmd_fault(seq: u32, body: *const u8, blen: usize) -> i32 {
 /// (`safe_mode::package_written_with`, the call that writing `digikit/system.dksp` makes too). No body. Status: 0, `E_STATE` while an upload is open or a store
 /// operation is in flight, `E_INUSE` when the card is not writable (a counter that cannot be written is not cleared either).
 pub(crate) unsafe fn cmd_retry(seq: u32) -> i32 {
-    reply(CMD_RETRY, seq, retry_with(&crate::platform::PLATFORM, card::writable()), 0)
+    reply(
+        CMD_RETRY,
+        seq,
+        retry_with(&crate::platform::PLATFORM, card::writable()),
+        0,
+    )
 }
 
 /// RETRY's work on the platform `p`: the status `cmd_retry` replies with.
@@ -203,8 +241,12 @@ pub unsafe fn restart_poll() {
     let drained = matches!(tx_in_flight(), Some(0));
     if (drained && RESTART_WAIT > 3) || RESTART_WAIT > RESTART_TICKS_MAX {
         RESTART_WAIT = 0;
-        let r = crate::api::dkrt_restart();
-        dlog::ev(logk::UPLOAD, logk::F_ERROR, [CMD_RESTART as u32, r as u32, 0, 0, 0]);
+        let r = crate::api::restart_for(crate::restart_note::REASON_HOST);
+        dlog::ev(
+            logk::UPLOAD,
+            logk::F_ERROR,
+            [CMD_RESTART as u32, r as u32, 0, 0, 0],
+        );
     }
 }
 

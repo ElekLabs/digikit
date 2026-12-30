@@ -1,12 +1,13 @@
 // What counts as a unit-test source: it holds tests, not the product, so an edit of it selects no device or conformance test.
 // The rule is data, config/test-source-patterns.json, and this file is its one TS reader: it derives the Nx globs and the name
-// test, and it owns the cfg(test) guard. The other readers are tools/devtools/emud_key.py and
-// packages/patchkit/src/build/test_source.rs. The `production` input of nx.json is static JSON and is checked against `testSourceGlobs`
+// test, and it owns the cfg(test) guard. The other readers are tools/nx/emud-key.mjs and
+// packages/patchkit-build/src/build/test_source.rs. The `production` input of nx.json is static JSON and is checked against `testSourceGlobs`
 // by tools/nx/check-keys.mjs (the `device-keys` target).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { growth } from '../lint/ratchet.mjs';
 
 export const TEST_SOURCES = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../config/test-source-patterns.json', import.meta.url)), 'utf8'),
@@ -30,6 +31,16 @@ export const isTestSource = (rel) => {
     (name.endsWith('.rs') && TEST_SOURCES.rust_files.some((p) => nameMatches(p, name)))
   );
 };
+
+// Fixed here, not in the JSON above (every Rust build and the daemon key hash that file): the folders of the rig and the harness, and the test file names.
+const TEST_CODE_ROOTS = ['packages/test-support/', 'packages/sharc-rig-kit/'];
+const TEST_CODE_FILES = ['*.test.ts', '*.test.mjs'];
+/** A file named like a test (`*.test.ts`, `*.test.mjs`), by path. */
+export const isTestFileName = (path) => TEST_CODE_FILES.some((pattern) => nameMatches(pattern, basename(path)));
+/** Test code, by path (repository-relative): a unit-test source, a file of the harness (`TEST_CODE_ROOTS`) or a file named like a test.
+ * The one definition the gate reads: a change to test code selects its own unit and contract tests and the device test files that changed, never the basic device check. */
+export const isTestCode = (path) =>
+  isTestSource(path) || TEST_CODE_ROOTS.some((root) => path.startsWith(root)) || isTestFileName(path);
 
 /** The exclusion globs of the rule below `base` (for example `!{projectRoot}`): one per test directory, one for the file names.
  * `ext` narrows the directory globs to a file extension (`.rs`); the name glob is Rust only. */
@@ -75,7 +86,7 @@ export const unguardedTestSources = (workspaceRoot, files) => {
     const found = parents.flatMap((p) => declarations(readFileSync(p, 'utf8'), name));
     return found.length > 0 && found.every((attrs) => attrs.some((a) => CFG_TEST.test(a)));
   };
-  return files.filter((rel) => rel.endsWith('.rs') && !inTestDir(rel) && isTestSource(rel) && !guarded(rel)).sort();
+  return files.filter((rel) => rel.endsWith('.rs') && !inTestDir(rel) && isTestSource(rel) && !guarded(rel)).toSorted();
 };
 
 /** The Rust files git tracks below `workspaceRoot`: the same set the Nx input `**\/*.rs` sees (ignored trees left out). */
@@ -114,6 +125,16 @@ export const hasRustTests = (workspaceRoot, root) =>
     .filter(Boolean)
     .some((f) => rustTestsOf(readFileSync(join(workspaceRoot, f), 'utf8')).length > 0);
 
+const INLINE_TEST_MODULE = /^\s*(?:pub(?:\([a-z]+\))?\s+)?mod\s+(?:\w+_)?tests\s*\{/m;
+
+/** The product Rust files that hold an inline test module body (`mod tests { .. }`, `mod x_tests { .. }`): its text is hashed into the
+ * object source hash of its crate, so a test edit regenerates objects. Tests live in `<file>/tests.rs` behind `#[cfg(test)] mod tests;`.
+ * `config/inline-tests-baseline.json` lists the files not yet moved (it only shrinks). */
+export const inlineTestModules = (workspaceRoot, files) =>
+  files
+    .filter((rel) => !isTestSource(rel) && INLINE_TEST_MODULE.test(readFileSync(join(workspaceRoot, rel), 'utf8')))
+    .toSorted();
+
 // CLI (the `test-source` target of the workspace project): list the unguarded Rust test sources and fail.
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--check')) {
   const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -124,4 +145,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes(
     process.exit(1);
   }
   console.log('test-source: every Rust test source is behind cfg(test)');
+
+  const baseline = JSON.parse(readFileSync(join(root, 'config/inline-tests-baseline.json'), 'utf8')).files;
+  const files = trackedRustFiles(root);
+  const inline = inlineTestModules(root, files);
+  const grown = growth(root, 'config/inline-tests-baseline.json', (j) => j.files);
+  const fresh = inline.filter((f) => !baseline.includes(f));
+  const stale = baseline.filter((f) => !inline.includes(f));
+  if (fresh.length > 0 || stale.length > 0 || grown.length > 0) {
+    for (const f of grown)
+      console.error(`  ${f}: joined config/inline-tests-baseline.json since the merge-base; the baseline only shrinks`);
+    for (const f of fresh)
+      console.error(`  ${f}: inline test module: move it to <file>/tests.rs behind #[cfg(test)] mod tests;`);
+    for (const f of stale)
+      console.error(`  ${f}: no inline test module any more: remove it from config/inline-tests-baseline.json`);
+    console.error('test-source: inline test modules in product files (they change the object source hash)');
+    process.exit(1);
+  }
+  console.log(`test-source: no new inline test module (${baseline.length} in the baseline)`);
 }

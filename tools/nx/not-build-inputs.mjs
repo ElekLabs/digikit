@@ -1,9 +1,9 @@
 // The files that no build reads: unit-test sources, Markdown, Nx project files and service surface baselines (surface.toml). One list of negated globs, appended to the inputs
 // of the targets that build (CLIs, the daemons, the core objects and packs) and of the suites downstream of them, so an edit of such a
 // file re-keys no build and selects no device or emulator suite. Proof of what a build reads: the cargo dep-info check
-// (`node tools/nx/cargo-depfiles.mjs`), packages/patchkit/build.rs (its source hash skips `tests`), and the patchkit build,
+// (`node tools/nx/cargo-depfiles.mjs`), packages/patchkit-firmware/build.rs (its source hash skips `tests`), and the patchkit build,
 // which takes its sources from `module.toml` and `#include` (tools/nx/pack-inputs.mjs).
-// tools/devtools/emud_key.py (`is_not_build_input`) leaves out the same files from the daemon content key.
+// tools/nx/emud-key.mjs (`isNotBuildInput`) leaves out the same files from the daemon content key.
 import { testSourceGlobs } from './test-source.mjs';
 
 // Where a test directory is a unit-test source. The top-level `tests/` holds fixtures that builds do read (path dependencies of
@@ -11,7 +11,10 @@ import { testSourceGlobs } from './test-source.mjs';
 export const TEST_ROOTS = '{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}';
 
 /** Basename patterns of the files no build reads: Markdown and service surface baselines. `*.x` is a suffix, any other name is exact. */
-const NOT_BUILD_NAMES = ['*.md', 'surface.toml'];
+// The provenance sidecar of an object (`x.dko.prov.json`: the hash of its sources and the compiler flags) is no input of a key; the object holds only content.
+// Nor is its names sidecar (`x.dko.names.json`: the compiler's names of a canonical Rust object), nor its origin note (`x.dko.origin.json`: from which
+// sources the file on disk was built, tied to the file's own hash).
+const NOT_BUILD_NAMES = ['*.md', 'surface.toml', '*.dko.prov.json', '*.dko.names.json', '*.dko.origin.json'];
 
 /** Markdown and service surface baselines (surface.toml): no build reads them. */
 export const notBuildFiles = (prefix) => NOT_BUILD_NAMES.map((name) => `!${prefix}/**/${name}`);
@@ -33,6 +36,18 @@ export const NOT_TEST_NAMES = testSourceGlobs(TEST_ROOTS).filter((g) => !g.inclu
 
 /** A build input list leaves out the test directories as well (the `tests` entry of config/test-source-patterns.json). */
 export const NOT_BUILD_INPUTS = [...testSourceGlobs(TEST_ROOTS), ...NOT_DOCS_OR_CONFIG];
+
+/** The key files `patchkit:cli` writes beside the binary (one per device, the narrow key of a live device test). No build reads them. */
+export const PATCHKIT_KEY_FILES = 'dist/bytes/patchkit-test-*.key';
+
+/**
+ * The outputs of the tasks a build runs after (the patchkit binary, the objects it reads, the packs): every output but the key files. A task
+ * that runs the patchkit binary hashes the binary and what it reads, not the sources the binary was built from: a rebuild that writes the
+ * same bytes leaves the key alone, and a changed binary moves every build. The key files are outputs of the same `patchkit:cli` task and
+ * hold the source list of the patchkit build, so `**\/*` would move every build on a comment in a host-only file. An output that a build
+ * reads and no pattern here names cannot be missed: the pattern is "everything" but the key files.
+ */
+export const BUILD_DEP_OUTPUTS = { dependentTasksOutputFiles: `!${PATCHKIT_KEY_FILES}`, transitive: true };
 
 /** A suite that reads the data of a project's `tests/` directory leaves out the names, the Markdown and the project files. */
 export const NOT_SUITE_INPUTS = [...NOT_TEST_NAMES, ...NOT_DOCS_OR_CONFIG];

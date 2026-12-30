@@ -7,7 +7,7 @@ import { test } from 'vitest';
 
 const devices = registry();
 const session = (dev: FakeDevice) => new DkSession(dev, { timeoutMs: 20, retries: 0 });
-const first = devices.devices[0]!;
+const first = devices.devices[0];
 
 // The fake's INFO reports one fixed port id for every device, so a matching id here comes from Ping.
 test('every registry device is identified by its Ping name, with the runtime', async () => {

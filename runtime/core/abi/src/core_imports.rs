@@ -9,6 +9,7 @@
 //! (`extern "C"` and Rust on both sides).
 //!
 //! This file is one of the boundary files `patchkit gen` hashes into `SVC_ABI`: any change here changes the fingerprint.
+pub use crate::core_api::ModuleFn;
 pub use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 pub use dkrt_sdk::DkrtLive;
 
@@ -20,8 +21,8 @@ macro_rules! core_imports {
         $crate::core_table_imports! { $m, {
             // ---- the registry's rows
             fn dkc_boot_index() -> u32;
-            // `out` points at 8 words; the count of keys written
-            fn dkc_keys_of(at: u32, service: u32, kind: u32, out: *mut u32) -> u32;
+            // `out` points at `len` bytes; the count of items written (0: none, nothing written), or `ITEMS_TOO_SMALL` when `len` is too small (nothing written)
+            fn dkc_header_items(at: u32, tag: u32, out: *mut u8, len: u32) -> u32;
             // `out` points at 32 bytes
             fn dkc_legacy_state(out: *mut u8);
             fn dkc_legacy_state_clear() -> i32;
@@ -39,11 +40,16 @@ macro_rules! core_imports {
             fn dkc_irq_mask() -> u32;
             fn dkc_irq_restore(sr: u32);
             // ---- settings
-            fn dkc_settings_get(key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
-            fn dkc_settings_put(key: *const u8, key_len: u32, value: *const u8, value_len: u32) -> i32;
+            // `scope` is a `Scope` code; `get` and `get_from` give the length or a refusal's status, `put` 0 or one
+            fn dkc_settings_get(owner: *const $crate::settings_owner::Owner<'static>, key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
+            fn dkc_settings_get_from(scope: u32, owner: *const $crate::settings_owner::Owner<'static>, key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
+            fn dkc_settings_put(scope: u32, owner: *const $crate::settings_owner::Owner<'static>, key: *const u8, key_len: u32, value: *const u8, value_len: u32) -> i32;
             // ---- log and source: `args` points at five words
             fn dkc_log(kind: u16, flags: u16, args: *const u32);
             fn dkc_current_source() -> u8;
+            fn dkc_load_generation(owner: u8) -> u16;
+            // `f` is a callback of the module `owner` loaded at `generation`: `OK`, or `E_NOT_FOUND` for an owner that is not loaded or was loaded again since
+            fn dkc_call_module(owner: u8, generation: u16, f: $crate::core_imports::ModuleFn, arg: *mut u8, index: u32) -> i32;
             // ---- jobs
             fn dkc_job_post(owner: u8, step: Option<$crate::core_imports::JobStepFn>, done: Option<$crate::core_imports::JobDoneFn>, ctx: *mut u8) -> i32;
             fn dkc_job_cancel(owner: u8, id: u32) -> i32;
@@ -83,9 +89,29 @@ macro_rules! core_imports {
             fn dkc_panic() -> !;
             // ---- appended: reload the loaded module `id` (`id_len` bytes) when possible, whether it opened its settings or not (`CoreApi::reload_when_possible`)
             fn dkc_reload_when_possible(id: *const u8, id_len: u32);
+            // ---- appended: the directory and the binding list (`CoreApi::bindings_revision`, `bindings`, `action`, `fire`; the module and item words are the two ids of a `TargetId`)
+            fn dkc_bindings_revision() -> u32;
+            // `out` points at `cap` rows; the count copied, or a negative status.
+            fn dkc_bindings(kind: u32, from: u32, out: *mut $crate::binding::BindingRow, cap: u32) -> i32;
+            fn dkc_action(module: u32, item: u32, out: *mut $crate::binding::ActionInfo) -> i32;
+            fn dkc_fire(module: u32, item: u32, index: u32, down: bool) -> i32;
+            // ---- appended: `CoreApi::actions`. `out` points at `cap` rows; the count copied, or a negative status.
+            fn dkc_actions(from: u32, out: *mut $crate::binding::ActionRow, cap: u32) -> i32;
+            // ---- appended: the entries of a module's declaration (`CoreApi::declared_machine` and its siblings). `kind` is a `declared::kind`; `out` points at the `Declared*` of that kind.
+            fn dkc_declared(owner: u32, kind: u32, index: u32, out: *mut u8) -> i32;
+            // ---- appended: `CoreApi::track_type`.
+            fn dkc_track_type(track: u32) -> i32;
+            // ---- appended: `CoreApi::parameter_code`: the module's and the parameter's id as numbers
+            fn dkc_parameter_code(module: u32, item: u32, track: u32) -> i32;
             // Called in `init` after `Provider::start`, beside `dk_service_declare_hook`: a patch the service takes, `len` (1, 2 or 4) bytes of `value` (big-endian, the low bytes) at the
             // patch site `site` (the `name_hash` of the `[[patch]]` name). The values are run-time facts (table addresses, counts), so they come from `start`, not from the file. A status.
             fn dk_service_declare_patch(ctx: *mut u8, site: u32, value: u32, len: u32) -> i32;
+            // ---- appended: `CoreApi::call_module_args`: `args` points at `count` words
+            fn dkc_call_module_args(owner: u8, generation: u16, f: *const (), args: *const *const u8, count: u32) -> i32;
+            // ---- appended: `CoreApi::module_title`. `out` points at `dkheader::DISPLAY_NAME_BYTES` bytes
+            fn dkc_module_title(owner: u8, out: *mut u8) -> bool;
+            // ---- appended: `CoreApi::module_changes_pending`: 1 or 0
+            fn dkc_module_changes_pending() -> u32;
         } }
     };
 }

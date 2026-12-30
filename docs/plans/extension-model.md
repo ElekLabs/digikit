@@ -53,7 +53,7 @@ Facts from the code on `int/shared-gate`. Paths are relative to the repository r
   checks capacity (`take_fit`, `plan.rs:263`).
 - The loader refuses a content module with HOOKS, PROVIDES, KINDS or SLOTS (`loader/role.rs`, `role_ok`; E3 added KINDS and SLOTS).
 - Sticky numbers: `dkrt_sdk::sticky` (`modules/core/runtime/sdk/src/sticky.rs`) assigns machine type numbers from machine keys and keeps them
-  in the settings key `machines.types` (8 words) across boots (`modules/core/services/machines/src/assign.rs`). It is written for machine
+  in the settings key `machines.types` (8 words) across boots (`modules/core/services/machines/src/type_numbers.rs`). It is written for machine
   types only (`in_range`). `resolve` answers only from the boot's `settle` table (`assign.rs:151-165`); outside a load `boot_index` is
   `u32::MAX` (`runtime/abi/src/core_api.rs:26-28`). A full map evicts an entry and reuses its number (`sticky.rs:168-187`).
 - Undo by owner already exists on both sides:
@@ -711,10 +711,10 @@ Status: built (branch e5b/fx-teardown). Host checks green; the device tests are 
    shape module was refused with `E_TYPE_USED` because the old shapes were still in the table).
 5. `E_FX_ID_DUP` (now a reserved code, never returned) and the lfo number check with its `E_TYPE_USED` path are deleted, with the fx commit's remembered effect ids and the refusal-table row of `E_FX_ID_DUP`.
    `E_TYPE_USED` stays for machines. The lfo `apply` keeps a cheap slot-owner check as defence in depth: it does not overwrite a slot another module holds (the module being reloaded excluded).
-6. The 20-cycle soak is the full-tier setting of the existing soaks. The project round trip is `reload-project.device.test.ts` (DT2): save a project with the machine, reload it, load the project, the same sound.
+6. The series of 20 reloads is the full-tier setting of `reload-bookkeeping.device.test.ts`, which also has the project round trip (DT2): save a project with the machine, reload it, load the project, and the track holds the machine again.
 7. Reload that needs a service that is not loaded: replaced by port file step 3 (slot fill); E5 and E5c refuse with `E_MISSING`. The installer's run-time hook writes of the first plan are not built.
 8. The soak's pitch switch: `tests/regression/runtime/module-variant.ts` packs two builds of `test/sine` that differ in one constant (the DSP phase increment, one octave; same module id and keys) from a copy of the module
-   directory (`patchkit pack --manifest`); the soak in `reload.device.test.ts` puts them on the card alternately, reloads with a note held and checks the pitch of the new note each cycle.
+   directory (`patchkit pack --manifest`); `reload.device.test.ts` reloads from one to the other with a note held and checks the pitch of the new note (a soak of five cycles until 2026-12-28; the series of reloads is in `reload-bookkeeping.device.test.ts`, without the DSP).
 
 Device proof (not run; one gate on both devices, with the go of the owner): `core/runtime-tests:test-device--reload-fx` (DT2 and DN2: master-route level, knob value, swap windows, page open, send bus), `core/runtime-tests:test-device--reload`
 (the pitch soak is new), `core/runtime-tests:test-device--reload-project--dt2`, `core/runtime-tests:test-device--reload-menus` (`test/entry-demo` builds a menu object; the key path to its settings page is a guess: one `dk:dev` screenshot first), then `core/runtime-tests:test-device--live` and the subset `S:machines C:loading` with gate-smoke and gate-pins, because the image
@@ -1044,7 +1044,7 @@ runtime-and-services.md.
 | 7 | E5d MISSING and silent for an absent machine module | E5b, E5c-2, lane P contract case | DT2 rig silence case, one unload test per device, subset | machines built on branch e5d/missing (host tests done, device test written, not run); E5d-fx follows |
 | 7 | E5c-2 MODULES applies live (menu) | E5c-1 | menu device test, subset | active: branch e5c/menu-live (host tests and checks done; the device test is written, not run) |
 | 8 | E6 LFO shapes | E0b, E3, E4 | lfo test plus subset | done: PR #612 (test image fix for the refusal test: PR #613) |
-| 8 | Service record validators | E3 | none | done: PR #614. `validate_records` is a required method of the `Service` trait (ABI word changed); every service implements it; `patchkit records --check` runs the owning service's validator (patchkit feature `record-rules`, CLI only) |
+| 8 | Service record validators | E3 | none | done: PR #614. `validate_records` is a required method of the `Service` trait (ABI word changed); every service implements it; `patchkit-tools records --problems` runs the owning service's validator (patchkit feature `record-rules`, CLI only) |
 | 8 | LFO shape template and first module | E6 | lfo test | done: PR #618: module kind `lfo-shape` (`mise run module:new -- lfo-shape AUTHOR/NAME`, `sdk/templates/lfo-shape`; `module:check` runs the service validator), module `digikit/lfo_shapes_1` with 7 shapes (STP4 PULS HSIN ABSN SOFT DUCK WOBL), Transfer group "LFO shapes"; `mise run lfo:report -- <author/name>` measures each shape's output on the emulator (DN2 report: all seven shapes OK) |
 | 8 | Boot window | none | none | done: PR #611, #613 |
 | 8 | Taxonomy and card layout | - | none | done: docs/design/taxonomy.md |

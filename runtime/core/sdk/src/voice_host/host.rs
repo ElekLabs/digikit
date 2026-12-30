@@ -44,7 +44,10 @@ impl VoiceHost {
             table.add(4).cast::<u16>().read(),
             table.add(6).cast::<u16>().read(),
         );
-        if major != MAJOR || minor < MINOR {
+        // MINOR is 0 today: the comparison is the contract (a table older than this minor is refused) once it is raised
+        #[allow(clippy::absurd_extreme_comparisons)]
+        let too_old = minor < MINOR;
+        if major != MAJOR || too_old {
             return Err(E_CONTRACT);
         }
         if (head.add(2).read() as usize) < core::mem::size_of::<Table>() {

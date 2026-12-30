@@ -2,10 +2,11 @@
 //! of them. The core calls them through its own `hooks.rs` and names nothing of this folder; `install` gives it the table once, in `init_once`, and runs the package's
 //! own first-use setup. A function with the right C signature is in the table as it is; the others have a thunk here.
 
+use crate::package::module_scope::ModuleScope;
 use crate::package::resident;
 use crate::package::{
-    commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, reload, scan,
-    settings_overlay, settings_reload,
+    commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, parameters,
+    reload, scan, settings_overlay, settings_reload,
 };
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::hooks::*;
@@ -65,6 +66,18 @@ pub(crate) static HOOKS: PackageHooks = PackageHooks {
     ui: UiHooks {
         settings_rows: Some(crate::package::menu::dk_app_settings_rows),
         record_name: Some(record_name),
+        text_page: TextPageHooks {
+            slot_bytes: Some(dkrt_menu_list::TextSlot::bytes),
+            init: Some(dkrt_menu_list::TextSlot::init),
+            rows: Some(dkrt_menu_list::TextSlot::rows),
+            to_top: Some(dkrt_menu_list::TextSlot::to_top),
+            top: Some(dkrt_menu_list::TextSlot::top),
+            key: Some(dkrt_menu_list::TextSlot::key),
+            turn: Some(dkrt_menu_list::TextSlot::turn),
+        },
+    },
+    provider_command: ProviderCommandHooks {
+        command: Some(provider_command),
     },
 };
 
@@ -74,6 +87,7 @@ pub(crate) unsafe fn attach(
     table: &'static ResidentTable,
 ) -> Result<&'static PackageHooks, Refusal> {
     resident::install(table)?;
+    loader::locate();
     // the core's directory of the package statics that host tools read: the package has no symbol in the image
     crate::package::host_dir::publish_all();
     Ok(&HOOKS)
@@ -115,6 +129,8 @@ unsafe extern "C" fn tick(phase: u32) {
         files::tick();
     } else if phase == tick_phase::MODULES {
         entry::tick_all();
+        // after the modules: what they set this pass is drawn once
+        parameters::flush();
     } else {
         handlers::services().tick(phase);
     }
@@ -158,18 +174,16 @@ unsafe extern "C" fn command_run_registered(
     match module_cmds::begin_cmd(cmd as u8) {
         Err(()) => E_BUSY, // its module is being reloaded: the host asks again
         Ok(Some((h, owner))) => {
-            let prev = if owner != 255 && owner > 0 {
-                crate::package::resident::dlog::enter_module(
+            let handler = || h(cmd, seq, body, blen, out);
+            let r = if owner != 255 && owner > 0 {
+                ModuleScope::run(
                     owner as usize - 1,
                     crate::package::resident::dlog::PHASE_CALLBACK,
+                    handler,
                 )
             } else {
-                0
+                handler()
             };
-            let r = h(cmd, seq, body, blen, out);
-            if owner != 255 && owner > 0 {
-                crate::package::resident::dlog::leave_module(prev);
-            }
             // counted since `begin_cmd`: a reload of the module waits for it
             module_cmds::end_cmd(owner);
             r
@@ -302,6 +316,34 @@ unsafe extern "C" fn overlay_remove(
 }
 
 // ---- providers -----------------------------------------------------------------------------------------------------------
+
+/// The command of `provider`: the loader says whether the provider is up at that version, then its row runs the operation on its owner.
+unsafe extern "C" fn provider_command(
+    provider: u32,
+    minimum: u32,
+    op: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> i32 {
+    if let Err(code) = loader::resident_command(provider, minimum) {
+        return code;
+    }
+    let slice = |p: *const u8, n: u32| {
+        if n == 0 {
+            &[][..]
+        } else {
+            core::slice::from_raw_parts(p, n as usize)
+        }
+    };
+    let reply = if reply_size == 0 {
+        &mut [][..]
+    } else {
+        core::slice::from_raw_parts_mut(reply, reply_size as usize)
+    };
+    handlers::services().command(provider, op, slice(request, request_size), reply)
+}
 
 unsafe extern "C" fn provider_query(provider: u32, minimum: u32, out: *mut u32) -> i32 {
     match loader::resident_query(provider, minimum) {

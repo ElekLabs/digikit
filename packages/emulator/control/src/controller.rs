@@ -37,7 +37,7 @@ use crate::{
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
         self, Chunk, Engine, EngineError, EngineEvent, EnvPaths, JobDone, PHASE_COLDFIRE,
-        PHASE_DSP, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
+        PHASE_DSP, PHASE_WAITING, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
     },
     events::Events,
     firmware,
@@ -257,8 +257,10 @@ impl Controller {
             "framebuffer.get" => self.rpc_framebuffer(&p).map(Some),
             "leds.get" => self.rpc_leds().map(Some),
             "mem.cf.peek" => self.rpc_mem_peek(&p).map(Some),
+            "mem.cf.sample" => self.rpc_mem_sample(&p, &reply),
             "mem.cf.poke" => self.rpc_mem_poke(&p).map(Some),
             "mem.peer.peek" => self.rpc_mem_peer_peek(&p).map(Some),
+            "mem.peer.write" => self.rpc_mem_peer_write(&p).map(Some),
             "flash.status" => self.rpc_flash_status().map(Some),
             "flash.read" => self.rpc_flash_read(&p).map(Some),
             "mem.cf.write" => self.rpc_mem_write(&p).map(Some),
@@ -278,6 +280,12 @@ impl Controller {
                 .clear_guards()
                 .map(|()| Some(json!({"cleared": true})))
                 .map_err(Into::into),
+            "coverage.start" => self.rpc_coverage_start(&p).map(Some),
+            "coverage.dump" => self.rpc_coverage_dump(&p).map(Some),
+            "coverage.stop" => {
+                self.engine.coverage_stop();
+                Ok(Some(json!({"stopped": true})))
+            }
             "card.overlay" => self.rpc_card_overlay(&p).map(Some),
             "midi.in" | "midi.usb.in" => self.rpc_midi_in(method, &p).map(Some),
             "midi.out" | "midi.usb.out" => self.rpc_midi_out(method, &p).map(Some),
@@ -311,6 +319,7 @@ impl Controller {
             "card.folder" => self.rpc_card_folder().map(Some),
             "card.device_folder" => self.rpc_card_device_folder(&p).map(Some),
             "card.folder_set" => self.rpc_card_folder_set(&p).map(Some),
+            "card.mirror_hold" => self.rpc_card_mirror_hold(&p).map(Some),
             "card.sync" => self.rpc_card_sync().map(Some),
             "card.reset_overlay" => self.rpc_card_reset_overlay().map(Some),
             "job.cancel" => Ok(Some(json!({"cancelled": self.cancel_job()}))),

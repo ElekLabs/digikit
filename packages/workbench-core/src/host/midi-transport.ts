@@ -2,7 +2,7 @@
 // TypeScript protocol client (`DkSession`), shaped like desktop-transport.ts. The native side moves whole messages and starts no process.
 // The transport owns the link: it opens the port, opens it again when the device re-enumerated (`recover`) and closes it.
 import type { DkTransport } from '@digi/dk-session';
-import type { MidiHost } from './host';
+import type { MidiHost } from './host.ts';
 
 export class MidiPortTransport implements DkTransport {
   private closing?: Promise<void>;
@@ -20,10 +20,12 @@ export class MidiPortTransport implements DkTransport {
   }
 
   /** `port` is the name of a port that is already open on `midi` (`open` does both). */
-  constructor(
-    private readonly midi: MidiHost,
-    private readonly port: string,
-  ) {}
+  private readonly midi: MidiHost;
+  private readonly port: string;
+  constructor(midi: MidiHost, port: string) {
+    this.midi = midi;
+    this.port = port;
+  }
 
   /** Open the named port and return the transport on it. */
   static async open(midi: MidiHost, port: string): Promise<MidiPortTransport> {
@@ -34,6 +36,16 @@ export class MidiPortTransport implements DkTransport {
   async send(msg: Uint8Array): Promise<void> {
     if (this.closing) throw new Error('The MIDI port is closed.');
     await this.track(this.writes, this.midi.send(msg));
+  }
+
+  /** One write of the port per message: the port moves whole messages, so none lands inside a SysEx message. */
+  async sendMidi(messages: readonly Uint8Array[]): Promise<void> {
+    for (const message of messages) await this.send(message);
+  }
+
+  /** Every write is asked for at once: the note offs of a page that is going away do not wait for each other. */
+  async endMidi(messages: readonly Uint8Array[]): Promise<void> {
+    await Promise.all(messages.map((message) => this.send(message)));
   }
 
   /** The next complete message the device sent, or null after `timeoutMs` or when `signal` aborts (the native wait ends too). */

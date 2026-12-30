@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/machines-ext-facts-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "dkports",
+    "dkfw",
+    "core/platform",
+    "core/services/machines",
+    "dkrt-svc-machines"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "site-task-context.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.dsp",
+          "is": "peer"
+        },
+        "firmwareOnly": "which firmware task executes the two task-context machine hook sites of the peer-CPU device (the O7 fact of docs/plans/extensibility.md)",
+        "dsp": "zero",
+        "modules": []
+      }
+    ]
+  }
+}

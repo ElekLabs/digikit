@@ -2,9 +2,9 @@
 // estimate it gives for the emulator's DSP rows (instructions per block times the budget factor, as dkprof's `calibrate report` does per row).
 // Pure rules and one small store; no module-level state (the app object gives the KeyValue). Host tests: tests/calibration-active.test.ts.
 import { createSignal } from 'solid-js';
-import type { KeyValue } from '../storage';
-import { fmtFactor, type CalibrationDoc } from './calibration-view';
-import type { DspView } from './profile-core';
+import type { KeyValue } from '../storage.ts';
+import { fmtFactor, type CalibrationDoc } from './calibration-view.ts';
+import type { DspView } from './profile-core.ts';
 
 const CALIBRATION_SCHEMA = 'dk.calibration/1';
 

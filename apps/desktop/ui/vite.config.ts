@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
+import { reportPageModule } from './report/build';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -19,12 +20,17 @@ function inlineBrandMark(): Plugin {
 export default defineConfig({
   root: here('.'),
   base: './',
-  plugins: [solid(), inlineBrandMark()],
+  plugins: [solid(), inlineBrandMark(), reportPageModule()],
   resolve: { dedupe: ['solid-js'] },
   build: { outDir: 'dist', emptyOutDir: true, target: 'safari16' },
+  // The dependency scan starts at the page and at the workers, which the page's imports do not reach: a dependency found later
+  // makes Vite optimize again and reload the page.
+  optimizeDeps: {
+    entries: ['index.html', 'src/**/*-worker.ts', '../../../packages/workbench-core/src/**/*-worker.ts'],
+  },
   server: {
     fs: { allow: [here('../../..')] },
     // Tauri dev starts Vite long before the window opens (cargo builds in between): transform the entry graph meanwhile.
-    warmup: { clientFiles: ['./src/main.tsx', './src/mount-workbench.tsx', './src/WorkbenchShell.tsx'] },
+    warmup: { clientFiles: ['./src/main.tsx', './src/startup/mount-workbench.tsx', './src/WorkbenchShell.tsx'] },
   },
 });

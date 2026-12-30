@@ -2,7 +2,7 @@ import { be32, poolOf } from '@digi/dk-session';
 import { type Device } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bootInfo, bootInfoLoaded, CMD as MAILBOX, postRaw } from '@digi/regression/runtime/guest-mailbox.ts';
-import { currentRecord, encodeRecord } from '@digi/regression/runtime/card-record.ts';
+import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
@@ -14,52 +14,51 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * Safe mode and power cuts (the Python scenarios, deleted: safe-fault, safe-late-fault and cut-selection, all full
- * tier): the boot counter, the safe-once flag, a stable period that clears the counter, and the card states a power cut can leave between the two
- * selection record copies. A boot is one card image; the next boot runs on the card the last one left.
+ * Safe mode and power cuts (the Python scenarios, deleted: safe-fault, safe-late-fault and cut-selection). The reset in
+ * a module's init runs in every tier (basic device check); the other cases are full tier. They show the boot counter, a stable period that clears the counter, and the write of one selection record copy by the runtime. The choice of the copy a
+ * power cut leaves (torn, old, new) is a host test of the boot over a fake card (`safe_mode/tests.rs`). A boot is one card image; the next boot runs on the card the last one left.
+ * The reason of the safe-once flag (flag, core cause 0) is checked on the device in `services/providers.device.test.ts`.
  */
 
 type BootInfo = Awaited<ReturnType<typeof bootInfo>>;
 const E_SAFE_MODE = -44;
 const SAFE_COUNTER = 1;
-const SAFE_FLAG = 3;
 /** Modes of `test/dyn-crash` (`cfg/crash-after.bin`, byte 4). */
 const CRASH_HANG_UI = 3;
 const CRASH_RESET_IN_INIT = 4;
-/** The module of the safe-once flag card and the modules of the power cut cards: code-only (no DSP part), since these tests run without the SHARC. */
-const FLAG_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo'], dn2: ['test/c-demo'], st: [] };
-/** `cut-selection.toml`. */
+/** The modules of the power cut cards: code-only (no DSP part), since these tests run without the SHARC. `cut-selection.toml`. */
 const CUT_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo', 'test/entry-demo'], dn2: ['test/c-demo', 'test/entry-demo'], st: [] };
 /** Scenario safe-late-fault: the stable period is shortened to 9,000 blocks; the module hangs the UI task 8,000 or 10,000 blocks in. */
 const LATE = { stable: 9000, early: 8000, late: 10000 };
-/** `cut-selection.toml` cases: the copies A and B, and what the boot uses. */
-const CUT_CASES = [
-  { a: 'torn', b: 'old', want: { loaded: 0, seq: 1, copy: 1 } },
-  { a: 'old', b: 'new', want: { loaded: 'all', seq: 2, copy: 1 } },
-] as const;
-
-
 // the claimed voice rows are read from the ColdFire capacity ledger; the DSP part of a module is acknowledged by the link responder
-cardRigs('safe mode', { dsp: 'link', full: true, relaxFs: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
+const OPTIONS = { dsp: 'link', relaxFs: true, roots: RT, symbols: CARD_SYMBOLS } as const;
+
+cardRigs('safe mode after a reset in init', OPTIONS, (h) => {
   test(
     'a module that resets the machine in its init: two boots never reach the UI loop, the third boots in safe mode',
     async () => {
       const fault = h.mod('test/dyn-crash', 'fault');
       const cfg = h.cfg('crash-after.bin', Buffer.concat([be32(0), Buffer.from([CRASH_RESET_IN_INIT])]));
       // Three boots of the fault card run inside this one reload; the no-progress watchdog sees each of them (`boot.icount`).
-      // Without the cfg file the module never faults: the third boot would not be safe mode (the counter assert below).
+      // The wait takes the first boot that reaches the UI loop, safe or not: without the fault that is the first boot, and the case fails at once.
       await h.boot(await h.card({ modules: [fault, cfg], selection: [fault.name] }));
-      const info = await h.ready(true);
-      expect(info, 'the third boot is safe mode (counter 2)').toMatchObject({
+      await expectPollEmulated(
+        h.session,
+        async () => (await bootInfo(h.session, h.plan)).uiReached,
+        (value) => expect(value).toBe(1),
+        { emulatedMs: 300_000, message: 'a boot reaches the UI loop' },
+      );
+      const info = await bootInfo(h.session, h.plan);
+      expect(info, 'the first boot to reach the UI loop is the third, in safe mode (counter 2)').toMatchObject({
         safe: 1,
         reason: SAFE_COUNTER,
         coreCause: 0,
         counter: 2,
       });
-      expect(info.uiReached, 'the UI was reached in safe mode').toBe(1);
       expect(info.loaded, 'safe mode loaded no module').toBe(0);
       expect(info.allResults[0], 'and reported it').toBe(E_SAFE_MODE);
       expect(stateName(info.states[0]!), 'and skipped it').toBe('SKIPPED');
+      await rpc(h.session, 'run.mode', { mode: 'paused' }); // the protocol read steps a paused emulator
       expect(
         poolOf(await h.usb(h.runtime, (dk) => dk.capacity()), 'machines.voice_rows')?.used ?? 0,
         'and claimed no voice row',
@@ -70,20 +69,9 @@ cardRigs('safe mode', { dsp: 'link', full: true, relaxFs: true, roots: RT, symbo
       expect(rec?.paths, 'selection kept').toEqual([fault.name]);
     },
   );
+});
 
-  test(
-    'the safe-once flag gives safe mode (flag), no module, and the flag is cleared',
-    async () => {
-      const others = FLAG_MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
-      await h.boot(await h.card({ modules: others, selection: others.map((m) => m.name), flags: 1 }));
-      const info = await h.ready(true);
-      expect(info).toMatchObject({ safe: 1, reason: SAFE_FLAG, coreCause: 0, loaded: 0 });
-      const rec = currentRecord(await h.records());
-      expect(rec?.flags, 'flag cleared').toBe(0);
-      expect(rec?.paths, 'selection kept').toEqual(others.map((m) => m.name));
-    },
-  );
-
+cardRigs('safe mode', { ...OPTIONS, full: true }, (h) => {
   test(
     'a fresh card with no record: boots that never reach the stable period lead to safe mode (counter) from the first boot, and a stable session clears it',
     async () => {
@@ -194,34 +182,11 @@ cardRigs(
   (h) => {
     const modules = () => CUT_MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
 
-    for (const { a, b, want } of CUT_CASES) {
-      test(
-        `power cut, A ${a} / B ${b}: the boot uses the valid copy with the higher sequence number`,
-        async () => {
-          const mods = modules();
-          const paths = mods.map((m) => m.name);
-          const fresh = encodeRecord({ paths, seq: 2 });
-          const torn = Buffer.from(fresh);
-          torn[100] = torn[100]! ^ 0xff;
-          const named = { new: fresh, old: encodeRecord({ paths: [], seq: 1 }), torn };
-          const { session } = await h.boot(await h.card({ modules: mods, recs: [named[a], named[b]] }));
-          await h.ready();
-          const info = await bootInfoLoaded(session, h.plan);
-          expect(info, `loaded ${info.loaded} of ${info.count} (results ${info.results.join(",")}) seq ${info.seq} copy ${info.copy}`).toMatchObject({
-            loaded: want.loaded === 'all' ? mods.length : want.loaded,
-            seq: want.seq,
-            copy: want.copy,
-            safe: 0,
-          });
-        },
-      );
-    }
-
     test(
-      'one copy written by the runtime: A new, B still empty, and the restart after the cut loads the new copy',
+      'one copy written by the runtime: A new, B still empty, and the boot after the power cut loads the selection',
       async () => {
         const mods = modules();
-        const { session, dk } = await h.boot(await h.card({ modules: mods }));
+        const { session } = await h.boot(await h.card({ modules: mods }));
         await h.ready();
         const r = await postRaw(
           session,
@@ -238,12 +203,11 @@ cardRigs(
         expect(recs[0]?.seq, 'A is newer than anything the boot wrote').toBeGreaterThan(recs[1]?.seq ?? 1);
         expect(recs[1]?.paths ?? [], 'B is still empty, or the boot\'s counter clear (no selection)').toEqual([]);
 
-        await dk.restart();
-        await dk.waitForBoot(90_000, { until: 'boot' }); // the boot record test: h.ready() follows
+        // A power cycle, not a restart: a restart writes its note into the other copy, with the selection, before the reset.
+        const next = await h.boot(await h.after());
         await h.ready();
-        expect(await bootInfoLoaded(session, h.plan), 'the restart loads the new copy').toMatchObject({
+        expect(await bootInfoLoaded(next.session, h.plan), 'the selection survives the cut').toMatchObject({
           loaded: mods.length,
-          copy: 0,
         });
       },
     );

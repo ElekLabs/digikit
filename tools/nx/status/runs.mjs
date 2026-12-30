@@ -21,7 +21,7 @@ const runLog = (io, lane, pids, worktrees) => {
     const names = (io.readdir(dir) ?? []).filter((n) => n.endsWith('.log'));
     const own = names.find((n) => pids.some((pid) => n.endsWith(`-${pid}.log`)));
     if (own) return { lane: root, log: `${dir}/${own}` };
-    if (lane && names.length) return { lane, log: `${dir}/${names.sort().at(-1)}` };
+    if (lane && names.length) return { lane, log: `${dir}/${names.toSorted().at(-1)}` };
   }
   return { lane };
 };

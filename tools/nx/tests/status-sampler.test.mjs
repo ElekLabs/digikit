@@ -1,15 +1,15 @@
 // The sampler pieces of the dashboard over fake samples: alert rules, lane CPU, task merge with slot waits, the sample
-// store, the sampler window and the merge slot file. No process, database or socket is read.
+// store, the sampler window and the worktree branches. No process, database or socket is read.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AlertState } from '../status/alerts.mjs';
 import { laneCpu } from '../status/lanecpu.mjs';
-import { readMergeSlot } from '../status/mergeslot.mjs';
 import { Sampler, recentGate, thin } from '../status/sampler.mjs';
 import { toSample } from '../status/sample.mjs';
 import { SampleStore } from '../status/store.mjs';
+import { parseWorktreeBranches } from '../status/system.mjs';
 import { completedTasks, kindOf, mergeTasks, runSpans, spansFromSamples } from '../status/tasks.mjs';
 
 const A = '/lanes/alpha';
@@ -144,7 +144,7 @@ describe('tasks', () => {
     expect(kindOf('x:python-tests')).toBe('python');
     expect(kindOf('x:test-host')).toBe('ts');
     expect(kindOf('x:lint')).toBe('lint');
-    expect(kindOf('@digi/desktop:check:ui')).toBe('lint');
+    expect(kindOf('@digi/web:check')).toBe('lint');
     expect(kindOf('x:build:ui')).toBe('build');
   });
 
@@ -226,7 +226,7 @@ describe('sample store', () => {
     const loaded = store.load(T0 + 6000).map((s) => s.at);
     expect(loaded[0]).toBeGreaterThanOrEqual(T0 + 6000);
     expect(loaded.at(-1)).toBe(T0 + 11_000);
-    expect(loaded).toEqual([...loaded].sort((a, b) => a - b));
+    expect(loaded).toEqual([...loaded].toSorted((a, b) => a - b));
     fs.rmSync(dir, { recursive: true });
   });
 });
@@ -238,7 +238,6 @@ describe('sampler', () => {
       cores: { total: 16 },
       busy: { overall: 25 },
       load: 2,
-      reserve: 4,
       emulatorCores: { used: 1, budget: 12 },
     },
     laneCpu: { [lane]: 1.5 },
@@ -264,7 +263,7 @@ describe('sampler', () => {
       },
       collect: async (isHeavy) => {
         if (isHeavy) heavy++;
-        return { snapshot: snapshot(now), mergeSlot: { state: 'unknown' }, worktrees: [A] };
+        return { snapshot: snapshot(now), worktrees: [A] };
       },
     });
     const seen = [];
@@ -281,7 +280,7 @@ describe('sampler', () => {
     expect(stored).toHaveLength(6);
     const h = sampler.history(30);
     expect(h.samples).toHaveLength(6);
-    expect(h.tasks.map((t) => t.id).sort()).toEqual(['p:t--done', 'p:test-device--x']);
+    expect(h.tasks.map((t) => t.id).toSorted()).toEqual(['p:t--done', 'p:test-device--x']);
     expect(h.lanes).toEqual([{ lane: A, name: 'alpha', sessions: [{ pid: 7, ageS: 100 }] }]);
     now = T0 + 61 * 60_000;
     await sampler.tick();
@@ -316,26 +315,14 @@ describe('sampler', () => {
   });
 });
 
-describe('merge slot', () => {
-  const io = (text) => ({ read: () => text });
-  it('reads the file if present and says unknown when absent or unreadable', () => {
-    expect(readMergeSlot({ io: io(undefined), commonDir: '/c' })).toEqual({ state: 'unknown' });
-    expect(readMergeSlot({ io: io('{'), commonDir: '/c' })).toEqual({ state: 'unknown' });
-    expect(readMergeSlot({ io: io(undefined), commonDir: undefined })).toEqual({ state: 'unknown' });
+describe('worktree branches', () => {
+  it('reads them from the porcelain list, a detached one without a branch', () => {
     expect(
-      readMergeSlot({
-        io: io('{"holder":"lane-1","pr":910,"since":"2026-12-01T09:39:58Z","queue":["a","b"]}'),
-        commonDir: '/c',
-      }),
-    ).toEqual({
-      state: 'held',
-      holder: 'lane-1',
-      pr: 910,
-      branch: undefined,
-      since: Date.parse('2026-12-01T09:39:58Z'),
-      queue: [{ by: 'a' }, { by: 'b' }],
-    });
-    expect(readMergeSlot({ io: io('{"holder":null,"queue":[]}'), commonDir: '/c' }).state).toBe('free');
+      parseWorktreeBranches('worktree /r/a\nHEAD x\nbranch refs/heads/feat/a\n\nworktree /r/b\nHEAD y\ndetached\n'),
+    ).toEqual([
+      { path: '/r/a', branch: 'feat/a' },
+      { path: '/r/b', branch: undefined },
+    ]);
   });
 });
 

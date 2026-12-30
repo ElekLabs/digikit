@@ -50,13 +50,15 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     { path: 'modules/junk.dkm', size: 9, hash: 'bb' },
   ];
   const headers: Record<string, Uint8Array | null> = {
+    'modules/machine/someone-machine.dkm': mach,
+    'modules/tool/someone-tool.dkm': tool,
     'modules/other.dkm': dkm('someone/effect', { fx: 1, size: 700 }),
     'modules/junk.dkm': null,
   };
   // the device has 1000 bytes of DSP area, 50 of them in one free piece (a loaded module sits in the rest)
   const pool = (id: string, limit: number, used: number, largest: number) => ({
-    owner: poolHash(id.split('.')[0]!),
-    name: poolHash(id.split('.')[1]!),
+    owner: poolHash(id.split('.')[0]),
+    name: poolHash(id.split('.')[1]),
     limit,
     used,
     largest,
@@ -98,17 +100,17 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   // more than the device has at all: no way out by deselecting
   const huge = (await libraryModule(reader, dkm('test/huge', { machine: 1, dsp: 2000, size: 800 }), needsOf))!;
   assert.match(
-    mergeView(reader, [huge], [], [], cap, {}).modules[0]!.warnings![0],
+    mergeView(reader, [huge], [], [], cap, {}).modules[0].warnings![0],
     /DSP memory .* short; more than this device has/,
   );
   // a capacity without a pool (an older runtime) does not judge it
-  assert.equal(mergeView(reader, library, [], [], [cap[0]!], {}).modules[1].fits, true);
-  const extra = Object.fromEntries(v.card_only.map((r) => [r.path, r]));
+  assert.equal(mergeView(reader, library, [], [], [cap[0]], {}).modules[1].fits, true);
+  const extra = Object.fromEntries(v.card_only.map((r) => [r.card_path!, r]));
   assert.deepEqual(
     [extra['modules/other.dkm'].group, extra['modules/other.dkm'].loaded, extra['modules/other.dkm'].name],
     ['Effects', true, 'someone/effect'],
   );
-  assert.deepEqual([extra['modules/junk.dkm'].known, extra['modules/junk.dkm'].group], [false, 'Tools']);
+  assert.deepEqual([extra['modules/junk.dkm'].known, extra['modules/junk.dkm'].group], [false, null]);
   assert.equal(mergeView(reader, library, [], [], null, {}).modules[0].fits, null); // no CAPACITY: no verdict
 });
 
@@ -123,6 +125,6 @@ test('header table: only TABLE_VERSION is read, a service is grouped as Services
   for (const tableVersion of [0, 1, 2, 3, TABLE_VERSION + 1]) {
     const f = dkm('x/o', { machine: 1, role: 1, tableVersion });
     assert.equal(checkCardFile(reader, f).kind, 'refused', `version ${tableVersion}`);
-    assert.equal(headerInfo(reader, f)?.group, 'Tools', `version ${tableVersion}`);
+    assert.equal(headerInfo(reader, f)?.group, null, `version ${tableVersion}`);
   }
 });

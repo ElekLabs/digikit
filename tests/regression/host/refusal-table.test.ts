@@ -1,36 +1,17 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { LOAD_STATUS } from '@digi/dk-session/gen_proto';
 import { expect, test } from 'vitest';
 import { ROWS, type Proof } from '../../../runtime/core/tests/refusal/refusal-table.ts';
 
-const root = path.resolve(import.meta.dirname, '../../..');
-const text = (file: string): string => {
-  const at = path.join(root, file);
-  expect(fs.existsSync(at), `${file} exists`).toBe(true);
-  return fs.readFileSync(at, 'utf8');
-};
+// That each proof names a test that exists is checked by tools/lint/refusal-proofs.mjs (`workspace:test-contract`).
 const names = LOAD_STATUS.map(([, name]) => name);
 
 test('every load status has a row, and every row names a load status', () => {
-  expect(Object.keys(ROWS).sort()).toEqual([...names].sort());
+  expect(Object.keys(ROWS).toSorted()).toEqual([...names].toSorted());
 });
 
-test('a row either proves the code with a must-fail and a must-pass test, or says why it cannot', () => {
-  for (const [code, row] of Object.entries(ROWS)) {
-    if ('fail' in row) {
-      for (const p of [row.fail, row.pass])
-        expect(text(p.file), `${code}: ${p.file} has the test "${p.test}"`).toContain(p.test);
-      // a test that proves the code names it, by name or by number, in its file or in the module synthesizer it builds its fixtures with
-      const number = LOAD_STATUS.find(([, n]) => n === code)![0];
-      const src = text(row.fail.file) + text('tests/regression/runtime/synth.ts');
-      expect(src.includes(code) || src.includes(String(number)), `${code}: ${row.fail.file} names the code`).toBe(true);
-    } else {
-      expect(row.reason.length, `${code}: a reason`).toBeGreaterThan(10);
-      for (const p of row.covered ?? [])
-        expect(text(p.file), `${code}: ${p.file} mentions ${p.test}`).toContain(p.test);
-    }
-  }
+test('a row without a proof says why', () => {
+  const short = Object.entries(ROWS).filter(([, r]) => !('fail' in r) && r.reason.length <= 10);
+  expect(short.map(([code]) => code)).toEqual([]);
 });
 
 test('a module-file fixture is never marked reserved or not-a-load for a code a file can cause', () => {
@@ -66,7 +47,7 @@ test('the open rows are the known gaps', () => {
     .filter(([, r]) => 'kind' in r && r.kind === 'open')
     .map(([c]) => c);
   // a gap that gets a fixture leaves this list; a new gap is a decision, not an accident
-  expect(open.sort()).toEqual(
+  expect(open.toSorted()).toEqual(
     [
       'E_BOOT_ONLY',
       'E_CARD_BUSY',
@@ -76,7 +57,7 @@ test('the open rows are the known gaps', () => {
       'E_REG_DEVICE',
       'E_SEL_WRITE',
       'E_TABLE',
-    ].sort(),
+    ].toSorted(),
   );
 });
 

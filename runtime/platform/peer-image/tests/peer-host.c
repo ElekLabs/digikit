@@ -60,7 +60,7 @@ static void hex(const uint8_t *d, char out[65])
 {
     int i;
     for (i = 0; i < 32; i++)
-        sprintf(out + 2 * i, "%02x", d[i]);
+        snprintf(out + 2 * i, 3, "%02x", d[i]);
 }
 
 static void vector(const char *msg, const char *want)

@@ -250,7 +250,7 @@ loading/lifetime proof below (Em approved 2026-10-29). The product sampler remai
 **First-release UX decided (2026-10-30): on-device sample selection.**
 Em requires an on-device picker in the initial sampler and points to the existing
 SDK UI components. Workbench remains the transfer tool; per-track assignment must
-be usable on the device. Reuse `sdk/include/dk/ui.h` and `core/ui` lists, actions,
+be usable on the device. Reuse `sdk/include/dk/ui/ui.h` and `core/ui` lists, actions,
 side panels and dialogs rather than introducing a separate UI framework.
 
 - [x] Resolve the on-device-versus-Workbench selection decision.
@@ -1515,7 +1515,7 @@ its linear interpolation and channel behavior belong in the initial contract, no
   sample view, explicit channel identity, release callback or sample-resource lifetime hook. An adapter or ABI
   extension must account for those requirements; no extension has been chosen.
 - FX v1 uses 64 planar floats (32 left then 32 right). Machine stereo behavior therefore needs explicit investigation;
-  do not infer it from the FX contract. Definitions: `sdk/sdk.toml`, `sdk/include/dk/gen/machine.h`.
+  do not infer it from the FX contract. Definitions: `sdk/sdk.toml`, `sdk/include/dk/machines/gen/machine.h`.
 - Device profiles reserve 524,288 DSP bytes on DT2 and 327,680 on DN2, shared by loaded module code/state. These
   are not established sample-pool limits. The profiles explicitly say their 1 GHz clock is an emulator assumption,
   not a known hardware clock: `devices/digitakt-ii.toml`, `devices/digitone-ii.toml`.
@@ -1538,7 +1538,7 @@ Keep symbol-name matches as candidates until their actual behavior is establishe
 
 - SDK kernels and their known scheduling limits: `sdk/dsp/README.md`.
 - Numerical references and kernel checks: `tools/patchkit/dsp_ref.py`, `tests/patchkit/test_dsp_kernels.py`.
-- Machine inputs/entry points currently lack a sample view: `sdk/include/dk/gen/machine.h`.
+- Machine inputs/entry points currently lack a sample view: `sdk/include/dk/machines/gen/machine.h`.
 - Storage distinction: `docs/design/digikit-store.md`; whole-file ColdFire read:
   `modules/core/runtime/src/rs/src/store.rs`.
 - Historical stock sample path: `docs/findings/15-sharc-sample-path.md` (DT2 1.16, not current-image proof).

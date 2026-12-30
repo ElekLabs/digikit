@@ -16,7 +16,7 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
-# The effect is declared by a builder call in init (src/module.c). The id `facts` is what the keys hash; the DSP symbols start with `fc`.
+# The effect is declared by the tables of src/module.c. The id `facts` is what the keys hash; the DSP symbols start with `fc`.
 [[fx]]
 id = "facts"
 dsp = "fc"
@@ -36,9 +36,13 @@ devices = ["dt2", "dn2"]
 [uses.dt2]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
-"core.arena" = 16
+"core.arena" = 436
+"fx.param_rows" = 1
+"fx.send_rows" = 0
 
 [uses.dn2]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
-"core.arena" = 16
+"core.arena" = 436
+"fx.param_rows" = 1
+"fx.send_rows" = 0

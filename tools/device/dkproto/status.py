@@ -32,11 +32,11 @@ STATUS: dict[int, tuple[str, str]] = {
     ),
     -71: (
         "E_FILE_IN_USE",
-        "a sample is still loading from that file: wait and try again",
+        "the file is being read, or a sample is loading from it: wait and try again",
     ),
     -72: (
         "E_AGAIN",
-        "usb_bulk_send: the engine refused and nothing is in flight; wait for the wake, retry",
+        "not ready or not started: call again later, for example dk_usb_bulk_send or dk_project_get",
     ),
     -88: ("E_MODULE_UI_CONFLICT", "the module setting revision changed"),
     -89: (
@@ -45,10 +45,25 @@ STATUS: dict[int, tuple[str, str]] = {
     ),
     -90: ("E_MODULE_UI_METHOD", "the module has no query with this method number"),
     -91: ("E_MODULE_UI_TOO_BIG", "the query reply does not fit the reply budget"),
+    -97: (
+        "E_SET_SCOPE",
+        "the settings scope is not 1 (project) or 2 (device), or the owner has no such scope",
+    ),
+    -98: (
+        "E_SET_NO_PROJECT",
+        "a project setting was written with no project to hold it; the value was not saved on the device either",
+    ),
+    -100: (
+        "E_SET_PARTIAL",
+        "the value was saved on the device, but the current project keeps its own",
+    ),
 }
 
 LOAD_STATUS: dict[int, tuple[str, str]] = {
-    -1: ("E_NOT_FOUND", "no store, or no such file or module"),
+    -1: (
+        "E_NOT_FOUND",
+        "no store, file, module or other item with this name or number; or a call that works only in init came too late",
+    ),
     -2: ("E_BAD_STORE", "store header or table check failed"),
     -3: ("E_READ", "the firmware's block read failed"),
     -4: ("E_SHA", "store file hash or .dkm sha256 does not match"),
@@ -62,9 +77,15 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_BUSY",
         "a task is still inside the module, or the store is in use, or a table row is not free (try again)",
     ),
-    -13: ("E_TOO_BIG", "larger than the staging buffer"),
+    -13: (
+        "E_TOO_BIG",
+        "larger than the staging buffer, the given buffer or the path limit",
+    ),
     -14: ("E_TABLE_FULL", "no free module record, or no free row in a platform table"),
-    -15: ("E_LOST", "the sample backing was lost and the reload failed"),
+    -15: (
+        "E_LOST",
+        "the sample backing was lost and the reload failed; or a file listing ended after 10 seconds without a poll",
+    ),
     -16: ("E_POOL", "the sample pool is full"),
     -17: ("E_CHANGED", "the data changed since it was read"),
     -18: (
@@ -79,12 +100,15 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -21: ("E_REG_DEVICE", "the records are for another device"),
     -22: ("E_TYPE_RANGE", "machine type outside the range, or bad clone_of"),
     -23: ("E_TYPE_USED", "the type number is in use"),
-    -24: ("E_PARAM_FULL", "no free reserved parameter row"),
+    -24: (
+        "E_PARAM_FULL",
+        "no free reserved parameter row, or the machine has more words than the device has knob positions",
+    ),
     -25: ("E_PAGE_FULL", "no free reserved page row (Digitone II)"),
     -26: ("E_TYPE_IN_USE", "reserved (hot reload is archived); never returned"),
     -27: (
         "E_DECL_ID",
-        "a builder call names a machine or effect id that the keys table of the header lacks",
+        "the module declares machines or effects that the keys table of the header does not list",
     ),
     -28: (
         "E_DECL_USES",
@@ -111,18 +135,24 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_BOOT_ONLY",
         "the module set is fixed after the boot hook: a service that must start at boot cannot load now, restart the device to load it (a reload of a loaded module is the only later load)",
     ),
-    -46: ("E_RANGE", "a card write outside the store range"),
+    -46: (
+        "E_RANGE",
+        "a value is out of range, for example a card write outside the store, a track or a sink channel",
+    ),
     -47: ("E_CARD_RO", "the card's store area is not ours and not blank"),
     -48: (
         "E_CONTRACT",
-        "the module needs another runtime version than this one (another major or minor, or a higher patch)",
+        "an argument is wrong, or the module is for a different runtime version: update the module, or pack it again",
     ),
     -49: ("E_TABLE", "the runtime's tables failed their check"),
     -73: (
         "E_MISSING",
         "the service is not in the image (the module that provides it is not loaded)",
     ),
-    -74: ("E_DECL_FULL", "init made more builder calls than the record limit allows"),
+    -74: (
+        "E_DECL_FULL",
+        "the module declares more than the device has rows or slots for",
+    ),
     -75: (
         "E_PLAN_KIND",
         "the boot plan refused the module: a record kind of its header table has no owning service",
@@ -155,7 +185,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_RELOAD_PLAYING",
         "reload refused: the sequencer plays or is paused (or the firmware's transport state cannot be read)",
     ),
-    -84: ("E_RELOAD_MENUS", "reload refused: the module built menus of its own"),
+    -84: ("E_RELOAD_MENUS", "reload refused: the SETTINGS page of the module is open"),
     -85: (
         "E_RELOAD_ROUTED",
         "reload refused: a service cannot give back the module's state now",
@@ -166,7 +196,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -87: (
         "E_RELOAD_RETAINED",
-        "reload refused: the DSP loader holds a module it could not release; restart the device",
+        "restart needed: a module or service could not be released; restart the device",
     ),
     -92: (
         "E_MEMORY_DAMAGED",
@@ -175,5 +205,25 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -93: (
         "E_PTR_RANGE",
         "a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory",
+    ),
+    -94: (
+        "E_CLAIMED",
+        "the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it",
+    ),
+    -95: (
+        "E_PEER_NOT_READY",
+        "peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up)",
+    ),
+    -96: (
+        "E_NO_EXECUTOR",
+        "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
+    ),
+    -99: (
+        "E_HELD",
+        "a mode key (TRK, FUNC or PAGE) is held, so the knob was not turned; a set or a received value lands",
+    ),
+    -101: (
+        "E_UNMAPPABLE",
+        "the knob cannot be mapped: it is a Trig or MIDI knob, or no knob",
     ),
 }

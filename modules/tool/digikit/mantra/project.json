@@ -1,0 +1,52 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/mantra",
+  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer"],
+  "targets": {
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the device page's C on the real dk_focus glue (the static library of dkrt-focus-host), over a fake view pool, settings store, sequencer and canvas; and spiral and gravity as scripts of the generator language against the C generators.",
+      "dependsOn": [
+        { "projects": ["dkrt-focus-host"], "target": "build" },
+        { "projects": ["script-vm-wasm"], "target": "wasm" }
+      ],
+      "inputs": [
+        "hostCIntegration",
+        "{workspaceRoot}/vitest.host/module-pack-tests.json",
+        "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
+        { "dependentTasksOutputFiles": "dist/focus-host/release/libdkrt_focus_host.a", "transitive": false },
+        "{workspaceRoot}/packages/script-lang/src/**/*",
+        { "dependentTasksOutputFiles": "dist/script-vm-wasm/**/*.wasm", "transitive": false }
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/tool/digikit/mantra/",
+        "cwd": "."
+      }
+    }
+  },
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/rested-steps-silent.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
+        "dsp": "sharc",
+        "modules": ["test/sine-blip", "core/services/machines", "core/services/shortcuts", "core/services/sequencer"],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host test/sine-blip needs; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "files": ["tests/freeze.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "zero",
+        "modules": ["core/services/shortcuts", "core/services/sequencer"],
+        "firmwareOnly": "the page's input callback calling the sequencer service as mantra, and the firmware's own mute setter reaching the pattern the tick reads for the trigs the mask rests; the decision (FUNC with ON turned left) and the mask rule are host tests of the page model and of the service"
+      }
+    ]
+  }
+}

@@ -208,7 +208,7 @@ Confidence 0.7 (not checked: every reader of the type byte beyond those anchors)
 ### 4. core/fxpages (0 [[op]], 0 [[section]])
 
 - Already service-owned: the nine firmware sites are taken by fx.dks at load (module.toml l.22-25). The firmware page descriptor table (33 rows x 0x2c, RAM built at start, no free row, bound 33 in the accessor) is bypassed: page numbers >= `[fx] page_first` answer from the service's own table.
-- What stays flashed: 24 reserved parameter rows `params.fp0..` + 2 send-page rows (rows of table 2) and `fxpages_info`; kit effect values in spare halfwords of the kit storage record (no table).
+- What stays flashed: 24 reserved parameter rows `params.fp0..` + 2 send-page rows (rows of table 2) and `fxpages_info`; kit effect values in spare halfwords of the kit storage record (no table). **[C]** Superseded: the values are now in the project's `.dkp` (finding 236).
 - Verdict: A already for pages; param rows follow table 2 (flash capacity). Confidence 0.8 (not re-read the hook code).
 
 ### 5. core/dynfx (SHARC effect chain rows, `dynfx_info`)

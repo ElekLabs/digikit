@@ -2,20 +2,28 @@ import path from 'node:path';
 import { registry } from '@digi/devices/node';
 import { moduleManifests, type ModuleManifest } from '../emulator/module-manifests.ts';
 import { FIRMWARE } from '../emulator/devices.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { parseDevArgs, USAGE, type DevArgs } from './args.ts';
 import { realIo } from './io.ts';
 import { stopKept } from './kept.ts';
-import { MENU_PRESET, UI_DEMO_PRESET, modulePreset, resolveModuleId, type Preset } from './presets.ts';
+import { MENU_PRESET, modulePreset, resolveModuleId, type Preset } from './presets.ts';
 import { describe, type DeviceReport } from './report.ts';
 import { defaultShotRoot, type DevRequest } from './request.ts';
 import { runDevice, type DevIo } from './run.ts';
 import { loadKeys } from './steps.ts';
+import { realPreludeIo, runPrelude } from './prelude.ts';
+import { realTestRunIo, runTest, type TestRunIo } from './test-run.ts';
 import { watchDirs, watchLoop } from './watch.ts';
+import { errorText } from '@digi/error-text';
+import { failed } from '@digi/dk-session';
 
 /** What the command line does to the world; the tests give fakes. */
 export interface CliDeps {
   io: DevIo;
+  /** Build what dk:dev starts from (skipped when nothing it builds from changed). */
+  prelude(): Promise<void>;
+  /** The effects of `--test`. */
+  testIo: TestRunIo;
   manifests(): ReadonlyMap<string, ModuleManifest>;
   out(line: string): void;
   err(line: string): void;
@@ -33,7 +41,6 @@ function requestsOf(args: DevArgs, deps: CliDeps): { requests: DevRequest[]; key
     if (!known.has(d)) throw new Error(`unknown device ${JSON.stringify(d)} (one of ${[...known].join(', ')})`);
   let preset: Preset | undefined;
   if (args.preset === 'menu') preset = MENU_PRESET;
-  else if (args.preset === 'ui-demo') preset = UI_DEMO_PRESET;
   else if (args.preset?.startsWith('module:')) {
     const name = args.preset.slice('module:'.length);
     if (!name) throw new Error('--module needs a module id or leaf alias');
@@ -46,7 +53,7 @@ function requestsOf(args: DevArgs, deps: CliDeps): { requests: DevRequest[]; key
       };
     else preset = modulePreset(name, device, deps.io.patchSets(device), deps.manifests()).preset;
   }
-  if (preset?.only && args.devices.some((d) => d !== preset!.only))
+  if (preset?.only && args.devices.some((d) => d !== preset.only))
     throw new Error(`this preset is written for ${preset.only}`);
   const base = preset?.request ?? { target: args.target!, store: args.store, trace: args.trace };
   const requests = args.devices.map((device) => ({ ...base, device: device as Device }));
@@ -75,6 +82,11 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
   }
   try {
     const args = parseDevArgs(argv);
+    if (args.test !== undefined)
+      return await runTest(
+        { file: args.test, device: args.devices[0]!, stop: args.stop, expect: args.expect },
+        deps.testIo,
+      );
     const { requests, keys } = requestsOf(args, deps);
     if (args.stop) {
       for (const request of requests) {
@@ -85,7 +97,8 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       }
       return 0;
     }
-    const steps = loadKeys(keys);
+    await deps.prelude();
+    const steps = [...loadKeys(keys), ...(args.preset && args.keys ? loadKeys(args.keys) : [])];
     const out = args.out ? path.resolve(args.out) : defaultShotRoot();
     const reports: DeviceReport[] = [];
     const round = async () => {
@@ -93,7 +106,15 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       for (const request of requests) {
         const report = await runDevice(
           request,
-          { boot: args.boot, requireFresh: args.requireFresh, steps, out },
+          {
+            boot: args.boot,
+            requireFresh: args.requireFresh,
+            steps,
+            out,
+            expect: args.expect,
+            dsp: args.dsp,
+            why: args.why,
+          },
           deps.io,
         );
         reports.push(report);
@@ -104,7 +125,7 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       deps.err('dk:dev: watching; Ctrl-C ends the loop and the emulator');
       await watchLoop({
         run: round,
-        onError: (error) => deps.err(`dk:dev: ${error instanceof Error ? error.message : String(error)}`),
+        onError: (error) => deps.err(`dk:dev: ${errorText(error)}`),
         watch: (onChange) => deps.watch(watchedDirs(requests, deps), onChange),
         signal: deps.signal,
       });
@@ -112,13 +133,21 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       return 0;
     }
     await round();
+    // the exit code: an error in the log of a call that the caller did not expect (the rule of the log check)
+    const unlogged = reports.filter((r) => failed(r.log));
+    const code = unlogged.length ? 1 : 0;
+    if (unlogged.length) {
+      deps.err(
+        `dk:dev: the runtime's log has ${unlogged.reduce((n, r) => n + r.log.failing.length, 0)} unexpected error(s) (${unlogged.map((r) => r.device).join(', ')}); --expect-log KIND names an expected one`,
+      );
+    }
     if (args.panel) {
       deps.err('Opening the live faceplate; Ctrl-C stops the browser server and keeps the emulator.');
       await deps.faceplate(reports[0]!.runDir);
     }
-    return 0;
+    return code;
   } catch (error) {
-    deps.err(`dk:dev: ${error instanceof Error ? error.message : String(error)}`);
+    deps.err(`dk:dev: ${errorText(error)}`);
     return 2;
   }
 }
@@ -129,6 +158,8 @@ function realDeps(): CliDeps {
   const interruptible = () => void process.once('SIGINT', () => controller.abort());
   return {
     io: realIo(),
+    prelude: () => runPrelude(realPreludeIo(), process.env.DK_DEV_PRELUDE === 'full'),
+    testIo: realTestRunIo(),
     manifests: () => moduleManifests(),
     out: (line) => console.log(line),
     err: (line) => console.error(line),

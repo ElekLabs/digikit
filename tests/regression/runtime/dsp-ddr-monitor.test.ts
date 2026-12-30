@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, resolveInputs } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
-import { withSession } from '../session-handle.ts';
+import { withSession } from '../device/session-handle.ts';
 import { expectPollEmulated } from './waits.ts';
 
 const binary = process.env.DIGI_DDR_MONITOR_EMUD;
@@ -17,20 +17,6 @@ type Monitor = {
   range: { start: number; end: number } | null;
   first: { address: number; width: number; kind: string } | null;
 };
-
-async function bounded<T>(operation: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} exceeded ${ms} ms`)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 // Explicit existing daemon and registry-ready inputs only; never build or boot
 // a new fixture on import. Each session has one active coupled DSP core.
@@ -51,7 +37,7 @@ for (const device of ['dn2', 'dt2'] as const) {
       let stopped = false;
       const rpc = async <T>(method: string, params: object = {}): Promise<T> => {
         if (stopped) throw new Error('DDR monitor proof has stopped');
-        return bounded(session.client.call<T>(method, params), 5000, method);
+        return session.client.call<T>(method, params);
       };
       const monitor = (params: object = {}) => rpc<Monitor>('dsp.ddr_monitor', params);
       const run = async () => {
@@ -141,10 +127,10 @@ for (const device of ['dn2', 'dt2'] as const) {
           meaning: 'Bounded emulator observation; no ownership, capacity or hardware claim.',
         };
         await monitor({ action: 'disarm' });
-        await bounded(session.expectNoFault('DDR monitor lifecycle'), 5000, 'no-fault check');
+        await session.expectNoFault('DDR monitor lifecycle');
       };
       try {
-        await bounded(run(), 30000, 'DDR monitor proof');
+        await run();
         fs.writeFileSync(path.join(runDir, 'result.json'), JSON.stringify({ passed: true, ...evidence }, null, 2));
       } catch (error) {
         fs.writeFileSync(
@@ -154,7 +140,7 @@ for (const device of ['dn2', 'dt2'] as const) {
         throw error;
       } finally {
         stopped = true;
-        await bounded(session.close(), 10000, 'owned daemon shutdown');
+        await session.close();
       }
     }, 45000);
   });

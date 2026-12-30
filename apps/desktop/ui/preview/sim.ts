@@ -2,6 +2,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 // The fake world of the UI preview: a device (modules and a samples tree), a samples folder on the computer, and how fast and how well the
 // device answers. The state can be set from the address (`?dev=empty&folder=files&speed=1.5`, see PARAMS) and while the page runs
 // (`window.__sim.set({ dev: 'noreply' })`), so a screenshot script (tools/devtools/ui_shots.mjs) reaches each state without clicking.
+import { errorText } from '@digi/error-text';
 import { previewHome } from './preview-home';
 import type { SampleEntry } from '@digi/dk-session/samples';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
@@ -32,8 +33,8 @@ export interface SimState {
   skip: string;
   /** The link of the samples: none (no pill), bulk, sysex, wrongmode (SysEx, device in USB AUDIO/MIDI), fallback (bulk until the second file, then SysEx), reason (SysEx with the reason of the bulk choice). */
   link: 'none' | 'bulk' | 'sysex' | 'wrongmode' | 'fallback' | 'reason';
-  /** The card in Modules mode: '' (the demo card), orphan (a service file no module needs), incomplete (a module whose service is missing and a file that cannot be read). */
-  card: '' | 'orphan' | 'incomplete';
+  /** The card in Modules mode: '' (the demo card), orphan (a service file no module needs), incomplete (a module whose service is missing and a file that cannot be read), old (its modules are built for an older runtime, which refuses them). */
+  card: '' | 'orphan' | 'incomplete' | 'old';
   /** What a live change (Load, Unload, Reload) ends with: ok, refuse (the runtime refuses it: E_BUSY) or fail (the old module was torn down and the new one did not load). */
   live: 'ok' | 'refuse' | 'fail';
 }
@@ -88,9 +89,13 @@ export async function deviceRead(session: TargetBinding['session']): Promise<voi
         noteActivity();
       }
       return;
-    default:
+    case 'empty':
+    case 'ok':
       return delay(120);
   }
+  // `dev` comes from the address (`?dev=`): a value this preview does not know is an error, not a read that works
+  const unknown: unknown = sim.dev;
+  throw new Error(`The preview does not know dev=${errorText(unknown)} (ok, empty, noreply, error, slow).`);
 }
 
 const KiB = 1024;
@@ -135,9 +140,13 @@ const dirs = new Map<string, LocalFile[]>([
   [
     '',
     [
-      ...WAVS.map(([n, mb]) => ({ name: `${n}.wav`, size: Math.round(mb * MiB), kind: 'converted' as Kind })),
-      { name: 'amen_slices.dksmp', size: Math.round(2.0 * MiB), kind: 'native' as Kind },
-      { name: 'notes.txt', size: 812, kind: 'unchanged' as Kind },
+      ...WAVS.map(([n, mb]) => ({
+        name: `${n}.wav`,
+        size: Math.round(mb * MiB),
+        kind: 'converted' as Kind,
+      })),
+      { name: 'amen_slices.dksmp', size: Math.round(2.0 * MiB), kind: 'native' },
+      { name: 'notes.txt', size: 812, kind: 'unchanged' },
     ],
   ],
   ['Drums', wavs(['808_kick_a', '808_kick_b', '808_snare', '808_hat'], 900)],
@@ -148,9 +157,9 @@ const dirs = new Map<string, LocalFile[]>([
   [
     'MIDI',
     [
-      { name: 'bassline_a.mid', size: 2 * KiB, kind: 'unchanged' as Kind },
-      { name: 'bassline_b.mid', size: 3 * KiB, kind: 'unchanged' as Kind },
-      { name: 'drums_swing.mid', size: 5 * KiB, kind: 'unchanged' as Kind },
+      { name: 'bassline_a.mid', size: 2 * KiB, kind: 'unchanged' },
+      { name: 'bassline_b.mid', size: 3 * KiB, kind: 'unchanged' },
+      { name: 'drums_swing.mid', size: 5 * KiB, kind: 'unchanged' },
     ],
   ],
   ['one-shots', wavs(['clap_a', 'clap_b', 'rim', 'cowbell', 'zap'], 180)],
@@ -158,8 +167,8 @@ const dirs = new Map<string, LocalFile[]>([
   [
     'Presets',
     [
-      { name: 'kit_a.json', size: 6 * KiB, kind: 'unchanged' as Kind },
-      { name: 'kit_b.json', size: 7 * KiB, kind: 'unchanged' as Kind },
+      { name: 'kit_a.json', size: 6 * KiB, kind: 'unchanged' },
+      { name: 'kit_b.json', size: 7 * KiB, kind: 'unchanged' },
     ],
   ],
   ['Presets/empty', []],
@@ -211,6 +220,15 @@ export let deviceRevision = 0;
 
 // ---- control from outside -----------------------------------------------------------------------------------------------------------
 
+let gate: { wait: Promise<void>; open(): void } | undefined;
+
+/** An upload stays pending here while a test holds uploads. */
+export async function uploadGate(): Promise<void> {
+  if (!gate) return;
+  control.counts.heldUploads++;
+  await gate.wait;
+}
+
 /** What `window.__sim` offers a script. */
 export const control = {
   sim,
@@ -250,5 +268,15 @@ export const control = {
     if (i >= 0) top.splice(i, 1);
     added = added.filter((f) => f.name !== name);
   },
-  counts: { localList: 0, localPoll: 0, deviceRead: 0 },
+  /** Hold every upload, so its job stays running until `releaseUploads`. */
+  holdUploads(): void {
+    let open = () => {};
+    const wait = new Promise<void>((resolve) => (open = resolve));
+    gate = { wait, open };
+  },
+  releaseUploads(): void {
+    gate?.open();
+    gate = undefined;
+  },
+  counts: { localList: 0, localPoll: 0, deviceRead: 0, heldUploads: 0 },
 };

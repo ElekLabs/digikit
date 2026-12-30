@@ -1,8 +1,8 @@
-// device-literals: allow
 import { previewHome } from './preview-home';
 import type { SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { createFirmwareSymbols } from '../src/firmware-symbols';
+import { createFirmwareSymbols } from '../src/firmware/firmware-symbols';
+import { createFakeExplore } from '@digi/workbench-core/host/fake-firmware-index.ts';
 
 export const previewSymbolImage = { device: 'dt2', firmware: '1.17', sha256: 'a'.repeat(64) };
 
@@ -19,7 +19,11 @@ const releases = [
 }));
 
 /** `withReleases`: the per-release lists of the desktop app (the ColdFire and SHARC databases found, the SHARC catalog's address map missing). */
-export function createPreviewSymbols(withReleases = false): SymbolsHost {
+export function createPreviewSymbols(withReleases = false, noMain = false): SymbolsHost {
+  return { ...createSymbols(withReleases), explore: createFakeExplore({ noMain, filler: 1500 }) };
+}
+
+function createSymbols(withReleases: boolean): SymbolsHost {
   const paths = {
     cf: `${previewHome}/symbols/coldfire.sqlite`,
     sharc: `${previewHome}/symbols/sharc.sqlite`,
@@ -43,6 +47,7 @@ export function createPreviewSymbols(withReleases = false): SymbolsHost {
         );
       if (withReleases) {
         const release = releases.find(({ defaults }) => Object.values(defaults).includes(path)) ?? releases[0];
+        if (!release) throw new Error('the preview has no firmware releases');
         const json = JSON.stringify({
           format: 'dk-addrmap',
           version: 1,

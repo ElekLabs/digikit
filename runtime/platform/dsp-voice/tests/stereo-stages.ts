@@ -351,7 +351,7 @@ export function initRecord(
   initial: Record<number, number>,
   words?: readonly number[],
 ): void {
-  s.pokeWords(address, words && words.length ? words : filled(size, 0));
+  s.pokeWords(address, words?.length ? words : filled(size, 0));
   for (const [i, v] of Object.entries(initial)) s.poke(address + 4 * Number(i), bits(v));
 }
 

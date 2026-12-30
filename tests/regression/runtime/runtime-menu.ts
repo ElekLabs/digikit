@@ -1,76 +1,12 @@
-import {
-  asciiOf,
-  declDiagnosis,
-  fmtVersion,
-  hasCap,
-  PROVIDER_IDX,
-  type Clock,
-  type DkLogEvent,
-  type DkSession,
-} from '@digi/dk-session';
+import { asciiOf, declDiagnosis, hasCap, PROVIDER_IDX, type Clock, type DkLogEvent } from '@digi/dk-session';
 import { LOAD_STATUS, LOG_KIND } from '@digi/dk-session/gen_proto';
-import { emulatorClock, pollUntil, waitClock, word, type Session } from '@digi/test-support';
-import type { PatchedSession } from '../test-runtime.ts';
-import { record } from './artifacts.ts';
-import { packageSymbol, planSymbol, type RuntimePlan } from './runtime-plan.ts';
+import { pollUntil, waitClock, word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
+import type { Ui } from '@digi/test-support/rig/ui';
+import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
-/** fill_about publishes incrementally: the runtime row alone precedes BOOT and the final RAM row. */
-export const aboutIsComplete = (rows: string[]): boolean =>
-  rows.some((row) => /^BOOT: \d+ OF \d+ OK$/.test(row)) && /^RAM KEPT: (YES|NO)$/.test(rows.at(-1) ?? '');
-
-/** The ABOUT rows of the menu in the system package (`MENU_ABOUT`, `MENU_ABOUT_N` of the host directory: the plan has `DKRT_HOST_DIR`). */
-export async function readAboutRows(session: Session, plan: RuntimePlan): Promise<string[]> {
-  const base = await packageSymbol(session, plan, 'MENU_ABOUT');
-  const peek = (address: number) => session.client.memPeek(address);
-  const count = await peek(await packageSymbol(session, plan, 'MENU_ABOUT_N'));
-  if (count === null || !Number.isInteger(count) || count < 1 || count > 24)
-    throw new Error(`invalid ABOUT row count: ${count}`);
-  const rows: string[] = [];
-  for (let i = 0; i < count; i++) {
-    const row = Buffer.alloc(24);
-    for (let offset = 0; offset < 24; offset += 4) {
-      row.writeUInt32BE(await word(session, base + i * 24 + offset), offset);
-    }
-    rows.push(row.toString('latin1').split('\0')[0]!);
-  }
-  return rows;
-}
-
-/** Poll semantic menu content, bounded in emulated time. */
-export async function expectRuntimeAbout(
-  session: Session,
-  dk: DkSession,
-  plan: RuntimePlan,
-  artifacts: string,
-  options: { timeout?: number } = {},
-): Promise<string[]> {
-  let runtimeRow: string | undefined;
-  let rows: string[] = [];
-  let failed = true;
-  try {
-    runtimeRow = `RUNTIME ${fmtVersion((await dk.info()).runtime)}`;
-    rows = await pollUntil(
-      emulatorClock(session),
-      async () => (rows = await readAboutRows(session, plan)),
-      (r) => r.includes(runtimeRow!) && aboutIsComplete(r),
-      {
-        withinMs: options.timeout ?? 10_000,
-        message: 'ABOUT completely describes the live runtime',
-        intervalMs: 500,
-        retry: true,
-      },
-    );
-    failed = false;
-    return rows;
-  } finally {
-    record(artifacts, 'about-readiness', { runtimeRow: runtimeRow ?? null, rows, expired: failed });
-  }
-}
-
-/** Stable identity/boot semantics only; other ABOUT rows may contain changing diagnostics. */
-export function meaningfulAboutRows(rows: string[]): string[] {
-  return rows.filter((row) => /^(DIGIKIT |RUNTIME |BOOT: )/.test(row));
-}
+type Key = Parameters<Ui['tap']>[0];
 
 /** The symbols `readSmallRing` and `readCrashSeen` need in the runtime plan. */
 export const RING_SYMBOLS = ['DKRT_LOG', 'DKRT_LOG_COUNT', 'DKRT_CRASH'];
@@ -130,6 +66,30 @@ export async function ringWatch(
   const find = async (kind: keyof typeof LOG_KIND, match: (e: DkLogEvent) => boolean) =>
     (await readSmallRing(session, plan)).find((e) => e.seq > after && e.kind === LOG_KIND[kind] && match(e));
   return {
+    /**
+     * A key whose result is a log event: the key ends when the ring holds the next `kind` event that `match` accepts (not before the one the key causes), and the event is returned and passed.
+     * The key's own end is the event, not the delivery of the input.
+     */
+    async tap(
+      ui: Pick<Ui, 'tap'>,
+      key: Key,
+      kind: keyof typeof LOG_KIND,
+      match: (e: DkLogEvent) => boolean = () => true,
+      { held, withinMs = 10_000 }: { held?: Key; withinMs?: number } = {},
+    ): Promise<DkLogEvent> {
+      await ui.tap(key, {
+        held,
+        until: {
+          state: () => find(kind, match),
+          done: (e?: DkLogEvent) => e !== undefined,
+          withinMs,
+          what: `the log event ${kind}`,
+        },
+      });
+      const e = (await find(kind, match))!;
+      after = e.seq;
+      return e;
+    },
     async next(
       kind: keyof typeof LOG_KIND,
       match: (e: DkLogEvent) => boolean = () => true,

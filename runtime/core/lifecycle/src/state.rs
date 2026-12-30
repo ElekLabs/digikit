@@ -1,8 +1,6 @@
-/// Where a package is in its life (plan section 8.1). A package reaches `Active` one state at a time; a failure unwinds the states it reached. The take-down
-/// states are not kept except the two that can wait: `Detaching`, a package whose services still give back what they hold for it (a payload retire answered
-/// pending), and `RestorePending`, a package that is detached and has released its claims but whose entries are still in firmware because the installer
-/// answered "busy", and `Retiring`, a package that is detached, released, restored and stopped, whose platform-table rows wait for the firmware to finish with them
-/// ([`PackageCode::quiet`](crate::PackageCode::quiet)) before its memory is freed. The order of the variants is the order of a life: a take-down compares states.
+/// Where a package is in its life (plan section 8.1). A package reaches `Active` one state at a time; a failure unwinds the states it reached. A package that
+/// leaves goes through the states from `Detaching` on, one for each step that may answer "not yet"; [`PackageManager::step`](crate::PackageManager::step) asks
+/// again until it is gone. The order of the variants is the order of a life: a take-down compares states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum State {
     /// Memory is given.
@@ -22,10 +20,16 @@ pub enum State {
     Attaching,
     /// Attached to every service it needs: up.
     Active,
-    /// Its detach answered pending: the take-down waits for a retry, which asks the services again before it goes on.
+    /// Its detach answered pending, or a service's own work goes on after its consumers left ([`PackageCode::can_stop`](crate::PackageCode::can_stop)): the take-down
+    /// waits, and nothing of the package is unpublished or stopped yet.
     Detaching,
     /// Taken down as far as the restore of its entries: waiting for a retry.
     RestorePending,
-    /// Stopped: only the wait for its rows is left. A retry runs that wait alone; nothing of the earlier steps is called again.
-    Retiring,
+    /// Unpublished and restored: waiting for the readers of its platform-table rows ([`PackageCode::quiet`](crate::PackageCode::quiet)). Nothing of the earlier
+    /// steps is called again.
+    Draining,
+    /// Nothing reads it any more: waiting for its stop ([`PackageCode::stop`](crate::PackageCode::stop)).
+    Stopping,
+    /// Stopped and unbound: waiting for its memory to be free ([`PackageMemory::free`](crate::PackageMemory::free)).
+    Freeing,
 }

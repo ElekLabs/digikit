@@ -4,6 +4,7 @@
 // tools/devtools/wb.mjs (the same code). Written without TS-only runtime syntax so node can import it.
 import { BulkSession, type BulkLink, type BulkOptions } from './bulk.ts';
 import { BULK_NONCE_LEN } from './gen_bulk.ts';
+import { errorText } from '@digi/error-text';
 
 /** A device that offers the bulk interface (the desktop: `bus:address`; the browser: an index of the devices the page may use). */
 export interface BulkCandidate {
@@ -35,7 +36,6 @@ export interface BulkChoice {
 /** The INFO wait per OUT-only candidate. */
 const OUT_ONLY_PROBE_MS = 2000;
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
-const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * The bulk session for the device on the MIDI target, or undefined (with the reason in `note`): no candidate (not logged: usb-fast is not loaded), the
@@ -51,7 +51,7 @@ export async function chooseBulk(
   try {
     candidates = await opener.candidates();
   } catch (e) {
-    note(`USB bulk link not used: listing the devices failed: ${why(e)}`);
+    note(`USB bulk link not used: listing the devices failed: ${errorText(e)}`);
     return undefined;
   }
   let outOnly: BulkCandidate[] = [];
@@ -59,7 +59,7 @@ export async function chooseBulk(
     try {
       outOnly = await opener.outOnlyCandidates();
     } catch (e) {
-      note(`USB OUT-only link not used: listing the devices failed: ${why(e)}`);
+      note(`USB OUT-only link not used: listing the devices failed: ${errorText(e)}`);
     }
   }
   if (candidates.length === 0 && outOnly.length === 0) return undefined;
@@ -69,7 +69,7 @@ export async function chooseBulk(
     await sysex.usbFastNonce(nonce);
   } catch (e) {
     note(
-      `USB bulk link not used: the device on the MIDI port did not take the nonce (usb-fast not loaded?): ${why(e)}`,
+      `USB bulk link not used: the device on the MIDI port did not take the nonce (usb-fast not loaded?): ${errorText(e)}`,
     );
     return undefined;
   }
@@ -81,7 +81,7 @@ export async function chooseBulk(
       if (same((await session.info()).nonce, nonce)) return { session, link, id: c.id };
       note(`USB device ${c.name ?? c.id}: not the one on the MIDI port (other nonce)`);
     } catch (e) {
-      note(`USB device ${c.name ?? c.id}: ${why(e)}`);
+      note(`USB device ${c.name ?? c.id}: ${errorText(e)}`);
     }
     await Promise.resolve(link?.close()).catch(() => {});
   }
@@ -96,7 +96,7 @@ export async function chooseBulk(
       if (same((await session.info(probeMs)).nonce, nonce)) return { session, link, id: c.id };
       note(`USB device ${c.name ?? c.id}: not the one on the MIDI port (other nonce)`);
     } catch (e) {
-      note(`USB device ${c.name ?? c.id}: ${why(e)}`);
+      note(`USB device ${c.name ?? c.id}: ${errorText(e)}`);
     }
     await Promise.resolve(link?.close()).catch(() => {});
   }

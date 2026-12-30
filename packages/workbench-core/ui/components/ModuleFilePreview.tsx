@@ -4,6 +4,7 @@ import { Show, createEffect, createSignal, onCleanup, type JSX } from 'solid-js'
 import { MAX_FILE_BYTES, TICKS_PER_SECOND, decode } from '@digi/dkbs';
 import { DkbsPlayer } from '@digi/dkbs/player';
 import { Button, ErrorLine } from '@digi/module-ui/ui';
+import { errorText } from '@digi/error-text';
 
 export interface PreviewProps {
   bytes: Uint8Array;
@@ -14,8 +15,6 @@ export interface Previewer {
   check(bytes: Uint8Array): string | undefined;
   Component: (props: PreviewProps) => JSX.Element;
 }
-
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 function Oled1Bit(props: PreviewProps): JSX.Element {
   let canvas: HTMLCanvasElement | undefined;

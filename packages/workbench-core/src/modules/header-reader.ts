@@ -1,4 +1,4 @@
-// The decoded header of a .dkm, .dks or port file, as `pk_decode_header` of patchkit.wasm (packages/patchkit/src/header_decode.rs) gives it. The format
+// The decoded header of a .dkm, .dks or port file, as `pk_decode_header` of patchkit.wasm (packages/patchkit-module/src/header_decode.rs) gives it. The format
 // is read once, in Rust (packages/dkheader); the workbench has no reader of the header table of its own: everything here is a type and a seam a fake can stand in for.
 import type { Group } from './module-path.ts';
 
@@ -42,7 +42,8 @@ export interface DecodedHeader {
   size: number;
   /** The ABI fingerprint of a service file (header word 0x3c); 0 for a module and for a service in C. */
   abi: number;
-  group: Group;
+  /** Null (unknown) when the header table cannot be read. */
+  group: Group | null;
   /** Null when the file has no header table this runtime reads (an older or a newer packer, or a damaged table): `tableError` says which. */
   table: HeaderTable | null;
   tableError: string | null;

@@ -13,3 +13,11 @@ pub unsafe extern "C" fn dk_ui_open(ctx: *mut c_void, out: *mut *mut c_void) -> 
     unsafe { *out = &UI_TOKEN as *const u8 as *mut c_void };
     0
 }
+
+/// core/ui's own handle, never one a module got: `dk_ui_core_handle` of src/owner_call.c compares with it.
+static CORE_TOKEN: u8 = 0;
+
+#[no_mangle]
+pub extern "C" fn dk_ui_core_handle() -> *mut c_void {
+    &CORE_TOKEN as *const u8 as *mut c_void
+}

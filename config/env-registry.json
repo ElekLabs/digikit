@@ -17,13 +17,41 @@
    "owner": "python:tools/devtools",
    "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
   },
-  "DIGI_QOS": {
-   "owner": "node:tools/nx/qos.mjs",
-   "purpose": "Utility QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
+  "DIGI_COVERAGE": {
+   "owner": "typescript:packages/test-support",
+   "purpose": "Set to 1: the daemon records which ColdFire instructions of the loaded code run, from boot, and each device test case writes its window as a dk.profile/1 (docs/TESTING.md Coverage); unset: off"
   },
-  "DIGI_IS_GATE": {
-   "owner": "python:tools/devtools/qos.py",
-   "purpose": "Overrides the merge-gate decision of qos.is_gate (0 or 1); the benchlock tests set it so they never read the real merge slot"
+  "DIGI_DEVICE_FACTS": {
+   "owner": "ts:packages/sharc-rig-kit",
+   "purpose": "File of the device facts that the rig kit takes in place of devices/*.toml (the cached rig targets set it)"
+  },
+  "DIGI_GATE_COVERAGE": {
+   "owner": "ts:tools/nx",
+   "purpose": "Set to 1 by mise run tia:record: the command of each device task exports it as DIGI_COVERAGE, so host tasks never record coverage"
+  },
+  "DIGI_COVERAGE_OUT": {
+   "owner": "typescript:tests/regression",
+   "purpose": "The directory the coverage profiles of a device test run are written to (an Nx task sets its declared output); default out/coverage"
+  },
+  "DIGI_HEAVY_HOLDER": {
+   "owner": "python:tools/devtools",
+   "purpose": "Marker a heavy-run holder exports to its children (lock path, pid, start) so a nested heavy run takes no second slot; set by benchlock, never by hand"
+  },
+  "DIGI_DEVICE_RUN_OK": {
+   "owner": "js:tools/nx",
+   "purpose": "Em's exception to the check before a big device run: the reason, written into the run's record; only Em gives one"
+  },
+  "DIGI_DEVICE_CHECKED": {
+   "owner": "js:tools/nx",
+   "purpose": "Pid of the run that already made the check before a big device run, for the launches it starts; set by tools/nx, never by hand"
+  },
+  "DIGI_NX_LAUNCHER": {
+   "owner": "js:tools/nx",
+   "purpose": "Marker an outermost Nx launcher run exports to its children (its pid) so a nested launcher is not counted in the share of Nx tasks; set by tools/nx/nx.mjs, never by hand"
+  },
+  "DIGI_HEAVY_SLOTS": {
+   "owner": "python:tools/devtools",
+   "purpose": "Number of heavy-run slots, the cap on whole device and integration runs started at once machine-wide; the rest queue (default 3)"
   },
   "DIGI_BENCH_SLOTS": {
    "owner": "python:tools/devtools",
@@ -35,7 +63,7 @@
   },
   "DIGI_BUDGET": {
    "owner": "python:tools/devtools",
-   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer)"
+   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer); also the emulator core budget, lifting the limit of 8"
   },
   "DIGI_CARD_CACHE": {
    "owner": "ts:packages/test-support",
@@ -77,9 +105,9 @@
    "owner": "python:tools/patchkit",
    "purpose": "0 disables the cached ColdFire boot-state snapshots in the patchkit boot harness (flag)"
   },
-  "DIGI_CLOCK_STUCK_MS": {
-   "owner": "ts:packages/test-support",
-   "purpose": "Wall milliseconds an emulated clock may stand still in a wait before the wait fails (default 60000)"
+  "DIGI_KEPT_TEST": {
+   "owner": "typescript:packages/test-support",
+   "purpose": "Set to 1 by dk:dev --test: a reusable rig attaches to the kept daemon of its device instead of starting one (a debugging path, the write watch is off)"
   },
   "DIGI_COLD_RELAX_FS": {
    "owner": "rust:packages/emulator",
@@ -133,6 +161,10 @@
    "owner": "ts:packages/test-support",
    "purpose": "Comma list of the patch sets a device test may boot or read (the record's patchSets, or * for all), set by the device-test target from its key; another set throws, and a single set is the default of every call that names none. Unset: no check"
   },
+  "DIGI_RECORD_PATCH_SETS": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Comma list of the patch sets the device test's records declare, whatever its key holds (DIGI_DECLARED_PATCH_SETS may be * for a patchkit-live key); the default of a call that names none is the one set, and a default the record lacks throws. Unset: no check"
+  },
   "DIGI_DECLARED_RECORD": {
    "owner": "ts:tests/regression",
    "purpose": "Name of the runtimeAcceptance record that declared DIGI_DECLARED_ARTIFACTS, quoted in the guard's error so the record can be fixed"
@@ -155,7 +187,7 @@
   },
   "DIGI_DEVICE": {
    "owner": "ts:tests/regression",
-   "purpose": "dt2 or dn2 runs a device test file for that device only (unset: both); Nx sets it for the --dt2 and --dn2 halves"
+   "purpose": "dt2 or dn2 runs a device test file for that device only (unset: both); Nx sets it for the --dt2 and --dn2 device runs"
   },
   "DIGI_DEVICES_DIR": {
    "owner": "rust:packages/emulator",
@@ -188,6 +220,10 @@
   "DIGI_DSP_PEEK_EMUD": {
    "owner": "ts:tools/nx",
    "purpose": "Absolute path to the digi-emud daemon for the DSP cache registers device test"
+  },
+  "DIGI_DSP_INIT_CACHE": {
+   "owner": "rust:packages/emulator",
+   "purpose": "0 makes every cold boot with a changed DSP section run the DSP from raw reset instead of reusing the stored initialised state"
   },
   "DIGI_DSP_PERIOD": {
    "owner": "rust:packages/emulator",
@@ -233,6 +269,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Directory: a coupled session compares the SHARC+ replies with the DSP link responder on every frame and writes shadow-PID-N.json and a .dkls stream for the link_replay example"
   },
+  "DIGI_PEER_WIRE_LOG": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Directory: a peer-CPU device running its real peer program writes every mailbox exchange (command, arguments, data words, answer) as one line to PID-EPOCH.exch; periph/tests/peer_wire_replay.rs replays out/peer-wire/*.exch into the link model"
+  },
   "DIGI_LINK_SHADOW_PROBE": {
    "owner": "rust:packages/emulator",
    "purpose": "With DIGI_LINK_SHADOW: after the runtime's code channel has been idle, inject refusal cases (writes past a window, a window without a registry, a bad check word) into the tail so the SHARC+ and the responder both answer them"
@@ -267,7 +307,7 @@
   },
   "DIGI_EMU_PGO": {
    "owner": "python:tests/emulator",
-   "purpose": "0 turns off PGO in gate and launcher builds (flag)"
+   "purpose": "0 builds without PGO in gate and launcher builds; the one opt-out for a device with PGO and no profile (flag)"
   },
   "DIGI_EMU_PGO_TRAIN": {
    "owner": "python:tests/emulator",
@@ -283,7 +323,7 @@
   },
   "DIGI_EMU_RESERVE": {
    "owner": "ts:tools/nx",
-   "purpose": "Cores that stay idle for the rest of the machine when emu-slot admits an emulator (default: the efficiency cores, else a quarter of the cores, at least 2)."
+   "purpose": "Cores that stay idle for the rest of the machine when a narrow Rust test run takes the machine (nextest threads; default: the efficiency cores, else a quarter of the cores, at least 2). Emulator admission does not use it."
   },
   "DIGI_EMU_SECOND_CORE": {
    "owner": "python:tests/emulator",
@@ -340,6 +380,10 @@
   "DIGI_FLUSH_CHECK": {
    "owner": "rust:packages/emulator",
    "purpose": "1 turns on the emulator cache-flush check; patchkit proof runs set it with DIGI_WRITE_WATCH"
+  },
+  "DIGI_FRESH_PROOF": {
+   "owner": "ts:tools/nx",
+   "purpose": "Salt that mise run test:fresh sets so the named device runs get a new cache key and run for real; an input of every device key, never set otherwise."
   },
   "DIGI_FW_EMU_SOCKET": {
    "owner": "python:tools/emulator",
@@ -421,9 +465,9 @@
    "owner": "ts:tools/nx",
    "purpose": "Run directory the Nx launcher sets (out/runs/nx/<stamp>-<pid>); the per-test reporter writes tests-<pid>.jsonl there, else out/test-events/<pid>.jsonl."
   },
-  "DIGI_NO_PROGRESS_MS": {
+  "DIGI_NO_PROGRESS_POLLS": {
    "owner": "ts:tools/nx",
-   "purpose": "Wall-time limit in ms of the no-progress watchdog in device tests (default 120000; 0 turns it off)."
+   "purpose": "Stalled status polls (answered, no counter moved) the no-progress watchdog of a device-test session allows (default 24; 0 turns it off)."
   },
   "DIGI_PHASE_LOG": {
    "owner": "ts:packages/test-support",
@@ -432,6 +476,10 @@
   "DIGI_PANEL_TX_LOG": {
    "owner": "rust:packages/emulator",
    "purpose": "File path; the emulator appends one line per front-panel UART8 drain and per injected panel button."
+  },
+  "DIGI_DIGIKIT_CACHE_MAX_GB": {
+   "owner": "python:tools/patchkit",
+   "purpose": "Size cap in GB on disk of the digikit scenario card cache (cards/*.img); the least recently used cards not used or written in the last 6 h are deleted after a new one is written (default 8, 0 for no cap)."
   },
   "DIGI_PATCHED_CACHE_MAX_GB": {
    "owner": "python:tools/patchkit",
@@ -449,6 +497,10 @@
    "owner": "ts:tools/nx",
    "purpose": "Path to the patchkit binary used by the patched DSP startup and stereo proof device tests."
   },
+  "DIGI_PATCHKIT_TOOLS": {
+   "owner": "ts:tests/regression",
+   "purpose": "Path to the patchkit-tools binary for device tests that run `store dump` (default dist/patchkit-tools/patchkit-tools)."
+  },
   "DIGI_PEER_PROFILE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 1 to add a profile of the peer CPU's frame handler to the panel_drive peer report."
@@ -465,13 +517,17 @@
    "owner": "rust:apps/desktop",
    "purpose": "Detail text of the PGO profile state, set by native_emu.py for the child and read by the desktop app."
   },
+  "DIGI_PGO_PROFILE_STORE": {
+   "owner": "python:tools/emulator",
+   "purpose": "Directory of the shared PGO profile store instead of <git common dir>/pgo-profiles (tests only)"
+  },
   "DIGI_PGO_STATUS": {
    "owner": "rust:apps/desktop",
    "purpose": "PGO profile state (such as stale), set by native_emu.py for the child and read by the desktop app."
   },
   "DIGI_PK_PGO": {
    "owner": "python:tools/patchkit",
-   "purpose": "Set to 0 to run the patchkit harness on a non-PGO emulator binary (pk_load.py defaults it to 0)."
+   "purpose": "Set to 0 to run the patchkit harness on a non-PGO emulator binary."
   },
   "DIGI_PK_READY_DN2_112": {
    "owner": "python:tests/patchkit",
@@ -480,6 +536,14 @@
   "DIGI_PK_READY_DT2_117": {
    "owner": "python:tests/patchkit",
    "purpose": "Directory of the ready inputs for DT2 OS 1.17 used by patchkit proofs and module checks."
+  },
+  "DIGI_OBJECT_REMOTE": {
+   "owner": "rust:packages/patchkit",
+   "purpose": "Git remote that holds the `objects` branch of the objects store (default origin)."
+  },
+  "DIGI_OBJECT_STORE": {
+   "owner": "rust:packages/patchkit",
+   "purpose": "`off` makes the objects store invisible: every core object is what its sources build here (the CI object build)."
   },
   "DIGI_PK_ROOT": {
    "owner": "ts:tests/regression",
@@ -545,9 +609,9 @@
    "owner": "rust:packages/emulator",
    "purpose": "Repository root that the runtime patcher uses to find the module library."
   },
-  "DIGI_REQUIRE_PGO": {
-   "owner": "python:tests/emulator",
-   "purpose": "Set to 1 to make a stale or missing PGO profile a fatal error in native_pgo.py."
+  "DIGI_REQUIRE_INPUTS": {
+   "owner": "rust:packages/patchkit-firmware",
+   "purpose": "1 makes a test that lacks a stock image, a tool or a build fail instead of skipping; the cached integration targets set it"
   },
   "DIGI_REQUIRE_TOOLCHAINS": {
    "owner": "rust:packages/patchkit",
@@ -556,10 +620,6 @@
   "DIGI_RIG_ROOT": {
    "owner": "ts:packages/sharc-rig-kit",
    "purpose": "Root of the checkout whose module sources the rig kit reads (read-only); default: this checkout."
-  },
-  "DIGI_ROTATION_SEED": {
-   "owner": "ts:tools/nx",
-   "purpose": "Overrides the seed of the merge gate's device rotation slice (a commit sha; default the merge base); test-plans.mjs sets it per sample"
   },
   "DIGI_RUNTIME_MODULES": {
    "owner": "ts:tests/regression",
@@ -649,6 +709,10 @@
    "owner": "ts:packages/dk-session",
    "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
   },
+  "DIGI_TRACE_DIR": {
+   "owner": "js:tools/nx",
+   "purpose": "The trace dir of a gate run (out/runs/gate/STAMP): the gate sets it, and test-subset writes selection.json there; a direct test-subset --gate --run uses a dir of its own"
+  },
   "DIGI_USB_TRACE": {
    "owner": "rust:packages/emulator",
    "purpose": "Any non-empty value except 0: log every USB MIDI hand-over to the guest callback and every call of its transmit function (instruction count, length, payload hash, caller) to stderr"
@@ -663,7 +727,7 @@
   },
   "DIGI_WRITE_WATCH_AFTER": {
    "owner": "rust:packages/emulator",
-   "purpose": "Start of write-watch reporting: cacr (first cache enable) or an instruction count (default from start)."
+   "purpose": "Start of write-watch reporting: cacr (first cache enable), store:HEXADDR (first non-zero 32-bit store to that address) or an instruction count (default from start)."
   },
   "DIGI_WRITE_WATCH_ALLOW_PC": {
    "owner": "rust:packages/emulator",
@@ -992,6 +1056,10 @@
   "SHARC_RT_FLAGS": {
    "owner": "rust:packages/emulator/sharc-rt",
    "purpose": "Build-time value from sharc-rt/build.rs (build flags) that the core library header carries"
+  },
+  "SHARC_PEER_ENGINE_SHA256": {
+   "owner": "rust:packages/emulator/sharc-peer",
+   "purpose": "Build-time value from sharc-peer/build.rs (host engine source hash) in the name of a stored initialised DSP state"
   },
   "SHARC_RT_RUSTC": {
    "owner": "rust:packages/emulator/sharc-rt",

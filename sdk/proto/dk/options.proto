@@ -12,3 +12,14 @@ extend google.protobuf.FieldOptions {
   // Most elements of a repeated field.
   uint32 max_count = 51002;
 }
+
+// Options of the runtime log events (docs/plans/typed-log-events.md): sdk/proto/dk/log/*.proto. patchkit reads them through dkdecl.
+extend google.protobuf.MessageOptions {
+  // The kind number of a log event: the `kind` of its ring record. Append-only, never reused (a retired number is listed in reserved.proto).
+  uint32 log_id = 52001;
+}
+extend google.protobuf.FieldOptions {
+  // Width in bits of a log field that shares a ring word with its neighbours. Fields that carry it fill a word from the low bit up in
+  // declaration order; a field without it takes a whole word.
+  uint32 bits = 51003;
+}

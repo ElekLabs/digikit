@@ -4,15 +4,26 @@ import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { SaveResult } from '@digi/module-ui';
 import { createSaveFiles } from './save-files';
-import { createFirmwareSymbols } from '../firmware-symbols';
+import { createFirmwareSymbols } from '../firmware/firmware-symbols';
+import type {
+  FirmwareDatabase,
+  FirmwareFunction,
+  FirmwareLocation,
+  FirmwareParameter,
+  FirmwarePage,
+  FirmwareCodeMap,
+  FirmwareMatches,
+} from '@digi/workbench-core/host/firmware-index.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
-import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import type { DspQualityProgress, DspBaselineProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import { mountFailure } from './mount-failure';
 import {
   readWorkspaceDocument,
   readWorkspaceEmulator,
   readWorkspaceWritten,
+  type NativeMenuCommand,
+  type NativeMenuSpec,
   type SavedWorkspace,
   type WorkspaceMount,
 } from '@digi/workbench-core/host/workspace.ts';
@@ -26,7 +37,8 @@ const read = async (pending: Promise<SavedWorkspace>) => checked(await pending);
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
 
-export function createTauriHost(): Host {
+/** `reportPage`: the HTML page that exports are made from, built with the app. */
+export function createTauriHost(build: { reportPage?: () => Promise<string> } = {}): Host {
   const rpc: EmuRpc = {
     call: <T>(method: string, params: Record<string, unknown> = {}, session?: number) =>
       invoke<T>('emu_call', { method, params, session: session ?? null }),
@@ -47,17 +59,11 @@ export function createTauriHost(): Host {
     invoke('dsp_check_takes', new TextEncoder().encode(JSON.stringify(takeCheckRequest(checks, takes))));
   // Catalog requests stay ordered across tab unmounts so an older request cannot replace the active frame.
   let catalogTail = Promise.resolve();
-  let workspaceMenuTail = Promise.resolve();
-  function setWorkspaceActionStates(states: Record<string, boolean>) {
-    const result = workspaceMenuTail.then(() => invoke<void>('workspace_set_action_states', { states }));
-    workspaceMenuTail = result.catch(() => {});
-    return result;
-  }
-  // the check marks of the native View menu, in order: a late older state never replaces a newer one
-  let viewChecksTail = Promise.resolve();
-  function setViewChecks(checks: Record<string, boolean>) {
-    const result = viewChecksTail.then(() => invoke<void>('workspace_set_view_checks', { checks }));
-    viewChecksTail = result.catch(() => {});
+  // the native menu, in order: a late older spec never replaces a newer one
+  let menuTail = Promise.resolve();
+  function setMenu(spec: NativeMenuSpec) {
+    const result = menuTail.then(() => invoke<void>('workbench_menu_set', { spec }));
+    menuTail = result.catch(() => {});
     return result;
   }
   function catalogFrame(path: string, sha256: string, entry?: number) {
@@ -79,24 +85,33 @@ export function createTauriHost(): Host {
       },
     },
     workspaces: {
-      onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
-      setActionStates: setWorkspaceActionStates,
-      setViewChecks,
+      onMenuCommand: (receive) =>
+        listen<NativeMenuCommand>('workbench-menu-command', ({ payload }) => receive(payload)),
+      setMenu,
       // the host holds the quit back until the page says (workspace/quit.rs): the page resets it when it starts, then the acknowledgement,
       // then the decision. A request that comes while the page decides is acknowledged and left to the decision that runs.
       onQuitRequested: async (decide) => {
         await invoke('workspace_quit_listen');
         let deciding = false;
+        const fallback = () => invoke('workspace_quit_fallback').catch(() => {});
         return listen('workbench-quit-requested', async () => {
-          await invoke('workspace_quit_ack');
+          // a failed acknowledgement, like a failed decision or quit, never traps the user: the host's fallback persists the tracked document and exits;
+          // while a decision is pending the fallback is the decision's to take, so a repeated request does nothing
+          try {
+            await invoke('workspace_quit_ack');
+          } catch {
+            if (!deciding) await fallback();
+            return;
+          }
           if (deciding) return;
           deciding = true;
           try {
-            // a failed decision or quit never traps the user: the host's fallback persists the tracked document and exits
-            const quit = await decide();
-            await invoke('workspace_quit', { confirm: quit });
+            const decision = await decide();
+            // the fallback route is also the page's own way to leave the keeping to the host
+            if (decision === 'keep') await fallback();
+            else await invoke('workspace_quit', { confirm: decision === 'quit' });
           } catch {
-            await invoke('workspace_quit_fallback').catch(() => {});
+            await fallback();
           } finally {
             deciding = false;
           }
@@ -124,6 +139,7 @@ export function createTauriHost(): Host {
       copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
+      driveSelection: (device) => invoke('workspace_drive_selection', { device }),
       createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
       digest: (card) => invoke('workspace_card_digest', { card }),
       track: (document, root) => invoke('workspace_track', { document, root }),
@@ -133,10 +149,12 @@ export function createTauriHost(): Host {
       resetSlot: () => read(invoke('workspace_reset_slot')),
       createUnsavedHardware: (device, port) => read(invoke('workspace_create_unsaved_hardware', { device, port })),
       addEmulator: async (root, firmware, runtime, dsp) => {
-        const added = (await invoke('workspace_add_emulator', { root, firmware, runtime, dsp })) as {
-          device: string;
-          emulator: unknown;
-        };
+        const added = await invoke<{ device: string; emulator: unknown }>('workspace_add_emulator', {
+          root,
+          firmware,
+          runtime,
+          dsp,
+        });
         return { device: added.device, emulator: readWorkspaceEmulator(added.emulator) };
       },
       replaceCard: async (root, firmware, runtime, dsp, kind, input) =>
@@ -144,7 +162,6 @@ export function createTauriHost(): Host {
       exportCard: (root, document, destination) => invoke('workspace_export_card', { root, document, destination }),
       revealCard: (root, document) => invoke('workspace_reveal_card', { root, document }),
       refollow: (root) => invoke('workspace_refollow', { root }),
-      onViewAction: (receive) => listen<string>('workbench-view-action', ({ payload }) => receive(payload)),
       revealFirmware: (root) => invoke('workspace_reveal_firmware', { root }),
       restoreRecovery: async (_root, id) => readWorkspaceDocument(await invoke('workspace_read_working', { id })),
       discardRecovery: (id) => invoke('workspace_discard_working', { id }),
@@ -155,6 +172,16 @@ export function createTauriHost(): Host {
       releases: () => invoke<SymbolRelease[]>('symbols_releases'),
       catalogFrame,
       openReview: (path, sha256, entry) => invoke<void>('symbols_open_review', { path, sha256, entry }),
+      index: {
+        databases: (source) => invoke<FirmwareDatabase[]>('firmware_index_databases', { source }),
+        list: (source, query) => invoke<FirmwarePage>('firmware_index_list', { source, query }),
+        function: (source, cpu, entry, via) =>
+          invoke<FirmwareFunction | null>('firmware_index_function', { source, cpu, entry, via }),
+        parameter: (source, id) => invoke<FirmwareParameter | null>('firmware_index_parameter', { source, id }),
+        codeMap: (source, cpu) => invoke<FirmwareCodeMap>('firmware_index_code_map', { source, cpu }),
+        matches: (source, text) => invoke<FirmwareMatches>('firmware_index_matches', { source, text }),
+        locate: (source, addresses) => invoke<FirmwareLocation[]>('firmware_index_locate', { source, addresses }),
+      },
     }),
     analyzer: {
       open: (source) => analyzerCall('analyzer_open', { source }),
@@ -164,6 +191,9 @@ export function createTauriHost(): Host {
     dspCapture: {
       start: (source) => invoke('dsp_capture_start', { source }),
       finish: (id, cancel) => invoke('dsp_capture_finish', { id, cancel }),
+    },
+    pgo: {
+      train: (device, onLine) => invoke('dev_pgo_train', { device, lines: new Channel<string>(onLine) }),
     },
     dspQuality: {
       listModules: () => invoke('dsp_quality_modules'),
@@ -191,6 +221,18 @@ export function createTauriHost(): Host {
       },
       run: (module, onProgress) =>
         invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
+      baseline: {
+        load: (module) => invoke('dsp_baseline_load', { module }),
+        run: (module, quick, onProgress) =>
+          invoke('dsp_baseline_run', { module, quick, progress: new Channel<DspBaselineProgress>(onProgress) }),
+        cancel: () => invoke('dsp_baseline_cancel'),
+        open: () => invoke('dsp_baseline_open'),
+        export: async (json, format, look, name) => {
+          if (format === 'html' && !build.reportPage) throw new Error('This app has no report page.');
+          const template = format === 'html' ? await build.reportPage!() : null;
+          return invoke('dsp_baseline_export', { json, format, template, ...look, name });
+        },
+      },
     },
     fs: {
       pickFolder: ({ start, title }) => invoke('local_pick_folder', { start, title }),
@@ -207,6 +249,10 @@ export function createTauriHost(): Host {
       read: (device, path) => invoke('lib_read', { device, path }),
       readMaps: (device) => invoke('lib_maps', { device }),
       storeMap: (device, id, json) => invoke('lib_store_map', { device, id, json }),
+      storeModule: (device, id, bytes) =>
+        invoke('lib_store_module', bytes, {
+          headers: { 'x-device': encodeURIComponent(device), 'x-id': encodeURIComponent(id) },
+        }),
       manifests: () => invoke('lib_manifests'),
       package: (id) => invoke('lib_package', { id }),
       services: (device) => invoke('lib_services', { device }),
@@ -229,6 +275,12 @@ export function createTauriHost(): Host {
         start: (input) => invoke('remote_audio_start', { input }),
         stop: () => invoke('remote_audio_stop'),
         status: () => invoke('remote_audio_status'),
+      },
+      midiIn: {
+        list: () => invoke('midi_inputs'),
+        listen: (name) => invoke('midi_listen', { name }),
+        close: () => invoke('midi_unlisten'),
+        recv: (ms) => invoke('midi_listen_recv', timeout(ms)),
       },
       midi: {
         ports: () => invoke('midi_ports'),
@@ -256,11 +308,12 @@ export function createTauriHost(): Host {
       save: (bytes, name) => invoke('firmware_save', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
       systemPackage: () => invoke('system_package'),
       systemPackagePlan: (input) => invoke('system_package_plan', { ...input }),
+      identity: (path) => invoke('firmware_identity', { path }),
       patchkitWasm: () => invoke('patchkit_wasm'),
       dkprofWasm: () => invoke('dkprof_wasm'),
       sampleWasm: () => invoke('sample_wasm'),
       toolchainFile: (name) => invoke('toolchain_file', { name }),
-      assetsBuilding: () => invoke('assets_building'),
+      assetStatus: () => invoke('asset_status'),
     },
     emu: {
       setSource: (path) => invoke('emu_set_source', { path }),

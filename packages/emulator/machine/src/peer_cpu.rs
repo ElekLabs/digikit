@@ -153,6 +153,20 @@ impl PeerMem {
         }
     }
 
+    /// Writes `bytes` at `addr` of the peer's SDRAM or SRAM without bus side effects; false when the range is not inside one of them.
+    pub fn write_private(&mut self, addr: u32, bytes: &[u8]) -> bool {
+        let Ok(len) = u32::try_from(bytes.len()) else {
+            return false;
+        };
+        match self.mem_mut(addr, len) {
+            Some(dest) => {
+                dest.copy_from_slice(bytes);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn mem_mut(&mut self, addr: u32, len: u32) -> Option<&mut [u8]> {
         let end = addr.checked_add(len)?;
         if addr >= SDRAM_BASE && end <= SDRAM_BASE + SDRAM_BYTES as u32 {
@@ -601,10 +615,10 @@ impl PeerCpu {
         }
     }
 
-    /// Starts (`true`) or stops (`false`) the profile and clears its counters. Every instruction is sampled once, so the counts are exact.
+    /// Starts (`Some`) or stops (`None`) the profile and clears its counters. The core keeps no host clock: `timing` changes nothing.
     #[cfg(feature = "cf-profile")]
-    pub fn set_profile(&mut self, on: bool) {
-        self.prof = on.then(Default::default);
+    pub fn set_profile(&mut self, sampling: Option<crate::cfprof::Sampling>) {
+        self.prof = sampling.map(|s| Box::new(crate::cfprof::CfProf::new(s)));
         self.prof_base = [
             self.cpu.icount,
             self.frames_raised,
@@ -786,7 +800,7 @@ impl PeerCpu {
             #[cfg(feature = "cf-profile")]
             if let Some(prof) = self.prof.as_mut() {
                 prof.add(2, 0, 1);
-                prof.sample(self.cpu.pc, 1);
+                prof.tick(self.cpu.pc, 1);
             }
             let mut bus = PeerBus {
                 mem: &mut self.mem,
@@ -877,6 +891,19 @@ mod tests {
     }
 
     #[test]
+    fn a_private_write_lands_only_inside_the_sdram_or_sram() {
+        let mut mem = PeerMem::new();
+        let end = SDRAM_BASE + SDRAM_BYTES as u32;
+        assert!(mem.write_private(end - 2, &[1, 2]));
+        assert_eq!(&mem.sdram()[SDRAM_BYTES - 2..], &[1, 2]);
+        assert!(!mem.write_private(end - 2, &[1, 2, 3]), "straddles the end");
+        assert!(!mem.write_private(SDRAM_BASE - 1, &[1]));
+        assert!(!mem.write_private(0xffff_fffe, &[1, 2, 3, 4]), "wraps");
+        assert!(mem.write_private(SRAM_BASE, &[9]));
+        assert_eq!(mem.sram()[0], 9);
+    }
+
+    #[test]
     fn the_byte_clear_loop_ends_where_the_core_would_with_the_same_count() {
         let (start, count) = (0x4010_0000u32, 5000u32);
         let mut code = vec![0x20, 0x7c];
@@ -917,7 +944,7 @@ mod tests {
         let mut window = vec![0u8; WINDOW_BYTES as usize];
         assert!(peer.profile().is_none(), "off by default");
         peer.run(&mut window, 10).unwrap();
-        peer.set_profile(true);
+        peer.set_profile(Some(crate::cfprof::Sampling::peer()));
         peer.run(&mut window, 100).unwrap();
         let v = peer.profile().unwrap();
         assert_eq!(v["core"], "peer");
@@ -930,7 +957,7 @@ mod tests {
             .find(|p| p["path"] == "step_once")
             .unwrap();
         assert_eq!(step["instructions"], 100);
-        peer.set_profile(false);
+        peer.set_profile(None);
         assert!(peer.profile().is_none());
     }
 

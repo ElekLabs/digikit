@@ -19,11 +19,11 @@ export class Sampler {
   #alerts = new AlertState();
   #heavyAt = -Infinity;
   #lanes = [];
-  #context = { mergeSlot: { state: 'unknown' }, worktrees: [] };
+  #context = { worktrees: [] };
   #last;
   #opts;
 
-  // opts: collect(heavy) -> { snapshot, mergeSlot, worktrees }; readLanes(worktrees, sinceMs); store; now.
+  // opts: collect(heavy) -> { snapshot, worktrees }; readLanes(worktrees, sinceMs); store; now.
   constructor(opts) {
     this.#opts = { now: Date.now, ...opts };
   }
@@ -40,16 +40,16 @@ export class Sampler {
   async tick() {
     const now = this.#opts.now();
     const heavy = now - this.#heavyAt >= HEAVY_MS;
-    const { snapshot, mergeSlot, worktrees, branches } = await this.#opts.collect(heavy);
+    const { snapshot, worktrees, branches } = await this.#opts.collect(heavy);
     if (heavy) {
       this.#heavyAt = now;
-      this.#context = { mergeSlot, worktrees, branches: branches ?? this.#context.branches };
+      this.#context = { worktrees, branches: branches ?? this.#context.branches };
       try {
         this.#lanes = this.#opts.readLanes(worktrees, now - HISTORY_READ_MS);
       } catch {
         this.#lanes = [];
       }
-    } else this.#context = { ...this.#context, mergeSlot };
+    }
     const sample = toSample(snapshot);
     sample.alerts = this.#alerts.observe(sample);
     this.#buffer.push(sample);
@@ -67,12 +67,10 @@ export class Sampler {
   }
 
   latest() {
-    return (
-      this.#last && { ...this.#last.snapshot, laneCpu: this.#last.sample.laneCpu, mergeSlot: this.#context.mergeSlot }
-    );
+    return this.#last && { ...this.#last.snapshot, laneCpu: this.#last.sample.laneCpu };
   }
 
-  // The window the page draws: samples, tasks (history merged with slot spans), lanes with sessions, merge slot, gate runs.
+  // The window the page draws: samples, tasks (history merged with slot spans), lanes with sessions, gate runs.
   history(minutes = 30) {
     const now = this.#opts.now();
     const since = now - Math.min(minutes, MAX_MINUTES) * 60_000;
@@ -105,7 +103,6 @@ export class Sampler {
       })),
       sessions: this.#last?.snapshot.sessions ?? [],
       top: this.#last?.snapshot.top ?? [],
-      mergeSlot: this.#context.mergeSlot,
       gate: recentGate(this.#lanes),
     };
   }
@@ -116,7 +113,7 @@ export const recentGate = (lanes, count = 8) =>
   lanes
     .flatMap(({ lane, runs }) => clusters(runs).map((c) => ({ lane, ...c })))
     .filter((c) => c.tasks.length >= 2 && c.wall <= 2 * 3600_000)
-    .sort((a, b) => b.end - a.end)
+    .toSorted((a, b) => b.end - a.end)
     .slice(0, count)
     .map((c) => ({
       lane: c.lane,

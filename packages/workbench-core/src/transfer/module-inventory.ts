@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { readLoadedModules } from '../modules/dktransfer';
+import { readLoadedModules } from '../modules/dktransfer.ts';
 
 // A reader belongs to the connection on which the caller started its operation.
 export function createModuleInventory() {

@@ -1,4 +1,4 @@
-# Frequency shifter
+# Frequency Shifter
 
 **Category:** fx  **Devices:** Digitakt II 1.17, Digitone II 1.12  **Status:** experimental (emulator only)  **Kind:** run-time module (`.dkm`)
 
@@ -16,9 +16,9 @@ The effect has a page of its own in the FX view (FUNC + FX, then UP or DOWN afte
   the shift inside each block of 32 samples and never jumps the phase, so there are no clicks.
 - **SPREAD** (second knob, shown from 0 to 127): adds up to 8 Hz to the left shift and subtracts the same amount from the right. Near the ends of SHIFT the
   offset narrows so neither channel exceeds the original range. At 0, the side phase settles back to the shared oscillator. The default is 0 in a fresh
-  kit. If a kit saved with the one-knob prototype opens with nonzero SPREAD, turn it to 0 for the original sound.
+  kit.
 - **DRIFT** (third knob) moves the centre shift up and down by up to 4 Hz with a slow triangle. Start with a low depth on a sustained synth or send return.
-  At 0 the centre goes back to SHIFT and the modulation phase parks. If a kit from before Drift opens with nonzero DRIFT, turn it to 0 for the previous sound.
+  At 0 the centre goes back to SHIFT and the modulation phase parks.
 - **RATE** (fourth knob) runs from a 32-second cycle at the left to an 8-second cycle at the right, with a 16-second default. Changing it changes the speed
   without restarting the sweep. It has no audible effect when DRIFT is 0.
 - **FDBK** (fifth knob) feeds the filtered shifted signal back after a fixed **55 ms**, so each repeat is shifted again. At zero, the previous
@@ -41,7 +41,7 @@ The effect has a page of its own in the FX view (FUNC + FX, then UP or DOWN afte
 The formula is in the cookbook (docs/findings/54-module-cookbook.md): `f = sign(v) 0.63 (2^(|v| / 5.5) - 1)` Hz.
 
 Route: the effect starts as a **send** effect (`route = "send"`, `routes = ["send", "master"]`): the FX key gets a second page with one knob **FSH** for the current track (while it turns the title says
-`FSH Send=40`), and the shifter gets the sum of the tracks' sends (amount squared, like the stock sends), so one track can be shifted while the others stay dry. A track with amount 0 is not shifted. SETTINGS > FX ROUTING
+`FSH Send=40`), and the shifter gets the sum of the tracks' sends (amount squared, like the stock sends), so one track can be shifted while the others stay dry. A track with amount 0 is not shifted. DIGIKIT > FX ROUTING
 moves the effect to the master (after a restart), where it shifts the whole mix. A send is limited by the device's send cells (two on the Digitakt II, one on the Digitone II); an effect past the limit runs on the master. See
 `docs/findings/62-fx-send-route.md`, `64-fx-send-page.md`, `65-fx-routes.md`, `66-freqshift-send.md`, `67-fx-routes-dn2.md`.
 
@@ -64,4 +64,4 @@ A run-time module: it is not patched into the firmware. The digikit runtime load
 `core/dynfx` and the fx service `core/services/fx` (the `emulator` and `device` patch sets of both devices have them).
 
 Source and reference: `src/dsp/freqshift.s`, the float32 model `tests/freqshift_ref.py` (defines the arithmetic; `mise` is not needed to run it), the sound checks `tests/rig/freqshift.toml`, the model test
-`tests/test_freqshift_ref.py` and the rig cases. The adapter legs (pages, knob, routes, MIX bypass) are proved by `core/fx` `fx-bipolar.device.test.ts`. `mise run module:check digikit/freqshift` runs the conformance, the rig checks and the reference tests. A demo render for listening: `tests/freqshift_demo.py`.
+`tests/test_freqshift_ref.py` and the rig cases. The adapter legs (pages, knob, routes, MIX bypass) are proved by `core/fx` `signed-knob.device.test.ts`. `mise run module:check digikit/freqshift` runs the conformance, the rig checks and the reference tests. A demo render for listening: `tests/freqshift_demo.py`.

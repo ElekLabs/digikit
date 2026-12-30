@@ -1,6 +1,6 @@
 import type { Clock, DkInfoFull, DkSession } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';
-import type { TargetBinding } from '../transfer/target';
+import type { TargetBinding } from '../transfer/target.ts';
 import type { StimulusPlayer } from './stimulus.ts';
 
 export type CaptureSource = { kind: 'emulator'; session: number } | { kind: 'usb'; input: string };

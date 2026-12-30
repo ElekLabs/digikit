@@ -2,10 +2,11 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, type Device } from '../index.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { currentRecord, encodeRecord, recordsIn, SECTOR, type SelRecord } from './card-record.ts';
 import { cardStore } from '../emulator/device-data.ts';
-import { buildCardImage, plusdrivePath } from '../../../workbench-core/src/node/card-image.ts';
+import { buildCardImage } from '../../../workbench-core/src/node/card-image.ts';
+import { plusdriveBinary } from './plusdrive-binary.ts';
 import { systemPackageFile } from './system-package.ts';
 import { sha } from './upload-bytes.ts';
 import { cardOverlay, encodeOverlay, linkCard, mergeOverlays, overlayFile } from '../safety/write-safety.ts';
@@ -13,11 +14,6 @@ import { cardOverlay, encodeOverlay, linkCard, mergeOverlays, overlayFile } from
 /** The card image and its store through the plusdrive CLI: build a card, list it, read its files back. */
 
 const exec = promisify(execFile);
-
-/** The plusdrive CLI: `DIGI_PLUSDRIVE` (a lane that built its own), else the shared build. */
-export function plusdriveBinary(): string {
-  return plusdrivePath(repoRoot());
-}
 
 // ---- the card image ----------------------------------------------------------------------------------------------------------------
 

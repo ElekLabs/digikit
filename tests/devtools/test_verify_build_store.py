@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.control import emu_session as pk_harness
 from tools.devtools import verify_build
-from tools.patchkit import pk_harness
 
 
 class Fake:
@@ -20,15 +20,24 @@ class Fake:
         self.missing: list[str] = []
         self.builds = 0
         self.on_build = lambda: None
-        monkeypatch.setattr(verify_build.emud_key, "key", lambda _dev: self.key)
-        monkeypatch.setattr(verify_build.emud_key, "inputs", lambda _dev: "inputs")
-        monkeypatch.setattr(verify_build.emud_key, "key_of", lambda _in: self.key_after)
-        monkeypatch.setattr(
-            verify_build.emud_key, "audit", lambda _in, _text, _dir: self.missing
-        )
-        monkeypatch.setattr(verify_build.emud_key, "check_engine", lambda _dir: None)
-        monkeypatch.setattr(verify_build.emud_key, "engine_files", lambda names: names)
+        self.keyed = 0
+        monkeypatch.setattr(verify_build, "daemon_key", self.key_of)
+        monkeypatch.setattr(verify_build, "daemon_audit", self.audit)
         monkeypatch.setattr(verify_build, "build_one", self.build_one)
+
+    def key_of(self, _device: str) -> str:
+        """The key before the build, then the one after it."""
+        self.keyed += 1
+        return self.key if self.keyed == 1 else self.key_after
+
+    def audit(self, _device: str, _depfile: Path, _target: Path) -> dict:
+        return {
+            "missing": self.missing,
+            "control": [],
+            "crates": [],
+            "files": ["a.rs"],
+            "engineFiles": ["a.rs"],
+        }
 
     def build_one(self, _device: str, _syx: Path) -> tuple[Path, Path]:
         self.builds += 1

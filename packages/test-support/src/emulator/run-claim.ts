@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { snapshotCapBytes } from '../index.ts';
+import { snapshotCapBytes } from '../emulator-config.ts';
 
 /**
  * Persistent run dirs of the device fixtures. A dir is claimed with a pid lock file (`<dir>.lock`) while a daemon runs in it. What the
@@ -126,7 +126,7 @@ export function newestFirst(dir: string): { full: string; mtime: number }[] {
         return []; // removed meanwhile
       }
     })
-    .sort((a, b) => b.mtime - a.mtime);
+    .toSorted((a, b) => b.mtime - a.mtime);
 }
 
 let evictSeq = 0;
@@ -178,7 +178,7 @@ export function pruneSnapshotRoot(root: string, maxBytes: number, now = Date.now
       for (const entry of newestFirst(dir)) entries.push({ ...entry, bytes: dirBytes(entry.full) });
     }
   let total = entries.reduce((sum, entry) => sum + entry.bytes, 0);
-  for (const entry of entries.sort((a, b) => a.mtime - b.mtime)) {
+  for (const entry of entries.toSorted((a, b) => a.mtime - b.mtime)) {
     if (total <= maxBytes) break;
     if (now - entry.mtime < SNAPSHOT_MIN_AGE_MS) continue;
     removeEntry(entry.full);

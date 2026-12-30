@@ -51,8 +51,8 @@ for (const device of ['dt2', 'dn2'] as const) {
           const c = j >> 5;
           const sample = want.scratch[j]!;
           low[c] = f32(low[c]! + f32(f32(sample - low[c]!) * lowpass));
-          offset[c] = f32(offset[c]! + f32(f32(low[c]! - offset[c]!) * dc));
-          ring[index(j)] = f32(low[c]! - offset[c]!);
+          offset[c] = f32(offset[c]! + f32(f32(low[c] - offset[c]!) * dc));
+          ring[index(j)] = f32(low[c] - offset[c]);
           error = Math.max(error, Math.abs(got.scratch[j]! - sample));
           if (c === 0 && firstChange < 0 && Math.abs(got.scratch[j]! - off.scratch[j]!) > 1e-6)
             firstChange = k * blockSize + j;

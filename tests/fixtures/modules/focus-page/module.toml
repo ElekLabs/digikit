@@ -1,0 +1,23 @@
+[module]
+id = "test/focus-page"
+version = "0.1.0"
+name = "Focus page"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Tool fixture: a SETTINGS row FOCUS PAGE opens a full-screen view with a parameter page of six cells (a stock role, a small number, a choice, a switch) driven by dk_focus; the device test turns the encoders and reads the values the module wrote"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/focus-page`). It calls dk_focus_* and dk_param_*, which the system package serves.
+[[object]]
+path = "build/focus-page.dko.json"
+sources = ["src/focus_page.c"]
+place = "cf.expansion"

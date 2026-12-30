@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { DkError } from '@digi/dk-session';
-import { sessionStatsSource, type StatsSession } from '../src/calibration/stats';
+import { sessionStatsSource, type StatsSession } from '../src/calibration/stats.ts';
 
 const sweep = { on: true, generation: 4, counts: { sweeps: 0, gaps: 0, ignored: 0 } };
 

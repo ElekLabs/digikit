@@ -120,31 +120,28 @@ impl<'a> View<'a> {
         let pool = self.pool(i).unwrap();
         let mut sum = 0u32;
         let mut max = 0u32;
-        let mut add = |units: u32| {
-            sum = sum.saturating_add(units);
-            max = max.max(units);
-        };
         let held = |c: &&Claim| c.pool() == i && !self.released.contains(&c.consumer());
         for c in self.claims.iter().flatten().filter(held) {
-            let extra = if with_wants {
-                self.extra(c.consumer(), pool.key)
-            } else {
-                0
-            };
-            add(c.units.saturating_add(extra));
+            sum = sum.saturating_add(c.units);
+            max = max.max(c.units);
         }
         if with_wants {
+            // an owner may hold several rows (its places): its addition counts once, on top of all of them
             for (k, (owner, _)) in self.wants.iter().enumerate() {
                 let first = !self.wants[..k].iter().any(|(o, _)| o == owner);
-                let holds = self
+                let extra = self.extra(*owner, pool.key);
+                if !first || extra == 0 {
+                    continue;
+                }
+                let has = self
                     .claims
                     .iter()
                     .flatten()
-                    .any(|c| held(&c) && c.consumer() == *owner);
-                let extra = self.extra(*owner, pool.key);
-                if first && !holds && extra > 0 {
-                    add(extra);
-                }
+                    .filter(held)
+                    .filter(|c| c.consumer() == *owner)
+                    .fold(0u32, |n, c| n.saturating_add(c.units));
+                sum = sum.saturating_add(extra);
+                max = max.max(has.saturating_add(extra));
             }
         }
         match pool.aggregate {

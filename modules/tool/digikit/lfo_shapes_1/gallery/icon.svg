@@ -1,0 +1,4 @@
+<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M4 37H11V25H18V13H25"/>
+  <path d="M25 13V37C28 22 34 14 44 13" style="stroke: var(--icon-accent)"/>
+</svg>

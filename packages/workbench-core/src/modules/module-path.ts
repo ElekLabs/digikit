@@ -20,7 +20,7 @@ export const SELECTION_PATH_LIMIT = 55;
 
 /** The store path of a module: `modules/<kind>/<author>-<name>.dkm`, the file name the module id with "/" as "-". The kind is the group Transfer shows the module in (its records). A test may give its own `fileName`.
  * Throws a `request` error when the id is longer than 31 bytes or the path longer than 55 characters (a selection entry holds no more). */
-export function modulePath(id: string, group: Group = 'Tools', fileName: string = id.replace(/\//g, '-')): string {
+export function modulePath(id: string, group: Group, fileName: string = id.replace(/\//g, '-')): string {
   const bytes = new TextEncoder().encode(id).length;
   if (bytes > MODULE_ID_LIMIT)
     throw new DkError({

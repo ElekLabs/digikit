@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "eslint/max-params": [
+      "error",
+      {
+        "max": 6
+      }
+    ],
+    "eslint/max-lines": [
+      "error",
+      {
+        "max": 800,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ]
+  }
+}

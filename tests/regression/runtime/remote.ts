@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DkSession } from '@digi/dk-session';
-import { emulatorClock, pollUntil, type Clock, type Session } from '@digi/test-support';
+import { emulatorClock, pollUntil, type Clock } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { aggregate } from '../aggregate-error.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from './artifacts.ts';
 import { installModule } from './module-install.ts';
 import { moduleArtifact } from './module-artifact.ts';

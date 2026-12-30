@@ -6,8 +6,8 @@ source with Node >=24 to print its scenario JSON. `tools/emulator/coupled.py` ac
 `--scenarios`, evaluates it, and writes content-addressed JSON under `out/scenarios/` for the native runner.
 Fixed instruction slots include zero-detent padding, the routing window and the filter prelude.
 
-The assertions are Vitest tests in the projects `fx-dn2` (`dn2-trackfx.test.ts`, `dn2-sendfx.test.ts`) and
-`fx-dt2` (`dt2-fx.test.ts`), sharing `fx-support.ts`. Python owns rendering, the render cache and all NumPy signal
+The assertions are Vitest tests in the projects `fx-dn2` (`fx-track-oracles.test.ts`, `fx-send-oracles.test.ts`) and
+`fx-dt2` (`fx-send-track-oracles.test.ts`), sharing `fx-support.ts`. Python owns rendering, the render cache and all NumPy signal
 analysis (`tools/emulator/fxcheck.py`, `tools/emulator/audiocheck.py`).
 
 ## DN2 coverage
@@ -115,4 +115,4 @@ names beside each Vitest test so selection renders only its closure. Put numeric
 
 The no-AOT halves of `tier-quick` and `tier-sweep` use `NO_AOT_SUBSET` in `tools/devtools/fx_tier.py`:
 17 of the 134 DN2 FX scenarios and 8 of the 60 DT2 ones. `fx-no-aot` runs 17 of the 61 oracle tests
-(memberships in `tests/regression/scenarios/dn2-trackfx.test.ts` and `dn2-sendfx.test.ts`).
+(memberships in `tests/regression/scenarios/fx-track-oracles.test.ts` and `fx-send-oracles.test.ts`).

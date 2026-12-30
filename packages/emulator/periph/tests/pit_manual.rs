@@ -233,3 +233,32 @@ fn oracle_collection_retains_requests_until_accepted_or_guest_cleared() {
     bank.release();
     assert_eq!(bank.pending_vectors(), vec![VECTORS[0]]);
 }
+
+#[test]
+fn the_default_bank_delivers_pit1_at_its_level_and_after_the_higher_sources() {
+    let mut intc = IntcBank::new();
+    for vec in [VECTORS[1], VECTORS[2]] {
+        let (base, src) = locate_vector(vec);
+        intc.write(base + 0x40 + src, 1, 6);
+        let imr_addr = base + 0x0C;
+        let cur = intc.read(imr_addr, 4).unwrap();
+        intc.write(imr_addr, 4, cur & !(1u32 << src));
+    }
+    let mut bank = PitBank::default();
+    for channel in [1, 2] {
+        write_pcsr_pmr(&mut bank, channel, 0x0B, 131);
+    }
+    bank.set_ips(F_BUS);
+    bank.deadline(0);
+    let mut sr = SrTracker::new();
+    assert_eq!(bank.service(132, &intc, &mut sr), vec![(VECTORS[2], 6)]);
+    let mut sr = SrTracker::new();
+    assert_eq!(bank.service(133, &intc, &mut sr), vec![(VECTORS[1], 6)]);
+}
+
+#[test]
+fn the_firmwares_polled_wait_on_pit1_schedules_nothing() {
+    let mut bank = PitBank::default();
+    write_pcsr_pmr(&mut bank, 1, 0x33, 0x83); // EN and RLD, PIE off
+    assert_eq!(bank.deadline(0), None);
+}

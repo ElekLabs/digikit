@@ -6,6 +6,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* The per-voice record of the peer audio interrupt (0x8e bytes, 8 of them from 0x80003c40). `level` is the halfword at +0x50, the copy of frame word 9 (knob position 7, index 26): the stock gain stage FUN_4000112c scales the voice lane by 0.153 + 0.847 * min(1, 2 (level / 32768)^2), so 0 plays the lane at -16.3 dB and the knob top 0x7f00 at -0.1 dB. */
+typedef struct PeerRecord {
+    uint8_t _pad0[80];
+    uint16_t level;
+    uint8_t _pad1[60];
+} PeerRecord;
+_Static_assert(sizeof(PeerRecord) == 0x8e, "PeerRecord size");
+_Static_assert(offsetof(PeerRecord, level) == 0x50, "PeerRecord.level offset");
+
 /* The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 173 'Knob mapping'). */
 typedef struct PeerVoiceWords {
     uint16_t word[10];
@@ -38,6 +47,8 @@ _Static_assert(offsetof(PeerFrame, kill_mute) == 0x1a8, "PeerFrame.kill_mute off
 
 /* st-1.42 0x401181ec: the container section depacker. It skips the 8-byte stream header, has no output bound and returns the output length in D0. */
 uint32_t dk_fw_peer_depack(const uint8_t *src, uint8_t *dst) __asm__("cf.peer.fn.depack");
+/* st-1.42 0x40004324 (peer program): FUN_40004324(buf, rec, start, release), the stock machine stage. buf is the eight output lanes (0x80003840, 0x80 bytes each), rec the eight records (0x80003c40, 0x8e bytes each), start = start & ~kill, release = release | kill. The four arguments stay on the stack for the caller to pop. The stock gain stage, the pair stage, the filter and the amp run on the lanes after it returns. */
+void dk_fw_peer_machine_render(int32_t *buf, uint8_t *rec, uint32_t start, uint32_t release) __asm__("cf.peer.fn.machine_render");
 /* st-1.42 0x40116d7a: the NOR flash read `void f(u32 src, u32 len, u8 *dst)` (byte loop on the SPI controller, takes the NOR mutex). The peer thread calls it for the section 6 and section 7 payloads; core/peer-image forwards the section 6 call to it. */
 void dk_fw_peer_nor_read(uint32_t src, uint32_t len, uint8_t *dst) __asm__("cf.peer.fn.nor_read");
 

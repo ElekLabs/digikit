@@ -1,6 +1,7 @@
 /* The SETTINGS rows registry (settings_rows.h). Pure logic: no firmware, no runtime. */
 #include "settings_rows.h"
 #include <dk/core/status.h>
+#include "owner_call.h"
 
 #ifndef DK_OK
 #define DK_OK 0 /* as <dk/core/module.h> */
@@ -125,7 +126,9 @@ int ui_rows_run(const ui_settings_rows *s, const ui_row_key *key)
 {
     for (uint32_t i = 0; i < s->n; i++)
         if (s->row[i].key == key) {
+            uint32_t as = ui_owner_enter(s->row[i].owner);
             s->row[i].open(s->row[i].arg);
+            ui_owner_leave(as);
             return 1;
         }
     return 0;

@@ -12,8 +12,8 @@ from tools.firmware.artifacts import FirmwareArtifacts, database_path
 from tools.sharc_dev import sharcldr
 
 from .analysis import analyze_image
-from .build import build_database
 from .ghidra import build_ghidra_database
+from .release import ReleaseDatabase
 from .schema import DB_VERSION, read_meta
 
 
@@ -65,8 +65,8 @@ def cmd_import_ghidra(args):
 
 def _build_one_cli(blob, out, name, min_depth, blocks, force):
     try:
-        result = build_database(
-            blob, out, name=name, min_depth=min_depth, blocks=blocks, force=force
+        result = ReleaseDatabase(out).analysis(
+            blob, name=name, min_depth=min_depth, blocks=blocks, force=force
         )
         artifacts = FirmwareArtifacts(name, "sharc")
         if str(artifacts.database) == os.path.abspath(out):

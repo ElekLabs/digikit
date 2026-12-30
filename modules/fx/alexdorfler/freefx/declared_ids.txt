@@ -1,0 +1,4 @@
+effect freefx
+parameter freefx type
+parameter freefx edit1
+parameter freefx edit2

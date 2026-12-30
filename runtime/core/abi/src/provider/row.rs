@@ -32,6 +32,14 @@ pub const PART_STATE: u32 = 7;
 pub const PART_PAYLOADS: u32 = 8;
 /// The processor a service runs on the peer CPU (`ProcessorPart`, `ProcessorV1`).
 pub const PART_PROCESSOR: u32 = 9;
+/// The changes a resident app asks of a service (`Command`, `CommandV1`).
+pub const PART_COMMAND: u32 = 10;
+/// The parameters a service owns (`ParameterStore`, `ParameterStoreV1`).
+pub const PART_PARAMETERS: u32 = 11;
+/// Whether the service may go when nothing needs it (`Provider::can_leave`, `LeaveV1`).
+pub const PART_LEAVE: u32 = 12;
+/// What a service holds of a module's rows for another task (`Provider::let_go`, `LetGoV1`).
+pub const PART_LET_GO: u32 = 13;
 
 /// One part of a service: its tag, its version (a new callback is a new version of one part) and its function table.
 ///
@@ -172,7 +180,7 @@ pub unsafe fn check(row: &ProviderRow, extent: Range<usize>) -> Result<CheckedRo
             .is_some_and(|end| at >= extent.start && end <= extent.end)
     };
     if row.abi != PROVIDER_ABI
-        || !inside(row as *const ProviderRow as usize, size_of::<ProviderRow>())
+        || !inside((row as *const ProviderRow).addr(), size_of::<ProviderRow>())
     {
         return Err(E_FORMAT);
     }

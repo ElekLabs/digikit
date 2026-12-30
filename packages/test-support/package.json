@@ -6,8 +6,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./device": "./src/device/index.ts",
+    "./device/*": "./src/device/*.ts",
     "./commit-records": "./src/commit-records.ts",
     "./fakedevice": "./src/fakedevice.ts",
+    "./sdk-decl": "./src/sdk-decl.ts",
     "./fakes/*": "./src/fakes/*.ts",
     "./emulator/*": "./src/emulator/*.ts",
     "./rig/*": "./src/rig/*.ts",
@@ -24,6 +27,7 @@
     "@digi/control-client": "workspace:*",
     "@digi/devices": "workspace:*",
     "@digi/dk-session": "workspace:*",
+    "@digi/error-text": "workspace:*",
     "@digi/target": "workspace:*",
     "@digi/workbench-core": "workspace:*",
     "smol-toml": "1.9.0"

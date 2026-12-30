@@ -17,6 +17,7 @@ import {
   workspace,
   stepsOf,
 } from './fixtures/session-facts';
+import { EMULATOR_JOB, LIBRARY_JOB } from '../src/session/resources';
 
 const refusal = (why: string, reason?: string, holder?: string) => ({
   kind: 'refused',
@@ -51,19 +52,45 @@ describe('the app starts', () => {
   });
 
   test.each([
-    ['no last workspace opens the unsaved one, empty, and boots nothing', null, true, ['openSlot', 'setDocument']],
+    [
+      'no last workspace opens the unsaved one, empty, and boots nothing',
+      null,
+      true,
+      ['openSlot', 'setDocument'],
+      'Opening workspace',
+    ],
     [
       'a saved workspace opens and starts',
       workspace(savedDoc()),
       true,
       ['setDocument', 'mount', 'selectTarget', 'boot'],
+      'Starting emulator',
     ],
-    ['Auto-load off opens it and selects its target', workspace(savedDoc()), false, ['setDocument', 'selectTarget']],
-    ['a device workspace only selects its device', workspace(hardwareDoc()), true, ['setDocument', 'selectTarget']],
-    ['an empty last workspace opens without a start', workspace(emptyDoc()), true, ['setDocument']],
-  ] as const)('%s', (_name, last, loadOnStart, kinds) => {
+    [
+      'Auto-load off opens it and selects its target',
+      workspace(savedDoc()),
+      false,
+      ['setDocument', 'selectTarget'],
+      'Opening workspace',
+    ],
+    [
+      'a device workspace only selects its device',
+      workspace(hardwareDoc()),
+      true,
+      ['setDocument', 'selectTarget'],
+      'Opening workspace',
+    ],
+    [
+      'an empty last workspace opens without a start',
+      workspace(emptyDoc()),
+      true,
+      ['setDocument'],
+      'Opening workspace',
+    ],
+  ] as const)('%s', (_name, last, loadOnStart, kinds, label) => {
     const outcome = plan(s.starting(), startup(loadOnStart), { last });
     expect(kindsOf(outcome)).toEqual(kinds);
+    expect(outcome).toMatchObject({ label });
   });
 
   test('a device workspace selects the port of its hardware section', () => {
@@ -192,7 +219,7 @@ describe('the app starts', () => {
     const opening = refusal('wait', 'Wait for the workspace to open.');
     expect(plan(s.starting(), reload, {})).toEqual(opening);
     expect(plan(s.starting(), { kind: 'rebuildModules' }, {})).toEqual(opening);
-    const held = facts({ ...s.starting(), holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }] });
+    const held = facts({ ...s.starting(), holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }] });
     expect(plan(held, reload, {})).toEqual(opening);
   });
 
@@ -377,7 +404,7 @@ describe('Close', () => {
   test('a job that holds the emulator refuses a Close with the reason before any question or effect', () => {
     const held = facts({
       ...s.savedEdited(),
-      holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }],
+      holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }],
     });
     expect(plan(held, { kind: 'close' }, {})).toEqual(refusal('wait', 'Wait for Uploading to finish', 'Uploading'));
   });
@@ -397,6 +424,21 @@ describe('Quit', () => {
       },
       { kind: 'hostQuit' },
     ]);
+  });
+
+  test('a mounted card that cannot be read is left to the host to keep; Not Save keeps nothing', () => {
+    const rebooting = { label: 'Loading', cancellable: true, claims: EMULATOR_JOB };
+    const slot = facts({ ...s.slotRunning(), holds: [rebooting] });
+    expect(stepsOf(plan(slot, { kind: 'quit' }, {}))).toEqual([
+      expect.objectContaining({ kind: 'persist', capture: 'none' }),
+      { kind: 'hostQuit', hostKeeps: true },
+    ]);
+    const saved = facts({ ...s.savedRunning(), holds: [rebooting] });
+    expect(stepsOf(plan(saved, { kind: 'quit' }, { leave: 'save' }))).toContainEqual({
+      kind: 'hostQuit',
+      hostKeeps: true,
+    });
+    expect(stepsOf(plan(saved, { kind: 'quit' }, { leave: 'discard' }))).toContainEqual({ kind: 'hostQuit' });
   });
 
   test('the empty slot and a clean saved workspace quit at once', () => {
@@ -423,5 +465,48 @@ describe('Quit', () => {
     expect(plan(s.hardwareOnly(), { kind: 'quit' }, {}).kind).toBe('plan');
     const changed = facts({ ...s.hardwareOnly(), document: { ...s.hardwareOnly().document!, edited: true } });
     expect(plan(changed, { kind: 'quit' }, {})).toEqual(leaveQuestion('W', 'quitting'));
+  });
+});
+
+describe('quit while a job warns', () => {
+  const quit: Command = { kind: 'quit' };
+  const sending = { message: 'Being sent.', stay: 'Keep Sending', stop: true } as const;
+  const writing = { message: 'Writing.', stay: 'Keep Waiting' };
+  const during = (warning: typeof writing) => ({ ...s.saved(), closeWarning: warning });
+  const question = inquiry('confirm', {
+    message: 'Being sent.',
+    action: 'Quit',
+    stay: 'Keep Sending',
+    warned: 'Being sent.',
+  });
+
+  test('asks, stays on Keep, and stops the job only while it can be stopped', () => {
+    expect(plan(during(sending), quit, {})).toEqual(question);
+    expect(plan(during(sending), quit, { confirm: false })).toEqual(refusal('cancelled'));
+    expect(kindsOf(plan(during(sending), quit, { confirm: true, warned: 'Being sent.' }))).toEqual([
+      'stopWork',
+      'hostQuit',
+    ]);
+    // the job is stopped last: what saves before it runs while it goes on
+    const changed = { ...s.savedEdited(), closeWarning: sending };
+    expect(kindsOf(plan(changed, quit, { leave: 'save', warned: 'Being sent.' }))).toEqual([
+      'persist',
+      'stopWork',
+      'hostQuit',
+      'discardWorking',
+    ]);
+    expect(kindsOf(plan(during(writing), quit, { confirm: true, warned: 'Writing.' }))).toEqual(['hostQuit']);
+  });
+
+  test('asks again when the job moved on while the user decided, and keeps a stay when it ended', () => {
+    expect(plan(during(writing), quit, { confirm: true, warned: 'Being sent.' })).toMatchObject({
+      ask: 'confirm',
+      message: 'Writing.',
+    });
+    expect(plan(s.saved(), quit, { confirm: false, warned: 'Being sent.' })).toEqual(refusal('cancelled'));
+  });
+
+  test('another leave does not ask about the job', () => {
+    expect(plan(during(sending), { kind: 'close' }, {}).kind).not.toBe('inquiry');
   });
 });

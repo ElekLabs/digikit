@@ -51,3 +51,39 @@ regs = { in = [], clobbers = ["ccr"] }   # the stub continues at the tail or at 
 mark = "D"
 users = ["core/platform"]
 doc = "The MIDI task's router call for a gathered USB SysEx message (`jsr (A0)`, arguments on the stack); the hook can consume the message and continue after the call."
+
+# The CC handler word of the MIDI task's status table, which the midi service takes (finding 249). The table has one word per status nibble; entry 11 (status 0xB0,
+# control change) holds the handler. The MIDI task loads the word and calls it; the service swaps the 4 bytes for a leaf of its own, which jumps to the handler for a message without a mapping.
+[[site]]
+name = "cf.midi.site.status_table"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+rule = { kind = "cf_ptr", hash = "4cc40ac65e51bdb1389a808f22c19966", offset = 0x68, len = 64 }
+mark = "D"
+users = ["core/services/midi"]
+doc = "The MIDI task's table of 16 handler words by status nibble (DT2 1.17 0x4021e67c), read at the two dispatch sites of the task; entries 0..7 are an `rts` stub."
+
+[[fn]]
+name = "cf.midi.fn.cc_handler"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+rule.dt2 = { kind = "cf_func", hash = "e28de126a50eeb6ed9076457379551be", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "314a409083ac89c0367f0da9cf41f46f", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "ae883b1b01746e98756f0fce18eb48f5", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/midi"]
+doc = "The control change handler of the MIDI task (DT2 1.17 0x4011f5c4), entry 11 of cf.midi.site.status_table; no direct caller."
+
+[[hook]]
+name = "cf.midi.hook.cc_word"
+site = "cf.midi.site.status_table"
+offset = 0x2c
+cpu = "cf"
+mode = "replace"
+patch = 4
+context = "ui"
+regs = { in = [], clobbers = [] }
+devices = ["dt2", "dn2", "st"]
+mark = "D"
+users = ["core/services/midi"]
+doc = "The CC entry (word 11) of the status table. The loader writes the midi service's leaf at load and the stock word at unload."

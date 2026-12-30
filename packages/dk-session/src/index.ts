@@ -1,7 +1,9 @@
 export * from './bytes.ts';
 export * from './dkupload-core.ts';
+export * from './dk-error.ts';
+export * from './fmt-version.ts';
 export * from './pools.ts';
-export { describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
+export { BOOT_RESULT_LOADING, bootLoading, describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
 export {
   H_ROLE,
   BOOT_ROWS,
@@ -20,7 +22,14 @@ export {
   TABLE_MAGIC,
   TABLE_VERSION,
 } from './gen_proto.ts';
-export { EmuUsbTransport, EMU_RPC_CHUNK, type EmuRpcCall, type EmuUsbOptions } from './emu-usb-transport.ts';
+export {
+  EmuUsbTransport,
+  EMU_RPC_CHUNK,
+  MIDI_TAKEN_POLLS,
+  MIDI_TAKEN_POLL_MS,
+  type EmuRpcCall,
+  type EmuUsbOptions,
+} from './emu-usb-transport.ts';
 export { ProcessTransport } from './process-transport.ts';
 export * from './fault.ts';
 export * from './host-directory.ts';
@@ -29,8 +38,14 @@ export * from './module-header.ts';
 export * from './runtime-refusal.ts';
 export * from './modules-reply.ts';
 export * from './lifecycle-event.ts';
+export * from './peer-event.ts';
 export * from './runtime-log.ts';
+export * from './code-address.ts';
+export * from './crash-record.ts';
+export * from './log-file.ts';
+export * from './log-levels.ts';
 export * from './runtime-events.ts';
+export * from './log-check.ts';
 export {
   matchesParameterChange,
   ParameterObserverUnsupported,
@@ -43,6 +58,7 @@ export {
 } from './parameter-observer.ts';
 export {
   ViewObserverUnsupported,
+  armViewObserver,
   withViewObserver,
   type FirmwareView,
   type ViewObserverState,
@@ -56,7 +72,9 @@ export {
 } from './heap-monitor.ts';
 export * from './setup.ts';
 export * from './waits.ts';
+export * from './stall-counter.ts';
 export * from './emu-clock.ts';
+export * from './emulated-ms.ts';
 export * from './progress-guard.ts';
 export * from './bulk.ts';
 export {

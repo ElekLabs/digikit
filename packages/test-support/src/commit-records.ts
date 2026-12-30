@@ -104,6 +104,12 @@ export async function decodeRecords(exec: RecordsExec, block: Uint8Array): Promi
   return JSON.parse(stdout) as Records;
 }
 
+/** What the services that own the block's record kinds refuse in it (`patchkit-tools records --problems -`): one sentence each, empty when the block is good. */
+export async function recordProblems(exec: RecordsExec, block: Uint8Array): Promise<string[]> {
+  const { stdout } = await exec(['records', '--problems', '-'], { input: block });
+  return JSON.parse(stdout) as string[];
+}
+
 /**
  * The records of one committed module: read the block the event names, decode it, and check that the event's counts agree with the
  * block's (a disagreement means the runtime or this decoder is wrong, so it fails instead of reporting either).
@@ -112,9 +118,10 @@ export async function committedRecords(
   event: LogEvent,
   peek: (addr: number) => Promise<number | null>,
   exec: RecordsExec,
-): Promise<{ commit: CommitEvent; records: Records }> {
+): Promise<{ commit: CommitEvent; records: Records; block: Uint8Array }> {
   const commit = decodeCommitEvent(event);
-  const records = await decodeRecords(exec, await readBlock(peek, commit.addr, commit.size));
+  const block = await readBlock(peek, commit.addr, commit.size);
+  const records = await decodeRecords(exec, block);
   const got = [records.counts.machine_rows, records.counts.param_rows, records.counts.page_rows];
   const want = [commit.machineRows, commit.paramRows, commit.pageRows];
   if (got.some((n, i) => n !== want[i])) {
@@ -122,5 +129,5 @@ export async function committedRecords(
       `MODULE_COMMIT says rows ${want.join('/')} but the record block holds ${got.join('/')} (machine/param/page)`,
     );
   }
-  return { commit, records };
+  return { commit, records, block };
 }

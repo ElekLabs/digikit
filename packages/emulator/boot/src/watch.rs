@@ -65,6 +65,9 @@ pub enum After {
     /// The first CACR write that enables a cache.
     Cacr,
     Icount(u64),
+    /// The first non-zero 32-bit store to this address: an event of the guest itself (the runtime
+    /// recording its claim of a block in its memory cell), not a time.
+    Store(u32),
 }
 
 #[derive(Clone, Debug)]
@@ -79,6 +82,8 @@ pub struct WatchConfig {
     pub card_trace: bool,
     /// JSONL events; the summary goes next to it (`.summary.json`).
     pub out: Option<PathBuf>,
+    /// `DIGI_WRITE_WATCH_SEQ`: the number of this emulator in the process, the `-N` of its log and summary names.
+    pub seq: Option<u32>,
     /// Events written to the log; counting continues past it.
     pub limit: u64,
     /// Task stacks `[lo, hi)` (high-water mark instrument, `DIGI_STACK_WATCH`): the lowest address a store reached.
@@ -98,6 +103,7 @@ impl Default for WatchConfig {
             flush_check: false,
             card_trace: false,
             out: None,
+            seq: None,
             limit: 100_000,
             stacks: Vec::new(),
             epochs: Vec::new(),
@@ -180,9 +186,15 @@ impl WatchConfig {
         if let Some(v) = non_empty(std::env::var("DIGI_WRITE_WATCH_AFTER")) {
             cfg.after = if v == "cacr" {
                 After::Cacr
+            } else if let Some(a) = v.strip_prefix("store:") {
+                After::Store(
+                    u32::from_str_radix(a.trim_start_matches("0x"), 16).map_err(|_| {
+                        format!("DIGI_WRITE_WATCH_AFTER: {v:?} is not `store:HEXADDR`")
+                    })?,
+                )
             } else {
                 After::Icount(v.parse().map_err(|_| {
-                    format!("DIGI_WRITE_WATCH_AFTER: {v:?} is not `cacr` or an instruction count")
+                    format!("DIGI_WRITE_WATCH_AFTER: {v:?} is not `cacr`, `store:HEXADDR` or an instruction count")
                 })?)
             };
         }
@@ -205,6 +217,7 @@ impl WatchConfig {
         {
             static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
             let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            cfg.seq = Some(n);
             let stem = out
                 .file_stem()
                 .map_or(String::new(), |s| s.to_string_lossy().into_owned());
@@ -440,6 +453,11 @@ pub(crate) struct Watch {
 const READ_PCS: usize = 8;
 
 impl Watch {
+    /// The number of this emulator among those of the process that write sequenced logs (`DIGI_WRITE_WATCH_SEQ`).
+    pub(crate) fn seq(&self) -> Option<u32> {
+        self.cfg.seq
+    }
+
     pub(crate) fn new(cfg: WatchConfig) -> Self {
         let sink = cfg.out.as_ref().and_then(|p| match File::create(p) {
             Ok(f) => Some(BufWriter::new(f)),
@@ -561,6 +579,11 @@ impl Watch {
 
     pub(crate) fn store(&mut self, pc: u32, addr: u32, size: u8, value: u32, icount: u64) {
         self.tick(icount);
+        if !self.started
+            && matches!(self.cfg.after, After::Store(a) if a == addr && size == 4 && value != 0)
+        {
+            self.started = true;
+        }
         if self.started && !self.stacks.is_empty() {
             self.stack_store(pc, addr, size, icount);
         }
@@ -733,6 +756,7 @@ impl Watch {
                 After::Cacr => v & (CACR_IEC | CACR_DEC) != 0,
                 After::Icount(n) => icount >= n,
                 After::Start => true,
+                After::Store(_) => false,
             }
         {
             self.started = true;
@@ -959,6 +983,25 @@ mod tests {
         w.store(0x4700_0040, 0x4700_0000, 4, 1, 1);
         assert_eq!(w.totals().0, 0);
         w.store(0x4000_0040, 0x4700_0000, 4, 1, 2);
+        assert_eq!(w.totals().0, 1);
+    }
+
+    #[test]
+    fn after_store_starts_at_the_claim_and_then_reports_a_foreign_write() {
+        let mut w = Watch::new(WatchConfig {
+            ranges: vec![(0x4700_0000, 0x4700_1000)],
+            allow_pc: vec![(0x4000_0000, 0x4000_0100)],
+            after: After::Store(0x4600_0010),
+            ..WatchConfig::default()
+        });
+        w.store(0x4300_0000, 0x4700_0000, 4, 1, 1); // stock use before the claim
+        w.store(0x4000_0010, 0x4600_0010, 4, 0, 2); // a zero store is not the claim
+        w.store(0x4300_0000, 0x4700_0000, 4, 1, 3);
+        assert_eq!(w.totals().0, 0);
+        w.store(0x4000_0010, 0x4600_0010, 4, 0x4700_0000, 4); // the claim
+        w.store(0x4000_0020, 0x4700_0000, 4, 1, 5); // the runtime: allowed
+        assert_eq!(w.totals().0, 0);
+        w.store(0x4300_0000, 0x4700_0000, 4, 1, 6); // a foreign write after the claim
         assert_eq!(w.totals().0, 1);
     }
 

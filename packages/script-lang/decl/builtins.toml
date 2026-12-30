@@ -1,0 +1,173 @@
+# The built-in names of the language: the one table. The checker, the emitter and (later) the editor read the TypeScript that `scripts/generate.ts`
+# writes from it (src/gen/builtins.ts). `owner` is the type the name belongs to ("" is a free function). `layout` lists what the instruction's
+# operands a, b, c hold, in order: d = the result register, r = the receiver, 1 and 2 = the arguments. `field` means it is read without "()".
+
+[[builtin]]
+name = "length"
+owner = "ctx"
+args = []
+result = "int"
+op = "CTXLEN"
+layout = "d"
+field = true
+help = "The number of steps of the track."
+
+[[builtin]]
+name = "pass"
+owner = "ctx"
+args = []
+result = "int"
+op = "CTXPASS"
+layout = "d"
+field = true
+help = "The number of the pass, 0 at each start of the transport."
+
+[[builtin]]
+name = "track"
+owner = "ctx"
+args = []
+result = "int"
+op = "CTXTRACK"
+layout = "d"
+field = true
+help = "The track the pass is for, 0 for the first."
+
+[[builtin]]
+name = "previous"
+owner = "ctx"
+args = []
+result = "bools"
+op = "PREV"
+layout = "d"
+field = true
+help = "The list the last pass returned: all false at the start. You can read it; to change it, take a copy()."
+
+[[builtin]]
+name = "trigs"
+owner = "ctx"
+args = []
+result = "bools"
+op = "TRIGS"
+layout = "d"
+field = true
+help = "The trigs programmed on the track. You can read it; to change it, take a copy()."
+
+[[builtin]]
+name = "random"
+owner = "ctx"
+args = ["int"]
+result = "rng"
+op = "RNG"
+layout = "d1"
+field = false
+help = "A random number generator. The same seed gives the same numbers."
+
+[[builtin]]
+name = "none"
+owner = "ctx"
+args = []
+result = "bools"
+op = "NONE"
+layout = "d"
+field = false
+help = "A new list of ctx.length false steps."
+
+[[builtin]]
+name = "int"
+owner = "rng"
+args = ["int"]
+result = "int"
+op = "RNGINT"
+layout = "dr1"
+field = false
+help = "The next number, from 0 to n - 1."
+
+[[builtin]]
+name = "len"
+owner = "bools"
+args = []
+result = "int"
+op = "LEN"
+layout = "dr"
+field = false
+help = "The number of elements."
+
+[[builtin]]
+name = "len"
+owner = "ints"
+args = []
+result = "int"
+op = "LEN"
+layout = "dr"
+field = false
+help = "The number of elements."
+
+[[builtin]]
+name = "copy"
+owner = "bools"
+args = []
+result = "bools"
+op = "COPY"
+layout = "dr"
+field = false
+help = "A new list with the same items, which you can change."
+
+[[builtin]]
+name = "copy"
+owner = "ints"
+args = []
+result = "ints"
+op = "COPY"
+layout = "dr"
+field = false
+help = "A new list with the same items, which you can change."
+
+[[builtin]]
+name = "push"
+owner = "ints"
+args = ["int"]
+result = "void"
+op = "PUSH"
+layout = "r1"
+field = false
+help = "Appends a value."
+
+[[builtin]]
+name = "ints"
+owner = ""
+args = ["int"]
+result = "ints"
+op = "NEWI"
+layout = "d1"
+field = false
+help = "A new empty list of up to n integers."
+
+[[builtin]]
+name = "min"
+owner = ""
+args = ["int", "int"]
+result = "int"
+op = "MIN"
+layout = "d12"
+field = false
+help = "The smaller of two numbers."
+
+[[builtin]]
+name = "max"
+owner = ""
+args = ["int", "int"]
+result = "int"
+op = "MAX"
+layout = "d12"
+field = false
+help = "The larger of two numbers."
+
+[[builtin]]
+name = "abs"
+owner = ""
+args = ["int"]
+result = "int"
+op = "ABS"
+layout = "d1"
+field = false
+help = "The number without its sign."

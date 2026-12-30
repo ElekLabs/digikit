@@ -5,7 +5,7 @@
  * mailbox with the voice host and the samples traffic: while another client's command is in flight (or the peer has not answered the previous write), a call answers
  * DK_SS_LOADING and changes nothing. The pool and its rules are on the peer (peer/pool.h). MAIN keeps only what it needs to check a call before it uses the mailbox. */
 
-#include <dk/gen/machine.h> /* DK_OK */
+#include <dk/machines/gen/machine.h> /* DK_OK */
 #include <dk/host/sample_store.h>
 #include "transport.h"
 
@@ -14,6 +14,7 @@ enum {
     SS_OP_RESERVE,
     SS_OP_PUBLISH,
     SS_OP_CLEAR,
+    SS_OP_FREE,
 };
 
 typedef struct SampleStoreEntry {
@@ -30,7 +31,8 @@ typedef struct SampleStoreEntry {
 
 typedef struct SampleStoreState {
     SampleStoreEntry entry[PEER_AUDIO_VOICE_TYPES][PEER_AUDIO_POOL_ENTRIES];
-    uint8_t staging[2 * PEER_AUDIO_CHUNK_FRAMES]; /* the folded mono words of a write, big-endian */
+    SampleStoreEntry
+        query; /* the free query: no entry, only the call that waits for the peer's answer */
 } SampleStoreState;
 
 extern const dk_sample_store_v1 sample_store_info;
@@ -44,6 +46,15 @@ int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t t
                            uint32_t frame_offset, const int16_t *pcm, uint32_t frames);
 int32_t sample_store_publish(void *ctx, uint32_t owner, uint32_t index, uint32_t token);
 int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index);
+/* The largest run of heap space a reserve could be placed in now, in mono frames (the heap is shared, so no owner). DK_SS_LOADING until the peer answered: call again. */
+int32_t sample_store_free(void *ctx, uint32_t *frames_out);
+
+/* `dk_sample_store_v1.epoch`: PeerLink's epoch while the peer runs and its state is in sync, else 0. The samples service loads its entries again when it changes. */
+uint32_t sample_store_epoch(void *ctx);
+
+/* The peer restarted (peer_reconcile.h): its pool is empty, so every entry holds nothing here either (the PCM of a published sample is not on MAIN: the caller loads it again) and
+ * every call that waited is given up. */
+void sample_store_reconcile_begin(SampleStoreState *state);
 
 /* A voice type is installed or retired on the peer, which empties its pool: every entry of the type holds nothing here either, and a call of it that waited is given up. */
 void sample_store_forget_type(SampleStoreState *state, uint32_t type);

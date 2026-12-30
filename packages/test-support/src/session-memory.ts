@@ -1,9 +1,6 @@
 import { peekedWord } from './guest-memory.ts';
-import { withinRuntimeDeadline, type Session } from './session.ts';
+import { type Session } from './device/session.ts';
 
-/** The calls of a test on a running session: each ends within 30 s of wall time or throws. */
-export const bounded = <T>(operation: () => Promise<T>) => withinRuntimeDeadline(Date.now() + 30_000, operation);
-
-/** One CF word of the guest at `address` (a running session, bounded); throws when it is unmapped. */
+/** One CF word of the guest at `address` (a running session); throws when it is unmapped. The session's watchdog is the only judge of a stalled reply. */
 export const word = (session: Pick<Session, 'client'>, address: number): Promise<number> =>
-  bounded(() => peekedWord((at) => session.client.memPeek(at), address));
+  peekedWord((at) => session.client.memPeek(at), address);

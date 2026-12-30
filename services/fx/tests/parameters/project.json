@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/fx-parameters-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/services/fx", "core/runtime-package", "dkrt-svc-fx", "dkrt-parameters"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["set-value.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
+        "dsp": "link",
+        "firmwareOnly": "the kit's effect value written through the firmware's setter by a set, also with FUNC held, and by a turn, with no effect page open (the gate, the declarations and the rows are host and assembly tests)",
+        "modules": ["test/dyn-fx-gain", "test/param-user", "core/services/fx", "core/services/project", "core/services/shortcuts", "digikit/debug"],
+        "plusdrive": true,
+        "incidental": [
+          { "module": "core/services/project", "reason": "fx requires it; no save or load is run here" },
+          { "module": "core/services/shortcuts", "reason": "the fixture opens its page with a key binding; the shortcuts service is not exercised beyond that" },
+          { "module": "digikit/debug", "reason": "loaded for its debug service (the log of a failing run)" }
+        ]
+      }
+    ]
+  }
+}

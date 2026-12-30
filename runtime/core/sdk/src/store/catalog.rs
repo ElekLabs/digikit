@@ -182,8 +182,9 @@ impl CatalogCursor {
 /// min(cap/512, MAX_IO_SECTORS) sectors. CRC and tail checks share that chunk.
 /// Total verification is still whole-table work, potentially for both captured
 /// header copies, including identical copies. Captured-header read errors are
-/// deliberately strict (E_READ), including copy B errors hidden by legacy
-/// open_headers. Invalid CRC/plausibility still permits the usable other copy.
+/// deliberately strict (E_READ), including the copy B error that
+/// open_headers hides beside a usable copy A. Invalid CRC/plausibility still
+/// permits the usable other copy.
 /// No wall-time bound is claimed:
 /// even one firmware read may block. Run in task/background context, not audio.
 /// No caller buffer is retained; no READY/cache/public ABI is introduced.
@@ -265,7 +266,7 @@ impl CatalogOpen {
                 Some(value) => value,
                 None => return self.fail(E_READ),
             };
-            // Unlike legacy open_headers, do not hide a transient B read error.
+            // Unlike open_headers, do not hide a B read error beside a usable A.
             // CRC/plausibility/absent-copy acceptance is otherwise identical.
             let headers = (|| {
                 if read_sectors(&self.io, &self.lay, 0, 1, fp, 512) != OK {

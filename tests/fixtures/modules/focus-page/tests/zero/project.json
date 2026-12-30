@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "focus-page-tests",
+  "tags": [
+    "test-only"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "focus-page.device.test.ts"
+        ],
+        "devices": ["dn2"],
+        "modules": [
+          "test/focus-page"
+        ],
+        "sources": [
+          "sdk/decl/imports/runtime.toml",
+          "sdk/include/dk/ui/controls/focus.h"
+        ]
+      }
+    ]
+  },
+  "implicitDependencies": [
+    "core/ui",
+    "dkcontrols",
+    "dkrt-focus"
+  ]
+}

@@ -261,7 +261,7 @@ fn slots_that_were_sent_are_cleared_before_the_code_goes_and_a_clear_that_fails_
             "no fini of the service before the slots are known to be zero"
         );
         script.set(true);
-        rt.manager().unwrap().retry_pending().unwrap();
+        rt.manager().unwrap().step().expect("the service leaves");
         assert_eq!(
             records::module(rec).used,
             0,

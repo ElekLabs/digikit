@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-from tools.devtools import benchlock, qos
+from tools.devtools import benchlock
 
 HOLDER = """
 import sys, time
@@ -42,8 +42,6 @@ def env(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(benchlock, "POLL_S", 0.01)
-    # Holders are subprocesses: the env gives them the same gate state, not the real merge slot.
-    monkeypatch.setenv(qos.GATE_ENV, "0")
 
 
 @pytest.fixture
@@ -119,6 +117,41 @@ def test_nested_acquire_takes_no_slot() -> None:
         assert labels() == ["outer"]
     assert os.environ.get(benchlock.SLOT_ENV) is None
     assert benchlock.holders() == []
+
+
+def waits(tmp_path) -> list[dict]:
+    file = tmp_path / "lock.waits.jsonl"
+    return (
+        [json.loads(line) for line in file.read_text().splitlines()]
+        if file.exists()
+        else []
+    )
+
+
+def test_finished_hold_records_its_wait(tmp_path) -> None:
+    with benchlock.hold("shared", "build a"):
+        assert waits(tmp_path) == []
+    (record,) = waits(tmp_path)
+    assert record["mode"] == "shared" and record["label"] == "build a"
+    assert record["waited_s"] >= 0 and record["held_s"] >= 0
+
+
+def test_nested_hold_records_no_wait(tmp_path) -> None:
+    with benchlock.hold("shared", "outer"), benchlock.hold("shared", "inner"):
+        pass
+    assert [r["label"] for r in waits(tmp_path)] == ["outer"]
+
+
+def test_hold_that_raises_still_records_its_wait(tmp_path) -> None:
+    with pytest.raises(RuntimeError), benchlock.hold("shared", "boom"):
+        raise RuntimeError
+    assert [r["label"] for r in waits(tmp_path)] == ["boom"]
+
+
+def test_unwritable_waits_file_does_not_fail_the_hold(tmp_path) -> None:
+    (tmp_path / "lock.waits.jsonl").mkdir()  # a directory: appending fails
+    with benchlock.hold("shared", "ok") as h:
+        assert h.label == "ok"
 
 
 def test_marker_in_child_takes_no_slot(jobs) -> None:
@@ -350,41 +383,12 @@ def test_timeout_leaves_no_ticket(jobs) -> None:
     assert benchlock.waiters() == []
 
 
-def _t(name: str, gate: bool = False) -> dict:
-    return {"_file": f"/q/{name}.json", "gate": gate}
-
-
-def _names(queue: list[dict]) -> list[str]:
-    return [t["_file"].rsplit("/", 1)[1][:-5] for t in queue]
-
-
-def test_gate_waiter_goes_ahead_of_ordinary_waiters():
-    queue = [_t("1"), _t("2"), _t("3", gate=True)]
-    assert _names(benchlock.queue_order(queue)) == ["3", "1", "2"]
-
-
-def test_ordinary_waiters_stay_fifo():
-    queue = [_t("1"), _t("2"), _t("3")]
-    assert _names(benchlock.queue_order(queue)) == ["1", "2", "3"]
-
-
-def test_no_gate_flag_is_plain_fifo():
-    queue = [{"_file": "/q/1.json"}, {"_file": "/q/2.json"}]
-    assert _names(benchlock.queue_order(queue)) == ["1", "2"]
-
-
-def test_gate_takes_the_reserved_slot_when_the_cap_is_full():
-    held = [{"mode": "shared"}, {"mode": "shared"}]  # SLOTS is 2
-    queue = [_t("1"), _t("2", gate=True)]
-    assert benchlock._admissible("shared", held, queue, "2.json")
-    assert not benchlock._admissible("shared", held, queue, "1.json")
-    assert not benchlock._admissible(
-        "shared", held + [{"mode": "shared"}], queue, "2.json"
-    )
+def _t(name: str) -> dict:
+    return {"_file": f"/q/{name}.json"}
 
 
 def test_ordinary_waiter_keeps_the_cap():
-    held = [{"mode": "shared"}, {"mode": "shared"}]
+    held = [{"mode": "shared"}, {"mode": "shared"}]  # SLOTS is 2
     assert not benchlock._admissible("shared", held, [_t("1")], "1.json")
 
 

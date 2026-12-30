@@ -5,7 +5,7 @@
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import type { WorkspaceSession } from '../session/session';
-import { dspPending, startupDsp } from '../dsp-core';
+import { dspPending, startupDsp } from '../dsp/dsp-core';
 import type { EmulatorFirmware } from './firmware';
 
 /** What the controls need of the workspace: the session's emulator facts and the commands the ticks and the start submit. */
@@ -31,7 +31,6 @@ export function createEmulatorControls(options: {
     | 'defaultRestore'
     | 'chooseDefaultRuntime'
     | 'chooseDefaultDsp'
-    | 'chooseDefaultRestore'
     | 'loadOnStart'
     | 'useDsp'
     | 'info'
@@ -85,8 +84,8 @@ export function createEmulatorControls(options: {
   };
   const chooseResume = (on: boolean) => {
     if (signal.aborted) return;
-    if (workspace && workspace.restoreCheckpoint() !== undefined) void workspace.setRestoreCheckpoint(on).catch(fail);
-    else firmware.chooseDefaultRestore(on);
+    // the open workspace's choice only: the default of a new workspace is changed in Settings
+    void workspace?.setRestoreCheckpoint(on).catch(fail);
   };
 
   return {
@@ -126,7 +125,7 @@ export function createEmulatorControls(options: {
       if (signal.aborted) return;
       const dsp = startupDsp(bootDsp(), firmware.info()?.dsp);
       if (dsp !== bootDsp()) firmware.useDsp(dsp);
-      // What starts is `startupPlan`: a command-line file is a new unsaved workspace, "Auto-load firmware" reopens the last workspace. An emulator
+      // What starts is `startupPlan`: a command-line file is a new unsaved workspace, else the last workspace reopens ("Start emulator when the app opens" boots it). An emulator
       // the launcher loaded is no boot: the last workspace opens, takes the emulator and boots nothing.
       await workspace?.startup(launch, firmware.loadOnStart());
       // an emulator the launcher loaded runs no workspace's card: it reloads on a DSP choice that differs from its own

@@ -1,7 +1,7 @@
 import type { Clock, DkInfoFull, DkModule } from '@digi/dk-session';
 import { expect, test, vi } from 'vitest';
-import { captureEffectTake, type CaptureSource } from '../src/audition/capture';
-import type { Target } from '../src/transfer/target';
+import { captureEffectTake, type CaptureSource } from '../src/audition/capture.ts';
+import type { Target } from '../src/transfer/target.ts';
 
 const module = 'digikit/test-effect';
 const emulator: CaptureSource = { kind: 'emulator', session: 9 };

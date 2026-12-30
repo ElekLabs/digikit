@@ -1,12 +1,23 @@
 //! The fake store, firmware list and log.
 use crate::*;
-use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RELOAD_PLAYING, LIVE_LOAD, OK};
+use dkrt_abi::settings_owner::Owner;
+use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RELOAD_PLAYING, LIVE_LOAD, LIVE_RELOAD, LIVE_UNLOAD, OK};
 use dkrt_svc_project::dkp::AREA;
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 use std::collections::BTreeMap;
+
+/// What a queued live job does.
+pub(crate) enum Work {
+    Load(Vec<u8>),
+    Unload(Vec<u8>),
+    Reload(Vec<u8>),
+}
 
 /// The store, the firmware list and the log of the fake.
 pub(crate) struct Fake {
+    /// The hooks' record and the write job's cell of the service over this fake (the host hands them out as statics: they live as long as the fake does).
+    pub(crate) hooks: Box<HookRecord>,
+    pub(crate) store_job: Box<StoreJob>,
     pub(crate) store: BTreeMap<Vec<u8>, Vec<u8>>,
     pub(crate) recs: BTreeMap<u32, SlotRecord>,
     pub(crate) live_op: u32,
@@ -30,6 +41,8 @@ pub(crate) struct Fake {
     /// `create` answers this status (a store that is full, foreign or off) and counts the tries.
     pub(crate) fail_create: Option<i32>,
     pub(crate) creates: u32,
+    /// `delete` answers this status, and removes nothing, while it is set.
+    pub(crate) fail_delete: Option<i32>,
     /// Writes and closes that were done (the write counter of the store).
     pub(crate) commits: u32,
     /// The step stops after the write and never calls `close`: a power cut.
@@ -56,6 +69,10 @@ pub(crate) struct Fake {
     /// The runtime's live job: a queued job ends in the next pass of the rig with the next of `job_results` (`OK` when used up); `hold_jobs` keeps it running; `playing`
     /// makes every job end with the transport's refusal.
     pub(crate) job: LiveJob,
+    /// What the queued job does at its end.
+    pub(crate) work: Option<Work>,
+    /// What `module_changes_pending` answers: the runtime holds a reload.
+    pub(crate) changes_pending: bool,
     pub(crate) job_results: std::collections::VecDeque<i32>,
     pub(crate) hold_jobs: bool,
     pub(crate) playing: bool,
@@ -70,11 +87,15 @@ pub(crate) struct Fake {
     pub(crate) live_asked: u32,
     /// `selection_add` answers this when set.
     pub(crate) selection_answer: Option<i32>,
+    /// The files of the unloads that happened, which the rig tells the service as the runtime does.
+    pub(crate) told: Vec<Vec<u8>>,
 }
 
 impl Fake {
     pub(crate) fn new() -> Fake {
         Fake {
+            hooks: Box::new(HookRecord::default()),
+            store_job: Box::new(StoreJob::new()),
             store: BTreeMap::new(),
             recs: BTreeMap::new(),
             live_op: 0,
@@ -92,6 +113,7 @@ impl Fake {
             session: None,
             busy: false,
             fail_create: None,
+            fail_delete: None,
             creates: 0,
             commits: 0,
             cut_before_close: false,
@@ -111,7 +133,12 @@ impl Fake {
                 phase: 0,
                 result: 0,
                 op: 0,
+                serial: 0,
+                done_result: 0,
+                torn: false,
             },
+            work: None,
+            changes_pending: false,
             job_results: Default::default(),
             hold_jobs: false,
             playing: false,
@@ -122,6 +149,7 @@ impl Fake {
             hash_reads: Default::default(),
             live_asked: 0,
             selection_answer: None,
+            told: vec![],
         }
     }
     /// A module file on the card, at `modules/<kind>/<author>-<name>.dkm`.
@@ -129,7 +157,30 @@ impl Fake {
         let p = format!("modules/{kind}/{}.dkm", id.replace('/', "-"));
         self.store.insert(p.into_bytes(), vec![0; 16]);
     }
-    /// The runtime's job step (once per UI pass): a queued job ends, and a load that ends well leaves the module loaded.
+    /// Queue a job, as the menu, a host or a service does: it ends in the next `runtime_step`.
+    pub(crate) fn queue_job(&mut self, work: Work) {
+        assert_ne!(self.job.phase, 1, "one live job");
+        let done_result = if self.job.phase == 2 {
+            self.job.result
+        } else {
+            self.job.done_result
+        };
+        self.job = LiveJob {
+            phase: 1,
+            result: 0,
+            op: match work {
+                Work::Load(_) => LIVE_LOAD,
+                Work::Unload(_) => LIVE_UNLOAD,
+                Work::Reload(_) => LIVE_RELOAD,
+            },
+            serial: self.job.serial + 1,
+            done_result,
+            torn: false,
+        };
+        self.work = Some(work);
+    }
+    /// The runtime's job step (once per UI pass): a queued job ends. A load that ends well leaves the module loaded, an unload takes it, and a reload takes it and brings it
+    /// back only when it ends well.
     pub(crate) fn runtime_step(&mut self) {
         if self.job.phase != 1 || self.hold_jobs {
             return;
@@ -139,17 +190,37 @@ impl Fake {
         } else {
             self.job_results.pop_front().unwrap_or(OK)
         };
-        self.job = LiveJob {
-            phase: 2,
-            result,
-            op: LIVE_LOAD,
+        self.job.phase = 2;
+        self.job.result = result;
+        let work = self.work.take().unwrap();
+        self.job.torn = match work {
+            Work::Load(_) => false,
+            Work::Unload(_) => result == OK,
+            Work::Reload(_) => !self.playing,
         };
-        if result == OK {
-            let path = self.live_loads.last().unwrap().clone();
-            let file =
-                String::from_utf8(path.rsplit(|c| *c == b'/').next().unwrap().to_vec()).unwrap();
-            let id = file.trim_end_matches(".dkm").replacen('-', "/", 1);
-            self.loaded.push((id.into_bytes(), path));
+        match work {
+            Work::Load(path) => {
+                if result == OK {
+                    let file =
+                        String::from_utf8(path.rsplit(|c| *c == b'/').next().unwrap().to_vec())
+                            .unwrap();
+                    let id = file.trim_end_matches(".dkm").replacen('-', "/", 1);
+                    self.loaded.push((id.into_bytes(), path));
+                }
+            }
+            Work::Unload(id) => {
+                if result == OK {
+                    self.loaded.retain(|(loaded, _)| *loaded != id);
+                    let file = String::from_utf8_lossy(&id).replace('/', "-") + ".dkm";
+                    self.told.push(file.into_bytes());
+                }
+            }
+            // a refusal of the transport changes nothing
+            Work::Reload(id) => {
+                if result != OK && !self.playing {
+                    self.loaded.retain(|(loaded, _)| *loaded != id);
+                }
+            }
         }
     }
     pub(crate) fn loaded_ids(&self) -> Vec<Vec<u8>> {
@@ -265,8 +336,10 @@ impl Env for Fake {
     fn toast(&mut self, reason: u32) {
         self.toasts.push(reason);
     }
-    fn record_get(&mut self, key: &[u8], out: &mut [u8]) -> i32 {
-        match self.record.get(key) {
+    fn record_get(&mut self, owner: Owner, key: &[u8], out: &mut [u8]) -> i32 {
+        let mut stored = [0; dkrt_sdk::settings::KEY_MAX];
+        let n = owner.stored_key(key, &mut stored).unwrap();
+        match self.record.get(&stored[..n]) {
             None => dkrt_sdk::proto::E_SET_NOKEY,
             Some(v) => {
                 out[..v.len()].copy_from_slice(v);
@@ -300,6 +373,9 @@ impl Env for Fake {
             .and_then(|k| ModulePath::new(k))
             .ok_or(E_NOT_FOUND)
     }
+    fn module_changes_pending(&self) -> bool {
+        self.changes_pending
+    }
     fn live_load(&mut self, path: &ModulePath) -> i32 {
         self.live_asked += 1;
         self.live_loads.push(path.as_bytes().to_vec());
@@ -312,11 +388,7 @@ impl Env for Fake {
             self.live_answers.pop_front().unwrap_or(OK)
         };
         if answer == OK {
-            self.job = LiveJob {
-                phase: 1,
-                result: 0,
-                op: LIVE_LOAD,
-            };
+            self.queue_job(Work::Load(path.as_bytes().to_vec()));
         } else {
             self.live_loads.pop();
         }
@@ -372,6 +444,9 @@ impl Files for Fake {
         self.session = None;
     }
     fn delete(&mut self, p: &[u8]) -> i32 {
+        if let Some(e) = self.fail_delete {
+            return e;
+        }
         self.commits += 1;
         self.ops.push(('d', p.to_vec()));
         if self.store.remove(p).is_some() {
@@ -379,5 +454,24 @@ impl Files for Fake {
         } else {
             dkrt_sdk::proto::E_NOFILE
         }
+    }
+}
+
+// SAFETY: the zero state is the state of a service in a `.bss` cell; a test makes the service with `new`, never from zero bytes.
+unsafe impl Host for Fake {
+    fn open(&mut self) -> Result<(), dkrt_abi::provider::Status> {
+        Ok(())
+    }
+    fn begin_pass(&mut self) {}
+    fn hook_record(&self) -> &'static HookRecord {
+        // SAFETY: the box lives as long as the fake, which outlives every use of the reference in a test (the service is dropped with it).
+        unsafe { &*(&*self.hooks as *const HookRecord) }
+    }
+    fn job(&self) -> &'static StoreJob {
+        // SAFETY: as above.
+        unsafe { &*(&*self.store_job as *const StoreJob) }
+    }
+    fn overlay() -> *const dkrt_abi::service::SettingsOverlay {
+        core::ptr::null()
     }
 }

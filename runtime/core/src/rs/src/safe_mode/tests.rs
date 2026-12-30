@@ -209,6 +209,43 @@ fn an_existing_selection_keeps_its_paths_and_counts_into_the_copy_that_is_not_cu
     }
 }
 
+/// A selection record of `seq` naming `paths`, as the card's copy sector holds it.
+fn copy_sector(seq: u32, paths: &[&[u8]]) -> [u8; 512] {
+    let mut r = Record::empty();
+    r.seq = seq;
+    r.count = paths.len() as u32;
+    for (k, p) in paths.iter().enumerate() {
+        r.paths[k][..p.len()].copy_from_slice(p);
+    }
+    let mut b = [0u8; 512];
+    sel::encode(&r, &mut b);
+    b
+}
+
+#[test]
+fn a_power_cut_between_the_copies_boots_the_valid_copy_with_the_higher_sequence() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let new = copy_sector(2, &[b"a.dkm", b"b.dkm"]);
+        let old = copy_sector(1, &[]);
+        let mut torn = new;
+        torn[100] ^= 0xff;
+        // (copy A, copy B, paths the boot takes, its sequence number and copy): the two cases of the device test
+        for (a, b, want) in [(torn, old, (0, 1, 1)), (old, new, (2, 2, 1)), (new, old, (2, 2, 0))] {
+            let f = fresh_card();
+            f.put(L.sel_a(), a);
+            f.put(L.sel_b(), b);
+            let env = FakeBootEnv::new(&f);
+            let booted = boot_with(&f, &env, End::Early);
+            assert!(!booted.safe, "a power cut between the copies is no reason for safe mode");
+            assert!(booted.loaded, "the modules load");
+            let i = info();
+            assert_eq!((i.count, i.seq, i.copy, i.safe), (want.0, want.1, want.2, 0), "paths, sequence number, copy and no safe mode");
+            assert_eq!(env.selected.get(), Some(want.0 as usize), "the load is given the paths of the copy the boot used");
+        }
+    }
+}
+
 #[test]
 fn a_record_that_could_not_be_read_keeps_its_counter_at_the_stable_period() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
@@ -702,6 +739,77 @@ fn the_boot_counter_writes_one_record_per_step_and_the_clear_takes_the_next_sequ
         new_boot();
         clear_counter_with(&f, 0, false);
         assert_eq!(f.writes.borrow().len(), 2);
+    }
+}
+
+#[test]
+fn the_stable_period_clears_the_counter_at_stable_blocks_and_not_one_block_before() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let f = fresh_card();
+        assert!(!boot(&f, End::Early).safe);
+        assert_eq!(counter(&f), 1);
+        ui_pass_with(&f); // the first pass notes the start
+        f.tick(STABLE_BLOCKS - 1);
+        ui_pass_with(&f);
+        assert_eq!(
+            (info().stable, counter(&f)),
+            (0, 1),
+            "one block short: not stable, the counter stays"
+        );
+        f.tick(1);
+        ui_pass_with(&f);
+        assert_eq!(
+            (info().stable, counter(&f)),
+            (1, 0),
+            "STABLE_BLOCKS: stable, the counter is cleared"
+        );
+    }
+}
+
+/// A selection record on copy A that names two modules, with the given counter and flags.
+fn record_with_paths(boot_counter: u32, flags: u32) -> [u8; 512] {
+    let mut r = Record::empty();
+    r.seq = 5;
+    r.count = 2;
+    r.boot_counter = boot_counter;
+    r.flags = flags;
+    r.paths[0][..5].copy_from_slice(b"a.dkm");
+    r.paths[1][..5].copy_from_slice(b"b.dkm");
+    let mut b = [0u8; 512];
+    sel::encode(&r, &mut b);
+    b
+}
+
+#[test]
+fn a_safe_boot_by_flag_or_by_counter_keeps_the_paths_of_the_selection() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        // (counter in the record, flags, the reason of the boot, the counter after it)
+        for (counter_in, flags, reason, counter_out) in [
+            (1, sel::FLAG_SAFE_ONCE, SAFE_FLAG, 1),
+            (2, 0, SAFE_COUNTER, 3),
+        ] {
+            let f = fresh_card();
+            f.put(L.sel_a(), record_with_paths(counter_in, flags));
+            let b = boot(&f, End::FirstPass);
+            assert_eq!(
+                (b.safe, b.reason, b.loaded),
+                (true, reason, false),
+                "reason {reason}"
+            );
+            let r = held(&f).unwrap();
+            assert_eq!(
+                (r.count, r.boot_counter, r.flags & sel::FLAG_SAFE_ONCE),
+                (2, counter_out, 0),
+                "reason {reason}"
+            );
+            assert_eq!(
+                (&r.paths[0][..5], &r.paths[1][..5]),
+                (&b"a.dkm"[..], &b"b.dkm"[..]),
+                "reason {reason}: the paths are kept"
+            );
+        }
     }
 }
 

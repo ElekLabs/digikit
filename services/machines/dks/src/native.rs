@@ -1,65 +1,76 @@
 //! The native pages of the machine page, served by the file (RC4-3, D8): the hooks of the machine page call the entries `dks_native_*` below, which look the page up in the owner's
-//! `PageTable` and run the logic of `native_page/` over the firmware. This file is the firmware's side only: the view's fields and vtable, the stock draw routines on the bitmaps,
-//! the content's callbacks. The page table is the owner's; a page is cloned out of it before its callbacks run, because a callback may call back into the file.
+//! `PageTable` and run the logic of `native_page/` over the firmware. This file is the firmware's side only: the view's fields and vtable, the stock draw routines on the bitmaps.
+//! The content's callbacks are `native_page::ModuleContent`'s. The page table is the owner's; a page is cloned out of it before its callbacks run, because a callback may call back into the file.
 //!
 //! One UI task draws and turns, so the clipped bitmap, its header and the canvas the content draws on are statics (as in the image's adapter: the planes are 6.8 KiB, too big
 //! for a UI stack). A host build has no firmware: the firmware calls are no-ops.
 use crate::fw::DkFw;
-use core::ffi::c_void;
-use core::mem::transmute;
-use core::ptr::{addr_of, addr_of_mut, null_mut, read_volatile};
+use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
-use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
-use dkrt_svc_machines::native_page::{
-    draw_page, overlay_page, target, turn_page, Bitmap, Canvas, Clipped, Content, Draw, Event,
-    Frame, NativePage, PageEvent, Stock, Surface, View,
+use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
+use dkrt_svc_machines::device::machine_tracks;
+use dkrt_svc_machines::machine_list::image_table::{w, DKRT_MF_TAB};
+use dkrt_svc_machines::native_page::machine_type::{
+    Asked, AskedPage, MachineTypeFacet, Read, ReadPage,
 };
-use dkrt_svc_rt::Outside;
+use dkrt_svc_machines::native_page::track_machine::TrackMachine;
+use dkrt_svc_machines::native_page::{
+    draw_page, overlay_page, target, turn_page, Bitmap, Clipped, Draw, Event, ModuleContent,
+    NativePage, Stock, Surface, View, FLAG_PLAYHEAD, FONT_LARGE,
+};
+use dkrt_svc_rt::{ImportCore, Outside};
 
-/// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
-const VIEW_PAGE: usize = 0x90;
-const VIEW_PAGES_BEGIN: usize = 0x7c;
-const VIEW_PAGES_END: usize = 0x80;
+/// The selected page and the list of pages of the machine page's view (`ParameterPageView`, the same on every device). A host build has no firmware view and reads
+/// neither; the owner crate's tests compile this file without the firmware's bindings.
+#[cfg(target_arch = "m68k")]
+mod page_list {
+    use core::mem::offset_of;
+    use dkfw::view::ParameterPageView;
+    pub const PAGE: usize = offset_of!(ParameterPageView, page_index);
+    pub const BEGIN: usize = offset_of!(ParameterPageView, pages_begin);
+    pub const END: usize = offset_of!(ParameterPageView, pages_end);
+}
+#[cfg(not(target_arch = "m68k"))]
+mod page_list {
+    pub const PAGE: usize = 0;
+    pub const BEGIN: usize = 0;
+    pub const END: usize = 0;
+}
+pub(crate) use page_list::{BEGIN as VIEW_PAGES_BEGIN, END as VIEW_PAGES_END, PAGE as VIEW_PAGE};
+/// The other offsets of that view: the browser's sounds, the track reference and the sounds of the kit.
 const VIEW_LIBRARY: usize = 0x68;
 const VIEW_TRACK_REF: usize = 0x74;
-const VIEW_SOUNDS: usize = 0x78;
+pub(crate) const VIEW_SOUNDS: usize = 0x78;
 /// Offsets in the encoder event: the 1-based encoder, the detents and the coarse byte.
 const EV_CONTROL: usize = 0xc;
 const EV_DELTA: usize = 0x10;
 const EV_COARSE: usize = 0x14;
 
-unsafe fn word(base: *const u8, off: usize) -> u32 {
+pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
     read_volatile(base.add(off) as *const u32)
 }
 
-/// The firmware calls the native pages make. Each is a no-op with the neutral answer where the firmware has no such function (address 0, `guard.rs`) and on the host.
+/// The firmware calls the native pages make, each direct: a function every device has, or one that only the devices of one way of `machine_type` have (`module.toml`
+/// `[[firmware]]`), which only that way calls. A port that lacks one of its functions does not build the file. A host build has no firmware: the calls are no-ops with the
+/// neutral answer.
 #[cfg(target_arch = "m68k")]
 mod fwcall {
-    use crate::guard::call_if_bound;
-
     pub unsafe fn machine_type_slotmap(view: *const u8) -> i32 {
-        call_if_bound(dkfw::machine::current_track_type as usize, -1, || {
-            dkfw::machine::current_track_type(view as *mut u8)
-        })
+        dkfw::machine::current_track_type(view as *mut u8)
     }
     pub unsafe fn sound_index(view: *const u8) -> u32 {
-        call_if_bound(dkfw::page::native_sound_index as usize, 0, || {
-            dkfw::page::native_sound_index(view as *mut u8)
-        })
+        dkfw::page::native_sound_index(view as *mut u8)
     }
     pub unsafe fn library_sound(sounds: *const u8, index: u32) -> *const u8 {
-        call_if_bound(
-            dkfw::page::native_library_sound as usize,
-            core::ptr::null(),
-            || dkfw::page::native_library_sound(sounds as *mut u8, index) as *const u8,
-        )
+        dkfw::page::native_library_sound(sounds as *mut u8, index) as *const u8
     }
     pub unsafe fn track_sound(sounds: *const u8, track: u32) -> *const u8 {
-        call_if_bound(
-            dkfw::page::native_track_sound as usize,
-            core::ptr::null(),
-            || dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8,
-        )
+        dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8
+    }
+    /// The address of the SRC page's key handler (`cf.page.fn.source_key`).
+    pub fn source_key() -> usize {
+        dkfw::page::source_key as usize
     }
     /// The value the stock page shows for `code`: a held trig's lock, else the track's value. `None` when the firmware has no such function or gives no value.
     pub unsafe fn shown_value(view: *const u8, code: u32) -> Option<i32> {
@@ -70,28 +81,76 @@ mod fwcall {
         (set == 0 || v != -1).then_some(v)
     }
     pub unsafe fn invalidate(view: *const u8) {
-        call_if_bound(dkfw::view::invalidate as usize, (), || {
-            dkfw::view::invalidate(view as *mut u8)
-        })
+        dkfw::view::invalidate(view as *mut u8)
     }
     pub unsafe fn fill_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
-        call_if_bound(dkfw::draw::fill_rect as usize, (), || {
-            dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, color)
-        })
+        dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, color)
     }
     pub unsafe fn blit(dst: *mut u8, src: *mut u8, x: i32) {
-        call_if_bound(dkfw::draw::blit as usize, (), || {
-            dkfw::draw::blit(dst, src, x, 0, 0)
-        })
+        dkfw::draw::blit(dst, src, x, 0, 0)
+    }
+    pub const BLIT: super::BlitFn = dkfw::draw::blit;
+    pub unsafe fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32) {
+        // the plain invert is the fill routine with colour -1; `cf.draw.fn.invert_rect` also skips the four corners (finding 203 section 4)
+        dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, -1)
+    }
+    /// The large ROM font's data.
+    unsafe fn large_font() -> *mut u8 {
+        core::ptr::addr_of!(dkfw::text::FONT_LARGE) as *mut u8
+    }
+    /// The glyph box height of a font (`FontData.height`).
+    unsafe fn font_height(font: *const u8) -> i32 {
+        core::ptr::read_volatile(font.add(6) as *const u16) as i32
+    }
+    /// The FontData of the native font: the font object (`NATIVE_FONT_OPERAND`, what the draw call takes) is a wrapper with the FontData at +4 (the firmware's own height
+    /// routine reads it so); null where there is none. The width routine takes the FontData, not the wrapper.
+    unsafe fn native_font_data() -> *mut u8 {
+        let wrapper = core::ptr::read_volatile(
+            core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
+        ) as *const u8;
+        if wrapper.is_null() {
+            return core::ptr::null_mut();
+        }
+        core::ptr::read_volatile(wrapper.add(4) as *const u32) as *mut u8
+    }
+    /// The glyph box height of the native font.
+    pub unsafe fn native_font_height() -> i32 {
+        let data = native_font_data();
+        if data.is_null() {
+            return 0;
+        }
+        font_height(data)
+    }
+    /// The glyph box height of the large ROM font.
+    pub unsafe fn large_font_height() -> i32 {
+        font_height(large_font())
+    }
+    /// `text` in the large ROM font with the bottom row of its box at `y` (bottom-up rows, as `text` takes it).
+    pub unsafe fn text_large(bitmap: *mut u8, x: i32, y: i32, text: *const u8) {
+        dkfw::text::draw(bitmap, large_font(), x, y, -1, text);
+    }
+    /// The width of `text` (NUL-terminated) in the native or the large font: the width routine reads a COW `std::string`.
+    pub unsafe fn text_width(large: bool, text: *const u8) -> i32 {
+        let font = if large {
+            large_font()
+        } else {
+            native_font_data()
+        };
+        if font.is_null() {
+            return 0;
+        }
+        let (mut s, alloc) = (0u32, 0u8);
+        dkfw::string::std_string_ctor(&mut s, text, &alloc);
+        let w = dkfw::text::width(font, -1, &s);
+        dkfw::string::std_string_dtor(&mut s);
+        w
     }
     /// `%s` of `text` (NUL-terminated) in the native font at (x, y).
     pub unsafe fn text(bitmap: *mut u8, x: i32, y: i32, text: *const u8) {
         let font = core::ptr::read_volatile(
             core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
         ) as *mut u8;
-        call_if_bound(dkfw::text::draw_fmt as usize, (), || {
-            dkfw::text::draw_fmt(bitmap, font, x, y, 0, b"%s\0".as_ptr(), text);
-        })
+        dkfw::text::draw_fmt(bitmap, font, x, y, 0, b"%s\0".as_ptr(), text);
     }
 }
 #[cfg(not(target_arch = "m68k"))]
@@ -111,28 +170,97 @@ mod fwcall {
     pub unsafe fn shown_value(_: *const u8, _: u32) -> Option<i32> {
         None
     }
+    pub fn source_key() -> usize {
+        0
+    }
     pub unsafe fn invalidate(_: *const u8) {}
     pub unsafe fn fill_rect(_: *mut u8, _: i32, _: i32, _: i32, _: i32, _: i32) {}
     pub unsafe fn blit(_: *mut u8, _: *mut u8, _: i32) {}
+    unsafe extern "C" fn host_blit(_: *mut u8, _: *mut u8, _: i32, _: i32, _: u8) {}
+    pub const BLIT: super::BlitFn = host_blit;
+    pub unsafe fn invert_rect(_: *mut u8, _: i32, _: i32, _: i32, _: i32) {}
+    pub unsafe fn text_large(_: *mut u8, _: i32, _: i32, _: *const u8) {}
+    pub unsafe fn text_width(_: bool, _: *const u8) -> i32 {
+        0
+    }
     pub unsafe fn text(_: *mut u8, _: i32, _: i32, _: *const u8) {}
+    pub unsafe fn native_font_height() -> i32 {
+        0
+    }
+    pub unsafe fn large_font_height() -> i32 {
+        0
+    }
 }
 
-/// The machine type of the selected sound of the view, as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
-/// reader, `READER_REAL`) takes the sound of the browser or the track and reads its type with that copy; the other asks the firmware's track type function.
-unsafe fn machine_type(view: *const u8) -> i32 {
-    let reader = read_volatile((addr_of!(DKRT_MF_TAB) as *const u32).add(w::READER_REAL));
-    if reader == 0 {
-        return fwcall::machine_type_slotmap(view);
+/// Is `view` the machine's SRC page? The draw and turn routines are shared with other pages where the firmware has one routine for them (the AMP and MIDI pages of one device inherit
+/// them), so a hook there sees every such view; the SRC page's is the one whose vtable holds the SRC key handler in slot 2 (`cf.page.fn.source_key`). The host has no handler and
+/// takes every view for it.
+pub(crate) unsafe fn is_source_page(view: *const u8) -> bool {
+    const VT_KEY: usize = 4 * 2;
+    let key = fwcall::source_key();
+    key == 0 || word(word(view, 0) as *const u8, VT_KEY) as usize == key
+}
+
+/// The firmware's side of both ways of `machine_type`: the view, and the copy of the stock type reader where the image has one (0: none).
+struct FwPage {
+    view: *const u8,
+    reader: u32,
+}
+impl FwPage {
+    unsafe fn view_track(&self) -> u32 {
+        crate::fw::view_track(word(self.view, VIEW_TRACK_REF) as usize)
     }
-    let index = fwcall::sound_index(view);
-    let sound = if index < 0x80 {
-        fwcall::library_sound(word(view, VIEW_LIBRARY) as *const u8, index)
+    /// The type of `sound`, read with the copy of the stock reader.
+    unsafe fn read_type(&self, sound: *const u8) -> i32 {
+        let read: unsafe extern "C" fn(*const u8) -> u32 = dkrt_abi::dev_fn!(self.reader);
+        read(sound) as i32
+    }
+}
+// SAFETY (both impls): made by `track_machine` alone, from the machine page's view the firmware passed to a hook
+impl AskedPage for FwPage {
+    fn selected_type(&self) -> i32 {
+        unsafe { fwcall::machine_type_slotmap(self.view) }
+    }
+    fn track(&self) -> u32 {
+        unsafe { self.view_track() }
+    }
+}
+impl ReadPage for FwPage {
+    fn sound_index(&self) -> u32 {
+        unsafe { fwcall::sound_index(self.view) }
+    }
+    fn browser_type(&self, index: u32) -> i32 {
+        unsafe {
+            let sounds = word(self.view, VIEW_LIBRARY) as *const u8;
+            self.read_type(fwcall::library_sound(sounds, index))
+        }
+    }
+    fn track(&self) -> u32 {
+        unsafe { self.view_track() }
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        unsafe {
+            let sounds = word(self.view, VIEW_SOUNDS) as *const u8;
+            self.read_type(fwcall::track_sound(sounds, track))
+        }
+    }
+}
+
+/// The machine of the selected sound of the view (`machine_type`). A device whose type reader is hooked (the image gives the copy of the stock reader, `READER_REAL`) reads
+/// the sound; the other asks the firmware.
+pub(crate) unsafe fn track_machine(view: *const u8) -> TrackMachine {
+    let reader = read_volatile((addr_of!(DKRT_MF_TAB) as *const u32).add(w::READER_REAL));
+    let page = FwPage { view, reader };
+    if reader == 0 {
+        Asked(page).machine(&ImportCore)
     } else {
-        let track = crate::fw::view_track(word(view, VIEW_TRACK_REF) as usize);
-        fwcall::track_sound(word(view, VIEW_SOUNDS) as *const u8, track)
-    };
-    let read: unsafe extern "C" fn(*const u8) -> u32 = transmute(reader as usize);
-    read(sound) as i32
+        Read(page).machine(&ImportCore)
+    }
+}
+
+/// The type the view's pages go by (`track_machine`): -1 where the track is barred.
+pub(crate) unsafe fn machine_type(view: *const u8) -> i32 {
+    track_machine(view).ty()
 }
 
 /// The firmware view of the machine page, with the page's firmware handle: made only from the [`Outside`] token (`with_page`), so its reads never run inside the owner.
@@ -167,8 +295,6 @@ fn fw_view(view: *const u8) -> impl FnOnce(&Outside) -> FwView {
 // The clipped bitmap the content draws on and the header the stock draw routines read it by (statics: see the module doc).
 static mut CLIPPED: Clipped = Clipped::empty();
 static mut BITMAP: Bitmap = Bitmap::empty();
-/// The canvas the content's `text` and `fill_rect` callbacks reach (they take no context): set for the length of one draw callback.
-static mut CURRENT: *mut c_void = null_mut();
 
 /// The header of the clipped bitmap, current for the page's width (`reset` sets it after the header was made, so every call makes it again).
 unsafe fn bitmap(vptr: u32) -> *mut u8 {
@@ -180,12 +306,39 @@ unsafe fn bitmap(vptr: u32) -> *mut u8 {
 struct FwSurface {
     vptr: u32,
 }
+/// The canvas's text bounded to 32 bytes as the stock routines want it: a C string.
+fn c_string(text: &[u8]) -> [u8; 33] {
+    let mut c = [0u8; 33];
+    c[..text.len().min(32)].copy_from_slice(&text[..text.len().min(32)]);
+    c
+}
+impl GlyphStock for FwSurface {
+    fn blit(&mut self, b: &Blit<'_>) {
+        // the glyph blit of the bitmap crate, onto the clipped bitmap: the one blit of a glyph (the knob cells use it too)
+        BitmapStock::new(unsafe { bitmap(self.vptr) }, fwcall::BLIT).blit(b)
+    }
+}
 impl Surface for FwSurface {
     fn text(&mut self, x: i32, y: i32, text: &[u8]) {
-        // bounded to 32 bytes by the canvas; the stock routine wants a C string
-        let mut c = [0u8; 33];
-        c[..text.len().min(32)].copy_from_slice(&text[..text.len().min(32)]);
-        unsafe { fwcall::text(bitmap(self.vptr), x, y, c.as_ptr()) }
+        unsafe { fwcall::text(bitmap(self.vptr), x, y, c_string(text).as_ptr()) }
+    }
+    fn text_large(&mut self, x: i32, y: i32, text: &[u8]) {
+        unsafe { fwcall::text_large(bitmap(self.vptr), x, y, c_string(text).as_ptr()) }
+    }
+    fn box_height(&mut self, font: u32) -> i32 {
+        unsafe {
+            if font == FONT_LARGE {
+                fwcall::large_font_height()
+            } else {
+                fwcall::native_font_height()
+            }
+        }
+    }
+    fn text_width(&mut self, font: u32, text: &[u8]) -> i32 {
+        unsafe { fwcall::text_width(font == FONT_LARGE, c_string(text).as_ptr()) }
+    }
+    fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        unsafe { fwcall::invert_rect(bitmap(self.vptr), x0, y0, x1, y1) }
     }
     fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
         unsafe { fwcall::fill_rect(bitmap(self.vptr), x0, y0, x1, y1, color) }
@@ -208,75 +361,13 @@ impl Stock for FwStock {
     }
 }
 
-/// The frame the content's draw callback reads, on a word boundary.
-#[repr(C, align(4))]
-struct FrameBytes([u8; dkrt_svc_machines::native_page::FRAME_BYTES]);
-
-unsafe extern "C" fn canvas_text(x: i32, y: i32, text: *const u8) {
-    let Some(canvas) = (CURRENT as *mut Canvas<'static, FwSurface>).as_mut() else {
-        return;
-    };
-    if text.is_null() {
-        return;
-    }
-    let mut n = 0;
-    while n < 32 && *text.add(n) != 0 {
-        n += 1;
-    }
-    canvas.text(x, y, core::slice::from_raw_parts(text, n));
-}
-
-unsafe extern "C" fn canvas_fill(x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
-    if let Some(canvas) = (CURRENT as *mut Canvas<'static, FwSurface>).as_mut() {
-        canvas.fill_rect(x0, y0, x1, y1, color);
-    }
-}
-
-/// The callbacks of a module's page: `draw(arg, frame)` and `event(arg, event)`, or without `arg` for a page that has none.
-struct FwContent;
-impl Content<FwSurface> for FwContent {
-    fn draw(&mut self, page: &NativePage, frame: &Frame, canvas: &mut Canvas<'_, FwSurface>) {
-        let bytes = FrameBytes(frame.to_bytes(
-            canvas_text as *const () as usize as u32,
-            canvas_fill as *const () as usize as u32,
-        ));
-        unsafe {
-            CURRENT = canvas as *mut Canvas<'_, FwSurface> as *mut c_void;
-            match page.arg() {
-                Some(arg) => {
-                    let f: unsafe extern "C" fn(u32, *const u8) = transmute(page.draw() as usize);
-                    f(arg, bytes.0.as_ptr());
-                }
-                None => {
-                    let f: unsafe extern "C" fn(*const u8) = transmute(page.draw() as usize);
-                    f(bytes.0.as_ptr());
-                }
-            }
-            CURRENT = null_mut();
-        }
-    }
-    fn event(&mut self, page: &NativePage, track: u32, control: u32, delta: i32, coarse: bool) {
-        let ev = PageEvent::new(track, control, delta, coarse);
-        let at = &ev as *const PageEvent as *const u8;
-        unsafe {
-            match page.arg() {
-                Some(arg) => {
-                    let f: unsafe extern "C" fn(u32, *const u8) = transmute(page.event() as usize);
-                    f(arg, at);
-                }
-                None => {
-                    let f: unsafe extern "C" fn(*const u8) = transmute(page.event() as usize);
-                    f(at);
-                }
-            }
-        }
-    }
-}
-
 /// The page and type the machine page `view` shows, read from the firmware: a plain read, made before the owner is entered (a stock getter may enter the owner again through a
 /// hook).
 #[inline(never)]
 unsafe fn target_of(view: *const u8) -> Option<(u32, i32)> {
+    if !is_source_page(view) {
+        return None;
+    }
     target(|| word(view, VIEW_PAGE), || machine_type(view))
 }
 
@@ -313,9 +404,19 @@ pub fn selected(view: &impl View) -> Option<NativePage> {
 /// The draw hook (`mf_draw_hook`): 0 resumes the stock draw, 1 the page is drawn, 2 asks for the stock draw first and `dks_native_overlay` after it.
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u32 {
+    crate::source_pages::sync(view);
+    // every turn scale starts over: the module's page sets its own while it draws, and any other page has none
+    crate::DK_SVC_OWNER.with(|m| m.clear_page_scales());
     let Some((v, Some(page))) = fw_page(view) else {
+        crate::playhead::drawn(view as usize, None);
         return Draw::Stock as u32;
     };
+    let track = v.track();
+    crate::playhead::drawn(
+        view as usize,
+        (page.flags() & FLAG_PLAYHEAD != 0 && machine_tracks::holds(&ImportCore, track))
+            .then_some(track),
+    );
     let vptr = word(canvas, 0);
     draw_page(
         &page,
@@ -323,8 +424,24 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
         &mut FwSurface { vptr },
         &mut FwStock { canvas, vptr },
         &mut *addr_of_mut!(CLIPPED),
-        &mut FwContent,
+        &mut ModuleContent::new(&ImportCore),
     ) as u32
+}
+
+/// The track of the page `view` shows when that page asks for the position of its voice (`FLAG_PLAYHEAD`), else `None`: read from the page table and the firmware.
+pub fn asked_track(view: *const u8) -> Option<u32> {
+    let (v, page) = fw_page(view)?;
+    let track = v.track();
+    (page?.flags() & FLAG_PLAYHEAD != 0 && machine_tracks::holds(&ImportCore, track))
+        .then_some(track)
+}
+
+/// Asks the firmware to draw `view` again.
+///
+/// # Safety
+/// `view` is a live firmware view, on the UI task.
+pub unsafe fn invalidate(view: *const u8) {
+    fwcall::invalidate(view)
 }
 
 /// The second half of an overlay page, after the stock draw.
@@ -340,7 +457,7 @@ pub unsafe extern "C" fn dks_native_overlay(view: *const u8, canvas: *mut u8) {
         &mut FwSurface { vptr },
         &mut FwStock { canvas, vptr },
         &mut *addr_of_mut!(CLIPPED),
-        &mut FwContent,
+        &mut ModuleContent::new(&ImportCore),
     );
 }
 
@@ -358,6 +475,10 @@ pub fn code(view: &impl View, encoder: u32) -> i32 {
 /// The parameter code of an encoder (`mf_code_hook`): -1 resumes the stock mapper.
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_code(view: *const u8, encoder: u32) -> i32 {
+    // a view whose page count is set live (`source_pages.rs`) answers for the pages after its first
+    if crate::source_pages::live() {
+        return crate::source_pages::code(view, encoder);
+    }
     match fw_page(view) {
         Some((_, Some(page))) => page.encoder_code(encoder),
         _ => -1,
@@ -378,7 +499,7 @@ pub unsafe extern "C" fn dks_native_descriptor(ty: u32, page: u32) -> u32 {
         .with(|m| {
             m.pages()
                 .page(ty, page)
-                .map_or(0, |p| p.descriptor_ptr() as usize as u32)
+                .map_or(0, |p| DevAddr::of_ptr(p.descriptor_ptr()).get())
         })
         .unwrap_or(0)
 }
@@ -392,6 +513,8 @@ pub unsafe fn turn(view: *const u8, ev: *const u8) -> u32 {
         control: word(ev, EV_CONTROL),
         delta: word(ev, EV_DELTA) as i32,
         coarse: *ev.add(EV_COARSE) != 0,
+        // the firmware's event has no FUNC bit: core/input's capture says whether FUNC is down
+        func: dkrt_svc_machines::controls::key_capture::func_held(&ImportCore),
     };
-    turn_page(&page, &v, &event, &mut FwContent)
+    turn_page::<FwSurface>(&page, &v, &event, &mut ModuleContent::new(&ImportCore))
 }

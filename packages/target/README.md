@@ -3,6 +3,11 @@
 The layer between a test (or the workbench) and one connected target, the emulator or a device. Plan: `docs/plans/target-layer.md`.
 Phase 2 holds `Input`; `Target`, `Capabilities` and `Capture` follow.
 
+## MIDI
+
+A target's MIDI is not here: it is `DkSession.sendMidi` (the transport of each target implements `DkTransport.sendMidi`), and the workbench's
+owner of when it may be sent is `packages/workbench-core/src/transfer/target-midi.ts`, beside the app's target, jobs and connection.
+
 ## Input
 
 `Input` is the key path of one target: `button(key, down)`, `tap(key, holdMs)` (press, wait on the clock, release; the release is also sent when the press or the wait fails),

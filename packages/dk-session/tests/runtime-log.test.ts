@@ -7,7 +7,9 @@ import {
   asciiOf,
   declDiagnosis,
   eventLine,
+  eventAddresses,
   eventText,
+  faultAddresses,
   faultDetail,
   loadFailures,
   loadFailureShort,
@@ -105,6 +107,10 @@ test('the detail of a CPU crash holds the vector, the registers, the stack and t
   expect(text).toContain('kept on the card as dk/fault (survives power cycles)');
   expect(text).toContain('vector 4 (illegal instruction), format 2, sr 2700');
   expect(text).toContain("in module 'test/crash' (index 0)");
+  const second = ev(3, 'CRASH_MOD', [0x100, 0, 1, 0, 4], 1);
+  expect(faultDetail(crash, [...events.slice(0, 3), second])).toContain(
+    "while module 'test/crash' (index 0) was running; during fini",
+  );
   expect(text).toContain('d0 00000001  d1 00000002  d2 00000003  d3 00000004');
   expect(text).toContain('+000  0000dead 0000beef');
   expect(text).toContain('events before the crash (oldest first):');
@@ -227,4 +233,42 @@ test('provider load failures are listed under their own names and do not hide ea
     { name: 'fx.d', result: -7 },
     { name: 'plu', result: -77 },
   ]);
+});
+
+test('the addresses of a CPU crash are the PC and the words that name code, a stack word as a return address', () => {
+  const crash = decodeFault(
+    (() => {
+      const v = new Uint8Array(40);
+      const view = new DataView(v.buffer);
+      view.setUint32(0, 0x464c5431);
+      view.setUint32(4, 1);
+      view.setUint32(16, 0x1000);
+      return v;
+    })(),
+  )!;
+  const events = [
+    ev(2, 'CRASH_FOUND', [0x1000, 4, 0, 0, 0], 1),
+    ev(4, 'CRASH_REG', [8, 0x2000, 0x3000, 0, 0]),
+    ev(5, 'CRASH_STACK', [0, 0x4000, 7, 0, 0]),
+  ];
+  // odd words and words no map holds are data
+  const names = new Map([
+    [0x1000, 'tick'],
+    [0x2000, 'table'],
+    [0x4000, 'main+0x8'],
+  ]);
+  expect(faultAddresses(crash, events, (_cpu, addr) => names.get(addr) ?? null)).toEqual([
+    { label: 'pc', cpu: 'cf', addr: 0x1000, name: 'tick' },
+    { label: 'a0', cpu: 'cf', addr: 0x2000, name: 'table' },
+    { label: '+000', cpu: 'cf', addr: 0x4000, ret: true, name: 'main+0x8' },
+  ]);
+  // without names only the PC is known to be code
+  expect(faultAddresses(crash, events)).toEqual([{ label: 'pc', cpu: 'cf', addr: 0x1000 }]);
+});
+
+test('a peer entry is an address of the peer program, other events have none', () => {
+  expect(eventAddresses(runtimeEvent(ev(1, 'PEER_STAGE', [0, 1, 0x80])))).toEqual([
+    { label: 'peer entry', cpu: 'peer', addr: 0x80 },
+  ]);
+  expect(eventAddresses(runtimeEvent(ev(2, 'MENU', [0x80])))).toEqual([]);
 });

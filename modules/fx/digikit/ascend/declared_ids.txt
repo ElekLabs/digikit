@@ -1,0 +1,5 @@
+effect ascend
+parameter ascend rate
+parameter ascend dir
+parameter ascend dens
+parameter ascend depth

@@ -165,6 +165,7 @@ export function moveSelect(
   const at = cursor === undefined ? -1 : keys.indexOf(cursor);
   const to = at < 0 ? (delta > 0 ? 0 : keys.length - 1) : Math.min(keys.length - 1, Math.max(0, at + delta));
   const target = keys[to];
+  if (target === undefined) return undefined;
   if (extend) {
     const from = anchor !== undefined && keys.includes(anchor) ? anchor : target;
     return { selected: new Set(rangeKeys(keys, from, target)), anchor: from, cursor: target };

@@ -63,6 +63,10 @@ pub enum EngineEvent {
         seconds: f64,
         cancelled: bool,
         error: Option<String>,
+        /// Of `seconds`: starting the DSP engine; none when the boot failed.
+        dsp_start_seconds: Option<f64>,
+        /// The DSP start took a stored initialised state.
+        dsp_start_reused: bool,
     },
     Mode {
         mode: &'static str,
@@ -150,9 +154,12 @@ impl EngineEvent {
                 seconds,
                 cancelled,
                 error,
+                dsp_start_seconds,
+                dsp_start_reused,
             } => (
                 "firmware.loaded",
-                json!({"ok": ok, "seconds": seconds, "cancelled": cancelled, "error": error}),
+                json!({"ok": ok, "seconds": seconds, "cancelled": cancelled, "error": error,
+                    "dsp_start_seconds": dsp_start_seconds, "dsp_start_reused": dsp_start_reused}),
             ),
             Self::Mode { mode } => ("mode", json!({"mode": mode})),
             Self::Idle { idle } => ("idle", json!({"idle": idle})),

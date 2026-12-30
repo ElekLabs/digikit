@@ -1,0 +1,7 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkdecl",
+  "namedInputs": {
+    "reads": ["{workspaceRoot}/sdk/decl/**/*.toml", "{workspaceRoot}/sdk/proto/**/*.proto"]
+  }
+}

@@ -41,7 +41,27 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.check_file(path, Slot::Provider(rec), &mut c)
         });
         self.replacing = None;
-        r
+        if r != OK {
+            return r;
+        }
+        let exports = match PackageHeader::parse(core::slice::from_raw_parts(
+            c.f.add(c.reg_off as usize),
+            c.reg_size as usize,
+        )) {
+            Ok(new) => new
+                .items(dkheader::tag::EXPORTS)
+                .map_or(&[][..], |(_, items)| items),
+            Err(_) => return E_FORMAT,
+        };
+        match self.would_admit_menu_row(
+            rec,
+            &c,
+            exports,
+            crate::package::menu_rows::RowFile::Service,
+        ) {
+            Ok(()) => OK,
+            Err(status) => status,
+        }
     }
 
     /// The part of the reload before the new file loads: the rules of the check for the bytes that load (the card file can change while the consumers drain), and the file's
@@ -91,7 +111,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut w = 0;
         let mut dropped = old.first_missing(&new).is_some();
         while let Some(e) = old.words(dkheader::tag::EXPORTS, w) {
-            let mut kept = false;
+            // the menu row is data of the file that no consumer imports: a new file may leave it out
+            let mut kept = e.0 == dkheader::MENU_ROW_EXPORT;
             let mut i = 0;
             while let Some(n) = new.words(dkheader::tag::EXPORTS, i) {
                 kept |= n.0 == e.0;
@@ -114,11 +135,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// Does a hook of the table `keys` (for this device) sit at a site the port file declares `interrupt` (`CTX_IRQ`)? Such a hook is entered from an interrupt handler: no
     /// task can be parked out of it, so the closure reload cannot take it down safely (`E_BOOT_ONLY`: a restart reloads the service). A hook the port file does not list is no
-    /// interrupt entry here (the load refuses it elsewhere).
+    /// interrupt entry here (the load refuses it elsewhere). A relay hook (`FLAG_RELAY` of its site) is no such entry: the interrupt enters the relay pool's stub, which the reload leaves in place,
+    /// and the stop of the hook only zeroes its row under the mask (`relay/pool.rs`).
     unsafe fn interrupt_entered(&self, keys: &PackageHeader) -> bool {
         let Some((port, ..)) = self.port_keys() else {
             return false;
         };
+        self.interrupt_in(&port, keys)
+    }
+
+    /// [`interrupt_entered`](Self::interrupt_entered) against the port table `port`.
+    unsafe fn interrupt_in(&self, port: &PackageHeader, keys: &PackageHeader) -> bool {
         let mut i = 0;
         while let Some((hash, entry, _)) = keys.words(dkheader::tag::HOOKS, i) {
             i += 1;
@@ -129,6 +156,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             if let Some(s) = port.find_site(hash) {
                 if s.flags & dkheader::FLAG_ABSENT == 0
+                    && s.flags & dkheader::FLAG_RELAY == 0
                     && dkheader::site_context(s.flags) == dkheader::CTX_IRQ
                 {
                     return true;

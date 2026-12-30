@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import type { Session } from '../index.ts';
+import type { Session } from '../device/session.ts';
 import { appendPhaseRecord } from './phase-log.ts';
 
 export interface TimingContext {

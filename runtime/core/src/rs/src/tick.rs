@@ -1,13 +1,14 @@
 //! The UI-loop tick `dkrt_tick`: services, the mailbox, the modules' ticks and the poll functions.
 
-use crate::api::{dkrt_load, dkrt_restart};
+use crate::api::dkrt_load;
 use crate::health::{dkrt_health, DKRT_HEALTH};
 use crate::hooks;
 use crate::mailbox::mailbox_select;
 use crate::platform::st;
 use crate::state::{init_once, DKRT_MAILBOX, DKRT_POLLS, POLLS};
 use crate::{
-    admin_cmds, card, dlog, fault, intro, io, safe_mode, settings, store_writer, watch, worker,
+    admin_cmds, card, dlog, fault, intro, io, peer_events, safe_mode, settings, store_writer,
+    watch, worker,
 };
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::hooks::tick_phase;
@@ -48,7 +49,7 @@ pub(crate) unsafe fn poll_all() {
     while i < POLLS {
         let f = read_volatile(addr_of!(DKRT_POLLS[i]));
         if f != 0 {
-            let call: unsafe extern "C" fn() = core::mem::transmute(f);
+            let call: unsafe extern "C" fn() = dkrt_abi::dev_fn!(f);
             dlog::spanned(dlog::SPAN_POLL | i as u32, || call());
         }
         i += 1;
@@ -65,6 +66,7 @@ pub unsafe extern "C" fn dkrt_tick() {
     s.ticks = s.ticks.wrapping_add(1);
     intro::ui_pass();
     safe_mode::ui_pass();
+    peer_events::ui_pass();
     admin_cmds::restart_poll();
     hooks::tick(tick_phase::POLL_JOB);
     // a module load or unload runs in that phase: the guards of the runtime's blocks
@@ -110,7 +112,7 @@ unsafe fn mailbox() {
         } else if cmd == CMD_SELECT_ONE {
             mailbox_select(mb.arg.as_ptr().add(1), *mb.arg.as_ptr() as u32)
         } else if cmd == CMD_RESTART {
-            dkrt_restart()
+            crate::api::restart_for(crate::restart_note::REASON_MAILBOX)
         } else if cmd == CMD_HEALTH {
             dkrt_health(addr_of_mut!(DKRT_HEALTH));
             OK
@@ -125,7 +127,6 @@ unsafe fn mailbox() {
         write_volatile(addr_of_mut!(mb.seq), mb.seq.wrapping_add(1));
         write_volatile(addr_of_mut!(mb.cmd), 0);
     }
-    poll_all();
 }
 
 #[cfg(test)]

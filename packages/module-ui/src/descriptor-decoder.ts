@@ -1,4 +1,4 @@
-// The binary descriptor a module registers in init (layout: packages/patchkit/src/build/workbench/descriptor.rs): version, module name,
+// The binary descriptor a module registers in init (layout: packages/patchkit-build/src/build/workbench/descriptor.rs): version, module name,
 // count, then per setting `[len+id][len+label][stored_len][kind][apply]` and the body of its kind. A device reports it; a generated schema
 // holds the same data, so a page and the generic form read both the same way.
 import type { Setting } from './setting.ts';

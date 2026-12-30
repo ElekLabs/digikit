@@ -16,10 +16,16 @@ export const readLocks = ({ io, dir, procs, now }) => {
         return [];
       }
     })
-    .sort((a, b) => b.ageS - a.ageS);
+    .toSorted((a, b) => b.ageS - a.ageS);
   const held = new Set(holders.flatMap((h) => subtree(procs, h.pid).map((p) => p.pid)));
   const waiting = procs
     .filter((p) => /tools\.devtools\.benchlock\b/.test(p.command) && !held.has(p.pid) && !/\bstatus\b/.test(p.command))
     .map((p) => ({ pid: p.pid, ageS: p.ageS, command: p.command }));
-  return { holders, waiting };
+  // Heavy runs (a whole device or integration run, `benchlock --heavy`) are a class of their own: apart from the build slots.
+  const isHeavyWaiter = (w) => /\s--heavy\b/.test(w.command);
+  return {
+    holders: holders.filter((h) => h.mode !== 'heavy'),
+    waiting: waiting.filter((w) => !isHeavyWaiter(w)),
+    heavy: { holders: holders.filter((h) => h.mode === 'heavy'), waiting: waiting.filter(isHeavyWaiter) },
+  };
 };

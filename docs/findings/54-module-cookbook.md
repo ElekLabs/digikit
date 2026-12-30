@@ -88,7 +88,7 @@ frequency shifter (effect, after the run-time FX adapter of P3d-1).
 - **What:** a run-time module that registers commands with `Api.register_cmds` (api 1.2) and calls the runtime's imports `input_key` / `input_turn` (core/input). One C file, `modules/tools/remote/src/c/remote.c`; the packed `.dkm` is identical for both devices (1032 bytes; 2088 bytes **[C]** since its settings menu, phase 4 of docs/plans/sdk-api.md).
 - **Shape:** `dkm_init(api)` registers one range per `register_cmds` call; a handler is `int h(cmd, seq, body, len, out)` and returns the reply length or a negative status; it runs in the MIDI task, so it is short and never waits.
   Use a range that `sdk/sdk.toml` `[protocol.ranges]` reserves; a new service adds its range there first (`mise run gen:modules`).
-- **Guard [C]:** the REMOTE switch and the `[protocol] guarded` ranges are gone (phase 4 of docs/plans/sdk-api.md): a service module is on when its check mark in DIGIKIT > MODULES is set. A module that needs settings exports `dkm_menu` (`DK_MENU` of `<dk/ui.h>`).
+- **Guard [C]:** the REMOTE switch and the `[protocol] guarded` ranges are gone (phase 4 of docs/plans/sdk-api.md): a service module is on when its check mark in DIGIKIT > MODULES is set. A module that needs settings exports `dkm_menu` (`DK_MENU` of `<dk/ui/ui.h>`).
 - **Traps [D]:** a request number is 6 bits (bit 6 marks a reply), so a range cannot start at 0x40; an import that the image does not have (core/input missing) fails the load with `E_IMPORT`;
   the firmware clamps a flushed turn to 30 detents, so the module keeps a pending estimate and returns the delta it took.
 - **Test:** scenario `remote-control` (live, both devices), fixtures `test/svc-echo` and `test/input-probe` are smaller templates.

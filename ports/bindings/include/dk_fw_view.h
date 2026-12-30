@@ -7,6 +7,46 @@
 #include <stddef.h>
 #include "dk_fw_string.h"
 
+/* `MainScreenView` prefix up to the three page views of the effects: the track FX key's (`ParameterPageView`), the send effects' (`FxPageView`) and the master's (`MasterPageView`). DT2 and DN2. */
+typedef struct MainScreenViewPages {
+    uint8_t _pad0[292];
+    uint32_t key_view;
+    uint8_t _pad1[20];
+    uint32_t fx_view;
+    uint8_t _pad2[4];
+    uint32_t master_view;
+    uint8_t _pad3[4];
+} MainScreenViewPages;
+_Static_assert(sizeof(MainScreenViewPages) == 0x14c, "MainScreenViewPages size");
+_Static_assert(offsetof(MainScreenViewPages, key_view) == 0x124, "MainScreenViewPages.key_view offset");
+_Static_assert(offsetof(MainScreenViewPages, fx_view) == 0x13c, "MainScreenViewPages.fx_view offset");
+_Static_assert(offsetof(MainScreenViewPages, master_view) == 0x144, "MainScreenViewPages.master_view offset");
+
+/* `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220). */
+typedef struct ParameterPageView {
+    uint32_t vptr;
+    uint8_t _pad0[120];
+    uint32_t pages_begin;
+    uint32_t pages_end;
+    uint32_t pages_cap;
+    uint8_t _pad1[8];
+    uint32_t page_index;
+} ParameterPageView;
+_Static_assert(sizeof(ParameterPageView) == 0x94, "ParameterPageView size");
+_Static_assert(offsetof(ParameterPageView, vptr) == 0x0, "ParameterPageView.vptr offset");
+_Static_assert(offsetof(ParameterPageView, pages_begin) == 0x7c, "ParameterPageView.pages_begin offset");
+_Static_assert(offsetof(ParameterPageView, pages_end) == 0x80, "ParameterPageView.pages_end offset");
+_Static_assert(offsetof(ParameterPageView, pages_cap) == 0x84, "ParameterPageView.pages_cap offset");
+_Static_assert(offsetof(ParameterPageView, page_index) == 0x90, "ParameterPageView.page_index offset");
+
+/* Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2. */
+typedef struct ParameterPageViewVtable {
+    uint8_t _pad0[136];
+    uint32_t current_page;
+} ParameterPageViewVtable;
+_Static_assert(sizeof(ParameterPageViewVtable) == 0x8c, "ParameterPageViewVtable size");
+_Static_assert(offsetof(ParameterPageViewVtable, current_page) == 0x88, "ParameterPageViewVtable.current_page offset");
+
 /* View (finding 71 section 2, "View vtable"): the vptr at +0, the redraw flag at +0x14, the opaque byte at +0x16 (the relayout draws from the topmost opaque view up and sets +0x17 on the views below it), the name C string pointer at +0x28 (not copied), the manager (ViewController) at +0x2c, 0 when the view is not on the stack; the fields of derived windows start at +0x4c. Size 0x4c, +0x14, +0x16, +0x17 and +0x2c checked by a second agent on both devices; +0x28 is [D]. */
 typedef struct View {
     uint32_t vptr;
@@ -72,7 +112,7 @@ uint32_t dk_fw_view_view_controller_push(uint8_t *mgr, const shared_ptr *sp, uin
 void dk_fw_view_view_ctor(uint8_t *this, const char *name) __asm__("cf.view.fn.view_ctor");
 /* `View::push(view, shared_ptr<View> *, exclusive)`: pushes a view on the view stack through the ViewController of `view` (the manager pointer at View+0x2c; returns 0 when it is null). The call copies the shared_ptr (use count +1), so the caller releases its own. The stock PRESET MANAGER code calls it with exclusive 0 on the view that handled the key. */
 uint8_t dk_fw_view_view_push(uint8_t *view, const shared_ptr *sp, uint8_t exclusive) __asm__("cf.view.fn.view_push");
-/* The literal queue address of the UI loop's `pea <queue>` (the boot hook peeks the queue for a held safe-mode key). */
+/* The literal queue address of the UI loop's `pea <queue>` (the boot hook reads only the queue's count and mask, never its records; finding 220). */
 extern const uint8_t dk_fw_view_ui_loop_queue_lit __asm__("cf.view.site.ui_loop.queue_lit");
 /* The Brain singleton pointer variable (u32 in RAM, 0 until the Brain is made): the operand of the `tst.l` at the start of the Brain getter (cf.view.fn.brain.instance). The address of each firmware is in its port file. The device tests read the view stack through it (the [ui] brain_ptr fact of the device files). */
 extern const uint8_t dk_fw_view_brain __asm__("cf.view.value.brain");

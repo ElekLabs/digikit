@@ -28,9 +28,10 @@ import {
 } from '../../packages/test-support/src/firmware-inputs.ts';
 import { DkSession, EmuUsbTransport, steppedClock } from '../../packages/dk-session/src/index.ts';
 import { cloneFile } from '../../packages/test-support/src/clone.ts';
-import { cancelJob, MS, PROGRESS_HANG_S, Session, stepWithProgress } from '../../packages/test-support/src/session.ts';
+import { cancelJob, MS } from '../../packages/test-support/src/session-policy.ts';
+import { Session, stepWithProgress } from '../../packages/test-support/src/device/session.ts';
 
-const FIRMWARE: Record<Device, string> = { dt2: '1.17', dn2: '1.12' };
+const FIRMWARE: Record<Exclude<Device, 'st'>, string> = { dt2: '1.17', dn2: '1.12' };
 
 function sha256File(file: string): string {
   const hash = createHash('sha256');
@@ -79,7 +80,7 @@ if (values.device !== 'dn2' && values.device !== 'dt2') {
 if (values.state !== 'first-boot' && values.state !== 'reset') {
   throw new Error(`--state must be first-boot or reset, got ${values.state}`);
 }
-const device: Device = values.device;
+const device: Exclude<Device, 'st'> = values.device;
 const state: 'first-boot' | 'reset' = values.state;
 if (state === 'reset' && device === 'dt2') {
   console.error(
@@ -96,10 +97,15 @@ const outDir = path.resolve(
 );
 const tmpDir = `${outDir}.tmp-${process.pid}`;
 const runDir = `${outDir}.run-${process.pid}`;
-const samples = device === 'dt2' ? path.resolve(root, values.samples ?? 'out/runs/patchkit/samples') : undefined;
-if (samples && !fs.existsSync(samples)) {
-  throw new Error(`${samples} is missing (tools.emulator.card_check.make_samples makes the DT2 card samples)`);
-}
+// The DT2 card folder: the test sounds and this checkout's system package (`cell_card_folder`), or `--samples` as it is.
+const cardFolder = () =>
+  execFileSync(
+    'uv',
+    ['run', 'python', '-c', 'from tools.control.emu_session import cell_card_folder as f; print(f("dt2"))'],
+    { cwd: root, encoding: 'utf8' },
+  ).trim();
+const samples = device === 'dt2' ? (values.samples ? path.resolve(root, values.samples) : cardFolder()) : undefined;
+if (samples && !fs.existsSync(samples)) throw new Error(`${samples} is missing`);
 
 const inputs = resolveInputs(device, firmware);
 const binary = daemonBinary(root, device, values.binary);
@@ -135,9 +141,9 @@ try {
     const stepSeconds = (s: number) => stepWithProgress(session!.client, s * 1000 * MS);
     const dk = new DkSession(new EmuUsbTransport(call, { stepInstructions: 20_000_000 }), {
       clock: steppedClock(
-        () => session!.watchStatus() as never,
+        () => session!.watchStatus(),
         (instructions) => session!.client.step(instructions),
-        { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(session!.client) },
+        { cancel: cancelJob(session.client) },
       ),
     });
     await stepSeconds(15);
@@ -149,7 +155,7 @@ try {
       .readdirSync(patchedRoot)
       .map((name) => path.join(patchedRoot, name))
       .filter((dir) => fs.existsSync(path.join(dir, 'digi-audio-m5.snap.dsp')))
-      .sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
+      .toSorted((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
     snapDir = dirs.at(-1) ?? '';
     if (!snapDir || snapDir === cacheDir)
       throw new Error('the soft reset left no new ready snapshot in the daemon cache');

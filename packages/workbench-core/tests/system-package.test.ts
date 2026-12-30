@@ -11,14 +11,14 @@ import {
 } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createFirmwareApp } from '../src/firmware/app';
-import type { PreparedFlash } from '../src/patch/patchkit-core';
-import { activateSystemPackage, type SystemPackage } from '../src/runtime/activate-system-package';
-import { SYSTEM_PACKAGE_PATH, systemPackageStore } from '../src/runtime/system-package';
-import { fakeDkm } from '../src/target-ops/fake-store';
-import { targetOps } from '../src/target-ops/session-store';
-import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
-import { installModules } from '../src/transfer/transfer-core';
+import { createFirmwareApp } from '../src/firmware/app.ts';
+import type { PreparedFlash } from '../src/patch/patchkit-core.ts';
+import { activateSystemPackage, type SystemPackage } from '../src/runtime/activate-system-package.ts';
+import { SYSTEM_PACKAGE_PATH, systemPackageStore } from '../src/runtime/system-package.ts';
+import { fakeDkm } from '../src/target-ops/fake-store.ts';
+import { targetOps } from '../src/target-ops/session-store.ts';
+import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app.ts';
+import { installModules } from '../src/transfer/transfer-core.ts';
 
 const info: DkInfoFull = {
   port: 'test',
@@ -96,9 +96,7 @@ test('Files keeps its card inventory, usage, READ and VERIFY in a core-only boot
 
 test('Transfer keeps both lists and clears the loaded inventory when the package is absent', async () => {
   const { app, card, session } = setupStore();
-  const showLibrary = vi.fn();
-  const showCard = vi.fn();
-  const normal = await app.backend.list(info.port, showLibrary, showCard);
+  const normal = await app.backend.list();
   expect(normal.coreOnly).toBeUndefined();
   expect(normal.loaded).toEqual(['test/card']);
   expect(normal.free_bytes).toBe(120 * 1024);
@@ -108,17 +106,20 @@ test('Transfer keeps both lists and clears the loaded inventory when the package
   session.modules.mockRejectedValue(pkgAbsent());
   session.capacity.mockClear();
   session.loadStates.mockClear();
-  const coreOnly = await app.backend.list(info.port, showLibrary, showCard);
-  for (const view of [showCard.mock.lastCall?.[0], coreOnly]) {
-    expect(view).toMatchObject({
-      coreOnly: true,
-      free_bytes: info.free_bytes,
-      capacity: null,
-      loaded: [],
-      modules: [{ id: 'test/local' }],
-      card_only: [{ path: card.path, loaded: false }],
-    });
-  }
+  // the page's read, as it grows: core-only, with the inventory cleared
+  const shown = vi.fn();
+  await app.backend.readDevice(shown);
+  expect(shown.mock.lastCall?.[0]).toMatchObject({ coreOnly: true, capacity: null, loaded: [] });
+  expect(app.inventory.modules()).toEqual([]);
+  const coreOnly = await app.backend.list();
+  expect(coreOnly).toMatchObject({
+    coreOnly: true,
+    free_bytes: info.free_bytes,
+    capacity: null,
+    loaded: [],
+    modules: [{ id: 'test/local' }],
+    card_only: [{ card_path: card.path, loaded: false }],
+  });
   expect(app.inventory.modules()).toEqual([]);
   expect(installModules(coreOnly, new Set(['test/local']))).toEqual([]);
   expect(session.capacity).not.toHaveBeenCalled();
@@ -140,7 +141,7 @@ test('Transfer offers repair for a stale system package outside safe mode', asyn
   const { app, session } = setupStore();
   session.info.mockResolvedValue(legacyInfo);
   session.modules.mockRejectedValue(new LegacyModulesReplyError());
-  const view = await app.backend.list(info.port, () => {});
+  const view = await app.backend.list();
   expect(view).toMatchObject({ coreOnly: true, loaded: [] });
   expect(session.capacity).not.toHaveBeenCalled();
   expect(session.loadStates).not.toHaveBeenCalled();
@@ -153,14 +154,14 @@ test('Files and Transfer propagate unrelated failures from their protocol reads'
   session.info.mockResolvedValue({ ...info, safe_mode: false });
   session.capacity.mockRejectedValue(reason);
   await expect(store.snapshot()).rejects.toBe(reason);
-  await expect(app.backend.list(info.port, () => {})).rejects.toBe(reason);
+  await expect(app.backend.list()).rejects.toBe(reason);
 
   session.info.mockResolvedValue(info);
   const timeout = new DkError({ error: 'Missing answer', kind: 'timeout' });
   session.capacity.mockRejectedValue(timeout);
   await expect(store.snapshot()).rejects.toBe(timeout);
   session.list.mockRejectedValue(reason);
-  await expect(app.backend.list(info.port, () => {})).rejects.toBe(reason);
+  await expect(app.backend.list()).rejects.toBe(reason);
 });
 
 function setupWrite(files: Map<string, Uint8Array> = new Map()) {
@@ -293,6 +294,16 @@ test('core-only activation verifies before restarting and waits for module suppo
   });
   expect(await activateSystemPackage(session, pkg, { check, progress })).toBe(true);
   expect(session.verify).toHaveBeenCalledBefore(session.restart);
+  expect(
+    progress.mock.calls.map(([, detail]) => detail).filter((detail, i, all) => detail !== all[i - 1]),
+    'the steps in order, each reported once',
+  ).toEqual([
+    'Checking system package',
+    'Uploading system package',
+    'Verifying system package',
+    'Restarting for system package',
+    'Confirming module support',
+  ]);
   expect(pkg.plan).toHaveBeenCalledExactlyOnceWith({
     repair: false,
     moduleSupport: false,
@@ -376,6 +387,33 @@ test('an identical healthy package is left alone; an identical core-only package
   await expect(activateSystemPackage(session, pkg, { check, repair: true })).resolves.toBe(true);
   expect(session.retry).toHaveBeenCalledBefore(session.restart);
   expect(session.put).not.toHaveBeenCalled();
+});
+
+test('what must be on the card before the restart is written before the package, and only when a restart is due', async () => {
+  const due = setupActivation();
+  due.session.info.mockResolvedValue(info);
+  due.session.modules.mockRejectedValueOnce(pkgAbsent());
+  const beforeWrite = vi.fn(async () => {});
+  await activateSystemPackage(due.session, due.pkg, { check: due.check, beforeWrite });
+  expect(beforeWrite).toHaveBeenCalledBefore(due.session.put);
+  expect(due.session.restart).toHaveBeenCalledOnce();
+
+  const healthy = setupActivation({ ready: true, have: true, actions: [] });
+  const not = vi.fn(async () => {});
+  await activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, beforeWrite: not });
+  expect(not).not.toHaveBeenCalled();
+
+  const stopped = setupActivation();
+  const stop = new AbortController();
+  await expect(
+    activateSystemPackage(stopped.session, stopped.pkg, {
+      check: stopped.check,
+      signal: stop.signal,
+      beforeWrite: async () => stop.abort(new Error('cancelled')),
+    }),
+  ).rejects.toThrow(/cancelled/);
+  expect(stopped.session.put).not.toHaveBeenCalled();
+  expect(stopped.session.restart).not.toHaveBeenCalled();
 });
 
 test('a healthy target with changed bytes waits for boot before confirming module support', async () => {
@@ -483,6 +521,7 @@ function setupFlash() {
   const packageSource = vi.fn(async () => pkg);
   const fw = createFirmwareApp(
     {
+      onPageLeave: () => () => {},
       systemPackage: packageSource,
       prepare: async () => {
         throw new Error('not used');

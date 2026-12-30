@@ -1,7 +1,7 @@
 // Tasks for the timeline: completed ones from each lane's Nx task history, running and waiting ones from the samples
 // (slot holders and waiter tickets), with the emulator slot wait that came before a run.
 
-// First colon splits the project from the target (targets such as `check:ui` keep theirs).
+// First colon splits the project from the target (targets such as `build:ui` keep theirs).
 const targetOf = (id) => id.slice(id.indexOf(':') + 1);
 
 // The colour class of a task: coupled or zero-DSP device, Rust test, Python, TS test, lint/check, build.
@@ -181,7 +181,7 @@ export const mergeTasks = ({ completed, spans, now }) => {
         waitMs: now - w.from,
         source: 'slot',
       });
-  return tasks.filter((t) => t.start !== undefined).sort((a, b) => a.start - b.start);
+  return tasks.filter((t) => t.start !== undefined).toSorted((a, b) => a.start - b.start);
 };
 
 // Launcher runs from the samples: Nx writes its task history when a run ends, so a run in progress has no task bars yet.

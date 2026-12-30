@@ -1,7 +1,7 @@
 // The dk.profile/1 builders (src/profile/profile-artifact.ts) that `wb profile ...` and the Profile pane share.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildProfile, cfPart, hostMetrics, runId, sharcPart, spansPart } from '../src/profile/profile-artifact';
+import { buildProfile, cfPart, hostMetrics, runId, sharcPart, spansPart } from '../src/profile/profile-artifact.ts';
 
 const spans = spansPart(
   {

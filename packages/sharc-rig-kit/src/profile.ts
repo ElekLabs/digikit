@@ -64,7 +64,7 @@ export function rigProfile(
   annotations: readonly Annotation[] = [],
 ): object {
   const raw = [...counts]
-    .sort((a, b) => a[0] - b[0])
+    .toSorted((a, b) => a[0] - b[0])
     .map(([addr, count]) => ({ cpu: 'sharc', addr, count, series: 'pc' }));
   return {
     schema: 'dk.profile/1',
@@ -103,7 +103,7 @@ export function rigAddrMap(
   const byAddr = new Map<number, string>();
   for (const [name, at] of Object.entries(built.symbols))
     if (!byAddr.has(at) || name < byAddr.get(at)!) byAddr.set(at, name);
-  const sorted = [...byAddr].sort((a, b) => a[0] - b[0]);
+  const sorted = [...byAddr].toSorted((a, b) => a[0] - b[0]);
   const entries = sorted.map(([at, name], i) => {
     const inModule = at >= base && at < moduleEnd;
     const end = Math.min(sorted[i + 1]?.[0] ?? moduleEnd, at < base ? base : moduleEnd);

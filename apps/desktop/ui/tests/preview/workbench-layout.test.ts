@@ -1,9 +1,9 @@
 // Level integration: the desktop UI preview (the fake host) in Chromium. What it proves is what only a real page shows: keyboard focus and
-// the top layer in the menus, one shortcut press doing one thing, the enlarged screen, the dock's panes and their survival of a reload,
+// the top layer in the menus, one shortcut press doing one thing, the enlarged screen, the dock's two sides and their survival of a reload,
 // and the close question. The pure rules behind them are host tests (menu-keys, shortcuts, dock-layout, workspace-decisions).
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { closePrompt } from '../../src/workspace-decisions';
-import { startPreview, type Preview, type PreviewPage } from './preview';
+import { closePrompt } from '../../src/workspace/workspace-decisions';
+import { byRole, startPreview, type Preview, type PreviewPage } from './preview';
 
 let preview: Preview;
 beforeAll(async () => {
@@ -39,13 +39,16 @@ const watchDock = (p: PreviewPage) =>
     }).observe(document.body, { childList: true, subtree: true });
   })()`);
 const dockChanges = (p: PreviewPage) => p.eval<number>('window.__dockChanges');
-const panes = (p: PreviewPage) =>
+/** Each side of the dock: its tabs in order, the active one in brackets. */
+const sides = (p: PreviewPage) =>
   p.eval<string[]>(
-    `[...document.querySelectorAll('.dock-pane')].map((pane) => pane.querySelector('.dock-pick[aria-pressed=true]')?.textContent)`,
+    `[...document.querySelectorAll('.dock-pane')].map((pane) => [...pane.querySelectorAll('.dock-pick')].map((b) => b.getAttribute('aria-pressed') === 'true' ? '[' + b.textContent + ']' : b.textContent).join(' '))`,
   );
-const pick = (p: PreviewPage, pane: number, instrument: string) =>
-  p.eval(
-    `[...document.querySelectorAll('.dock-pane')][${pane}].querySelectorAll('.dock-pick').forEach((b) => b.textContent === ${JSON.stringify(instrument)} && b.click())`,
+const dockButton = (label: string) => `.dock-button[aria-label="${label}"]`;
+/** What has the keyboard focus: the side it is on, its text, and whether it is that side's active tab. */
+const focusedTab = (p: PreviewPage) =>
+  p.eval<string>(
+    `[document.activeElement.closest('section')?.getAttribute('aria-label'), document.activeElement.textContent, document.activeElement.getAttribute('aria-pressed')].join(', ')`,
   );
 
 describe('menus', () => {
@@ -91,7 +94,7 @@ describe('menus', () => {
     await p.eval(`document.querySelector('${WORKSPACE_BUTTON}').focus()`);
     await p.key('ArrowDown');
     await p.until(`document.activeElement?.classList.contains('menu-row')`);
-    // the arrows go down to the Open Recent submenu (the empty workspace has no Firmware submenu)
+    // the arrows go down to the Open Recent submenu (Open Recent is the menu's only submenu)
     await p.key('ArrowDown');
     await p.key('ArrowDown');
     await p.until(`document.activeElement.getAttribute('aria-haspopup') === 'menu'`);
@@ -117,6 +120,49 @@ describe('shortcuts', () => {
     await p.key('j', { shortcut: true });
     await p.until(`!!document.querySelector('.workbench-dock') === ${before}`);
     expect(await dockChanges(p)).toBe(2);
+  });
+
+  test('the sidebar runs once per click of its button, its fold arrow and its shortcut, and is one state', async () => {
+    const p = await page();
+    const button = 'button[aria-label="Sidebar"]';
+    const pressed = () => p.eval<string>(`document.querySelector('${button}').getAttribute('aria-pressed')`);
+    const closed = () => p.eval<boolean>(`document.querySelector('.sidebar').classList.contains('closed')`);
+    expect(await pressed()).toBe('true');
+    await p.click(button);
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'false'`);
+    expect(await closed()).toBe(true);
+    await p.click('.sidebar button[aria-label="Expand sidebar"]');
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'true'`);
+    expect(await closed()).toBe(false);
+    await p.key('0', { shortcut: true });
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'false'`);
+    // one press, one flip: the next press brings it back rather than leaving it where two flips would
+    await p.key('0', { shortcut: true });
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'true'`);
+    expect(await closed()).toBe(false);
+  });
+
+  test('Open… asks the host once from its menu row and once from its shortcut', async () => {
+    const p = await page();
+    await p.click(WORKSPACE_BUTTON);
+    await p.until(`document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    await p.eval(`[...document.querySelectorAll('.menu-row')].find((r) => r.textContent.startsWith('Open…')).click()`);
+    await p.until(`window.__hostCalls.some((c) => c.cmd === 'workspace_pick')`);
+    expect(await p.calls('workspace_pick')).toHaveLength(1);
+    await p.key('o', { shortcut: true });
+    await p.until(`window.__hostCalls.filter((c) => c.cmd === 'workspace_pick').length === 2`);
+    expect(await p.calls('workspace_pick')).toHaveLength(2);
+  });
+
+  test('a shortcut works while a notice shows: the notice is not a menu', async () => {
+    const p = await preview.newPage();
+    // boot=failed: the start of the emulator fails and posts an error notice, which stays on the page
+    await p.openClean('page=emulator&boot=failed');
+    await p.workspaceOpen();
+    await p.until(`!!document.querySelector('[data-testid="notices"]')`, 'the notice strip to show');
+    const before = await dockShown(p);
+    await p.key('j', { shortcut: true });
+    await p.until(`!!document.querySelector('.workbench-dock') === ${!before}`);
   });
 
   test('the in-app shortcut does not fire while a text field has focus or a menu is open', async () => {
@@ -200,7 +246,7 @@ describe('side panes', () => {
 });
 
 describe('dock', () => {
-  test('split, an instrument in each pane and the resize survive a reload', async () => {
+  test('split, move and the resize survive a reload, and the close of the right side ends the split', async () => {
     const p = await page();
     if (!(await dockShown(p))) {
       await p.key('j', { shortcut: true });
@@ -209,10 +255,11 @@ describe('dock', () => {
     await p.until('document.querySelector(\'.dock-button[title^="Split"]\')');
     await p.click('.dock-button[title^="Split"]');
     await p.until("document.querySelectorAll('.dock-pane').length === 2");
-    await pick(p, 0, 'Log');
-    await pick(p, 1, 'Performance');
-    await p.until(`document.querySelectorAll('.dock-pane .dock-pick[aria-pressed=true]').length === 2`);
-    expect(await panes(p)).toEqual(['Log', 'Performance']);
+    expect(await sides(p)).toEqual(['MIDI Scope Spectrum [Performance]', '[Log]']);
+    expect(await focusedTab(p)).toBe('Instrument pane 2, Log, true');
+    await p.click(dockButton('Move Performance to the right side'));
+    await p.until(`document.querySelector('${dockButton('Move Performance to the left side')}')`);
+    expect(await sides(p)).toEqual(['MIDI Scope [Spectrum]', '[Performance] Log']);
 
     const heightBefore = await p.eval<number>("document.querySelector('.workbench-dock').offsetHeight");
     // the keyboard resizes (a synthetic pointer does not keep its capture on the separator)
@@ -230,9 +277,20 @@ describe('dock', () => {
 
     await p.reload();
     await p.until("document.querySelectorAll('.dock-pane').length === 2");
-    expect(await panes(p)).toEqual(['Log', 'Performance']);
+    expect(await sides(p)).toEqual(['MIDI Scope [Spectrum]', '[Performance] Log']);
     expect(await p.eval("document.querySelector('.workbench-dock').offsetHeight")).toBe(height);
     expect(await p.eval("Number(document.querySelector('.dock-divider').getAttribute('aria-valuenow'))")).toBe(split);
+
+    await p.click(dockButton('End the split'));
+    await p.until("document.querySelectorAll('.dock-pane').length === 1");
+    expect(await sides(p)).toEqual(['MIDI Scope [Spectrum] Performance Log']);
+
+    // the right side's only tab goes back: the split ends and the focus follows the tab
+    await p.click(byRole('button', 'Split'));
+    await p.until(`document.querySelector('[aria-label="Instrument pane 2"]')`);
+    await p.click(dockButton('Move Spectrum to the left side'));
+    await p.until(`!document.querySelector('[aria-label="Instrument pane 2"]')`);
+    expect(await focusedTab(p)).toBe('Instrument pane 1, Spectrum, true');
   });
 });
 

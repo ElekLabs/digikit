@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { minFreeGb } from '../src/session.ts';
+import { minFreeGb } from '../src/session-policy.ts';
 
 test('minFreeGb defaults to 5 and reads the override', () => {
   assert.equal(minFreeGb(undefined), 5);

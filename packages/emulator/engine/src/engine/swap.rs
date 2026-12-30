@@ -23,7 +23,7 @@ impl Engine {
     pub fn swapped(&mut self, new_syx: &[u8], analysis: Analysis) {
         if let Some(l) = self.loaded.as_mut() {
             l.runtime_info = patch_runtime_info(new_syx);
-            l.current = new_syx.to_vec();
+            l.current = HashedImage::new(new_syx.to_vec());
             l.current_analysis = Some(analysis);
         }
     }

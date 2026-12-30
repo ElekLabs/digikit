@@ -1,49 +1,54 @@
-/* <dk/page/page.h>: what a canvas page callback receives (`dk_machine_page_set_canvas`, `dk_machine_page_bind`) and the page flags. Hand-written.
-   A page is built in `init` with the builder calls of <dk/gen/imports.h> (`dk_machine_add_page`, `dk_fx_add_page`, `dk_machine_page_add_param`,
-   `dk_machine_param_set_row`, `dk_machine_page_set_canvas`). The row template (`DK_ROW_*`) and route constants are in <dk/gen/page_consts.h>. */
+/**
+ * @file dk/page/page.h
+ *
+ * The page state is the data that the draw and input functions of your own parameter page get.
+ *
+ * Use it when you draw a page yourself. Declare the page in `dk_module_pages` (<dk/platform/declaration.h>). An effect page cannot have your own draw function.
+ *
+ * The draw function is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`. The canvas is the area of the page only.
+ * The input function is `void input(void *arg, const dk_input_event *event, const dk_page_state *state)`, for the knobs that the page binds as `DK_BIND_LOCAL`.
+ * The event is `DK_INPUT_ENCODER` and `control` is your local control. A local control never changes a stored value.
+ * Both run in the UI task. Do not keep the canvas, the state or the event, and draw only in the draw function.
+ *
+ * Page flags: `DK_PAGE_STOCK_OVERLAY` draws the stock page first, then your function; only the rectangles that you fill cover it. The canvas is 99 x 53 pixels.
+ * `DK_PAGE_WIDE_CANVAS` makes the canvas of the second page 107 x 53 pixels. The first page cannot use it. `DK_PAGE_STOCK_OVERLAY` is for the first page only.
+ * `DK_PAGE_PLAYHEAD` redraws the page about 20 times a second while the voice of its track sounds, and one time after it ends (<dk/platform/playhead.h>). It needs machines 0.13.3.
+ *
+ * The route and row constants are in <dk/page/gen/page_consts.h>.
+ */
 #ifndef DK_PAGE_H
 #define DK_PAGE_H
+/* For maintainers: canvas pages came with machines 0.13.0. A stock overlay composites only the rectangles that the callback filled; the renderer internals are owned by the adapter and can change
+   without a change of this contract. The wide canvas is global x 17 to 123. */
 #include <stdint.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
+#include <dk/platform/canvas.h>
+#include <dk/platform/input_event.h>
 
-/* Canvas page (machines 0.8.2). PARAM bindings edit existing words through the firmware; LOCAL bindings never edit a stored word.
-   Canvas coordinates are local to its clipped content rectangle. Functions are valid only during draw.
-   Callbacks run in the UI task. Do not retain the frame/event or call canvas functions outside draw. */
-typedef struct dk_page_canvas_v1 {
-    uint32_t width, height;
-    void (*text)(int32_t x, int32_t y, const char *text);
-    void (*fill_rect)(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color);
-} dk_page_canvas_v1;
-
-typedef struct dk_page_frame dk_page_frame; /* also declared by <dk/gen/imports.h> */
-struct dk_page_frame {
-    uint32_t version, size, track;
-    int32_t params[8]; /* current native PARAM values, indexed by encoder position */
-    dk_page_canvas_v1 canvas;
-    /* Snapshot of this machine's declared parameters, in declaration order.
-       word_count is 0..8; registration rejects a larger snapshot. Independent
-       of encoder bindings; read-only and valid for this draw only. */
-    uint32_t word_count;
-    int32_t word_values[8];
-    int32_t level; /* read-only native track level; independent of A-H bindings */
+typedef struct dk_page_state dk_page_state; /**< The page state type. */
+/** The data of your page for one call of a draw or input function. Read only, and valid only in that call. */
+struct dk_page_state {
+    uint32_t version, /**< the version of this struct */
+        size,  /**< the number of bytes that are filled; a field past this size is not there */
+        track; /**< the track; in the input function, the track of the knob turn */
+    int32_t params[8]; /**< the values of the page's parameters, by knob position (A to H) */
+    uint32_t
+        word_count; /**< the number of values in `word_values`, 0 to 8; a machine with more than 8 is refused */
+    int32_t word_values
+        [8];       /**< the values of the parameters that your machine declares, in that order */
+    int32_t level; /**< the level of the track */
+    /**
+     * For each parameter with the role `DK_ROLE_TUNE`: the step of its pitch, in eighths of a semitone for each unit of its value. 0 for other parameters.
+     * The pitch is `(value / 256 - 64) * step` eighths. Machines before 0.12.1 do not fill it: check `size`.
+     */
+    int32_t word_steps[8];
 };
 
-typedef struct dk_page_event dk_page_event; /* also declared by <dk/gen/imports.h> */
-struct dk_page_event {
-    uint32_t version, size, track, control;
-    int32_t delta; /* signed detents, independent of PARAM coarse/p-lock editing */
-    uint32_t coarse;
-};
-
-/* Page-zero stock overlay: native widgets draw first, then the callback. The
-   frame ABI is unchanged. Canvas stays clipped to 99x53 local pixels. Only
-   rectangles explicitly filled by the callback are composited; clear each
-   intended overlay area before drawing text/glyphs there. Other stock pixels,
-   including LEV and page dots outside the canvas, remain intact. Renderer
-   internals are adapter-owned and may change without changing this contract. */
+/** The page is drawn over the stock page: only the rectangles that you fill cover it. The canvas is 99 x 53 pixels. */
 #define DK_PAGE_STOCK_OVERLAY 1u
-/* Replacement page one may expand left to 107x53 pixels (global x17..123).
-   Mutually exclusive with STOCK_OVERLAY; ordinary pages remain 99x53. */
+/** The second page is 107 x 53 pixels. Not with DK_PAGE_STOCK_OVERLAY. */
 #define DK_PAGE_WIDE_CANVAS 2u
+/** The page shows where the voice of its track plays (<dk/platform/playhead.h>). Needs machines 0.13.3. */
+#define DK_PAGE_PLAYHEAD 4u
 
 #endif

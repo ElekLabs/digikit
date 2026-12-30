@@ -16,7 +16,7 @@
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: the real digi-emud-nodsp binary ends with its parent and after its idle time.",
+      "description": "Level integration: the real digi-emud-nodsp binary ends with its parent and after its idle time; the supervisor's real spawn and quit path (spawnDaemon).",
       "dependsOn": ["digi-control:daemon-nodsp"],
       "inputs": ["hostTests", "{workspaceRoot}/vitest.host/control-client-integration.json"],
       "options": {

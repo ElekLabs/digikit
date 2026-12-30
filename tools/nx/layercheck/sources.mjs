@@ -135,7 +135,10 @@ export function checkSources(root, mods) {
     }
     // Rust dependencies
     for (const cargo of filesUnder(m.dir).filter((p) => basename(p) === 'Cargo.toml')) {
-      if (rel(m.dir, cargo).split('/').includes('target')) continue;
+      const folders = rel(m.dir, cargo).split('/');
+      if (folders.includes('target')) continue;
+      // a test crate is not shipped: it may link the real core crates that the code under test calls, but no firmware binding
+      const isTest = folders.includes('tests');
       const ctext = readFileSync(cargo, 'utf8');
       let data;
       try {
@@ -149,7 +152,8 @@ export function checkSources(root, mods) {
           const target = path ? realPath(resolve(dirname(cargo), path)) : null;
           const bad =
             dep === 'dkfw' ||
-            (target !== null &&
+            (!isTest &&
+              target !== null &&
               target !== own &&
               !below(own, target) &&
               coreDirs.some((d) => below(d, target)) &&

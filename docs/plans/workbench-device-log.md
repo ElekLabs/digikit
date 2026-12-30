@@ -5,7 +5,7 @@ Approved by Em on 2026-10-30. The web app is out of scope.
 
 ## What it does
 
-The Log drawer of the desktop app (`apps/desktop/ui/src/LogPanel.tsx`) shows two more origins next to the app's own entries:
+The Log drawer of the desktop app (`apps/desktop/ui/src/log/LogPanel.tsx`) shows two more origins next to the app's own entries:
 
 - **emulator**: the runtime log of the running emulator.
 - **device**: the runtime log of the real device on the MIDI port last chosen in Transfer. It is followed also while Transfer is set to Emulator.

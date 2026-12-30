@@ -28,7 +28,6 @@ export const isDir = (p) => {
 export const rustWithoutComments = (text) => text.replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));
 
 /** 1-based line of the character at `index`. */
-export const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 
 /** The `.rs` files under `base` (relative to `root`): `{ path, r }` with `r` the path below `base`, sorted like Python's `rglob`. */
 export function rustFiles(root, base) {

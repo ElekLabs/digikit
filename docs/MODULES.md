@@ -6,8 +6,8 @@ Other files own other topics:
 
 - Steps to write a module: [MODULE-AUTHORING.md](MODULE-AUTHORING.md).
 - Layer rules, roles, `layercheck`, new devices: [ARCHITECTURE.md](ARCHITECTURE.md).
-- Headers and where a new call goes: [sdk/README.md](../sdk/README.md).
-- The binary contract (imports, `since`, records, limits, status codes): `sdk/sdk.toml`. Nothing in this file repeats its numbers except to explain a rule.
+- Headers and where a new call goes: [sdk/README.md](../sdk/README.md#add-a-call).
+- The binary contract (imports, `since`, records, limits, status codes): `sdk/decl`. Nothing in this file repeats its numbers except to explain a rule.
 - Byte layouts: [.dkm format](design/digikit-dkm.md) and [registry rows](design/digikit-registry.md).
 
 ## 1. What a module is
@@ -25,8 +25,8 @@ Kinds:
 
 | Kind | Has |
 | --- | --- |
-| machine | `[[machine]]` entries, builder calls for its pages and parameters, a SHARC part |
-| effect | `[[fx]]` entries, builder calls for its page, routes and mix, a SHARC part |
+| machine | `[[machine]]` entries, tables for its pages and parameters, a SHARC part |
+| effect | `[[fx]]` entries, tables for its knobs, routes and mix, a SHARC part |
 | tool | behaviour only: `init`, `fini`, `tick`, `menu`. A head-only header table, no SHARC part |
 
 The runtime does not read a kind field. A module is a machine or an effect because it lists `[[machine]]` or `[[fx]]` entries. `module.toml` still has a `type` line, which patchkit parses; the loader ignores it.
@@ -40,7 +40,7 @@ A service is planned, not built (see section 4). It will be a module with a role
 ```text
 modules/machine/AUTHOR/analog/
   module.toml          identity, [[machine]] list, [uses.<device>] counts
-  src/module.c         the entry point and the builder calls
+  src/module.c         the entry point and the declaration tables
   src/dsp/analog.s     SHARC code
   tests/               device tests
   gallery/             site gallery material
@@ -74,7 +74,7 @@ Why one entry constant and named imports, not a table of function pointers: a ta
 
 ## 4. Services, imports and optional providers
 
-A module reaches the device only through named imports. Each import is an `[[import]]` entry in `sdk/sdk.toml` with:
+A module reaches the device only through named imports. Each import is an `[[import]]` entry in `sdk/decl` with:
 
 - `service`: the group it belongs to (`runtime`, `samples`, `machines`, `fx`, `ui`, `input`, `usb_bulk`, `dsp_link`, `sdhc_large`).
 - `since`: the runtime version that added it (section 8).
@@ -87,18 +87,29 @@ SDK headers have layers: `core`, then `platform`, then the components (`page`, `
 
 ### Optional providers, built
 
-Some services are provided by a patched-in module, not by the runtime: `core/ui`, `core/input`, `core/usb-bulk`, `core/dsp-link`, `core/sdhc-large`. They may be missing from an image. The imports of such a service have `requires` and `absent` in `sdk.toml`.
+Some services are provided by a patched-in module, not by the runtime: `core/ui`, `core/input`, `core/usb-bulk`, `core/dsp-link`, `core/sdhc-large`. They may be missing from an image. The imports of such a service have `requires` and `absent` in `sdk/decl`.
 
 - When the provider is in the image, the import is its function.
 - When it is not, the import binds to a stub. The stub returns the `absent` value (`0`, `-1`), the status `DK_E_MISSING`, or nothing for a void call.
 - `dk_<service>_open` returns `DK_E_MISSING`. The module decides what to do. A module that can run without the service records nothing.
 - If `init` returns `DK_E_MISSING`, the load fails with `E_IMPORT`. The runtime keeps the provider of the last stub that answered `DK_E_MISSING`, and DIGIKIT shows it as the module's need.
 
+An `[[import]]` in `sdk/decl/imports/<service>.toml` may also carry words for the public header, which `patchkit gen` writes as a Doxygen comment above the prototype in `sdk/include/dk/<surface>/gen/imports.h` (`mise run gen:modules`):
+
+```toml
+doc = "Fill and show a menu on top of the current view."          # the brief: what it does, not what it returns
+params = { m = "a menu from dk_ui_menu_new" }                  # one line per parameter: meaning, unit, range
+returns = "0 when the menu is open, -1 when it cannot be shown" # @return: every value, from the code
+example = "dk_ui_menu_open(menu);"                             # @code (optional)
+```
+
+A fact is written once: the return values only in `returns`, not also in `doc`. Texts hold no `*/`; `<` and `>` outside backticks are escaped for Doxygen by the generator. `params` keys must be parameters of `sig` (the check fails otherwise); a parameter without a line gets a bare `@param name`. `@since` and the `@note` (context, the provider an import needs and what its stub does) come from `since`, `context`, `requires` and `absent`. These keys are prose: they are not part of the contract's ABI, and `mise run sdk:docs:check` counts what is still undocumented.
+
 Today the `runtime`, `samples`, `machines` and `fx` imports resolve to code in the runtime image. The runtime's import table holds the imports without `requires`.
 
 ### Registry: built (R7 to R11, R12-1) and planned (R12)
 
-R7 is built: one generated table of record kinds, resources and services (crates in `services`); `dk_record_add` for generic kinds; the header table with the R12 entries; a boot planner that returns one verdict for each module of the selection before anything loads; declare-check-commit for services ([runtime-and-services.md](plans/runtime-and-services.md) 4.1). What is planned: R12 packages the service crates as `.dks` files. The layers, the three interfaces and the rule that services do not call each other are in [ARCHITECTURE.md](ARCHITECTURE.md). The design:
+R7 is built: one generated table of record kinds, resources and services (crates in `services`); `dk_record_add` for generic kinds; the header table with the R12 entries; a boot planner that returns one verdict for each module of the selection before anything loads; declare-check-commit for services ([runtime-and-services.md](plans/runtime-and-services.md) 4.1). What is planned: R12 packages the service crates as `.dks` files. The layers, the three interfaces and the rule for a service that uses another (only through its declared, versioned calls and as a hard need, never its state, hooks or statics; the first case is `fx` using the record part of the `project` service) are in [ARCHITECTURE.md](ARCHITECTURE.md) and [the extensibility plan](plans/extensible-architecture.md) section 4.6. The design:
 
 - A service declares its name, record kinds, resources, exports and hook table. The runtime fills a registry during boot planning, before any module code runs. There is no run-time registration call.
 - A service loads only when a selected module needs it. Load order follows dependencies.
@@ -109,54 +120,32 @@ Reason: the menu and the Transfer tab can say "does not fit" without running cod
 
 Until the registry exists, the stub and the `init` check above are the only mechanism. A refusal for a missing optional provider happens during `init`, so the undo path of section 7 applies.
 
-## 5. Builder calls and the commit
+## 5. The declaration and the commit
 
-A module declares its content by calls in `init`. A child is added by its parent:
+A module declares its content in constant tables of `src/module.c` (`<dk/platform/declaration.h>`): machines, effects, parameters and pages. No code of the module runs for it. The design is in [the parameter table](design/parameter-table.md).
 
-```text
-dk_machine_add / dk_fx_add
-  dk_machine_add_page / dk_fx_add_page
-    dk_machine_page_add_param / dk_fx_page_add_param
-```
+The Pluck machine (`modules/machine/digikit/pluck/src/module.c`) is the shortest example: one machine and four parameters. The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a knob page, a canvas page over the stock overlay, a wide canvas page, a click handler and a sample pool.
 
-Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/sdk.toml`.
+### The services read the tables; the commit decides
 
-The shortest example is a machine "Analog" with one page and four parameters:
-
-```c
-dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
-dk_page *p = dk_machine_add_page(m, "Analog", "ANALOG");
-dk_machine_page_add_param(p, "Detune", "DET", 40);
-```
-
-The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a knob page, a canvas page over the stock overlay, a wide canvas page, a click handler and a sample pool.
-
-### The calls collect; the commit decides
-
-During `init` the calls only record. The machine calls (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_fx_add`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by the device's pools (machine rows, page rows, parameter rows, effect slots) and not by a count of records: a module may fill every pool, and a call past a pool is refused (`E_DECL_FULL`) at the commit. `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
-
-A call never fails on its own. On overflow, a bad argument, a call outside `init` or a handle that is not ours, it returns a placeholder handle. The first error is kept. The setters ignore a placeholder. The error is reported when `init` returns.
+The system package reads the tables and checks them once, when the module loads, and gives `machines.dks` and `fx.dks` the entries. Each service collects them in the scratch the loader lends, sized from the module's header. `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
 
 When `init` returns `DK_OK`, the runtime commits in one step:
 
 1. Check the collection: device limits, the `[uses]` counts, the keys table, a duplicate effect id among loaded modules, free rows.
-2. Lower the collection to registry records and check the records with the same rules as before builders existed.
+2. Lower the collection to registry records and check the records.
 3. Fill each voice row's parameter ranges and latch mask, and each effect row's routes and defaults.
 4. Apply the records to the firmware rows.
 
 If any step fails, nothing is written, the DSP reservation is undone and the module is refused with a reason (section 7). The record block stays in the arena while the module is loaded. The `MODULE_COMMIT` event carries its address and size. That size is `core.arena` (section 6).
 
-Why calls and a commit, and not static records:
+A module built with an SDK that still had the builder calls of `init` needs an earlier 0.x minor of `machines` or `fx`, so it is refused with `E_CONTRACT` (MODULES: `OTHER RUNTIME`).
 
-- Calls read well and compose. A loop or a helper can add a page.
-- Collecting first makes the update one transaction. A half-declared module never reaches the firmware tables.
-- The registry has one code path for records, and the commit feeds it.
-
-Rejected: static `const` records or macros (no runtime change needed, but hard to compose); a builder that the packer runs in a ColdFire CPU core (it adds the CPU core to the packer and the browser build); builder calls plus a hand-written copy of the content as metadata (the same content in two places).
+A module with tables is refused the same way by what came before the tables: `patchkit pack` requires of it the runtime, and `machines` or `fx` for what it declares, at the versions of `[declaration_tables]` in `sdk/decl`.
 
 ## 6. What is static, and why
 
-Static means: needed before any module code runs. Everything else is a builder call.
+Static means: needed before any module code runs. Everything else is in the tables of `src/module.c`.
 
 | What | Where | Why it is static |
 | --- | --- | --- |
@@ -192,7 +181,7 @@ The packer finds the SHARC entry points by name, with the toolchain's leading un
 
 ### `[uses]` is written, not authored
 
-`module:check` runs the module in the emulator and writes `[uses.<device>]` from what `init` declared: `"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"` and `"core.arena"` (the record bytes; the pool names of docs/plans/extensibility.md section 11, quoted in the file). An effect module with a page also gets `"fx.param_rows"` (one row for each knob of its pages and one for each MIX) and `"fx.send_rows"` (one for each effect that may run on a send bus), counted by the fx service from the module's builder calls and logged as `MODULE_FX_ROWS`; the header claims them, so a shortage of FX rows refuses the module before it loads. After its conformance run it adds the DSP cost: `"machines.voice_cost"` (a machine: the worst steady block of one voice) or `"fx.cost"` (an effect: its worst process call), in instructions per block. Nobody declares a cost by hand; the DSP descriptor has no cycle words. It is like a lock file. Nobody edits it. The tables are per device because the rows differ (the Digitone II has page rows, the Digitakt II has none). Analog needs 444 record bytes on DT2 and 540 on DN2.
+`module:check` runs the module in the emulator and writes `[uses.<device>]` from what the module takes: `"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"` and `"core.arena"` (the record bytes; the pool names of docs/plans/extensibility.md section 11, quoted in the file). An effect module with a page also gets `"fx.param_rows"` (one row for each knob of its pages and one for each MIX) and `"fx.send_rows"` (one for each effect that may run on a send bus), counted by the fx service from the module's tables and logged as `MODULE_FX_ROWS`; the header claims them, so a shortage of FX rows refuses the module before it loads. After its conformance run it adds the DSP cost: `"machines.voice_cost"` (a machine: the worst steady block of one voice) or `"fx.cost"` (an effect: its worst process call), in instructions per block. Nobody declares a cost by hand; the DSP descriptor has no cycle words. It is like a lock file. Nobody edits it. The tables are per device because the rows differ (the Digitone II has page rows, the Digitakt II has none). Analog needs 444 record bytes on DT2 and 540 on DN2.
 
 The packer copies the counts into the header table. The device menu check (`dkrt_scan`, `dkrt_fit`) and `dkheader::needs_of` read only counts and sizes. So "does it fit" needs no module code. `"core.arena"` goes into the `ARENA` need, rounded to 16 plus the block header.
 
@@ -203,7 +192,7 @@ The header pair at 0x90 and 0x94 is `table_off` and `table_size`. The table is v
 | Entry | What it holds |
 | --- | --- |
 | NEEDS | the services the linked imports name, the newest `since` of each, hard or optional (the packer derives them) |
-| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (each resource id names one pool of the CAPACITY v2 ledger as `owner.pool`, listed in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
+| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (each resource id names one pool of the CAPACITY v2 ledger as `owner.pool`, listed in `sdk/decl` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
 | KEYS | `(kind, n, keys)`: the machine keys, the effect ids, and the keys of `[[record]]` entries (the shape id of an `lfo_shape`) |
 | KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES | what a service module provides (R12; the runtime compares the `dk_service_declare_*` calls of `init` with them) |
 
@@ -232,7 +221,7 @@ A module that emits records of a generic kind (a kind a service owns that has no
     v
  arena: allocate, copy, relocate, flush caches                            E_NOMEM
     v
- init(ctx)      builder calls append to the Collect block; no firmware row is written
+ init(ctx)      the module's own start; no firmware row is written
     |  non-zero result: E_INIT, or E_IMPORT when an absent provider answered DK_E_MISSING
     v
  commit         check ([uses], keys, free rows)  E_DECL_ID, E_DECL_USES, E_DECL_FULL, E_PARAM_FULL ...
@@ -262,7 +251,7 @@ Today the boot loads modules in selection order and a load either returns OK, LO
 
 ## 8. Versions
 
-Versions are per surface ([SDK versioning by service](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/sdk.toml`, semantic) and one version for each service file (`[module].version` in `services/<service>/dks/module.toml`).
+Versions are per surface ([SDK versioning by service](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/decl`, semantic) and one version for each service file (`[module].version` in `services/<service>/dks/module.toml`).
 
 - While a version is 0.x, a minor may break and a patch only adds. Stable is 1.0.0.
 - The runtime version covers what the runtime image serves: the imports with `provided = false`, the file formats, the store and the SysEx protocol. A service version covers its imports (`provided = true`), record kinds and the structs it owns (`[machine]` and the machine DSP contract: machines; `[fx]`: fx). The contract words `DK_MACHINE_V1` and `DK_FX_V1` stay 1.
@@ -280,7 +269,7 @@ The module's own semantic version (header word 0x34) covers its saved data. Proj
 
 ```text
  content module   machine, effect, tool (.dkm)      sees only <dk/...> headers
- ------------------------------------------------   boundary 1: sdk/sdk.toml
+ ------------------------------------------------   boundary 1: sdk/decl
                                                     (imports, records, status codes, limits, `since`)
  SDK              core <- platform <- components    no device code; platform/ declares every import
  ------------------------------------------------   boundary 2: the same names, linked at load
@@ -293,15 +282,15 @@ The module's own semantic version (header word 0x34) covers its saved data. Proj
  firmware         stock Elektron code
 ```
 
-Services (`.dks` files on the card: `machines`, `fx`, `samples`, `lfo`) sit between modules and adapters. A module reaches a service through its `sdk.toml` imports; the runtime loads the services that the selected modules need.
+Services (`.dks` files on the card: `machines`, `fx`, `samples`, `lfo`) sit between modules and adapters. A module reaches a service through its `sdk/decl` imports; the runtime loads the services that the selected modules need.
 
-Who owns what: the SDK has no device code. Adapters and device profiles carry the device and firmware facts. Modules are device-neutral. The builder calls take device facts (knob positions, stock rows, level) from the profile that the runtime reads at commit, so a module does not name a device.
+Who owns what: the SDK has no device code. Adapters and device profiles carry the device and firmware facts. Modules are device-neutral. The services take device facts (knob positions, stock rows, level) from the profile that the runtime reads at commit, so a module does not name a device.
 
 ## 10. Design choices
 
 | Choice | Reason | Rejected |
 | --- | --- | --- |
-| Builder calls in `init`, committed as one transaction | readable, composable, no half-declared module in the tables | static records; a packer-side builder; duplicate metadata |
+| Tables of the module, committed as one transaction | readable without running the module, no half-declared module in the tables | builder calls in `init`; a packer-side builder; duplicate metadata |
 | Ids are indexes; keys computed by the packer | no hash in source; aliases get their own keys | hand-written key constants |
 | `[uses]` written by `module:check` | cannot drift from the code; fit needs no module code | author-declared needs |
 | Needs derived from the file, never declared | a hand-built `.dkm` has no field to lie in | free-text resource claims |
@@ -314,12 +303,12 @@ Who owns what: the SDK has no device code. Adapters and device profiles carry th
 
 ## Install with services from the command line
 
-`wb transfer` (`mise run transfer`) runs the Transfer pane's install and delete through the same TypeScript (`packages/workbench-core/src/modules/dktransfer.ts`), over the NodeHost. It needs `apps/web/public/patchkit.wasm` (`mise run wasm:patchkit`), the packed modules in `out/modules/<device>/` (or `--library DIR`, for example `dist/modules` after `nx run <id>:pack`) and the unbound services in `dist/modules/<device>/` (the task packs them first). For a device it needs the `dkmidi` bridge (`mise run dkmidi:build`); `--emu` drives the running emulator of `--run-dir DIR` (default `out/native/run`, `mise run emu:serve`) instead.
+`wb transfer` (`mise run transfer`) runs the Transfer pane's install and delete through the same TypeScript (`packages/workbench-core/src/modules/dktransfer.ts`), over the NodeHost. It needs `apps/web/public/patchkit.wasm` (`mise run wasm:patchkit`), the packed modules in `out/modules/<device>/` (or `--library DIR`, for example `dist/modules` after `nx run <id>:pack`) and the unbound services in `dist/modules/<device>/` (the task packs them first). For a device it needs the `dkmidi` bridge (`mise run dkmidi:build`); `--emu` drives the running emulator of `--run-dir DIR` (default `out/native/run`, `mise run emu:serve -- --free`) instead. Every command needs one of `--port` and `--emu`: it can delete files and restart, so it never takes a default port.
 
 ```text
-mise run transfer -- [--port SUB | --emu [--run-dir DIR]] install ID... [--stock STOCK.syx] [--restart] [--library DIR] [--format text]
-mise run transfer -- [--port SUB | --emu [--run-dir DIR]] restart
-mise run transfer -- [--port SUB | --emu [--run-dir DIR]] delete PATH...
+mise run transfer -- (--port SUB | --emu [--run-dir DIR]) install ID... [--stock STOCK.syx] [--restart] [--library DIR] [--format text]
+mise run transfer -- (--port SUB | --emu [--run-dir DIR]) restart
+mise run transfer -- (--port SUB | --emu [--run-dir DIR]) delete PATH...
 ```
 
 `install` resolves the services each module needs (transitively), uploads the port file of the device's firmware (the one whose FW item equals the device's `fw_id`) and the services as built, in dependency order, and then the modules, and skips files whose hash is on the card. The stock firmware is `--stock`, by default the one the tests use for the device (`stockImage` in `packages/test-support/src/firmware-inputs.ts`: DT2 1.17, DN2 1.12 in `$DIGI_FIRMWARE_DIR` or `firmware/`). A module whose service or port file cannot be found is named and skipped; the others install. `--restart` then selects exactly the installed modules, restarts the device, waits for the boot and exits 1 when MODULES does not list one of them (the last event is `{"event":"loaded","loaded":[...],"missing":[...]}`). `delete` takes the services that no remaining module needs along with the deleted modules, and keeps the others. Output: one JSON event per line, or the pane's text with `--format text`.

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { coreLibEnv, repoRoot, type Device } from '../index.ts';
-import type { EmulatorDsp } from '../emulator/dsp-mode.ts';
+import { coreLibEnv, repoRoot, type Device } from '../firmware-inputs.ts';
+import type { DspMode } from '../session-policy.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 
 /** What one `dk:dev` call asks for on one device. */
@@ -31,21 +31,27 @@ export function slugOf(request: Pick<DevRequest, 'target' | 'store' | 'trace'>):
     request.target +
     (request.store.length ? `+store-${request.store.join(',')}` : '') +
     (request.trace ? '+trace' : '');
-  return text.replace(/[^A-Za-z0-9.+-]+/g, '_');
+  const slug = text.replace(/[^A-Za-z0-9.+-]+/g, '_');
+  if (slug.length <= SLUG_MAX) return slug;
+  // A file name has at most 255 bytes: a long store keeps its start and a hash of the whole.
+  return `${slug.slice(0, SLUG_MAX - 9)}-${createHash('sha256').update(slug).digest('hex').slice(0, 8)}`;
 }
+
+/** The longest slug: room is left in a file name for the prefix, the mode and the key of `runDirName`. */
+const SLUG_MAX = 160;
 
 /**
  * The run directory of a request: `run-devreload-<device>-<slug>-<dsp>-b<key>`. The directory holds the kept daemon, which is reused only by the same daemon
  * binary and core library (the key): another build gets its own directory, and a daemon of an older build stays where it is and is never reloaded.
  */
-export function runDirName(request: DevRequest, dsp: EmulatorDsp, key: string): string {
+export function runDirName(request: DevRequest, dsp: DspMode, key: string): string {
   return `run-devreload-${request.device}-${slugOf(request)}-${dsp}${key ? `-b${key}` : ''}`;
 }
 
 /** Whether the directory name `name` held a kept daemon of this request, whatever its mode and binary key (also the older names without a mode or a key). */
 export function isKeptNameOf(name: string, request: DevRequest): boolean {
   const base = `run-devreload-${request.device}-${slugOf(request)}`;
-  return [base, `${base}-zero`, `${base}-sharc`].some((b) => name === b || name.startsWith(`${b}-b`));
+  return [base, `${base}-zero`, `${base}-link`, `${base}-sharc`].some((b) => name === b || name.startsWith(`${b}-b`));
 }
 
 /** Every run directory of this checkout that holds (or held) a daemon of the request, whatever its binary key and mode. Nothing outside `root` is looked at. */
@@ -55,7 +61,7 @@ export function keptRunDirs(request: DevRequest, root: string = devRunsRoot()): 
     .readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && isKeptNameOf(e.name, request))
     .map((e) => path.join(root, e.name))
-    .sort();
+    .toSorted();
 }
 
 const fileIdentity = (file: string | undefined): string => {

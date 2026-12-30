@@ -7,7 +7,7 @@ import pytest
 from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
-from tools.patchkit import pk_harness  # noqa: E402
+from tools.control import emu_session as pk_harness  # noqa: E402
 
 
 @pytest.fixture(scope="module")

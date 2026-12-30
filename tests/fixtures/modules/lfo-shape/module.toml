@@ -25,11 +25,15 @@ id = "shape"
 # The record block `init` commits: the register section header (16 bytes) and one record (80 bytes).
 [uses.dt2]
 "core.arena" = 96
+"machines.param_rows" = 0
+"machines.page_rows" = 0
 
 [uses.dn2]
 "core.arena" = 96
 
 # C, built by `patchkit build`; the runtime loads it from the card store.
+"machines.param_rows" = 0
+"machines.page_rows" = 0
 [[object]]
 path = "build/lfo-shape.dko.json"
 sources = ["src/module.c"]

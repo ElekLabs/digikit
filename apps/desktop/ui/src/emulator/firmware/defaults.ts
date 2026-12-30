@@ -1,8 +1,8 @@
 // What a new workspace starts with, and what the app does at its start: the Runtime and DSP ticks, whether a workspace restores its checkpoint,
-// and Auto-load firmware. An open workspace's document holds its own choices; these are the defaults of the next one, kept in the app's storage.
+// and Start emulator when the app opens. An open workspace's document holds its own choices; these are the defaults of the next one, kept in the app's storage.
 import { createSignal } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
-import { readDspChoice, writeDspChoice } from '../../dsp-core';
+import { readDspChoice, writeDspChoice } from '../../dsp/dsp-core';
 import { createPrefs } from '../../prefs';
 
 const RUNTIME_KEY = 'digikit.bootRuntime';

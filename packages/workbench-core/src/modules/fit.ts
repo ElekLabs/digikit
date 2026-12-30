@@ -3,7 +3,7 @@
 // patchkit.wasm (dkneeds.ts) and gives the types. The reader is set once, where patchkit.wasm is loaded (`setFitReader`), so the callers stay
 // synchronous. Written without TS-only runtime syntax so node can import it.
 import type { PoolEntry } from '@digi/dk-session';
-import { fitPools, type FitPool } from './fit-pools.ts';
+import { fitPools, notOfferedPools, type FitPool } from './fit-pools.ts';
 
 /** One claim of a module on a pool: the pool's owner and name hashes (`name_hash`) and the units it takes. */
 export type Claim = { owner: number; pool: number; units: number };
@@ -24,7 +24,7 @@ export type Needs = {
 /**
  * The first short pool: its owner and name hashes, what the module needs and what is free (bytes, or a count), and its texts. `text` and `brief`
  * are the ones the device shows (`DSP 400K > 254K FREE`, `DSP 400K>254K`); `describe` is `DSP memory 400 KiB needed, 254 KiB free` and
- * `describe_by` is `DSP memory 146 KiB short`.
+ * `describe_by` is `DSP memory 146 KiB short`. `notOffered`: no loaded service has the claimed resource, and the descriptions say so.
  */
 export type Short = {
   owner: number;
@@ -35,6 +35,7 @@ export type Short = {
   brief: string;
   describe: string;
   describe_by: string;
+  notOffered?: boolean;
 };
 
 /** A request to the rule (`pk_fit`). With `empty` the pools first become those of a runtime that has loaded nothing (the next boot). */
@@ -68,9 +69,18 @@ export function fit(req: FitRequest): FitAnswer {
   return reader.fit(req);
 }
 
+/** The pools of one question: the live ones and those that stand for what `needs` claim and nobody offers. */
+const poolsFor = (needs: readonly Needs[], pools: readonly PoolEntry[], voices?: number): FitPool[] => [
+  ...fitPools(pools, voices),
+  ...notOfferedPools(
+    needs.flatMap((n) => n.claims ?? []),
+    pools,
+  ),
+];
+
 /** null when the module fits the `pools` the device reports, else the first short pool. `voices`: the device's DSP voices when known (see `fitPools`). */
 export function fitsNow(n: Needs, pools: readonly PoolEntry[], empty = false, voices?: number): Short | null {
-  return fit({ pools: fitPools(pools, voices), needs: [n], empty }).each[0] ?? null;
+  return fit({ pools: poolsFor([n], pools, voices), needs: [n], empty }).each[0] ?? null;
 }
 
 /** null when all the modules fit in turn into the empty runtime of the next boot (`empty`) or into `pools`, else the first that does not. */
@@ -80,7 +90,7 @@ export function fitsSet(
   empty = false,
   voices?: number,
 ): (Short & { index: number }) | null {
-  return fit({ pools: fitPools(pools, voices), needs, empty }).set;
+  return fit({ pools: poolsFor(needs, pools, voices), needs, empty }).set;
 }
 
 /** The key rules of the module file `bytes` against `other` (see `KeysCheck`); throws when the reader is not loaded or a file is not a module. */

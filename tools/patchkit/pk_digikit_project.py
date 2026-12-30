@@ -1,7 +1,7 @@
 """Project and card-slot helpers: build, save, load and export a project; read and diff the project slot of a card.
 
 Used by the memaudit, fxroute, upload, debug and safe-late runners. The project round trip across module sets is
-runtime/core/tests/machines/roundtrip.device.test.ts (finding 39). The project slot of a card is the sectors
+services/machines/tests/roundtrip/roundtrip-suite.ts (finding 39). The project slot of a card is the sectors
 `[0x58000 + 0x8000 * slot, + 0x8000)`.
 """
 
@@ -185,13 +185,13 @@ def build_project(c: Any, rig: B.BootRig, t: dict[str, Any]) -> None:
     s.run_ms(200)
     s.do_tap("TRIG 1")
     s.run_ms(200)
-    s.emu.button(M.H.button("TRIG 1"), True)
+    s.emu.button(s.key("TRIG 1"), True)
     s.run_ms(100)
     s.do_turn("ENC C", t.get("lock_turn", 11))
     s.run_ms(100)
     s.do_turn("LEVEL", t.get("sound_lock_turn", 2))
     s.run_ms(300)
-    s.emu.button(M.H.button("TRIG 1"), False)
+    s.emu.button(s.key("TRIG 1"), False)
     s.run_ms(300)
     s.do_tap("RECORD")
     s.run_ms(200)

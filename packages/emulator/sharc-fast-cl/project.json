@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "sharc-fast-cl",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    }
+  },
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/tools/sharc_dev/sharc_core/seed_tables.py",
+      {
+        "env": "SHARC_GEN_DIR"
+      }
+    ]
+  }
+}

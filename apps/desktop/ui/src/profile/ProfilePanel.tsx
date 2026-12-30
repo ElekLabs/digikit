@@ -4,7 +4,6 @@
 // session.ts owns reads and recording commands for the target binding.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { For, Show, createMemo, onCleanup, untrack, type JSX } from 'solid-js';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import {
@@ -20,22 +19,25 @@ import {
   type DspView,
   type OwnerKind,
 } from '@digi/workbench-core/profile/profile-core.ts';
-import { cardRefresh } from '../card-state';
+import { cardRefresh } from '../card/card-state';
 import { createDkProfLoader } from '../dkprof-env';
-import { createEmulatorNames, createDeviceNames } from '../log-names-backend';
-import { deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
+import { createEmulatorNames, createDeviceNames } from '../log/log-names-backend';
+import { deviceNameOf, deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { createRecorder } from './recorder';
 import { createProfileSession } from './session';
+import { installDebugModule } from '../live/install-debug';
 import HistoryGraph from './HistoryGraph';
 import HotspotTable from './HotspotTable';
 import { fmtPct, resolveSavedHotspots } from './hotspots';
+import { stageInputOf, type StageFiles } from '@digi/workbench-core/profile/stage-table.ts';
 import { createProfileReference } from './reference';
 import { ReferenceView } from './ReferenceView';
-import SavedSpanSummary from '../SavedSpanSummary';
+import SavedSpanSummary from './SavedSpanSummary';
 import { formatSpanShare } from '@digi/workbench-core/profile/span-summary.ts';
 import { processorLabels } from '@digi/workbench-core/profile/processor.ts';
-import type { PerformanceView } from '../PerformancePanel';
-import type { SpanRecording } from '../span-recording';
+import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
+import type { PerformanceView } from './PerformancePanel';
+import type { SpanRecording } from './span-recording';
 import type { PerformanceCapture } from '@digi/workbench-core/profile/performance-capture.ts';
 import {
   calibrationChip,
@@ -43,11 +45,9 @@ import {
   fmtBlockShare,
   fmtCycles,
 } from '@digi/workbench-core/profile/calibration-active.ts';
-import type { CalibrationHub } from '../calibration-hub';
-import '../card-panel.css';
-import '../profile-panel.css';
-
-const DEBUG_MODULE = 'digikit/debug';
+import type { CalibrationHub } from './calibration/calibration-hub';
+import '../card/card-panel.css';
+import './profile-panel.css';
 
 export default function ProfilePanel(props: {
   visible: boolean;
@@ -59,9 +59,13 @@ export default function ProfilePanel(props: {
   openCapture?(): void;
   captureContext?: import('./recorder').SessionCaptureContextOf;
   onSpanRecording?(recording?: SpanRecording): void;
-  openCatalog?(path: string, sha256: string, entry: number): void;
+  openCatalog?(path: string, sha256: string, entry: number, from?: HTMLElement): void;
   source: TargetBinding;
   host?: Host;
+  /** The loan of the emulator's main-processor profiler, shared with the live measurement. */
+  profiler?: ProfilerLoan;
+  /** The chain files and port files of the stage profile: Vite chunks in the app, fakes in a test. */
+  stageFiles: StageFiles;
   /** What the Profile and Calibration tabs share (a run in progress, the active calibration). */
   hub: CalibrationHub;
   tabpanel?: { id: string; labelledBy: string };
@@ -76,6 +80,7 @@ export default function ProfilePanel(props: {
   const recorder = createRecorder({
     session: () => source.session(),
     rpc: onEmulator ? host?.rpc : undefined,
+    profiler: untrack(() => props.profiler),
     sessionContext: () => props.captureContext?.(onEmulator ? 'emulator' : 'hardware'),
     loadLibrary: app.loadLibrary,
     prof,
@@ -95,21 +100,18 @@ export default function ProfilePanel(props: {
       calibrating: () => props.hub.calibrating(),
       noteReply,
       save: host ? ({ text, name }) => host.fs.saveLog(new TextEncoder().encode(text), name, 'profile') : undefined,
-      installDebug: (current) =>
-        app.jobs.runJob('Install debug module', { group: 'target' }, async () => {
-          source.check();
-          await app.backend.install([DEBUG_MODULE], () => {});
-          if (!current()) return;
-          source.check();
-          await app.backend.restart(() => {});
-        }),
+      installDebug: (current) => installDebugModule(app, () => source.check(), current),
     });
   untrack(() => props.onSpanRecording?.(recording));
   onCleanup(() => props.onSpanRecording?.(undefined));
   const reference = createProfileReference({
     capture: () => props.savedCapture,
     visible: () => props.visible,
-    resolve: (profile) => resolveSavedHotspots(profile, host?.symbols, prof, host?.library),
+    resolve: async (profile) =>
+      resolveSavedHotspots(profile, host?.symbols, prof, host?.library, {
+        stages: await stageInputOf(profile, registry.devices, props.stageFiles),
+        calibration: props.hub.active.get(profile.target ?? '')?.doc,
+      }),
   });
   const showTargetStatus = () => !props.savedCapture;
   const comparison = () => props.savedCapture?.spans;
@@ -125,7 +127,7 @@ export default function ProfilePanel(props: {
     const port = reading()?.port ?? '';
     const d = deviceOfInfoPort(port);
     const version = port.slice(port.indexOf('-') + 1);
-    return d ? `${panels[d].name}${version && version !== port ? ` ${version}` : ''}` : '';
+    return d ? `${deviceNameOf(d)}${version && version !== port ? ` ${version}` : ''}` : '';
   };
   /** What the reading came from: the emulator (a controller to ask for the instruction profiles) or a device. */
   const emu = () => reading()?.emulator ?? onEmulator;
@@ -148,6 +150,7 @@ export default function ProfilePanel(props: {
       aria-labelledby={props.tabpanel?.labelledBy}
       aria-label={props.tabpanel ? undefined : 'Profile'}
       hidden={!props.visible}
+      data-place="Profile"
     >
       <div class="card-body">
         <Show when={props.showCaptureControls}>
@@ -396,7 +399,7 @@ export default function ProfilePanel(props: {
                           </For>
                         </div>
                         <Show when={cf().pcs.length > 0}>
-                          <HotspotTable title="Main CPU PCs" rows={cf().pcs} />
+                          <HotspotTable title="Main CPU PCs" cpu="cf" release={cf().release} rows={cf().pcs} />
                         </Show>
                       </div>
                     )}
@@ -448,7 +451,7 @@ export default function ProfilePanel(props: {
           evidence={reference.evidence()}
           openReview={
             props.openCatalog
-              ? async (path, sha256, entry) => props.openCatalog?.(path, sha256, entry)
+              ? async (path, sha256, entry, from) => props.openCatalog?.(path, sha256, entry, from)
               : host?.symbols?.openReview
           }
         />

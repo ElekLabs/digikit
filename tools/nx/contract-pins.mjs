@@ -1,16 +1,18 @@
-// Contract pins: two hashes of what the controller promises, each pinned to the version constant that says its meaning changed.
+// Contract pins: hashes of what the controller and the object format promise, each pinned to the version constant that says its meaning changed.
 // A pin follows behaviour, not code locations: functions are found by name anywhere in their crate, and comments, doc comments
 // and whitespace never move a hash, so moving code to another file or reformatting it passes.
 //
 //   1. RPC surface, against `SCHEMA_VERSION` (proto.rs): the sorted method names `Controller::rpc` matches on, and the types of
 //      proto.rs (struct and enum names, field names and types, variants, attributes). The controller contract suite
-//      (`emulator-contract-tests`) proves what each call does.
+//      (`emulator-daemon-tests`) proves what each call does.
 //   2. Snapshot bytes, against `SNAPSHOT_FORMAT` (snapshot_store.rs): the golden files `snapshot-golden.txt` of the machine and boot crates (each in its own
 //      crate root, so editing one invalidates that crate's cached test), whose hashes the unit tests of `Board::snap_save` (BORD,
 //      DMA, ESDH, timers, gate, PEE3) and `PanelLeds::snap_save` (LED2) check against their serialised bytes on fixed values, and
 //      whose `format` lines must equal SNAPSHOT_FORMAT; plus the body of `Emulator::save_state`
 //      and `load_state` (the sections CPU_, BUS_, EMU_, FRMS and PCMC are written inline and need firmware to run). The latter is
 //      structural until the engine split extracts serialisers that a byte golden can cover.
+//   3. Stored object, against `GENERATION` (packages/dksharc/src/dko.rs): the types of the object and of its `.prov.json` and `.names.json`
+//      sidecars, whose bytes the object cache and the store are filed under.
 //
 // The pins are in packages/emulator/control/contract-pins.json.
 //
@@ -27,6 +29,8 @@ const GOLDENS = ['packages/emulator/machine/snapshot-golden.txt', 'packages/emul
 const CONTROL = 'packages/emulator/control/src';
 const BOOT = 'packages/emulator/boot/src';
 const PROTO = `${CONTROL}/proto.rs`;
+const DKO = 'packages/dksharc/src/dko.rs';
+const DKO_NAMES = 'packages/dksharc/src/dko_names.rs';
 
 const SURFACES = {
   rpc: {
@@ -36,6 +40,10 @@ const SURFACES = {
   snapshot: {
     fix: 'bump SNAPSHOT_FORMAT when a stored snapshot no longer restores the same state',
     what: 'snapshot format',
+  },
+  object: {
+    fix: 'raise GENERATION in packages/dksharc/src/dko.rs when the stored bytes change',
+    what: 'object format',
   },
 };
 
@@ -168,12 +176,12 @@ export function rpcMethodsOf(body) {
   const names = new Set();
   for (const arm of body.matchAll(/^\s*((?:"[^"\n]+"\s*\|\s*)*"[^"\n]+")\s*(?:if\b[^\n]*)?=>/gm))
     for (const lit of arm[1].matchAll(/"([^"]+)"/g)) names.add(lit[1]);
-  return [...names].sort();
+  return [...names].toSorted();
 }
 
-/** The type definitions of proto.rs as normalised text: names, fields, types, variants and attributes. */
-function protoTypes() {
-  const text = stripComments(readFileSync(join(root, PROTO), 'utf8'));
+/** The type definitions of a Rust file as normalised text: names, fields, types, variants and attributes. */
+function typesOf(file, least) {
+  const text = stripComments(readFileSync(join(root, file), 'utf8'));
   const items = [];
   for (const m of text.matchAll(/((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([a-z]+\))?\s+)?(struct|enum)\s+(\w+)/g)) {
     let end = m.index + m[0].length;
@@ -188,8 +196,8 @@ function protoTypes() {
     }
     items.push(squash(text.slice(m.index, end)));
   }
-  if (items.length < 3) throw new Error(`${PROTO}: found no types; update contract-pins.mjs`);
-  return items.sort();
+  if (items.length < least) throw new Error(`${file}: found no types; update contract-pins.mjs`);
+  return items.toSorted();
 }
 
 function constant(file, name) {
@@ -215,11 +223,15 @@ function current() {
     nows: {
       rpc: {
         version: constant(PROTO, 'SCHEMA_VERSION'),
-        sha256: sha(rpcMethods().join('\n'), protoTypes().join('\n')),
+        sha256: sha(rpcMethods().join('\n'), typesOf(PROTO, 3).join('\n')),
       },
       snapshot: {
         version: snapshotFormat,
         sha256: sha(...goldens.map((g) => g.text), boot('save_state'), boot('load_state')),
+      },
+      object: {
+        version: constant(DKO, 'GENERATION'),
+        sha256: sha(...typesOf(DKO, 4), ...typesOf(DKO_NAMES, 1)),
       },
     },
   };
@@ -254,6 +266,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error(`contract-pins: ${bad.join('\n')}`);
       process.exit(1);
     }
-    console.log('contract-pins: 2 surfaces match their pins');
+    console.log(`contract-pins: ${Object.keys(SURFACES).length} surfaces match their pins`);
   }
 }

@@ -1,13 +1,14 @@
-/* <dk/platform/host.h>: SysEx commands of the module (dk_host_register). Hand-written.
-
-   dk_host_register(first, count, fn) registers the SysEx commands `first .. first + count` of the digikit protocol with the handler `fn` (a `dk_host_cmd_fn`). Call it in
-   `init`. The range must lie inside one of the ranges that sdk/sdk.toml [protocol.ranges] reserves and overlap no registered one: the result is
-   DK_E_CMD_RANGE otherwise. The range is released with the module.
-
-   `fn(cmd, seq, body, len, out)` runs in the firmware's MIDI task: keep it short and never wait. `body` is the request body (`len` bytes, at most
-   160); the reply body goes to `out` (at most 879 bytes). The handler returns the number of reply bytes (0 or more: status ok), or a negative
-   status that is sent as the reply's status with no body. The settings and file calls are not for a handler: it can queue the work for `tick`. */
+/**
+ * @file dk/platform/host.h
+ *
+ * The host functions let the computer send SysEx commands to your module.
+ *
+ * Use `dk_host_register` in `init` with the first command number, the number of commands and your function (`dk_host_cmd_fn`, <dk/shared/handles.h>).
+ * The function runs in the MIDI task, so it must be short and must not wait. Do not call the settings or file functions in it: queue that work for `tick`.
+ *
+ * Limits: the request has at most 160 bytes and the reply at most 879 bytes. The commands must be in a range that the digikit protocol reserves for modules, and must not overlap other registered commands. */
 #ifndef DK_HOST_H
 #define DK_HOST_H
+/* For maintainers: the reserved ranges are [protocol.ranges] of sdk/decl. */
 #include <dk/core/module.h>
 #endif

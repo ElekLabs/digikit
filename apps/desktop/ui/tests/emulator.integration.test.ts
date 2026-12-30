@@ -4,10 +4,10 @@ import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createFakeTransferApp } from '@digi/workbench-core/transfer/fake-app.ts';
 import { createRoot } from 'solid-js';
 import { expect, test, vi } from 'vitest';
-import { createEmulatorActions } from '../src/emulator-actions';
+import { createEmulatorActions } from '../src/emulator/emulator-actions';
 import { createEmulatorControls, type ControlsWorkspace } from '../src/emulator/controls';
 import { createWorkbenchEmulator } from '../src/emulator/emulator';
-import { createLog } from '../src/log';
+import { createLog } from '../src/log/log';
 
 test('Reload with runtime patches the running stock firmware and makes Transfer available', async () => {
   const file = { name: 'stock.syx', path: '/tmp/stock.syx', modified_ms: 1, bytes: 1024 };
@@ -35,7 +35,7 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
   const actions = createEmulatorActions();
   const app = createFakeTransferApp({ storage, env: { extras: { reloadWithRuntime: actions.reloadWithRuntime } } });
   const noop = () => {};
-  const { log, logWriter } = createLog(storage, { visible: () => true, shown: () => false, show: noop });
+  const { log, logWriter } = createLog(storage, { shown: () => false, show: noop });
 
   vi.useFakeTimers();
   const { dispose, firmware, start } = createRoot((dispose) => ({
@@ -56,7 +56,8 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
       showSnapshot: noop,
       releaseHeldKeys: noop,
       setError: noop,
-      setReloadNote: noop,
+      message: { progress: noop, confirm: noop, clear: noop },
+      notices: { post: noop, clear: noop },
       watchSnapshotError: noop,
       resetHealth: noop,
       setBrowseDevice: app.state.setBrowseDevice,
@@ -77,14 +78,7 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
             card: undefined,
             runtime: firmware.defaultRuntime(),
             dsp: false,
-            cold: false,
-            workspace: {
-              needsSetUp: false,
-              setUpDone: () => {},
-              dropResume: async () => {},
-              resume: () => undefined,
-              coldNotice: () => {},
-            },
+            workspace: { needsSetUp: false, resume: undefined },
           },
           why,
           { job, signal: new AbortController().signal },

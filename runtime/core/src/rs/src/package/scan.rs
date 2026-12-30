@@ -2,19 +2,28 @@
 //! (accepted by this runtime and device, the needs, loaded), `dkrt_fit` judges a ticked set against the device's limits. The rules are the menu's
 //! of before (docs/plans/what-fits.md); the fit rule and its texts are `dkrt-fit`, the needs are `dkheader`.
 
+use card_providers::CardProviders;
+mod card_providers;
+use crate::package::lifecycle::PlatformSet;
+use crate::package::loader::card_listing::{ListingBuf, CAND_MAX};
+use crate::package::loader::RealImages;
 use crate::package::records;
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::init_once;
 use crate::package::resident::store;
+use core::cell::Cell;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
-use dkheader::{needs_of, Bytes};
+use dkheader::{listing_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::ui_task::UiTask;
 use dkrt_abi::REC_CEIL;
 use dkrt_fit as fit;
 use dkrt_sdk::*;
 
 /// The files under `modules/` as the store listed them, before the `.dkm` ones are picked.
 static mut LIST: [DkrtStoreEntry; SCAN_MAX] = unsafe { core::mem::zeroed() };
+// the services listing reads into the first entries of `LIST` (`ListingBuf`)
+const _: () = assert!(SCAN_MAX >= CAND_MAX + 1);
 
 /// 512 bytes, 16-byte aligned, in the firmware heap: the block reader's buffer for the header words and the needs. The card DMA fills it,
 /// and module RAM stays free of writes by the firmware (the write watch of the memory audit counts DMA too). Allocated once, on the first read.
@@ -22,6 +31,12 @@ static mut SECT: *mut u8 = core::ptr::null_mut();
 
 /// The sector reads the last scan made to read the needs.
 static mut READS: u32 = 0;
+
+/// Whether the store's list of the last `dkrt_scan` came back full. UI task.
+static FULL: UiTask<Cell<bool>> = UiTask::new(Cell::new(false));
+
+/// The DSP and CPU memory percents of the last `dkrt_fit`'s ticked set; `u32::MAX` for none. UI task.
+static LOAD: UiTask<Cell<[u32; 2]>> = UiTask::new(Cell::new([u32::MAX; 2]));
 
 const DKM_MAGIC: u32 = dkheader::MAGIC;
 
@@ -63,33 +78,23 @@ pub unsafe fn module_header(first: u32, out: *mut DkrtModuleHeader) -> i32 {
         return E_FORMAT;
     }
     (*out).version = rd(dkheader::H_VERSION as usize);
+    let needs = rd(dkheader::H_RUNTIME as usize);
+    (*out).needs_runtime = if dkrt_abi::runtime_state::runtime_accepts(needs) {
+        0
+    } else {
+        needs & !dkrt_abi::runtime_state::FLAG_TRACE
+    };
     OK
 }
 
-/// Whether the file at store sector `first` can be loaded by this runtime on this device, judged from its header: the runtime version the module
-/// needs (header word 0x30, the loader's rule `runtime_accepts`), and the device of its DSP section (a module without one runs on either device).
-/// A file that is not a `.dkm` or cannot be read passes: the runtime then names the real reason at boot.
-unsafe fn compatible(first: u32, device: u32) -> bool {
-    match file_word(first, dkheader::H_MAGIC) {
-        Some(DKM_MAGIC) => {}
-        _ => return true,
-    }
-    if !file_word(first, dkheader::H_RUNTIME).is_none_or(dkrt_abi::runtime_state::runtime_accepts) {
-        return false;
-    }
-    let (Some(off), Some(size)) = (
-        file_word(first, dkheader::H_DSP_OFF),
-        file_word(first, dkheader::H_DSP_SIZE),
-    ) else {
-        return true;
-    };
-    if size == 0 {
-        return true;
-    }
-    match file_word(first, off.wrapping_add(dkheader::DSP_H_DEVICE)) {
-        Some(d) => d == device || device == 0,
-        None => true,
-    }
+/// Why this runtime and device do not load the file at store sector `first`, judged from its header: the runtime version the module needs (header word
+/// 0x30, the loader's rule `runtime_accepts`), and the device of its DSP section (a module without one runs on either device).
+unsafe fn refusal(first: u32, device: u32) -> Option<fit::Refusal> {
+    fit::Refusal::of(
+        |off| file_word(first, off),
+        device,
+        dkrt_abi::runtime_state::runtime_accepts,
+    )
 }
 
 /// Is the file at store sector `first` a `.dkm` packed with `--trace` (bit 31 of the word at 0x30, which the loader ignores)?
@@ -171,7 +176,12 @@ fn same_path(a: &[u8; 64], b: &[u8; 64]) -> bool {
 pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     init_once();
     let list = addr_of_mut!(LIST) as *mut DkrtStoreEntry;
+    // the services of the card first (the list is reused for the modules): what a need can be met by besides the runtime
+    let providers = CardProviders::read(&mut RealImages, &mut *(list as *mut ListingBuf));
+    let core = PlatformSet::read(&PLATFORM);
     let n = store::list(b"modules/\0".as_ptr(), list, SCAN_MAX as u32);
+    // the list stops at `SCAN_MAX` files of any kind and says no total: full means there may be more
+    FULL.get().set(n == SCAN_MAX as i32);
     if n < 0 {
         return n;
     }
@@ -191,17 +201,16 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
         if traced(le.first) {
             o.flags |= SCAN_TRACE;
         }
-        if compatible(le.first, dev) {
-            o.flags |= SCAN_COMPAT;
-            let mut f = CardFile {
-                first: le.first,
-                size: le.size,
-                held: u32::MAX,
-            };
-            if let Ok(nd) = needs_of(&mut f) {
-                fit::set_scan_needs(o, &nd);
-            }
-        }
+        let refused = refusal(le.first, dev);
+        let mut f = CardFile {
+            first: le.first,
+            size: le.size,
+            held: u32::MAX,
+        };
+        let listing = listing_of(&mut f).ok();
+        fit::set_scan_file(o, refused, listing.as_ref(), |hard| {
+            providers.leaves_unmet(hard, core.apis())
+        });
         count += 1;
     }
     // loaded: the runtime's modules, matched by the store path they came from
@@ -247,9 +256,30 @@ pub unsafe fn store_find(dir: &[u8], name: &[u8], out: &mut [u8; 64]) -> i32 {
     store::find_name(prefix.as_ptr(), name, out)
 }
 
+/// `dkm_store_has(path)`: `OK` when the store has the file, `E_NOT_FOUND` when it does not, else the error of the read (`E_BUSY` while an upload holds the store). For the DIGIKIT menu (`dkm_scan.h`), not part of
+/// the runtime's ABI: the SDK's file lease is not in the resident table.
+/// It reads through the shared stage buffer and is called only on the UI task, like the scan.
+///
+/// # Safety
+/// `path` is NUL-terminated. UI task.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_store_has(path: *const u8) -> i32 {
+    match store::find(path) {
+        Ok(_) => OK,
+        Err(e) => e,
+    }
+}
+
 /// `dkrt_scan_reads()`: the sector reads the last `dkrt_scan` made to read the needs.
 pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
     core::ptr::read_volatile(addr_of!(READS))
+}
+
+/// `dkm_scan_full()`: 1 when the store's list of the last `dkrt_scan` came back full, so that it may not hold every module. For the DIGIKIT menu (`dkm_scan.h`), not part of the
+/// runtime's ABI.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_scan_full() -> u32 {
+    u32::from(FULL.get().get())
 }
 
 /// The most pools a `dkrt_fit` holds: the ledger's `MAX_POOLS` (`POOL_MAX` of runtime/core/abi.toml), the one bound of every pool list: the core pools and the pools the entries
@@ -264,6 +294,7 @@ pub unsafe extern "C" fn dkrt_fit(
     out: *mut DkrtFitOut,
 ) -> i32 {
     init_once();
+    LOAD.get().set([u32::MAX; 2]);
     let n = if n as usize > SCAN_MAX {
         SCAN_MAX
     } else {
@@ -297,40 +328,25 @@ pub unsafe extern "C" fn dkrt_fit(
     let Ok(k) = crate::package::capacity::fit_pools(&mut pools, e) else {
         return E_PLAN_FIT;
     };
-    fit::fit_set(&mut pools[..k], e, t, &mut *out);
+    let load = fit::fit_set(&mut pools[..k], e, t, &mut *out);
+    LOAD.get().set(load.map(|p| p.unwrap_or(u32::MAX)));
     OK
 }
 
-#[cfg(test)]
-mod find_tests {
-    use super::*;
-
-    #[test]
-    fn only_a_module_record_that_is_in_use_has_a_path() {
-        let _g = crate::test_lock::LOCK
-            .lock_with_package()
-            .unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            records::test_module(1);
-            records::index().get(1).unwrap().entry_mut().path_mut()[..9]
-                .copy_from_slice(b"modules/a");
-            records::test_module(1).used = 0;
-            assert!(module_path(2).is_null(), "a record that holds no module");
-            records::test_module(1).used = 1;
-            let p = module_path(2);
-            assert!(!p.is_null());
-            assert_eq!(core::slice::from_raw_parts(p, 9), b"modules/a");
-            records::test_module(1).used = 2;
-            assert!(
-                !module_path(2).is_null(),
-                "a module whose DSP part still loads is loaded"
-            );
-            assert!(module_path(0).is_null(), "owner 0 is no record");
-            assert!(
-                module_path((REC_CEIL + 1) as u8).is_null(),
-                "a service file's record is no content module"
-            );
-            records::test_module(1).used = 0;
-        }
-    }
+/// `dkm_fit_load(out)`: the percents behind the load line of the last `dkrt_fit` (`dkm_scan.h`), not part of the runtime's ABI.
+///
+/// # Safety
+/// `out` is valid for two words.
+#[no_mangle]
+pub unsafe extern "C" fn dkm_fit_load(out: *mut [u32; 2]) {
+    *out = LOAD.get().get();
 }
+
+#[cfg(test)]
+mod card_providers_tests;
+#[cfg(test)]
+mod find_tests;
+#[cfg(test)]
+mod list_assembly_tests;
+#[cfg(test)]
+mod unmet_tests;

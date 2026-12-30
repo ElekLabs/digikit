@@ -1,70 +1,39 @@
-// Run it through its Nx task (`pnpm nx:pilot run workspace:port-users`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
-// Check (the `port-users` target, a `lint` input, wired like check-areas.mjs): every entry of ports/fw is named by something.
-//  - an entry that is wide (no object, manifest or file names it, or a file no project owns does: isWide) is a candidate to declare or delete: tools/nx/port-uses.baseline.json lists the
-//    ones known today; the check fails on a new one and on a listed one that is now used or gone (`--write` regenerates the baseline);
-//  - `--report` prints, without failing, where the derived artifact users differ from the hand-kept `users` of ports/fw (which `patchkit gen` reads as the
-//    service-membership input: `core/services/*` users), and the entries whose service membership would change.
-import { readFileSync, writeFileSync } from 'node:fs';
+// Run it through its Nx task (`pnpm nx:pilot run workspace:port-users`).
+// Check (the `port-users` target, a `lint` input): a service that names a firmware entry in `[object.externs]` is in that entry's `users`
+// in ports/fw. The port file lists only the names whose users include a service, so a service that names another one is refused at load.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { indexAt, usesSource } from './port-uses-scan.mjs';
-import { declarations, isWide, writtenUsers } from './port-uses.mjs';
-import { readTaskProjects } from './project-graph.mjs';
+import { parse } from 'smol-toml';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const baselineFile = join(root, 'tools/nx/port-uses.baseline.json');
-const source = usesSource(root, undefined);
-const index = indexAt(root, undefined, readTaskProjects(root), source);
-const unsourced = [...index]
-  .filter(([, e]) => isWide(e))
-  .map(([name]) => name)
-  .sort();
-
-if (process.argv.includes('--report')) {
-  const SERVICE = 'core/services/';
-  const isService = (users) => users.some((u) => u.startsWith(SERVICE));
-  let differ = 0;
-  const membership = [];
-  for (const { file, text } of source.declarations) {
-    const have = writtenUsers(text);
-    for (const name of declarations([{ file, text }]).keys()) {
-      const hand = have.get(name) ?? [];
-      const derived = [...index.get(name).artifacts].sort();
-      const lacks = derived.filter((u) => !hand.includes(u));
-      const extra = hand.filter((u) => !derived.includes(u));
-      if (!lacks.length && !extra.length) continue;
-      differ++;
-      console.log(
-        `${file}: ${name}: derived-not-listed [${lacks.join(', ')}] listed-not-derived [${extra.join(', ')}]`,
-      );
-      if (name.startsWith('cf.') && isService(hand) !== isService(derived))
-        membership.push(`${name} service membership ${isService(hand)} -> ${isService(derived)}`);
-    }
-  }
-  console.log(`\n${differ} entries differ; ${membership.length} cf entries would change service membership:`);
-  membership.forEach((m) => console.log(`  ${m}`));
-  process.exit(0);
-}
-
-if (process.argv.includes('--write')) {
-  writeFileSync(baselineFile, `${JSON.stringify({ unsourced }, null, 2)}\n`);
-  console.log(`port-users: baseline rewritten, ${unsourced.length} entries name no user`);
-  process.exit(0);
-}
+const tracked = (...globs) =>
+  execFileSync('git', ['ls-files', ...globs], { cwd: root, encoding: 'utf8' })
+    .split('\n')
+    .filter(Boolean);
 
 const problems = [];
-const known = new Set(JSON.parse(readFileSync(baselineFile, 'utf8')).unsourced);
-for (const n of unsourced.filter((x) => !known.has(x)))
-  problems.push(`${n} is named by nothing or read by a file no project owns: declare a use or delete it`);
-for (const n of [...known].filter((x) => !unsourced.includes(x)))
-  problems.push(`${n} is in tools/nx/port-uses.baseline.json but is used or gone (run --write)`);
+// a service module that names a firmware entry in `[object.externs]` must be in that entry's `users`: the port file lists only the names whose users include a service, so a
+// service that names another one is refused at load with E_IMPORT ("an import is unknown")
+const listed = new Map();
+for (const file of tracked('ports/fw/*.toml', 'ports/fw/**/*.toml'))
+  for (const entries of Object.values(parse(readFileSync(join(root, file), 'utf8'))))
+    if (Array.isArray(entries))
+      for (const e of entries) if (typeof e.name === 'string') listed.set(e.name, e.users ?? []);
+for (const file of tracked('services/*/module.toml', 'services/**/module.toml')) {
+  const text = readFileSync(join(root, file), 'utf8');
+  const id = /^id\s*=\s*"([^"]+)"/m.exec(text)?.[1];
+  const externs = /^\[object\.externs\]\n((?:(?!\[)[^\n]*\n?)*)/m.exec(text)?.[1] ?? '';
+  for (const [, target] of externs.matchAll(/=\s*"(cf\.[^"]+)"/g))
+    if (id && !(listed.get(target) ?? []).includes(id))
+      problems.push(
+        `${file}: ${target} is an extern of ${id} but its \`users\` in ports/fw does not list it: the port file leaves the name out and the service is refused with E_IMPORT`,
+      );
+}
 for (const p of problems.slice(0, 40)) console.error(`port-users: ${p}`);
 if (problems.length) {
-  console.error(
-    `port-users: ${problems.length} problem(s); \`node tools/nx/check-port-users.mjs --write\` regenerates the baseline`,
-  );
+  console.error(`port-users: ${problems.length} problem(s)`);
   process.exit(1);
 }
-console.log(
-  `port-users: every entry is named or baselined (${index.size} entries, ${unsourced.length} named by nothing)`,
-);
+console.log('port-users: every service extern is listed in the users of its entry');

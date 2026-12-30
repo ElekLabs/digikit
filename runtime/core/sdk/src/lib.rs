@@ -33,10 +33,27 @@ pub use gen_sdk::load::*;
 
 // The import names, their function types and the callback types are written by `patchkit gen` from `[[import]]` and `[handle.callbacks]` of `sdk/sdk.toml` (`gen_sdk.rs`, module `api`).
 pub use gen_sdk::api;
+pub use gen_sdk::focus;
+pub mod time;
 pub use gen_sdk::api::HostCmdFn;
+mod canvas_page_slot;
+mod param_id;
+mod row_range;
+pub use canvas_page_slot::canvas_page_slot;
+pub use gen_sdk::declaration;
+pub use gen_sdk::input;
 pub use gen_sdk::keys;
+/// Which numbers are the keys of a key binding.
+pub mod binding_keys;
+pub use gen_sdk::menu_row_consts;
+/// The DIGIKIT menu row a file declares (`<dk/platform/menu_row.h>`): the layout numbers, and the struct a service written in Rust exports.
+pub mod menu_row;
+pub use gen_sdk::knob_box;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;
+pub use gen_sdk::shortcuts;
+pub use param_id::dk_param_id;
+pub use row_range::row_range;
 
 // `DkrtStatus`, `DkrtCap`, `DkrtHealth`, `DkrtStoreEntry`, `DkrtModule`, `DkrtFx`, `DkrtSelection`, `DkrtBootInfo`, `DkrtDiag` and the scan and fit
 // structs, with `STATE_*`, `MOD_*`, `CAP_MAX`, `HEALTH_*`, `SEL_PATH`, `SAFE_*`, `CARD_*` and `DIAG_MAGIC`, are in `gen_abi`.
@@ -62,6 +79,13 @@ pub mod sample_store;
 pub mod files;
 /// Internal fixed-memory listing work/notification lifecycle model.
 pub mod files_job;
+/// The press keys of a shortcut binding and its hold key: the one range and clash rule, shared by the shortcuts service and patchkit (`[[shortcut]]` checks).
+pub mod key_pair;
+pub mod key_range;
+/// The most chords one component's list may have: the one limit of `dk_ui_view_set_chords` (core/ui refuses a longer list) and of every `CHORDS` list of dkcontrols (a const assert).
+pub const MAX_CHORDS: usize = 64;
+/// A module's owner id (record + 1), the one name core/ui and the shortcuts service share.
+pub mod module_owner;
 
 /// The sticky machine type assignment (docs/design/module-sdk.md 11.5 D7) as a pure function, tested on the host; the runtime's `assign` calls it.
 pub mod sticky;
@@ -90,7 +114,7 @@ pub mod fault;
 /// Written by `patchkit gen` from `sdk/sdk.toml` (`gen_sdk.rs`), with the runtime version.
 #[rustfmt::skip]
 mod gen_sdk;
-pub use gen_sdk::{limits, logk, proto, OPTIONAL_COUNT};
+pub use gen_sdk::{limits, logk, proto, rows, service_versions, OPTIONAL_COUNT};
 
 mod command;
 mod mailbox;

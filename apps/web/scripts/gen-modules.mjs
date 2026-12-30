@@ -3,7 +3,7 @@
 // words). This is the one implementation of the module bundle: the site, `apps/web/tests` and the wasm tests build it with `buildModuleData`.
 //
 // The objects of content modules (every module but category "core") are build output, not committed: `patchkit build` (the Rust CLI, run through cargo) makes them
-// first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
+// first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/v<N>/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
 // It also writes what the Transfer page ships (see shipModules): per device the prebuilt .dkm of each run-time content module
 // (public/modules/<dev>/<leaf>.dkm, the bytes of `patchkit pack` for the device), public/modules/index.json and the sources of the
 // modules (public/modules/src/<id>/: module.toml, README.md, src/**; nothing of build/ or out/).
@@ -20,6 +20,7 @@ import { parse } from 'smol-toml';
 import { isShipped, shippedDevices, SHIPPED_KINDS } from '../src/data/shipped.mjs';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
 import { loadDevices } from '@digi/devices/node';
+import { portIds, portText } from '@digi/devices/ports';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The devices the site ships modules for: the runtime devices that the site offers (src/data/site-devices.mjs). A module whose targets are all outside the list is not shipped or listed.
@@ -58,6 +59,7 @@ export function buildObjects(dirs, root = repoRoot) {
   } catch (e) {
     throw new Error(
       `patchkit build failed (the gallery needs the module objects; toolchain: uv run python -m tools.patchkit.pk_toolchains m68k):\n${e.message}`,
+      { cause: e },
     );
   }
 }
@@ -97,7 +99,7 @@ function cachedPaths(root, dirs) {
   return JSON.parse(patchkit(['build', ...dirs, '--paths'], { root }));
 }
 
-/** The text of an object: in the module for `core/*`, else in the cache (`stored`: the paths of `cachedPaths`). */
+/** The text of an object: in the module for `core/*` (the file `patchkit objects fetch` made equal to the objects store's build), else in the cache (`stored`: the paths of `cachedPaths`). */
 const objectText = (dir, d, o, stored) =>
   readFileSync(
     d.module.category !== 'core' && (o.sources ?? []).length > 0 ? stored[o.path] : join(dir, o.path),
@@ -109,27 +111,15 @@ const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.target
 
 /**
  * The ports of `root` (the folders `ports/<device>-<version>/`, the ones of `offered` devices) as one text each: `port.toml` and then every concern file
- * (`dsp/` too) joined, the document the wasm kit parses. The one reader of the folder format in the site build.
+ * (`dsp/` too) joined, the document the wasm kit parses (read through `@digi/devices/ports`).
  * @param {string} root
  * @param {readonly string[]} [offered]
  */
-export function readPortTexts(root, offered = undefined) {
-  const filesOf = (dir) =>
-    readdirSync(dir, { withFileTypes: true })
-      .sort((a, b) => (a.name < b.name ? -1 : 1))
-      .flatMap((e) =>
-        e.isDirectory() ? filesOf(join(dir, e.name)) : e.name.endsWith('.toml') ? [join(dir, e.name)] : [],
-      );
-  return readdirSync(join(root, 'ports'), { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(join(root, 'ports', e.name, 'port.toml')))
-    .filter((e) => !offered || offered.includes(e.name.split('-')[0]))
-    .map((e) => e.name)
-    .sort()
-    .map((name) => {
-      const dir = join(root, 'ports', name);
-      const head = join(dir, 'port.toml');
-      return [head, ...filesOf(dir).filter((f) => f !== head)].map((f) => readFileSync(f, 'utf8')).join('\n');
-    });
+export function readPortTexts(root, offered) {
+  const dir = join(root, 'ports');
+  return portIds(dir)
+    .filter((name) => !offered || offered.includes(name.split('-')[0]))
+    .map((name) => portText(name, dir));
 }
 
 /**
@@ -141,14 +131,14 @@ export function readPortTexts(root, offered = undefined) {
  * @param {readonly string[]} [offered]
  * @param {{ firmwareOnly?: boolean, extraRoots?: string[] }} [options]
  */
-export function buildModuleData(root = repoRoot, offered = undefined, { firmwareOnly = false, extraRoots = [] } = {}) {
+export function buildModuleData(root = repoRoot, offered, { firmwareOnly = false, extraRoots = [] } = {}) {
   const ports = readPortTexts(root, offered);
   // the module roots in the order of tools/patchkit/modroots.py REPO_ROOTS; the tests use the fixtures
   // The published site leaves out the test fixtures: only the site's tests use them, and some need the Rust toolchain for ColdFire.
   const roots = ['modules', 'runtime', 'services'];
   if (!firmwareOnly && !process.env.DIGI_SITE_NO_FIXTURES) roots.push('tests/fixtures/modules');
   const manifests = [...roots.map((r) => join(root, r)), ...extraRoots].flatMap((r) =>
-    walk(r, 'module.toml').sort(byParts),
+    walk(r, 'module.toml').toSorted(byParts),
   );
   const parsed = manifests
     .map((file) => {
@@ -164,6 +154,8 @@ export function buildModuleData(root = repoRoot, offered = undefined, { firmware
   const builtDirs = parsed.filter((m) => built(m.d)).map((m) => m.dir);
   buildObjects(builtDirs, root);
   const storedByDir = cachedPaths(root, builtDirs);
+  // the core objects are not committed: make each file equal to the objects store's build of its committed sidecar
+  patchkit(['objects', 'fetch'], { root });
   const modules = [];
   for (const { dir, text, d } of parsed) {
     const files = {};
@@ -178,7 +170,7 @@ export function buildModuleData(root = repoRoot, offered = undefined, { firmware
   // the device files with a [modules] section: the knob models the typed module sections are lowered with
   const devices = readdirSync(join(root, 'devices'))
     .filter((f) => f.endsWith('.toml'))
-    .sort()
+    .toSorted()
     .map((f) => readFileSync(join(root, 'devices', f), 'utf8'))
     .filter((t) => 'modules' in parse(t));
   return { bundle: { ports, modules, devices } };
@@ -193,10 +185,10 @@ function sourceFiles(dir) {
     ...readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isFile() && e.name.startsWith('LICENSE'))
       .map((e) => e.name)
-      .sort(),
+      .toSorted(),
   );
   const walkSrc = (d) => {
-    for (const e of readdirSync(join(dir, d), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    for (const e of readdirSync(join(dir, d), { withFileTypes: true }).toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
       const rel = `${d}/${e.name}`;
       if (e.isDirectory()) walkSrc(rel);
       else if (e.isFile()) out.push(rel);
@@ -242,7 +234,7 @@ export function shipModules(out, root = repoRoot, extraModules = new Set(), { si
   const scratch = join(root, 'out', 'cache', 'site-pack');
   for (const sub of [...loadDevices().runtimeIds, 'src']) rmSync(join(out, sub), { recursive: true, force: true });
   const modules = [];
-  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').sort(byParts));
+  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').toSorted(byParts));
   const shipped = [];
   const idsByDevice = {};
   for (const file of manifests) {
@@ -299,7 +291,7 @@ export function shipModules(out, root = repoRoot, extraModules = new Set(), { si
   // as it is, with the port file whose FW item equals the device's fw_id. The build fails when either is missing: a site without them installs no service.
   const services = {};
   const serviceManifests = walk(join(root, 'services'), 'module.toml')
-    .sort(byParts)
+    .toSorted(byParts)
     .map((file) => parse(readFileSync(file, 'utf8')))
     .filter((d) => d.module.role === 'service');
   for (const dev of deviceIds) {
@@ -325,7 +317,7 @@ export function shipModules(out, root = repoRoot, extraModules = new Set(), { si
   patchkit(['port', 'build', '--all', '--out', portsDir], { root });
   for (const name of readdirSync(portsDir)
     .filter((f) => f.endsWith('.dkport'))
-    .sort()) {
+    .toSorted()) {
     const dev = deviceIds.find((d) => name.startsWith(`${d}-`));
     if (!dev) continue;
     const bytes = readFileSync(join(portsDir, name));
@@ -359,7 +351,7 @@ const MODULE_FILES_TS = join(
  */
 export function moduleFilesSource(root = repoRoot) {
   const entries = [];
-  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').sort(byParts));
+  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').toSorted(byParts));
   for (const file of manifests) {
     const d = parse(readFileSync(file, 'utf8'));
     if (!d.files) continue;
@@ -368,7 +360,7 @@ export function moduleFilesSource(root = repoRoot) {
   }
   return [
     '// Generated by apps/web/scripts/gen-modules.mjs from the [files] tables of module.toml. Do not edit.',
-    "import type { ModuleFilesSpec } from './env';",
+    "import type { ModuleFilesSpec } from './env.ts';",
     '',
     'export const MODULE_FILES: Record<string, ModuleFilesSpec> = {',
     ...entries,

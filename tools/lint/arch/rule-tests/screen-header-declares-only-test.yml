@@ -1,0 +1,23 @@
+id: screen-header-declares-only
+valid:
+  - |
+    #ifndef X_SCREEN_H
+    #define X_SCREEN_H
+    enum { ROWS = 5 };
+    #define X_WIDTH ((uint32_t)(8 * sizeof(uint32_t)))
+    typedef struct x_screen {
+        const char *line;
+        uint32_t (*row)(void *arg, uint32_t i);
+    } x_screen;
+    void x_screen_draw(const dk_canvas *c, const x_screen *s);
+    #endif
+invalid:
+  - |
+    static inline uint32_t x_track(void)
+    {
+        return active_track();
+    }
+  - |
+    #define X_TRACK active_track()
+  - |
+    #define X_STATUS(x) dk_project_status()

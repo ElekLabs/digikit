@@ -1,0 +1,13 @@
+id: no-module-call-pointer
+valid:
+  - |
+    let table: extern "C" fn() -> *const u8 = std::mem::transmute(dlsym(handle, c"shim".as_ptr()));
+  - |
+    let f = core.call(slot, args);
+  - |
+    let n = core::mem::transmute_copy_helper(x);
+invalid:
+  - |
+    let f: LoadFn = core::mem::transmute::<usize, LoadFn>(word as usize);
+  - |
+    let f: fn() = transmute(addr);

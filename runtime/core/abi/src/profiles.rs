@@ -2,7 +2,10 @@
 // One DeviceProfile for each device file, from the same facts as the device objects' words.
 
 use crate::dsp_kind::DspKind;
-use crate::platform::{DeviceProfile, KeyFlagBits};
+use crate::platform::{DeviceProfile, KeyFlagBits, KeyGroup};
+
+/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.
+pub const KEY_GROUP_BASE: u32 = 0x100;
 
 /// `dn2`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.
 pub const DN2: DeviceProfile = DeviceProfile {
@@ -26,10 +29,20 @@ pub const DN2: DeviceProfile = DeviceProfile {
     dyn_type_first: 16,
     dyn_types: 8,
     tracks: 16,
+    sound_tracks: 16,
+    fx_track: Some(16),
     key_codes: [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
         48, 49, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    key_groups: &[
+        KeyGroup::new(25, 16),
+        KeyGroup::new(25, 16),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(1, 6),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
     ],
     key_flags: KeyFlagBits {
         press: 0,
@@ -61,10 +74,20 @@ pub const DT2: DeviceProfile = DeviceProfile {
     dyn_type_first: 16,
     dyn_types: 8,
     tracks: 16,
+    sound_tracks: 16,
+    fx_track: Some(16),
     key_codes: [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
         48, 49, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    key_groups: &[
+        KeyGroup::new(25, 16),
+        KeyGroup::new(25, 16),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(1, 6),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
     ],
     key_flags: KeyFlagBits {
         press: 0,
@@ -96,10 +119,20 @@ pub const ST: DeviceProfile = DeviceProfile {
     dyn_type_first: 64,
     dyn_types: 8,
     tracks: 12,
+    sound_tracks: 8,
+    fx_track: None,
     key_codes: [
-        0, 0, 0, 21, 22, 7, 0, 0, 6, 8, 12, 14, 13, 16, 15, 17, 1, 2, 0, 9, 10, 11, 18, 3, 0, 24,
-        25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 0, 0, 0, 0, 0, 0, 0, 0, 48, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 19, 20, 21, 22, 7, 23, 0, 6, 8, 12, 14, 13, 16, 15, 17, 2, 1, 0, 9, 10, 11, 18, 3, 0,
+        24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 0, 0, 0, 0, 0, 0, 0, 0, 48,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    key_groups: &[
+        KeyGroup::new(25, 12),
+        KeyGroup::new(25, 16),
+        KeyGroup::new(33, 8),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
     ],
     key_flags: KeyFlagBits {
         press: 0,
@@ -117,12 +150,13 @@ pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
 
 /// `dn2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DN2: [(u32, u32); 25] = [
+pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
     (0x2e5ef27d, 1),
     (0x2fce9006, 16),
+    (0x35e8449c, 2),
     (0x36a6eca1, 24),
     (0x37386ae0, 2),
     (0x37b31182, 48),
@@ -131,9 +165,10 @@ pub const LIMITS_DN2: [(u32, u32); 25] = [
     (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
+    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 15),
-    (0xa112af54, 524288),
+    (0xa112af54, 2097120),
     (0xa4f206d0, 327680),
     (0xb54329b5, 32),
     (0xb8dddc5d, 131072),
@@ -146,12 +181,13 @@ pub const LIMITS_DN2: [(u32, u32); 25] = [
 ];
 
 /// `dt2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DT2: [(u32, u32); 25] = [
+pub const LIMITS_DT2: [(u32, u32); 27] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
     (0x2e5ef27d, 2),
     (0x2fce9006, 0),
+    (0x35e8449c, 2),
     (0x36a6eca1, 16),
     (0x37386ae0, 1),
     (0x37b31182, 32),
@@ -160,9 +196,10 @@ pub const LIMITS_DT2: [(u32, u32); 25] = [
     (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
+    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 174),
-    (0xa112af54, 524288),
+    (0xa112af54, 2097120),
     (0xa4f206d0, 524288),
     (0xb54329b5, 16),
     (0xb8dddc5d, 131072),
@@ -175,12 +212,13 @@ pub const LIMITS_DT2: [(u32, u32); 25] = [
 ];
 
 /// `st`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_ST: [(u32, u32); 22] = [
+pub const LIMITS_ST: [(u32, u32); 23] = [
     (0x128318f6, 0),
     (0x130fe28e, 0),
     (0x170dd0ea, 16),
     (0x2e5ef27d, 0),
     (0x2fce9006, 0),
+    (0x35e8449c, 4),
     (0x36a6eca1, 16),
     (0x37386ae0, 3),
     (0x37b31182, 0),
@@ -190,7 +228,7 @@ pub const LIMITS_ST: [(u32, u32); 22] = [
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
     (0x7e6968ac, 39),
-    (0xa112af54, 524288),
+    (0xa112af54, 2097120),
     (0xb54329b5, 0),
     (0xb8dddc5d, 131072),
     (0xbbda7a7c, 16),
@@ -217,3 +255,6 @@ const LIMIT_TABLES: [(u32, &[(u32, u32)]); 3] =
 
 /// The most voice types a peer device's voice host installs (`[adapter.peer_audio] voice_types`, the host table's `types_max`): the sample pools a peer backing has to hold, one for each type.
 pub const PEER_VOICE_TYPES_MAX: usize = 4;
+
+/// The most clients of the standard sample backing (`[limits] sample_clients` of the devices without a sample store): the size of its tables.
+pub const CARD_SAMPLE_CLIENTS_MAX: usize = 2;

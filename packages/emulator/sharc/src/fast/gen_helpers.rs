@@ -18564,12 +18564,16 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
     let mut v4: u32 = 0;
     let mut v5: u32 = 0;
     let mut v6: u32 = 0;
+    let mut v7: u32 = 0;
     let mut v8: u32 = 0;
-    let mut v9: u32 = 0;
     let mut v10: u32 = 0;
     let mut v11: u32 = 0;
     let mut v12: u32 = 0;
     let mut v13: u32 = 0;
+    let mut v14: u32 = 0;
+    let mut v15: u32 = 0;
+    let mut v16: u32 = 0;
+    let mut v17: u32 = 0;
     let mut ws: [(u8, u32); 8] = [(0, 0); 8];
     let mut nw = 0usize;
     let mut st: [(u32, u32, u8); 4] = [(0, 0, 0); 4];
@@ -18580,116 +18584,79 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
         } else {
             if (f2 != 0i128) {
                 if f5 <= 95i128 || (f5 >= 108i128 && f5 <= 109i128) || (f5 >= 112i128 && f5 <= 113i128) || f5 >= 126i128 {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return 1;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return 1;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            v0 = rr!(&*s, f5);
+                            v2 = rr!(&*s, (f5 ^ 1i128));
+                            v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
+                            v4 = v3;
+                            st[nst] = (v4, v0, 4i128 as u8); nst += 1;
+                            v5 = (((((f1) << (16i128 as u32)) | f0) + 4i128)) as u32;
+                            v6 = v5;
+                            st[nst] = (v6, v2, 4i128 as u8); nst += 1;
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                        v0 = rr!(&*s, f5);
-                                        v2 = rr!(&*s, (f5 ^ 1i128));
-                                        v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
-                                        st[nst] = (v3, v0, 4i128 as u8); nst += 1;
-                                        v4 = (((((f1) << (16i128 as u32)) | f0) + 4i128)) as u32;
-                                        st[nst] = (v4, v2, 4i128 as u8); nst += 1;
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
-                            } else {
-                                return 1;
-                            }
+                            return 1;
                         }
+                    } else {
+                        return 1;
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return 1;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return 1;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            v0 = rr!(&*s, f5);
+                            v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
+                            v4 = v3;
+                            st[nst] = (v4, v0, 4i128 as u8); nst += 1;
+                            v5 = (((((f1) << (16i128 as u32)) | f0) + 4i128)) as u32;
+                            v6 = v5;
+                            st[nst] = (v6, v0, 4i128 as u8); nst += 1;
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                        v0 = rr!(&*s, f5);
-                                        v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
-                                        st[nst] = (v3, v0, 4i128 as u8); nst += 1;
-                                        v4 = (((((f1) << (16i128 as u32)) | f0) + 4i128)) as u32;
-                                        st[nst] = (v4, v0, 4i128 as u8); nst += 1;
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
-                            } else {
-                                return 1;
-                            }
+                            return 1;
                         }
+                    } else {
+                        return 1;
                     }
                 }
             } else {
                 if (f5 < 96i128) {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return 1;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return 1;
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                        v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
-                                        v5 = match hload(&*s, v3, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                        v4 = (((((f1) << (16i128 as u32)) | f0) + 4i128)) as u32;
-                                        v6 = match hload(&*s, v4, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v5); nw += 1; }
-                                        if (f5 >= 64i128) {
-                                            if (f5 <= 79i128) {
-                                                { let c = (((f5 - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v5); nw += 1; }
-                                            }
-                                        }
-                                        { let c = ((f5 ^ 1i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v6); nw += 1; }
-                                        if ((f5 ^ 1i128) >= 64i128) {
-                                            if ((f5 ^ 1i128) <= 79i128) {
-                                                { let c = ((((f5 ^ 1i128) - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v6); nw += 1; }
-                                            }
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
+                            v4 = v3;
+                            v7 = match hload(&*s, v4, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                            v5 = (((((f1) << (16i128 as u32)) | f0) + 4i128)) as u32;
+                            v6 = v5;
+                            v8 = match hload(&*s, v6, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                            { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v7); nw += 1; }
+                            if (f5 >= 64i128) {
+                                if (f5 <= 79i128) {
+                                    { let c = (((f5 - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v7); nw += 1; }
                                 }
-                            } else {
-                                return 1;
                             }
+                            { let c = ((f5 ^ 1i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v8); nw += 1; }
+                            if ((f5 ^ 1i128) >= 64i128) {
+                                if ((f5 ^ 1i128) <= 79i128) {
+                                    { let c = ((((f5 ^ 1i128) - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v8); nw += 1; }
+                                }
+                            }
+                        } else {
+                            return 1;
                         }
+                    } else {
+                        return 1;
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return 1;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return 1;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
+                            v4 = v3;
+                            v7 = match hload(&*s, v4, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                            { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v7); nw += 1; }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    v3 = (((((f1) << (16i128 as u32)) | f0) + 0i128)) as u32;
-                                    v5 = match hload(&*s, v3, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                    { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v5); nw += 1; }
-                                } else {
-                                    return 1;
-                                }
-                            } else {
-                                return 1;
-                            }
+                            return 1;
                         }
+                    } else {
+                        return 1;
                     }
                 }
             }
@@ -18701,17 +18668,10 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        v0 = rr!(&*s, f5);
-                                        v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                        st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v0 = rr!(&*s, f5);
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                             } else {
                                 return 1;
                             }
@@ -18719,46 +18679,25 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v0 = rr!(&*s, f5);
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v0 = rr!(&*s, f5);
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                     }
                 } else {
                     if (f5 == 107i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v0 = rr!(&*s, f5);
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v0 = rr!(&*s, f5);
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                     } else {
                         if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            v0 = rr!(&*s, f5);
-                                            v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                            st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
+                                    v0 = rr!(&*s, f5);
+                                    v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                    v11 = v10;
+                                    st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                                 } else {
                                     return 1;
                                 }
@@ -18766,17 +18705,10 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                                 return 1;
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = rr!(&*s, f5);
-                                    v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                    st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                } else {
-                                    return 1;
-                                }
-                            } else {
-                                return 1;
-                            }
+                            v0 = rr!(&*s, f5);
+                            v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                            v11 = v10;
+                            st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                         }
                     }
                 }
@@ -18785,17 +18717,10 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                        v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                             } else {
                                 return 1;
                             }
@@ -18803,61 +18728,33 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else if (f5 >= 16i128 && f5 <= 79i128) {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                            v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                            { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            if (f5 >= 64i128) {
-                                { let c = (((f5 - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            }
-                        } else {
-                            return 1;
-                        }
-                    } else {
-                        return 1;
+                    v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                    v11 = v10;
+                    v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                    { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
+                    if (f5 >= 64i128) {
+                        { let c = (((f5 - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else if (f5 >= 96i128 && f5 <= 107i128) {
                     if (f5 == 107i128) {
                         return 1;
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                            v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                            { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                        } else {
-                            return 1;
-                        }
-                    } else {
-                        return 1;
-                    }
+                    v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                    v11 = v10;
+                    v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                    { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                 }
             }
         } else {
@@ -18866,28 +18763,14 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                v0 = rr!(&*s, f5);
-                                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                                v10 = rr!(&*s, (f5 + 80i128));
-                                                v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                st[nst] = (v11, v10, 4i128 as u8); nst += 1;
-                                            } else {
-                                                return 1;
-                                            }
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v0 = rr!(&*s, f5);
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                st[nst] = (v11, v0, 4i128 as u8); nst += 1;
+                                v13 = rr!(&*s, (f5 + 80i128));
+                                v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                v15 = v14;
+                                st[nst] = (v15, v13, 4i128 as u8); nst += 1;
                             } else {
                                 return 1;
                             }
@@ -18895,43 +18778,22 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v0 = rr!(&*s, f5);
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v0 = rr!(&*s, f5);
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                     }
                 } else if (f5 >= 16i128 && f5 <= 79i128) || (f5 >= 110i128 && f5 <= 111i128) || (f5 >= 114i128 && f5 <= 117i128) || (f5 >= 122i128 && f5 <= 125i128) {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                v0 = rr!(&*s, f5);
-                                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                                v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                st[nst] = (v11, v0, 4i128 as u8); nst += 1;
-                                            } else {
-                                                return 1;
-                                            }
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v0 = rr!(&*s, f5);
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                st[nst] = (v11, v0, 4i128 as u8); nst += 1;
+                                v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                v15 = v14;
+                                st[nst] = (v15, v0, 4i128 as u8); nst += 1;
                             } else {
                                 return 1;
                             }
@@ -18939,44 +18801,23 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v0 = rr!(&*s, f5);
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v0 = rr!(&*s, f5);
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                     }
                 } else if (f5 >= 80i128 && f5 <= 95i128) {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                v0 = rr!(&*s, f5);
-                                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                                v12 = rr!(&*s, (f5 + -80i128));
-                                                v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                st[nst] = (v11, v12, 4i128 as u8); nst += 1;
-                                            } else {
-                                                return 1;
-                                            }
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v0 = rr!(&*s, f5);
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                st[nst] = (v11, v0, 4i128 as u8); nst += 1;
+                                v16 = rr!(&*s, (f5 + -80i128));
+                                v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                v15 = v14;
+                                st[nst] = (v15, v16, 4i128 as u8); nst += 1;
                             } else {
                                 return 1;
                             }
@@ -18984,56 +18825,28 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v0 = rr!(&*s, f5);
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v0 = rr!(&*s, f5);
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                     }
                 } else if (f5 >= 96i128 && f5 <= 107i128) {
                     if (f5 == 107i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v0 = rr!(&*s, f5);
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v0 = rr!(&*s, f5);
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                     } else {
                         if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v0 = rr!(&*s, f5);
-                                                    v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                    st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                                    v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                    st[nst] = (v11, v0, 4i128 as u8); nst += 1;
-                                                } else {
-                                                    return 1;
-                                                }
-                                            } else {
-                                                return 1;
-                                            }
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
+                                    v0 = rr!(&*s, f5);
+                                    v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                    v11 = v10;
+                                    st[nst] = (v11, v0, 4i128 as u8); nst += 1;
+                                    v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                    v15 = v14;
+                                    st[nst] = (v15, v0, 4i128 as u8); nst += 1;
                                 } else {
                                     return 1;
                                 }
@@ -19041,45 +18854,24 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                                 return 1;
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = rr!(&*s, f5);
-                                    v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                    st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                } else {
-                                    return 1;
-                                }
-                            } else {
-                                return 1;
-                            }
+                            v0 = rr!(&*s, f5);
+                            v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                            v11 = v10;
+                            st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                         }
                     }
                 } else {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                v0 = rr!(&*s, f5);
-                                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                                                v2 = rr!(&*s, (f5 ^ 1i128));
-                                                v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                st[nst] = (v11, v2, 4i128 as u8); nst += 1;
-                                            } else {
-                                                return 1;
-                                            }
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v0 = rr!(&*s, f5);
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                st[nst] = (v11, v0, 4i128 as u8); nst += 1;
+                                v2 = rr!(&*s, (f5 ^ 1i128));
+                                v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                v15 = v14;
+                                st[nst] = (v15, v2, 4i128 as u8); nst += 1;
                             } else {
                                 return 1;
                             }
@@ -19087,17 +18879,10 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v0 = rr!(&*s, f5);
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                st[nst] = (v8, v0, 4i128 as u8); nst += 1;
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v0 = rr!(&*s, f5);
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        st[nst] = (v11, v0, 4i128 as u8); nst += 1;
                     }
                 }
             } else {
@@ -19105,28 +18890,14 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                                                v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                v13 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                                { let c = ((f5 + 80i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v13); nw += 1; }
-                                            } else {
-                                                return 1;
-                                            }
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
+                                v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                v15 = v14;
+                                v17 = match hload(&*s, v15, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                                { let c = ((f5 + 80i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v17); nw += 1; }
                             } else {
                                 return 1;
                             }
@@ -19134,59 +18905,31 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else if (f5 >= 16i128 && f5 <= 79i128) {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                            v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                            { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            if (f5 >= 64i128) {
-                                { let c = (((f5 - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            }
-                        } else {
-                            return 1;
-                        }
-                    } else {
-                        return 1;
+                    v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                    v11 = v10;
+                    v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                    { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
+                    if (f5 >= 64i128) {
+                        { let c = (((f5 - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else if (f5 >= 80i128 && f5 <= 95i128) {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                                                v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                v13 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                                { let c = ((f5 + -80i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v13); nw += 1; }
-                                            } else {
-                                                return 1;
-                                            }
-                                        } else {
-                                            return 1;
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
-                                    return 1;
-                                }
+                                v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                v11 = v10;
+                                v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
+                                v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                v15 = v14;
+                                v17 = match hload(&*s, v15, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                                { let c = ((f5 + -80i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v17); nw += 1; }
                             } else {
                                 return 1;
                             }
@@ -19194,68 +18937,40 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else if (f5 >= 96i128 && f5 <= 107i128) {
                     if (f5 == 107i128) {
                         return 1;
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else if (f5 >= 108i128 && f5 <= 109i128) || (f5 >= 112i128 && f5 <= 113i128) || (f5 >= 118i128 && f5 <= 121i128) || f5 >= 126i128 {
                     if (((rr!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if ((f5 ^ 1i128) == 107i128) {
-                                            return 1;
-                                        } else {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                                    v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                                    { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                                                    v11 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
-                                                    v13 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                                    { let c = ((f5 ^ 1i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v13); nw += 1; }
-                                                    if ((f5 ^ 1i128) >= 64i128) {
-                                                        if ((f5 ^ 1i128) <= 79i128) {
-                                                            { let c = ((((f5 ^ 1i128) - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v13); nw += 1; }
-                                                        }
-                                                    }
-                                                } else {
-                                                    return 1;
-                                                }
-                                            } else {
-                                                return 1;
-                                            }
-                                        }
-                                    } else {
-                                        return 1;
-                                    }
-                                } else {
+                                if ((f5 ^ 1i128) == 107i128) {
                                     return 1;
+                                } else {
+                                    v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                                    v11 = v10;
+                                    v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                                    { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
+                                    v14 = (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128)) as u32;
+                                    v15 = v14;
+                                    v17 = match hload(&*s, v15, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                                    { let c = ((f5 ^ 1i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v17); nw += 1; }
+                                    if ((f5 ^ 1i128) >= 64i128) {
+                                        if ((f5 ^ 1i128) <= 79i128) {
+                                            { let c = ((((f5 ^ 1i128) - 64i128) + 16i128)) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v17); nw += 1; }
+                                        }
+                                    }
                                 }
                             } else {
                                 return 1;
@@ -19264,30 +18979,16 @@ pub fn h_14a(s: &mut St, f: &[i64; NF]) -> u32 {
                             return 1;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                                v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                                { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                            } else {
-                                return 1;
-                            }
-                        } else {
-                            return 1;
-                        }
+                        v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                        v11 = v10;
+                        v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                        { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            v8 = ((((f1) << (16i128 as u32)) | f0)) as u32;
-                            v9 = match hload(&*s, v8, 4i128 as u32, false) { Some(x) => x, None => return 1 };
-                            { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v9); nw += 1; }
-                        } else {
-                            return 1;
-                        }
-                    } else {
-                        return 1;
-                    }
+                    v10 = ((((f1) << (16i128 as u32)) | f0)) as u32;
+                    v11 = v10;
+                    v12 = match hload(&*s, v11, 4i128 as u32, false) { Some(x) => x, None => return 1 };
+                    { let c = (f5) as usize; if c >= 96 { return 1; } ws[nw] = (c as u8, v12); nw += 1; }
                 }
             }
         }
@@ -19309,114 +19010,74 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
     let mut v4: u32 = 0;
     let mut v5: u32 = 0;
     let mut v6: u32 = 0;
+    let mut v7: u32 = 0;
     let mut v8: u32 = 0;
-    let mut v9: u32 = 0;
     let mut v10: u32 = 0;
     let mut v11: u32 = 0;
     let mut v12: u32 = 0;
     let mut v13: u32 = 0;
+    let mut v14: u32 = 0;
+    let mut v15: u32 = 0;
+    let mut v16: u32 = 0;
+    let mut v17: u32 = 0;
     if (f4 != 0i128) {
         if (f3 != 0i128) {
             return false;
         } else {
             if (f2 != 0i128) {
                 if f5 <= 95i128 || (f5 >= 108i128 && f5 <= 109i128) || (f5 >= 112i128 && f5 <= 113i128) || f5 >= 126i128 {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return false;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return false;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            t.rd((f5) as u32);
+                            t.rd(((f5 ^ 1i128)) as u32);
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                        t.rd((f5) as u32);
-                                        t.rd(((f5 ^ 1i128)) as u32);
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
+                            return false;
                         }
+                    } else {
+                        return false;
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return false;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return false;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            t.rd((f5) as u32);
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                        t.rd((f5) as u32);
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
+                            return false;
                         }
+                    } else {
+                        return false;
                     }
                 }
             } else {
                 if (f5 < 96i128) {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return false;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return false;
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                        t.wr((f5) as u32);
-                                        if (f5 >= 64i128) {
-                                            if (f5 <= 79i128) {
-                                                t.wr((((f5 - 64i128) + 16i128)) as u32);
-                                            }
-                                        }
-                                        t.wr(((f5 ^ 1i128)) as u32);
-                                        if ((f5 ^ 1i128) >= 64i128) {
-                                            if ((f5 ^ 1i128) <= 79i128) {
-                                                t.wr(((((f5 ^ 1i128) - 64i128) + 16i128)) as u32);
-                                            }
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            t.wr((f5) as u32);
+                            if (f5 >= 64i128) {
+                                if (f5 <= 79i128) {
+                                    t.wr((((f5 - 64i128) + 16i128)) as u32);
                                 }
-                            } else {
-                                return false;
                             }
+                            t.wr(((f5 ^ 1i128)) as u32);
+                            if ((f5 ^ 1i128) >= 64i128) {
+                                if ((f5 ^ 1i128) <= 79i128) {
+                                    t.wr(((((f5 ^ 1i128) - 64i128) + 16i128)) as u32);
+                                }
+                            }
+                        } else {
+                            return false;
                         }
+                    } else {
+                        return false;
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                        return false;
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                            return false;
+                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                            t.wr((f5) as u32);
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                    t.wr((f5) as u32);
-                                } else {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
+                            return false;
                         }
+                    } else {
+                        return false;
                     }
                 }
             }
@@ -19428,15 +19089,7 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        t.rd((f5) as u32);
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
+                                t.rd((f5) as u32);
                             } else {
                                 return false;
                             }
@@ -19444,49 +19097,15 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             return false;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.rd((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.rd((f5) as u32);
                     }
                 } else {
                     if (f5 == 107i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.rd((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.rd((f5) as u32);
                     } else {
                         if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            t.rd((f5) as u32);
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
                                     t.rd((f5) as u32);
                                 } else {
                                     return false;
@@ -19494,6 +19113,8 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             } else {
                                 return false;
                             }
+                        } else {
+                            t.rd((f5) as u32);
                         }
                     }
                 }
@@ -19502,24 +19123,6 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        t.wr((f5) as u32);
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
                                 t.wr((f5) as u32);
                             } else {
                                 return false;
@@ -19527,44 +19130,22 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                         } else {
                             return false;
                         }
+                    } else {
+                        t.wr((f5) as u32);
                     }
                 } else if (f5 >= 16i128 && f5 <= 79i128) {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            t.wr((f5) as u32);
-                            if (f5 >= 64i128) {
-                                t.wr((((f5 - 64i128) + 16i128)) as u32);
-                            }
-                        } else {
-                            return false;
-                        }
-                    } else {
-                        return false;
+                    t.wr((f5) as u32);
+                    if (f5 >= 64i128) {
+                        t.wr((((f5 - 64i128) + 16i128)) as u32);
                     }
                 } else if (f5 >= 96i128 && f5 <= 107i128) {
                     if (f5 == 107i128) {
                         return false;
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.wr((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.wr((f5) as u32);
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            t.wr((f5) as u32);
-                        } else {
-                            return false;
-                        }
-                    } else {
-                        return false;
-                    }
+                    t.wr((f5) as u32);
                 }
             }
         } else {
@@ -19573,24 +19154,8 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                t.rd((f5) as u32);
-                                                t.rd(((f5 + 80i128)) as u32);
-                                            } else {
-                                                return false;
-                                            }
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
+                                t.rd((f5) as u32);
+                                t.rd(((f5 + 80i128)) as u32);
                             } else {
                                 return false;
                             }
@@ -19598,46 +19163,12 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             return false;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.rd((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.rd((f5) as u32);
                     }
                 } else if (f5 >= 16i128 && f5 <= 79i128) || (f5 >= 110i128 && f5 <= 111i128) || (f5 >= 114i128 && f5 <= 117i128) || (f5 >= 122i128 && f5 <= 125i128) {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                t.rd((f5) as u32);
-                                            } else {
-                                                return false;
-                                            }
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
-                    } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
                                 t.rd((f5) as u32);
                             } else {
                                 return false;
@@ -19645,29 +19176,15 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                         } else {
                             return false;
                         }
+                    } else {
+                        t.rd((f5) as u32);
                     }
                 } else if (f5 >= 80i128 && f5 <= 95i128) {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                t.rd((f5) as u32);
-                                                t.rd(((f5 + -80i128)) as u32);
-                                            } else {
-                                                return false;
-                                            }
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
+                                t.rd((f5) as u32);
+                                t.rd(((f5 + -80i128)) as u32);
                             } else {
                                 return false;
                             }
@@ -19675,57 +19192,15 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             return false;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.rd((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.rd((f5) as u32);
                     }
                 } else if (f5 >= 96i128 && f5 <= 107i128) {
                     if (f5 == 107i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.rd((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.rd((f5) as u32);
                     } else {
                         if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    t.rd((f5) as u32);
-                                                } else {
-                                                    return false;
-                                                }
-                                            } else {
-                                                return false;
-                                            }
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
                                     t.rd((f5) as u32);
                                 } else {
                                     return false;
@@ -19733,30 +19208,16 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             } else {
                                 return false;
                             }
+                        } else {
+                            t.rd((f5) as u32);
                         }
                     }
                 } else {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                t.rd((f5) as u32);
-                                                t.rd(((f5 ^ 1i128)) as u32);
-                                            } else {
-                                                return false;
-                                            }
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
+                                t.rd((f5) as u32);
+                                t.rd(((f5 ^ 1i128)) as u32);
                             } else {
                                 return false;
                             }
@@ -19764,15 +19225,7 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             return false;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.rd((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.rd((f5) as u32);
                     }
                 }
             } else {
@@ -19780,24 +19233,8 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                t.wr((f5) as u32);
-                                                t.wr(((f5 + 80i128)) as u32);
-                                            } else {
-                                                return false;
-                                            }
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
+                                t.wr((f5) as u32);
+                                t.wr(((f5 + 80i128)) as u32);
                             } else {
                                 return false;
                             }
@@ -19805,51 +19242,19 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             return false;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.wr((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.wr((f5) as u32);
                     }
                 } else if (f5 >= 16i128 && f5 <= 79i128) {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            t.wr((f5) as u32);
-                            if (f5 >= 64i128) {
-                                t.wr((((f5 - 64i128) + 16i128)) as u32);
-                            }
-                        } else {
-                            return false;
-                        }
-                    } else {
-                        return false;
+                    t.wr((f5) as u32);
+                    if (f5 >= 64i128) {
+                        t.wr((((f5 - 64i128) + 16i128)) as u32);
                     }
                 } else if (f5 >= 80i128 && f5 <= 95i128) {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                t.wr((f5) as u32);
-                                                t.wr(((f5 + -80i128)) as u32);
-                                            } else {
-                                                return false;
-                                            }
-                                        } else {
-                                            return false;
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
-                                    return false;
-                                }
+                                t.wr((f5) as u32);
+                                t.wr(((f5 + -80i128)) as u32);
                             } else {
                                 return false;
                             }
@@ -19857,60 +19262,28 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             return false;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.wr((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.wr((f5) as u32);
                     }
                 } else if (f5 >= 96i128 && f5 <= 107i128) {
                     if (f5 == 107i128) {
                         return false;
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.wr((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.wr((f5) as u32);
                     }
                 } else if (f5 >= 108i128 && f5 <= 109i128) || (f5 >= 112i128 && f5 <= 113i128) || (f5 >= 118i128 && f5 <= 121i128) || f5 >= 126i128 {
                     if (((rrt!(&*s, 114) as i128) & 2097152) != 0i128) {
                         if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        if ((f5 ^ 1i128) == 107i128) {
-                                            return false;
-                                        } else {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    t.wr((f5) as u32);
-                                                    t.wr(((f5 ^ 1i128)) as u32);
-                                                    if ((f5 ^ 1i128) >= 64i128) {
-                                                        if ((f5 ^ 1i128) <= 79i128) {
-                                                            t.wr(((((f5 ^ 1i128) - 64i128) + 16i128)) as u32);
-                                                        }
-                                                    }
-                                                } else {
-                                                    return false;
-                                                }
-                                            } else {
-                                                return false;
-                                            }
-                                        }
-                                    } else {
-                                        return false;
-                                    }
-                                } else {
+                                if ((f5 ^ 1i128) == 107i128) {
                                     return false;
+                                } else {
+                                    t.wr((f5) as u32);
+                                    t.wr(((f5 ^ 1i128)) as u32);
+                                    if ((f5 ^ 1i128) >= 64i128) {
+                                        if ((f5 ^ 1i128) <= 79i128) {
+                                            t.wr(((((f5 ^ 1i128) - 64i128) + 16i128)) as u32);
+                                        }
+                                    }
                                 }
                             } else {
                                 return false;
@@ -19919,26 +19292,10 @@ pub fn t_14a<S: RegRead>(s: &S, f: &[i64; NF], t: &mut Touch) -> bool {
                             return false;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                t.wr((f5) as u32);
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
+                        t.wr((f5) as u32);
                     }
                 } else {
-                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                            t.wr((f5) as u32);
-                        } else {
-                            return false;
-                        }
-                    } else {
-                        return false;
-                    }
+                    t.wr((f5) as u32);
                 }
             }
         }

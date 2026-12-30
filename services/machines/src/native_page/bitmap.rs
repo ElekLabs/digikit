@@ -1,4 +1,5 @@
 use super::canvas::{Clipped, HEIGHT};
+use dkrt_abi::dev_addr::DevAddr;
 
 /// The firmware's `Bitmap` as the stock draw routines read it: the vtable of the screen bitmap (the blit takes its row routine from it), width, height, the 32-row bands per column
 /// and the two planes. Words are 32 bits as on the ColdFire; the service file gives the planes' addresses.
@@ -45,8 +46,8 @@ impl Bitmap {
             width: clipped.width(),
             height: HEIGHT as u32,
             bands: 2,
-            plane0: p0 as usize as u32,
-            plane1: p1 as usize as u32,
+            plane0: DevAddr::of_ptr(p0).get(),
+            plane1: DevAddr::of_ptr(p1).get(),
         }
     }
     pub fn width(&self) -> u32 {

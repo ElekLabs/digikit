@@ -19,6 +19,7 @@ function statusError(status: string | undefined): QueryResult {
     case 'E_FORMAT':
     case 'E_MSG':
       return fail('format');
+    case undefined:
     default:
       return fail('unavailable');
   }

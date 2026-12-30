@@ -1,8 +1,11 @@
-use super::page::{NativePage, PageSpec, ENCODERS, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
+use super::page::{
+    NativePage, PageSpec, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS,
+};
 use super::view::View;
+use dkrt_abi::module_callback::ModuleInstance;
 
 /// The machine types a module can have pages for: the run-time types the image reserves (`[limits] machine_rows` of the device data), numbered from `first`.
-pub const TYPES: usize = dkrt_sdk::limits::MACHINE_ROWS;
+pub const TYPES: usize = crate::gen_resources::voice_rows::MAX;
 
 /// The pages a machine type can have (the replacement pair).
 pub const PAGES: u32 = 2;
@@ -57,6 +60,15 @@ impl PageTable {
         let at = ty.checked_sub(self.first)? as usize;
         (at < TYPES).then_some(at)
     }
+    /// Parameter `code` has the display step `step` on every page of the table that holds it as a word.
+    pub fn set_word_step(&mut self, code: u32, step: u8) {
+        for pages in self.pages.iter_mut() {
+            for page in pages.iter_mut() {
+                page.set_word_step(code, step);
+            }
+        }
+    }
+
     /// Registers a page. `Err(())` is the C adapter's -1.
     #[allow(clippy::too_many_arguments)]
     pub fn register(
@@ -67,23 +79,24 @@ impl PageTable {
         flags: u32,
         title: &[u8],
         draw: u32,
-        event: u32,
+        input: u32,
         bindings: &[[u32; 3]; ENCODERS],
         words: &[u32],
         arg: u32,
         with_arg: bool,
+        module: ModuleInstance,
     ) -> Result<(), ()> {
         let Some(at) = self.slot(ty) else {
             return Err(());
         };
-        if flags & !(FLAG_STOCK_OVERLAY | FLAG_WIDE_CANVAS) != 0
+        if flags & !(FLAG_STOCK_OVERLAY | FLAG_WIDE_CANVAS | FLAG_PLAYHEAD) != 0
             || (flags != 0 && mode != 2)
             || (flags & FLAG_STOCK_OVERLAY != 0 && index != 0)
             || (flags & FLAG_WIDE_CANVAS != 0 && index != 1)
             || self.slot(ty).is_none()
             || index >= 2
             || draw == 0
-            || event == 0
+            || input == 0
             || self.pages[at][index as usize].draw() != 0
             || (self.modes[at] != 0 && self.modes[at] != mode)
             || words.len() > 8
@@ -97,11 +110,12 @@ impl PageTable {
             title,
             flags,
             draw,
-            event,
+            input,
             bindings,
             words,
             arg,
             with_arg,
+            module,
         });
         slot.anchor();
         self.modes[at] = mode;

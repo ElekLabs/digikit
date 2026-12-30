@@ -279,7 +279,7 @@ function selfTimes(profileData) {
     coldfire_share_of_busy: +(categories.coldfire / busy).toFixed(3),
   };
   const top = [...self.entries()]
-    .sort((a, b) => b[1] - a[1])
+    .toSorted((a, b) => b[1] - a[1])
     .slice(0, 40)
     .map(([name, us]) => ({ name, self_ms: +(us / 1000).toFixed(1), pct: +((100 * us) / total).toFixed(2) }));
   return { total_ms: +(total / 1000).toFixed(1), split, top, all: self };

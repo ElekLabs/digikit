@@ -35,6 +35,7 @@ export default function Segmented<T extends string>(props: {
     el?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
   };
   return (
+    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- keys of the focused radio button bubble to the group (roving tabindex)
     <span
       ref={el}
       class="segmented"

@@ -1,8 +1,8 @@
 // The apps reach their TransferApp / FirmwareApp through Solid context: the entry point (the desktop's main.tsx, the site's islands) wraps its
 // pages in the providers (`<AppProvider app={…}>` in AppProvider.tsx) and a component asks `useTransferApp()`.
 import { createContext, useContext } from 'solid-js';
-import type { FirmwareApp } from '../firmware/app';
-import type { TransferApp } from './app';
+import type { FirmwareApp } from '../firmware/app.ts';
+import type { TransferApp } from './app.ts';
 
 export const TransferAppContext = createContext<TransferApp>();
 export const FirmwareAppContext = createContext<FirmwareApp>();

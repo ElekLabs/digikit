@@ -36,12 +36,26 @@ One meaning per word. A second use gets a new word.
 | service | a named, versioned L3 provider. Its contract can include exports, callback rows, record kinds, hooks or slot fills. SDK import groups are API groups. |
 | provider | a file that the boot plan orders and refuses by a name it provides: a service file or the port file. |
 | module | a content module: `.dkm`, role 0, from the card. The other units are "image module" and "service file". |
-| module kind | derived from the keys: machine, fx, filter, lfo-shape, tool. One vocabulary: the template names. `category` takes the same value; `type` goes. |
+| module kind | derived from the keys: machine, fx, filter, lfo-shape, tool. One vocabulary: the template names. `category` takes the same value; `type` goes. An LFO shape pack is a tool for now: its type and folder are `tool`. The `lfo-shape` type value stays for old files. |
 | record kind | a type declared by one service as `[[service.record]]` in its `module.toml`. Never a bare "kind". |
 | store | the file area on the card. |
 | settings | the key/value record of device scope. It replaces "digikit's store" for that record. |
 | selection | the ordered module paths loaded at boot. A project's list is "project modules". |
 | project | an Elektron project (a card slot). The `.dkp` is the "project file". An Nx project is always "Nx project". |
+| sound unit | a module's machine, filter or effect. |
+| parameter | one value a user can change. A module declares its own; the device has its own too. |
+| parameter store | the service that owns a set of parameter values: `machines`, `fx`. |
+| action | something a module offers that fires, such as "open page". It holds no value. |
+| binding | a link from an input (a key, a MIDI message) to an action or a parameter. A shortcut is a key binding. |
+| input service | a service that watches one kind of input and acts on its bindings: `shortcuts` for keys. |
+| modulator | something that adds an offset to a parameter without changing the user's value. Ours is an "extra LFO"; "LFO" alone is the device's. |
+| snapshot | a saved set of parameter values to recall or morph to. Never "scene", which Elektron uses for a feature of its own. |
+| generator | a module that makes or filters trigs, as mantra does. |
+| claim | a module's or a service's hold on units of a limited resource (a pool). |
+| stable ID, firmware number | the ID is what a thing is and never changes. The number is what the firmware uses for it now, and may differ between cards. |
+| digikit project data | what we save alongside an Elektron project. "Project" alone is the Elektron project. |
+
+Words to avoid: "control" for a parameter (it is a physical knob or key in `dkcontrols`), "processor" for anything but the Syntakt's second CPU, and "trigger" for an action (it collides with trigs).
 
 ## Card layout
 
@@ -61,11 +75,12 @@ fixed sectors outside the table, two copies each: the settings record, the selec
 - A project file is `projects/<number>-<name>.dkp`. The number (firmware slot + 1, as the menus show it) is the identity, the name is for reading ([plan](../plans/digikit-project.md), Architecture "File name and identity").
 - The folder shows the role. The role word in the header decides. A file in the wrong folder is not found.
 - Port files of several firmware versions sit side by side. `<version>` is only the firmware version string, for people; the match is on the `FW` hash (the first 8 bytes of the stock image's SHA-256), which must equal the image `fw_id`. The runtime ignores the other files. With no match, the planner refuses every service that needs `port`. It never loads a non-matching port file.
-- Module files are grouped by module kind (machine, fx, filter, lfo-shape, tool). The file name is the module id with "/" replaced by "-" (`modules/machine/fadedlimes-analog.dkm`, `modules/lfo-shape/digikit-lfo_shapes_1.dkm`, `modules/tool/digikit-remote.dkm`; `tools/bootscreen` is `modules/tool/tools-bootscreen.dkm`). The author is in the name, so two authors can use the same module name. Path length: at most 8 (`modules/`) + 10 (kind and `/`) + 31 (id) + 4 (`.dkm`) = 53 characters, under the 55 of a selection entry (`SEL_PATH` 56 with the NUL, `gen_abi.rs`).
-- Trade-off: the kind is derived from a module's records at pack time. If a later version of a module changes its kind, Transfer moves the file to the new folder with the same one-time RENAME it uses for the migration, and rewrites the selection.
+- Module files are grouped by module kind (machine, fx, filter, lfo-shape, tool). The file name is the module id with "/" replaced by "-" (`modules/machine/fadedlimes-analog.dkm`, `modules/tool/digikit-lfo_shapes_1.dkm`, `modules/tool/digikit-remote.dkm`; `tools/bootscreen` is `modules/tool/tools-bootscreen.dkm`). The author is in the name, so two authors can use the same module name. Path length: at most 8 (`modules/`) + 10 (kind and `/`) + 31 (id) + 4 (`.dkm`) = 53 characters, under the 55 of a selection entry (`SEL_PATH` 56 with the NUL, `gen_abi.rs`).
+- The kind comes from the IDENTITY record of the file. Without that record, it comes from the KEYS records. When the header table cannot be read, the kind is unknown, and the file stays where it is.
+- A file in the wrong kind folder moves only when you install that module. Transfer then renames it with the store's RENAME and writes the selection again.
 - Scopes: device scope is the settings record. The runtime offers a settings overlay over module keys, and the project service is its only user: while it is loaded a module's keys are also per project, the `.dkp` holds the entries it wrote there and a read prefers them. Keys are `<owner>/<key>`, with a service name or a module id as owner. Elektron files stay stock.
 - A store belongs to one device. Each structure keeps its own version; paths carry none.
-- Migration: Transfer renames existing module files once with the store's RENAME and rewrites the selection. Sticky maps and settings are keyed by module id, not by path, so nothing else moves. `services/port.dks` was never shipped.
+- Migration: a file of the old flat layout `modules/<name>.dkm` moves to its kind folder when its kind is known. A file of unknown kind stays where it is. Transfer renames the file and writes the selection again. Sticky maps and settings use the module id, not the path, so nothing else moves. `services/port.dks` was never shipped.
 - To check in the port-file PR 3: `store::list("modules/")` and the DIGIKIT menu with one more folder level.
 - A content module can write any store path, including `services/` (`DK_FILES_STORE` has no prefix). `data/<module id>/` and `logs/` are reserved, and confinement is not enforced: usb-fast writes modules and samples on purpose.
 
@@ -82,7 +97,7 @@ services/<x>/dks/              the .dks module
 services/<x>/image-halves/<half>/   the image halves of the service
 services/rows/                 today services/params; the crate is renamed to dkrt-svc-rows in a later PR
 ports/{<device>-<fw>.toml, fw/, bindings/, routines/<service>/}
-modules/<kind>/<module id>/    content only; the folder is the id (<author>/<name>); kind folders: machine, fx, tool, lfo-shape, filter
+modules/<kind>/<module id>/    content only; the folder is the id (<author>/<name>); kind folders: machine, fx, tool (LFO shape packs too), lfo-shape (old files only), filter
 devices/*.toml  sdk/  packages/  tools/  apps/  tests/  docs/          unchanged
 ```
 
@@ -104,7 +119,7 @@ devices/*.toml  sdk/  packages/  tools/  apps/  tests/  docs/          unchanged
 | `devices/ports`, `devices/fw`, `modules/core/fw` | `ports/`, `ports/fw`, `ports/bindings` |
 | `modules/machines/<name>` (analog, bd, pd: id `fadedlimes/<name>`; pluck, shot: `digikit/<name>`; tb303: `tom/tb303`) | `modules/machine/<module id>` |
 | `modules/fx/freqshift` (`digikit/freqshift`) | `modules/fx/digikit/freqshift` |
-| `modules/lfo/lfo_shapes_1` (`digikit/lfo_shapes_1`) | `modules/lfo-shape/digikit/lfo_shapes_1` |
+| `modules/lfo/lfo_shapes_1` (`digikit/lfo_shapes_1`) | `modules/tool/digikit/lfo_shapes_1` |
 | `modules/tools/<name>` (debug, probe, remote, usb-fast: `digikit/<name>`; bootscreen: id `tools/bootscreen`) | `modules/tool/<module id>`; bootscreen is the one id whose first part is not its author (author `digikit`), so its folder is `modules/tool/tools/bootscreen`; its id stays |
 
 What does not move or change name: module ids, Nx project names (a module id or a crate name), crate names (the rename of crate `dkrt-svc-rows` to `dkrt-svc-rows` is a later PR with an objdiff proof, because Rust symbol names may reach the objects), the `dkrt-sdk` name, `tests/fixtures/modules`, `devices/*.toml`, the text of findings and handovers.

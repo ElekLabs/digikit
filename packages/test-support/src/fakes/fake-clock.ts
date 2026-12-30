@@ -18,7 +18,7 @@ export function fakeClock({ msPerRead = 0, mode = 'paused' }: { msPerRead?: numb
   });
   const status = vi.fn(async () => {
     elapsed += msPerRead * INSNS_PER_MS;
-    return { mode, elapsed, cf: { input_pending: 0 }, scheduled_inputs: 0 };
+    return { mode, elapsed, watch_seq: null, cf: { input_pending: 0 }, scheduled_inputs: 0 };
   });
   return { status, step, runUntil };
 }

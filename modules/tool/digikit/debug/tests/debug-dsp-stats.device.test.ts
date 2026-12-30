@@ -1,13 +1,15 @@
 import { expect } from 'vitest';
 import type { DspStats, RuntimeEvents } from '@digi/dk-session';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
-import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
+import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
-import { selectTrack } from '@digi/regression/runtime/fx-track-ui.ts';
 import { sendCc, sendNote } from '@digi/regression/runtime/midi.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the statistics pages that DSP code writes');
 
 /**
  * The DSP stats window (docs/plans/profiling.md 13.1, P8d) through the debug module's PROFILE_DSP, on the firmware (SHARC core): `test/sine` on track 1 holds a note and
@@ -44,10 +46,8 @@ async function expectDspStats(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(session, 'debug-dsp-stats');
   await cliInstall(session, 'test/sine', artifacts, [DEBUG_MODULE, 'test/dyn-fx-gain']);
   const device = session.options.device as 'dt2' | 'dn2';
-  await pickSine(rt); // track 1 plays
-  await selectTrack(rt, 2);
-  await pickSine(rt); // track 2 has the same machine and stays silent
-  await selectTrack(rt, 1);
+  await setTrackMachine(rt, 1); // track 1 plays
+  await setTrackMachine(rt, 2); // track 2 has the same machine and stays silent
   await sendCc(rt, MIDI_CHANNEL, AMP_CC[device].hold, 127);
   await sendCc(rt, MIDI_CHANNEL, AMP_CC[device].decay, 64);
   for (const cc of SEND_CC[device]) await sendCc(rt, MIDI_CHANNEL, cc, 0);

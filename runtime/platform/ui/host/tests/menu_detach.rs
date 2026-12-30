@@ -16,6 +16,9 @@ extern "C" {
     fn dt_ui_open(i: c_int) -> c_int;
     fn dt_key(i: c_int, key_index: c_int, release: c_int) -> u32;
     fn dt_paint(i: c_int);
+    fn dt_seen(kind: c_int) -> u32;
+    fn rt_source() -> u32;
+    fn rt_set_source(s: u32);
     fn dt_rows(i: c_int) -> c_int;
     fn dt_has_desc(i: c_int) -> c_int;
     fn dt_has_sub(i: c_int, row: c_int) -> c_int;
@@ -45,7 +48,7 @@ extern "C" {
 
 const ROW_SUBMENU: c_int = 3;
 const KEY_NO: c_int = 2;
-/// DK_LOG_MENU (sdk/include/dk/gen/log_kinds.h) and its action "the owner of a menu unloaded".
+/// DK_LOG_MENU (sdk/include/dk/shared/log_kinds.h) and its action "the owner of a menu unloaded".
 const DK_LOG_MENU: u32 = 8;
 const MENU_RETIRED: u32 = 2;
 const MENU_RELEASED: u32 = 4;
@@ -265,5 +268,29 @@ fn a_menu_of_another_owner_is_not_released() {
         assert_eq!(dt_views_freed(), 1);
         assert_eq!(dt_has_allocs(1), 1, "the live menu keeps everything");
         assert_eq!(dt_pending(), 0);
+    }
+}
+
+/// The callbacks of a module's menu run as the module that built it: its row actions and changes, its fill and its back. The runtime names the owner the running source during the call, and the
+/// source that ran before is back after it. A core menu (not recorded) enters nothing.
+#[test]
+fn the_callbacks_of_a_menu_run_as_its_owner_and_the_earlier_source_is_back() {
+    let _g = fresh();
+    unsafe {
+        dt_new(0, 4, -1); // the owner key 4: record 3, source 4
+        dt_new(1, 0, -1); // a core menu
+        rt_set_source(9);
+        dt_run(0, 0);
+        assert_eq!(dt_seen(0), 4, "a row's action");
+        dt_adjust(0, 2, 1);
+        assert_eq!(dt_seen(1), 4, "a value row's change");
+        dt_refill(0);
+        assert_eq!(dt_seen(2), 4, "the descriptor's fill");
+        assert_eq!(dt_key(0, KEY_NO, 1), 1);
+        assert_eq!(dt_seen(3), 4, "the descriptor's back");
+        assert_eq!(rt_source(), 9, "the earlier source is back");
+        dt_run(1, 0);
+        assert_eq!(dt_seen(0), 9, "a core menu's action enters nothing");
+        rt_set_source(0);
     }
 }

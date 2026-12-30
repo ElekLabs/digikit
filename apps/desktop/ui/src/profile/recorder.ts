@@ -1,8 +1,8 @@
 // What the Profile pane reads and does (ProfilePanel.tsx): the runtime's span counters of the debug module over the target's session (dk-session
 // profileState / profileAll, PROFILE_STATE and PROFILE_READ), and on the emulator also `cf.profile` and `sharc.profile` of the controller (the
 // Host's `rpc`). One recorder per panel: no module state; the session, the rpc, the library and dkprof.wasm are arguments, so a test gives fakes.
-// The preview replaces this module (preview/profile-backend.mock.ts). Host tests: tests/profile-backend.test.ts.
-import { latestDeviceHealth } from '../device-health';
+// The preview replaces this module (preview/profile-backend.mock.ts). Host tests: tests/profile/profile-backend.test.ts.
+import { latestDeviceHealth } from '../target/device-health';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { DkError, poolOf, type DkSession, type PollSlot } from '@digi/dk-session';
 import type { DkProf, LoadTableJson } from '@digi/dk-session/dkprof';
@@ -31,11 +31,13 @@ import {
   type Snapshot,
 } from '@digi/workbench-core/profile/profile-core.ts';
 import { stockImageHash, type LogNames } from '@digi/dk-session/log-names';
-import { createDspBlockRecording } from '../dsp-block-recording';
+import { createDspBlockRecording } from '../dsp/dsp-block-recording';
 import type { DspBlockCapture } from '@digi/workbench-core/profile/dsp-blocks.ts';
-import type { FrozenTrace } from '../span-recording';
+import type { FrozenTrace } from './span-recording';
 import { sampledPcs, type Hotspot } from './hotspots';
 import { createCaptureCapabilities, type CaptureCapabilities } from './capabilities';
+import { errorText } from '@digi/error-text';
+import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 
 /** The part of the session the pane uses. */
 export type ProfileSession = Pick<
@@ -58,6 +60,8 @@ export interface CfPathRow {
 export interface CfView {
   paths: CfPathRow[];
   pcs: Hotspot[];
+  /** The stock hash of the firmware the PCs are in, when it is known. */
+  release?: string;
 }
 
 export const CF_TOP_PCS = 10;
@@ -145,6 +149,8 @@ export interface ProfileDeps {
   sessionContext?: () => SessionCaptureContext | undefined;
   /** The controller's rpc: set when the target is the emulator (Start then also starts `cf.profile` and `sharc.profile`). */
   rpc?: EmuRpc;
+  /** Who else has `cf.profile` in the app (a live measurement): a recording takes it back before it clears the counters. */
+  profiler?: ProfilerLoan;
   loadLibrary: (device: string) => Promise<LibraryModule[]>;
   prof?: () => Promise<DkProf>;
   /** The maps and load table of the running image (the emulator's names), to name the DSP counters. */
@@ -155,7 +161,7 @@ export interface ProfileDeps {
 /** The debug module is not there: no PEEK capability, or PROFILE_STATE is an unknown command of an older debug module. */
 export const isDebugMissing = (e: unknown): boolean => e instanceof DkError && e.status === 'E_PROTO';
 
-const KINDS: Record<LibraryModule['group'], OwnerKind> = {
+const KINDS: Record<NonNullable<LibraryModule['group']>, OwnerKind> = {
   Machines: 'machine',
   Effects: 'effect',
   Filters: 'tool',
@@ -164,13 +170,12 @@ const KINDS: Record<LibraryModule['group'], OwnerKind> = {
   Services: 'tool',
 };
 
-const asFault = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 const METHOD_NOT_FOUND = -32601;
 
 /** The daemon answered "method not found" or "built without ..." (a feature compiled out), not another error. */
 export const isBuiltWithout = (e: unknown): boolean =>
-  (e as { code?: number } | null)?.code === METHOD_NOT_FOUND || /built without|method not found/i.test(asFault(e));
+  (typeof e === 'object' && e !== null && 'code' in e && e.code === METHOD_NOT_FOUND) ||
+  /built without|method not found/i.test(errorText(e));
 
 /** What the emulator's instruction profiles could not give: methods the daemon lacks, other errors, no DSP. */
 interface ProfileFaults {
@@ -180,7 +185,7 @@ interface ProfileFaults {
 
 function addFault(f: ProfileFaults, method: string, e: unknown): void {
   if (isBuiltWithout(e)) f.without.push(method);
-  else f.other.push(`${method}: ${asFault(e)}`);
+  else f.other.push(`${method}: ${errorText(e)}`);
 }
 
 function noteOf(f: ProfileFaults): string | undefined {
@@ -316,6 +321,8 @@ export function createRecorder(deps: ProfileDeps): Recorder {
     const view = cfView(part);
     const request = namesRequest;
     const inputs = nameInputs(info);
+    const ship = inputs?.maps[0];
+    view.release = deps.names?.imageHash?.() ?? (ship && stockImageHash(ship));
     if (deps.prof && inputs && view.pcs.length > 0) {
       try {
         const prof = await deps.prof();
@@ -326,8 +333,10 @@ export function createRecorder(deps: ProfileDeps): Recorder {
           addrs: view.pcs.map((p) => ({ cpu: 'cf' as const, addr: p.addr })),
         });
         view.pcs.forEach((p, i) => {
-          const t = results[i]?.text;
-          if (t) p.name = t;
+          const hit = results[i];
+          if (!hit?.text) return;
+          p.name = hit.text;
+          if (hit.module) p.owner = hit.module;
         });
       } catch {
         // no names: the rows show the address
@@ -338,11 +347,10 @@ export function createRecorder(deps: ProfileDeps): Recorder {
 
   const moduleRefs = async (s: ProfileSession, port: string): Promise<ModuleRef[]> => {
     const lib = await libraryOf(port);
-    return (await s.modules()).map((m) => ({
-      index: m.index,
-      name: m.name,
-      kind: KINDS[lib.find((l) => l.name === m.name)?.group as LibraryModule['group']] ?? 'other',
-    }));
+    return (await s.modules()).map((m) => {
+      const group = lib.find((l) => l.name === m.name)?.group;
+      return { index: m.index, name: m.name, kind: group ? KINDS[group] : 'other' };
+    });
   };
 
   const call = <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
@@ -451,7 +459,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         maps: inputs.maps,
         loads: inputs.loads,
         top: 40,
-      }) as typeof report;
+      });
     }
     return dspView(report, modules, headroom);
   }
@@ -484,7 +492,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
       try {
         capture.trace = await s.profileTrace(traceGeneration);
       } catch (error) {
-        capture.traceError = asFault(error);
+        capture.traceError = errorText(error);
       }
     }
     return capture;
@@ -537,7 +545,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         try {
           r.dspBlocks = await dspBlocks.live(s, !!deps.rpc);
         } catch (error) {
-          r.dspBlockNote = `Live DSP costs unavailable · ${asFault(error)}`;
+          r.dspBlockNote = `Live DSP costs unavailable · ${errorText(error)}`;
         }
       }
       r.traceSupported = all.traceVersion === 1;
@@ -586,7 +594,10 @@ export function createRecorder(deps: ProfileDeps): Recorder {
       active = {};
       const faults: ProfileFaults = { without: [], other: [] };
       const wanted: [keyof typeof active, string, Source<Part>][] = [];
-      if (capabilities.mainHotspots === true) wanted.push(['cf', 'cf.profile', cfSource()]);
+      if (capabilities.mainHotspots === true) {
+        await deps.profiler?.reclaim();
+        wanted.push(['cf', 'cf.profile', cfSource()]);
+      }
       if (dspHotspotsRequested) wanted.push(['sharc', 'sharc.profile', sharcSource()]);
       else if (withDspHotspots && capabilities.dspHotspots !== true) faults.other.push(capabilities.dspHotspots);
       for (const [key, method, src] of wanted) {
@@ -661,7 +672,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         for (const src of Object.values(active)) await src.reset();
       } catch (e) {
         captureImage = undefined;
-        instructionNote = asFault(e);
+        instructionNote = errorText(e);
       }
     },
 

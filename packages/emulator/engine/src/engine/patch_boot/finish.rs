@@ -148,6 +148,13 @@ impl Engine {
             seconds: ended.seconds,
             cancelled,
             error: result.as_ref().err().map(|e| e.message.clone()),
+            dsp_start_seconds: result
+                .as_ref()
+                .ok()
+                .and_then(|report| report["boot"]["dsp_start_seconds"].as_f64()),
+            dsp_start_reused: result
+                .as_ref()
+                .is_ok_and(|report| report["boot"]["dsp_start_reused"] == true),
         });
         let result = result.map(|mut report| {
             report["seconds"] = ended.seconds.into();

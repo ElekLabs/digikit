@@ -214,7 +214,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
     }
   }, 3_600_000);
 
-  // DN2 only (the knob counts the store writer's card writes). Coverage of the other card faults: upload-faults.device.test.ts (core/runtime-tests) flips each of the
+  // DN2 only (the knob counts the store writer's card writes). Coverage of the other card faults: upload-faults.device.test.ts (core/runtime-transfer-tests) flips each of the
   // three data writes of a small upload (E_HASH, nothing committed) and cuts or tears every write of the commit; this test adds the usb-fast geometry (two data writes, with the ring and large commands on and off) and the flipped table commit.
   logic('DN2: a flipped byte in the second data write is E_HASH, and a flipped table-commit write is E_WRITE; nothing of the file is committed either way', async () => {
     if (dt2) return;
@@ -297,12 +297,12 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
           },
         })
         .catch((e) => e);
-      expect(cut, 'the reset was delivered mid-file').toBe(true);
+      expect(cut, `the reset was delivered mid-file (the upload ended with ${String(failed)})`).toBe(true);
       expect(failed, 'the upload fails').toBeInstanceOf(Error);
       s = await state(dk, 'ua3');
       expect(s.files.has('reset.bin'), 'no partial file').toBe(false);
-      expect([...s.files.keys()].sort(), 'the files are those of before and the one before the reset').toEqual(
-        [...before.keys(), 'aborted.bin'].sort(),
+      expect([...s.files.keys()].toSorted(), 'the files are those of before and the one before the reset').toEqual(
+        [...before.keys(), 'aborted.bin'].toSorted(),
       );
       // the host starts again on a fresh link: the same destination takes the file, so no session was left open
       const again = await connect(dk, { mode });
@@ -405,7 +405,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
         };
         link.recv = async (t: number, sig?: AbortSignal) => {
           const r = await recv(t, sig);
-          if (r && r[4] === (BULK_CMD.DATA | 0x40)) m.now--;
+          if (r?.[4] === (BULK_CMD.DATA | 0x40)) m.now--;
           return r;
         };
         return m;
@@ -444,7 +444,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
           },
         })
         .catch((e) => e);
-      expect(cut, 'the reset was delivered mid-file').toBe(true);
+      expect(cut, `the reset was delivered mid-file (the upload ended with ${String(failed)})`).toBe(true);
       expect(failed, 'the upload fails').toBeInstanceOf(Error);
       s = await state(dk, 'ur2');
       expect(s.files.has('ring-reset.bin'), 'no partial file').toBe(false);

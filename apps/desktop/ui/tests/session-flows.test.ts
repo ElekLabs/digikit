@@ -1,7 +1,9 @@
 // The session's wiring across commands, on a fake host: the emulator commands reach firmware, a leave that fails keeps the workspace and its
 // recovery copy, Quit cancels a question, and the target, hardware and autosave flows write what they should. What a command decides is the
 // planner's (session-planner*.test.ts); here each effect is shown to run.
-import type { LeaveChoice } from '../src/workspace-decisions';
+import { EMULATOR_JOB } from '../src/session/resources';
+import type { Hold } from '../src/session/session-state';
+import type { LeaveChoice } from '../src/workspace/workspace-decisions';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import {
   CARD,
@@ -10,6 +12,7 @@ import {
   createHardware,
   dialogOpen,
   folderWrites,
+  launch,
   recoveryWrites,
   setup,
   started,
@@ -50,15 +53,45 @@ test("Quit with Don't Save leaves no write of the folder; a failed Save stays op
   const dropping = setup();
   await dropping.workspace.open();
   dropping.workspace.setName('Changed');
-  expect(await dropping.workspace.quit()).toBe(true);
+  expect(await dropping.workspace.quit()).toBe('quit');
   expect(folderWrites(dropping.host)).toHaveLength(0);
 
   const saving = setup({ choice: 'save' });
   await saving.workspace.open();
   saving.workspace.setName('Changed');
   saving.host.persist.mockRejectedValueOnce(new Error('disk full'));
-  expect(await saving.workspace.quit()).toBe(false);
+  expect(await saving.workspace.quit()).toBe('stay');
   expect(saving.host.discardRecovery).not.toHaveBeenCalled();
+});
+
+test('a Quit writes the card once; one that cannot read it leaves it to the host, which has the document again', async () => {
+  let held: Hold[] = [];
+  const made = () => setup({ choice: 'save', holds: () => held });
+
+  const reading = made();
+  await reading.workspace.open();
+  await reading.workspace.start();
+  reading.host.persist.mockClear();
+  expect(await reading.workspace.quit()).toBe('quit');
+  expect(folderWrites(reading.host)).toHaveLength(1);
+
+  const unread = made();
+  await unread.workspace.open();
+  await unread.workspace.start();
+  held = [{ label: 'Loading', cancellable: true, claims: EMULATOR_JOB }];
+  expect(await unread.workspace.quit()).toBe('keep');
+  // the quit's own cleanup makes the host drop what it tracks: the document is sent again after it
+  const { track, discardRecovery } = unread.host;
+  expect(track.mock.invocationCallOrder.at(-1)).toBeGreaterThan(discardRecovery.mock.invocationCallOrder.at(-1)!);
+  expect(track.mock.calls.at(-1)).toEqual([unread.workspace.saved()?.document, unread.saved.root]);
+});
+
+test('a Quit while the start builds its card does not wait for it', async () => {
+  const { workspace, host } = setup();
+  host.createUnsaved.mockReturnValue(new Promise(() => {}));
+  void workspace.startup({ ...launch, syx: '/firmware.syx' }, false);
+  await vi.waitFor(() => expect(host.createUnsaved).toHaveBeenCalled());
+  expect(await workspace.quit()).toBe('quit');
 });
 
 test('Quit cancels the New Workspace dialog that is open and goes on at once, without asking about a write', async () => {
@@ -66,7 +99,7 @@ test('Quit cancels the New Workspace dialog that is open and goes on at once, wi
   await workspace.open();
   const creating = workspace.newWorkspace();
   await dialogOpen(workspace);
-  expect(await workspace.quit()).toBe(true);
+  expect(await workspace.quit()).toBe('quit');
   expect(await creating, 'the dialog closed as a Cancel').toBe(false);
   expect(workspace.draft()).toBe(false);
   expect(slow).not.toHaveBeenCalled();
@@ -84,7 +117,7 @@ test('Quit during a native pick waits for the pick, and the picked workspace ope
   choose('/chosen');
   expect(await opening, 'the pick was not discarded').toBe(true);
   expect(host.open).toHaveBeenCalledWith('/chosen');
-  expect(await quitting).toBe(true);
+  expect(await quitting).toBe('quit');
 });
 
 test("Quit cancels the Save and Don't Save question of a Close and asks its own", async () => {
@@ -97,7 +130,7 @@ test("Quit cancels the Save and Don't Save question of a Close and asks its own"
   );
   const closing = workspace.close();
   await vi.waitFor(() => expect(decide).toHaveBeenCalledOnce());
-  expect(await workspace.quit()).toBe(true);
+  expect(await workspace.quit()).toBe('quit');
   expect(await closing, 'the Close was answered Cancel').toBe(false);
   expect(decide).toHaveBeenCalledTimes(2);
   expect(slow).not.toHaveBeenCalled();

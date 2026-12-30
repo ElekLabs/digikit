@@ -1,8 +1,8 @@
 // The read-only source of a library module, in a panel at the right of the Transfer page: the module's files (the site ships module.toml,
 // README.md and src/**) and the chosen one as text. No editor. Opened by the Source link of a library row (ModulesMode.tsx); Esc or Close shuts it.
 import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
-import { errorLine } from '../../src/modules/backend';
-import { useTransferApp } from '../../src/transfer/app-context';
+import { errorLine } from '../../src/modules/backend.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
 
 export default function SourcePanel(): JSX.Element {
   const { sourceId } = useTransferApp().state;
@@ -48,14 +48,13 @@ function Panel(props: { id: string }): JSX.Element {
           Close
         </button>
       </header>
-      <ul class="sourcefiles" role="listbox" aria-label="Files">
+      <ul class="sourcefiles" aria-label="Files">
         <For each={files()}>
           {(f) => (
             <li>
               <button
                 type="button"
-                role="option"
-                aria-selected={f === path()}
+                aria-current={f === path() ? 'true' : undefined}
                 classList={{ on: f === path() }}
                 onClick={() => setPath(f)}
               >
@@ -65,6 +64,7 @@ function Panel(props: { id: string }): JSX.Element {
           )}
         </For>
       </ul>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a long source text scrolls in this block: keyboard users scroll it only if it takes focus */}
       <pre class="sourcetext" tabindex={0} aria-label={path()}>
         {text.loading ? 'Loading…' : text()}
       </pre>

@@ -6,15 +6,19 @@
    The decoding below is the contract; shot.s writes the same numbers as literals, because assembly cannot read a C header:
      SMP    pool index = word >> 8, clamped to 15 (a modulated word above the last slot selects it). An unpublished entry plays the nearest
             published one below it, else the nearest above; silent only when none is published. Latched at note-on.
-     START, END  frame = round(frames * word / SHOT_WORD_SPAN), at most `frames`. Read every block.
+     START, END  frame = round(frames * word / SHOT_WORD_SPAN), at most `frames`. Read every block. An END at or before START gives the piece
+            between them, never shorter than the closest knobs (src/shot_piece.h).
      PLAY   mode = word >> 8, at most 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD. Read every block; a change flips the direction at the cursor.
+     Loops  a cursor behind [START, END) (below it in FWD.L, above it in REV.L) is not moved: it plays on into the piece. One past the far end
+            wraps into it. When the block (32 frames of travel) can reach the far end, a cursor behind the piece goes into it at once.
      PITCH  SHOT_PITCH_NEUTRAL plays the note unchanged, each unit is 3/8 semitone.
    The cursor rate in frames per output sample, Q16.16, is srcrate / 48000 * 2^((note - 60 + (PITCH - NEUTRAL) * 3 / 2048) / 12), limited to
    1 .. SHOT_RATE_MAX. Every block is scaled by the stock gain; the block in which the voice ends falls by gain / 31 per sample (the end ramp).
    Differences: the SHARC voice is stereo (the SDK stereo kernel), the peer voice mono (the pool entry's one plane: the sample store of the peer folds stereo to (L + R) / 2; base_r is not read). */
 #ifndef SHOT_VOICE_H
 #define SHOT_VOICE_H
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
+#include <dk/host/playhead.h>     /* dk_voice_playhead */
 #include <dk/host/sample_store.h> /* dk_voice_pool */
 #include <dk/host/voice_defaults.h>
 #include <dk/sample/pool.h>
@@ -54,6 +58,8 @@ typedef struct shot_state {
     uint32_t done;
     int32_t index; /* the cursor: frame ... */
     uint32_t frac; /* ... and fraction, 0 .. 65535 */
+    uint32_t
+        playhead; /* the word the voice host hands to the page (<dk/host/playhead.h>): the cursor while the voice sounds, else 0 */
     dk_sample_pool_entry pool[SHOT_POOL_ENTRIES];
 } shot_state;
 

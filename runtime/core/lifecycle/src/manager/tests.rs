@@ -10,6 +10,7 @@ use std::vec::Vec;
 mod attach;
 mod bring_up;
 mod free_when_idle;
+mod leaving;
 mod reload;
 mod resources;
 mod take_down;
@@ -65,6 +66,19 @@ fn position(calls: &[SeamCall], c: SeamCall) -> usize {
 /// `a` happened before `b`.
 fn before(calls: &[SeamCall], a: SeamCall, b: SeamCall) -> bool {
     position(calls, a) < position(calls, b)
+}
+
+/// One pass that ends the pending take-down.
+fn ended(pm: &mut FakeManager) -> crate::OperationReport {
+    let r = pm.step().expect("something waits");
+    assert_eq!(r.pending(), None, "the take-down is over");
+    r
+}
+
+/// One pass after which the take-down still waits for `package`.
+fn still_pending(pm: &mut FakeManager, package: PackageId) {
+    let r = pm.step().expect("something waits");
+    assert_eq!(r.pending(), Some(package));
 }
 
 fn err(r: Result<crate::OperationReport, LifecycleError>) -> LifecycleError {

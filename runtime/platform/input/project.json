@@ -5,7 +5,8 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/input-adapter.device.test.ts"],
-        "modules": ["test/input-probe"]
+        "modules": ["test/input-probe"],
+        "sources": ["sdk/decl/imports/input.toml"]
       }
     ]
   }

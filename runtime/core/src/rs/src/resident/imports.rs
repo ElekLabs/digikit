@@ -1,7 +1,10 @@
 //! `ImportRows`: the module imports the resident core serves. The functions that forward to a resident owner (the allocator, the log, the job and I/O queues, the hash,
 //! the boot screen) are defined here; the others are the owners' own `extern "C"` functions.
 use crate::health::dkrt_blocks;
-use crate::report::{debug_peek, debug_poll, debug_setup, debug_span_clock, debug_speed_flags, debug_track_type, device_track_count};
+use crate::report::{
+    debug_peek, debug_poll, debug_setup, debug_span_clock, debug_speed_flags, debug_track_type,
+    device_track_count,
+};
 use crate::state::log_at;
 use crate::{arena, aux, debug_selected_params, dlog, hash32, intro, io, selected_track, worker};
 use core::ptr::null_mut;
@@ -33,17 +36,57 @@ unsafe extern "C" fn imp_free(p: *mut u8) {
 unsafe extern "C" fn imp_log(level: u32, msg: *const u8, value: u32) {
     log_at(level, msg, value);
 }
-unsafe extern "C" fn imp_job_post(step: Option<dkrt_sdk::api::JobStepFn>, done: Option<dkrt_sdk::api::JobDoneFn>, arg: *mut u8) -> i32 { worker::post(dlog::current_source(), step, done, arg) }
-unsafe extern "C" fn imp_job_cancel(id: u32) -> i32 { worker::cancel(dlog::current_source(), id) }
-unsafe extern "C" fn imp_intro_take(frame: Option<dkrt_sdk::api::IntroFrameFn>, done: Option<dkrt_sdk::api::IntroDoneFn>, arg: *mut u8, ticks: u32) -> i32 { intro::take(frame, done, arg, ticks) }
-unsafe extern "C" fn imp_io_post(step: Option<dkrt_sdk::api::IoStepFn>, done: Option<dkrt_sdk::api::IoDoneFn>, arg: *mut u8) -> i32 { io::post(dlog::current_source(), step, done, arg) }
-unsafe extern "C" fn imp_io_cancel(id: i32) -> i32 { io::cancel(dlog::current_source(), id) }
-unsafe extern "C" fn imp_io_wake(id: i32) { io::wake(id) }
-unsafe extern "C" fn imp_helper_run(work: Option<dkrt_sdk::api::HelperFn>, arg: *mut u8) -> i32 { aux::module_run(core::mem::transmute::<Option<dkrt_sdk::api::HelperFn>, usize>(work), arg) }
-unsafe extern "C" fn imp_helper_wait() -> i32 { aux::module_wait() }
-unsafe extern "C" fn imp_hash32_init(state: *mut u8) { core::ptr::write(state as *mut hash32::Hash32, hash32::Hash32::new()) }
-unsafe extern "C" fn imp_hash32_update(state: *mut u8, p: *const u8, n: u32) { (*(state as *mut hash32::Hash32)).update(p, n) }
-unsafe extern "C" fn imp_hash32_finish(state: *mut u8) -> u32 { core::ptr::read(state as *const hash32::Hash32).finish() | 1 }
+unsafe extern "C" fn imp_job_post(
+    step: Option<dkrt_sdk::api::JobStepFn>,
+    done: Option<dkrt_sdk::api::JobDoneFn>,
+    arg: *mut u8,
+) -> i32 {
+    worker::post(dlog::current_source(), step, done, arg)
+}
+unsafe extern "C" fn imp_job_cancel(id: u32) -> i32 {
+    worker::cancel(dlog::current_source(), id)
+}
+unsafe extern "C" fn imp_intro_take(
+    frame: Option<dkrt_sdk::api::IntroFrameFn>,
+    done: Option<dkrt_sdk::api::IntroDoneFn>,
+    arg: *mut u8,
+    ticks: u32,
+) -> i32 {
+    intro::take(frame, done, arg, ticks)
+}
+unsafe extern "C" fn imp_io_post(
+    step: Option<dkrt_sdk::api::IoStepFn>,
+    done: Option<dkrt_sdk::api::IoDoneFn>,
+    arg: *mut u8,
+) -> i32 {
+    io::post(dlog::current_source(), step, done, arg)
+}
+unsafe extern "C" fn imp_io_cancel(id: i32) -> i32 {
+    io::cancel(dlog::current_source(), id)
+}
+unsafe extern "C" fn imp_io_wake(id: i32) {
+    io::wake(id)
+}
+unsafe extern "C" fn imp_helper_run(work: Option<dkrt_sdk::api::HelperFn>, arg: *mut u8) -> i32 {
+    aux::module_run(
+        work.map_or(0, |f| {
+            dkrt_abi::dev_addr::DevAddr::of_code(f as *const ()).get() as usize
+        }),
+        arg,
+    )
+}
+unsafe extern "C" fn imp_helper_wait() -> i32 {
+    aux::module_wait()
+}
+unsafe extern "C" fn imp_hash32_init(state: *mut u8) {
+    core::ptr::write(state as *mut hash32::Hash32, hash32::Hash32::new())
+}
+unsafe extern "C" fn imp_hash32_update(state: *mut u8, p: *const u8, n: u32) {
+    (*(state as *mut hash32::Hash32)).update(p, n)
+}
+unsafe extern "C" fn imp_hash32_finish(state: *mut u8) -> u32 {
+    core::ptr::read(state as *const hash32::Hash32).finish() | 1
+}
 
 /// The address of the function `$f`, which has the type `$t` that `sdk/sdk.toml` gives the import.
 macro_rules! row {
@@ -104,6 +147,9 @@ pub(super) static ROWS: Group<ImportRows> = Group::new(ImportRows {
     dk_debug_log_sink_set: row!(DkDebugLogSinkSetFn, dlog::dk_debug_log_sink_set),
     dk_debug_speed_flags: device_row!(DkDebugSpeedFlagsFn, debug_speed_flags),
     dk_debug_top_view: device_row!(DkDebugTopViewFn, crate::platform::debug_top_view),
-    dk_debug_read_parameter: device_row!(DkDebugReadParameterFn, crate::stock_kit::debug_read_parameter),
+    dk_debug_read_parameter: device_row!(
+        DkDebugReadParameterFn,
+        crate::stock_kit::debug_read_parameter
+    ),
     dk_debug_heap: device_row!(DkDebugHeapFn, crate::health::debug_heap),
 });

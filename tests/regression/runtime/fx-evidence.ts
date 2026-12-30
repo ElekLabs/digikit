@@ -1,14 +1,14 @@
 import path from 'node:path';
-import { readSettingsRecordIfPresent, settingsValue, type DkModule } from '@digi/dk-session';
+import { readSettingsRecordIfPresent, settingsValue, type DkModule, needPool, poolOf } from '@digi/dk-session';
 import { expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
 import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
 import { claimedUnits, type FxExpectations } from './dkm-parse.ts';
-import { drainInputs } from './fx-session.ts';
+import { drainInputs } from './input-drain.ts';
 import { bootInfo } from './guest-mailbox.ts';
-import { bounded, rpc } from './guest-access.ts';
+import { rpc } from './guest-access.ts';
 import { word } from '@digi/test-support';
 import { GAIN, SINE } from './fixtures.ts';
 import { committedFxExpectations } from './pack-needs.ts';
@@ -17,7 +17,6 @@ import { moduleResultsNote } from './runtime-menu.ts';
 import { planSymbol, validateRuntimePlan, type RuntimePlan } from './runtime-plan.ts';
 import { serviceSymbol } from './service-symbols.ts';
 import { pollEmulated } from './waits.ts';
-import { needPool, poolOf } from '@digi/dk-session';
 
 /** The words the ColdFire writes into the gain row. */
 export function expectGainFields(row: number[], oracle: FxExpectations): void {
@@ -53,7 +52,7 @@ export async function inspect(
     await pollEmulated(
       session,
       async () => {
-        modules = await bounded(() => dk.modules());
+        modules = await dk.modules();
         results = (await bootInfo(session, plan)).allResults.slice(0, names.length);
         return { names: modules.map((module) => module.name), results };
       },
@@ -61,12 +60,15 @@ export async function inspect(
       { emulatedMs: 30_000, intervalMs: 500, message: 'the expected modules and results' },
     );
   } catch (error) {
-    throw new Error(`${(error as Error).message}${await moduleResultsNote(session, plan, results)}`);
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)}${await moduleResultsNote(session, plan, results)}`,
+      { cause: error },
+    );
   }
   // the effect row is claimed in the commit's WRITE pass: the capacity word follows the module list, so wait for it
   const capacity = await pollEmulated(
     session,
-    () => bounded(() => dk.capacity()),
+    () => dk.capacity(),
     // the pool is the fx service's: a card without an effect has no fx service and no pool, so nothing is used
     (c) => (poolOf(c, 'fx.slots')?.used ?? 0) === (wet ? 1 : 0),
     { emulatedMs: 10_000, intervalMs: 200, message: 'the fx.slots in use' },
@@ -77,7 +79,7 @@ export async function inspect(
       used: wet ? 1 : 0,
       largest: slots - (wet ? 1 : 0),
     }); // largest of a pool that adds up: the units still free
-  const settings = await bounded(() => readSettingsRecordIfPresent(dk));
+  const settings = await readSettingsRecordIfPresent(dk);
   expect(settings === null ? null : settingsValue(settings, 'dk/fault')).toBeNull();
   await drainInputs(session);
   await rpc(session, 'run.mode', { mode: 'paused' });
@@ -111,7 +113,7 @@ export async function inspect(
   }
   const boot = planSymbol(plan, 'DKRT_BOOT');
   const fields = await Promise.all(Array.from({ length: 10 }, (_, i) => word(session, boot + i * 4)));
-  const status = await bounded(() => session.status());
+  const status = await session.status();
   expect(status.cf.main_ui_reached).toBe(true);
   expect(status.cf.input_pending).toBe(0);
   expect(status.scheduled_inputs).toBe(0);
@@ -144,7 +146,7 @@ export async function evidence(
 ): Promise<void> {
   const { session } = runtime;
   // Capture the guard report and the overlay first, so that a fault still leaves its artifacts.
-  const guard = await bounded(() => session.client.guardReport());
+  const guard = await session.client.guardReport();
   const file = path.join(artifacts, `${tag}.overlay.bin`);
   const overlay = await rpc(session, 'card.overlay', { path: file });
   overlays.push(file);
@@ -154,9 +156,9 @@ export async function evidence(
   const pcm = session.pcmTapStarted
     ? await rpc<{ non_finite: number; peak: number }>(session, 'pcm.tap', { action: 'report' })
     : undefined;
-  record(artifacts, `${tag}-closing`, { guard, overlay, pcm, status: await bounded(() => session.status()) });
-  await bounded(() => session.expectNoFault(tag));
-  await bounded(() => expectNoGuardHits(session));
+  record(artifacts, `${tag}-closing`, { guard, overlay, pcm, status: await session.status() });
+  await session.expectNoFault(tag);
+  await expectNoGuardHits(session);
   if (!pcm && requireAudible) throw new Error(`${tag}: the case requires audio but no PCM tap ran`);
   if (pcm) {
     expect(pcm.non_finite).toBe(0);
@@ -164,16 +166,14 @@ export async function evidence(
   }
 }
 
-/** The per-case evidence closer of a fixture: remembers the epoch, then checks evidence, fault, guard and PCM. */
+/** The per-case evidence closer of a fixture: checks evidence, fault, guard and PCM. */
 export function evidenceCollector(
   config: { requireAudible?: RequireAudible },
   artifacts: () => string,
   overlays: string[],
-  rememberEpoch: (epoch: unknown) => void,
   close: typeof evidence = evidence,
 ) {
   return async (runtime: PatchedSession, tag: string, requireAudible?: boolean): Promise<void> => {
-    rememberEpoch((await bounded(() => runtime.session.status())).epoch);
     await close(runtime, artifacts(), tag, overlays, audibleRequired(config, runtime, requireAudible));
   };
 }

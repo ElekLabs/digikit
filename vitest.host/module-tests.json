@@ -5,7 +5,7 @@
   "exclude": [
     "**/*.rig.test.ts",
     "**/*.page.test.ts",
-    "**/*.pack.test.ts",
+    "**/*.integration.test.ts",
     "**/*.hostc.test.ts"
   ]
 }

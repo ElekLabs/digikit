@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/track-solo",
+  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/track-solo.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
+        "dsp": "sharc",
+        "modules": ["test/sine", "core/services/machines", "core/services/shortcuts", "core/services/sequencer"],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host test/sine needs; the machines service is not exercised here"
+          }
+        ]
+      }
+    ]
+  }
+}

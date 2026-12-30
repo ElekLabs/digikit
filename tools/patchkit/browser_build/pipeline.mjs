@@ -1,7 +1,8 @@
 // The browser module build (finding 75): `.dkmod` contents -> `.dkm`, with gcc cc1, as, ld, nm and objcopy as WebAssembly
 // (wasm32-wasip1, tools/patchkit/gcc_wasm_build.sh) and patchkit.wasm for the steps patchkit does itself. It runs in a web worker
-// and under node (same code). The steps and flags are those of `patchkit build` (packages/patchkit/src/build/cf.rs).
+// and under node (same code). The steps and flags are those of `patchkit build` (packages/patchkit-build/src/build/cf.rs).
 import { WASI, File, Directory, PreopenDirectory, OpenFile, ConsoleStdout } from './shim/index.js';
+import { withIdList } from './id-list.mjs';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -161,7 +162,7 @@ export class Pipeline {
       }
       await this.run('ld', ['-r', '-o', `${tmp}/sdk.o`, ...sdkObjs]);
       const globals = new Set(await this.nm(`${tmp}/sdk.o`, ['-g', '--defined-only']));
-      const roots = [...new Set((await this.nm(merged, ['-u'])).filter((n) => globals.has(n)))].sort();
+      const roots = [...new Set((await this.nm(merged, ['-u'])).filter((n) => globals.has(n)))].toSorted();
       if (roots.length) {
         await this.run('ld', [
           '-r',
@@ -183,7 +184,7 @@ export class Pipeline {
         const before = new Set(await this.nm(merged, ['-g', '--defined-only']));
         await this.run('ld', ['-r', '-o', `${tmp}/helpers.o`, merged, libgcc]);
         const after = await this.nm(`${tmp}/helpers.o`, ['-g', '--defined-only']);
-        const added = [...new Set(after)].filter((n) => !before.has(n)).sort();
+        const added = [...new Set(after)].filter((n) => !before.has(n)).toSorted();
         await this.run('objcopy', [
           '--remove-section=.eh_frame',
           ...added.map((n) => `--localize-symbol=${n}`),
@@ -197,7 +198,7 @@ export class Pipeline {
   }
 }
 
-// ---- patchkit.wasm (packages/patchkit/src/wasm.rs) ------------------------------------------------------------------------------
+// ---- patchkit.wasm (packages/patchkit-wasm/src/wasm.rs) ------------------------------------------------------------------------------
 
 export class Patchkit {
   constructor(instance) {
@@ -303,7 +304,7 @@ export async function buildDkm({ tools, patchkit, fs, dkmod, root, device, log, 
     o.sources.every((s) => s.endsWith('.s')) && o.sources.some((s) => s.split('/').includes('dsp'));
   const ids = patchkit.moduleIds(manifest, id); // build/gen/module_ids.h, written by `patchkit gen` before a native build
   if (ids) fs.put(`${moddir}/build/gen/module_ids.h`, enc.encode(ids));
-  const sdkSources = fs.list(`${root}/sdk/src`).length ? collect(fs, `${root}/sdk/src`).sort() : [];
+  const sdkSources = fs.list(`${root}/sdk/src`).length ? collect(fs, `${root}/sdk/src`).toSorted() : [];
   const dkos = {};
   let dko = '';
   for (const o of objs) {
@@ -331,12 +332,12 @@ export async function buildDkm({ tools, patchkit, fs, dkmod, root, device, log, 
       const incs = [`${moddir}/build/gen`, `${moddir}/src`, ...GLOBAL_INC.map((d) => `${root}/${d}`)];
       const elf = await pl.protoElf(root, sources, incs, sdkSources, '/libgcc-cf54418.a');
       const t2 = performance.now();
-      dko = dkos[o.path] = patchkit.cfObject(elf, { source_sha256: '0'.repeat(64), toolchain: {} });
+      dko = dkos[o.path] = patchkit.cfObject(elf, { toolchain: {} });
       log('patchkit: ELF -> .dko', performance.now() - t2, {});
     }
   }
   const t3 = performance.now();
-  const dkm = patchkit.pack({ ports: [], modules: [{ manifest, files: dkos }] }, id, device);
+  const dkm = patchkit.pack({ ports: [], modules: [{ manifest, files: withIdList(files, dkos) }] }, id, device);
   log('patchkit: pack .dkm', performance.now() - t3, {});
   return { id, dkm, dko, peakWasmMem: pl.peakWasmMem };
 }

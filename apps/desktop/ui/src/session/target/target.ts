@@ -3,6 +3,7 @@
 // the executor's steps call `attach`; a write asks `capture` what the target gives it.
 import type { WorkspaceCapture } from '@digi/workbench-core/host/workspace.ts';
 import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
+import type { StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 
 /** What a target tells the planner of itself, as plain data. */
@@ -26,8 +27,16 @@ export interface NativeFacts {
   card?: { path: string; workspace: string; base: string };
 }
 
-/** The emulator's facts: the common ones, and what the native side holds. */
-export type EmulatorFacts = TargetFacts & { native: NativeFacts };
+/** Where a target is in its own life: not running, starting (a boot or a reload runs), or running. */
+export type Lifecycle = 'stopped' | 'starting' | 'running';
+
+/** The emulator's facts: the common ones, its lifecycle, what the native side holds, and what the runtime refused. */
+export type EmulatorFacts = TargetFacts & {
+  lifecycle: Lifecycle;
+  native: NativeFacts;
+  /** The card's modules the runtime refused as built for another runtime or ABI after the last boot (`target/stale-modules.ts`). */
+  staleModules: StaleModules;
+};
 
 /** What a run gives a verb: the job it runs in, and the line it adds to the status bar. */
 export interface TargetRun {

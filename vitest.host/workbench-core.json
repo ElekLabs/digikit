@@ -4,5 +4,8 @@
   "include": "tests/*.test.ts",
   "conditions": [
     "browser"
+  ],
+  "exclude": [
+    "**/*.integration.test.ts"
   ]
 }

@@ -1,4 +1,5 @@
-import { type Session, word } from '@digi/test-support';
+import { word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 
 export async function readTextRows(session: Session, address: number, count: number, width: number): Promise<string[]> {
   if (!Number.isInteger(count) || count < 0 || !Number.isInteger(width) || width <= 0 || width % 4) {

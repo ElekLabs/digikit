@@ -21,7 +21,7 @@ export async function needsOf(files: string[]): Promise<NeedsJson[]> {
   });
   const out = JSON.parse(stdout) as Record<string, NeedsJson & { error?: string }>;
   return files.map((file) => {
-    if ('error' in out[file]!) throw new Error(`patchkit needs ${file}: ${out[file]!.error}`);
+    if ('error' in out[file]!) throw new Error(`patchkit needs ${file}: ${out[file].error}`);
     return out[file]!;
   });
 }

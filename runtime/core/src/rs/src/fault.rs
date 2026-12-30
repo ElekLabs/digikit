@@ -17,10 +17,12 @@
 //! copied into the settings key `dk/fault` (`store_fault`), which stays until a newer fault replaces it; the ABOUT page reads that key.
 use crate::dlog;
 use crate::module_entries::ModuleEntries;
-use dkrt_sdk::fault::Hang;
 use crate::{platform::st, platform::PLATFORM};
-use dkrt_abi::platform::Platform;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::Module;
+use dkrt_abi::platform::Platform;
+use dkrt_sdk::fault::Hang;
 use dkrt_sdk::store::crc32_of;
 use dkrt_sdk::*;
 
@@ -40,10 +42,12 @@ const W_PC: usize = 5;
 const W_A7: usize = 6;
 const W_STABLE: usize = 7;
 const W_PHASE: usize = 8; // what the module code was doing: `dlog::PHASE_*` (init, tick, fini, a callback; 0: none)
-const W_MODULE: usize = 9; // index of the module whose code holds the PC, u32::MAX: none
+const W_MODULE: usize = 9; // index of the module the record names (it holds the PC, or W_HSITE says it was running), u32::MAX: none
 const W_FRAME0: usize = 10; // the first frame word as the CPU pushed it
 const W_FAULTS: usize = 11; // exceptions seen since the handler was installed (a fault inside the handler)
-const W_NAME: usize = 12; // 4 words: 16 bytes of the module's name
+const W_NAME: usize = 12; // 4 words: the first NAME_WORDS * 4 bytes of the module's name
+/// The words of a name in the record.
+const NAME_WORDS: usize = dkrt_sdk::fault::NAME_BYTES / 4;
 const W_REGS: usize = 16; // d0-d7, a0-a7
 const W_STACK: usize = 32; // 32 words from the interrupted stack pointer
 const STACK_WORDS: usize = 32;
@@ -52,25 +56,44 @@ const W_TAIL: usize = 65; // 8 events of 8 words
 pub const TAIL: usize = 8;
 // version 2: the kind and the DSP hang fields follow the last events
 const W_HKIND: usize = W_TAIL + TAIL * 8; // 1 CPU crash, 2 DSP stopped, 3 panic
-const W_HSITE: usize = W_HKIND + 1; // dsp::SITE_*
+const W_HSITE: usize = W_HKIND + 1; // dkrt_sdk::fault::SITE_*: a DSP stop's site; SITE_RUNNING or 0 for a CPU crash
 const W_HID: usize = W_HKIND + 2; // machine type (voice) or the effect table row's byte offset (effects)
 const W_HSTAGE: usize = W_HKIND + 3; // the core step: 4 CALL, 5 RET
 const W_HSTEP: usize = W_HKIND + 4; // the module step (DK_STEP), 0: none
 const W_HLAST: usize = W_HKIND + 5; // the site's raw last word
 const W_HRT: usize = W_HKIND + 6; // runtime version
 const W_HDIAG: usize = W_HKIND + 7; // the DSP diagnostic words (DIAG_WORDS)
-const W_HNAME: usize = W_HDIAG + dkrt_sdk::fault::DIAG_WORDS; // 4 words: the module's name after its last `/` (16 bytes), what ABOUT shows
-const W_CRC: usize = W_HNAME + 4;
+const W_HNAME: usize = W_HDIAG + dkrt_sdk::fault::DIAG_WORDS; // NAME_WORDS words: the module's name after its last `/`, what ABOUT shows the start of
+const W_CRC: usize = W_HNAME + NAME_WORDS;
 const REC_WORDS: usize = W_CRC + 1;
 
+/// The record area of a host test: the keep area of the device is device RAM.
+#[cfg(test)]
+static mut TEST_KEEP: [u32; 1024] = [0; 1024];
+
 fn rec() -> *mut u32 {
-    PLATFORM.keep_base() as usize as *mut u32
+    #[cfg(test)]
+    return addr_of_mut!(TEST_KEEP) as *mut u32;
+    #[cfg(not(test))]
+    return PLATFORM.keep_base() as usize as *mut u32;
 }
 
 /// What `at_boot` found, kept for `dkrt_diag`, the proofs and the boot code.
 #[no_mangle]
-pub static mut DKRT_CRASH: CrashSeen =
-    CrashSeen { found: 0, pc: 0, vec: 0, module: u32::MAX, stable: 0, ram_kept: 0, installed: 0, bad: 0, hang: 0, saved: 0, panic: 0, tail: 0 };
+pub static mut DKRT_CRASH: CrashSeen = CrashSeen {
+    found: 0,
+    pc: 0,
+    vec: 0,
+    module: u32::MAX,
+    stable: 0,
+    ram_kept: 0,
+    installed: 0,
+    bad: 0,
+    hang: 0,
+    saved: 0,
+    panic: 0,
+    tail: 0,
+};
 
 #[repr(C)]
 pub struct CrashSeen {
@@ -115,6 +138,33 @@ static mut IN_EXC: u32 = 0;
 /// Never returns.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
+    exc(frame, saved, as_abort)
+}
+
+fn as_abort(vec: u32, pc: u32) -> ! {
+    panic_at(vec, pc)
+}
+
+/// The vector of `trap #7`: what the abort of a panic built with `-Cpanic=immediate-abort` executes. No service emits it yet (they panic through `dkc_panic`); the routing is ready for a build with that flag.
+const VEC_ABORT: u32 = 32 + 7;
+/// The bytes of a `trap` instruction; the frame's PC is the one after it.
+const TRAP_BYTES: u32 = 2;
+
+/// Is this exception the abort of a panic in loaded code? `trap #7` with its instruction in the arena, where every module and service file runs. Only a service file's
+/// runtime (`dkrt-svc-rt`) panics by abort, so the arena bounds are the service code ranges for this purpose; a trap anywhere else is a CPU fault as before.
+fn is_service_abort(vec: u32, pc: u32) -> bool {
+    let (lo, hi) = crate::arena::bounds();
+    let at = pc.wrapping_sub(TRAP_BYTES);
+    vec == VEC_ABORT && at >= lo && at < hi
+}
+
+/// `dkrt_exc` with the panic entry given (it gets the vector and the PC of the trap's next instruction), so a host test sees the routing: a service's abort is the
+/// panic record `dkc_panic` wrote before, anything else a CPU fault record.
+unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !) -> ! {
+    let (vec, pc) = ((*frame >> 18) & 0xff, *frame.add(1));
+    if is_service_abort(vec, pc) {
+        on_abort(vec, pc)
+    }
     let r = rec();
     let faults = read_volatile(addr_of!(IN_EXC));
     write_volatile(addr_of_mut!(IN_EXC), faults + 1);
@@ -137,7 +187,9 @@ pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
     write_volatile(r.add(W_FRAME0), w0);
     write_volatile(r.add(W_FAULTS), 1);
     // the interrupted stack pointer: the frame, 8 bytes, and the alignment padding the CPU recorded in the format
-    let a7 = (frame as u32).wrapping_add(8).wrapping_add(fmt.wrapping_sub(4) & 3);
+    let a7 = (frame as u32)
+        .wrapping_add(8)
+        .wrapping_add(fmt.wrapping_sub(4) & 3);
     write_volatile(r.add(W_A7), a7);
     // registers: d0, d1, a0, a1 below the frame (the default handler's movem), d2-d7, a2-a6 from the hook
     let mut i = 0;
@@ -161,30 +213,29 @@ pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
     }
     write_volatile(r.add(W_REGS + 15), a7);
     copy_stack(r, a7);
-    // the state of the runtime: boot stable, what module code was running, the module that holds the PC
+    // the state of the runtime: boot stable, what module code was running, the module that holds the PC or else was running
     write_volatile(r.add(W_STABLE), crate::boot::info().stable);
     write_volatile(r.add(W_PHASE), u32::from(dlog::current_phase()));
     write_volatile(r.add(W_MODULE), u32::MAX);
     i = 0;
-    while i < 4 {
+    while i < NAME_WORDS {
         write_volatile(r.add(W_NAME + i), 0);
         write_volatile(r.add(W_HNAME + i), 0);
         i += 1;
     }
-    let mut m = 0;
-    while m < dkrt_abi::REC_CEIL {
-        let loaded = ModuleEntries::loaded(m);
-        if let Some(md) = loaded.filter(|md| pc >= md.base && pc < md.base.wrapping_add(md.size)) {
-            write_volatile(r.add(W_MODULE), m as u32);
-            i = 0;
-            while i < 4 {
-                write_volatile(r.add(W_NAME + i), dlog::word_of(md.name.as_ptr(), 4 * i, 32));
-                i += 1;
-            }
-            write_short_name(r, &md.name);
-            break;
-        }
-        m += 1;
+    let holder = (0..dkrt_abi::REC_CEIL).find_map(|m| {
+        ModuleEntries::loaded(m)
+            .filter(|md| pc >= md.base && pc < md.base.wrapping_add(md.size))
+            .map(|md| (m, md))
+    });
+    // a module's call into the firmware or the runtime: the PC is in no module
+    let running = if holder.is_none() {
+        running_module(w0 & 0xffff)
+    } else {
+        None
+    };
+    if let Some((m, md)) = holder.or(running) {
+        write_module(r, m, md);
     }
     // the last events of the log
     write_tail(r);
@@ -193,10 +244,41 @@ pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
         write_volatile(r.add(W_HKIND + 1 + i), 0);
         i += 1;
     }
+    if running.is_some() {
+        write_volatile(r.add(W_HSITE), dkrt_sdk::fault::SITE_RUNNING);
+    }
     write_volatile(r.add(W_HKIND), dkrt_sdk::fault::KIND_CPU);
     write_volatile(r.add(W_HRT), RUNTIME_VERSION);
     seal(true);
     loop {}
+}
+
+/// The interrupt priority mask of the status register.
+const SR_IPL: u32 = 0x0700;
+
+/// The module whose code the runtime is running (`dlog::current_source`), by number. `None` in an interrupt (`sr` of the exception frame has a level: the code that
+/// faulted is not the module's call), with no module call in progress (phase none), and for a source with no entry. The source is one word for all tasks and the handler
+/// does not know which task set it, so a fault in another task while a module's call waits or is preempted still names that module.
+unsafe fn running_module(sr: u32) -> Option<(usize, &'static Module)> {
+    if sr & SR_IPL != 0 || dlog::current_phase() == dlog::PHASE_NONE {
+        return None;
+    }
+    let m = usize::from(dlog::current_source()).checked_sub(1)?;
+    ModuleEntries::named(m).map(|md| (m, md))
+}
+
+/// Name module record `m` in the record: its number, its name and the short name.
+unsafe fn write_module(r: *mut u32, m: usize, md: &Module) {
+    write_volatile(r.add(W_MODULE), m as u32);
+    let mut i = 0;
+    while i < NAME_WORDS {
+        write_volatile(
+            r.add(W_NAME + i),
+            dlog::word_of(md.name.as_ptr(), 4 * i, 32),
+        );
+        i += 1;
+    }
+    write_short_name(r, &md.name);
 }
 
 /// 32 stack words from `a7` into the record, when the pointer is in DDR and they fit (else 0).
@@ -206,12 +288,19 @@ unsafe fn copy_stack(r: *mut u32, a7: u32) {
     while i < STACK_WORDS {
         let at = a7.wrapping_add(4 * i as u32);
         let ok = a7 & 3 == 0 && a7 >= ddr.ddr_base && at < ddr.ddr_base + ddr.ddr_bytes - 4;
-        write_volatile(r.add(W_STACK + i), if ok { read_volatile(at as usize as *const u32) } else { 0 });
+        write_volatile(
+            r.add(W_STACK + i),
+            if ok {
+                read_volatile(at as usize as *const u32)
+            } else {
+                0
+            },
+        );
         i += 1;
     }
 }
 
-/// Write the short name of a module (the part of its name after the last `/`, up to 16 bytes, NUL padded) into `W_HNAME`.
+/// Write the short name of a module (the part of its name after the last `/`, up to `NAME_BYTES`, NUL padded) into `W_HNAME`.
 unsafe fn write_short_name(r: *mut u32, name: &[u8; 32]) {
     let mut start = 0;
     let mut i = 0;
@@ -222,12 +311,12 @@ unsafe fn write_short_name(r: *mut u32, name: &[u8; 32]) {
         i += 1;
     }
     let mut k = 0;
-    while k < 4 {
+    while k < NAME_WORDS {
         let mut b = [0u8; 4];
         let mut j = 0;
         while j < 4 {
             let at = start + 4 * k + j;
-            if at < 32 && 4 * k + j < 16 && name[at] != 0 {
+            if at < 32 && 4 * k + j < dkrt_sdk::fault::NAME_BYTES && name[at] != 0 {
                 // the name ends at its NUL: later bytes are 0
                 b[j] = name[at];
             }
@@ -277,11 +366,17 @@ unsafe fn begin(kind: u32) {
 }
 
 /// The name a panic record carries (what ABOUT shows after `IN`).
-const PANIC_NAME: [u8; 16] = *b"runtime\0\0\0\0\0\0\0\0\0";
+const PANIC_NAME: [u8; dkrt_sdk::fault::NAME_BYTES] = *b"runtime\0\0\0\0\0\0\0\0\0";
 
 /// A panic of the runtime's Rust code: `panic_handler` calls this. The toolchain strips the file and line of a panic, so nothing of `PanicInfo` is used;
 /// the record holds the stack (the return addresses lead to the panicking code). The settings store is not touched: the panic may be inside it. Never returns.
 pub extern "C" fn panic() -> ! {
+    panic_at(0, 0)
+}
+
+/// The panic record, with the vector and the PC of the exception that led to it (the abort of a service file, `trap #7`); 0 and 0 for a call of `panic`. The record's
+/// PC and vector words are free in a panic record, and `at_boot` carries the PC into `dk/fault` (`at`), so the fault shows where in the arena the abort sat.
+fn panic_at(vec: u32, pc: u32) -> ! {
     unsafe {
         // the first fault only: a panic inside this function, or after a CPU exception, keeps the record
         if read_volatile(addr_of!(IN_EXC)) != 0 {
@@ -290,12 +385,14 @@ pub extern "C" fn panic() -> ! {
         write_volatile(addr_of_mut!(IN_EXC), 1);
         begin(dkrt_sdk::fault::KIND_PANIC);
         let r = rec();
+        write_volatile(r.add(W_VEC), vec);
+        write_volatile(r.add(W_PC), pc);
         let mark = 0u32;
-        let a7 = core::hint::black_box(addr_of!(mark)) as usize as u32;
+        let a7 = DevAddr::of_static(core::hint::black_box(addr_of!(mark))).get();
         write_volatile(r.add(W_A7), a7);
         copy_stack(r, a7);
         let mut k = 0;
-        while k < 4 {
+        while k < NAME_WORDS {
             let n = &PANIC_NAME[4 * k..4 * k + 4];
             let w = u32::from_be_bytes([n[0], n[1], n[2], n[3]]);
             write_volatile(r.add(W_NAME + k), w);
@@ -319,16 +416,8 @@ pub unsafe fn write_hang(h: &Hang) -> ! {
     begin(dkrt_sdk::fault::KIND_DSP);
     let r = rec();
     let mut i;
-    if h.module < dkrt_abi::REC_CEIL {
-        if let Some(md) = ModuleEntries::named(h.module) {
-            write_volatile(r.add(W_MODULE), h.module as u32);
-            i = 0;
-            while i < 4 {
-                write_volatile(r.add(W_NAME + i), dlog::word_of(md.name.as_ptr(), 4 * i, 32));
-                i += 1;
-            }
-            write_short_name(r, &md.name);
-        }
+    if let Some(md) = ModuleEntries::named(h.module) {
+        write_module(r, h.module, md);
     }
     write_volatile(r.add(W_HSITE), h.site);
     write_volatile(r.add(W_HID), h.id);
@@ -361,7 +450,10 @@ unsafe fn write_tail(r: *mut u32) {
         if dkrt_sdk::fault::tail_keeps(kind, flags) {
             let mut k = 0;
             while k < 8 {
-                write_volatile(r.add(W_TAIL + 8 * n + k), dkrt_abi::mem::rd32(b.as_ptr().add(4 * k)));
+                write_volatile(
+                    r.add(W_TAIL + 8 * n + k),
+                    dkrt_abi::mem::rd32(b.as_ptr().add(4 * k)),
+                );
                 k += 1;
             }
             n += 1;
@@ -404,7 +496,7 @@ pub unsafe fn at_boot() -> bool {
     f.runtime = v[W_HRT];
     f.at = v[W_PC];
     let mut k = 0;
-    while k < 4 {
+    while k < NAME_WORDS {
         f.name[4 * k..4 * k + 4].copy_from_slice(&v[W_HNAME + k].to_be_bytes());
         k += 1;
     }
@@ -417,14 +509,28 @@ pub unsafe fn at_boot() -> bool {
         f.id = v[W_HID];
         f.step = v[W_HSTEP];
         f.at = v[W_HLAST];
-        dlog::ev(logk::FAULT_FOUND, e, [kind | f.site << 8 | f.stage << 16, f.id, f.step, f.at, module_idx]);
-        dlog::ev(logk::CRASH_MOD, e, [module_idx, 0, v[W_NAME], v[W_NAME + 1], v[W_NAME + 2]]);
+        dlog::ev(
+            logk::FAULT_FOUND,
+            e,
+            [
+                kind | f.site << 8 | f.stage << 16,
+                f.id,
+                f.step,
+                f.at,
+                module_idx,
+            ],
+        );
+        dlog::ev(
+            logk::CRASH_MOD,
+            e,
+            [module_idx, 0, v[W_NAME], v[W_NAME + 1], v[W_NAME + 2]],
+        );
         log_detail(&v);
         c.saved = store_fault(&f);
         return true;
     }
     if kind == dkrt_sdk::fault::KIND_PANIC {
-        // a panic record: no PC, the stack holds the way to the panic; boot.rs turns it into safe mode (SAFE_PANIC)
+        // a panic record: the PC only for a service's abort (else 0), the stack holds the way to the panic; boot.rs turns it into safe mode (SAFE_PANIC)
         c.panic = 1;
         c.module = module_idx;
         dlog::ev(logk::FAULT_FOUND, e, [kind, v[W_A7], 0, 0, module_idx]);
@@ -432,14 +538,33 @@ pub unsafe fn at_boot() -> bool {
         c.saved = store_fault(&f);
         return true;
     }
+    f.site = v[W_HSITE]; // SITE_RUNNING: the module was running and does not hold the PC
     c.found = 1;
     c.pc = v[W_PC];
     c.vec = v[W_VEC] & 0xff;
     c.module = v[W_MODULE];
     c.stable = v[W_STABLE];
-    dlog::ev(logk::CRASH_FOUND, e, [v[W_PC], v[W_VEC], v[W_SR], v[W_A7], v[W_TIME]]);
-    dlog::ev(logk::CRASH_MOD, e, [v[W_MODULE], v[W_PHASE] | v[W_STABLE] << 16, v[W_NAME], v[W_NAME + 1], v[W_NAME + 2]]);
-    dlog::ev(logk::CRASH_MOD, e, [0x100, v[W_FRAME0], v[W_FAULTS], v[W_NAME + 3], 0]);
+    dlog::ev(
+        logk::CRASH_FOUND,
+        e,
+        [v[W_PC], v[W_VEC], v[W_SR], v[W_A7], v[W_TIME]],
+    );
+    dlog::ev(
+        logk::CRASH_MOD,
+        e,
+        [
+            v[W_MODULE],
+            v[W_PHASE] | v[W_STABLE] << 16,
+            v[W_NAME],
+            v[W_NAME + 1],
+            v[W_NAME + 2],
+        ],
+    );
+    dlog::ev(
+        logk::CRASH_MOD,
+        e,
+        [0x100, v[W_FRAME0], v[W_FAULTS], v[W_NAME + 3], f.site],
+    );
     dlog::ev(logk::FAULT_FOUND, e, [kind, 0, 0, f.at, module_idx]);
     log_detail(&v);
     c.saved = store_fault(&f);
@@ -458,13 +583,33 @@ unsafe fn log_detail(v: &[u32; REC_WORDS]) {
     let mut k = 0;
     if kind == dkrt_sdk::fault::KIND_DSP {
         while k < dkrt_sdk::fault::DIAG_WORDS {
-            dlog::ev(logk::DSP_DIAG, e, [(dkrt_sdk::fault::DIAG_WORDS as u32) << 8 | (k / 4) as u32, v[W_HDIAG + k], v[W_HDIAG + k + 1], v[W_HDIAG + k + 2], v[W_HDIAG + k + 3]]);
+            dlog::ev(
+                logk::DSP_DIAG,
+                e,
+                [
+                    (dkrt_sdk::fault::DIAG_WORDS as u32) << 8 | (k / 4) as u32,
+                    v[W_HDIAG + k],
+                    v[W_HDIAG + k + 1],
+                    v[W_HDIAG + k + 2],
+                    v[W_HDIAG + k + 3],
+                ],
+            );
             k += 4;
         }
     } else {
         if kind != dkrt_sdk::fault::KIND_PANIC {
             while k < 16 {
-                dlog::ev(logk::CRASH_REG, e, [k as u32, v[W_REGS + k], v[W_REGS + k + 1], v[W_REGS + k + 2], v[W_REGS + k + 3]]);
+                dlog::ev(
+                    logk::CRASH_REG,
+                    e,
+                    [
+                        k as u32,
+                        v[W_REGS + k],
+                        v[W_REGS + k + 1],
+                        v[W_REGS + k + 2],
+                        v[W_REGS + k + 3],
+                    ],
+                );
                 k += 4;
             }
         }
@@ -485,7 +630,17 @@ unsafe fn log_stack(v: &[u32; REC_WORDS]) {
     let e = logk::F_ERROR;
     let mut k = 0;
     while k < STACK_WORDS {
-        dlog::ev(logk::CRASH_STACK, e, [k as u32, v[W_STACK + k], v[W_STACK + k + 1], v[W_STACK + k + 2], v[W_STACK + k + 3]]);
+        dlog::ev(
+            logk::CRASH_STACK,
+            e,
+            [
+                k as u32,
+                v[W_STACK + k],
+                v[W_STACK + k + 1],
+                v[W_STACK + k + 2],
+                v[W_STACK + k + 3],
+            ],
+        );
         k += 4;
     }
 }
@@ -498,7 +653,11 @@ unsafe fn log_tail(v: &[u32; REC_WORDS]) {
     while t > 0 {
         t -= 1;
         let b = W_TAIL + 8 * t;
-        dlog::ev(logk::CRASH_TAIL, e, [v[b], v[b + 1], v[b + 2], v[b + 3], v[b + 4]]);
+        dlog::ev(
+            logk::CRASH_TAIL,
+            e,
+            [v[b], v[b + 1], v[b + 2], v[b + 3], v[b + 4]],
+        );
         dlog::ev(logk::CRASH_TAIL, e, [v[b], v[b + 5], v[b + 6], v[b + 7], 1]);
     }
 }
@@ -520,10 +679,17 @@ pub unsafe fn keep_probe() {
     let gen = read_volatile(p.add(1));
     let kept = magic == PROBE_MAGIC && read_volatile(p.add(2)) == !gen;
     c.ram_kept = kept as u32;
-    dlog::ev(logk::RAM_KEEP, dlog::INFO, [kept as u32, if kept { gen } else { 0 }, 0, 0, 0]);
+    dlog::ev(
+        logk::RAM_KEEP,
+        dlog::INFO,
+        [kept as u32, if kept { gen } else { 0 }, 0, 0, 0],
+    );
     let ngen = if kept { gen.wrapping_add(1) } else { 1 };
     write_volatile(p, PROBE_MAGIC);
     write_volatile(p.add(1), ngen);
     write_volatile(p.add(2), !ngen);
     PLATFORM.flush(PLATFORM.keep_base() + PROBE_AT, 16);
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

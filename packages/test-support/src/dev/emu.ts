@@ -1,15 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileHashHex, type LogKindName } from '@digi/dk-session';
+import { supervisor, RpcError } from '@digi/control-client';
+import { fileHashHex, type LogCheckSource, type LogKindName } from '@digi/dk-session';
 import { reloadModules } from '@digi/workbench-core/modules/dktransfer.ts';
-import { emulatorRead, type Device, type Session } from '../index.ts';
-import { readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';
+import type { Device } from '../firmware-inputs.ts';
+import { emulatorRead } from '../device/boot-window-emulator.ts';
+import type { Session } from '../device/session.ts';
+import { readTopMenu, readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';
 import { emulatorDk } from '../rig/waits.ts';
 import { withWaitApi } from '../rig/wait-api.ts';
-import type { EmulatorDsp } from '../emulator/dsp-mode.ts';
+import type { DspMode } from '../session-policy.ts';
 import type { StepEmu } from './steps.ts';
 import { retryBusy } from './busy.ts';
-import { RpcError } from '@digi/control-client';
+import { readArena, type ArenaFigures } from './arena.ts';
 
 /** The report of the daemon's `dev.reload` (docs/CONTROL.md): the runtime's byte swap. */
 export interface DevReloadReport {
@@ -38,12 +41,16 @@ export interface ModuleChannel {
 /** A running emulator as the dev loop uses it. The real one is over a `Session`; the tests give a fake. */
 export interface DevEmu extends StepEmu {
   readonly device: Device;
-  readonly dsp: EmulatorDsp;
+  readonly dsp: DspMode;
   readonly runDir: string;
   status(): Promise<{ dsp?: string; audio?: unknown; mode?: string; job?: unknown }>;
   /** `dev.reload`: apply the objects on disk to the running runtime (a byte swap when only UI modules changed). */
   devReload(): Promise<DevReloadReport>;
   readonly modules: ModuleChannel;
+  /** INFO and the log pages of the runtime: what the log check of a call reads. */
+  readonly log: LogCheckSource;
+  /** The headroom of the module and service arena, or null when the runtime does not report it. */
+  arena(): Promise<ArenaFigures | null>;
   /** Let go of the daemon and leave it running. */
   detach(): Promise<void>;
   /** End the daemon and wait for its process to go. */
@@ -69,17 +76,13 @@ const alive = (pid: number): boolean => {
   }
 };
 
-/** Resolves when the process PID is gone. A process is no event source, so this polls, bounded by the hang guard. */
-export async function waitGone(pid: number, limitMs = 10_000): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  while (alive(pid)) {
-    if (Date.now() > deadline) throw new Error(`daemon ${pid} did not exit within ${limitMs} ms`);
-    await new Promise((r) => setTimeout(r, 50)); // wall-time: polling a pid for exit, bounded by the guard above
-  }
+/** Resolves when the process PID is gone. A foreign process is no event source: the supervisor polls it, under its `exit` backstop. */
+export async function waitGone(pid: number): Promise<void> {
+  await supervisor.waitFor('exit', `daemon ${pid} exiting`, () => (alive(pid) ? null : true));
 }
 
 /** A `DevEmu` over a session on a runtime daemon (started or attached). */
-export function devEmuOf(session: Session, dsp: EmulatorDsp): DevEmu {
+export function devEmuOf(session: Session, dsp: DspMode): DevEmu {
   const device = session.options.device;
   const dk = emulatorDk(session);
   const rt = withWaitApi({ session, dk, close: () => session.detach() });
@@ -91,6 +94,7 @@ export function devEmuOf(session: Session, dsp: EmulatorDsp): DevEmu {
     device,
     dsp,
     runDir: session.runDir,
+    log: dk,
     clock: rt.clock,
     ui: rt.ui,
     status: () =>
@@ -100,6 +104,10 @@ export function devEmuOf(session: Session, dsp: EmulatorDsp): DevEmu {
         return status;
       }),
     stack: (): Promise<StackView[]> => (facts ? readViewStack(read, facts) : Promise.resolve([])),
+    menu: () => {
+      if (!facts) throw new Error(`${device} has no [ui] facts`);
+      return readTopMenu(read, facts);
+    },
     frame: () => session.frameBytes(),
     async waitEvent(kind, withinMs) {
       const events = await rt.listen();
@@ -116,6 +124,7 @@ export function devEmuOf(session: Session, dsp: EmulatorDsp): DevEmu {
       },
       reload: (paths) => idle(() => reloadModules(dk, paths)),
     },
+    arena: () => idle(() => readArena(dk)),
     detach: () => session.detach(),
     async stop() {
       const pid = daemonPid(session.runDir);

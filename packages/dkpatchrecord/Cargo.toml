@@ -1,0 +1,20 @@
+[package]
+name = "dkpatchrecord"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "The patch record DKPR of a patched image: its format and the one reader that finds it in the MAIN OS and the DSP stream (patchkit writes it and re-exports this; the emulator's boot reads it)"
+
+[lib]
+name = "dkpatchrecord"
+path = "src/lib.rs"
+
+# Bytes in, record out: no patchkit crate, no firmware container, no device data.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

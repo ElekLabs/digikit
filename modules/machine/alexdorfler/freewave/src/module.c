@@ -1,18 +1,16 @@
-/* The machine of alexdorfler/freewave, declared by builder calls in init: one machine `freewave` with six parameters on its knob page, in the
+/* The machine of alexdorfler/freewave, declared by tables: one machine `freewave` with six parameters on its knob page, in the
    order of FW_P_* (src/freewave.h): TABL, POS, WARP, MODE, OSCB, N/S on knobs B C E F G H; knob A stays TUNE. A second page (a canvas page)
    has the same controls with their names and a picture of oscillator A's wave. The track's own FLTR, AMP and LFO pages shape the voice after
    the oscillators, as on a sample. The DSP is src/dsp/freewave.s. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
-#include <dk/gen/machine.h>
-#include <dk/platform/param.h>
-#include <dk/platform/ui.h>
-#include <dk/page/preset_list.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk/page/page.h>
+#include <dk/page/preset_list.h>
+#include <dk/platform/declaration.h>
+#include <dk/platform/parameters.h>
 #include <dk_glyphs.h>
 #include "freewave.h"
 #include "shapes.h"
-#include "module_ids.h"
 
 static const char *const table_names[FW_TABLES] = {"BASIC", "RESO",   "VOX",   "ORGAN",
                                                    "FM",    "HOLLOW", "METAL", "FOLD"};
@@ -61,18 +59,26 @@ static const char *preset_name(int32_t i)
     return presets[i].name;
 }
 
+/* The ids of the six parameters, in the order of FW_P_*: a preset sets every control. */
+static const char *const preset_ids[FW_P_COUNT] = {"tables", "position", "warp", "warp-mode",
+                                                   "osc-b",  "noise-sub"};
+
 static void preset_pick(int32_t index)
 {
-    for (uint32_t w = 0; w < FW_P_COUNT; w++)
-        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
+    for (uint32_t w = 0; w < FW_P_COUNT; w++) {
+        dk_param_id p;
+        if (dk_param_find("alexdorfler/freewave", preset_ids[w], &p) == DK_OK)
+            dk_param_turn(p, click_track, (int32_t)presets[index].value[w] << 8);
+    }
 }
 
 static dk_preset_list preset_list =
     DK_PRESET_LIST("FREEWAVE PRESET", FW_PRESETS, preset_name, preset_pick);
 
-static void table_click(void *arg, uint32_t track)
+static void table_click(void *arg, uint32_t track, int32_t value)
 {
     (void)arg;
+    (void)value;
     click_track = track;
     dk_preset_list_open(&preset_list);
 }
@@ -87,7 +93,7 @@ static unsigned unit(int32_t raw)
     return raw <= 0 ? 0 : at_most((unsigned)raw >> 8, 127);
 }
 
-static void number(const dk_page_canvas_v1 *c, int x, int y, unsigned v)
+static void number(const dk_canvas *c, int x, int y, unsigned v)
 {
     char text[4];
     unsigned at = 0;
@@ -97,11 +103,11 @@ static void number(const dk_page_canvas_v1 *c, int x, int y, unsigned v)
         text[at++] = (char)('0' + v / 10 % 10);
     text[at++] = (char)('0' + v % 10);
     text[at] = 0;
-    c->text(x, y, text);
+    c->text(c, x, y, text);
 }
 
 /* One period of oscillator A at POS (before the warp) in 64 columns, as connected vertical lines around the row y. */
-static void wave_draw(const dk_page_canvas_v1 *c, int x, int y, unsigned table, unsigned pos)
+static void wave_draw(const dk_canvas *c, int x, int y, unsigned table, unsigned pos)
 {
     unsigned place = pos * (FW_FRAMES - 1), frame = at_most(place / 127, FW_FRAMES - 2);
     int part = (int)(place - frame * 127), last = 0;
@@ -111,14 +117,13 @@ static void wave_draw(const dk_page_canvas_v1 *c, int x, int y, unsigned table, 
         int va = (n & 1) ? a[i] + a[k] : 2 * a[i], vb = (n & 1) ? b[i] + b[k] : 2 * b[i];
         int v = y - (va * (127 - part) + vb * part) / 254;
         int lo = n && last < v ? last : v, hi = n && last > v ? last : v;
-        c->fill_rect(x + n, lo, x + n, hi, 1);
+        c->fill_rect(c, x + n, lo, x + n, hi, 1);
         last = v;
     }
 }
 
-static void page_draw(void *arg, const dk_page_frame *f)
+static void page_draw(void *arg, const dk_canvas *canvas, const dk_page_state *f)
 {
-    const dk_page_canvas_v1 *c = &f->canvas;
     (void)arg;
     if (f->version != 1 || f->size < sizeof(*f) || f->word_count < FW_P_COUNT)
         return;
@@ -126,68 +131,38 @@ static void page_draw(void *arg, const dk_page_frame *f)
     unsigned pos = unit(f->word_values[FW_P_POS]),
              mode = at_most(unit(f->word_values[FW_P_MODE]), FW_MODES - 1);
     unsigned b = unit(f->word_values[FW_P_OSCB]), mix = unit(f->word_values[FW_P_MIX]);
-    c->text(2, 6, "A");
-    c->text(10, 6, table_names[table / FW_TABLES]);
-    c->text(44, 6, "B");
-    c->text(52, 6, b ? table_names[table % FW_TABLES] : "OFF");
-    number(c, 84, 6, pos);
-    wave_draw(c, 1, 20, table / FW_TABLES, pos);
-    c->text(70, 17, warp_names[(mode & 7) | (mode >> 4) << 3]);
+    canvas->text(canvas, 2, 6, "A");
+    canvas->text(canvas, 10, 6, table_names[table / FW_TABLES]);
+    canvas->text(canvas, 44, 6, "B");
+    canvas->text(canvas, 52, 6, b ? table_names[table % FW_TABLES] : "OFF");
+    number(canvas, 84, 6, pos);
+    wave_draw(canvas, 1, 20, table / FW_TABLES, pos);
+    canvas->text(canvas, 70, 17, warp_names[(mode & 7) | (mode >> 4) << 3]);
     if (mode & 8)
-        c->text(70, 27, "UNI 3");
-    c->text(4, 52, "WARP");
-    number(c, 7, 45, unit(f->word_values[FW_P_WARP]));
-    c->text(29, 52, "MODE");
-    number(c, 33, 45, mode);
-    c->text(54, 52, "OSCB");
+        canvas->text(canvas, 70, 27, "UNI 3");
+    canvas->text(canvas, 4, 52, "WARP");
+    number(canvas, 7, 45, unit(f->word_values[FW_P_WARP]));
+    canvas->text(canvas, 29, 52, "MODE");
+    number(canvas, 33, 45, mode);
+    canvas->text(canvas, 54, 52, "OSCB");
     if (b >= 64)
-        c->text(57, 45, intervals[(b - 64) / 8]);
+        canvas->text(canvas, 57, 45, intervals[(b - 64) / 8]);
     else
-        number(c, 59, 45, b);
-    c->text(79, 52, mix < 64 ? "NOIS" : mix > 64 ? "SUB" : "N/S");
-    number(c, 82, 45, mix < 64 ? 64 - mix : mix - 64);
+        number(canvas, 59, 45, b);
+    canvas->text(canvas, 79, 52, mix < 64 ? "NOIS" : mix > 64 ? "SUB" : "N/S");
+    number(canvas, 82, 45, mix < 64 ? 64 - mix : mix - 64);
 }
 
-static void no_event(void *arg, const dk_page_event *event)
+/* The canvas page has no local controls of its own: every turn is a bound parameter. */
+static void no_event(void *arg, const dk_input_event *event, const dk_page_state *f)
 {
     (void)arg;
     (void)event;
+    (void)f;
 }
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_FREEWAVE, "Freewave", "FWAV");
-    dk_page *p = dk_machine_add_page(m, "Freewave", "FWAV");
-    /* DK_ROW_FADER: a fader is an LFO destination on the MOD page, the plain encoder is not (finding 196) */
-    dk_param *table = dk_machine_page_add_param(p, "Tables", "TABL", FW_D_TABLE);
-    dk_machine_param_set_row(table, DK_ROW_FADER);
-    dk_machine_param_set_range(table, 0, FW_TABLES * FW_TABLES - 1);
-    dk_machine_param_set_glyph(table,
-                               &dk_glyph_osc_table_name); /* the names in place of the knob */
-    dk_machine_param_on_click(table, table_click, 0);     /* a click lists the presets */
-    dk_param *pos = dk_machine_page_add_param(p, "Position", "POS", FW_D_POS);
-    dk_machine_param_set_row(pos, DK_ROW_FADER);
-    dk_param *warp = dk_machine_page_add_param(p, "Warp", "WARP", FW_D_WARP);
-    dk_machine_param_set_row(warp, DK_ROW_FADER);
-    dk_param *mode = dk_machine_page_add_param(p, "Warp Mode", "MODE", FW_D_MODE);
-    dk_machine_param_set_row(mode, DK_ROW_FADER);
-    dk_machine_param_set_range(mode, 0, FW_MODES - 1);
-    dk_machine_param_set_glyph(mode, &dk_glyph_osc_warp_name);
-    dk_param *oscb = dk_machine_page_add_param(p, "Osc B", "OSCB", FW_D_OSCB);
-    dk_machine_param_set_row(oscb, DK_ROW_FADER);
-    dk_param *mix = dk_machine_page_add_param(p, "Noise/Sub", "N/S", FW_D_MIX);
-    dk_machine_param_set_row(mix, DK_ROW_FADER);
-
-    /* Page 2, after the knob page: the same words on the same knobs as page 1. */
-    dk_page *view = dk_machine_add_page(m, "Freewave WAVE", "FWAV");
-    dk_machine_page_set_canvas(view, 0, page_draw, no_event, 0);
-    dk_machine_page_bind(view, table, 1);
-    dk_machine_page_bind(view, pos, 2);
-    dk_machine_page_bind(view, warp, 4);
-    dk_machine_page_bind(view, mode, 5);
-    dk_machine_page_bind(view, oscb, 6);
-    dk_machine_page_bind(view, mix, 7);
-
     /* without core/ui a click on TABL does nothing: the machine plays as before */
     dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
@@ -200,3 +175,89 @@ static void fini(dk_module_ctx *ctx)
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
+
+/* the places of the parameters in the table below, for the binds of the canvas page */
+enum { AT_TABLES, AT_POSITION, AT_WARP, AT_WARP_MODE, AT_OSC_B, AT_NOISE_SUB };
+
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def),
+     .id = "freewave",
+     .label = "Freewave",
+     .short_label = "FWAV"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
+
+/* DK_ROW_FADER: a fader is an LFO destination on the MOD page, the plain encoder is not (finding 196).
+   The words are in the order of FW_P_* (src/freewave.h); knob A stays the stock TUNE. */
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "tables",
+     .unit = "freewave",
+     .label = "Tables",
+     .short_label = "TABL",
+     .glyph = &dk_glyph_osc_table_name, /* the names in place of the knob */
+     .max = (FW_TABLES * FW_TABLES - 1) << 8,
+     .def = FW_D_TABLE << 8,
+     .feel = DK_ROW_FADER,
+     .on_click = table_click}, /* a click lists the presets */
+    {.size = sizeof(dk_parameter_def),
+     .id = "position",
+     .unit = "freewave",
+     .label = "Position",
+     .short_label = "POS",
+     .max = 127 << 8,
+     .def = FW_D_POS << 8,
+     .feel = DK_ROW_FADER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "warp",
+     .unit = "freewave",
+     .label = "Warp",
+     .short_label = "WARP",
+     .max = 127 << 8,
+     .def = FW_D_WARP << 8,
+     .feel = DK_ROW_FADER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "warp-mode",
+     .unit = "freewave",
+     .label = "Warp Mode",
+     .short_label = "MODE",
+     .glyph = &dk_glyph_osc_warp_name,
+     .max = (FW_MODES - 1) << 8,
+     .def = FW_D_MODE << 8,
+     .feel = DK_ROW_FADER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "osc-b",
+     .unit = "freewave",
+     .label = "Osc B",
+     .short_label = "OSCB",
+     .max = 127 << 8,
+     .def = FW_D_OSCB << 8,
+     .feel = DK_ROW_FADER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "noise-sub",
+     .unit = "freewave",
+     .label = "Noise/Sub",
+     .short_label = "N/S",
+     .max = 127 << 8,
+     .def = FW_D_MIX << 8,
+     .feel = DK_ROW_FADER},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];
+
+/* Page 2, after the knob page: the same words on the same knobs as page 1. */
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def),
+     .unit = "freewave",
+     .label = "Freewave WAVE",
+     .short_label = "FWAV",
+     .draw = page_draw,
+     .input = no_event,
+     .binds = {[1] = {DK_BIND_PARAM, AT_TABLES},
+               [2] = {DK_BIND_PARAM, AT_POSITION},
+               [4] = {DK_BIND_PARAM, AT_WARP},
+               [5] = {DK_BIND_PARAM, AT_WARP_MODE},
+               [6] = {DK_BIND_PARAM, AT_OSC_B},
+               [7] = {DK_BIND_PARAM, AT_NOISE_SUB}}},
+};
+const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];

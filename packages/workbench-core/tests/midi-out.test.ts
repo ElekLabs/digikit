@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { MidiOut } from '@digi/dk-session';
-import { createFakeHost } from '../src/host/fake-host';
-import { MidiPortTransport } from '../src/host/midi-transport';
+import { createFakeHost } from '../src/host/fake-host.ts';
+import { MidiPortTransport } from '../src/host/midi-transport.ts';
 
 describe('MIDI to a device through the host port', () => {
   test('notes and the session transport share the port, one whole message per send', async () => {

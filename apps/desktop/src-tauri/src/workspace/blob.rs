@@ -1,12 +1,11 @@
 //! A blob: an immutable file (or, for a DSP report, a folder) named by a hash of its content. The document names blobs; a location holds
 //! them under the names its layout gives. Writing a blob that exists does nothing.
-use super::{document::problem, sparse};
+use super::{atomic::sync_folder, document::problem, sparse};
 use std::{
     fs::{self, File},
-    io::{self, Write},
+    io::{self},
     path::{Path, PathBuf},
 };
-use tempfile::NamedTempFile;
 
 /// What a document names. The key is the hash (or token, or file name) the place is built from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,7 +98,7 @@ impl Writer for Disk {
     }
 
     fn commit(&self, root: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
-        atomic(root, name, bytes)
+        super::atomic::write(root, name, bytes)
     }
 
     fn remove(&self, path: &Path) -> Result<(), String> {
@@ -113,23 +112,6 @@ impl Writer for Disk {
             _ => Ok(()),
         }
     }
-}
-
-/// Write `bytes` as `dir/name`: a temp file in `dir`, fsynced, renamed over the name, the folder fsynced.
-pub(super) fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
-    let mut tmp = NamedTempFile::new_in(dir).map_err(problem)?;
-    tmp.write_all(bytes).map_err(problem)?;
-    tmp.as_file().sync_all().map_err(problem)?;
-    tmp.persist(dir.join(name)).map_err(problem)?;
-    sync_folder(dir).map_err(problem)
-}
-
-fn sync_folder(dir: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    File::open(dir)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _ = dir;
-    Ok(())
 }
 
 /// The names of the temporary files and folders a write that stopped can leave (`tempfile`'s default prefix, and the one `put_part` uses).

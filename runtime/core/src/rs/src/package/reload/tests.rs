@@ -7,6 +7,9 @@ use dkrt_sdk::*;
 
 /// What the fake system answers, and what the job asked of it, in order.
 struct Script {
+    /// A job logs through the runtime's channels (`dlog`), which hold the device address of a sink in the map of the test that set it: a script holds the test lock (shared by the
+    /// scripts of one test) for its life, so no other test has a sink set while a job runs.
+    _lock: std::rc::Rc<std::sync::MutexGuard<'static, ()>>,
     found: Option<(usize, usize)>,
     /// The index a load is given (`Ops::alloc_index`).
     alloc: Result<usize, i32>,
@@ -20,6 +23,8 @@ struct Script {
     quiesce_busy: u32,
     /// `unload` answers `E_BUSY` this many times, then `OK`.
     unload_busy: u32,
+    /// `unload` answers `Waiting` this many times before anything else.
+    unload_waiting: u32,
     /// Whether the old module can still be given back (`fini` has not run).
     can_abort: bool,
     load: i32,
@@ -49,14 +54,21 @@ struct Script {
     service_result: i32,
     /// `retain_unload` finds an irreversible processor retirement already sent.
     retains: bool,
+    sweeps: u32,
+    sweep_busy: u32,
+    /// The transport plays by the time the job asks before a sweep.
+    plays_at_end: bool,
     /// The operation numbers handed out, and the one the job runs as now.
     ops_made: u32,
     op_now: u32,
+    /// The paths `removed` was told, in order.
+    told: Vec<Vec<u8>>,
 }
 
 impl Script {
     fn new() -> Script {
         Script {
+            _lock: crate::test_lock::lock_shared_with_package(),
             found: Some((2, 5)),
             alloc: Ok(5),
             refusal: None,
@@ -65,6 +77,7 @@ impl Script {
             check_detail: 0,
             quiesce_busy: 0,
             unload_busy: 0,
+            unload_waiting: 0,
             can_abort: true,
             load: OK,
             check_busy: 0,
@@ -86,11 +99,18 @@ impl Script {
             ops_made: 0,
             op_now: 0,
             retains: false,
+            sweeps: 0,
+            sweep_busy: 0,
+            plays_at_end: false,
+            told: Vec::new(),
         }
     }
 }
 
 impl Ops for Script {
+    unsafe fn removed(&mut self, path: &[u8]) {
+        self.told.push(path.to_vec());
+    }
     unsafe fn find(&mut self, _: *const u8) -> Option<(usize, usize)> {
         self.log.push("find");
         self.found
@@ -98,7 +118,7 @@ impl Ops for Script {
     unsafe fn is_service(&mut self, _: *const u8) -> bool {
         self.service
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
+    unsafe fn dsp_retained(&mut self, _rec: usize) -> bool {
         self.retained
     }
     unsafe fn dsp_progress(&mut self) -> u32 {
@@ -175,12 +195,28 @@ impl Ops for Script {
         }
         false
     }
-    unsafe fn unload(&mut self, _: usize) -> i32 {
+    unsafe fn unload(&mut self, _: usize) -> Change {
         self.log.push("unload");
+        if self.unload_waiting > 0 {
+            self.unload_waiting -= 1;
+            return Change::Waiting;
+        }
         if self.unload_busy == 0 {
-            OK
+            Change::Over(OK)
         } else {
             self.unload_busy -= 1;
+            Change::Unchanged(E_BUSY)
+        }
+    }
+    unsafe fn may_sweep(&mut self) -> bool {
+        !self.plays_at_end
+    }
+    unsafe fn sweep(&mut self) -> i32 {
+        self.sweeps += 1;
+        if self.sweep_busy == 0 {
+            OK
+        } else {
+            self.sweep_busy -= 1;
             E_BUSY
         }
     }
@@ -188,7 +224,7 @@ impl Ops for Script {
         self.log.push("retain unload");
         self.retains
     }
-    unsafe fn reload_service(&mut self, _: usize, _: *const u8) -> i32 {
+    unsafe fn reload_service(&mut self, _: usize, _: *const u8) -> Change {
         self.log.push("reload service");
         if self.service_busy > 0 {
             self.service_busy = if self.service_busy == u32::MAX {
@@ -196,9 +232,9 @@ impl Ops for Script {
             } else {
                 self.service_busy - 1
             };
-            return E_BUSY;
+            return Change::Unchanged(E_BUSY);
         }
-        self.service_result
+        Change::Over(self.service_result)
     }
     unsafe fn begin_load(&mut self, _: usize) {
         self.log.push("begin load");
@@ -382,5 +418,146 @@ fn a_job_runs_as_its_own_operation_and_leaves_it_at_its_end() {
         }
         assert_eq!(a.phase, 2);
         assert_eq!(s.op_now, 0, "the job's end leaves its operation");
+    }
+}
+
+#[test]
+fn services_are_swept_once_at_the_end_of_a_change_and_never_in_a_reload() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        for (op, sweeps) in [
+            (LIVE_UNLOAD | LIVE_MORE, 0),
+            (LIVE_RELOAD, 0),
+            (LIVE_UNLOAD, 1),
+        ] {
+            assert_eq!(job.queue(&mut o, op, b"mods/a.dkm\0".as_ptr()), OK);
+            while job.phase == 1 {
+                job.poll(&mut o);
+            }
+            assert_eq!((job.result, o.sweeps), (OK, sweeps), "op {op:#x}");
+        }
+        // a busy take-down holds the job, and its result stays that of the unload
+        o.sweep_busy = 2;
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, b"mods/a.dkm\0".as_ptr()), OK);
+        while job.phase == 1 {
+            job.poll(&mut o);
+        }
+        assert_eq!((job.result, o.sweeps), (OK, 4));
+    }
+}
+
+/// Run `op` on `o` to the end of the job.
+unsafe fn finish_job(job: &mut Job, o: &mut Script, op: u32) {
+    assert_eq!(job.queue(o, op, b"mods/a.dkm\0".as_ptr()), OK);
+    while job.phase == 1 {
+        job.poll(o);
+    }
+}
+
+#[test]
+fn a_job_of_an_apply_that_does_not_end_well_sweeps_as_the_last_one_does() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        o.refusal = Some(E_CARD_BUSY);
+        finish_job(&mut job, &mut o, LIVE_UNLOAD);
+        assert_eq!(
+            (job.result, o.sweeps),
+            (E_CARD_BUSY, 1),
+            "a refused last job"
+        );
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert_eq!(o.sweeps, 2, "a refused job ends the apply");
+        finish_job(&mut job, &mut o, LIVE_RELOAD);
+        assert_eq!(o.sweeps, 2, "a reload is no change of what is needed");
+        o.refusal = None;
+        o.quiesce_busy = u32::MAX;
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert_eq!(
+            (job.result, o.sweeps),
+            (E_BUSY, 3),
+            "a drain that did not end"
+        );
+    }
+}
+
+#[test]
+fn a_job_refused_at_queue_ends_the_apply_and_sweeps() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert_eq!((o.sweeps, job.pending()), (0, false), "more jobs follow");
+        // the module of the last job is gone: the queue refuses it, so no job runs
+        o.found = None;
+        o.sweep_busy = 1;
+        let path = b"mods/a.dkm\0".as_ptr();
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, path), E_NOT_FOUND);
+        while job.pending() {
+            job.poll(&mut o);
+        }
+        assert_eq!(o.sweeps, 2, "asked until the busy take-down is done");
+        assert_eq!((job.phase, job.result), (2, OK), "the last job stands");
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, path), E_NOT_FOUND);
+        assert!(!job.pending(), "no change is open any more");
+    }
+}
+
+#[test]
+fn nothing_is_swept_once_the_transport_plays() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    o.plays_at_end = true;
+    o.sweep_busy = u32::MAX;
+    unsafe { finish_job(&mut job, &mut o, LIVE_UNLOAD) };
+    assert_eq!((job.result, o.sweeps), (OK, 0));
+}
+
+#[test]
+fn a_removal_is_told_when_the_unload_happened() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        let path = b"mods/a.dkm\0".as_ptr();
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, path), OK);
+        assert!(o.told.is_empty(), "nothing has happened yet");
+        while job.phase == 1 {
+            job.poll(&mut o);
+        }
+        // an unload that is refused later removes nothing
+        o.refusal = Some(E_RELOAD_PLAYING);
+        finish_job(&mut job, &mut o, LIVE_UNLOAD);
+    }
+    assert_eq!(o.told, [b"mods/a.dkm".to_vec()]);
+}
+
+/// A service waits while the runtime changes modules: a live job that runs, and the gap after a job of several.
+#[test]
+fn a_live_change_is_a_pending_module_change_until_it_is_over() {
+    let mut o = Script::new();
+    let pending = || unsafe { crate::package::settings_reload::module_changes_pending() };
+    // the lifecycle is one static too (`o` holds its lock): nothing that an earlier test left on its way out
+    let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
+    unsafe {
+        crate::package::lifecycle::test_up(0, &[]);
+        let job = super::real::job();
+        *job = Job::new();
+        assert!(!pending());
+        assert_eq!(
+            job.queue(&mut o, LIVE_UNLOAD | LIVE_MORE, b"mods/a.dkm\0".as_ptr()),
+            OK
+        );
+        assert!(pending(), "a job runs");
+        while job.phase == 1 {
+            job.poll(&mut o);
+        }
+        assert!(pending(), "more jobs follow");
+        // the next one never comes: the passes of the runtime's poll end the wait
+        for _ in 0..Job::wait_passes() {
+            super::real::poll();
+        }
+        assert!(!pending());
+        *job = Job::new();
     }
 }

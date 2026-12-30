@@ -11,11 +11,8 @@ use patchkit::expr::{self, Env};
 use patchkit::link;
 use patchkit::module::{Library, Module};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
+mod common;
 
 fn rows_module(lib: &Library) -> &Module {
     lib.get("core/rows").expect("core/rows is in the library")
@@ -156,9 +153,7 @@ fn expected_row(
 
 #[test]
 fn the_row_expressions_match_an_independent_row_builder() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let rows = rows_module(&lib);
     let sections: Vec<_> = rows
         .manifest
@@ -230,9 +225,7 @@ fn the_row_expressions_match_an_independent_row_builder() {
 
 #[test]
 fn the_reference_and_bound_writes_move_every_reader_into_the_copy() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let rows = rows_module(&lib);
     for dev in stock_edit_devices(rows) {
         let write = |anchors: &str| {
@@ -412,9 +405,7 @@ fn run_pf_t2(
 
 #[test]
 fn an_added_code_answers_with_its_template_and_other_codes_are_kept() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     let templates = [0xd1, 0x20, 0x112];
     for dev in stock_edit_devices(m) {
@@ -438,9 +429,7 @@ fn an_added_code_answers_with_its_template_and_other_codes_are_kept() {
 
 #[test]
 fn an_edited_stock_code_answers_with_its_class() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     let templates = [0xd1, 0x20, 0x112];
     let edits = [(0x103, 0xd1), (0x20, 0)];
@@ -457,9 +446,7 @@ fn an_edited_stock_code_answers_with_its_class() {
 
 #[test]
 fn value_class_hook_only_remaps_codes_inside_its_reservation() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     let dev = m
         .manifest
@@ -516,21 +503,34 @@ fn value_class_hook_only_remaps_codes_inside_its_reservation() {
     }
 }
 
+/// The stubs the machine-hooks object calls: the firmware's memcpy and its default sound of a track.
+const COPY: u32 = 0x8200;
+const DEFAULT_SOUND: u32 = 0x8300;
+
+/// The externs of the machine-hooks object with `first` as the first run-time type.
+fn hook_externs(first: u32) -> BTreeMap<String, u64> {
+    [
+        ("_ts_first", first),
+        ("_ts_return", TAIL),
+        ("_ks_return", TAIL),
+        ("_ps_return", TAIL),
+        ("_pu_return", TAIL + 2),
+        ("_copy", COPY),
+        ("_default_sound", DEFAULT_SOUND),
+        ("_gn_stock", 64),
+        ("_gn_tail", TAIL),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), u64::from(v)))
+    .collect()
+}
+
 /// What `mf_track_type_store` of the machine-hooks object does for `byte` on `track`: the byte of the track in the type array afterwards (the array starts at `ARRAY`
 /// with `0xee` in every cell) and the register the firmware continues with (the track number in D0).
 fn run_track_type_store(m: &Module, dev: &str, first: u32, track: u32, byte: u8) -> (u8, u32) {
     const ARRAY: u32 = 0x8000;
     const SOURCE: u32 = 0x8100;
-    let externs = [
-        ("_ts_first", first as u64),
-        ("_ts_return", TAIL as u64),
-        ("_gn_stock", 64),
-        ("_gn_tail", TAIL as u64),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.to_string(), v))
-    .collect();
-    let l = linked(m, dev, "machine-hooks", &externs);
+    let l = linked(m, dev, "machine-hooks", &hook_externs(first));
     let mut ram = Ram(vec![0; 0x10000]);
     ram.0[BASE as usize..BASE as usize + l.image.len()].copy_from_slice(&l.image);
     ram.0[ARRAY as usize..ARRAY as usize + 12].fill(0xee);
@@ -553,11 +553,164 @@ fn run_track_type_store(m: &Module, dev: &str, first: u32, track: u32, byte: u8)
     (ram.read8(ARRAY + track).unwrap(), cpu.d[0])
 }
 
+/// What `mf_kit_sound` answers for a sound of `byte` on `track` when the sound loader it calls (A4, here a stub) answers `loaded`: the D0 byte the kit loader tests. The two
+/// arguments of the loader stay on the stack, as after the displaced `jsr`.
+fn run_kit_sound(m: &Module, dev: &str, first: u32, track: u32, byte: u8, loaded: u8) -> u8 {
+    const LOADER: u32 = 0x8000;
+    const SOUND: u32 = 0x8100;
+    const STORED: u32 = 0x8400;
+    let l = linked(m, dev, "machine-hooks", &hook_externs(first));
+    let mut ram = Ram(vec![0; 0x10000]);
+    ram.0[BASE as usize..BASE as usize + l.image.len()].copy_from_slice(&l.image);
+    // moveq #loaded,d0; rts
+    ram.0[LOADER as usize..LOADER as usize + 4].copy_from_slice(&[0x70, loaded, 0x4e, 0x75]);
+    ram.write8(SOUND + 0xa2, byte).unwrap();
+    let mut cpu = Cpu::new();
+    cpu.pc = l.symbols["mf_kit_sound"] as u32;
+    cpu.sr = 0x2700;
+    cpu.a[4] = LOADER;
+    cpu.d[2] = track;
+    cpu.d[3] = SOUND;
+    cpu.d[4] = STORED;
+    cpu.a[7] = 0xf000;
+    for _ in 0..30 {
+        if cpu.pc == TAIL {
+            break;
+        }
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.last_exception, None);
+    }
+    assert_eq!(cpu.pc, TAIL, "{dev} track {track} byte {byte:#x}");
+    assert_eq!(cpu.a[7], 0xf000 - 8, "the loader's two arguments");
+    assert_eq!(
+        (
+            ram.read32(cpu.a[7]).unwrap(),
+            ram.read32(cpu.a[7] + 4).unwrap()
+        ),
+        (SOUND, STORED)
+    );
+    assert_eq!((cpu.d[2], cpu.d[3]), (track, SOUND));
+    cpu.d[0] as u8
+}
+
+#[test]
+fn a_kit_load_fails_a_run_time_type_on_a_track_that_can_hold_none() {
+    let lib = common::library::committed_repo();
+    let m = rows_module(&lib);
+    let dev = m
+        .manifest
+        .object
+        .iter()
+        .find(|o| o.path.contains("machine-hooks"))
+        .and_then(|o| o.devices.first())
+        .unwrap();
+    // (track, type byte, the loader's answer, the answer the kit loader sees): the device's 8 digital tracks take any type
+    for (track, byte, loaded, answer) in [
+        (8, 64, 1, 0),
+        (11, 71, 1, 0),
+        (8, 44, 1, 1),
+        (9, 0, 1, 1),
+        (7, 64, 1, 1),
+        (0, 71, 1, 1),
+        (3, 5, 0, 0),
+        (9, 5, 0, 0),
+    ] {
+        assert_eq!(
+            run_kit_sound(m, dev, 64, track, byte, loaded),
+            answer,
+            "track {track} byte {byte:#x} loaded {loaded}"
+        );
+    }
+}
+
+/// What a paste hook (`entry`) calls for a source sound of `byte` pasted on `track`, with stubs for the firmware's memcpy and default sound: the call's address and its two
+/// first arguments. The hook returns to `back` with the displaced call's stack as it found it.
+fn run_paste(
+    m: &Module,
+    dev: &str,
+    entry: &str,
+    back: u32,
+    track: u32,
+    byte: u8,
+) -> (u32, u32, u32) {
+    const SP: u32 = 0xf000;
+    const FRAME: u32 = 0xe000;
+    const DST: u32 = 0x8100;
+    const SRC: u32 = 0x8600;
+    let l = linked(m, dev, "machine-hooks", &hook_externs(64));
+    let mut ram = Ram(vec![0; 0x10000]);
+    ram.0[BASE as usize..BASE as usize + l.image.len()].copy_from_slice(&l.image);
+    ram.write8(SRC + 0xa2, byte).unwrap();
+    for (at, v) in [
+        (SP, DST),
+        (SP + 4, SRC),
+        (SP + 8, 0x123),
+        (FRAME + 12, track),
+    ] {
+        ram.write32(at, v).unwrap();
+    }
+    let mut cpu = Cpu::new();
+    cpu.pc = l.symbols[entry] as u32;
+    cpu.sr = 0x2700;
+    cpu.a[6] = FRAME;
+    cpu.a[7] = SP;
+    let mut call = None;
+    for _ in 0..30 {
+        if cpu.pc == back {
+            break;
+        }
+        if cpu.pc == COPY || cpu.pc == DEFAULT_SOUND {
+            call = Some((
+                cpu.pc,
+                ram.read32(cpu.a[7] + 4).unwrap(),
+                ram.read32(cpu.a[7] + 8).unwrap(),
+            ));
+            // rts
+            cpu.pc = ram.read32(cpu.a[7]).unwrap();
+            cpu.a[7] += 4;
+            continue;
+        }
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.last_exception, None);
+    }
+    assert_eq!(cpu.pc, back, "{dev} {entry} track {track} byte {byte:#x}");
+    assert_eq!(cpu.a[7], SP, "the displaced call's arguments");
+    call.expect("the copy or the default sound")
+}
+
+#[test]
+fn a_paste_gives_the_default_sound_for_a_run_time_type_on_a_track_that_can_hold_none() {
+    let lib = common::library::committed_repo();
+    let m = rows_module(&lib);
+    let dev = m
+        .manifest
+        .object
+        .iter()
+        .find(|o| o.path.contains("machine-hooks"))
+        .and_then(|o| o.devices.first())
+        .unwrap();
+    for (entry, back) in [("mf_paste_sound", TAIL), ("mf_paste_sound_undo", TAIL + 2)] {
+        for (track, byte) in [(8, 64), (11, 71)] {
+            assert_eq!(
+                run_paste(m, dev, entry, back, track, byte),
+                (DEFAULT_SOUND, 0x8100, track),
+                "{entry} track {track} byte {byte}"
+            );
+        }
+        // a stock sound on an analog track, and ours on a digital track, are copied as stock does
+        for (track, byte) in [(8, 44), (9, 0), (7, 64), (0, 71)] {
+            assert_eq!(
+                run_paste(m, dev, entry, back, track, byte),
+                (COPY, 0x8100, 0x8600),
+                "{entry} track {track} byte {byte}"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_analog_track_never_takes_a_run_time_type_and_a_digital_track_takes_any() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     // the device whose machine-hooks object carries the guard (the one device that has one)
     let dev = m

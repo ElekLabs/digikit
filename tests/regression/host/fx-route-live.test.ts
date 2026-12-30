@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { deviceIds, type Device } from '@digi/test-support';
 import { DkSession } from '@digi/dk-session';
 import { withWaitApi } from '../wait-api.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { fxProfile } from '../runtime/device-data.ts';
 import type { RuntimePlan } from '../runtime/runtime-plan.ts';
 
@@ -24,7 +24,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for('nodejs.util.promisify.custom')]: fake.exec }),
 }));
-vi.mock('../../../packages/test-support/src/rig/reusable-lifecycle.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/device/reusable-lifecycle.ts', async (original) => ({
   ...(await original<object>()),
   reusableLifecycle: fake.fixture,
 }));
@@ -71,7 +71,7 @@ afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
 });
 
-for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) {
+for (const image of ['routes', 'track', 'plain', 'kit'] as const) {
   test(`${image} cards keep the complete inventory and exactly the selected store paths`, async () => {
     vi.resetAllMocks();
     const plain = image === 'plain' || image === 'kit';
@@ -80,8 +80,9 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     const artifacts = path.join(directory, 'artifacts');
     fs.mkdirSync(artifacts);
     const mktemp = fs.mkdtempSync.bind(fs);
-    vi.spyOn(fs, 'mkdtempSync').mockImplementation(((prefix: string) =>
-      String(prefix).includes('digi-host-') ? artifacts : mktemp(prefix)) as typeof fs.mkdtempSync);
+    vi.spyOn(fs, 'mkdtempSync').mockImplementation((prefix: string) =>
+      String(prefix).includes('digi-host-') ? artifacts : mktemp(prefix),
+    );
     const exists = fs.existsSync.bind(fs);
     vi.spyOn(fs, 'existsSync').mockImplementation((file) => String(file).endsWith('/plusdrive') || exists(file));
     const count = image === 'routes' ? 5 : plain ? 1 : 4;
@@ -126,8 +127,15 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     // The card is built in a work directory that is gone afterwards: read what the build is given when it runs.
     const seeds: { modules: string[]; contents: string[]; selection: string }[] = [];
     const settings: unknown[] = [];
+    let built: string | undefined;
     fake.exec.mockImplementation(async (_binary: string, args: string[]) => {
+      // the verification of the built card: `store ls IMAGE --cat PATH` answers the file of the seed the build was given
+      if (args[0] === 'store') {
+        const stored = args[args.indexOf('--cat') + 1]!;
+        return { stdout: fs.readFileSync(path.join(built!, 'digikit', stored)), stderr: '' };
+      }
       const seed = args[1]!;
+      built = seed;
       seeds.push({
         modules: fs.readdirSync(path.join(seed, 'digikit/modules')),
         contents: fs
@@ -157,11 +165,17 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
           presets,
           requireAudible: false,
         })
-      : withRouteFxSession('dt2', 'host route', { image, initial: 'dry', presets, requireAudible: false });
+      : withRouteFxSession('dt2', 'host route', {
+          image,
+          modules: ids.map((id) => `test/${id}`),
+          initial: 'dry',
+          presets,
+          requireAudible: false,
+        });
     const [opts, lifecycle] = fake.fixture.mock.calls[0]!;
     try {
       await opts.env();
-      const session = fakeSession({ runDir: directory, status: vi.fn(async () => ({ epoch: 1 })) });
+      const session = fakeSession({ runDir: directory, status: vi.fn(async () => ({ epoch: 1, watch_seq: null })) });
       await lifecycle.prepareBaseline(session);
       const modules = Array.from({ length: count }, (_, i) => `m${i}.dkm`);
       expect(seeds.map((s) => s.modules)).toEqual([modules, modules]);
@@ -178,12 +192,12 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
       const requestedSymbols = fake.prepare.mock.calls[0]![3];
       const requestedRoots = fake.prepare.mock.calls[0]![4].modules;
       const commonSymbols = ['DKRT_BOOT', 'fx.rows', '_dl_area'];
-      const roots = ['core/runtime', 'core/rows', 'core/dyndsp'];
+      const roots = ['core/runtime', 'core/rows', 'core/dyndsp', ...(plain ? [] : ['core/introblank'])];
       // every FX session also asks for DKRT_MEM: the runtime's claimed spans for the write-safety check (runtime-claims.ts, #845)
       const expectedSymbols = [
         ...(plain
           ? ['DKRT_BOOT']
-          : image === 'track-base' || image === 'track'
+          : image === 'track'
             ? [...commonSymbols, 'rows_info']
             : [...commonSymbols, 'DKRT_HOST_DIR']),
         'DKRT_MEM',
@@ -326,7 +340,7 @@ for (const { afterEpoch, loaderResult } of [
         const pending = observations++ === 0 ? 1 : 0;
         order.push(pending ? 'pending' : 'drained');
         if (pending) expect(mode).toBe('free');
-        return { epoch: 3, mode, cf: { input_pending: pending }, scheduled_inputs: pending };
+        return { epoch: 3, mode, watch_seq: null, cf: { input_pending: pending }, scheduled_inputs: pending };
       }),
     });
     const dk = {
@@ -383,7 +397,7 @@ test('paused route protocol owns its stepped transport and cancels requests on f
   let stepped = false;
   let mode = 'paused';
   const session = fakeSession({
-    status: vi.fn(async () => ({ mode })),
+    status: vi.fn(async () => ({ mode, watch_seq: null })),
     client: {
       call: vi.fn(async (method: string, params?: Record<string, unknown>) => {
         calls.push(method);

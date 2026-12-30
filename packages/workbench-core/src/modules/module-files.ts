@@ -1,5 +1,5 @@
 // A module's own files under data/<module id>/ on the card: path rules, list, put and remove.
-import { DkError, DkSession, hasCap } from '@digi/dk-session';
+import { DkError, DkSession, hasCap, isFolderEntry } from '@digi/dk-session';
 import type { DkEntry } from '@digi/dk-session';
 import { requireRuntime } from './card-store.ts';
 
@@ -30,7 +30,7 @@ export async function listModuleFiles(s: DkSession, moduleId: string): Promise<D
   const info = await s.info();
   requireRuntime(info);
   const all = hasCap(info, 'FOLDERS') ? await s.list(folder) : await s.list();
-  return all.filter((e) => e.path.startsWith(folder) && e.path.length > folder.length);
+  return all.filter((e) => e.path.startsWith(folder) && e.path.length > folder.length && !isFolderEntry(e));
 }
 
 /** Upload one file of a module and VERIFY it against the bytes sent (a mismatch is an error). */

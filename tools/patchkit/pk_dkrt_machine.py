@@ -24,10 +24,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools.coldfire import arena_safety  # noqa: E402
+from tools.control import emu_session as H  # noqa: E402
 from tools.control.digi_client import Emu  # noqa: E402
 from tools.device.dkproto import SETTINGS_SECTORS  # noqa: E402
 from tools.patchkit import hook_ab, pk_device, pk_hostdir  # noqa: E402
-from tools.patchkit import pk_harness as H  # noqa: E402
 from tools.patchkit.pk_dkrt import (  # noqa: E402
     ProofError,
 )
@@ -412,14 +412,14 @@ class Rig:
         # few hundred instructions on the key path still start the note in the same block
         emu.step(PRESS_OFFSET)
         emu.call("pcm.tap", action="capture", path=str(wav))
-        emu.button(H.button(TRIG1), True)
+        emu.button(self.s.key(TRIG1), True)
         if during is not None:
             during()
         # the key stays down for the whole capture: the engine's release would reach the two images a block apart (the
         # ColdFire code on the key path differs) and shape the tail by a few 1e-5; nothing time-dependent is left in the comparison
         emu.call("run_until", frames=trig_frame + NOTE_FRAMES)
         emu.call("pcm.tap", action="capture_stop")
-        emu.button(H.button(TRIG1), False)
+        emu.button(self.s.key(TRIG1), False)
         self.s.run_ms(50)
         self.s.health(f"note {self.tag}")
         return hook_ab.read_wav(wav)

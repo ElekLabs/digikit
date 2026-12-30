@@ -1,6 +1,7 @@
 //! A reload and a live load: the checks over the live set, the teardown and the load into the old record.
 use super::*;
 use crate::package::refusal_detail::*;
+use crate::package::reload::Change;
 
 #[test]
 fn a_reload_check_accepts_a_file_that_keeps_the_keys_and_changes_nothing() {
@@ -106,6 +107,19 @@ fn a_reload_check_runs_the_planner_over_the_live_set_with_the_file_in_the_old_sl
 }
 
 #[test]
+fn a_module_with_no_dsp_part_leaves_while_the_dsp_is_retained() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a();
+        let mut rt = adopt(&mut l, &[0]);
+        dsp::ds().phase = dsp::PH_RETAINED;
+        assert_eq!(rt.unload(0), Change::Over(OK));
+        assert_eq!(crate::package::records::module(0).used, 0);
+        dsp::ds().phase = dsp::PH_IDLE;
+    }
+}
+
+#[test]
 fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_gives_the_tick_back(
 ) {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
@@ -117,8 +131,10 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
         let unloads = crate::boot::info().unloads;
         // the job's quiesce stops the tick; the DSP stays retained: the unload is busy and takes nothing down
         assert_eq!(l.reload_quiesce(0), E_BUSY);
+        // the retained state holds this record: it has a range on the DSP
+        dsp::col().mod_len[0] = 256;
         dsp::ds().phase = dsp::PH_RETAINED;
-        assert_eq!(rt.unload(0), E_BUSY);
+        assert_eq!(rt.unload(0), Change::Unchanged(E_BUSY));
         assert_eq!(
             crate::boot::info().unloads,
             unloads,
@@ -136,7 +152,7 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
         assert_eq!(crate::package::entry::tick_of(0), base + 8);
         // and the teardown can be tried again: the DSP is free this time, `fini` and the undo run once
         dsp::ds().phase = dsp::PH_IDLE;
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         assert_eq!(
             crate::boot::info().unloads,
             unloads.wrapping_add(1),
@@ -154,9 +170,9 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
         // a teardown that was interrupted after `fini` ran does not run it again, and cannot give the tick back
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
-        l.torn[0] = TORN_TICK | TORN_FINI;
+        l.torn[0] = TORN_TICK | TORN_STOPPED;
         assert!(!l.reload_abort(0));
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         assert!(
             !l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))),
             "fini is not run twice"
@@ -183,7 +199,7 @@ fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
             l.m.files
                 .insert(PATH[..PATH.len() - 1].to_vec(), keyed_file(b'a', keys));
             assert_eq!(l.reload_check(0, PATH.as_ptr()), OK);
-            assert_eq!(rt.unload(0), OK);
+            assert_eq!(rt.unload(0), Change::Over(OK));
             assert_eq!(crate::package::records::module(0).used, 0);
             assert_eq!(rt.reload_load(0, PATH.as_ptr()), OK, "round {round}");
             row_loaded(0);
@@ -224,7 +240,7 @@ fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
         );
         // a reload is the only load after the boot: the same call in the closed phase through `load` is refused
         assert_eq!(l.load(PATH.as_ptr()), E_BOOT_ONLY);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         assert_eq!(
             rt.reload_load(PROVIDER_BASE, PATH.as_ptr()),
             E_NOT_FOUND,
@@ -264,7 +280,7 @@ fn a_reload_waits_for_commands_in_flight_and_two_blocks_after_it_closed_the_entr
             .iter()
             .any(|e| matches!(e, Ev::Fini(..)) || *e == Ev::Free(base)));
         // the teardown that follows finishes the record and clears the mask
-        assert_eq!(adopt(&mut l, &[0]).unload(0), OK);
+        assert_eq!(adopt(&mut l, &[0]).unload(0), Change::Over(OK));
         assert_eq!(l.torn[0], 0);
     }
 }
@@ -350,7 +366,7 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
             PATH[..PATH.len() - 1].to_vec(),
             keyed_file(b'a', &[1, 2, 5]),
         );
-        assert_eq!(adopt(&mut l, &[0, 1]).unload(0), OK);
+        assert_eq!(adopt(&mut l, &[0, 1]).unload(0), Change::Over(OK));
         let staged = l.m.stage(PATH.as_ptr()).unwrap();
         l.capture(
             0,
@@ -395,7 +411,7 @@ fn a_reload_load_checks_the_name_and_the_keys_of_the_bytes_it_loads() {
         let mut l = live_a();
         assert_eq!(l.reload_check(0, PATH.as_ptr()), OK);
         let mut rt = adopt(&mut l, &[0]);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         let table_before = l.tables.table(0).to_vec();
         // the file is replaced while the module drains: one that drops a key, one of another module, one whose table is gone
         let mut hollow = keyed_file(b'a', &[1, 2]);

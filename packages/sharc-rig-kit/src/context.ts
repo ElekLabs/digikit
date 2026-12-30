@@ -16,6 +16,7 @@ export const BLOCK_BP = 0xb9f0c0; // stands in for the tail of the block hook (t
 // byte addresses of the stand-ins (L2), one 4 KiB page each
 export const TYPE_CACHE = 0x20091000;
 export const FRAME = 0x20092000;
+export const FRAME_WORDS = 512; // 32-bit words of the Digitakt II frame copy (1,024 halfwords), as the stock DSP copies each block (finding 189)
 export const RECORDS = 0x20093000;
 export const OUT = 0x20098000;
 export const TABLE = 0x2009a000;

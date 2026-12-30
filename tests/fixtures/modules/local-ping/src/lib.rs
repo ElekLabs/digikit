@@ -12,7 +12,7 @@ use dkrt_svc_rt::dkrt_abi::provider::query_list::{
     ListItem, ListReply, ListRequest, LocalKind, Q_LIST, Q_OWN,
 };
 use dkrt_svc_rt::dkrt_abi::provider::{
-    name_hash, Consumer, ConsumerId, Provider, Query, State, Status, Ticker,
+    name_hash, Command, Consumer, ConsumerId, Provider, Query, State, Status, Ticker,
 };
 use dkrt_svc_rt::dkrt_sdk::{E_NOT_FOUND, E_RANGE, E_TOO_BIG};
 
@@ -32,6 +32,8 @@ pub const COUNTERS_LEN: usize = 12;
 
 /// The operation of the query that answers `count` (the state the part carries) as one big-endian word.
 pub const OP_COUNT: u32 = Q_OWN + 2;
+/// The operation of the command part: one more consumer is counted, and the new count is the reply (one big-endian word).
+pub const OP_ADVANCE: u32 = Q_OWN + 3;
 /// The layout of the bytes the state part exports: the count as one big-endian word. The number is no small one so that a test tells a layout from a count.
 pub const STATE_VERSION: u16 = 0x0107;
 
@@ -202,6 +204,19 @@ impl<C: CoreApi> Query<C> for LocalPing {
     }
 }
 
+impl<C: CoreApi> Command<C> for LocalPing {
+    fn command(&mut self, _core: &C, op: u32, _req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
+        if op != OP_ADVANCE {
+            return Err(E_NOT_FOUND);
+        }
+        // the room is checked first: a refusal leaves the count as it was
+        let out = reply.get_mut(..4).ok_or(E_TOO_BIG)?;
+        self.count += 1;
+        out.copy_from_slice(&self.count.to_be_bytes());
+        Ok(4)
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn local_ping_value() -> u32 {
     42
@@ -211,7 +226,7 @@ dkrt_svc_rt::service!(
     LocalPing,
     "local-ping",
     &[],
-    parts = [Tick, Query, State],
+    parts = [Tick, Query, Command, State],
     hooks = [],
     fills = [],
     exports = [("local_ping_value", local_ping_value)]

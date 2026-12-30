@@ -30,11 +30,17 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: sudo apt-get update && sudo apt-get install -y libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev libasound2-dev pkg-config flex bison texinfo clang make xz-utils
+      # The runner image lists Microsoft's package server, which we take nothing from; when it refuses a request, apt-get update fails the job.
+      - run: |
+          sudo rm -f $(grep -rl packages.microsoft.com /etc/apt/sources.list.d)
+          sudo apt-get update && sudo apt-get install -y libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev libasound2-dev pkg-config flex bison texinfo clang make xz-utils
       - uses: jdx/mise-action@v5.2.7
         with:
           install: false
       - run: mise install rust node pnpm "aqua:WebAssembly/binaryen"
+      # CI publishes the core objects and the objects index of a merge to the `objects` branch (ci.yml, jobs objects-publish and objects-index); the site build reads them from there
+      - name: Wait for the objects of this commit
+        run: node tools/nx/check-objects-published.mjs --wait 5400
       - uses: astral-sh/setup-uv@v10.3.3
       - run: rustup target add wasm32-unknown-unknown --toolchain 1.98.1
       - name: Fetch Rust crates
@@ -58,14 +64,21 @@ jobs:
         id: gcc-wasm
         with:
           path: .nx/cache
-          key: gcc-wasm-${{ runner.os }}-${{ hashFiles('tools/patchkit/gcc_wasm_*', 'tools/patchkit/gcc-wasm.lock.json', 'tools/patchkit/toolchain/pins.toml', 'tools/patchkit/pk_toolchains.py') }}
+          key: gcc-wasm-${{ runner.os }}-${{ hashFiles('tools/patchkit/gcc_wasm_*', 'tools/patchkit/compiler-store.mjs', 'tools/patchkit/compiler-release.mjs', 'tools/patchkit/process-claim.mjs', 'tools/patchkit/gcc-wasm.lock.json', 'tools/patchkit/toolchain/pins.toml', 'tools/patchkit/pk_toolchains.py') }}
       - run: pnpm nx:pilot run @digi/web:gcc-wasm-public
       - if: steps.gcc-wasm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
           path: .nx/cache
           key: ${{ steps.gcc-wasm.outputs.cache-primary-key }}
-      - run: pnpm --filter @digi/web build
+      # for module-compiler.yml, which publishes it when this recipe has no release yet
+      - uses: actions/upload-artifact@v4.6.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: module-compiler
+          path: dist/gcc-wasm
+      # through Nx, so the graph's dependsOn (the SDK docs from @digi/sdkdocs:docs) runs before the site build
+      - run: pnpm nx:pilot run @digi/web:build
         env:
           DIGI_SITE_ORIGIN: https://eleklabs.github.io
           DIGI_SITE_BASE: /digikit

@@ -4,7 +4,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use patchkit::module::{LibrarySource, ModuleKind, library_with};
+use patchkit_module::module::{LibrarySource, ModuleKind, library_with};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::ipc::Channel;
@@ -15,6 +15,7 @@ use dsp_fixture::{
 };
 use dsp_quality::Progress as RigProgress;
 
+pub(crate) mod baseline;
 pub(crate) mod target_fixture;
 
 use crate::state_dirs::StateDirs;

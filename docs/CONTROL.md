@@ -32,7 +32,7 @@ snapshot restores and reset reconstruction; it executes no SHARC engine. Its pat
 Startup flags are shared by both servers (`packages/emulator/control/src/cli.rs`): `--control`, `--no-control`, `--paused`,
 `--run-dir DIR`, `--card-image FILE` (with `--card-folder DIR`: the +Drive folder the image was built from; the firmware's changes are exported to it on exit; `--no-card-sync` turns the export off), `--device-folders` (one card folder per device, below), `--mirror-dir DIR` (the folder of the first loaded device), `--scenario NAME_OR_FILE`, `--report PATH`, `--no-audio` and the sharc,play
 flags. `--scenario` needs a sharc build.
-`digi-emud` alone takes two lifecycle flags (`packages/emulator/control/src/lifecycle.rs`): `--idle-exit SECS` quits after that long with no request (`dk:dev` passes 1200, so a kept daemon does not outlive its use), and `--exit-with-stdin` quits when stdin reaches end of file, so a daemon dies with the process that holds its stdin pipe (`spawnDaemon` passes both the pipe and the flag unless `exitWithParent: false`; a SIGKILLed test worker takes its daemon with it).
+`digi-emud` alone takes two lifecycle flags (`packages/emulator/control/src/lifecycle.rs`): `--idle-exit SECS|never` quits after that long with no request (a running job counts as a request; `dk:dev` passes 1200, so a kept daemon does not outlive its use), and `--exit-with-stdin` quits when stdin reaches end of file, so a daemon dies with the process that holds its stdin pipe (`spawnDaemon` passes both the pipe and the flag unless `exitWithParent: false`; a SIGKILLed test worker takes its daemon with it). A daemon started with neither flag (by hand, `mise run emu:serve`, `Emu.spawn`) idles out after 30 minutes and says so on stderr; `--idle-exit never` keeps it for good (`mise run emu:serve -- --idle-exit never`). Free running alone is not activity: to keep a free-running daemon with no client (for example to listen to its audio), pass `--idle-exit never` or a number of seconds.
 
 ## Command line
 
@@ -77,16 +77,17 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `inputs.recorded` | `recorded` | `call` |
 | `framebuffer.get` | `frame`, `frame_png`, `frame_hash` | `frame` |
 | `leds.get` | `leds` | `call` |
-| `mem.cf.peek`, `mem.cf.poke` | `peek32`, `poke32` | `call` |
+| `mem.cf.peek {addr, words?}`, `mem.cf.poke` | `peek32`, `poke32` | `call`; with `words` (1 to 4096) the answer is `{addr, values}`, the longwords from `addr` on |
 | `mem.cf.write {addr, hex}` | | `call` |
+| `mem.cf.sample {addrs, every, count}` | `memSample` (control-client) | `call`; a job: `count` reads of the longwords at `addrs`, one every `every` base-rate instructions (132000 a ms) from now, answered as `{addrs, samples: [{at, values}]}` |
 | `dev.reload {modules_dir?, swap_modules?, auto_no?, build?}` | | `call`; `mise run dk:dev` |
 | `runtime.maps {modules_dir?}` | | `call`; the workbench Log |
-| `card.overlay`, `card.export`, `card.load`, `card.status`, `card.folder`, `card.device_folder`, `card.sync`, `card.reset_overlay` | | `call` |
+| `card.overlay`, `card.export`, `card.load`, `card.status`, `card.folder`, `card.device_folder`, `card.sync`, `card.mirror_hold`, `card.reset_overlay` | | `call` |
 | `job.cancel` | | `call` |
 | `midi.in`, `midi.out` | `midi_in`, `midi_out` | `call` |
 | `midi.usb.in`, `midi.usb.out` | `usb_in`, `usb_out` | `call` |
 | `usb.bulk.in {bytes \| file, period?, connect?, zlp?}`, `usb.bulk.out {file?}`, `usb.ctrl {setup, setup_addr, call, send}`, `usb.phy {vbus?, run?}` | | `call` |
-| `flash.status`, `flash.read {offset, length}` | | `call`; `patchkit flash --emulator` |
+| `flash.status`, `flash.read {offset, length}` | | `call`; `patchkit-tools flash --emulator` |
 | `watchdog.config` | `watchdog` | `call` |
 | `cpu.exceptions` | `cpu_exceptions` | `call` |
 | `diagnostics` | | `call` |
@@ -94,7 +95,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `state.digest {arch?}` | `state_digest` | `call` |
 | `state.save {path}`, `state.load {path}` | `state_save`, `state_load` | `call` |
 | `pcm.tap` (`start`, `report`, `capture`, `capture_stop`) | `pcm_start`, `pcm_report` | `call` |
-| `cf.profile {enable?, core?}` | | `call`; only with the `cf-profile` feature (the workbench daemons have it) |
+| `cf.profile {enable?, core?, interval?, timing?, owner?}` | | `call`; only with the `cf-profile` feature (the workbench daemons have it) |
 | `sharc.profile {enable?}` | | `call`; only with the `sharc-profile` feature |
 | `sharc.tier_report {cov?, reset?}` | | `call`; needs a DSP session (the `sharc` feature) |
 | `dsp.peek` | `dsp_peek` | `call` |
@@ -104,7 +105,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `events.subscribe` | `events`, `subscribe`, `drain_events` | `events` |
 | `quit` | `quit` | `quit` |
 
-`cf.profile`: host time and PC samples of the ColdFire execution paths. `core` is `"main"` (default) or `"peer"`, the second ColdFire of a two-CPU board (Syntakt); `"peer"` is refused with "no peer CPU" where the runtime has none (decided by the device profile's `peer`), the cores are independent, and every answer names its `core`. The peer profile samples every instruction (exact counts, native kernels off while it runs; `host_ns` is 0) and adds `icount` (instructions since the profile started), `frames_raised`, `frames_taken`, `isr_instructions` and `isr_max` (frame handler entries and instructions since the profile started; `isr_max`, the largest run, since the core started), so wait time is the stepped instructions (the sum of the `paths` instructions) minus `isr_instructions` over the same window; `icount` is the core's own counter and is not that sum; `idle_pc` and `exit_pcs` stay empty. The recording is off until asked: `{enable: true}` starts it and clears the counters, `{enable: false}` stops and clears, without `enable` the call reads the counters since the start (all zero while it was never started). While off, the emulator does no timing and no sampling. The read has `restarts`: how many times a new runtime (firmware load, restart) re-armed this profile since the last `enable` call of `cf.profile`. The count is per profile. The new runtime counts from zero, so a count above 0 means the counters cover only the time since the last reload. A daemon built without the feature answers "built without cf-profile".
+`cf.profile`: host time and PC samples of the ColdFire execution paths. `core` is `"main"` (default) or `"peer"`, the second ColdFire of a two-CPU board (Syntakt); `"peer"` is refused with "no peer CPU" where the runtime has none (decided by the device profile's `peer`), the cores are independent, and every answer names its `core`. The peer profile samples every instruction (exact counts, native kernels off while it runs; `host_ns` is 0) and adds `icount` (instructions since the profile started), `frames_raised`, `frames_taken`, `isr_instructions` and `isr_max` (frame handler entries and instructions since the profile started; `isr_max`, the largest run, since the core started), so wait time is the stepped instructions (the sum of the `paths` instructions) minus `isr_instructions` over the same window; `icount` is the core's own counter and is not that sum; `idle_pc` and `exit_pcs` stay empty. The recording is off until asked: `{enable: true}` starts it and clears the counters (with `interval`, the instructions per PC sample, 1 to 1048576, default 64 on the main core and 1 on the peer, and `timing: false`, which leaves out `host_ns`, `fused` and `exit_pcs` and records only samples and instructions per path; the read reports both), `{enable: false}` stops and clears, without `enable` the call reads the counters since the start (all zero while it was never started). While off, the emulator does no timing and no sampling. The read has `enabled` (the profile was switched on and not off since), `owner` (the label of the `enable` call that started it, else null: a client that gives one can tell its own recording from another's, and leaves another's alone) and `restarts`: how many times a new runtime (firmware load, restart) re-armed this profile since the last `enable` call of `cf.profile`. The count is per profile. The new runtime counts from zero, so a count above 0 means the counters cover only the time since the last reload. A daemon built without the feature answers "built without cf-profile".
 
 `sharc.profile`: DSP execution counts as raw counters of the profile artifact `dk.profile/1` ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)). `{enable: true}` starts counting and clears the counts; `{enable: false}` stops and clears; without `enable` the call reads the counts since the start (an error says so when the counting is off). The answer: `clock` (`emu.sharc.insn`, unit `insn`, the sampling text), `blocks` (DSP blocks since the start), `icount` and `idle_skipped` (instructions executed and replayed by the idle skip since the start), `counted` (`fast`, `block`, `interpreted`: instructions each source counted), `engine_tiers` (the engine's own tier totals since the DSP worker started, not since the profile started: `fast`, `block` without the fast tier's, `interpreted`, `idle_skipped`, `traps`; all zero means the DSP ran nothing, a non-zero `traps` with a zero `counted` means it trapped) and `host` (the host cost of the DSP worker thread since the start, as `coupled-run` reads it for `dsp_thread_insns_per_audio_s`: `cpu_ns` thread CPU time, `cycles` and `insns` the OS's per-thread hardware counters, each null where the host has none, which is everything but macOS (a real 0 is sent as 0); the ColdFire thread's cost is not here, `cf.profile` has `host_ns` per path) and `raw`, a list of `{cpu: "sharc", addr, count, series: "pc"}` sorted by software PC. Two sources are added by PC: the dispatch profile of the fast and block tiers (a dispatch is credited whole to its entry PC, so a count at an entry PC covers the region that starts there) and the interpreter's per-PC counts (each instruction at its own PC). [O] `icount` and `idle_skipped` are engine totals; in the first DN2 run they did not reconcile with the sum of `counted` (a dispatch may be counted in two sources, and a chained dispatch is not counted), so read the per-PC counts as a ranking and per-block estimate, not as an exact total. It reads no EMUCLK or TCOUNT. The read has its own `restarts`: how many times a new runtime with a DSP session re-armed this profile after a firmware reload since the last `enable` call of `sharc.profile`. A daemon built without the feature answers "built without sharc-profile"; it implies the features `sharc` and `play` (a DSP and its audio output): `cargo build --release -p digi-control --bin digi-emud --features sharc-profile`.
 
@@ -113,8 +114,8 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 `job.cancel`: cancel the long job that runs: a cold boot (`firmware.load`, `restart`, a soft-reset boot), a card load, or `step`/`run_until`.
 Answers `{cancelled: kind|null}`; the cancelled call answers error 10 `cancelled`. After a cancelled `firmware.load {replace: true}` no firmware is loaded.
 
-`status.job` is `null` or `{kind: "boot"|"card"|"step"|"run_until"|"firmware.load", wall_seconds, phase?, progress?, icount?, card?}`; a boot names the `card` it loads (null: none).
-`progress` (0..1) is an estimate. A cold boot has `phase` "starting the DSP" with `progress: null` (a changed DSP section runs its cold start first), then "booting" with an estimated `progress`. `icount` restarts at 0 when a soft reset reboots the job. `status.boot` is gone.
+`status.job` is `null` or `{kind: "boot"|"card"|"step"|"run_until"|"firmware.load", wall_seconds, phase?, progress?, icount?, holder_advance?, card?}`; a boot names the `card` it loads (null: none).
+`progress` (0..1) is an estimate. A cold boot has `phase` "starting the DSP" with `progress: null` (a changed DSP section runs its cold start first; a stored initialised state is taken instead when there is one, and the phase is then skipped), then "booting" with an estimated `progress`. The `boot` object of a cold load's answer has `dsp_start_seconds` and `dsp_start_reused`. A boot whose snapshot entry another live process is booting has `phase` "waiting for another process's boot", `progress: null`, `icount` 0 and `holder_advance`, a count of how far that process's boot has advanced (the lock file's mtime in ms; it grows while that boot advances and stands still when it stalls; the waiter takes the boot over after 60 s without it and then `icount` moves). `holder_advance` is present only while waiting; it is not an instruction count, and a client that judges progress counts a change of it as movement. `icount` restarts at 0 when a soft reset reboots the job. `status.boot` is gone.
 
 `firmware.load {replace: true, dsp?}` chooses the DSP of the session it starts (the workbench's "DSP" tick): `dsp: false` boots ColdFire
 only (no DSP audio session; a device with a second CPU that runs a program gets the mailbox responder instead, so there is no peer audio and
@@ -282,12 +283,14 @@ The DIN input (`midi.in`) still keeps the one-instruction loop while bytes are q
 for the container area `0x80000..0x380000` (any other flash write runs the firmware's own code, as before) and keeps the result in a 16 MiB flash model that
 `hle_flash_read` also serves. `flash.status` is `{erases, programs, bytes}` since the boot; `flash.read` returns bytes of the model as hex (at most 4 MiB). At the
 soft reset after such a write the controller boots the container the guest wrote (`flash.booted` event, or `flash.invalid` when it does not read back as a
-firmware) instead of the image it had loaded. `patchkit flash STOCK.syx --emulator SOCKET` drives it (finding 75).
+firmware) instead of the image it had loaded. `patchkit-tools flash STOCK.syx --emulator SOCKET` drives it (finding 75).
 
 `status.flash_boot` records the guest flash that installed the current image. It contains `from_epoch` (the epoch
 before the flash reboot), `container_sha256` (the sealed flash container) and `syx_sha256` (the reconstructed
 boot image). An explicit firmware load clears the receipt. Desktop Workbench checks the receipt, the new boot
 epoch and firmware readiness when flashing or restoring the Emulator target. See [Patching](PATCHING.md#flash-the-desktop-emulator).
+
+Every reply carries `watch_seq`: with `DIGI_WRITE_WATCH_SEQ=1` the number of the running emulator among the process's (the `-N` of its write-watch log and summary), else null. A snapshot restore keeps it (the epoch moves, the emulator is the same); a load that builds an emulator takes the next number. The device-test rig counts emulators with it.
 
 `pcm.tap` needs an active native audio path. It works with a coupled SHARC session or the ColdFire peer audio path, including a headless peer session. `capture` and `capture_stop` have no wrapper.
 
@@ -321,7 +324,7 @@ same numbers). Each closed window is blended 50/50 into the shown value; a resto
 
 ## Events
 
-`halt`, `stall.end`, `underrun`, `session.changed`, `scenario.done`, `firmware.loaded` (`ok`, `seconds`), `mode`,
+`halt`, `stall.end`, `underrun`, `session.changed`, `scenario.done`, `firmware.loaded` (`ok`, `seconds`, and `dsp_start_seconds` and `dsp_start_reused` after a cold boot), `mode`,
 `guard`, `card.started`, `card.ready`, `card.error`, `idle` (`idle`: the idle gate stood the guest still or woke it).
 
 ## Error codes
@@ -350,7 +353,7 @@ running device's pending mirror pass into its own folder before the next device'
 `next_folder`: what the next load uses; `reload_needed`: `next_folder` is not `folder` yet. `card.folder_set {dir?, device?}` saves the choice for the loaded (or the named)
 device and returns `card.folder`'s answer; no `dir` goes back to `plus_drive/<device>/`. A device without a path filesystem (the DN2) mirrors to the new folder at once (files of the
 new folder that differ from the card's store are replaced, the old ones go to the backup); a device whose card is built from the folder (the DT2) takes it at the next load
-(`restart` builds the card again from the folder in use). `card.sync` mirrors now and returns the same as `card.folder`. `card.device_folder {device}` returns `{folder}`: the folder a load of that device builds its card from (the choice, the launcher's, else `plus_drive/<device>/`), null when it is missing or holds nothing the card takes; the desktop seeds the card of a new workspace from it. Details: docs/plans/card-folder.md.
+(`restart` builds the card again from the folder in use). `card.sync` mirrors now and returns the same as `card.folder`. The mirror passes on its own when the quiet period (emulated time) has run out, or at once while the guest stands still (paused or not running); `card.mirror_hold {hold}` stops those passes until released, for a test that must see a change waiting (a device switch, `card.sync` and quit still flush). The hold belongs to the connection that set it: it is released when that connection closes, and a load or soft reset clears it. A pass whose host write failed (a full disk, a locked folder) is tried again on a wall-time backoff (1 s doubling to 30 s, 8 passes), paused or not; a pass that could not read the guest's store waits for the guest to run. `card.device_folder {device}` returns `{folder}`: the folder a load of that device builds its card from (the choice, the launcher's, else `plus_drive/<device>/`), null when it is missing or holds nothing the card takes; the desktop seeds the card of a new workspace from it. Details: docs/plans/card-folder.md.
 
 `card.load {dir, sync?, export_out?}` builds a card from `dir` (a `plus_drive/dt2/`-style folder: docs/SAMPLES.md) and also records `dir` as the card's +Drive folder. The same holds for a card given at start with `--card-image` and `--card-folder` (`mise run workbench` passes both; `sync` is on unless `--no-card-sync`). `card.export` and the quit export use the running device's `[card]` layout (found by the base firmware's hash). `card.export {dir?, out?, prune?}` brings
 that folder (or `dir`) up to date with what the firmware wrote to the card: files of the path filesystem by name in the

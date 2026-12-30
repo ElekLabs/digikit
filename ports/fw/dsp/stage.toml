@@ -1,0 +1,596 @@
+# stage: the functions that the stage profile sums into parts (devices/<stem>-chain.toml `[[chain.stage.part]]`, docs/design/stage-profile.md).
+# One row per sharcdb function that carries the weight of a block (finding 231) on DT2 1.17 and DN2 1.12; the DSP blobs of DT2 1.16 and DN2 1.11 are
+# byte-identical (finding 53), so one list serves all four images. Each anchor covers the whole function: `len` is its span in bytes, because the
+# profile credits counts to addresses inside it (a count belongs to the function that holds its address), not only to the entry.
+# Names follow <cpu>.<subsystem>.<kind>.<name>; a row with one `rule` serves both devices (the same function by relocation-insensitive hash).
+# Evidence: the function list of the stage profile (static: call edges, hashes and call sites in the sharcdb of both images) and its second check
+# against the image bytes; both are [D] (read once). A doc that says "role open" is a function whose stage is placed by its callers only; one that says
+# "counted as" names a function that several stages call. Nothing here changes a module: `codegen = false`.
+
+[[fn]]
+name = "dsp.stage.fn.frame_driver"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "4cc8a46bca990a7bd883d1784307a9cd72aa828a1ae846977e337fbc5c54c010", offset = 0x0, len = 5266 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "55a5d8458350a1b67249f5aca8d49a4692d9ab5886fd12d95c259479f83ce780", offset = 0x0, len = 3786 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[frame] The frame orchestrator: copies the frame, calls every stage driver (DT2 call target of the block handler 1c75d8; DN2 called by the block handler 1c9e76). (DN2 1c2712 DT2 1c2b24)"
+
+[[fn]]
+name = "dsp.stage.fn.track_unpack"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "d2c02a587786f9ee328897985095c271ff1c5b65f289224e435968ea4b5d3f00", offset = 0x0, len = 1944 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[frame] The per-track unpack (same function as dsp.voice.fn.track_unpack), twice inside the frame orchestrator's loops. (DT2 1c24e9)"
+
+[[fn]]
+name = "dsp.stage.fn.frame_records"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "82c372f89c394f4ec323537daf54e69ad7ec773f5917f401557cb52c362bdd65", offset = 0x0, len = 408 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[frame] Per-block setup of two global records (R4 = 0x252730 and 0x252908; two calls each of the pitch rate function and the record setup, then a 16-step blend). Not a copy helper (second check). (DT2 1c29fd)"
+
+[[fn]]
+name = "dsp.stage.fn.frame_record_setup"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "aa39e68064b59b55adc61c2a1c20af96f16e82e63401373e18df8e51fa17b681", offset = 0x0, len = 290 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[frame] Record setup called twice by frame_records; its tail 1c53c5 to 1c5576 is part of it. Role open. (DT2 1c5334)"
+
+[[fn]]
+name = "dsp.stage.fn.block_head"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "65c7ebdfe23c9a760bc6077a912e16c0474c182ee9849925cb0c10af0689f984", offset = 0x0, len = 788 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[frame] DN2 root block handler (a data code pointer): five calls of the link part before the call to the frame orchestrator, the q31 converter and the block tail after. Its counted instructions are before the frame call, so frame input. (DN2 1c9e76)"
+
+[[fn]]
+name = "dsp.stage.fn.block_head_link"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "4bb3b7830995f828b6c5e2b6276d359b68babdd3a7fa28f226e0dd89f20a72f6", offset = 0x0, len = 126 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[frame] DN2 link part, five calls from the block handler before the frame call: frame input, not output. (DN2 1c9d00)"
+
+[[fn]]
+name = "dsp.stage.fn.voice_driver"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "09fe195e8b260c0e03e917b6430ae3f7ccc952741729580632f7b97e3bc007cc", offset = 0x0, len = 6404 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0x0, len = 7044 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] The voice-loop driver. Between its stage calls it holds the filter and chain dispatch loops (single dispatches credited to their entry), so its self cost cannot be split between voice, filter and chain by address; counted whole as voice. the driver's own loops hold voice, filter and chain dispatch; the stage of its self cost is open. (DN2 1c8ef1 DT2 1c642a)"
+
+[[fn]]
+name = "dsp.stage.fn.voice_driver_ool"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "22b13d0e50f46e4ff422032cd7be2d34b0b9cc01f657c69d0dfb86867ba785fa", offset = 0x0, len = 1196 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] Out-of-line section of the DT2 voice driver (pan and mix loop, three stage calls); it is no function of its own, so it takes the driver's part. (DT2 1c71ec)"
+
+[[fn]]
+name = "dsp.stage.fn.pitch_rate"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "cde28a2337489409b8747ca089c47c092ab074c739846bd44896f61b1fee94c4", offset = 0x0, len = 502 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] Semitone to rate conversion (clips to [60, 64], scales by 1/12, calls powf and log). Called from the voice driver and from the frame records. called from the voice driver (3 sites) and from the frame records (2 sites); the split needs call counts. (DT2 1c4afe)"
+
+[[fn]]
+name = "dsp.stage.fn.voice_render"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "830c02524f18d34629acb569a92d052d66f23c9ab260ac27ef8e4a9869c22fd2", offset = 0x0, len = 356 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] The per-voice render function (anchor dsp.voice.fn.render_entry on DT2); called from the voice driver. (DT2 1c4ecf)"
+
+[[fn]]
+name = "dsp.stage.fn.fm_osc_a"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "d7e627638b3f301786059d3fca2a189006fafcc7c015ac3dba984ab42f81837c", offset = 0x0, len = 508 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] FM oscillator; 24 call sites in fm_tone_body. (DN2 1c3911)"
+
+[[fn]]
+name = "dsp.stage.fn.fm_osc_b"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "c1d352ea9d10299866f966134065b3a1051a33e311c7c2a4144f1e02268497e8", offset = 0x0, len = 652 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] FM oscillator; 18 call sites in fm_tone_body. (DN2 1c37b4)"
+
+[[fn]]
+name = "dsp.stage.fn.fm_osc_c"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "62e26c592448b1e096b06164adb447f5192a2ec9ea5aef485b100a0cf43b4ace", offset = 0x0, len = 606 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] FM oscillator; 6 call sites in fm_tone_body. (DN2 1c35a7)"
+
+[[fn]]
+name = "dsp.stage.fn.fm_tone_engine"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "1789b957b1601beba2654afb6649d1c26f954611c5f0adc1d964ff4b33ddc675", offset = 0x0, len = 1558 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] The FM TONE engine (finding 53); fm_tone_body is its tail. (DN2 1c54c7)"
+
+[[fn]]
+name = "dsp.stage.fn.fm_tone_body"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "ed0f8fa39260f63830ef1069b69baa958151d6db6111cf340b4fdb237c6d7b4a", offset = 0x0, len = 7458 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] Tail of fm_tone_engine, where the FM oscillator calls are. (DN2 1c57d2)"
+
+[[fn]]
+name = "dsp.stage.fn.fm_engine_helper"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "b1c04681cf6f4fc4ff74832505696be447fa4528b6a91b1fc0bc6d87cf6ff4bc", offset = 0x0, len = 1136 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] Engine helper called by the voice driver; role open. role open, caller is the voice driver. (DN2 1c4f04)"
+
+[[fn]]
+name = "dsp.stage.fn.fm_decimator"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "537f82b4da94422f6ffb1663763ba6e17600e9f5b993e258870ae08f358e6b00", offset = 0x0, len = 544 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[voice] The span of this function holds the FM TONE decimator (64 to 32, the loop of b82728 with hot block b8276c, 16 calls from the voice driver and 2 from the master by the static estimate; finding 53). Counted whole as voice. the loop of b82728 (64 to 32), called by the voice driver and twice by the master. (DN2 b826c8)"
+
+[[fn]]
+name = "dsp.stage.fn.filter_process"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "a848fafc850e85b27c9b578d7ffb227637ad3a06d494491950491066d37379ac", offset = 0x0, len = 508 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[filter] The filter process, identical on both devices (called only by the voice driver; second check by hash). (DN2 b82342 DT2 1cdbb2)"
+
+[[fn]]
+name = "dsp.stage.fn.filter_coef"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "ab0b0379d85c6f6db61c46cebe4a705b60eb3f10068cd81b65d932945913dc39", offset = 0x0, len = 340 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[filter] The filter coefficient function, identical on both devices (divides through the float divide). (DN2 b82096 DT2 1cd906)"
+
+[[fn]]
+name = "dsp.stage.fn.saturator"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "95283a0fec918601cc2c72b2351184f0e5eb7d2f881873273c6a41404d8ec2ea", offset = 0x0, len = 436 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[chain] The saturator (anchor dsp.voice.fn.overdrive on DT2). DT2: two call sites in the master mix and two in the voice driver; counted as chain, the split needs a trace. DT2 calls it twice from the master and twice from the voice driver; the split needs a trace. (DN2 1cdb56 DT2 1cb3d8)"
+
+[[fn]]
+name = "dsp.stage.fn.gain_stage"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "114679288698acb0c7c3106f77fc7afe6fee15a6d5f8eea0dc5f1e5b950489c8", offset = 0x0, len = 474 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[chain] The gain and envelope segment player (anchor voice.fn.gain_stage on DN2); DN2 also calls it from the WAVETONE engine. DN2 also calls it from the WAVETONE engine. (DN2 b80345 DT2 1cbb57)"
+
+[[fn]]
+name = "dsp.stage.fn.gain_stage_tail"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "2d8ef0123dd97d0b28c65637dc6392643d705eb60d6c5c627348e0814db845f1", offset = 0x0, len = 552 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[chain] Out-of-line tail of gain_stage (the linear-ramp multiply, segment kind 5); no function of its own. (DN2 b80432 DT2 1cbc44)"
+
+[[fn]]
+name = "dsp.stage.fn.held_sample"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "b7d705e4101e795bf3bbe4cc8adcf0e8aef65e71d63c6822593d7c855ee6baf6", offset = 0x0, len = 626 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "258a7c4a33ee4c175f4481fbad38e64715315146aef6f1fd9ee406b9428f57c0", offset = 0x0, len = 218 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[chain] The held-sample (sample-rate reducer) stage; on DN2 this span holds the stage entered at b8265b. (DN2 b8258f DT2 1cdecb)"
+
+[[fn]]
+name = "dsp.stage.fn.level"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "7cb2e56b587600a04d8d3876f254fa6fc326af68e6d6e8c7741517e316640dec", offset = 0x0, len = 232 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[chain] The level stage (block copy and fill), identical on both devices. (DN2 b8251b DT2 1cdd8b)"
+
+[[fn]]
+name = "dsp.stage.fn.sends_driver"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "8806eacb543930a20626d50e5e9b7fe6cb477d75b2bb40ac84204b1b64d6e800", offset = 0x0, len = 3534 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "fa1a20f99b38800e86908e78c57bf944edd86a45b60ed6f20fe24c7fe19e9c44", offset = 0x0, len = 3502 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] The sends driver: calls the three FX entries. (DN2 1c1738 DT2 1c18a6)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_a_entry"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "8ebaf4f50d03bab7840ac337690e4777dcd25f09c7b8bdaabaac407ebb62d965", offset = 0x0, len = 292 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "8c38c71193135c6f8a1fbaea59bee92da7f2492878f003eab7731550f5b4a0ef", offset = 0x0, len = 292 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree A entry (chorus by finding 53; unit identity open). chorus by finding 53; unit identity open. (DN2 b84d5c DT2 b82680)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_a_body"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "eff7a829a370442c74a1f5bec767a986ddd90d7d77bfa5b57b4f0e9d2960f7db", offset = 0x0, len = 460 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree A body; called by the entry. (DN2 b84b39 DT2 b8245d)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_a_part"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "af10cd9ca02a30d4fdf46c6af55770d6a2d32587d6c98d1d37672198b0d78fd7", offset = 0x0, len = 508 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree A part. (DN2 b84a3b DT2 b8235f)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_a_part2"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "675f5f21a75fb5df77bf7ed32aeeb1ece8bdcb2578c95384623d3a334c839c61", offset = 0x0, len = 290 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree A part (DN2 only). (DN2 b84ccb)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_b_part_1"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "ce38c77e80e2541357ee7533c269bd340c6286f1e2de6708b5b0b397b5e30119", offset = 0x0, len = 996 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree B part (delay by finding 53; unit identity open). delay by finding 53; unit identity open. (DN2 b84099 DT2 b819bd)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_b_part_2"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "3b24d943dca93c1f3388c9efc786cbe7bfebb944c668a71d9a07a98b776a568c", offset = 0x0, len = 590 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree B part. (DN2 b83f72 DT2 b81896)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_b_part_3"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "401f775974bd87e3a6e6f7a11ee0ce1b6b29a1ecd7bb20b2936d295a0c56ae82", offset = 0x0, len = 430 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree B part. (DN2 b8428b DT2 b81baf)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_b_part_4"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "a7809051ec7bdeaad0810b98709aff35a37b4d092d986f10c5a566ffc5f96af9", offset = 0x0, len = 786 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree B part; calls the 64-bit divide. (DN2 b84604 DT2 b81f28)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_b_lead"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "660f610728a1a7e15f2cfcd74d03a7eb2d7f38bf66a8b764595ac5c5ee2c3772", offset = 0x0, len = 636 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree B lead-in (the sends driver calls an address inside the next span). (DN2 b8478d DT2 b820b1)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_c_part_1"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "cba0b9fba9cec3b2eca1bc1f5a8d946013d164f183fb189675e4193ff3586f8a", offset = 0x0, len = 3164 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree C part (reverb by finding 53; unit identity open). reverb by finding 53; unit identity open. (DN2 b82d1a DT2 b8063e)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_c_entry"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "5dd821041878a2ae0f9261c5647b262ad39e68ac3ced11affc2cbd7b5c8b05a5", offset = 0x0, len = 276 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree C entry span (the sends driver calls an address inside it). (DN2 b836ac DT2 b80fd0)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_c_part_2"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "c050f33c8a23a6a099eb4afc6b766ea3236901363567aafc71b773548bcd11f1", offset = 0x0, len = 402 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree C part. (DN2 b82c39 DT2 b8055d)"
+
+[[fn]]
+name = "dsp.stage.fn.fx_c_part_3"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "6d23f3a9fda2968a0b29fce0e6e10a53f8226af7ffb9032e0f683ba9548e3ca1", offset = 0x0, len = 78 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[sends] FX tree C part. (DN2 b829f0 DT2 b80314)"
+
+[[fn]]
+name = "dsp.stage.fn.master_mix"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "f8858e9860e4b5ec810b5f452283c08e7b3121684a47434acd0f48b08a9f4296", offset = 0x0, len = 1920 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "cd922cc4821f7d3912560bd7e559ebe263957a4e55d8a784b0ce16bf06dd7454", offset = 0x0, len = 1566 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] The master mix (anchor dsp.fx.fn.send); its out-of-line tail is master_mix_tail. (DN2 1c1f1e DT2 1c207b)"
+
+[[fn]]
+name = "dsp.stage.fn.master_mix_tail"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "a7ddc0d2ee8924922058e30425e374a94ced8079061d870a8d3c4b07eb357e06", offset = 0x0, len = 734 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "6973717132eece53a3fe622afb3cb3c78bf88858acb24fa4f5e167736538c1de", offset = 0x0, len = 702 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] Out-of-line tail of the master mix (six conditional jumps in, ten jumps back); no function of its own. (DN2 1c22de DT2 1c238a)"
+
+[[fn]]
+name = "dsp.stage.fn.dynamics_entry"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "11b6b01ec4c4d518223820928b282ce4b4881e51a16121f22b14b0b9f964375f", offset = 0x0, len = 270 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] Entry of the master dynamics chain (same function on both devices). (DN2 b85396 DT2 b82cba)"
+
+[[fn]]
+name = "dsp.stage.fn.dynamics_tree"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "23454ff602e1b580688be21e611e3cddfa1fb2694375d0256ce308ad47a9445f", offset = 0x0, len = 314 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] Master dynamics body (calls powf and log). (DT2 b828f7)"
+
+[[fn]]
+name = "dsp.stage.fn.dynamics_part"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "558b9a06889efa1262f39efd15dc716be394300ab9e17a40ca4cdf7ff36f0750", offset = 0x0, len = 250 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] Master dynamics part (same function on both devices). (DN2 b80c6e DT2 1cc44e)"
+
+[[fn]]
+name = "dsp.stage.fn.dynamics_lead"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "f177b804b4e75b11dc0af158c447d4a79c5640af32f653bfe5c18aa6a44b27d2", offset = 0x0, len = 146 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] Master dynamics lead-in (same function on both devices). (DN2 b8541d DT2 b82d41)"
+
+[[fn]]
+name = "dsp.stage.fn.master_part_a"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "2b80009e5ea23b87a89e23135d99da6972f61f46b9732ef2eb2562347157f891", offset = 0x0, len = 662 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] DN2 master part called twice by the master mix; role open. role open. (DN2 1cdc30)"
+
+[[fn]]
+name = "dsp.stage.fn.master_part_b"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "20645edbdae0af80e7b307fecb8414db27a711a30eca5eb9555819461b352ce2", offset = 0x0, len = 326 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] DN2 master part called twice by the master mix; role open. role open. (DN2 1c6664)"
+
+[[fn]]
+name = "dsp.stage.fn.master_part_c"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "59c035c46e8f82d33161e5857db6dc1ae81c802b33a021d00b3b8140b46894f3", offset = 0x0, len = 370 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] DN2 master part called by the dynamics entry; role open. (DN2 b852d2)"
+
+[[fn]]
+name = "dsp.stage.fn.master_part_e"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "8f1ad74ca9b42d217889153b36335fbb64be782dae7f1355aa0127bb4959a74d", offset = 0x0, len = 404 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[master] DN2 master part called by the dynamics entry; role open. (DN2 b85111)"
+
+[[fn]]
+name = "dsp.stage.fn.usb_pack"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "f655334b2b27aeb74d092173c38b33a5c4139f14353968fbfa5b0ee79c387f92", offset = 0x0, len = 656 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[output] DT2: last call of the frame orchestrator; role (USB out) not verified. role open. (DT2 1c28b5)"
+
+[[fn]]
+name = "dsp.stage.fn.post_master"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "06bffd968e77307e81a2dafe2b0cff6bcec4f84c01e60a827306fd6b92b9d783", offset = 0x0, len = 504 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[output] DT2: called after the master mix (all track buses); role not verified. role open. (DT2 1c14e7)"
+
+[[fn]]
+name = "dsp.stage.fn.post_out"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "0655a833019771f60976478adc8625fad9fec2879dc1156c2fc50d621cea2974", offset = 0x0, len = 1418 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[output] DN2 post-master function (includes the USB pack), called by the frame orchestrator. (DN2 1c244d)"
+
+[[fn]]
+name = "dsp.stage.fn.block_tail"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "64b66b0db31c9fe533e67c75374b1041e22aae334bc3cd8743a491ab2448ecde", offset = 0x0, len = 534 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[output] The block tail, after the frame call of the block handler (anchor dsp.link.site.block_tail inside). (DN2 1c9d6b DT2 1c74cd)"
+
+[[fn]]
+name = "dsp.stage.fn.powf"
+cpu = "sharc"
+rule = { kind = "sharc_func", reloc_hash = "094ebac730c38f292aea184005efd44c498a331aa2fe62238e7daecc2dafe2b2", offset = 0x0, len = 610 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] powf, 22 call sites in voice, frame, master and more; same function on both devices. (DN2 1c0c76 DT2 1c0d68)"
+
+[[fn]]
+name = "dsp.stage.fn.powf_tail"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "ae990fc1a63b81550ff7b630ce59e438dfc25b3feb5a5c4ece5594372c5741c1", offset = 0x0, len = 224 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] Tail of powf (DT2). (DT2 1c0e99)"
+
+[[fn]]
+name = "dsp.stage.fn.log"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "2424cacf2fb60f5e5f1f684fe67905a269dbf983402eb1c4ba48e8e0e31f5e93", offset = 0x0, len = 288 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] The natural logarithm routine (entries 1c0c36, 1c0c40, 1c0c46); the function starts with a NOP at the DT2 address. (DT2 1c0c3f)"
+
+[[fn]]
+name = "dsp.stage.fn.divide"
+cpu = "sharc"
+rule.dn2 = { kind = "sharc_func", reloc_hash = "ba8e8c8eb78f578b72098686e6687ec77dabc3905143c1f079e72e50f0610e23", offset = 0x0, len = 374 }
+rule.dt2 = { kind = "sharc_func", reloc_hash = "72debec91caf409bf463a783603b2070972ced0269fad211721bc1af6016040f", offset = 0x0, len = 222 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] Float divide, 50 or more call sites in all stages. (DN2 1c06ba DT2 1c06ba)"
+
+[[fn]]
+name = "dsp.stage.fn.divide64"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "dd894b3bc0e59b8de397a0d0a7f682081a2ae7afa8c23b6903e6f0e145b9a8fa", offset = 0x0, len = 248 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] DT2: tail of the shared 64-bit divide and modulo helper; callers in frame, voice and delay. (DT2 b88ef4)"
+
+[[fn]]
+name = "dsp.stage.fn.divide64_tail"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "3fb621b55a01031db35ce6119ccada96c8de43a24d73826abc9c62ede186b086", offset = 0x0, len = 122 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] DN2: tail of the shared 64-bit divide and modulo helper. (DN2 b88ec8)"
+
+[[fn]]
+name = "dsp.stage.fn.first_order_process"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "4c955337b83a3e3266fe4db9ac9463ba1deaec2a105d5fe4e5a465ce833984ac", ordinal = 1, offset = 0x0, len = 106 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] DN2 block first-order recurrence wrapper (anchor dsp.voice.fn.first_order_process), called by the voice driver and twice by FX tree A. (DN2 b80c39)"
+
+[[fn]]
+name = "dsp.stage.fn.first_order_step"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "23db9148a1dd7eccae9615dbfc992d9cbd89daab92bd2598e23778c147aa5165", offset = 0x0, len = 66 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] DN2 single-pole recurrence called by first_order_process and the master dynamics part. (DN2 b809f2)"
+
+[[fn]]
+name = "dsp.stage.fn.biquad"
+cpu = "sharc"
+devices = ["dn2"]
+rule = { kind = "sharc_func", reloc_hash = "5f4828e4b6fae3efee58feacb6f9006c792f26ef295df5a98e9965ee5de34d73", offset = 0x0, len = 256 }
+mark = "D"
+codegen = false
+users = ["packages/dkprof"]
+doc = "[maths] DN2 block biquad (anchor dsp.voice.fn.uy_process), called by voice, reverb and delay. (DN2 b81368)"

@@ -1,11 +1,12 @@
 import type { DkSession } from '@digi/dk-session';
-import type { Device, DspMode, Session } from '@digi/test-support';
+import type { Device, DspMode } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import type { bootInfo } from './guest-mailbox.ts';
 import type { cardView, storeList } from './card-store.ts';
 import type { SelRecord } from './card-record.ts';
 import type { CardSpec } from './card-spec.ts';
 import type { uploadStore } from './device-data.ts';
-import type { PatchedSession, RuntimeCase, TestRuntime } from '../test-runtime.ts';
+import type { PatchedSession, RuntimeCase, TestRuntime } from '@digi/test-support/device/test-runtime';
 import type { PatchSet } from './devices.ts';
 import type { PatchExec, PreparedRuntimePlan, RuntimePlan } from './runtime-plan.ts';
 import type { runtimeSafety } from './write-safety.ts';

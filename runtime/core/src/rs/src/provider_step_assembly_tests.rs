@@ -14,6 +14,8 @@ fn words() -> [u32; 2] {
 
 #[test]
 fn a_step_counts_one_entry_and_its_act_finds_the_owner_idle() {
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
     dk_svc_stop();
     let _instance = dk_svc_start().expect("the instance of local-step starts");
     // SAFETY: the test is the only task

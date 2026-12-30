@@ -1,10 +1,13 @@
 // The USB bulk link of the desktop app: the host's `ports.bulk` (the Tauri commands of `bulk_port.rs`, nusb) as a `BulkLink` of the TypeScript
 // protocol client (packages/dk-session/src/bulk.ts), shaped like midi-transport.ts. The native side moves whole frames and starts no process.
 import { SysExReplyLink, type BulkCandidate, type BulkLink } from '@digi/dk-session';
-import type { BulkHost } from './host';
+import type { BulkHost } from './host.ts';
 
 export class TauriBulkLink implements BulkLink {
-  private constructor(private readonly bulk: BulkHost) {}
+  private readonly bulk: BulkHost;
+  private constructor(bulk: BulkHost) {
+    this.bulk = bulk;
+  }
 
   /** The devices on the bus that offer the bulk interface (usb-fast loaded): `id` is `bus:address`. Their USB serial strings are the same: the nonce handshake tells which is ours. */
   static candidates = async (bulk: BulkHost): Promise<BulkCandidate[]> =>

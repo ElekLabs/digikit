@@ -12,3 +12,6 @@ description = "Open a shared library and look up its symbols (dlopen/dlsym, Load
 [lib]
 name = "dynlib"
 crate-type = ["rlib"]
+
+[lints]
+workspace = true

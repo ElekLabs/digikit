@@ -20,6 +20,8 @@ import {
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { AuditionTarget } from './Audition';
+import { errorText } from '@digi/error-text';
+import { settled } from '@digi/workbench-core/ui/settled.ts';
 
 type Script = { name: string; text: string };
 type TargetReport = Awaited<ReturnType<typeof runEffectTargetTest>>;
@@ -28,7 +30,6 @@ type Takes = NonNullable<TargetReport['takes']>;
 /** The name the journal recorded for the original project's slot. */
 const originalName = (left: { originalSlot: number; slots: { slot: number; name: string }[] }) =>
   left.slots.find((entry) => entry.slot === left.originalSlot)?.name;
-const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 function stepLabel(step: TargetStep): string {
   switch (step.action) {
@@ -56,7 +57,7 @@ export default function TargetTest(props: {
   source: CaptureSource;
   module: string;
   busy: boolean;
-  beginOperation(): (() => void) | undefined;
+  beginOperation(): ((failed?: boolean) => void) | undefined;
   renderTakes(takes: Takes): JSX.Element;
   /** Transfer's view and install of the connected device; without it the device's setup is not checked. */
   provision?: ProvisionPort;
@@ -67,7 +68,7 @@ export default function TargetTest(props: {
     try {
       return { scripts: (await props.target.listScenarios?.(props.module)) ?? [] };
     } catch (cause) {
-      return { scripts: [], error: `Target scripts failed to list. ${message(cause)}` };
+      return { scripts: [], error: `Target scripts failed to list. ${errorText(cause)}` };
     }
   });
   const [selected, setSelected] = createSignal('0');
@@ -98,7 +99,7 @@ export default function TargetTest(props: {
         const plan = planProvision(rows, [...flow.ids, props.module]);
         return plan.ok ? { ...plan, ids: flow.ids, carrier: flow.carrier } : plan;
       } catch (cause) {
-        return { ok: false as const, error: `Device modules failed to read. ${message(cause)}` };
+        return { ok: false as const, error: `Device modules failed to read. ${errorText(cause)}` };
       }
     },
   );
@@ -106,7 +107,7 @@ export default function TargetTest(props: {
   const setupReady = () =>
     !props.provision ||
     (() => {
-      const plan = setup();
+      const plan = settled(setup);
       return !!plan?.ok && plan.needed.length === 0;
     })();
   const [artifacts, setArtifacts] = createSignal<TargetArtifacts>();
@@ -120,12 +121,12 @@ export default function TargetTest(props: {
   const [error, setError] = createSignal('');
   let input!: HTMLInputElement;
 
-  const scripts = () => catalog()?.scripts ?? [];
+  const scripts = () => settled(catalog)?.scripts ?? [];
   const scenario = createMemo(() => {
     const script = selected() === 'file' ? opened() : scripts()[Number(selected())];
     if (!script) {
-      if (selected() !== 'file' && !catalog.loading && !catalog()?.error)
-        return { parsed: defaultSendScenario(props.module) };
+      const listed = settled(catalog);
+      if (selected() !== 'file' && listed && !listed.error) return { parsed: defaultSendScenario(props.module) };
       return;
     }
     try {
@@ -134,7 +135,7 @@ export default function TargetTest(props: {
         throw new Error(`Select ${parsed.module} to run this script. The selected module is ${props.module}.`);
       return { parsed };
     } catch (cause) {
-      return { error: `${script.name} · ${message(cause)}` };
+      return { error: `${script.name} · ${errorText(cause)}` };
     }
   });
   // Slots are 1 to 128 on the device's own screens; the flow takes them 0-based.
@@ -142,15 +143,18 @@ export default function TargetTest(props: {
   // Empty: the flow picks the highest empty slot; a typed slot must be valid (the flow refuses an occupied one).
   const slotValid = () => !keep() || testSlot().trim() === '' || slot(testSlot().trim()) !== undefined;
   // The current project has a slot of its own that the flow can save to.
-  const saveable = () => (original()?.slot ?? -1) >= 0;
+  const saveable = () => (settled(original)?.slot ?? -1) >= 0;
   const canRun = () =>
     setupReady() &&
+    !setup.loading &&
+    !original.loading &&
+    pending.state === 'ready' &&
     !provisioning() &&
     !!scenario()?.parsed &&
     slotValid() &&
     saveable() &&
     saved() &&
-    !pending() &&
+    !settled(pending) &&
     !props.busy &&
     !reading();
 
@@ -174,7 +178,7 @@ export default function TargetTest(props: {
       const text = await file.text();
       if (!lifetime.signal.aborted) setOpened({ name: file.name, text });
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Could not open script. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Could not open script. ${errorText(cause)}`);
     } finally {
       if (!lifetime.signal.aborted) setReading(false);
     }
@@ -188,7 +192,7 @@ export default function TargetTest(props: {
       setError('This host cannot run target test checks.');
       return;
     }
-    const flow = setup();
+    const flow = settled(setup);
     const projectCarrier = flow?.ok ? flow.carrier : undefined;
     if (!projectCarrier) {
       setError('Project service module not found. The library is not readable here.');
@@ -214,7 +218,6 @@ export default function TargetTest(props: {
         source: props.source,
         devices: registry,
         checkTakes,
-        midi: props.target.midi,
         publish: props.target.publishRun && { port: props.target.publishRun, onArtifacts: setArtifacts },
         project: {
           plan: { keep: keep(), testSlot: chosen, saveApproved: true, projectCarrier },
@@ -236,12 +239,12 @@ export default function TargetTest(props: {
       });
       if (!signal.aborted) setReport(result);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(message(cause));
+      if (!lifetime.signal.aborted) setError(errorText(cause));
     } finally {
       batch(() => {
         setRunning(false);
         setNotice(undefined);
-        release();
+        release(!!error());
       });
       void recheckPending();
       void recheckOriginal();
@@ -250,7 +253,7 @@ export default function TargetTest(props: {
 
   async function install() {
     const port = props.provision;
-    const plan = setup();
+    const plan = settled(setup);
     if (!port || !plan?.ok || !plan.needed.length) return;
     const release = props.beginOperation();
     if (!release) return;
@@ -259,11 +262,11 @@ export default function TargetTest(props: {
     try {
       await provision(port, [...plan.ids, props.module], plan.needed);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Device setup failed. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Device setup failed. ${errorText(cause)}`);
     } finally {
       batch(() => {
         setProvisioning(false);
-        release();
+        release(!!error());
       });
       void recheckSetup();
       void recheckPending();
@@ -283,12 +286,12 @@ export default function TargetTest(props: {
         onNotice: setNotice,
       });
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Restoring the original project failed. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Restoring the original project failed. ${errorText(cause)}`);
     } finally {
       batch(() => {
         setRestoring(false);
         setNotice(undefined);
-        release();
+        release(!!error());
       });
       void recheckPending();
       void recheckOriginal();
@@ -306,7 +309,7 @@ export default function TargetTest(props: {
         `${stem}-target-test.json`,
       );
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Saving the target report failed. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Saving the target report failed. ${errorText(cause)}`);
     }
   }
 
@@ -367,7 +370,7 @@ export default function TargetTest(props: {
       <Show when={catalog.loading || reading()}>
         <p role="status">{reading() ? 'Opening target script…' : 'Finding module target scripts…'}</p>
       </Show>
-      <Show when={catalog()?.error}>
+      <Show when={settled(catalog)?.error}>
         {(reason) => (
           <p class="dsp-fail" role="alert">
             {reason()}
@@ -381,7 +384,10 @@ export default function TargetTest(props: {
           </p>
         )}
       </Show>
-      <Show when={setup()}>
+      <Show when={setup.state === 'pending'}>
+        <p role="status">Checking device modules…</p>
+      </Show>
+      <Show when={settled(setup)}>
         {(plan) => (
           <Show
             when={plan().ok ? (plan() as { needed: ProvisionNeed[] }).needed : undefined}
@@ -404,7 +410,7 @@ export default function TargetTest(props: {
                   <button
                     type="button"
                     class="btn sm"
-                    disabled={props.busy || provisioning() || running()}
+                    disabled={props.busy || provisioning() || running() || setup.loading}
                     onClick={() => void install()}
                   >
                     {provisioning() ? 'Installing…' : 'Install and restart'}
@@ -415,7 +421,7 @@ export default function TargetTest(props: {
           </Show>
         )}
       </Show>
-      <Show when={pending()}>
+      <Show when={settled(pending)}>
         {(left) => (
           <div class="dsp-actions dsp-run">
             <p role="alert" class="dsp-fail">
@@ -423,7 +429,12 @@ export default function TargetTest(props: {
               {left().testSlot >= 0 ? `the test project (slot ${left().testSlot + 1})` : 'its new test project'} on a{' '}
               {left().device}. Your original project is {projectLabel(left().originalSlot, originalName(left()))}.
             </p>
-            <button type="button" class="btn sm" disabled={props.busy || restoring()} onClick={() => void restore()}>
+            <button
+              type="button"
+              class="btn sm"
+              disabled={props.busy || restoring() || pending.loading}
+              onClick={() => void restore()}
+            >
               Restore original project {projectLabel(left().originalSlot, originalName(left()))}
             </button>
           </div>
@@ -471,13 +482,13 @@ export default function TargetTest(props: {
         </Show>
         <p>
           Current project (loaded on the device):{' '}
-          {original.loading
+          {original.state === 'pending'
             ? '…'
-            : original() === undefined
+            : settled(original) === undefined
               ? 'not readable'
-              : original()!.slot < 0
+              : settled(original)!.slot < 0
                 ? 'none saved'
-                : projectLabel(original()!.slot, original()!.name)}
+                : projectLabel(settled(original)!.slot, settled(original)!.name)}
         </p>
       </div>
       <Show when={keep()}>
@@ -488,11 +499,11 @@ export default function TargetTest(props: {
           <input
             type="checkbox"
             checked={saved()}
-            disabled={!scenario()?.parsed || !saveable() || props.busy || reading()}
+            disabled={!scenario()?.parsed || !saveable() || original.loading || props.busy || reading()}
             onChange={(event) => setSaved(event.currentTarget.checked)}
           />
           {saveable()
-            ? `Save project ${original()!.slot + 1} ${original()!.name ?? ''} first, then run the test`
+            ? `Save project ${settled(original)!.slot + 1} ${settled(original)!.name ?? ''} first, then run the test`
             : 'Save the current project first'}
         </label>
         <button type="button" class="btn sm" disabled={!canRun()} onClick={() => void run()}>
@@ -552,7 +563,7 @@ export default function TargetTest(props: {
                       <button
                         type="button"
                         onClick={() =>
-                          void open()(folder().split(/[\\/]/).pop() ?? '').catch((cause) => setError(message(cause)))
+                          void open()(folder().split(/[\\/]/).pop() ?? '').catch((cause) => setError(errorText(cause)))
                         }
                       >
                         Open Report Folder

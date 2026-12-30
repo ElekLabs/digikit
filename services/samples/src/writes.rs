@@ -17,7 +17,7 @@ use dkrt_abi::dsp::PH_IDLE;
 use dkrt_abi::link::{LinkResult, Owner, Stream, Ticket};
 use dkrt_sdk::sample_tracks::{Strack, TRACKS};
 
-use crate::tracks::CLIENTS;
+use crate::pool_size::CLIENTS;
 
 /// The table slots: one per client, and the stock-slot track table (`crate::stock`) last.
 pub(crate) const SLOTS: usize = CLIENTS + 1;

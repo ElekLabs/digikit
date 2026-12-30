@@ -5,7 +5,7 @@
 // Host tests: packages/dk-session/tests/log-names.test.ts.
 import type { AddrMapJson, DkProf, LoadTableJson } from './dkprof.ts';
 import type { AddrNamer } from './runtime-log.ts';
-import { DkError } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import { CAP } from './gen_proto.ts';
 import { HOST_DIR_SYMBOL, hostAddress } from './host-directory.ts';
 

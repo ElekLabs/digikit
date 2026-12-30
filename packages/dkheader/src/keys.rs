@@ -57,27 +57,33 @@ pub(crate) fn groups_ok(body: &[u8], count: usize) -> Result<(), HeaderError> {
     Ok(())
 }
 
+/// Key group `g` of the `KEYS` payload `body` of `count` groups (the items `PackageHeader::items(tag::KEYS)` gives, or a copy of them): its service, local kind and keys.
+/// `body` is a checked payload (`groups_ok`).
+pub fn group_in(body: &[u8], count: usize, g: usize) -> Option<GroupRef<'_>> {
+    if g >= count {
+        return None;
+    }
+    let mut at = 0usize;
+    let mut k = 0;
+    while k < g {
+        at += GROUP_HEAD + 4 * u32_at(body, at + 8) as usize;
+        k += 1;
+    }
+    let nk = u32_at(body, at + 8) as usize;
+    Some(GroupRef {
+        service: u32_at(body, at),
+        kind: u32_at(body, at + 4),
+        keys: KeyList {
+            bytes: &body[at + GROUP_HEAD..at + GROUP_HEAD + 4 * nk],
+        },
+    })
+}
+
 impl<'a> PackageHeader<'a> {
     /// Key group `g`: its service, local kind and keys.
     pub fn group_ref(&self, g: usize) -> Option<GroupRef<'a>> {
         let (n, body) = self.entry(tag::KEYS)?;
-        if g >= n {
-            return None;
-        }
-        let mut at = 0usize;
-        let mut k = 0;
-        while k < g {
-            at += GROUP_HEAD + 4 * u32_at(body, at + 8) as usize;
-            k += 1;
-        }
-        let nk = u32_at(body, at + 8) as usize;
-        Some(GroupRef {
-            service: u32_at(body, at),
-            kind: u32_at(body, at + 4),
-            keys: KeyList {
-                bytes: &body[at + GROUP_HEAD..at + GROUP_HEAD + 4 * nk],
-            },
-        })
+        group_in(body, n, g)
     }
 
     /// Whether the module provides `key` for the local kind `kind` of `service`.

@@ -10,3 +10,6 @@ path = "src/lib.rs"
 
 [dev-dependencies]
 dkheader = { path = "../../../packages/dkheader" }
+
+[lints]
+workspace = true

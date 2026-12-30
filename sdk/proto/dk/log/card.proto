@@ -1,0 +1,65 @@
+// The card, its guard and the settings record. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+message CardCheck {
+  option (dk.log_id) = 2;
+  uint32 state = 1;
+  uint32 first_nonblank = 2;
+  uint32 hash = 3;
+  uint32 read_errors = 4;
+  uint32 sectors = 5;
+}
+
+message Upload {
+  option (dk.log_id) = 7;
+  uint32 cmd = 1;
+  uint32 status = 2;
+  uint32 card_writes = 3;
+}
+
+message CardRefused {
+  option (dk.log_id) = 13;
+  uint32 sector = 1;
+  uint32 bytes = 2;
+  uint32 reason = 3;
+  uint32 card_state = 4;
+}
+
+// the settings record was read at the boot (`state` 0 none valid, 1 a copy loaded, 2 a copy is damaged and the other one was taken)
+// state 4: the settings store is off (arg 3 holds the store's status: the older store reaches into the settings area, or its headers do not read)
+message SettingsLoad {
+  option (dk.log_id) = 32;
+  uint32 state = 1;
+  uint32 copy = 2;
+  uint32 seq = 3;
+  uint32 used = 4;
+  uint32 entries = 5;
+}
+
+// the settings record was written to the copy that was not current (`result` 0 or a negative code)
+message SettingsWrite {
+  option (dk.log_id) = 33;
+  uint32 copy = 1;
+  uint32 seq = 2;
+  uint32 used = 3;
+  uint32 result = 4;
+}
+
+// core/card-guard refused a request to the firmware's eMMC block write or erase (error level; the runtime raises it from its tick, at most one per wait of five seconds, for all refusals since the last event):
+// the sector and the length in sectors of the LAST refused request, its writer class and kind (class | kind << 8: class 0 stock, 1 runtime; kind 0 write, 1 erase) and the totals of
+// refused writes and refused erases since boot. Nothing is shown on the device screen (docs/plans/card-write-guard.md).
+message CardGuardRefused {
+  option (dk.log_id) = 58;
+  uint32 sector = 1;
+  uint32 sectors = 2;
+  uint32 class = 3 [(dk.bits) = 8];
+  uint32 kind = 4 [(dk.bits) = 8];
+  uint32 refused_writes = 5;
+  uint32 refused_erases = 6;
+}

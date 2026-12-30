@@ -21,13 +21,22 @@ const projects: {
   readAudit?: boolean;
 }[] = readdirSync(join(root, 'vitest.host'))
   .filter((f) => f.endsWith('.json'))
-  .sort()
+  .toSorted()
   .map((f) => JSON.parse(readFileSync(join(root, 'vitest.host', f), 'utf8')));
 
 export default defineConfig({
   root,
   test: {
     maxWorkers: 1,
+    // A gate run (DIGI_TRACE_DIR) keeps the per-test timings: <trace dir>/junit/vitest-host-<pid>.xml (docs/TESTING.md "Per-test timings").
+    ...(process.env.DIGI_TRACE_DIR
+      ? {
+          reporters: [
+            'default',
+            ['junit', { outputFile: `${process.env.DIGI_TRACE_DIR}/junit/vitest-host-${process.pid}.xml` }],
+          ],
+        }
+      : {}),
     // desktop-host: the Solid client build (the server build runs no effects), for the tests of reactive code
     projects: projects.map(
       (p: {
@@ -44,24 +53,13 @@ export default defineConfig({
       }) => ({
         // desktop-host compiles the .tsx files its tests render (a page, a view) with Solid.
         ...(p.solid ? { plugins: [solid()] } : {}),
-        // Module tests reach workspace packages by path.
+        // Workspace packages resolve through the tsconfig `paths` of the nearest tsconfig (the one owner of the mappings, shared with tsc and lint).
         resolve: {
-          alias: {
-            '@digi/dkbs': fileURLToPath(new URL('packages/dkbs/src/index.ts', import.meta.url)),
-            '@digi/signal': fileURLToPath(new URL('packages/signal/src/index.ts', import.meta.url)),
-            '@digi/target': fileURLToPath(new URL('packages/target/src/index.ts', import.meta.url)),
-            '@digi/dkglyph/build': fileURLToPath(new URL('packages/dkglyph/src/build.ts', import.meta.url)),
-            '@digi/dkglyph': fileURLToPath(new URL('packages/dkglyph/src/index.ts', import.meta.url)),
-            '@digi/test-support/c-harness': fileURLToPath(
-              new URL('packages/test-support/src/c-harness.ts', import.meta.url),
-            ),
-            '@digi/sharc-rig-kit/suite': fileURLToPath(new URL('packages/sharc-rig-kit/src/suite.ts', import.meta.url)),
-            '@digi/sharc-rig-kit': fileURLToPath(new URL('packages/sharc-rig-kit/src/index.ts', import.meta.url)),
-            // the aliases of the project's tsconfig (paths), relative to the repository root
-            ...Object.fromEntries(
-              Object.entries(p.alias ?? {}).map(([k, v]) => [k, fileURLToPath(new URL(v, import.meta.url))]),
-            ),
-          },
+          tsconfigPaths: true,
+          // runtime-only aliases a tsconfig cannot hold (a file swap), relative to the repository root
+          alias: Object.fromEntries(
+            Object.entries(p.alias ?? {}).map(([k, v]) => [k, fileURLToPath(new URL(v, import.meta.url))]),
+          ),
           ...(p.conditions ? { conditions: p.conditions } : {}),
         },
         ...(p.conditions ? { ssr: { resolve: { conditions: p.conditions } } } : {}),
@@ -76,7 +74,13 @@ export default defineConfig({
           ...(p.solid ? { environment: 'node' } : {}),
           root: fileURLToPath(new URL(p.dir, import.meta.url)),
           include: [p.include],
-          exclude: [...configDefaults.exclude, '**/*.device.test.ts', ...(p.exclude ?? [])],
+          // A contract test runs once, in the `contract` project (vitest.host/contract.json), wherever it sits.
+          exclude: [
+            ...configDefaults.exclude,
+            '**/*.device.test.ts',
+            ...(p.name === 'contract' ? [] : ['**/*.contract.test.ts']),
+            ...(p.exclude ?? []),
+          ],
           // Unit projects keep the 5 s default. An integration project (real packing, simulations, wasm) names a hang guard
           // in its JSON: real work under machine load, a hang guard, not a speed assertion. Its hooks get the same limit unless it names a hookTimeout.
           testTimeout: p.testTimeout ?? 5000,

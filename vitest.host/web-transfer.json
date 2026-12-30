@@ -2,6 +2,7 @@
   "name": "web-transfer",
   "dir": "apps/web",
   "include": "tests/*.test.ts",
+  "solid": true,
   "exclude": [
     "tests/*.wasm.test.ts"
   ]

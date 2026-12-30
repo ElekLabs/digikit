@@ -1,5 +1,14 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/project-manager",
-  "implicitDependencies": ["core/services/project", "dkrt-svc-project"]
+  "implicitDependencies": ["core/services/project", "dkrt-svc-project"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/project-manager.device.test.ts"],
+        "modules": ["core/services/project"],
+        "devices": ["dn2"]
+      }
+    ]
+  }
 }

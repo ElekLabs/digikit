@@ -24,7 +24,7 @@ read from CAPACITY.
 - [x] `pk_capacity.py`, `pk_conform.py` read the device files; stock DSP busy counts in `devices/cycle-factors.json`; dyndsp voice rows tested
       against `machine_rows`; DN2 keeps the L2 cache range out (30e9c6d9).
 - [x] The fit rule exists once, in `dkrt-fit` (web: `pk_fit`; tools: `patchkit fit`); `dkfit.ts`, `dkfit.py` and their tests are gone (46b7bb98).
-- [x] `[limits.format]`: the loader's format limits generated into dkheader, Python, TypeScript and C (`sdk/include/dk/gen/limits.h`); tests that
+- [x] `[limits.format]`: the loader's format limits generated into dkheader, Python, TypeScript and C (`sdk/include/dk/shared/limits.h`); tests that
       tested themselves removed (73013d5d, c1e49779).
 - [x] `patchkit gen --check` runs in the gate and in `test:changed` (c1e49779).
 

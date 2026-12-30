@@ -10,7 +10,7 @@ import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/dev
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import type { DkSession } from '@digi/dk-session';
 import type { Device } from '@digi/test-support';
 
@@ -107,13 +107,16 @@ for (const device of selectDevices(devicesOf(hasUsbBulk))) {
       return rt;
     };
     /** Run until the module's job has enabled the interface (usb_bulk_enable returned) and slept. */
+    const restartDelay = (portDeclaration(device, FIRMWARE[device]).anchor ?? []).filter((x) => x.name === 'cf.usb.value.restart_delay');
     const enabled = async (rt: TestRuntime) => {
+      expect(restartDelay.length, 'the restart delay anchor').toBe(1);
       for (let i = 0; i < 100; i++) {
         await rt.ui.wait({ ms: 100, why: SETTLE });
         const s = await echoStatus(rt);
-        if (s.steps >= 1) return s;
+        // the enable at boot restarts the firmware's USB, and a second enable is refused until that is over
+        if (s.steps >= 1 && (await word(rt, restartDelay[0]!.addr as number)) === 0) return s;
       }
-      throw new Error('the module never ran its first step');
+      throw new Error('the module never ran its first step, or the USB restart of its enable never ended');
     };
     const connect = () => planSymbol(kit.plan, 'usb_bulk_connect');
     const hold = async (rt: TestRuntime, mode: number) =>
@@ -451,9 +454,7 @@ for (const device of selectDevices(devicesOf(hasUsbBulk))) {
       await enabled(rt);
       const { disable, run } = sessionKit(rt);
       const restarts = () => word(rt, planSymbol(kit.plan, 'usb_bulk_restarts'));
-      const anchors = (portDeclaration(device, FIRMWARE[device]).anchor ?? []).filter((a) => a.name === 'cf.usb.value.restart_delay');
-      expect(anchors.length, 'the restart delay anchor').toBe(1);
-      const delayAddr = anchors[0]!.addr as number;
+      const delayAddr = restartDelay[0]!.addr as number;
       const setDelay = (value: number) => rpc(rt.session, 'mem.cf.poke', { addr: delayAddr, value });
       const reenable = async (want: number) => {
         expect((await usb(rt, (dk) => dk.request(ECHO_CMD + 2))).status, 'reenable').toBe(0);

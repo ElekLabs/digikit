@@ -1,5 +1,6 @@
 import { soundMenuFacts, type Device } from '@digi/test-support';
-import { stableFrameHash, type Rt } from './panel-waits.ts';
+import type { Rt } from './panel-waits.ts';
+import { moveCursor } from './menu-cursor.ts';
 import { soundWord, viewChanged, type ViewWatch } from './machine-list.ts';
 import type { FirmwareView } from '@digi/dk-session';
 
@@ -27,11 +28,9 @@ export async function initTrackSounds(
       if (guard >= 4) throw new Error('the main screen does not come back');
       await rt.ui.tap(facts.cancelKey, { until: changed });
     }
-    await rt.ui.tap(facts.openKey, { held: facts.openHeld, until: changed });
-    await stableFrameHash(rt);
-    for (let i = 0; i < facts.initRow; i++) await rt.ui.tap(facts.nextKey, { until: { drained: true } });
-    await rt.ui.tap(facts.confirmKey, { until: changed }); // the confirm window of INIT TRACK SOUND
-    await stableFrameHash(rt);
+    await rt.ui.tap(facts.openKey, { held: facts.openHeld, until: { view: 'sound_menu' } });
+    await moveCursor(rt, facts.initRow); // the INIT TRACK SOUND row: each press ends on the row the menu reports
+    await rt.ui.tap(facts.confirmKey, { until: { view: 'confirm' } }); // the confirm window of INIT TRACK SOUND
     await rt.ui.tap(facts.confirmKey, {
       until: {
         state: () => Promise.all(facts.resetIndices.map(({ index }) => soundWord(rt, device, track, index))),

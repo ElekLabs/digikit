@@ -1,0 +1,10 @@
+// Loops that each fit in a run but not nested: the run stops at its budget.
+fn generate(ctx: ctx) -> bools {
+  let n = 0;
+  for a in 0..128 {
+    for b in 0..128 {
+      for c in 0..128 { n += 1; }
+    }
+  }
+  return ctx.none();
+}

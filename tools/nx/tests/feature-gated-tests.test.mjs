@@ -42,8 +42,8 @@ describe('features a test command enables', () => {
   };
 
   it('adds default and what a named feature forwards to inside the crate', () => {
-    expect([...closure(['profile'], table)].sort()).toEqual(['play', 'profile', 'sharc']);
-    expect([...featuresOfCommand('cargo nextest run -p c --features profile', 'c', table)].sort()).toEqual([
+    expect([...closure(['profile'], table)].toSorted()).toEqual(['play', 'profile', 'sharc']);
+    expect([...featuresOfCommand('cargo nextest run -p c --features profile', 'c', table)].toSorted()).toEqual([
       'default',
       'play',
       'profile',
@@ -70,7 +70,7 @@ describe('judge', () => {
     expect(r.fail).toBe(true);
     expect(r.out).toHaveLength(1);
     expect(r.out[0]).toMatch(
-      /^src\/lib\.rs:712: .*"sharc" of c.*TEST_FEATURES in tools\/nx\/cargo\.mjs \(\{ 'c': 'sharc' \}\)/,
+      /^src\/lib\.rs:712: .*"sharc" of c.*rust-tests\.metadata\.features in the project\.json of c/,
     );
   });
 

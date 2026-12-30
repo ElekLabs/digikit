@@ -1,0 +1,14 @@
+{
+  "machines": {
+    "looped": 0,
+    "of": 12
+  },
+  "sequencer": {
+    "looped": 0,
+    "of": 7
+  },
+  "shortcuts": {
+    "looped": 2,
+    "of": 8
+  }
+}

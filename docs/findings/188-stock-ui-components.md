@@ -111,6 +111,25 @@ ctor 0x400f8922, all S. Not wrapped, left [O].
   before the View close, so close on a menu still sets the flag **[V]** DT2
   (bytes), DN2 and ST pair by RTTI slot only **[D]**.
 
+### 2.4 Message window: construction, closing and lifetime (2026-12-11, static, DT2 1.17 / DN2 1.12 / ST 1.42)
+
+Read for `dk_ui_message` (a title and two lines, dismissed by the user). DT2 addresses; DN2 and ST pair as in 2.1.
+
+- **Class** [D]: `MessageWindow : OverlayWindow : View`, RTTI vtable `0x4021d304` (ST `0x40241268`). Object 0x70 bytes (`make_shared` block 0x80: the caller `0x401bd180` news 0x80). Slot 0 dtor `0x401d181e` (restores the base vptrs, runs the std::string dtor `0x401e63ca` on the members at +0x5c and +0x60, then the OverlayWindow dtor), slot 1 deleting dtor `0x401d18a2` (slot 0, then operator delete). Nobody calls them directly.
+- **Constructor** [D]: `0x401163b6(this, const std::string *line1, const std::string *line2)` (DN2 `0x40117d2a`, ST `0x400fb1bc`; strict hash `f40636c37594...` equal on all three, so one shared rule resolves it everywhere). It takes COW `std::string` pointers (not `char *`). It **copies**: it copy-constructs a temporary from each argument (`0x401e7570`), assigns it into the member (`0x401e7652` into +0x5c and +0x60) and destroys the temporary. So the caller's strings are not kept: destroy them right after the ctor (`dk_fw_string_std_string_dtor`), exactly as for ConfirmWindow. The members start as the shared empty rep (`0x44f37244`). Line 1 is drawn at y 0x22, line 2 at y 0x18, both at x 0x40 with font `0x44d2e70c` and the Overlay frame; there is no title row, so "title and two lines" is the two lines of the stock window [D].
+- **Close** [D]: key slot 2 (`0x4011631e`): on press (key event +0x10 bit 4) of key id 10 or 12 (DT2, DN2) when bit 1 is clear, calls slot 10 (close: View+0x30 = 1, as in section 5). ST `0x400fb126`: ids 12 or 13 (the ST ids differ, same shape). It returns 1 for every key, so the window is modal. It does not pop itself: the manager's sweep removes it. **It also auto-closes**: the ctor stores a countdown `0x3c` (the helper `0x4005aa8e` returns 0x78, halved) at +0x68; tick slot 11 (`0x401162de`, ST `0x400fb0e6`) decrements it while it is above 0 and the closing byte +0x30 is 0, and closes at 0. A store of 0 at +0x68 after the ctor ends the countdown (the test `0 < +0x68` fails) and the window stays until a key closes it [D, same technique as `selected` of the multichoice; device-proven by the new device test, not by bytes alone].
+- **Control block** [D]: inplace `_Sp_counted_ptr_inplace<MessageWindow>`: block {vptr, 1, 1, block+0x10}, ctor `0x401b8a40`, vptr literal `0x401fdcc0` stored by `move.l #vptr,(A0)` at `0x401b8a68` (the strict hash `2bc7ae85...` with offset 0x2a resolves it on all three: DN2 function `0x401a8428`, ST `0x401a8c2e`, whose literal is `0x4023f17c`). The block's dispose (slot 2, `0x401b823c`) calls the object's slot 0 (dtor, in place); destroy (slot 3) frees the block. Same shape as Confirm: our code builds the block by hand, pushes it on the view manager (`0x4011c08a`), releases its own count, and the firmware frees it in its sweep. Both stock make_shared helpers (`0x4008ee66`, `0x401bd180`) use this one block type, so no raw `_Sp_counted_ptr` shape exists for Message [D].
+- **Detach** [D]: View slot 16 adds a detach callback (the same `VT_DETACH_ADD` the confirm uses; the vtable entry `0x4011b55c` is the View default), run by slot 7 in the sweep (section 5.1). Any close ends in it. Our code keeps no pointer into the window: only the dialog slot serial, freed by the detach callback.
+- **Marks**: all [D] (read from decompilation and the vtable words of DT2, the DN2/ST pairs by strict hash of the ctor, the inplace ctor and the tick; the ST key handler is a different function with other ids). DN2 and ST tick (slot 11) have the same size (64 B) and ST's decompilation is the same text. [O]: the zero-countdown store is proven by the device test only.
+
+### 2.5 Popup and progress: what the wrappers use (2026-12-15, static, DT2 1.17 / DN2 1.12 / ST 1.42)
+
+For `dk_ui_popup_open` and `dk_ui_progress_open` (runtime 0.17.5). DT2 addresses; the strict hashes of the three functions below resolve on all three images (DN2 and ST in the table of the declarations, `ports/*/window.toml`).
+
+- **Popup text helper** [D]: `0x401191c8(this, const std::string *text)` (DN2 `0x4011ab3c`, ST `0x400fdfc8`; hash `236d91c5...`; 36 stock callers) copy-constructs the text into a temporary, calls the full constructor `0x40119054(this, 0, tmp, 0, 1, empty fn, empty fn)` and destroys the temporary and the two empty `std::function`s. The constructor copies the text again (slot 19), so our own string is destroyed right after the helper, as for the message. The object is 0xa0 bytes. Countdown at +0x60 = timeout helper / 2 times n (n = 1), decremented by the tick (slot 11) while above 0 and the closing byte +0x30 is 0; at 0 it calls slot 10 (close). Key (slot 2, `0x40119434`): key id 12 (NO) on press, with bit 1 of the flags clear, calls slot 10; the result is the byte at +0x94 (stored 1 by the constructor), so every key is swallowed; any other key id goes to the View default. The destructor `0x401bc8a0` (vtable `0x4021d8c8`) destroys two `std::function`s (+0x74, +0x84) and a vector of strings (+0x4c..+0x50), then the View.
+- **Progress** [D]: constructor `0x401196c4(this, const char *title)` (DN2 `0x4011b038`, ST `0x400fe4c4`) builds the OverlayWindow of 0x50 x 0x1b, then copies the title through `0x4011967e` into a `std::string` at +0x7c (a null title leaves it empty) and grows the width to the title width + 0x14. Fields: +0x6c value, +0x70 max, +0x74 indeterminate byte (0 after the constructor), +0x58 the lock. Setter `0x4011962a(this, value, max)` (DN2 `0x4011af9e`, ST `0x400fe42a`) writes +0x6c and +0x70 under the lock and invalidates. Paint (slot 4): with +0x74 clear, the bar fills `value * width / max` (0 when max < 1, at most the full width). Key (slot 2, `0x40119498`, 4 B): returns 1 for every key, and the tick only redraws an indeterminate window, so only a close (slot 10) removes it.
+- **Block** [D]: both windows are pushed in a make_shared block of the confirm control-block type, as module views are: the block's dispose calls slot 0 of the object in place and its destroy frees the block, whatever the object's size, so the wrappers reuse `cf.window.site.confirm_cb_vptr_lit` instead of declaring a vptr literal per class (the inplace vptrs of Popup and Progress, 5.1, are not needed). What is proven where. The reuse is shown for a View by the `ui-views` device test; for Popup and Progress it is [O] until the `ui-demo` windows device test has run (written, run at the gate): that test reads the free heap (the debug module's heap monitor) before a window opens and after it closed and the firmware swept it, and after an unload with a progress open, and asserts it is back at its start, which is the evidence that the block's dispose ran the destructor and the destroy freed the block. The host test `window_life.rs` proves only our side: pool slots and handles, call order, one close call per window, our use count released once, our strings destroyed, the bar's range; it models neither the destructor nor the heap. Close (slot 10) is idempotent: on DT2 `0x4011b1ca`, DN2 `0x4011cb3e`, ST `0x400ffec6` are the View default (Popup and Progress inherit it): a guard (DT2 `0x4011b1a6`) returns without storing when the u32 vector at this+0x1c..+0x20 holds 7; otherwise it sets byte +0x30 = 1 and, when +0x2c is non-null, mgr+0x22 = 1 (through `0x4011bc54`, `0x4011d5c8`, `0x40100950`). No frees, callbacks or counters; the sweep zeroes +0x2c. **[V]** checked against the image bytes by a second agent (2026-12-15), **[C]** correcting the earlier "only stores 1": calling it twice is harmless, but a call on a freed view would be a use-after-free, so core/ui never calls it, or any firmware function, on a window after the detach notice (host test `a_popup_that_closes_itself_frees_its_handle...`). So core/ui calling it on a window the firmware flagged but did not sweep yet changes nothing (host test `a_close_after_the_firmware_flagged_the_popup...`). NO closing the popup: DT2 and DN2 key handlers are strict-hash pairs (key id 12, read statically, not run); ST's is a loose-hash pair (key ids differ), so NO on ST is [O] until the windows device test has run on it.
+
 ## 3. Paint-only elements (not components) [D]
 
 These are paint code inside page Views. They have no constructor and no
@@ -152,6 +171,28 @@ vslot 45 on a foreign view: it needs a live page view (`view+0x68` object and
   non-zero calls slot 45 (cell paint) at (-2, 0): the ninth-cell paint. ST
   `0x40037b3c` has the same opening (slot 47 with 8) **[V]** DT2 and DN2 bytes,
   ST opening only.
+
+### 3.1 Scrollbar geometry and title height (2026-12-15, static, DT2 1.17 / DN2 1.12 / ST 1.42)
+
+Scrollbar draw: DT2 `0x401143f2(bitmap, x0, y0, x1, y1, offset, visible, count)`, DN2 `0x40115d66`, ST `0x400f91fa`
+(strict hash equal). The rectangle is inclusive, so the strip is x1-x0+1 pixels wide (it needs 3 or more). Drawn
+by the caller only when the list has more items than rows.
+
+| List | Strip | Where | Source |
+| --- | --- | --- | --- |
+| CompactVerticalMenuView | 5 px | x+w-5 .. x+w-1, y .. y+h'-1 (h' = h-8 when titled); text width w-6, so a 1 px gap | DT2 paint `0x40110970`, call `0x40110ada`; DN2 `0x401122e4` @ `0x4011244e`; ST `0x400f572c` @ `0x400f5896`; text width `0x4011059a` |
+| VerticalMenuView | 5 px | x 123..127, full height 0..H-1 | DT2 `0x4011a234` @ `0x4011a2fa`; DN2 `0x4011bba8`; ST `0x400feff0` |
+| VerticalSettingsMenuView | 5 px | flush right of its own width and height fields | DT2 `0x4011ad24` @ `0x4011adf2` |
+| TagSelector | 5 px | x 123..127, y 0..63 | DT2 `0x4010af2e` @ `0x4010afda` |
+| SampleListView, ModDestListView, MachineListView | 4 px | x+w-4 .. x+w-1 | DT2 `0x4001e78a`, `0x401046c2`, `0x4005e7b4` |
+
+Title height: the compact menu constructor sets +0x84 = 7 (DT2 `0x401106d0`, DN2 `0x40112044`, ST `0x400f548c`).
+The paint clears 7 rows and the list area loses 8 (scrollbar height h-8 at `0x40110996`; row count
+(h+1)/pitch minus the title flag), so the title is 7 rows plus a 1 row separator. **[D]** read once on each
+device; DN2 and ST callers have the same argument setup as DT2 (compared by push lines, not by a second agent).
+
+**[O]** No stock hint or footer strip found (atlas search for hint, footer and statusbar, not exhaustive); a hint
+strip in the SDK is a digikit choice.
 
 ## 4. Parameter rows and templates
 

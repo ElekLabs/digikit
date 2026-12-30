@@ -2,6 +2,7 @@
 // starts an emulator image. The run's signal is honoured at every phase: an abort ends the load `cancelled`, before the load is issued (nothing
 // started), by the controller's cancel once it is, and after it has run (the emulator then runs what loaded, and the caller lets it go).
 import { untrack } from 'solid-js';
+import { installsDefaults } from '@digi/workbench-core/firmware/default-modules-core.ts';
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuSource, Host } from '@digi/workbench-core/host/host.ts';
 import type { WorkspaceResumePair } from '@digi/workbench-core/host/workspace.ts';
@@ -10,16 +11,18 @@ import { isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import type { RuntimeSnapshot, RuntimeUpdate } from '@digi/workbench-core/runtime/runtime.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
 import { EMULATOR_NO_RUNTIME, type TargetApp } from '@digi/workbench-core/transfer/target.ts';
-import { booting as startBoot, bootingScreen, loadFailure, type Booting } from '../../boot-core';
-import { failureEntry, firmwareEntry } from '../../log-core';
-import type { LogWriter } from '../../log';
+import { booting as startBoot, bootingScreen, type Booting } from '../../startup/boot-core';
+import { failureEntry, firmwareEntry } from '../../log/log-core';
+import type { LogWriter } from '../../log/log';
 import type { SessionRuntime } from '../session';
-import { coldNotice, resumeLine, resumeOutcome, type ResumeFacts } from '../resume';
+import { imageChanged } from '../../workspace/workspace-failure';
+import { resumeLine, resumeOutcome, type ColdBoot, type ResumeFacts, type ResumeOutcome } from '../resume';
 import type { FirmwareBuildInfo } from './build-info';
-import type { Provisioned, Setup } from './provision';
+import type { Setup } from './provision';
+import type { RunStateOwner, SetupResult } from '../run-state';
 import type { FirmwareSource } from './source';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import type { StatusMessage } from '../../shell/status-message';
+import { errorText } from '@digi/error-text';
 
 /**
  * What the controller loads for the emulator: derived by the emulator target at each boot (from the document for the workspace's card), so a
@@ -33,35 +36,37 @@ export interface LoadSpec {
   dsp: boolean;
   sourceSha256?: string;
   imageSha256?: string;
+  /** The caller starts again without the pin when the patched image differs: that refusal is a step of the start, not a failure. */
+  retriesUnpinned?: boolean;
   /** The saved running state as plain files, offered to the load when the document restores it. */
   resumePair?: WorkspaceResumePair;
-  /** Boot without restoring the checkpoint (the document does not restore it, or a Cold Boot). */
-  cold: boolean;
-  /** What the card adds to a load: its defaults, its checkpoint and its saved running state. */
+  /** Boot without restoring the checkpoint, and why; none: the load may restore it. */
+  cold?: ColdBoot;
+  /** What the card adds to a load: whether it is set up, and what its document says of the saved running state. */
   workspace: {
-    /** The card was never set up: the defaults are installed once, and the document records it. */
+    /** The card was never set up: the defaults are installed after the boot, and the result says so (`installed`). */
     needsSetUp: boolean;
-    /** The defaults went on the card: the document records its setup. */
-    setUpDone(): void;
-    /** The card's checkpoint was not used: forget the saved running state (the controller dropped its name from the card). */
-    dropResume(): Promise<void>;
-    /** What the workspace's document says about its saved running state, as it is now (read at each load, for the Log line). */
-    resume(): ResumeFacts | undefined;
-    /** A line for the notice strip when a workspace that saved its running state started cold (and why); none clears it. */
-    coldNotice(text: string | undefined): void;
+    /** What the workspace's document says about its saved running state, as it was when the spec was made (for the Log line). */
+    resume: ResumeFacts | undefined;
   };
 }
 
 /**
- * How a load ended: the emulator runs the card (`resumed`: from the workspace's checkpoint, not a cold boot), the run's signal stopped it, or the controller refused it (`reason` when it said why).
+ * How a load ended: the emulator runs the card (`outcome`: whether it resumed the workspace's checkpoint, and why not when it did not; `setup`: how the install after the boot ended: the
+ * defaults went on the card (`installed`), or a part could not be installed and the emulator runs without it (`failed`, with what and why)), the run's signal stopped it, or the controller refused it (`reason` when it said why): nothing was booted. A setup that failed after the boot is `running`, never `refused`.
+ * `outcome` is also on a stop or refusal that came after the boot ran: the boot happened and the owner acts on how it started even when the install
+ * after it did not finish. What the owner does with them (the setup record, the cold notice, the stale record of a checkpoint, the modules' verdict) is the owner's.
  * `started`: the stop came after the controller had loaded the image, so the emulator runs it (the caller lets it go); otherwise nothing started.
  */
 export type LoadResult =
-  | { kind: 'running'; resumed: boolean }
-  | { kind: 'cancelled'; started: boolean }
-  | { kind: 'refused'; reason: string | undefined };
+  | { kind: 'running'; outcome: ResumeOutcome; setup: SetupResult }
+  | { kind: 'cancelled'; started: boolean; outcome?: ResumeOutcome }
+  | { kind: 'refused'; reason: string | undefined; outcome?: ResumeOutcome };
 
-const cancelled = (started = false): LoadResult => ({ kind: 'cancelled', started });
+const cancelled = (started = false): Extract<LoadResult, { kind: 'cancelled' }> => ({ kind: 'cancelled', started });
+
+/** What the controller's load came to: the emulator runs the image (`booted`; what follows is `afterBoot`), or the load's final result. */
+type Boot = Exclude<LoadResult, { kind: 'running' }> | { kind: 'booted' };
 
 export interface LoadDeps {
   emu: Pick<Host['emu'], 'setSource'>;
@@ -74,8 +79,7 @@ export interface LoadDeps {
   source: Pick<FirmwareSource, 'loaded'>;
   buildInfo: Pick<FirmwareBuildInfo, 'info' | 'refresh' | 'forgetFlash' | 'unknown'>;
   provisioning: {
-    setup(setup: Setup, run: AbortSignal, job: JobHandle): Promise<Provisioned>;
-    contractCheck(generation: number): Promise<void>;
+    setup(setup: Setup, run: AbortSignal, job: JobHandle): Promise<SetupResult | 'cancelled'>;
   };
   /** The image that boots, and the one whose load failed (the header shows them in place of a status). */
   setBooting(booting: Booting | undefined): void;
@@ -83,18 +87,19 @@ export interface LoadDeps {
   /** What the emulator reports: the status of a snapshot, the one a load starts from, and the pause it ends. */
   status(): RuntimeSnapshot['status'] | undefined;
   update(event: RuntimeUpdate): void;
-  clearStatus(): void;
+  /** What the emulator is doing: a load begins (`booting`) and its setup ends (`finishSetup`). */
+  run: Pick<RunStateOwner, 'booting' | 'finishSetup'>;
+  /** A load ended without a boot: the run state becomes what the controller runs now (`firmware.ts`). */
+  reconcile(): Promise<void>;
   unpause(): void;
   generation(): number;
   nextGeneration(): void;
   /** The package needs the system package source; the defaults need the ticked ids. */
   hasPackageSource: boolean;
   ticked(device: string): string[];
-  /** The runtime can report its modules loaded: a used card's refused modules get their Log line. */
-  reportsModules: boolean;
   releaseHeldKeys(): void;
   setError(error: string): void;
-  setReloadNote(note: string): void;
+  message: Pick<StatusMessage, 'confirm' | 'clear'>;
   resetHealth(): void;
   bumpCardRefresh(): void;
   refreshCardAfterQuietPeriod(): void;
@@ -106,9 +111,9 @@ export function createFirmwareLoad(deps: LoadDeps) {
   const cancelControllerJob = () => void deps.runtime()?.cancelJob?.();
 
   /** The controller's `firmware.load` of one card. From the moment it is issued an abort of the run asks the controller to cancel its job. */
-  async function controllerLoad(spec: LoadSpec, file: EmuSource | null, run: AbortSignal): Promise<LoadResult> {
+  async function controllerLoad(spec: LoadSpec, file: EmuSource | null, run: AbortSignal): Promise<Boot> {
     const r = deps.runtime();
-    if (!r || !r.loadPath) return { kind: 'refused', reason: undefined };
+    if (!r?.loadPath) return { kind: 'refused', reason: undefined };
     const stopped = () => signal.aborted || run.aborted;
     if (stopped()) return cancelled();
     const name = file?.name ?? spec.path;
@@ -116,17 +121,18 @@ export function createFirmwareLoad(deps: LoadDeps) {
     deps.releaseHeldKeys();
     deps.nextGeneration();
     deps.setError('');
-    deps.clearStatus();
+    deps.run.booting();
     buildInfo.unknown();
     // a boot or reset of the emulator: the indicator asks again
     if (deps.target.target().kind === 'emulator') deps.connection.noteConnection({ type: 'target' });
-    deps.setReloadNote('');
+    deps.message.clear();
     deps.setBooting(starting);
     logInput({ source: 'firmware', level: 'info', text: bootingScreen(starting) });
     deps.setFailed(undefined);
     deps.resetHealth();
     const began = performance.now();
     run.addEventListener('abort', cancelControllerJob, { once: true });
+    const recovers = spec.retriesUnpinned ? (e: unknown) => imageChanged(errorText(e)) : undefined;
     try {
       // The controller applies these choices using the new image's device data.
       const snapshot = await r.loadPath(spec.path, {
@@ -136,6 +142,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
         sourceSha256: spec.sourceSha256,
         imageSha256: spec.imageSha256,
         resumePair: spec.resumePair,
+        recovers,
         ...(spec.cold ? { start: 'cold' as const } : {}),
       });
       if (signal.aborted) return cancelled();
@@ -162,19 +169,25 @@ export function createFirmwareLoad(deps: LoadDeps) {
       deps.bumpCardRefresh();
       deps.refreshCardAfterQuietPeriod();
       // whether the checkpoint was used is read from the controller's report by `load`, which answers it
-      return stopped() ? cancelled(true) : { kind: 'running', resumed: false };
+      return stopped() ? cancelled(true) : { kind: 'booted' };
     } catch (e) {
       if (signal.aborted) return cancelled();
       if (isCancelled(e) || isCancelled((e as { cause?: unknown })?.cause)) {
-        deps.setReloadNote(`Load of ${name} cancelled.`);
+        await deps.reconcile();
+        deps.message.confirm(`Load of ${name} cancelled.`);
         logInput({ source: 'firmware', level: 'info', text: `loading ${name} cancelled` });
         if (deps.status()) await buildInfo.refresh();
         return cancelled();
       }
-      const detail = message(e);
-      deps.setError(detail);
+      const detail = errorText(e);
+      // the load did not boot: the controller may run the image it loaded, the one it restored, or nothing; the run state is what it reports
+      await deps.reconcile();
+      if (recovers?.(e)) {
+        const text = 'The runtime changed since the workspace was saved: starting without its checkpoint.';
+        logInput({ source: 'firmware', level: 'info', text });
+        return { kind: 'refused', reason: detail };
+      }
       deps.setFailed(starting);
-      deps.setReloadNote(loadFailure(name, detail));
       logInput(failureEntry('firmware', `loading ${name}`, detail));
       if (deps.status()) await buildInfo.refresh(); // A refused load can restore the previous live session.
       return { kind: 'refused', reason: detail };
@@ -196,12 +209,12 @@ export function createFirmwareLoad(deps: LoadDeps) {
     source.loaded(file);
     const rBeforeLoad = deps.runtime();
     const result = await untrack(() => controllerLoad(spec, file, run.signal));
-    if (result.kind !== 'running') return result;
+    if (result.kind !== 'booted') return result;
     return afterBoot(spec, why, run, rBeforeLoad);
   }
 
   /**
-   * What follows a boot that ended in a running emulator, whoever started it: the resume line and notice, the Provisioner (the package, the defaults
+   * What follows a boot that ended in a running emulator, whoever started it: the resume line, the Provisioner (the package, the defaults
    * of a card not yet set up), the contract check. `load` runs it after its own boot, `takeOver` after one an earlier page left. `runtime`: the
    * runtime the boot was made on.
    */
@@ -212,24 +225,21 @@ export function createFirmwareLoad(deps: LoadDeps) {
     runtime: ReturnType<LoadDeps['runtime']>,
   ): Promise<LoadResult> {
     const stopped = () => signal.aborted || run.signal.aborted;
-    deps.setReloadNote(`${why} ${new Date().toLocaleTimeString()}`);
-    const { workspace } = spec;
+    deps.message.confirm(`${why} ${new Date().toLocaleTimeString()}`);
     const outcome = resumeOutcome({
-      on: !spec.cold,
-      facts: workspace.resume(),
+      cold: spec.cold,
+      facts: spec.workspace.resume,
       loaded: buildInfo.info()?.runtime?.resume,
     });
     logInput({ source: 'firmware', level: 'info', text: resumeLine(outcome) });
-    workspace.coldNotice(coldNotice(outcome, !!workspace.resume()?.resume));
-    // the card named a checkpoint this load did not use: its record in the document is stale now
-    if (outcome.kind === 'cold' && outcome.dropToken) await workspace.dropResume().catch(() => {});
+    let setup: SetupResult = 'done';
     // what the Provisioner does after the boot: the package for a patched image this workbench booted, the defaults for a runtime of its own boot
     const device = deps.status()?.device;
     const active = buildInfo.info();
     if (device && active && hasFirmwareRuntime(active) && !stopped()) {
       const wantsPackage = !spec.imageSha256 && !!active.runtime?.patched && deps.hasPackageSource;
       // the defaults go on a card that was never set up, once: a set-up card keeps what it has
-      const wantsDefaults = spec.runtime && workspace.needsSetUp && deps.ticked(device).length > 0;
+      const wantsDefaults = spec.runtime && spec.workspace.needsSetUp && installsDefaults(deps.ticked(device));
       if (wantsPackage || wantsDefaults) {
         const done = await provisioning.setup(
           {
@@ -239,19 +249,18 @@ export function createFirmwareLoad(deps: LoadDeps) {
             generation: deps.generation(),
             package: wantsPackage,
             defaults: wantsDefaults,
-            setUpDone: wantsDefaults ? workspace.setUpDone : undefined,
           },
           run.signal,
           run.job,
         );
-        if (done === 'cancelled') return cancelled(true);
-        // a package that could not be written is a boot that did not load
-        if (done === 'failed') return { kind: 'refused', reason: undefined };
+        if (done === 'cancelled') return { ...cancelled(true), outcome };
+        // a setup that failed leaves the emulator running without it (the runtime's core-only mode): the result carries what and why
+        setup = done;
       }
     }
-    // a used card keeps the modules it has: one built for another runtime stays refused, so say how to fix it
-    if (!workspace.needsSetUp && deps.reportsModules && !stopped()) void provisioning.contractCheck(deps.generation());
-    return stopped() ? cancelled(true) : { kind: 'running', resumed: outcome.kind === 'resumed' };
+    if (stopped()) return { ...cancelled(true), outcome };
+    deps.run.finishSetup(setup);
+    return { kind: 'running', outcome, setup };
   }
 
   /**

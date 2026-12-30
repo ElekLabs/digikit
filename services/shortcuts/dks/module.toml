@@ -1,6 +1,7 @@
 [module]
 id = "core/services/shortcuts"
-version = "0.10.5"
+# the version the file provides (PROVIDES), on the scale of the imports' `since`: the dk_shortcuts_* calls are since 0.13.2, dk_shortcuts_check since 0.13.3
+version = "0.13.4"
 name = "shortcuts service"
 category = "core"
 role = "service"
@@ -19,27 +20,11 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# What the service owns (docs/plans/extensibility.md section 6): its record kinds and its pools. `patchkit gen` writes the kind tables of the SDK and the catalogue
-# from these lines; the packer writes the pools into the file's header table and derives the claims of a module from its records.
-[[service.record]]
-name = "shortcut"       # id (16 bytes, NUL padded), label (24), two logical keys (`dk_key`), `on` and `off` as image offsets (0: none), `arg` (the builder `dk_shortcut_add` writes it)
-kind = 1
-len = 68
-claims = { bindings = 1 }
-
-[[service.resource]]
-name = "bindings"       # key bindings of all modules together
-title = "key bindings"
-limit = "profile:shortcut_bindings"
-limit_kind = "budget"   # the table of the service holds this many (`MAX_BINDINGS`)
-label = "KEYS"
-unit = "bindings"
-
 # The functions the file exports to other modules are not listed here: they are the `provided = true` imports of the service in sdk/sdk.toml (`patchkit gen` writes
 # `dks/src/gen_exports.rs`, and `service!` takes `exports = gen_exports::exports()`).
 #
 # A hook (ports/fw/*.toml) for each device that has it: `entry` is the routine of `dks/src/hooks.rs`; without `devices` the hook is for every device. A hook name may appear once per disjoint device set: the loader takes the entry for its own device and refuses a duplicate. Each [[hook]]
-# is also an entry of the `hooks = [...]` list of `service!`, with the same device filter (`patchkit service-check` compares both per device).
+# is also an entry of the `hooks = [...]` list of `service!`, with the same device filter (`patchkit-tools service-check` compares both per device).
 #
 # [[hook]]
 # name = "cf.x.hook.y"
@@ -59,10 +44,6 @@ unit = "bindings"
 [[service.uses]]
 table = "key_subscribers"
 rows = 1
-
-# The `Query` part (`Q_LIST`): the resident query entry, which the loader binds so a resident app can ask the service for its items.
-[[export]]
-name = "dk_service_query_v1"
 
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/shortcuts`): the file is `shortcuts.dks`.
 [[object]]

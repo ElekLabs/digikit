@@ -9,9 +9,10 @@ pub struct OperationReport {
     pub(super) taken_down: Steps,
     pub(super) refused: RefusedList,
     pub(super) pending: Option<PackageId>,
+    pub(super) pending_task: Option<u32>,
     pub(super) dsp_pending: Steps,
     pub(super) attaching: Steps,
-    pub(super) retained: Steps,
+    pub(super) restart_needed: Steps,
 }
 
 impl OperationReport {
@@ -42,13 +43,19 @@ impl OperationReport {
         &self.attaching
     }
 
-    /// The packages of [`taken_down`](OperationReport::taken_down) whose rows never became idle: their memory is kept until restart and counts as used.
-    pub fn retained(&self) -> &Steps {
-        &self.retained
+    /// The packages that need a restart to be gone: rows that never became idle (they are in [`taken_down`](OperationReport::taken_down) and their memory is kept
+    /// and counts as used), and packages whose way out did not end within the pass limit (they are not: they stay live and held).
+    pub fn restart_needed(&self) -> &Steps {
+        &self.restart_needed
     }
 
-    /// The package whose restore was busy when the operation ended: a take-down waits ([`PackageManager::retry_pending`](super::PackageManager::retry_pending))
-    /// and every other operation is refused until it is finished. `None` when nothing waits.
+    /// The task a busy restore of the pending take-down waits for in this pass (its place in the port file's list).
+    pub fn pending_task(&self) -> Option<u32> {
+        self.pending_task
+    }
+
+    /// The package whose way out waits when the operation ended: [`PackageManager::step`](super::PackageManager::step) goes on with it and every other operation
+    /// is refused until it is finished. `None` when nothing waits.
     pub fn pending(&self) -> Option<PackageId> {
         self.pending
     }

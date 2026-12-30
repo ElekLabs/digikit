@@ -9,6 +9,9 @@ use dkrt_abi::module::Module;
 pub(crate) unsafe fn reset() {
     reset_providers();
     index().reset();
+    crate::package::bindings::reset();
+    crate::package::declarations::reset();
+    crate::package::menu_rows::reset();
 }
 
 /// A block for module `rec` of `image` bytes of image and bss, with a settings part when `ui` gives its (size, alignment), its record enrolled. The memory is leaked: a stale
@@ -26,7 +29,7 @@ pub(crate) unsafe fn enroll_host_block(
         addr: DevAddr::NULL,
     };
     let laid = layout.lay(blk);
-    ModuleRecord::init_at(laid.record, rec, blk.ptr as usize as u32, layout, None);
+    ModuleRecord::init_at(laid.record, rec, blk.ptr.addr() as u32, layout, None);
     index().enroll(rec, laid.record);
     blk
 }

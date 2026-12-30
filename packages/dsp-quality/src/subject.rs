@@ -1,0 +1,45 @@
+//! A module on a rig, as the baseline sees it: knobs, sounds, and a render from a fresh state.
+
+mod drive;
+mod fx;
+mod knob;
+mod machine;
+mod stimulus;
+
+use crate::QualityModule;
+
+pub(crate) use drive::{Drive, Feed};
+pub(crate) use knob::Knob;
+pub(crate) use stimulus::Stimulus;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Kind {
+    Effect,
+    Machine,
+}
+
+pub(crate) trait Subject: Sync {
+    fn kind(&self) -> Kind;
+    fn knobs(&self) -> &[Knob];
+    fn stimuli(&self) -> &[Stimulus];
+    /// The output channels: left and right, or one for a machine that writes no right channel.
+    fn render(&self, stimulus: Stimulus, drive: &Drive) -> Result<Vec<Vec<f32>>, String>;
+}
+
+/// A hash of the SHARC code and data that the rig of `device` runs for the module.
+pub(crate) fn build_hash(module: &QualityModule, device: &str) -> Result<String, String> {
+    if module.is_machine() {
+        machine::MachineSubject::build_hash(module, device)
+    } else {
+        fx::FxSubject::build_hash(module, device)
+    }
+}
+
+/// The module on the rig of `device`.
+pub(crate) fn load(module: &QualityModule, device: &str) -> Result<Box<dyn Subject>, String> {
+    Ok(if module.is_machine() {
+        Box::new(machine::MachineSubject::load(module, device)?)
+    } else {
+        Box::new(fx::FxSubject::load(module, device)?)
+    })
+}

@@ -206,7 +206,7 @@ describe('timeline sorting', () => {
   ]);
   const order = (key, dir) =>
     [...tasks]
-      .sort(compareTasks(key, dir, { now, lastPass }))
+      .toSorted(compareTasks(key, dir, { now, lastPass }))
       .map((x) => x.id)
       .join('');
 
@@ -215,7 +215,7 @@ describe('timeline sorting', () => {
     expect(order('state', 'desc')).toBe('dacb');
     expect(order('wait', 'desc')).toBe('cabd');
     expect(order('wait', 'asc')).toBe('dbac');
-    expect(order('run', 'desc')).toBe('bad' + 'c');
+    expect(order('run', 'desc')).toBe('badc');
     expect(order('start', 'asc')).toBe('adbc');
     expect(order('start', 'desc')).toBe('cbda');
   });

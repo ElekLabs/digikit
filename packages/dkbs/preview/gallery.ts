@@ -83,7 +83,7 @@ async function apply(entries: Entry[]) {
       tile = makeTile(e.name);
       tiles.set(e.name, tile);
     }
-    const sorted = [...tiles.keys()].sort();
+    const sorted = [...tiles.keys()].toSorted();
     grid.insertBefore(tile.el, grid.children[sorted.indexOf(e.name)] ?? null);
     tile.error.hidden = e.ok;
     tile.error.textContent = e.error;
@@ -145,7 +145,7 @@ function layout(animate: boolean) {
 
 function openTile(name: string) {
   const tile = tiles.get(name);
-  if (!tile || !tile.v) return;
+  if (!tile?.v) return;
   clearTimeout(closing);
   open = name;
   const from = tile.el.querySelector('canvas')!.getBoundingClientRect();

@@ -77,10 +77,12 @@ from .regdefs import (
     _shortcompute_regdef_reguse,
     register_effects,
 )
+from .release import ReleaseDatabase
 from .schema import DB_VERSION, read_meta
 
 __all__ = [
     "DB_VERSION",
+    "ReleaseDatabase",
     "_ptr_mem_form",
     "_shiftimm_regdef_reguse",
     "_shortcompute_regdef_reguse",

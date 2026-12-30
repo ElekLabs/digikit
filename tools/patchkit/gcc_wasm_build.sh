@@ -17,41 +17,58 @@ BU=$SRC/binutils-2.47 GCC=$SRC/gcc-16.2.0
 JOBS=${JOBS:-6}
 LOCK=$HERE/gcc-wasm.lock.json
 WASI=$WORK/wasi-sdk
-case "${DIGI_WASM_HOST:-$(uname -s)-$(uname -m)}" in
-  Darwin-arm64 | arm64-macos) HOST_TAG=arm64-macos ;;
-  Linux-x86_64 | x86_64-linux) HOST_TAG=x86_64-linux ;;
-  *) echo "no wasi-sdk pinned for this host; add it to gcc-wasm.lock.json" >&2; exit 1 ;;
-esac
+HOST_TAG=$(node "$HERE/compiler-store.mjs" host)
 # lock KEY.PATH...: a string of the lock file
 lock() { python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])); [v:=v[k] for k in sys.argv[2:]]; print(v)' "$LOCK" "$@"; }
 sha256_ok() { echo "$2  $1" | shasum -a 256 -c - >/dev/null || { echo "$1: sha256 differs from gcc-wasm.lock.json" >&2; exit 1; }; }
 BUILD=$(sh "$BU/config.guess")
 
-# Hermetic work dir: the steps below skip what already exists, so a changed recipe or pin must not meet old intermediates. The stamp hashes
-# the recipe files, the pins (the inputs of the Nx target `patchkit:gcc-wasm`) and the m68k identity (its gcc version, ld and libgcc, the host);
-# when it differs or is missing, every build product goes. dl/ stays: its archives are content-addressed (sha-verified on use).
-stamp_files=("$HERE/gcc_wasm_build.sh" "$HERE/gcc_wasm_pack.sh" "$HERE/gcc_wasm_shim.h" "$LOCK" "$HERE/toolchain/pins.toml" "$HERE/pk_toolchains.py" "$HERE/gcc_wasm_identity.mjs")
-STAMP=$({
-  for f in "${stamp_files[@]}"; do shasum -a 256 "$f"; done
-  "$M68K/m68k-elf-gcc" --version | head -1
-  shasum -a 256 "$M68K/../lib/libgcc-cf54418.a" "$M68K/m68k-elf-ld" "$M68K/m68k-elf-as"
-  echo "host $HOST_TAG"
-} | shasum -a 256 | cut -d' ' -f1)
+# One build per work folder. A claim is a numbered link, which `ln` makes for one process only; its target names the process and its start time, so
+# that the claim of a process that is gone does not block.
+started() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null || true; }
+busy() { echo "gcc_wasm_build: another build uses $WORK (process ${1:-unknown}); wait for it to end" >&2; exit 1; }
+LAST=0
+for f in "$WORK"/lock.*; do
+  if [ -L "$f" ] && [ "${f##*.}" -gt "$LAST" ]; then LAST=${f##*.}; fi
+done
+if [ "$LAST" -gt 0 ]; then
+  HELD=$(readlink "$WORK/lock.$LAST" || true)
+  if [ -n "$HELD" ] && [ "$(started "${HELD%% *}")" = "${HELD#* }" ]; then busy "${HELD%% *}"; fi
+fi
+CLAIM=$WORK/lock.$((LAST + 1))
+ln -s "$$ $(started $$)" "$CLAIM" 2>/dev/null || busy ""
+trap 'rm -f "$CLAIM"' EXIT
+for f in "$WORK"/lock.*; do
+  if [ "${f##*.}" -le "$LAST" ]; then rm -f "$f"; fi
+done
+
+# Hermetic work dir: the steps below skip what already finished, so a changed recipe or pin, another host or another native toolchain must not meet
+# old intermediates. The stamp (compiler-store.mjs stamp) starts with the recipe key of the compiler store and adds what this host builds with; when
+# it differs or is missing, every build product goes, and the new stamp is written at once, so that an interrupted build resumes. dl/ stays: its archives are content-addressed (sha-verified on use).
+STAMP=$(node "$HERE/compiler-store.mjs" stamp "$M68K")
 if [ "$(cat "$WORK/recipe.stamp" 2>/dev/null)" != "$STAMP" ]; then
   echo "gcc_wasm_build: recipe, pins or native toolchain changed (or no stamp): wiping build products in $WORK (keeping dl/)" >&2
   rm -rf "$WORK/out" "$WORK/prefix" "$WORK/bu" "$WORK/deps" "$WORK/gcc-b" "$WORK/gmp-b" "$WORK/mpfr-b" "$WORK/mpc-b" "$WORK/wasi-sdk" "$WORK/wrap" \
     "$WORK/sarif-sink-nosock.cc" "$WORK/recipe.stamp"
+  echo "$STAMP" > "$WORK/recipe.stamp"
 fi
 mkdir -p "$WORK/dl" "$WORK/out" "$WORK/prefix"
 
-fetch() { [ -s "$WORK/dl/$(basename "$1")" ] || curl -fsSL -o "$WORK/dl/$(basename "$1")" "$1"; }
+# A download, an extraction and a copy get their final name only when whole: a skip test never sees half of one.
+fetch() {
+  local to; to=$WORK/dl/$(basename "$1")
+  [ -s "$to" ] || { curl -fsSL -o "$to.part" "$1" && mv "$to.part" "$to"; }
+}
+put() { cp "$1" "$2.part" && mv "$2.part" "$2"; }
 
 # 1. wasi-sdk (clang + wasi-libc + libc++)
 if [ ! -x "$WASI/bin/clang" ]; then
   SDK_FILE=$(lock wasiSdk hosts "$HOST_TAG" file)
   fetch "$(lock wasiSdk urlBase)/$SDK_FILE"
   sha256_ok "$WORK/dl/$SDK_FILE" "$(lock wasiSdk hosts "$HOST_TAG" sha256)"
-  mkdir -p "$WASI" && tar xzf "$WORK/dl/$SDK_FILE" -C "$WASI" --strip-components=1
+  rm -rf "$WASI" "$WASI.part" && mkdir -p "$WASI.part"
+  tar xzf "$WORK/dl/$SDK_FILE" -C "$WASI.part" --strip-components=1
+  mv "$WASI.part" "$WASI"
 fi
 
 # 2. compiler wrappers. wasi-libc keeps signal, mman, getpid, process-clock functions in emulation libraries; wasm-ld
@@ -99,12 +116,14 @@ if [ ! -s "$WORK/out/objcopy.wasm" ]; then
   make -j"$JOBS" configure-ld > make.log 2>&1
   sed -i.bak 's|#define HAVE_GETRUSAGE 1|/* no ru_maxrss in WASI */|' ld/config.h
   make -j"$JOBS" all-gas all-ld all-binutils >> make.log 2>&1
-  cp gas/as-new "$WORK/out/as.wasm"
-  cp ld/ld-new "$WORK/out/ld.wasm"; cp binutils/nm-new "$WORK/out/nm.wasm"; cp binutils/objcopy "$WORK/out/objcopy.wasm"
+  put gas/as-new "$WORK/out/as.wasm"
+  put ld/ld-new "$WORK/out/ld.wasm"
+  put binutils/nm-new "$WORK/out/nm.wasm"
+  put binutils/objcopy "$WORK/out/objcopy.wasm" # last: the skip test of this step
 fi
 
 # 4. gmp, mpfr, mpc as static wasm libraries (versions and hashes from gcc's contrib/prerequisites.sha512)
-if [ ! -s "$WORK/prefix/lib/libmpc.a" ]; then
+if [ ! -e "$WORK/prefix/deps.done" ]; then
   for f in gmp-6.3.0.tar.bz2 mpfr-4.2.2.tar.bz2 mpc-1.3.1.tar.gz; do
     fetch "$(lock prerequisites urlBase)/$f"
     sha256_ok "$WORK/dl/$f" "$(lock prerequisites files "$f")"
@@ -121,6 +140,7 @@ if [ ! -s "$WORK/prefix/lib/libmpc.a" ]; then
     --prefix="$WORK/prefix" --with-gmp="$WORK/prefix" --enable-static --disable-shared >cfg.log 2>&1 && make -j"$JOBS" >make.log 2>&1 && make install >>make.log 2>&1)
   mkdir -p "$WORK/mpc-b" && (cd "$WORK/mpc-b" && "$WORK/deps/mpc-1.3.1/configure" --host=wasm32-wasip1 --build="$BUILD" \
     --prefix="$WORK/prefix" --with-gmp="$WORK/prefix" --with-mpfr="$WORK/prefix" --enable-static --disable-shared >cfg.log 2>&1 && make -j"$JOBS" >make.log 2>&1 && make install >>make.log 2>&1)
+  touch "$WORK/prefix/deps.done"
 fi
 
 # 5. cc1. `make all-gcc` ends with an error when it runs the wasm xgcc for the specs file; cc1 is built by then.
@@ -134,10 +154,9 @@ if [ ! -s "$WORK/out/cc1.wasm" ]; then
     --with-mpc="$WORK/prefix" --with-as="$M68K/m68k-elf-as" --with-ld="$M68K/m68k-elf-ld" > cfg.log 2>&1
   make -o all-fixincludes -k -j"$JOBS" all-gcc > make.log 2>&1 || true
   [ -s gcc/cc1 ] || { echo "cc1 was not built; see $WORK/gcc-b/make.log" >&2; exit 1; }
-  cp gcc/cc1 "$WORK/out/cc1.wasm"
+  put gcc/cc1 "$WORK/out/cc1.wasm"
 fi
 # gcc's own freestanding headers (stdint.h, stddef.h, ...) are read by cc1 at run time: map them into the guest.
 cp "$M68K/../lib/libgcc-cf54418.a" "$WORK/out/"
 mkdir -p "$WORK/out/include" && cp "$M68K/../lib/gcc/m68k-elf/16.2.0/include/"*.h "$WORK/out/include/"
-echo "$STAMP" > "$WORK/recipe.stamp"
 ls -l "$WORK/out"

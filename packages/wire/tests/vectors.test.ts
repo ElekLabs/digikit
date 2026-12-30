@@ -13,7 +13,7 @@ const schemas: Record<string, DescMessage> = {
 };
 const bytes = (hex: string) => Uint8Array.from(Buffer.from(hex, 'hex'));
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
-const schemaOf = (c: Case) => schemas[c.message] as DescMessage;
+const schemaOf = (c: Case) => schemas[c.message];
 const all = cases();
 // the device codec drops unknown fields; protobuf-es keeps them unless told not to
 const noUnknown = { writeUnknownFields: false };
@@ -46,7 +46,7 @@ describe('vector generation', () => {
     const random = okCases.filter((c) => c.name.startsWith('random-'));
     expect(random).toHaveLength(200);
     for (const c of random) {
-      const msg = fromBinary(schemaOf(c), bytes(c.input_hex)) as Record<string, any>;
+      const msg = fromBinary(schemaOf(c), bytes(c.input_hex)) as Record<string, unknown>;
       if (c.message === 'Project') expect(Buffer.byteLength(msg.name)).toBeLessThanOrEqual(16);
       if (c.message === 'ListReply') expect(msg.items.length).toBeLessThanOrEqual(16);
       if (c.message === 'Coverage') {

@@ -29,7 +29,7 @@ class SilentTransport {
 /** A transport that ignores the signal (an older one): the session must still end the wait itself. */
 class DeafTransport extends SilentTransport {
   private finish?: () => void;
-  recv(timeoutMs: number): Promise<Uint8Array | null> {
+  override recv(timeoutMs: number): Promise<Uint8Array | null> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => resolve(null), timeoutMs);
       this.finish = () => {

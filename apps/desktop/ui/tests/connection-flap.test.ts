@@ -4,13 +4,14 @@ import type { DkModule } from '@digi/dk-session';
 import { createFakeSessions, createFakeTransferApp } from '@digi/workbench-core/transfer/fake-app.ts';
 import { DISCONNECT_GRACE_MS } from '@digi/workbench-core/transfer/connection-state.ts';
 import { watchOpenModule } from '../src/shell/open-module';
-import { deviceProfiles, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+import { profileOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 
 const read = vi.hoisted(() => ({ next: undefined as undefined | (() => Promise<unknown[]>) }));
 vi.mock('@digi/workbench-core/modules/dktransfer.ts', () => ({ readLoadedModules: () => read.next!() }));
 
 const pm = { name: 'project-manager', index: 1, uiInstance: 3 } as DkModule;
-const device = { id: runtimeDeviceIds[0]!, name: deviceProfiles[runtimeDeviceIds[0]!].name };
+const [firstDevice = ''] = runtimeDeviceIds;
+const device = { id: firstDevice, name: profileOf(firstDevice).name };
 const lostReply = { type: 'lost', reason: 'no reply from the device' } as const;
 
 // The device: `info` answers or fails, as the cable does.
@@ -32,15 +33,7 @@ function rig() {
     ),
   );
   // what the Shell does when the connection changes: the inventory reads the target
-  const refresh = async () => {
-    const binding = app.target.bindSession();
-    await app.inventory.refresh(async () => {
-      const session = await binding.session();
-      const info = await session.info(true);
-      binding.check();
-      return { session, info };
-    });
-  };
+  const refresh = () => app.backend.refreshInventory();
   read.next = async () => [pm];
   return { state, app, left, refresh };
 }

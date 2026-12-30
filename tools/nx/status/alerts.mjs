@@ -12,7 +12,6 @@ export const OUTSIDE_S = 60; // ... for this long
 export const INDEXER_CORES = 1; // Spotlight indexers above this many cores
 const BUDGET = /> budget \d+/;
 const INDEXER = /^(mds_stores|mdworker)/;
-const BUSY = /machine busy|idle [\d.]+ < [\d.]+/;
 
 const laneName = (lane) => (lane ? lane.split('/').pop() : '?');
 
@@ -58,12 +57,11 @@ export class AlertState {
     return out;
   }
 
-  // A group of processes outside every lane using 2 cores for over a minute (the machine looks busy to the gate), and the
+  // A group of processes outside every lane using 2 cores for over a minute (CPU the emulators share), and the
   // Spotlight indexers above one core. The detail names the process to look for: pid, parent and terminal.
   #outsideLoad(sample) {
     const out = [];
     const seen = new Set();
-    const busy = sample.waiting.some((w) => BUSY.test(w.reason ?? ''));
     for (const r of sample.outside ?? []) {
       const detail = {
         name: r.name,
@@ -93,7 +91,7 @@ export class AlertState {
         out.push({
           id: 'outside-cpu',
           level: 'warn',
-          text: `${label} uses ${r.cores.toFixed(1)} cores outside any lane${busy ? '; gate tasks wait on machine busy' : ''}`,
+          text: `${label} uses ${r.cores.toFixed(1)} cores outside any lane`,
           detail,
         });
     }

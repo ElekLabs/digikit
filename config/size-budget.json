@@ -1,0 +1,69 @@
+{
+  "_comment": "The size budget: the limit of each item in bytes, not its size (patchkit-tools size-budget; docs/ENGINEERING.md \"Size budget\"). Raise one by hand: the new \"limit\" and a new \"reason\", \"YYYY-MM-DD: one sentence\". Lower the slack ones with `mise run size:budget -- --write`.",
+  "items": {
+    "flashed/dn2/bss": {
+      "limit": 580608,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "flashed/dn2/image": {
+      "limit": 233472,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "flashed/dt2/bss": {
+      "limit": 827392,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "flashed/dt2/image": {
+      "limit": 211968,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "flashed/st/bss": {
+      "limit": 319488,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "flashed/st/image": {
+      "limit": 208896,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "package/bss": {
+      "limit": 219136,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "package/image": {
+      "limit": 531456,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/fx": {
+      "limit": 96256,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/lfo": {
+      "limit": 23552,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/machines": {
+      "limit": 115712,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/midi": {
+      "limit": 11008,
+      "reason": "2026-12-29: the midi service, step 1 (own code about 4.8 KB, the rest is the service glue)"
+    },
+    "service/project": {
+      "limit": 100352,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/samples": {
+      "limit": 60416,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/sequencer": {
+      "limit": 32768,
+      "reason": "2026-12-29: first limits, main of that day"
+    },
+    "service/shortcuts": {
+      "limit": 32768,
+      "reason": "2026-12-29: first limits, main of that day"
+    }
+  }
+}

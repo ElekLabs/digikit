@@ -5,7 +5,7 @@ __ID__: a ColdFire tool module in C (a run-time module without machines or effec
 
 - `module.toml`: the module and its C object (`place = "cf.expansion"`).
 - `src/c/__NAME__.c`: the entry point `dk_module` with `init`, `fini` and `tick` (`<dk/core/module.h>`). To add SysEx commands, allocate a range in
-  `sdk/sdk.toml` `[protocol.ranges]` and call `dk_host_register` in `init`.
+  `sdk/decl` `[protocol.ranges]` and call `dk_host_register` in `init`.
 
 A service file (`role = "service"`, a `.dks` that owns record kinds and takes hooks) is another thing: start it from `sdk/templates/service` (`mise run module:new -- service NAME`).
 

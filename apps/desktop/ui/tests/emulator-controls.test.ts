@@ -1,7 +1,7 @@
 // The run controls and the app's start over a fake workspace: the ticks go to the workspace's document while its card runs and are the next
 // workspace's defaults otherwise; Reset, Choose file, the watcher and the start.
 import { expect, test, vi } from 'vitest';
-import { DSP_KEY } from '../src/dsp-core';
+import { DSP_KEY } from '../src/dsp/dsp-core';
 import type { ControlsWorkspace } from '../src/emulator/controls';
 import { launch, mountFirmware } from './fixtures/firmware-harness';
 
@@ -75,4 +75,17 @@ test('the watcher tells the workspace only when the source file changed', async 
   const { controls } = mountFirmware({}, undefined, undefined, { workspace });
   await controls.pollSource();
   expect(workspace.sourceChanged).not.toHaveBeenCalled();
+});
+
+test("Restore checkpoint from the menu changes the open workspace alone, never a new workspace's default", () => {
+  const none = workspaceOf();
+  const without = mountFirmware({}, undefined, undefined, { workspace: none });
+  without.controls.chooseResume(false);
+  expect(without.firmware.defaultRestore()).toBe(true);
+  const own = workspaceOf();
+  own.restoreCheckpoint = vi.fn(() => true);
+  const open = mountFirmware({}, undefined, undefined, { workspace: own });
+  open.controls.chooseResume(false);
+  expect(own.setRestoreCheckpoint).toHaveBeenCalledExactlyOnceWith(false);
+  expect(open.firmware.defaultRestore()).toBe(true);
 });

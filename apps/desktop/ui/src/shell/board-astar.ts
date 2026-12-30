@@ -29,7 +29,10 @@ export class Router {
   private readonly gs = new Float64Array(300000);
   private run = 0;
 
-  constructor(private readonly grid: Grid) {
+  private readonly grid: Grid;
+
+  constructor(grid: Grid) {
+    this.grid = grid;
     const n = grid.cols * grid.rows * 16;
     this.dist = new Float64Array(n);
     this.stamp = new Int32Array(n);

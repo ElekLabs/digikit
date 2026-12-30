@@ -102,3 +102,13 @@ fn an_unload_whose_drain_or_teardown_does_not_end_gives_the_module_back() {
     assert_eq!((j.phase, j.result), (2, E_RELOAD_RETAINED));
     assert!(!j.torn && !s.log.contains(&"unloaded"));
 }
+
+/// Once the old module is on its way out the manager bounds the wait: the job has no budget of its own, gives nothing back and asks no menu.
+#[test]
+fn a_module_that_is_leaving_is_waited_for_and_given_nothing_back() {
+    let mut s = Script::new();
+    s.unload_waiting = 5000;
+    s.menu_after = 1;
+    assert_eq!(run_op(&mut s, LIVE_UNLOAD), (2, OK, step::DONE));
+    assert!(!s.log.contains(&"abort") && !s.log.contains(&"retain unload"));
+}

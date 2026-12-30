@@ -2,6 +2,7 @@ import { previewSampleIds, previewSettingsSchemas } from './module-schemas';
 // The simulated card behind a preview target's DkSession. Its bytes survive a MIDI reopen and are shared by Transfer and Files.
 import {
   DkError,
+  E_CONTRACT,
   HEADER_BYTES,
   INFO_PROBE_TIMEOUT_MS,
   READ_MAX,
@@ -11,18 +12,19 @@ import {
   type ModuleState,
   fileHashHex,
   readRuntimeWord,
+  runtimeAccepts,
 } from '@digi/dk-session';
 import { CAP, MAX_CHUNK, PROTO_VERSION } from '@digi/dk-session/gen_proto';
-import type { DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
+import { registry, type DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
 import { headerInfo, portPath, servicePath } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
-import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
 import { heapPool, pool } from './heap-capacity';
+import { previewModule } from './module-fixture';
 import type { PreviewLibrary } from './module-library';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
-import { deviceRevision, sim } from './sim';
+import { deviceRevision, sim, uploadGate } from './sim';
 import { parseDkmHeader } from '@digi/workbench-core/target-ops/store.ts';
 import { packedVersion, previewRuntimeVersion } from './runtime-version';
 
@@ -70,12 +72,13 @@ function bootModules(
     const bytes = files.get(path);
     if (!bytes) continue;
     const header = headerInfo(headers, bytes);
-    const active = !!header && bytes !== failing;
+    const built = !runtimeAccepts(runtime, readRuntimeWord(bytes)?.version ?? 0);
+    const active = !!header && !built && bytes !== failing;
     states.push({
       index: states.length,
       name: leaf(path),
-      state: active ? 'ACTIVE' : 'FAILED',
-      result: active ? 0 : -20,
+      state: active ? 'ACTIVE' : built ? 'REFUSED' : 'FAILED',
+      result: active ? 0 : built ? E_CONTRACT : -20,
       detail: [0, 0],
     });
     if (active) {
@@ -111,6 +114,15 @@ async function serviceAbi(library: PreviewLibrary, device: string) {
   return null;
 }
 
+/** A file of a tool module that only the preview card has: a header and an empty table, so that the runtime does not refuse it as older. */
+const cardTool = (id: string, size = 4 * KiB) =>
+  previewModule({ id, version: '0.0.0' }, { group: 'tool', keys: [], extraServices: [], uses: {} }, size);
+
+/** Sets the runtime word of a module file to the minor version before the preview's runtime: the runtime refuses it (`?card=old`). */
+function builtForOlderRuntime(bytes: Uint8Array): void {
+  new DataView(bytes.buffer, bytes.byteOffset).setUint32(0x30, runtime - 0x100); // the header's runtime word
+}
+
 async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile: DeviceProfile) {
   const device = profile.short;
   const files = new Map<string, Uint8Array>();
@@ -121,7 +133,7 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
     for (const { id, pack } of [installed, outdated, ...withFiles].filter((m) => m !== undefined)) {
       const bytes = new Uint8Array(await library.library.read(device, pack.file));
       const header = headerInfo(headers, bytes);
-      if (!header) continue;
+      if (!header?.group) continue;
       const path = modulePath(id, header.group);
       const old = id === outdated?.id;
       if (old) {
@@ -129,6 +141,7 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
         const view = new DataView(bytes.buffer);
         view.setUint32(0x34, Math.max(0, view.getUint32(0x34) - 1));
       }
+      if (sim.card === 'old') builtForOlderRuntime(bytes);
       files.set(path, bytes);
       selected.set(path, old ? bytes : undefined);
     }
@@ -148,18 +161,30 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
         files.set(path, new Uint8Array(await library.library.read(device, `${device}/${filename}`)));
       }
     }
-    files.set('modules/tool/old-experiment.dkm', fakeDkm({ name: 'old/experiment', size: 5 * KiB }));
+    const experiment = cardTool('old/experiment', 5 * KiB);
+    if (sim.card === 'old') builtForOlderRuntime(experiment);
+    files.set('modules/tool/old-experiment.dkm', experiment);
     if (outdated) files.set(`data/${outdated.id}/settings.bin`, Uint8Array.of(0, 1, 0, 8));
     files.set('samples/new/', new Uint8Array());
     // The sample modules are installed and selected, so they load at boot like the others.
     for (const id of previewSampleIds) {
-      const path = modulePath(id);
-      files.set(path, fakeDkm({ name: id }));
+      const path = modulePath(id, 'Tools');
+      const bytes = cardTool(id);
+      if (sim.card === 'old') builtForOlderRuntime(bytes);
+      files.set(path, bytes);
       selected.set(path, undefined);
     }
   }
   const abi = await serviceAbi(library, device);
-  return { files, selected, abi, boot: bootModules(headers, files, selected) };
+  // what `changes()` answers: the change number of the module set, and when the card booted
+  return {
+    files,
+    selected,
+    abi,
+    boot: bootModules(headers, files, selected),
+    changes: 0,
+    bootedAt: Date.now(),
+  };
 }
 
 /** `headers` is the decoder of patchkit.wasm (the preview loads it once, in the background). */
@@ -203,6 +228,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
       if (!card.files.has(path)) card.selected.delete(path);
     }
     card.boot = bootModules(await headersReady, card.files, card.selected);
+    card.bootedAt = Date.now();
     publishBoot(key, card.boot.modules);
   }
 
@@ -214,14 +240,21 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
     const getFile = async (path: string) => {
       const bytes = (await store()).files.get(path);
       if (!bytes || path.endsWith('/'))
-        throw new DkError({ error: `No such file: ${path}`, kind: 'device', status: 'E_NOT_FOUND' });
+        throw new DkError({
+          error: `No such file: ${path}`,
+          kind: 'device',
+          status: 'E_NOT_FOUND',
+        });
       return bytes;
     };
     const used = async () =>
       Math.ceil([...(await store()).files.values()].reduce((sum, file) => sum + file.length, 0) / KiB);
     const read = async (path: string, offset: number, length: number) => {
       const bytes = await getFile(path);
-      return { size: bytes.length, bytes: bytes.slice(offset, offset + Math.min(length, READ_MAX)) };
+      return {
+        size: bytes.length,
+        bytes: bytes.slice(offset, offset + Math.min(length, READ_MAX)),
+      };
     };
 
     /** A live change of the preview card: the runtime's answer is set by `sim.live`; a change that works moves the module in or out of the loaded list. */
@@ -235,6 +268,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
       if (name && op === 'unload') card.boot.modules = card.boot.modules.filter((m) => m.name !== name);
       if (name && op === 'load' && !card.boot.modules.some((m) => m.name === name))
         card.boot.modules.push(...bootModules(headers, card.files, new Map([[path, undefined]])).modules);
+      card.changes++;
       return { result: 0, unloaded: false };
     };
 
@@ -287,7 +321,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
             size: bytes.length,
             hash: path.endsWith('/') ? '0'.repeat(64) : fileHashHex(bytes),
           }))
-          .sort((a, b) => a.path.localeCompare(b.path));
+          .toSorted((a, b) => a.path.localeCompare(b.path));
       },
       read,
       async header(path) {
@@ -307,6 +341,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
         const { files } = await store();
         const step = Math.max(1, Math.round(sim.speed * 1024 * KiB * 0.1));
         let sent = 0;
+        await uploadGate();
         do {
           await wait(100, signal);
           sent = Math.min(bytes.length, sent + step);
@@ -320,6 +355,12 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
         const { files } = await store();
         await wait(100, signal);
         files.delete(path);
+      },
+      async changes() {
+        if (sim.dev === 'noreply') throw timeout();
+        const card = await store();
+        // 1500 audio blocks a second since the boot, as the runtime counts them
+        return { modules: card.changes, blocks: Math.round((Date.now() - card.bootedAt) * 1.5) };
       },
       async modules() {
         return (await store()).boot.modules;
@@ -339,7 +380,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
           cap('core.selection', 8, selected.size, 0),
           cap(
             'core.arena',
-            512 * KiB,
+            registry.get(profile.short).limits.arena_bytes ?? 0,
             modules.reduce((total, module) => total + module.cf_size, 0),
           ),
           cap('core.stage', 256 * KiB),

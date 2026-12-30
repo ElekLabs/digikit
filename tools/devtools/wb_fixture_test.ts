@@ -5,8 +5,7 @@ import type { WorkbenchRegistry as Registry } from '../../packages/workbench-cor
 import type { FixturePanelSource } from '../../packages/workbench-core/src/audition/fixture-panel.ts';
 import { runHostFixture } from '../../packages/workbench-core/src/audition/host-fixture.ts';
 import type { Host } from '../../packages/workbench-core/src/host/host.ts';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 interface Command {
   host: Host & { close(): void | Promise<void> };
@@ -76,7 +75,7 @@ export async function fixtureTestCommand(options: Command) {
     else console.log(`${module}: ${result.outcome}\n${reportFile}${result.detail ? '\n' + result.detail : ''}`);
     return result.outcome === 'pass' ? 0 : 1;
   } catch (error) {
-    console.error('wb: ' + message(error));
+    console.error('wb: ' + errorText(error));
     return 1;
   } finally {
     await host.close();

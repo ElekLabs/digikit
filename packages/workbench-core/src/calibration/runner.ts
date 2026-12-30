@@ -8,6 +8,7 @@ import { canonicalJson, sha256Hex, STOCK_CASE, type CalCase, type CalProfile } f
 import { resolveRef, type Op, type ResolveContext, type StepLibrary, type StepRef } from './steps.ts';
 import type { StatsReading, StatsSource } from './stats.ts';
 import type { DispatchRow, ExpectedEffectRoute } from './effects.ts';
+import { errorText } from '@digi/error-text';
 
 /** The module handling of a target: what the stock case needs (nothing loaded) and the module cases need (exactly their modules). */
 export interface RigModules {
@@ -222,7 +223,7 @@ export function opTracks(ops: readonly Op[], midi: MidiMap): number[] {
       if (k >= 0) out.add(k + 1);
     }
   }
-  return [...out].sort((a, b) => a - b);
+  return [...out].toSorted((a, b) => a - b);
 }
 
 /** The tracks a profile uses on a device (its setup, teardown and every case with its own teardown): what a run puts on the stock machine to start. */
@@ -293,6 +294,7 @@ export async function runCalibration(i: RunInput): Promise<CaseResult[]> {
         } catch (e) {
           throw new Error(
             `the run could not put track ${t} on the stock machine before the first case (${e instanceof Error ? e.message : e}): nothing was loaded or changed after that; check that the debug module is selected and the device is not busy, then run again`,
+            { cause: e },
           );
         }
       }
@@ -317,7 +319,7 @@ export async function runCalibration(i: RunInput): Promise<CaseResult[]> {
       await i.onCase?.(r);
     }
   } catch (e) {
-    throw new CalibrationRunError(e instanceof Error ? e.message : String(e), results, e);
+    throw new CalibrationRunError(errorText(e), results, e);
   }
   return results;
 }
@@ -326,7 +328,7 @@ export async function runCalibration(i: RunInput): Promise<CaseResult[]> {
 async function ensureModules(rig: Rig, want: string[], log: (l: string) => void, caseId: string): Promise<void> {
   if (!rig.modules) return;
   const same = (a: string[], b: string[]) =>
-    a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
+    a.length === b.length && [...a].toSorted().join('\n') === [...b].toSorted().join('\n');
   let have = await rig.modules.loaded();
   if (!same(have, want)) {
     log(`loading ${want.length === 0 ? 'no modules' : want.join(', ')}`);
@@ -497,7 +499,7 @@ async function runCase(
           input_sha256: input,
           workload,
           ...(expected ? { dispatch: expected } : {}),
-          module_sha256: c.modules.map((m) => hashes[m]!).sort(),
+          module_sha256: c.modules.map((m) => hashes[m]!).toSorted(),
         },
         spans: reading.spans,
         trace: reading.trace,

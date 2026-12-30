@@ -34,6 +34,19 @@ pub fn parse_initial_buttons(value: Option<&Value>) -> Result<Option<InitialButt
         .map(Some)
 }
 
+/// The part of a cache entry's name that tells the boots of different initial buttons apart: empty without any.
+pub fn initial_buttons_key(buttons: &[(u8, bool)]) -> String {
+    use sha2::{Digest, Sha256};
+    if buttons.is_empty() {
+        return String::new();
+    }
+    let bytes: Vec<u8> = buttons
+        .iter()
+        .flat_map(|&(code, down)| [code, u8::from(down)])
+        .collect();
+    format!("-b{:x}", Sha256::digest(bytes))[..14].to_string()
+}
+
 pub fn validate_initial_buttons(
     panel: &plusdrive_format::device_profile::PanelProfile,
     buttons: &[(u8, bool)],

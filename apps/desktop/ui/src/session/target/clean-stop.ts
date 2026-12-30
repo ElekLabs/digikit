@@ -1,11 +1,16 @@
 import type { DkSession, ModuleState } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
 
 /** How long the clear may take: it is best effort and never holds a stop. */
 const CLEAR_MS = 1000;
 
 export interface CleanStopDeps {
-  /** The modules of the running boot, answered when it reached FW_READY; rejects when the boot ends first. */
+  /** The modules of the running boot, answered when none still loads (the stale check). */
   modulesLoaded(): Promise<ModuleState[]>;
+  /** Answered when the running boot reached FW_READY; rejects when the boot ends first. */
+  firmwareReady(): Promise<unknown>;
+  /** The load codes of the boot now, for a boot that is not waited for (a resume of a checkpoint). */
+  loadStates(): Promise<ModuleState[]>;
   /** The running emulator's session. */
   session(): Promise<Pick<DkSession, 'info' | 'retry'>>;
   /** A debug line in the Log: the clear that did not happen. */
@@ -28,7 +33,7 @@ export function createCleanStop(deps: CleanStopDeps) {
     watch() {
       const mine = ++boot;
       healthy = false;
-      deps.modulesLoaded().then(
+      deps.firmwareReady().then(
         () => {
           if (mine === boot) healthy = true;
         },
@@ -56,7 +61,7 @@ export function createCleanStop(deps: CleanStopDeps) {
           }),
         ]);
       } catch (error) {
-        deps.debug('boot counter not cleared before the stop', error instanceof Error ? error.message : String(error));
+        deps.debug('boot counter not cleared before the stop', errorText(error));
       } finally {
         clearTimeout(timer);
       }

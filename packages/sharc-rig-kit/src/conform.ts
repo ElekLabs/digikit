@@ -173,6 +173,20 @@ export async function runPoly(
   }
 }
 
+const unique = (groups: string[]): string[] => [...new Set(groups)];
+
+/** The groups a machine module's run produces: the ones its generated cases name, then the write-set runs. The suite asserts exactly these. */
+export const machineGroups = (sp: MachineSpec): string[] => unique([...machineCases(sp).map((c) => c.group), 'writes']);
+
+/** The groups an effect's run produces (the same for every parameter count). */
+export const fxGroups = (): string[] => unique(fxCases(1).map((c) => c.group));
+
+/** The groups of `expected` that have no case in `cases`: a generated group that left no result. */
+export const groupsWithoutResult = (expected: readonly string[], cases: readonly { group: string }[]): string[] => {
+  const seen = new Set(cases.map((c) => c.group));
+  return expected.filter((g) => !seen.has(g));
+};
+
 /** The cases of one machine module on one device. */
 export async function conformMachine(sp: MachineSpec, o: ConformOptions = {}): Promise<MachineReport> {
   const seed = o.seed ?? SEED;

@@ -1,11 +1,12 @@
-import type { Device, SessionOptions } from '@digi/test-support';
+import type { Device } from '@digi/test-support';
+import type { SessionOptions } from '@digi/test-support/device';
 import { afterEach, describe, test } from 'vitest';
 import { expectRuntimeBoot } from '../runtime-boot.ts';
-import type { TestRuntime } from '../test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { timePhase, timingContext } from '../timing.ts';
 import { FIRMWARE, FULL_TIER, type PatchSet, selectDevices, skipEmptyHalf } from './devices.ts';
 import { traceSection } from '@digi/dk-session';
-import { runtimeRig } from './rig/runtime-rig.ts';
+import { runtimeRig } from '../device/runtime-rig.ts';
 import { replayAfterEach, replayPath } from './trace-replay.ts';
 
 /**
@@ -19,7 +20,8 @@ function sessionRig(device: Device, name: string, opts: NonNullable<Parameters<t
     dsp: opts.dsp,
     mirror: opts.mirror,
     cards: { ...(opts.blankCard ? { initial: 'daemon' as const } : {}), stableBlocks: opts.stableBlocks },
-    safety: { policy: 'off' },
+    safety: { policy: 'off', faults: opts.faults },
+    deliverExceptions: opts.deliverExceptions,
     replay: 'serve',
   }).fresh();
 }
@@ -36,6 +38,9 @@ export function runtimeTests(
     blankCard?: boolean;
     /** The stable period of the card in DSP blocks (default `LIVE_STABLE_BLOCKS`; 0 is the runtime's 30 s). */
     stableBlocks?: number;
+    /** A CPU exception is part of the scenario: the session's faults are no error, and the daemon hands the exception to the firmware's vector (as the device does) instead of halting. */
+    faults?: boolean;
+    deliverExceptions?: boolean;
     devices?: readonly Device[];
     full?: boolean;
     skip?: string;

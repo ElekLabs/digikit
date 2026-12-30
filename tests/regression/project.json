@@ -36,7 +36,8 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/sharc-rig-kit",
-            "@digi/signal"
+            "@digi/signal",
+            "@digi/error-text"
           ]
         },
         "jsToolchain"
@@ -53,7 +54,7 @@
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/runtime/core/vectors/**/*",
-        "{workspaceRoot}/runtime/core/tests/lfo/lfo-fit.ts",
+        "{workspaceRoot}/services/lfo/tests/shapes/lfo-fit.ts",
         "{workspaceRoot}/packages/workbench-core/src/node/card-image.ts",
         "{workspaceRoot}/packages/workbench-core/src/runtime/system-package.ts",
         {
@@ -71,7 +72,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "description": "Level integration: the host tests that build a card with the built plusdrive and the system package (dist/plusdrive, dist/syspkg).",
-      "dependsOn": ["plusdrive-format:cli", "core/runtime:package"],
+      "dependsOn": ["plusdrive-format:cli", "core/runtime:package", "@digi/web:patchkit-wasm"],
       "inputs": ["hostTests", "^hostTests", "{workspaceRoot}/vitest.host/regression-host-integration.json"],
       "options": {
         "forwardAllArgs": false,

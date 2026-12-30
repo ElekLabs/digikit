@@ -1,7 +1,7 @@
 [module]
 id = "test/dyn-fx-gain-b"
 version = "0.1.0"
-name = "FX gain B (run time)"
+name = "FX gain B"
 category = "test"
 type = "fx"
 author = "digikit"
@@ -18,7 +18,7 @@ conflicts = []
 
 # `patchkit pack test/dyn-fx-gain-b --device dt2 -o fx-gain-b.dkm` makes the .dkm. The digikit runtime sends the DSP object to the DSP and
 # publishes a free effect row of core/dynfx for the effect (state reserved behind the image, p0 at its default).
-# The effect is declared by builder calls in init (src/module.c). The id `gain` is what the keys hash. The DSP is the one of test/dyn-fx-gain (symbols start with `dg`); this module is a second effect identity.
+# The effect is declared by tables (src/module.c). The id `gain` is what the keys hash. The DSP is the one of test/dyn-fx-gain (symbols start with `dg`); this module is a second effect identity.
 [[fx]]
 id = "gain"
 dsp = "dg"
@@ -38,8 +38,14 @@ devices = ["dt2", "dn2"]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 0
+"fx.cost" = 1240
 
 [uses.dn2]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 0
+"fx.cost" = 1240

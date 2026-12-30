@@ -1,10 +1,10 @@
 // The pools of a device as the fit rule takes them (docs/plans/extensibility.md sections 4 and 6): the live CAPACITY entries (limit, used, largest, by owner and name
 // hash) with the words and the shape the generated catalogue gives each pool: what a person calls it, and for a pool whose largest claim counts for every voice the
 // `scale` and the pool it draws from. The rule itself is Rust (`pk_fit`); this only builds its request. No state: the catalogue is passed or the generated one is used.
-import type { PoolEntry } from '@digi/dk-session';
+import { poolHash, type PoolEntry } from '@digi/dk-session';
 import { POOLS, poolByHash, type PoolInfo } from '../gen_resources.ts';
 
-/** One pool of a `pk_fit` request (packages/patchkit/src/fit.rs). */
+/** One pool of a `pk_fit` request (packages/patchkit-apply/src/fit.rs). */
 export type FitPool = {
   owner: number;
   name: number;
@@ -17,6 +17,8 @@ export type FitPool = {
   parentName?: number;
   title?: string;
   label?: string;
+  /** A resource that its loaded service does not offer (`notOfferedPools`). */
+  notOffered?: boolean;
 };
 
 /**
@@ -55,6 +57,26 @@ export function fitPools(
     }
     return out;
   });
+}
+
+/**
+ * The request pools for the claims on a resource that a loaded service does not offer: the loader refuses such a claim, so the rule says no, as the device's fit does.
+ * A service is loaded when `entries` has a pool of it; the pool of one that is not is not judged (the service may come with the module), nor is an unknown core name.
+ */
+export function notOfferedPools(
+  claims: readonly { owner: number; pool: number }[],
+  entries: readonly PoolEntry[],
+): FitPool[] {
+  const core = poolHash('core');
+  const out = new Map<string, FitPool>();
+  for (const { owner, pool } of claims) {
+    if (owner === core || !entries.some((e) => e.owner === owner)) continue;
+    if (entries.some((e) => e.owner === owner && e.name === pool)) continue;
+    const title = poolTitle(owner, pool);
+    const row: FitPool = { owner, name: pool, limit: 0, used: 0, largest: 0, notOffered: true };
+    out.set(`${owner}.${pool}`, title ? { ...row, title } : row);
+  }
+  return [...out.values()];
 }
 
 /** One claim of a module as a row of the Workbench's needs list: what the pool is called, how many units and of what. */

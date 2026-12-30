@@ -21,7 +21,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -68,7 +68,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.check]]
@@ -109,7 +109,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 10240, end = 25600, play = 768, pitch = 16384 }
+params = { smp = 0, start = 10240, end = 25600, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -151,7 +151,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 12800, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 12800, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -193,7 +193,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+params = { smp = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -235,7 +235,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 5120, end = 32512, play = 0, pitch = 16384 }
+params = { smp = 0, start = 5120, end = 32512, play = 0, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -277,7 +277,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -319,7 +319,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 48
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -342,8 +342,12 @@ tol = 2
 signed = true
 
 
+# On the DT2 the PITCH parameter rides the stock TUNE knob (knob 0): the voice reads its own word neutral (pinned to the default) and the tune is folded into the pitch, a semitone for
+# each 256. The three cases below give the offsets as that tune word (+12 semitones is 16384 + 3072); the module-word formula (3/2048 of a semitone for each unit) is the DN2's.
+
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch+12"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -361,7 +365,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 24576 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 19456 }
 blocks = 8
 
 [[case.check]]
@@ -386,6 +390,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch-12"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -403,7 +408,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 8192 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 13312 }
 blocks = 8
 
 [[case.check]]
@@ -428,6 +433,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: note+7,pitch+2.25"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -445,7 +451,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 17920 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16960 }
 blocks = 8
 
 [[case.check]]
@@ -487,7 +493,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -529,7 +535,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -571,7 +577,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 768, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 768, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -624,13 +630,13 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -676,13 +682,13 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.check]]
@@ -717,7 +723,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -751,7 +757,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 3840, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 3840, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -785,7 +791,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 4096, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 4096, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -819,7 +825,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -853,7 +859,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -898,31 +904,31 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 
 [[case.check]]
@@ -986,31 +992,31 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 
 [[case.check]]
@@ -1063,7 +1069,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -1097,7 +1103,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1146,7 +1152,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1184,7 +1190,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['rec', 0, 0], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1217,7 +1223,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['ctl', 0, 1], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1250,7 +1256,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['rec', 5, 2], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1283,7 +1289,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 pokes = [['rec', 2, 0], ['rec', 6, 4294967280], ['rec', 7, 4294967280]]
 
@@ -1382,7 +1388,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1427,7 +1433,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1467,7 +1473,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
+params = { smp = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -1511,7 +1517,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 6503, end = 16256, play = 256, pitch = 16384 }
+params = { smp = 0, start = 6503, end = 16256, play = 256, pitch = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -1555,7 +1561,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
+params = { smp = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1599,7 +1605,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1643,7 +1649,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 16256, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 16256, play = 768, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1682,7 +1688,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
@@ -1721,7 +1727,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 0, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 0, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1771,7 +1777,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 3252, end = 32512, play = 0, pitch = 16384 }
+params = { smp = 0, start = 3252, end = 32512, play = 0, pitch = 16384 }
 blocks = 2
 
 [[case.step]]
@@ -1815,7 +1821,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 20
 
 [[case.check]]
@@ -1846,7 +1852,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 20
 
 [[case.check]]
@@ -1877,7 +1883,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 48
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 20
 
 [[case.check]]
@@ -1908,13 +1914,13 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 2
 
 [[case.check]]
@@ -1950,13 +1956,13 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 4
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 
 [[case.check]]
@@ -1970,3 +1976,4009 @@ kind = "cursor"
 block = 5
 index = 2
 equals = 32
+
+# The playhead (sdk/dsp/contract/dk_playhead.inc): the word the voice publishes for the selected track is the voice's cursor while it sounds, and 0 when it does not.
+
+[[case]]
+name = "the playhead is the cursor: forward (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: reverse (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 4]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: loop (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 512, pitch = 16384 }
+blocks = 14
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 14]
+cursor_index = 2
+
+[[case]]
+name = "the playhead publishes nothing for a track that is not selected (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 3
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 5
+
+[[case.check]]
+kind = "playhead"
+blocks = [0, 5]
+active = false
+
+[[case]]
+name = "the playhead is the cursor: forward (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: reverse (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 4]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: loop (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 512, pitch = 16384 }
+blocks = 14
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 14]
+cursor_index = 2
+
+[[case]]
+name = "the playhead publishes nothing for a track that is not selected (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 3
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 5
+
+[[case.check]]
+kind = "playhead"
+blocks = [0, 5]
+active = false
+
+[[case]]
+name = "the playhead names the slot of a p-locked entry (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 5
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead names the entry that sounds when the chosen one is empty (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead names the slot of a p-locked entry (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1280, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 5
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead names the entry that sounds when the chosen one is empty (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+slot = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end before start (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-before-start-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-before-start-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end before start (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-before-start-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: reverse (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 0, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: reverse (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 0, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: fwd loop (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 512, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+[[case.check]]
+kind = "voice-active"
+block = 7
+
+
+[[case]]
+name = "an end at or before start plays the piece between: fwd loop (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 512, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: rev loop (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 256, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-rev-loop-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-rev-loop-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+[[case.check]]
+kind = "voice-active"
+block = 7
+
+
+[[case]]
+name = "an end at or before start plays the piece between: rev loop (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 256, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-rev-loop-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end one frame after start loops (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 16419, play = 512, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-one-frame-after-start-loops-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-one-frame-after-start-loops-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+[[case.check]]
+kind = "voice-active"
+block = 7
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end one frame after start loops (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 16419, play = 512, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-one-frame-after-start-loops-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end equal to start (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 16256, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-equal-to-start-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-equal-to-start-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end equal to start (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 16256, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-equal-to-start-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end one frame before start (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16419, end = 16256, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-one-frame-before-start-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-one-frame-before-start-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: end one frame before start (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16419, end = 16256, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-one-frame-before-start-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: start and end at the very end (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-end-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-end-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: start and end at the very end (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-end-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: start and end at the very start loops (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 0, play = 512, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-start-loops-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-start-loops-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+[[case.check]]
+kind = "voice-active"
+block = 7
+
+
+[[case]]
+name = "an end at or before start plays the piece between: start and end at the very start loops (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 0, play = 512, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-start-loops-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: start at the very end and end at the very start (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-at-the-very-end-and-end-at-the-very-start-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-at-the-very-end-and-end-at-the-very-start-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: start at the very end and end at the very start (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-at-the-very-end-and-end-at-the-very-start-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: the whole sample in reverse (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 0, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-the-whole-sample-in-reverse-l.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-the-whole-sample-in-reverse-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the piece between: the whole sample in reverse (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 0, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-the-whole-sample-in-reverse-l.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "the shortest piece of a longer sample: at the closest knob positions"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 6400
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-tone-6400.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16338, end = 16354, play = 768, pitch = 16384 }
+blocks = 2
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+channel = "right"
+atol = 0
+
+
+[[case]]
+name = "the shortest piece of a longer sample: equal"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 6400
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-tone-6400.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16338, end = 16338, play = 768, pitch = 16384 }
+blocks = 2
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+channel = "right"
+atol = 0
+
+
+[[case]]
+name = "the shortest piece of a longer sample: crossed by less"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 6400
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-tone-6400.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16346, end = 16338, play = 768, pitch = 16384 }
+blocks = 2
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+channel = "right"
+atol = 0
+
+
+[[case]]
+name = "the shortest piece at a rounding tie is even"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 5080
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-tone-6400.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16487, end = 16487, play = 768, pitch = 16384 }
+blocks = 2
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-tie-5080.f32"
+atol = 0
+
+
+[[case]]
+name = "a live crossing behind the cursor ends the voice with the ramp"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.step]]
+params = { start = 9754, end = 3252 }
+blocks = 3
+trigger = false
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-crossing-behind-the-cursor-ends-the-voice-with-the-ramp-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-crossing-behind-the-cursor-ends-the-voice-with-the-ramp-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-ends"
+after = 0
+within = 5
+
+
+[[case]]
+name = "a live crossing ahead of the cursor plays on to the later marker"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 1
+
+[[case.step]]
+params = { start = 24384, end = 16256 }
+blocks = 6
+trigger = false
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-crossing-ahead-of-the-cursor-plays-on-to-the-later-marker-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-crossing-ahead-of-the-cursor-plays-on-to-the-later-marker-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-ends"
+after = 0
+within = 6
+
+
+[[case]]
+name = "a live end swept past start and back in a loop keeps looping"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 22759, play = 512, pitch = 16384 }
+blocks = 3
+
+[[case.step]]
+params = { end = 16419 }
+blocks = 2
+trigger = false
+
+[[case.step]]
+params = { end = 16256 }
+blocks = 2
+trigger = false
+
+[[case.step]]
+params = { end = 16094 }
+blocks = 2
+trigger = false
+
+[[case.step]]
+params = { end = 9754 }
+blocks = 2
+trigger = false
+
+[[case.step]]
+params = { end = 16256 }
+blocks = 2
+trigger = false
+
+[[case.step]]
+params = { end = 22759 }
+blocks = 2
+trigger = false
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-live-sweep-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-live-sweep-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-active"
+block = 14
+
+
+[[case]]
+name = "an LFO, forward loop, END across START: 75 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 16384, end = 2048, play = 512, pitch = 16384 } },
+  { trigger = false, params = { end = 2098 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2098 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2098 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2098 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-fwd-end-8-120-75.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 4
+per_second = 750
+
+
+[[case]]
+name = "an LFO, forward loop, END across START: 24 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 16384, end = 2048, play = 512, pitch = 16384 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9216 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9216 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9216 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-fwd-end-8-120-24.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 6
+per_second = 750
+
+
+[[case]]
+name = "an LFO, forward loop, END across START: 8 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 16384, end = 2048, play = 512, pitch = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 6246 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-fwd-end-8-120-8.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 1
+per_second = 750
+
+
+[[case]]
+name = "an LFO, forward loop, START rising and falling: 75 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 2048, end = 32512, play = 512, pitch = 16384 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19711 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2048 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-fwd-start-8-100-75.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 0
+per_second = 750
+
+
+[[case]]
+name = "an LFO, forward loop, START rising and falling: 24 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 2048, end = 32512, play = 512, pitch = 16384 } },
+  { trigger = false, params = { start = 2449 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 7935 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 13824 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 25600 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 13824 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 7935 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 2449 } },
+  { trigger = false, params = { start = 2048 } },
+  { trigger = false, params = { start = 2449 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 7935 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 13823 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 19711 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 25600 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 13824 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 7936 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 2449 } },
+  { trigger = false, params = { start = 2048 } },
+  { trigger = false, params = { start = 2449 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 7936 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 13823 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 19711 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 25600 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 13823 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 7935 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 2449 } },
+  { trigger = false, params = { start = 2048 } },
+  { trigger = false, params = { start = 2449 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 7935 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 13823 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 25600 } },
+  { trigger = false, params = { start = 25198 } },
+  { trigger = false, params = { start = 24022 } },
+  { trigger = false, params = { start = 22150 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 16871 } },
+  { trigger = false, params = { start = 13823 } },
+  { trigger = false, params = { start = 10776 } },
+  { trigger = false, params = { start = 7936 } },
+  { trigger = false, params = { start = 5497 } },
+  { trigger = false, params = { start = 3625 } },
+  { trigger = false, params = { start = 2449 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-fwd-start-8-100-24.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 0
+per_second = 750
+
+
+[[case]]
+name = "an LFO, reverse loop, END rising and falling: 75 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 2048, end = 4096, play = 256, pitch = 16384 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24063 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4096 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-rev-end-16-120-75.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 3
+per_second = 750
+
+
+[[case]]
+name = "an LFO, reverse loop, END rising and falling: 24 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 2048, end = 4096, play = 256, pitch = 16384 } },
+  { trigger = false, params = { end = 4549 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 10751 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 17408 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 17408 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 10751 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 4549 } },
+  { trigger = false, params = { end = 4096 } },
+  { trigger = false, params = { end = 4549 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 10751 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 17407 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 24063 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 17408 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 10752 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 4549 } },
+  { trigger = false, params = { end = 4096 } },
+  { trigger = false, params = { end = 4549 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 10752 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 17407 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 24063 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 17407 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 10751 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 4549 } },
+  { trigger = false, params = { end = 4096 } },
+  { trigger = false, params = { end = 4549 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 10751 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 17407 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30266 } },
+  { trigger = false, params = { end = 28936 } },
+  { trigger = false, params = { end = 26821 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 20853 } },
+  { trigger = false, params = { end = 17407 } },
+  { trigger = false, params = { end = 13962 } },
+  { trigger = false, params = { end = 10752 } },
+  { trigger = false, params = { end = 7994 } },
+  { trigger = false, params = { end = 5879 } },
+  { trigger = false, params = { end = 4549 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-rev-end-16-120-24.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 1
+per_second = 750
+
+
+[[case]]
+name = "an LFO, reverse loop, END across START: 75 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 16384, end = 2048, play = 256, pitch = 16384 } },
+  { trigger = false, params = { end = 2098 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2098 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2098 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30707 } },
+  { trigger = false, params = { end = 30606 } },
+  { trigger = false, params = { end = 30406 } },
+  { trigger = false, params = { end = 30108 } },
+  { trigger = false, params = { end = 29713 } },
+  { trigger = false, params = { end = 29224 } },
+  { trigger = false, params = { end = 28646 } },
+  { trigger = false, params = { end = 27982 } },
+  { trigger = false, params = { end = 27236 } },
+  { trigger = false, params = { end = 26414 } },
+  { trigger = false, params = { end = 25522 } },
+  { trigger = false, params = { end = 24565 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 22487 } },
+  { trigger = false, params = { end = 21381 } },
+  { trigger = false, params = { end = 20239 } },
+  { trigger = false, params = { end = 19070 } },
+  { trigger = false, params = { end = 17882 } },
+  { trigger = false, params = { end = 16684 } },
+  { trigger = false, params = { end = 15483 } },
+  { trigger = false, params = { end = 14289 } },
+  { trigger = false, params = { end = 13110 } },
+  { trigger = false, params = { end = 11953 } },
+  { trigger = false, params = { end = 10828 } },
+  { trigger = false, params = { end = 9742 } },
+  { trigger = false, params = { end = 8702 } },
+  { trigger = false, params = { end = 7716 } },
+  { trigger = false, params = { end = 6791 } },
+  { trigger = false, params = { end = 5933 } },
+  { trigger = false, params = { end = 5148 } },
+  { trigger = false, params = { end = 4443 } },
+  { trigger = false, params = { end = 3821 } },
+  { trigger = false, params = { end = 3287 } },
+  { trigger = false, params = { end = 2845 } },
+  { trigger = false, params = { end = 2498 } },
+  { trigger = false, params = { end = 2248 } },
+  { trigger = false, params = { end = 2098 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-rev-end-8-120-75.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 5
+per_second = 750
+
+
+[[case]]
+name = "an LFO, reverse loop, END across START: 24 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 16384, end = 2048, play = 256, pitch = 16384 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9216 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9216 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23551 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 2536 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 9215 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 30231 } },
+  { trigger = false, params = { end = 28799 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 23552 } },
+  { trigger = false, params = { end = 20094 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 12673 } },
+  { trigger = false, params = { end = 9216 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 3968 } },
+  { trigger = false, params = { end = 2536 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-rev-end-8-120-24.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 22
+per_second = 750
+
+
+[[case]]
+name = "an LFO, reverse loop, END across START: 8 blocks a cycle"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 36, vel = 100, params = { smp = 0, start = 16384, end = 2048, play = 256, pitch = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16384 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 2048 } },
+  { trigger = false, params = { end = 6246 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 30720 } },
+  { trigger = false, params = { end = 26521 } },
+  { trigger = false, params = { end = 16383 } },
+  { trigger = false, params = { end = 6246 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-ramp-1600.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/lfo-rev-end-8-120-8.f32"
+atol = 0
+
+[[case.check]]
+kind = "jumps"
+above = 0.001
+max = 12
+per_second = 750
+
+
+[[case]]
+name = "exact neighbours with a moving edge: forward loop, START moving, 7 semitones up"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 67, vel = 100, params = { smp = 0, start = 2048, end = 32512, play = 512, pitch = 16384 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19711 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2048 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pitched-start-67-16384.f32"
+atol = 0
+
+[[case.check]]
+kind = "residual"
+file = "ref/pitched-start-67-16384.f32"
+max_db = -90
+block_db = -90
+
+
+[[case]]
+name = "exact neighbours with a moving edge: reverse loop, END moving, 7 semitones up"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 67, vel = 100, params = { smp = 0, start = 2048, end = 4096, play = 256, pitch = 16384 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24063 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4096 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pitched-end-67-16384.f32"
+atol = 0
+
+[[case.check]]
+kind = "residual"
+file = "ref/pitched-end-67-16384.f32"
+max_db = -90
+block_db = -90
+
+
+[[case]]
+name = "exact neighbours with a moving edge: forward loop, START moving, 7 semitones down"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 53, vel = 100, params = { smp = 0, start = 2048, end = 32512, play = 512, pitch = 16384 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19711 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2048 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pitched-start-53-16384.f32"
+atol = 0
+
+[[case.check]]
+kind = "residual"
+file = "ref/pitched-start-53-16384.f32"
+max_db = -90
+block_db = -90
+
+
+[[case]]
+name = "exact neighbours with a moving edge: reverse loop, END moving, 7 semitones down"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 53, vel = 100, params = { smp = 0, start = 2048, end = 4096, play = 256, pitch = 16384 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24063 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4096 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pitched-end-53-16384.f32"
+atol = 0
+
+[[case.check]]
+kind = "residual"
+file = "ref/pitched-end-53-16384.f32"
+max_db = -90
+block_db = -90
+
+
+[[case]]
+name = "exact neighbours with a moving edge: forward loop, START moving, three quarters of a semitone up"
+devices = ["dt2"]
+context = "friendly"
+pitch_on_tune = true
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 60, vel = 100, params = { smp = 0, start = 2048, end = 32512, play = 512, pitch = 16576 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19711 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2048 } },
+  { trigger = false, params = { start = 2089 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25589 } },
+  { trigger = false, params = { start = 25507 } },
+  { trigger = false, params = { start = 25342 } },
+  { trigger = false, params = { start = 25097 } },
+  { trigger = false, params = { start = 24773 } },
+  { trigger = false, params = { start = 24371 } },
+  { trigger = false, params = { start = 23896 } },
+  { trigger = false, params = { start = 23350 } },
+  { trigger = false, params = { start = 22738 } },
+  { trigger = false, params = { start = 22063 } },
+  { trigger = false, params = { start = 21330 } },
+  { trigger = false, params = { start = 20544 } },
+  { trigger = false, params = { start = 19712 } },
+  { trigger = false, params = { start = 18837 } },
+  { trigger = false, params = { start = 17928 } },
+  { trigger = false, params = { start = 16990 } },
+  { trigger = false, params = { start = 16030 } },
+  { trigger = false, params = { start = 15054 } },
+  { trigger = false, params = { start = 14070 } },
+  { trigger = false, params = { start = 13084 } },
+  { trigger = false, params = { start = 12103 } },
+  { trigger = false, params = { start = 11134 } },
+  { trigger = false, params = { start = 10185 } },
+  { trigger = false, params = { start = 9260 } },
+  { trigger = false, params = { start = 8368 } },
+  { trigger = false, params = { start = 7514 } },
+  { trigger = false, params = { start = 6704 } },
+  { trigger = false, params = { start = 5944 } },
+  { trigger = false, params = { start = 5239 } },
+  { trigger = false, params = { start = 4595 } },
+  { trigger = false, params = { start = 4015 } },
+  { trigger = false, params = { start = 3504 } },
+  { trigger = false, params = { start = 3066 } },
+  { trigger = false, params = { start = 2703 } },
+  { trigger = false, params = { start = 2417 } },
+  { trigger = false, params = { start = 2212 } },
+  { trigger = false, params = { start = 2089 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pitched-start-60-16896.f32"
+atol = 0
+
+[[case.check]]
+kind = "residual"
+file = "ref/pitched-start-60-16896.f32"
+max_db = -90
+block_db = -90
+
+
+[[case]]
+name = "exact neighbours with a moving edge: reverse loop, END moving, three quarters of a semitone up"
+devices = ["dt2"]
+context = "friendly"
+pitch_on_tune = true
+pool_ctl = "_shot_sample_ctl"
+step = [
+  { note = 60, vel = 100, params = { smp = 0, start = 2048, end = 4096, play = 256, pitch = 16576 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24063 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4096 } },
+  { trigger = false, params = { end = 4142 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30708 } },
+  { trigger = false, params = { end = 30615 } },
+  { trigger = false, params = { end = 30429 } },
+  { trigger = false, params = { end = 30151 } },
+  { trigger = false, params = { end = 29785 } },
+  { trigger = false, params = { end = 29331 } },
+  { trigger = false, params = { end = 28794 } },
+  { trigger = false, params = { end = 28177 } },
+  { trigger = false, params = { end = 27485 } },
+  { trigger = false, params = { end = 26721 } },
+  { trigger = false, params = { end = 25893 } },
+  { trigger = false, params = { end = 25005 } },
+  { trigger = false, params = { end = 24064 } },
+  { trigger = false, params = { end = 23075 } },
+  { trigger = false, params = { end = 22048 } },
+  { trigger = false, params = { end = 20987 } },
+  { trigger = false, params = { end = 19902 } },
+  { trigger = false, params = { end = 18799 } },
+  { trigger = false, params = { end = 17686 } },
+  { trigger = false, params = { end = 16572 } },
+  { trigger = false, params = { end = 15463 } },
+  { trigger = false, params = { end = 14368 } },
+  { trigger = false, params = { end = 13294 } },
+  { trigger = false, params = { end = 12249 } },
+  { trigger = false, params = { end = 11240 } },
+  { trigger = false, params = { end = 10275 } },
+  { trigger = false, params = { end = 9359 } },
+  { trigger = false, params = { end = 8500 } },
+  { trigger = false, params = { end = 7703 } },
+  { trigger = false, params = { end = 6975 } },
+  { trigger = false, params = { end = 6320 } },
+  { trigger = false, params = { end = 5742 } },
+  { trigger = false, params = { end = 5246 } },
+  { trigger = false, params = { end = 4836 } },
+  { trigger = false, params = { end = 4514 } },
+  { trigger = false, params = { end = 4282 } },
+  { trigger = false, params = { end = 4142 } },
+]
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pitched-end-60-16896.f32"
+atol = 0
+
+[[case.check]]
+kind = "residual"
+file = "ref/pitched-end-60-16896.f32"
+max_db = -90
+block_db = -90

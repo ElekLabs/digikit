@@ -7,15 +7,17 @@
 import type { BulkSession } from './bulk.ts';
 import { BulkDeviceError } from './bulk.ts';
 import { concat } from './bytes.ts';
-import { DkError, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { fileHash, fileHashHex, hasCap, isFolderEntry, storeSpace } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import type { DkEntry, DkInfoFull, DkSession } from './dkupload-core.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
 import { RpcFiles, TRAILER, verifyWritten } from './rpcfiles.ts';
 import type { RpcPort } from './rpcfiles.ts';
 import { SlotSamples } from './slot-samples.ts';
+import { errorText } from '@digi/error-text';
 
 export type SamplesKind = 'stock-rpc' | 'digikit' | 'stock-slots';
-export { sampleLocations, type SampleLocation } from './sample-locations.ts';
+export { sampleLocations, resolveSamplePath, type SampleLocation, type SamplePathIntent } from './sample-locations.ts';
 
 /** The converter a backend uses when it was opened without one: `prepare` refuses. */
 const noConverter: SampleConverter = {
@@ -171,6 +173,8 @@ export interface SamplesOptions {
   slots?: SlotsOptions;
   /** The USB bulk link, when the device offers its interface (usb-fast): file bytes go over it, everything else stays on `session`. */
   bulk?: BulkSession;
+  /** The bytes one VERIFY covers at most on "digikit" (default `VERIFY_PIECE`); a test makes it small instead of building a large file. */
+  verifyPiece?: number;
   /** Where the backend reports what it did on its own (a bulk failure that fell back to SysEx). */
   note?: (line: string) => void;
   /** Called when the bulk link failed and the rest of the run falls back: the reason is the logged failure. */
@@ -194,7 +198,7 @@ export function openSamples(kind: string, o: SamplesOptions): SamplesBackend {
     // the +Drive hashes the file with its 16-byte trailer, which the device adds
     expectedOf = (f) => hashOf(concat(f.bytes, TRAILER)) >>> 0;
   } else if (kind === 'digikit') {
-    base = new StoreSamples(o.session, o.converter ?? noConverter);
+    base = new StoreSamples(o.session, o.converter ?? noConverter, o.verifyPiece ?? VERIFY_PIECE);
     expectedOf = (f) => new DataView(fileHash(f.stored).buffer, 0, 4).getUint32(0);
   } else
     throw new DkError({
@@ -221,7 +225,7 @@ const join = (folder: string, name: string) => {
 /** A failure of one file names the file; the user's cancel passes as it is (`isCancelled` reads its kind). */
 function namedFailure(path: string, e: unknown): unknown {
   if ((e as { kind?: string } | null)?.kind === 'cancelled') return e;
-  const msg = e instanceof Error ? e.message : String(e);
+  const msg = errorText(e);
   return new Error(`${path}: ${msg}`, { cause: e });
 }
 /** The top of the device is not a folder to delete. */
@@ -350,16 +354,16 @@ export const STORE_FOLDER = 'samples';
 /** VERIFY covers at most this many bytes of a file at a time (one request for a whole large file could outlast the timeout). */
 export const VERIFY_PIECE = 1 << 20;
 
-const isFolderEntry = (e: DkEntry) => e.size === 0 && /^0+$/.test(e.hash);
-
 class StoreSamples implements SamplesBackend {
   readonly kind = 'digikit' as const;
   private s: StorePort;
   private caps?: Promise<DkInfoFull>;
   private converter: SampleConverter;
-  constructor(session: StorePort, converter: SampleConverter) {
+  private piece: number;
+  constructor(session: StorePort, converter: SampleConverter, piece: number) {
     this.s = session;
     this.converter = converter;
+    this.piece = piece;
   }
   prepare(name: string, bytes: Uint8Array) {
     return this.converter.upload(name, bytes);
@@ -430,7 +434,7 @@ class StoreSamples implements SamplesBackend {
     const dirs = inside
       .filter(isFolderEntry)
       .map((e) => e.path)
-      .sort((a, b) => b.split('/').length - a.split('/').length);
+      .toSorted((a, b) => b.split('/').length - a.split('/').length);
     // a folder with files is only implied by their paths, so it vanishes with its last file: "not in the store" means gone
     const del = async (path: string) => {
       try {
@@ -466,12 +470,12 @@ class StoreSamples implements SamplesBackend {
       compared: 'the device hash of the stored file, read from the card (VERIFY), with the hash of the bytes sent',
     };
     if (!entry) return { ...base, ok: false, device: null, size: null, message: 'the device does not have the file' };
-    // one VERIFY for a small file, ranges of VERIFY_PIECE for a large one (all the ranges equal: the whole file is equal)
+    // one VERIFY for a small file, ranges of the piece for a large one (all the ranges equal: the whole file is equal)
     let device = host;
     let mismatchAt: number | null = null;
-    for (let off = 0; off < Math.max(1, want.length); off += VERIFY_PIECE) {
-      const part = want.subarray(off, Math.min(want.length, off + VERIFY_PIECE));
-      const whole = want.length <= VERIFY_PIECE;
+    for (let off = 0; off < Math.max(1, want.length); off += this.piece) {
+      const part = want.subarray(off, Math.min(want.length, off + this.piece));
+      const whole = want.length <= this.piece;
       const got = whole ? await this.s.verify(path) : await this.s.verify(path, off, part.length);
       if (got !== (whole ? host : fileHashHex(part))) {
         device = got;
@@ -636,7 +640,7 @@ class BulkSamples implements SamplesBackend {
       if (e instanceof BulkDeviceError || (e as { kind?: string } | null)?.kind === 'cancelled' || opts.signal?.aborted)
         throw e;
       this.failed = true;
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = errorText(e);
       this.onFallback?.(reason);
       this.note(
         `USB bulk link failed (${reason}); the rest of this run goes over ${this.base.kind === 'digikit' ? 'SysEx' : 'MidiRpc'}`,

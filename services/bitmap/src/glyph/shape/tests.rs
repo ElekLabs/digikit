@@ -79,3 +79,35 @@ fn the_columns_of_a_frame_are_its_slice_and_a_frame_past_the_end_is_the_last() {
     assert_eq!(g.columns(2), &[3, 3]);
     assert_eq!(g.columns(99), &[6, 6]);
 }
+
+/// The frame choice against the golden table the C helper `dk_glyph_frame_at` is checked against (sdk/tests/glyph/frame_at.c): one rule, two implementations.
+#[test]
+fn the_frame_a_value_picks_follows_the_golden_table() {
+    let golden = include_str!("../../../../../sdk/tests/glyph/frame-at.golden");
+    let mut rows = 0;
+    for line in golden
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let n: std::vec::Vec<i64> = line.split(' ').map(|w| w.parse().unwrap()).collect();
+        let (kind, fc, sc) = (n[0] as u8, n[1] as u16, n[2] as u16);
+        let map: std::vec::Vec<u16> = n[7..].iter().map(|&m| m as u16).collect();
+        let frames = std::vec![0u32; fc as usize];
+        let g = Shape::new(1, 1, kind, &frames, fc, &map, sc).unwrap();
+        assert_eq!(
+            g.frame(n[5] as i32, n[3] as i32, n[4] as i32) as i64,
+            n[6],
+            "{line}"
+        );
+        rows += 1;
+    }
+    assert!(rows > 100);
+}
+
+#[test]
+fn address_zero_is_no_glyph() {
+    assert!(!Shape::is_address(0));
+    assert!(Shape::is_address(0x4000_0000));
+    // the builder calls and the canvas pass a module's NULL through `read`: it must answer `None` before it reads
+    assert!(unsafe { Shape::read(0) }.is_none());
+}

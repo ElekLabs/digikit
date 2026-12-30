@@ -20,15 +20,15 @@ use dkrt_sdk::{
 fn address_of(id: u32) -> DevAddr {
     // if chain, not `match` (a jump table is not ColdFire code)
     if id == HOST_DSP {
-        DevAddr::of_published(addr_of!(DKRT_DSP))
+        DevAddr::of_static(addr_of!(DKRT_DSP))
     } else if id == HOST_DSP_RANGES {
-        DevAddr::of_published(addr_of!(DKRT_DSP_RANGES))
+        DevAddr::of_static(addr_of!(DKRT_DSP_RANGES))
     } else if id == HOST_PROVIDERS {
-        DevAddr::of_published(addr_of!(DKRT_PROVIDERS))
+        DevAddr::of_static(addr_of!(DKRT_PROVIDERS))
     } else if id == HOST_TICKS {
-        DevAddr::of_published(addr_of!(DKRT_TICKS))
+        DevAddr::of_static(addr_of!(DKRT_TICKS))
     } else if id == HOST_TABLE_BAD {
-        DevAddr::of_published(addr_of!(DKRT_TABLE_BAD))
+        DevAddr::of_static(addr_of!(DKRT_TABLE_BAD))
     } else if let Some(a) = crate::package::menu::published(id) {
         a
     } else {

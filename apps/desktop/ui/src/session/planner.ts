@@ -7,8 +7,9 @@
 import type { Command } from './command';
 import { hidden, type Admit, type Answers, type Outcome, type Refusal } from './plan';
 import type { SessionFacts } from './session-state';
-import { admit, beforeFirst } from './planner/admission';
+import { admit, beforeFirst, claimsOf } from './planner/admission';
 import { cardRules } from './planner/card';
+import { cardModulesRules } from './planner/card-modules';
 import { createRules } from './planner/create';
 import { editRules } from './planner/edit';
 import { emulatorRules } from './planner/emulator';
@@ -25,6 +26,7 @@ const rules: Omit<Rules, 'startup'> = {
   ...editRules,
   ...emulatorRules,
   ...cardRules,
+  ...cardModulesRules,
   ...targetRules,
 };
 
@@ -42,7 +44,8 @@ function enter(facts: SessionFacts, command: Command): Entry | Refusal {
   const first = facts.state.kind === 'starting';
   const own = first ? STARTING[command.kind] : undefined;
   if (own) {
-    const how = admit(asOpen(facts), command.kind, own);
+    // a Quit has nothing to keep before the first workspace, and waits for nothing: it goes beside whatever the start runs, hung or not
+    const how = command.kind === 'quit' ? 'beside' : admit(asOpen(facts), command.kind, own);
     return typeof how === 'object' ? how : { how, body: (answers) => starting(facts, command, answers)! };
   }
   // the app always has a workspace open: only Startup, before it, makes one
@@ -55,10 +58,15 @@ function enter(facts: SessionFacts, command: Command): Entry | Refusal {
   const ctx = (answers: Answers) => ({ facts, doc, command, answers }) as Ctx<typeof command.kind>;
   // not applicable beats busy: a Start with a card running is hidden, whatever else runs
   if (!rule.applies(ctx({}))) return hidden();
-  if (first && !OPENS_FIRST.has(command.kind)) return beforeFirst(rule.admission);
-  const how = admit(asOpen(facts), command.kind, rule.admission);
+  const { admission } = rule;
+  if (first && !OPENS_FIRST.has(command.kind)) return beforeFirst(admission);
+  const how = admit(asOpen(facts), command.kind, admission);
   return typeof how === 'object' ? how : { how, body: (answers) => rule.plan(ctx(answers)) };
 }
+
+/** What a run of the command holds until its boot step starts: the claims of its admission class. */
+export const claimsOfCommand = (kind: Command['kind']) =>
+  claimsOf(STARTING[kind] ?? rules[kind as keyof typeof rules].admission);
 
 /** How the queue takes the command now: run it, interrupt a boot, queue it behind the run, keep it as the latest, or why not. */
 export function admission(facts: SessionFacts, command: Command): Admit | Refusal {

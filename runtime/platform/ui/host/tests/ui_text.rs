@@ -6,6 +6,8 @@ extern "C" {
     fn t_px(s: *const c_char) -> c_int;
     fn t_pad(buf: *mut c_char, size: c_int, px: c_int) -> c_int;
     fn t_pad_spaces(buf: *mut c_char, size: c_int, px: c_int) -> c_int;
+    fn t_message_px(s: *const c_char) -> c_int;
+    fn t_message_cut(buf: *mut c_char, size: c_int, text: *const c_char);
 }
 
 fn px(s: &str) -> i32 {
@@ -54,4 +56,44 @@ fn space_padding_comes_within_two_pixels_and_never_shows_a_pad_character() {
     assert_eq!(text, "AB    ");
     assert!(!text.contains('\u{1}'));
     assert!((px(&text) - 20).abs() <= 2);
+}
+
+fn message_px(s: &str) -> i32 {
+    let s = CString::new(s).unwrap();
+    unsafe { t_message_px(s.as_ptr()) }
+}
+
+fn message_cut(text: &str) -> String {
+    let text = CString::new(text).unwrap();
+    let mut buf = vec![0u8; 64];
+    unsafe { t_message_cut(buf.as_mut_ptr().cast(), 64, text.as_ptr()) };
+    let n = buf.iter().position(|&b| b == 0).unwrap();
+    String::from_utf8(buf[..n].to_vec()).unwrap()
+}
+
+#[test]
+fn message_widths_follow_the_message_font_measured_on_frames() {
+    // measured on the rendered frames: the first run ink spans 109 pixels (110 with the gap after T), the second 79 (80)
+    assert_eq!(message_px("A FIRST LINE THAT IS MUCH T"), 110);
+    assert_eq!(message_px("NEED 3.1M MAX 1.2M"), 80);
+}
+
+#[test]
+fn a_message_line_is_cut_to_whole_glyphs_inside_the_box_margin() {
+    for text in [
+        "A FIRST LINE THAT IS MUCH TOO LONG",
+        "AND A SECOND LINE THAT IS TOO LONG",
+    ] {
+        let cut = message_cut(text);
+        assert!(text.starts_with(&cut) && cut.len() < text.len());
+        assert!(message_px(&cut) <= 104, "{cut:?}");
+        let next = &text[..cut.len() + 1];
+        assert!(message_px(next) > 104, "{cut:?} could take one more glyph");
+    }
+    assert_eq!(
+        message_cut("A FIRST LINE THAT IS MUCH TOO LONG"),
+        "A FIRST LINE THAT IS MUCH"
+    );
+    // a line that fits stays whole
+    assert_eq!(message_cut("NEED 3.1M MAX 1.2M"), "NEED 3.1M MAX 1.2M");
 }

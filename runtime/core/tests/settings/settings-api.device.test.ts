@@ -6,8 +6,7 @@ import { deviceQueryChannel } from '../../../../packages/workbench-core/src/modu
 import { deviceSettingsChannel } from '../../../../packages/workbench-core/src/module-ui/device-settings.ts';
 import { SettingsA } from '../../../../tests/fixtures/modules/settings-a/workbench/gen/settings_a_pb.js';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
-import { statusOf } from '@digi/regression/runtime/upload-bytes.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { cardStore } from '@digi/regression/runtime/device-data.ts';
@@ -15,7 +14,6 @@ import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import {
   decodeSettings,
-  E_SET_KEY,
   E_SET_NOKEY,
   settingsMap,
   settingsRecord,
@@ -25,6 +23,9 @@ import { RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 /**
  * The module settings API (api 1.9, <dk/platform/settings.h>). The fixtures test/settings-a and test/settings-b are one source: a service command queues a put, get
  * or remove request, `tick` runs it in the UI task, and `init` reads the key "boot". Keys are stored as `<module name>/<key>`.
+ *
+ * The key rules, the record per module and the range check of a typed value are host tests (`settings.rs` tests, `dkrt_sdk::settings`, `package/module_ui/tests.rs` with the shared
+ * vectors); what the device shows is that `init` of a module sees the stored value on a real boot and that the module UI session reaches the settings on the real USB.
  */
 
 const A = 'test/settings-a';
@@ -32,7 +33,6 @@ const B = 'test/settings-b';
 const CMD = { [A]: 0x38, [B]: 0x3a };
 const PUT = 1;
 const GET = 2;
-const REMOVE = 3;
 const DELAY_MS = 2000; // the runtime writes the record this long after the last change
 const unused = async (): Promise<never> => {
   throw new Error('this test uses no module files');
@@ -127,41 +127,7 @@ for (const device of DEVICES) {
       kit.allowStoreWrites(await kit.storeWrites());
     });
 
-    test('the same key in two modules gives two records', async () => {
-      const rt = await kit.load('collide', spec);
-      expect((await call(rt, A, PUT, 'k', text('A1'))).rc).toBe(0);
-      expect((await call(rt, B, PUT, 'k', text('B2'))).rc).toBe(0);
-      expect(await record(rt), 'one stored key per module name').toEqual({
-        [`${A}/k`]: hex('A1'),
-        [`${B}/k`]: hex('B2'),
-      });
-      expect([(await call(rt, A, GET, 'k')).val, (await call(rt, B, GET, 'k')).val]).toEqual([text('A1'), text('B2')]);
-      expect((await call(rt, B, REMOVE, 'k')).rc, 'remove').toBe(0);
-      expect(await record(rt), 'removing B leaves the key of A').toEqual({ [`${A}/k`]: hex('A1') });
-      expect((await call(rt, B, GET, 'k')).rc).toBe(E_SET_NOKEY);
-      await rt.ui.wait({ ms: DELAY_MS + 500, why: SETTLE });
-      kit.allowStoreWrites(await kit.storeWrites());
-    });
-
-    test('a key that is too long, leaves its prefix or breaks the rules is refused and nothing is written', async () => {
-      const rt = await kit.load('refused', spec);
-      const bad = ['k'.repeat(40), `../${B}/k`, 'a/../b', '/other', 'has space', ''];
-      for (const key of bad) {
-        expect((await call(rt, A, PUT, key, text('x'))).rc, `put ${JSON.stringify(key)}`).toBe(E_SET_KEY);
-        expect((await call(rt, A, GET, key)).rc, `get ${JSON.stringify(key)}`).toBe(E_SET_KEY);
-        expect((await call(rt, A, REMOVE, key)).rc, `remove ${JSON.stringify(key)}`).toBe(E_SET_KEY);
-      }
-      await rt.ui.wait({ ms: DELAY_MS + 500, why: SETTLE });
-      expect(
-        (await kit.storeWrites()).filter((x) => x !== s.selA && x !== s.selB),
-        'no store sector is written besides the selection record (boot counter)',
-      ).toEqual([]);
-      expect(
-        await statusOf(() => kit.usb(rt, settingsRecord)),
-        'the settings record is still empty (SETTINGS answers E_SET_NOKEY)',
-      ).toBe(E_SET_NOKEY);
-    });
-    test('a typed integer put through the module UI session is accepted, read back, and an out-of-range one is refused', async () => {
+    test('a typed integer put through the module UI session is accepted and read back', async () => {
       const rt = await kit.load('typed', spec);
       expect((await bootInfo(rt.session, kit.plan)).results, 'both modules load').toEqual([0, 0]);
       // the endpoint lives only inside one USB session, so the whole exchange runs in it
@@ -176,13 +142,7 @@ for (const device of DEVICES) {
         const stored = settingValueCodec.encode(setting, 0.75);
         const put = await ui.put(field, stored, before.revision);
         const got = await ui.get(field);
-        // 101 is above the maximum 100 (the codec refuses it, so the bytes are built here): the firmware refuses it
-        const refused = await ui.put(field, Uint8Array.of(0, 0, 0, 101), got.revision).then(
-          () => undefined,
-          (e: { status?: string }) => e.status,
-        );
-        const after = await ui.get(field);
-        return { uiInstance: mod?.uiInstance, field, stored, before, put, got, refused, after };
+        return { uiInstance: mod?.uiInstance, field, stored, before, put, got };
       });
       expect(r.uiInstance, 'settings-a registered its public settings').toBeTruthy();
       expect(r.field, 'the descriptor lists gain').toBeGreaterThanOrEqual(0);
@@ -190,11 +150,6 @@ for (const device of DEVICES) {
       expect(r.put.revision, 'the put makes a new revision').not.toBe(r.before.revision);
       expect([...(r.got.value ?? [])], 'get returns the stored value').toEqual([0, 0, 0, 75]);
       expect(r.got.revision, 'get returns the new revision').toBe(r.put.revision);
-      expect(r.refused, 'the firmware refuses a value above the maximum').toBe('E_SET_VALUE');
-      expect([r.after.revision, [...(r.after.value ?? [])]], 'a refused put changes nothing').toEqual([
-        r.got.revision,
-        [0, 0, 0, 75],
-      ]);
       await rt.ui.wait({ ms: DELAY_MS + 500, why: SETTLE });
       kit.allowStoreWrites(await kit.storeWrites());
     });

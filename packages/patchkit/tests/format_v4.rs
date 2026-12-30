@@ -19,6 +19,9 @@ fn root() -> PathBuf {
 fn options(service: Option<Provided>) -> Options {
     Options {
         payloads: vec![],
+        identity: None,
+        display_name: None,
+        interrupt: None,
         name: "test/format".into(),
         version: 0x010203,
         trace: false,
@@ -182,10 +185,10 @@ fn the_rust_reader_and_the_wasm_decoder_give_the_same_structure() {
             "the wasm decoder differs from the Rust reader"
         );
     } else {
-        eprintln!(
-            "skipped the wasm half: {} is not built (patchkit:wasm)",
+        patchkit::test_input::skip(&format!(
+            "{} (patchkit:wasm), the wasm half",
             wasm.display()
-        );
+        ));
     }
     std::fs::remove_dir_all(&dir).ok();
 }

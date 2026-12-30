@@ -34,7 +34,8 @@ const prepared = (name: string, n: number, salt = 1): Prepared => {
   return { name, bytes: b, stored: b, kind: 'converted' };
 };
 const writes = (fake: FakeDataApi) => fake.sent.filter((r) => r.type >= 0x57 && r.type <= 0x59);
-const zero = (b: Uint8Array) => b.every((x) => x === 0);
+const zeros = new Uint8Array(70 * SLOT);
+const zero = (b: Uint8Array) => Buffer.compare(b, zeros.subarray(0, b.length)) === 0;
 
 describe('the slot backend on a fresh device', () => {
   test('lists nothing, has no folders and no rename, and is no bulk backend', async () => {
@@ -60,7 +61,7 @@ describe('put', () => {
     await dev.put('', p, (sent, total) => seen.push([sent, total]));
     expect(await dev.list('')).toEqual([{ name: 'kick', kind: 'file', size: 4, stored: 0x44, slot: 1 }]);
     expect(Buffer.from(fake.slotBytes(1).subarray(0, p.bytes.length)).equals(Buffer.from(p.bytes))).toBe(true);
-    for (let s = 2; s <= 70; s++) expect(zero(fake.slotBytes(s))).toBe(true);
+    expect(zero(fake.card.subarray(SLOT))).toBe(true);
     expect(seen.at(-1)).toEqual([p.bytes.length, p.bytes.length]);
     expect(seen.every(([sent, total]) => sent <= total && total === p.bytes.length)).toBe(true);
     const v = await dev.verify('', p);
@@ -200,7 +201,7 @@ describe('verify', () => {
     const { fake, dev } = open();
     const p = prepared('v', 20);
     await dev.put('', p);
-    fake.card[fake.off(1) + 0x43] ^= 1;
+    fake.card[fake.off(1) + 0x43] = (fake.card[fake.off(1) + 0x43] ?? 0) ^ 1;
     const v = await dev.verify('', p);
     expect(v.ok).toBe(false);
     expect(v.mismatchAt).toBe(0x43);

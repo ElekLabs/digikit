@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { reloadError, reloadLine } from '../src/runtime/reload.ts';
+import { reloadError, reloadLine, type ReloadReport } from '../src/runtime/reload.ts';
 
 describe('the reload status line', () => {
+  it('shows a reload result of a path it does not know instead of dropping the line', () => {
+    const report: ReloadReport = { path: 'boot', ms: 12 };
+    Reflect.set(report, 'path', 'later'); // a newer daemon's answer
+    expect(reloadLine(report)).toBe('Reload: finished with an unknown result later (12 ms)');
+  });
   it('names what a swap wrote and how long it took', () => {
     expect(reloadLine({ path: 'swap', ms: 1432.6, ranges: 2, bytes: 1444, owners: ['test/ui-demo'] })).toBe(
       'Reload: swapped test/ui-demo, 1444 bytes in 2 ranges (1433 ms)',

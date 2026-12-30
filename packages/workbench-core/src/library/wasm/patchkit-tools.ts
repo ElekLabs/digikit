@@ -1,4 +1,4 @@
-// `PatchkitTools` on an instance of patchkit.wasm (packages/patchkit/src/wasm.rs): the arguments are copied into its memory for the call and freed after it.
+// `PatchkitTools` on an instance of patchkit.wasm (packages/patchkit-wasm/src/wasm.rs): the arguments are copied into its memory for the call and freed after it.
 import type { DkmodInfo } from '../dkmod-reader.ts';
 import { readFileBundle, writeFileBundle } from './file-bundle.ts';
 import { type GlyphFiles, type GlyphUses, PatchkitFailure, type PatchkitTools, type WorkbenchFiles } from './tools.ts';
@@ -34,7 +34,7 @@ export function patchkitTools(instance: WebAssembly.Instance): PatchkitInstance 
     const ptrs = bytes.map((b) => x.pk_alloc(b.length));
     try {
       const flat = bytes.flatMap((b, i) => {
-        new Uint8Array(x.memory.buffer, ptrs[i]!, b.length).set(b);
+        new Uint8Array(x.memory.buffer, ptrs[i], b.length).set(b);
         return [ptrs[i]!, b.length];
       });
       if ((x[fn] as (...a: number[]) => number)(...flat) !== 0)

@@ -1,11 +1,13 @@
 // A minimal Chrome DevTools Protocol client for the dev tools that drive the UI preview (ui_shots.mjs, memory_live.mjs): start headless
-// Chromium, open a page, evaluate JavaScript in it, take a screenshot. No dependencies.
+// Chromium, open a page, evaluate JavaScript in it, take a screenshot. Its one dependency is the host-process supervisor, which ends Chromium.
+import { supervisor } from '../../packages/control-client/src/supervisor.ts';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Let MS of wall time pass between two looks (the supervisor owns the timer). */
+export const sleep = (ms) => supervisor.quiet(ms);
 
 export function chromePath(preferred) {
   const found = [
@@ -54,7 +56,7 @@ export async function connect(port) {
       });
       return { cdp: new Cdp(ws), id: target.id };
     } catch {
-      await sleep(150);
+      await supervisor.quiet(150);
     }
   }
   throw new Error(`cannot reach Chromium on port ${port}`);
@@ -85,8 +87,9 @@ export function launchChrome(port, preferred) {
   return {
     process: proc,
     async stop() {
-      proc.kill();
-      await sleep(500);
+      // A throwaway instance with nothing to save: killed at once (Chromium sometimes ignores TERM for the whole grace). The supervisor
+      // awaits the real exit: the profile is removed only after Chromium has let go of it.
+      await supervisor.terminate(proc, { immediate: true });
       try {
         fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {

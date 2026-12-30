@@ -1,7 +1,7 @@
 // In-process workers for tests: `createFakeWorkers(handlers)` is a WorkerFactory whose workers run a function of the test instead of a thread.
 // A message posted to a worker goes to the handler of its kind (in a microtask, as a real worker answers later); the handler answers with
 // `reply(data)`, which reaches the page's `onmessage` and listeners like a worker's message. `terminate` ends the channel.
-import type { WorkerFactory, WorkerKind, WorkerPort } from './workers';
+import type { WorkerFactory, WorkerKind, WorkerPort } from './workers.ts';
 
 export interface FakeWorker extends WorkerPort {
   readonly kind: WorkerKind;

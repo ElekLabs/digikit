@@ -1,4 +1,4 @@
-//! `LoadScratch`: the arena block one module load lends to the services' builder calls (`Records::scratch_bytes`, `Records::begin`).
+//! `LoadScratch`: the arena block one module load lends to what the services collect of a module (`Records::scratch_bytes`, `Records::begin`).
 //!
 //! The block is placed before the module's `init` and given back when the last phase of the commit returns, when a phase refuses, or when `init` fails: the one owner of the
 //! block is the loader's `init_and_commit`, which holds the value over exactly that span. It is placed as the `Collect` block is (`Images::alloc_tail`, the top of the arena).
@@ -58,7 +58,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return 0;
         }
         let table = self.tables.table(k);
-        let Ok(keys) = crate::package::collect::KeysCopy::from_bytes(table) else {
+        // the role does not matter here: the services read the table's keys and row counts, never `decl` (the commit's)
+        let Ok(keys) = crate::package::collect::KeysCopy::from_bytes(table, 0) else {
             return 0;
         };
         u32::try_from(self.r.module_scratch_bytes(&keys)).unwrap_or(u32::MAX)

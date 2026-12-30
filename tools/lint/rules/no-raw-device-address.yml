@@ -1,0 +1,69 @@
+# A host pointer or function cut to an integer is not a device address: on the 64-bit host the cast keeps the low half of a pointer. Code that needs the device address of an object or a
+# function asks `DevAddr` (runtime/core/abi/src/dev_addr.rs: `of_ptr`, `of_static`, `of_code`, `of_abi_addr`), which is the pointer value on the device and the address of the test's map on
+# the host. The rule finds the casts that show in the syntax: a pointer-typed cast, `addr_of!` or `addr_of_mut!`, `.as_ptr()` or `.as_mut_ptr()` cast to an integer, and a cast to `usize`
+# cast again to a narrower integer. The typed half is clippy's `fn_to_numeric_cast_any`, denied by `tools/nx/clippy.mjs` for every crate under the rule's paths (so a new crate or a test target is covered with no line of its own), which sees a function item; a plain `x as u32` of a
+# variable that holds a pointer is seen by neither, so the APIs that carry addresses take and give `DevAddr`.
+#
+# A word turned into a function with `transmute` or `transmute_copy` is the same cut the other way: the call at the address of a word. The macro `dkrt_abi::dev_fn!` (`dev_fn_or_none!` for a word that may be 0)
+# is the one such conversion (a macro, so that the device code is the one `transmute` it was; a generic function moved the register allocation of the runtime objects); on the host it answers from the test's map and panics for an address that names no function. Any `transmute` of the rule's files is found, so a new use is a
+# decision made at its line.
+#
+# Where a line must stay, it carries `// ast-grep-ignore: no-raw-device-address -- REASON` on the line before it. Whole files are exempt only where an edit would change the bytes of the
+# device images for a reason the line cannot remove:
+# - `runtime/core/abi/src/dev_addr.rs`, the one owner of the conversion (the casts of the 32-bit build, the host's panic messages, the one `transmute`);
+# - `runtime/core/abi/src/service.rs` and `runtime/core/abi/src/platform.rs` are inputs of the service ABI hash (`SVC_ABI_FILES`, `gen_svc_abi.rs`): any edit, a comment line included,
+#   changes the ABI id of every service file and so the bytes of the device images. `provider_row` splits a host pointer into two words (a host pointer, no device address); the casts
+#   in `platform.rs` are in its unit test of `info_find`. Convert them with the next change that moves the ABI hash anyway.
+# A new exemption is added with its reason, never silently.
+id: no-raw-device-address
+language: Rust
+severity: error
+message: A pointer or function is cut to an integer; take its device address with DevAddr (of_ptr, of_static, of_code, of_abi_addr), which is the pointer value on the device and the test map's address on the host; a word turned into a function goes through dev_fn!.
+files:
+  - 'services/**/*.rs'
+  - 'runtime/core/**/*.rs'
+  - 'runtime/platform/**/*.rs'
+ignores:
+  - '**/node_modules/**'
+  - 'runtime/core/abi/src/dev_addr.rs'
+  - 'runtime/core/abi/src/service.rs'
+  - 'runtime/core/abi/src/platform.rs'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        regex: '(^|::)transmute(_copy)?\b'
+    - kind: type_cast_expression
+      all:
+        - has:
+            field: type
+            regex: '^(u8|u16|u32|u64|i8|i16|i32|i64|usize|isize)$'
+        - has:
+            field: value
+            any:
+              - kind: type_cast_expression
+                has:
+                  field: type
+                  any:
+                    - kind: pointer_type
+                    - regex: '^usize$'
+              - kind: macro_invocation
+                has:
+                  field: macro
+                  regex: '(^|::)addr_of(_mut)?$'
+              - kind: call_expression
+                has:
+                  field: function
+                  kind: field_expression
+                  has:
+                    field: field
+                    regex: '^(as_ptr|as_mut_ptr)$'
+    # the arguments of a macro (`assert_eq!`) are tokens, not expressions: the same shapes by their text, innermost token tree only
+    - kind: token_tree
+      regex: 'as usize as (u8|u16|u32|u64|i32)\b|as_(mut_)?ptr\(\) as (u8|u16|u32|u64|i32|usize)\b|addr_of(_mut)?!\([^()]*\) as (u8|u16|u32|u64|i32|usize)\b'
+      not:
+        has:
+          kind: token_tree
+          stopBy: end
+          regex: 'as usize as (u8|u16|u32|u64|i32)\b|as_(mut_)?ptr\(\) as (u8|u16|u32|u64|i32|usize)\b|addr_of(_mut)?!\([^()]*\) as (u8|u16|u32|u64|i32|usize)\b'

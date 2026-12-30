@@ -216,6 +216,7 @@ pub fn press_no() {
                 f(dlg.ctx, 0)
             }
         }
+        open_waiting_message();
         return;
     }
     let id = top();
@@ -256,6 +257,7 @@ pub fn answer_confirm(yes: bool) {
     if let Some(f) = dlg.confirm_done {
         f(dlg.ctx, yes as c_int)
     }
+    open_waiting_message();
 }
 
 /// Picks item `index` of the open choice. The dialog closes first, then `done` runs.
@@ -266,6 +268,14 @@ pub fn pick_choice(index: usize) {
     if let Some(f) = dlg.confirm_done {
         f(dlg.ctx, index as c_int)
     }
+    open_waiting_message();
+}
+
+/// YES or NO on the open message: it closes, and a message that waited for it opens.
+pub fn dismiss_message() {
+    let dlg = with(|s| s.dialog.take()).expect("no dialog is open");
+    assert_eq!(dlg.kind, DialogKind::Message, "the dialog is not a message");
+    open_waiting_message();
 }
 
 /// Moves the clock of the model by `ms` milliseconds, one millisecond at a time, and runs every timer of `dk_ui_tick` when its period is

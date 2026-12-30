@@ -1,0 +1,105 @@
+{
+  "cases": [
+    {
+      "script": "wander",
+      "length": 16,
+      "passes": [
+        "...x..xxx...xx.x",
+        "x..x..xxx...xx.x",
+        "x.xx..xx...xxx.x",
+        "x.xx.xx...xxxx.x",
+        "...x..xxx...xx.x",
+        "x..x..xxx...xx.x",
+        "x.xx..xx...xxx.x",
+        "x.xx.xx...xxxx.x"
+      ]
+    },
+    {
+      "script": "wander",
+      "length": 64,
+      "passes": [
+        "...x...x...x...x...x...xx.xx...x...x...x...x...x.x...x...x...x..",
+        "...x...x...x...x...xx..xx.xx...x...x...x...x...x.x...x...x...x..",
+        "...x...x...x...x...xx..xx.xx...x...x...x...x...x.x...x...xx..x..",
+        "...x...x...x...x...xx..x..xx...x..xx...x...x...x.x...x...xx..x..",
+        "...x...x...x...x...x...xx.xx...x...x...x...x...x.x...x...x...x..",
+        "...x...x...x...x...xx..xx.xx...x...x...x...x...x.x...x...x...x..",
+        "...x...x...x...x...xx..xx.xx...x...x...x...x...x.x...x...xx..x..",
+        "...x...x...x...x...xx..x..xx...x..xx...x...x...x.x...x...xx..x.."
+      ]
+    },
+    {
+      "script": "wander",
+      "length": 128,
+      "passes": [
+        "...x...x...x...x...x...x...x...x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...x...x...xxx...x...x...x...x...x...x..",
+        "...x...x...x...x...x...x...x...x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...x...x...xxx...x...x...x...xx..x...x..",
+        "...x...x...x...x...x...x...x...x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...xx...x..xxx...x...x...x...xx..x...x..",
+        "...x...x...x...x...x...x...xx..x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...xx...x..xxx...x...x...x...xx..x...x..",
+        "...x...x...x...x...x...x...x...x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...x...x...xxx...x...x...x...x...x...x..",
+        "...x...x...x...x...x...x...x...x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...x...x...xxx...x...x...x...xx..x...x..",
+        "...x...x...x...x...x...x...x...x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...xx...x..xxx...x...x...x...xx..x...x..",
+        "...x...x...x...x...x...x...xx..x...x...x...x...x...x.x...x...x...x...x.x...x...x...x...x...xx...x..xxx...x...x...x...xx..x...x.."
+      ]
+    },
+    {
+      "script": "thirds",
+      "length": 16,
+      "passes": [
+        "x..x..x..x..x..x",
+        ".x..x..x..x..x..",
+        "..x..x..x..x..x.",
+        "x..x..x..x..x..x",
+        ".x..x..x..x..x..",
+        "..x..x..x..x..x.",
+        "x..x..x..x..x..x",
+        ".x..x..x..x..x.."
+      ]
+    },
+    {
+      "script": "thirds",
+      "length": 64,
+      "passes": [
+        "x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x",
+        ".x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..",
+        "..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x.",
+        "x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x",
+        ".x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..",
+        "..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x.",
+        "x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x",
+        ".x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x.."
+      ]
+    },
+    {
+      "script": "thirds",
+      "length": 128,
+      "passes": [
+        "x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x.",
+        ".x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x",
+        "..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..",
+        "x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x.",
+        ".x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x",
+        "..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..",
+        "x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x.",
+        ".x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x..x"
+      ]
+    },
+    { "script": "wander", "length": 16, "passCount": 20, "checksum": 664433 },
+    { "script": "wander", "length": 64, "passCount": 20, "checksum": 4844810 },
+    { "script": "wander", "length": 128, "passCount": 20, "checksum": 10114745 },
+    { "script": "inputs", "length": 8, "trigs": "xx.x.xx.", "passes": ["xx.x.xx.", "........"] },
+    { "script": "inputs", "length": 8, "trigs": "xx.x.xx.", "previous": "x.......", "passes": [".x.x.xx."] },
+    { "script": "inputs", "length": 8, "trigs": "xx.x.xx.", "params": [2, 1], "track": 1, "passes": [".x.x...."] },
+    { "script": "inputs", "length": 8, "trigs": "xx.x.xx.", "params": [500, -4], "passes": ["xx.x.xx."] },
+    { "script": "math", "length": 4, "passes": ["xxxx"] },
+    { "script": "runaway", "length": 16, "error": "budget" },
+    { "script": "full", "length": 16, "error": "memory" },
+    { "script": "divide", "length": 16, "error": "divide-by-zero" },
+    { "script": "outside", "length": 16, "error": "index" },
+    { "script": "lists", "length": 8, "passes": ["x...x.x.", "x.x.x.x.", "x.x.x.xx"] },
+    { "script": "write-trigs", "length": 8, "error": "read-only" },
+    { "script": "write-previous", "length": 8, "error": "read-only" },
+    { "script": "write-inside-previous", "length": 8, "previous": "xx......", "error": "read-only" },
+    { "script": "random-in-previous", "length": 8, "previous": "xx......", "error": "read-only" }
+  ]
+}

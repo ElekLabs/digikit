@@ -38,11 +38,11 @@ impl Engine {
             report["audio"] = self.runtime.as_ref().is_some_and(Runtime::has_audio).into();
         }
         if let Some(loaded) = self.loaded.as_mut() {
-            if loaded.current != bytes {
+            if loaded.current[..] != bytes[..] {
                 self.flash_boot = None;
             }
             loaded.runtime_info = installed_runtime_info(&bytes, report);
-            loaded.current = bytes;
+            loaded.current = HashedImage::new(bytes);
             loaded.current_analysis = Some(new);
         }
         Ok(())

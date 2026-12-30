@@ -1,7 +1,7 @@
 // The document facts of the session from the documents the owner holds: the one place the pure rules of workspace-machine.ts and
 // `isEmpty` meet the facts, so the planner reads booleans.
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
-import { newerCopy, userEdited } from '../workspace-machine';
+import { newerCopy, userEdited } from '../workspace/workspace-machine';
 import type { DocumentFacts } from './session-state';
 
 export function documentFacts(input: {

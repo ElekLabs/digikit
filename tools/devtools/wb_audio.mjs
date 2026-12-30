@@ -13,6 +13,7 @@ import {
 } from '../../packages/sharc-rig-kit/src/audio-artifact.ts';
 
 import { qualityMedia } from '../../packages/sharc-rig-kit/src/quality-media.ts';
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 export const audioUsage = [
   'wb module render MODULE --device ID --case GROUP/NAME [--emit wav,json] --out DIR',
@@ -97,7 +98,7 @@ export async function audioCommand({ cmd, sub, rest, opts, fail }) {
     }
     return 0;
   } catch (error) {
-    fail(error instanceof Error ? error.message : String(error), 1);
+    fail(errorText(error), 1);
   }
 }
 

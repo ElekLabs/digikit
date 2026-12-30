@@ -61,7 +61,7 @@ impl Controller {
         Ok(json!({
             "path": path, "sectors": sectors.len(), "writes": writes,
             "base_sha256": self.engine.loaded().map(|l| &l.base_sha),
-            "syx_sha256": self.engine.loaded().map(|l| firmware::sha256_hex(&l.current)),
+            "syx_sha256": self.engine.loaded().map(|l| l.current.sha256()),
             "dsp_enabled": self.engine.dsp_enabled(),
         }))
     }

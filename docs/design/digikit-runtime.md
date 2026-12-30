@@ -83,7 +83,7 @@ module in `DKRT_PATHS` (apart from `State`) and returns it in `DkrtModule.path`,
 
 `dkrt_tick` is also exported, for the hook only.
 
-### Imports (the `IMPORTS` table of `lib.rs`; `[[import]]` of `sdk/sdk.toml`)
+### Imports (the `IMPORTS` table of `lib.rs`; `[[import]]` of `sdk/decl`)
 
 A module reaches the runtime through named imports: the loader resolves each name of the module's import table to an address of the runtime's `IMPORTS` table, or, for a
 service another module provides (`requires`), to that module's function or to a stub that answers `DK_E_MISSING`. The imports are grouped by service (`runtime`,

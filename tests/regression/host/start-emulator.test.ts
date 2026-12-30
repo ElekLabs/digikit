@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
-import type { Device, Session } from '@digi/test-support';
-import { startEmulator, type EmulatorSteps } from '../runtime/emulator/start-emulator.ts';
+import type { Device } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
+import { startEmulator, type EmulatorSteps } from '@digi/test-support/device/start-emulator';
 import type { Watchdog } from '../watchdog.ts';
 
 /** A placeholder device id: the steps are fakes, so no device data is read. */
@@ -22,7 +23,7 @@ function fakes(over: Partial<EmulatorSteps> = {}) {
   const steps: EmulatorSteps = {
     env: () => ({}),
     start: vi.fn(async (options) => {
-      options.onSession?.(session as unknown as Session);
+      options.onSession?.(session);
       return session as unknown as Session;
     }),
     startWatchdog: vi.fn(() => watchdog),
@@ -53,7 +54,7 @@ test('a failed start after the connection stops the watchdog and closes the daem
   const steps: EmulatorSteps = {
     ...base.steps,
     start: vi.fn(async (options) => {
-      options.onSession?.(base.session as unknown as Session);
+      options.onSession?.(base.session);
       throw new Error('load failed');
     }),
   };
@@ -61,15 +62,4 @@ test('a failed start after the connection stops the watchdog and closes the daem
   expect(base.watchdog.stop).toHaveBeenCalled();
   expect(base.session.close).toHaveBeenCalledTimes(1);
   expect(base.session.close).toHaveBeenCalledWith({ preserveDiagnostics: true });
-});
-
-test('a start that outlives its bound fails, and the daemon that connects late is closed', async () => {
-  const late = { close: vi.fn(async () => undefined), keepDiagnostics: vi.fn(), dsp: 'zero' };
-  let finish!: (s: Session) => void;
-  const { steps } = fakes({
-    start: vi.fn(() => new Promise<Session>((resolve) => (finish = resolve))),
-  });
-  await expect(startEmulator(DEVICE, { firmware: '1.12', startDeadlineMs: 20 }, steps)).rejects.toThrow(/deadline/);
-  finish(late as unknown as Session);
-  await vi.waitFor(() => expect(late.close).toHaveBeenCalledWith({ preserveDiagnostics: true }));
 });

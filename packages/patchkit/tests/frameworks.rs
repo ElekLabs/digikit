@@ -7,6 +7,8 @@ use patchkit::module::{Library, Module};
 use patchkit::port::Registry;
 use std::path::PathBuf;
 
+mod common;
+
 #[path = "frameworks/peer_machine_rows.rs"]
 mod peer_machine_rows;
 #[path = "frameworks/peer_param_rows.rs"]
@@ -19,7 +21,7 @@ fn root() -> PathBuf {
 }
 
 fn image(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware").join(name)).ok()
+    patchkit::test_input::stock_image(&root(), name)
 }
 
 const DT2_117: &str = "Digitakt_II_OS1.17.syx";
@@ -30,7 +32,7 @@ fn registry() -> Registry {
 }
 
 fn library(extra: Vec<Module>) -> Option<Library> {
-    let mut lib = Library::scan_repo_or_skip(&root())?;
+    let mut lib = common::library::committed_repo();
     lib.modules.extend(extra);
     Some(lib)
 }

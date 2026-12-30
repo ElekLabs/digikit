@@ -4,8 +4,14 @@
 // Every URL goes through BASE_URL (GitHub Pages serves the site under a sub-path).
 import { DkSession } from '@digi/dk-session';
 import type { DkTransport } from '@digi/dk-session';
+import { createAssetStatus, READY_ASSETS } from '@digi/workbench-core/assets/asset-status.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
+import { indexedDbValueStore } from '@digi/workbench-core/blob-store.ts';
+import { createBrowserSampleFolder, type SampleDirectory } from '@digi/workbench-core/host/browser-sample-folder.ts';
+import { createSamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
+import { createSamplesSlot } from '@digi/workbench-core/ui/transfer/samples/slot.tsx';
+import { runTransfer } from '@digi/workbench-core/transfer/run-transfer.ts';
 import { deviceNameOf, deviceOfPort } from '@digi/workbench-core/data/device-profiles.ts';
 import { siteDevices } from '../firmware/site-policy';
 import { createTransferApp, type TransferApp } from '@digi/workbench-core/transfer/app.ts';
@@ -30,6 +36,9 @@ import {
   type MidiOutputLike,
 } from '../modules/webmidi';
 import { WebUsbBulkLink, webUsbAvailable, webUsbOpener } from '../modules/webusb-bulk';
+import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
+import { logToConsole } from '@digi/workbench-core/log/console-sink.ts';
+import { LogStore } from '@digi/workbench-core/log/log-store.ts';
 import './transfer-site.css';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -68,11 +77,18 @@ export function createWebEnv(
   {
     wasm = fetchWasmSource(BASE),
     createKit,
+    storage = localStorageKeyValue(),
+    log = new LogStore(),
   }: {
     wasm?: WasmSource;
+    /** The site's log: what the pages' jobs write, and what their banners show. */
+    log?: LogStore;
+    storage?: KeyValue;
     createKit?: (bytes: ArrayBuffer, bundle: string) => Promise<PatchKitLike>;
   } = {},
 ): { env: TransferEnv; usablePorts: () => Promise<string[]> } {
+  // the site has no drawer: the console is its sink of the log
+  logToConsole(log);
   let accessPromise: Promise<MidiAccessLike> | undefined;
   /** The Web MIDI access, asked for once; a failure is asked again at the next call. */
   function access(): Promise<MidiAccessLike> {
@@ -105,15 +121,45 @@ export function createWebEnv(
     },
   );
 
+  // the Samples mode needs the folder picker (Chrome, Edge); other browsers get no slot
+  const samples =
+    'showDirectoryPicker' in globalThis
+      ? createSamplesSlot(
+          createSamplesApp({
+            fs: createBrowserSampleFolder({
+              handles: indexedDbValueStore<SampleDirectory>('digikit-sample-folders', 'sample-folders'),
+              pickDirectory: (options) =>
+                (
+                  window as unknown as { showDirectoryPicker(o: typeof options): Promise<SampleDirectory> }
+                ).showDirectoryPicker(options),
+            }),
+            firmware: { sampleWasm: () => wasm.bytes('dksample.wasm') },
+            storage,
+            getTarget: () => app().target,
+            getState: () => app().state,
+            getConnection: () => app().connection,
+            getBulk: () => app().env.bulk,
+            run: (what, job) => runTransfer(app(), what, job),
+            writer: {
+              logEvent: (_source, level, text) =>
+                (level === 'error' ? console.warn : console.info)(`[transfer] ${text}`),
+            },
+          }),
+        )
+      : undefined;
+
   const webEnv: TransferEnv = {
     library,
     source,
     moduleFiles: (id) => MODULE_FILES[id],
     wasm,
+    // the site ships its files: there is nothing to build
+    assets: createAssetStatus(async () => READY_ASSETS),
     deviceName: async (device) => deviceNameOf(device),
     libraryDevices: [...siteDevices()],
     extras: {
       systemPackage: webSystemPackage(wasm, kit),
+      ...(samples ? { samples } : {}),
     },
     // only where the browser has WebUSB; devices the user already allowed are used, `requestAccess` (from a click) asks for another
     ...(webUsbAvailable() ? { bulk: { ...webUsbOpener(), requestAccess: () => WebUsbBulkLink.requestAccess() } } : {}),
@@ -152,14 +198,8 @@ export function createWebEnv(
         });
       },
     },
-    logJob(line) {
-      (line.level === 'error' ? console.warn : console.info)(`[transfer] ${line.text}`);
-    },
-    logRun(run) {
-      const head = `${run.what} on ${run.target}`;
-      if (run.error) console.warn(`[transfer] ${head}: ${run.cancelled ? 'cancelled' : run.error}`);
-      else console.info(`[transfer] ${head}${run.message ? `: ${run.message}` : ''}`, ...run.lines);
-    },
+    logJob: (line) => log.write(jobEntry(line)),
+    log,
   };
   return { env: webEnv, usablePorts: () => access().then(usablePorts) };
 }
@@ -176,7 +216,7 @@ export interface WebTransfer {
 
 export function createWebTransferApp(storage: KeyValue = localStorageKeyValue()): WebTransfer {
   let app!: TransferApp;
-  const web = createWebEnv(() => app);
+  const web = createWebEnv(() => app, { storage });
   app = createTransferApp(web.env, {
     storage,
     sessions: createSessionHub((transport, opts) => new DkSession(transport, { timeoutMs: 6000, ...opts })),

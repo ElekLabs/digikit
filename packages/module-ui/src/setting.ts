@@ -1,4 +1,4 @@
-// One public setting of a module as `patchkit workbench-ts` writes it into `workbench/gen/settings.ts` and as
+// One public setting of a module as `patchkit-tools workbench-ts` writes it into `workbench/gen/settings.ts` and as
 // `DescriptorDecoder` reads it back from the descriptor a device reports. The field names are the generated names.
 
 export type Apply = 'immediate' | 'next-restart';

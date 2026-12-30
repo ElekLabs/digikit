@@ -1,69 +1,35 @@
-/* project_screen: see project_screen.h. Layout for 128 x 64 in the stock font: the title, the project line, the state line, a line of rows, the key line.
- * `draw` runs for every frame, so it reads the project service each time and the screen follows a save without a key. */
+/* project_screen: see project_screen.h. A title bar over label and value rows (the look of the INFO page): SLOT, NAME, STATE, and "NO DIGIKIT DATA" when the project has none. */
 #include "project_screen.h"
 
-#include "project_text.h"
+#include <dk/ui/ui.h>
 
-#define MARGIN 4
-#define GLYPH_H 6
-#define LINE_GAP 6 /* between the text rows */
-#define TITLE_Y 0
-#define PROJECT_Y (GLYPH_H + 8)
-#define STATE_Y (PROJECT_Y + GLYPH_H + LINE_GAP)
-#define DATA_Y                                                                                     \
-    (STATE_Y + GLYPH_H + LINE_GAP + GLYPH_H +                                                      \
-     LINE_GAP) /* line 4: one row is left empty below the state */
-
-static dk_ui *ui;
-static dk_ui_view *view;
-
-static void draw(void *arg, const dk_canvas *canvas)
+static void project_row(const dk_canvas *canvas, uint32_t line, const char *label,
+                        const char *value)
 {
-    (void)arg;
-    canvas->fill_rect(0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
-    canvas->text(MARGIN, TITLE_Y, "PROJECT");
-    uint32_t slot = 0;
-    uint8_t name[PROJECT_NAME_BYTES];
-    char title[PROJECT_LINE_MAX];
-    uint32_t status = dk_project_status();
-    if (dk_project_current(&slot, name) == DK_OK) {
-        project_text_title(title, slot, name);
-        canvas->text(MARGIN, PROJECT_Y, title);
-        canvas->text(MARGIN, STATE_Y, project_text_state(status));
-        canvas->text(MARGIN, DATA_Y, project_text_data(status));
-    } else {
-        canvas->text(MARGIN, PROJECT_Y, project_text_none());
-    }
-    const char *exit_text = "[NO] EXIT";
-    canvas->text((int32_t)canvas->width - MARGIN - canvas->text_width(exit_text),
-                 (int32_t)canvas->height - GLYPH_H - 1, exit_text);
+    /* a label beside its value in a column as wide as the longest label; a text with no value takes the row */
+    const dk_column_spec spec[2] = {{value ? DK_COLUMN_FIXED : DK_COLUMN_FLEX,
+                                     value ? canvas->text_width(canvas, "STATE") : 0,
+                                     value ? DK_BROWSER_TAG_GAP : 0},
+                                    {DK_COLUMN_FLEX, 0, 0}};
+    const dk_column_cell cell[2] = {{label, DK_ALIGN_LEFT}, {value, DK_ALIGN_LEFT}};
+    const dk_column_row_view view = {0, value ? 2u : 1u, spec, cell};
+    const dk_sub_canvas box =
+        dk_canvas_sub(canvas, 0, DK_STRIP_TITLE_H + (int32_t)line * DK_LIST_COMPACT_PITCH,
+                      (int32_t)canvas->width, DK_LIST_COMPACT_PITCH);
+    dk_column_row_draw(&box.canvas, &view, 0, 0, 0);
 }
 
-static int32_t key(void *arg, dk_key k, uint32_t flags)
+void project_screen_draw(const dk_canvas *canvas, const project_screen *screen)
 {
-    (void)arg;
-    if ((flags & DK_UI_KEY_DOWN) && k == DK_KEY_NO)
-        dk_ui_view_close(view);
-    return 1;
-}
-
-static void closed(void *arg)
-{
-    (void)arg;
-    view = 0;
-}
-
-void project_screen_init(dk_ui *ui_handle)
-{
-    ui = ui_handle;
-    view = 0;
-}
-
-void project_screen_open(void *arg)
-{
-    (void)arg;
-    if (view || !ui)
+    const dk_sub_canvas top = dk_canvas_sub(canvas, 0, 0, (int32_t)canvas->width, DK_STRIP_TITLE_H);
+    dk_title_bar_draw(&top.canvas, "PROJECT", 0);
+    if (screen->none) {
+        project_row(canvas, 0, screen->none, 0);
         return;
-    const dk_ui_view_desc desc = {.draw = draw, .key = key, .closed = closed};
-    view = dk_ui_view_open(ui, &desc);
+    }
+    project_row(canvas, 0, "SLOT", screen->slot);
+    project_row(canvas, 1, "NAME", screen->name);
+    project_row(canvas, 2, "STATE", screen->state);
+    if (screen->data[0])
+        project_row(canvas, 3, screen->data, 0);
 }

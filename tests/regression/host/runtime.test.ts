@@ -27,7 +27,7 @@ const fake = vi.hoisted(() => {
     settleBootWindow: vi.fn(),
   };
 });
-vi.mock('@digi/control-client', async (original) => ({
+vi.mock('@digi/control-client/daemon', async (original) => ({
   ...(await original<object>()),
   spawnDaemon: fake.spawn,
 }));
@@ -38,12 +38,13 @@ vi.mock('../../../packages/test-support/src/firmware-inputs.ts', async (original
   coreLibEnv: fake.coreLibEnv,
   resolveInputs: () => ({ syx: '/stock.syx', cfSnapshot: '/ready.snap', dspImage: '/dsp.bin', dspState: '/dsp.snap' }),
 }));
-vi.mock('../../../packages/test-support/src/boot-window-emulator.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/device/boot-window-emulator.ts', async (original) => ({
   ...(await original<object>()),
   settleEmulatorBootWindow: fake.settleBootWindow,
 }));
-import { PRE_SOCKET_HANG_MS, Session, type Device, type SessionOptions } from '@digi/test-support';
-import { runtimeRig, type RigSteps } from '../runtime/rig/runtime-rig.ts';
+import { type Device } from '@digi/test-support';
+import { Session, type SessionOptions } from '@digi/test-support/device';
+import { runtimeRig, type RigSteps } from '../device/runtime-rig.ts';
 import { startNoProgressWatchdog } from '../watchdog.ts';
 
 /** A fresh rig runtime on the fake daemon: the rig's start sequence around a `Session.start` of these options (no image, no run dir claim). */
@@ -248,6 +249,11 @@ test('a watchdog trip during the startup load fails the load and closes the owne
         failLoad = reject;
       }),
   );
+  fake.client.watchStatus.mockImplementation((async () => ({
+    mode: 'free',
+    dsp_frames: 1,
+    cf: { mainloop_hits: 1 },
+  })) as never);
   // The watchdog closes the client socket, which fails the pending RPC (as the real client does).
   (fake.client as { close?: () => void }).close = () => failLoad(new Error('connection closed'));
   let watchdog: ReturnType<typeof startNoProgressWatchdog> | undefined;
@@ -256,7 +262,7 @@ test('a watchdog trip during the startup load fails the load and closes the owne
     firmware: '1.12',
     dsp: 'zero',
     onSession: (session) => {
-      watchdog = startNoProgressWatchdog(session, { intervalMs: 5, limitMs: 30, log: () => {} });
+      watchdog = startNoProgressWatchdog(session, { intervalMs: 5, stalledPolls: 3, log: () => {} });
     },
   });
   await expect(started).rejects.toThrow('connection closed');
@@ -264,30 +270,6 @@ test('a watchdog trip during the startup load fails the load and closes the owne
   expect(fake.close).toHaveBeenCalled();
   const runDir = fake.spawn.mock.calls[0]?.[0].runDir;
   fs.rmSync(runDir, { recursive: true, force: true });
-});
-
-test('environment preparation that never finishes fails at the hang guard and spawns no daemon', async () => {
-  vi.useFakeTimers();
-  let directory = '';
-  try {
-    const started = Session.start({
-      device: 'dn2',
-      firmware: '1.12',
-      dsp: 'sharc',
-      runtime: { reuse: true },
-      env: (runDir) => {
-        directory = runDir;
-        return new Promise(() => {});
-      },
-    });
-    const failed = expect(started).rejects.toThrow('environment preparation hung');
-    await vi.advanceTimersByTimeAsync(PRE_SOCKET_HANG_MS);
-    await failed;
-    expect(fake.spawn).not.toHaveBeenCalled();
-    fs.rmSync(directory, { recursive: true, force: true });
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 test('concurrent fixture and Session closes await the same daemon cleanup', async () => {
@@ -502,10 +484,11 @@ for (const mismatch of [null, 'artifact', 'stock', 'load', 'status-image', 'stat
     const read = fs.readFileSync.bind(fs);
     const spy = vi
       .spyOn(fs, 'readFileSync')
-      .mockImplementation(((file: fs.PathOrFileDescriptor, ...args: unknown[]) =>
+      .mockImplementation((file: fs.PathOrFileDescriptor, ...args: unknown[]) =>
         file === '/stock.syx'
           ? Buffer.from(mismatch === 'stock' ? 'different stock' : 'stock bytes')
-          : read(file, ...(args as []))) as typeof fs.readFileSync);
+          : read(file, ...(args as [])),
+      );
     try {
       if (mismatch === 'artifact') fs.writeFileSync(syx, 'changed bytes');
       fake.client.firmwareLoad.mockResolvedValueOnce({

@@ -10,7 +10,14 @@ import os
 import time
 from pathlib import Path
 
-from tools.sharc_dev import sharcflow, sharcfn, sharcimm, sharcinv, sharcstrings
+from tools.sharc_dev import (
+    reader_content,
+    sharcflow,
+    sharcfn,
+    sharcimm,
+    sharcinv,
+    sharcstrings,
+)
 
 from .analysis import analyze_image
 from .cfg import _after_sw, _build_blocks_and_succ, _overwritten_bytes, _slots
@@ -21,7 +28,14 @@ from .facts import (
     mask_relocatable,
 )
 from .regdefs import register_effects
-from .schema import DB_VERSION, KNOWN_CODE_BLOCKS, git_commit, open_db, read_meta
+from .schema import (
+    DB_VERSION,
+    KNOWN_CODE_BLOCKS,
+    git_commit,
+    layers,
+    open_db,
+    read_meta,
+)
 
 
 def build_input_sha256():
@@ -520,11 +534,8 @@ def _fill_database(db, name, sha, blob_path, code_blocks, min_depth, input_sha, 
     }
 
 
-def build_database(
-    blob_path, out_path, name=None, min_depth=8, blocks=None, force=False
-):
-    """Build one image database, skipping when its inputs and options match."""
-    t0 = time.time()
+def _build_inputs(blob_path, name, blocks):
+    """-> (image sha256, name, code blocks, source sha256) of a build of `blob_path`."""
     sha = sharcfn.sha256_of(blob_path)
     if name is None:
         name = (
@@ -537,7 +548,32 @@ def build_database(
             "sharcdb: no known code-block list for image sha256 %s (%s); pass --blocks to override"
             % (sha, blob_path)
         )
-    input_sha = build_input_sha256()
+    return sha, name, code_blocks, build_input_sha256()
+
+
+def why_stale(blob_path, out_path, name=None, min_depth=8, blocks=None):
+    """-> why `out_path` does not hold what a build of `blob_path` would make now, or "" if it does."""
+    sha, name, code_blocks, input_sha = _build_inputs(blob_path, name, blocks)
+    meta = read_meta(out_path) if os.path.exists(out_path) else {}
+    if build_matches(meta, name, sha, code_blocks, min_depth, input_sha):
+        return ""
+    if (meta.get("image"), meta.get("image_sha256")) != (name, sha):
+        return "built from another image"
+    if (meta.get("build_input_sha256"), meta.get("db_version")) != (
+        input_sha,
+        str(DB_VERSION),
+    ):
+        return "built from other analysis sources"
+    return "built with other options"
+
+
+def build_database(
+    blob_path, out_path, name=None, min_depth=8, blocks=None, force=False
+):
+    """Build one image database, skipping when its inputs and options match. It never replaces a
+    database that has tables of a layer above; release.ReleaseDatabase does that."""
+    t0 = time.time()
+    sha, name, code_blocks, input_sha = _build_inputs(blob_path, name, blocks)
     if not force and os.path.exists(out_path):
         existing = read_meta(out_path)
         if build_matches(existing, name, sha, code_blocks, min_depth, input_sha):
@@ -572,9 +608,16 @@ def build_database(
             counts["analyze"] = analyze_image(
                 db, name, mem=ctx["mem"], blocks=ctx["blocks"]
             )
+            reader_content.publish(db)
             db.commit()
         finally:
             db.close()
+        lost = layers(out_path)
+        if lost:
+            raise RuntimeError(
+                "sharcdb: %s has tables that this build does not make (%s); not replaced"
+                % (out_path, ", ".join(sorted(lost)))
+            )
         os.replace(tmp_path, out_path)
     except BaseException:
         if os.path.exists(tmp_path):

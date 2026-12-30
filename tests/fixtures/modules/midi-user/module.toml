@@ -1,0 +1,23 @@
+[module]
+id = "test/midi-user"
+version = "0.1.0"
+name = "MIDI user"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: makes the calls of the midi service on request (SysEx command 0x0e)."
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/midi-user`).
+[[object]]
+path = "build/midi-user.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"

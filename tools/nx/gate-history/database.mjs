@@ -4,18 +4,18 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const EXECUTED = ['success', 'failure'];
-export const CACHE_HITS = ['local-cache', 'local-cache-kept-existing', 'remote-cache'];
 
-/** The task runs of one workspace since `sinceMs`; `statuses` picks the Nx statuses (the executed ones by default, CACHE_HITS for replays). */
+/** The task runs of one workspace since `sinceMs`; `statuses` picks the Nx statuses (the executed ones by default). */
 export function readRunsFrom(dir, sinceMs = 0, statuses = EXECUTED) {
   if (!existsSync(dir)) return [];
   const version = (name) => Number(/-v(\d+)\.db$/.exec(name)?.[1] ?? -1);
   const file = readdirSync(dir)
     .filter((name) => version(name) >= 0)
-    .sort((a, b) => version(b) - version(a))[0];
+    .toSorted((a, b) => version(b) - version(a))[0];
   if (!file) return [];
   const db = new DatabaseSync(join(dir, file), { readOnly: true });
   try {
+    if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_history'`).get()) return [];
     return db
       .prepare(
         `SELECT d.project, d.target, d.configuration, h.hash, h.status, h.code, h.start, h."end" - h.start AS ms

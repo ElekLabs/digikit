@@ -11,7 +11,7 @@ use emmc_card::Card;
 use serde_json::{Value, json};
 use std::{
     ops::{Deref, DerefMut},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 /// Largest number of ColdFire instructions a host runs per `step_chunk`.
@@ -288,6 +288,30 @@ impl CoupledRuntime {
         self.out = silent_out();
     }
 
+    /// The DSP stand-in of a device whose DSP is a peer CPU (`dsp: 'zero'` or `'link'`): the audio frame clock runs and no peer program does.
+    /// `Zero` leaves the mailbox unanswered; `Link` answers it as the peer's receiver does (`periph::peer_wire`). Call on a fresh runtime,
+    /// before it runs or restores a state.
+    pub fn use_peer_stand_in(&mut self, mode: DspMode) -> Result<(), String> {
+        if !self.emulator.has_peer_cpu() {
+            return Err("this device has no peer CPU to stand in for".into());
+        }
+        self.companion = match mode {
+            DspMode::Zero => {
+                self.emulator.use_peer_responder_with_frames();
+                Box::new(ZeroCompanion)
+            }
+            DspMode::Link => {
+                self.emulator.use_peer_link_model()?;
+                Box::new(LinkCompanion)
+            }
+            DspMode::Sharc => {
+                return Err("a peer-CPU device's DSP is the peer program, not a SHARC".into());
+            }
+        };
+        self.out = silent_out();
+        Ok(())
+    }
+
     /// Whether the DSP side is a stand-in without an engine: zeros or the link responder (`AudioOptions::zero`).
     pub fn without_engine(&self) -> bool {
         matches!(self.companion.kind(), Kind::Zero | Kind::Link)
@@ -385,11 +409,22 @@ impl CoupledRuntime {
             );
         }
         if options.dsp == DspMode::Zero {
-            // The default DSPI2 peer answers zeros; no audio session.
-            let snapshot =
-                std::fs::read(&options.snapshot).map_err(|e| format!("CF snapshot: {e}"))?;
-            self.enable_zero_dsp_timing()?;
-            self.emulator.load_state(&snapshot)?;
+            // The default DSPI2 peer answers zeros; no audio session. A peer-CPU device starts as the patched load does
+            // (`engine/link_rows.rs`): the responder with frames, no snapshot (it boots every image cold and has none).
+            zero_snapshot_check(self.emulator.has_peer_cpu(), &options.snapshot)?;
+            if self.emulator.has_peer_cpu() {
+                self.use_peer_stand_in(DspMode::Zero)?;
+                if !options.snapshot.as_os_str().is_empty() {
+                    let snapshot = std::fs::read(&options.snapshot)
+                        .map_err(|e| format!("CF snapshot: {e}"))?;
+                    self.emulator.load_state(&snapshot)?;
+                }
+            } else {
+                let snapshot =
+                    std::fs::read(&options.snapshot).map_err(|e| format!("CF snapshot: {e}"))?;
+                self.enable_zero_dsp_timing()?;
+                self.emulator.load_state(&snapshot)?;
+            }
             self.input_base = self.emulator.icount();
             return Ok(());
         }
@@ -520,6 +555,12 @@ impl CoupledRuntime {
     /// inputs and scenarios use).
     pub fn elapsed_emulated(&self) -> u64 {
         elektron_native_boot::clock::unscale_instr(self.elapsed_instructions(), self.cf_ips())
+    }
+
+    /// The instruction count at which `elapsed_emulated` is `emulated` on the clock as it runs now: a point in the run that a later
+    /// `rebase_clock` does not move.
+    pub fn icount_at(&self, emulated: u64) -> u64 {
+        self.input_base + elektron_native_boot::clock::scale_instr(emulated, self.cf_ips())
     }
 
     /// Raw instructions to step to reach `emulated` (base-rate instructions
@@ -840,6 +881,14 @@ mod gate_tests {
         crate::gates::coupled_ready_exactness();
     }
 }
+/// `--dsp zero` restores a ColdFire ready snapshot on a device with a SHARC; a device whose DSP is a peer CPU boots every image cold and has none.
+fn zero_snapshot_check(peer_cpu: bool, snapshot: &Path) -> Result<(), String> {
+    if !peer_cpu && snapshot.as_os_str().is_empty() {
+        return Err("--dsp zero requires --cf-snapshot".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod profile_tests {
     use super::*;
@@ -892,11 +941,8 @@ mod profile_tests {
 
     #[test]
     fn automatic_profile_accepts_identical_bytes_and_rejects_another_firmware() {
-        let path = std::env::temp_dir().join(format!(
-            "digi-auto-profile-{}-{}.syx",
-            std::process::id(),
-            std::thread::current().name().unwrap_or("test")
-        ));
+        let path =
+            std::env::temp_dir().join(format!("digi-auto-profile-{}.syx", std::process::id()));
         std::fs::write(&path, [1, 2, 3, 4]).unwrap();
         let options = automatic(path.clone());
         assert!(matches_automatic_profile(&options, &[1, 2, 3, 4]));

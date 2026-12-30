@@ -40,7 +40,7 @@ export interface ReloadOutcome {
 }
 
 /** The daemon's refusal that means "boot": its image has no patch record to compare with. */
-const isNoRecord = (error: unknown): boolean => error instanceof RpcError && /no patch record/.test(error.message);
+const isNoRecord = (error: unknown): boolean => error instanceof RpcError && error.message.includes('no patch record');
 
 /** The text of a refused or failed module reload. */
 const refusal = (what: 'refused' | 'failed', path: string, result: number): string =>

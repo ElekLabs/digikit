@@ -18,44 +18,22 @@ pub const HOST_TABLE_BAD: u32 = 3;
 pub const HOST_PACKAGE_LO: u32 = 4;
 /// One past the last byte of that block.
 pub const HOST_PACKAGE_HI: u32 = 5;
-/// DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes).
-pub const HOST_MENU_LOAD: u32 = 6;
-/// DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD.
-pub const HOST_MENU_LOAD_N: u32 = 7;
 /// DK_POPUP of the DIGIKIT menu: the title of the last dialog the menu opened.
 pub const HOST_MENU_POPUP: u32 = 8;
 /// DK_POPUP_TEXT of the DIGIKIT menu: the text of the last dialog the menu opened.
 pub const HOST_MENU_POPUP_TEXT: u32 = 9;
 /// DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened.
 pub const HOST_MENU_POPUPS: u32 = 10;
-/// DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes).
-pub const HOST_MENU_ABOUT: u32 = 11;
-/// DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT.
-pub const HOST_MENU_ABOUT_N: u32 = 12;
-/// DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes).
-pub const HOST_MENU_PANEL: u32 = 13;
-/// DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL.
-pub const HOST_MENU_PANEL_N: u32 = 14;
-/// DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes).
-pub const HOST_MENU_MEM: u32 = 15;
-/// DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM.
-pub const HOST_MENU_MEM_N: u32 = 16;
-/// TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row.
+/// The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows.
 pub const HOST_MENU_TICK: u32 = 17;
-/// DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran.
-pub const HOST_MENU_APPLIES: u32 = 21;
-/// LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads.
+/// What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order.
 pub const HOST_MENU_LOADED: u32 = 24;
-/// DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes).
-pub const HOST_MENU_LINES: u32 = 25;
 /// DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew.
 pub const HOST_MENU_REDRAWS: u32 = 26;
 /// DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime.
 pub const HOST_MENU_POLLS: u32 = 27;
 /// DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read.
 pub const HOST_MENU_HEALTH: u32 = 28;
-/// DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4).
-pub const HOST_MENU_HEALTH_MENU: u32 = 29;
 /// DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them).
 pub const HOST_DSP_RANGES: u32 = 30;
 /// Every id with the name of the static it stands for, in id order; a removed id (tombstone) has "", it resolves to nothing.
@@ -67,29 +45,29 @@ pub const HOST_NAMES: [&str; HOST_COUNT] = [
     "DKRT_TABLE_BAD",
     "DKRT_PACKAGE_LO",
     "DKRT_PACKAGE_HI",
-    "DKRT_MENU_LOAD",
-    "DKRT_MENU_LOAD_N",
+    "",
+    "",
     "DKRT_MENU_POPUP",
     "DKRT_MENU_POPUP_TEXT",
     "DKRT_MENU_POPUPS",
-    "DKRT_MENU_ABOUT",
-    "DKRT_MENU_ABOUT_N",
-    "DKRT_MENU_PANEL",
-    "DKRT_MENU_PANEL_N",
-    "DKRT_MENU_MEM",
-    "DKRT_MENU_MEM_N",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     "DKRT_MENU_TICK",
     "",
     "",
     "",
-    "DKRT_MENU_APPLIES",
+    "",
     "",
     "",
     "DKRT_MENU_LOADED",
-    "DKRT_MENU_LINES",
+    "",
     "DKRT_MENU_REDRAWS",
     "DKRT_MENU_POLLS",
     "DKRT_MENU_HEALTH",
-    "DKRT_MENU_HEALTH_MENU",
+    "",
     "DKRT_DSP_RANGES",
 ];

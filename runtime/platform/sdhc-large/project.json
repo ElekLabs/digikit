@@ -9,7 +9,8 @@
         "patchSets": ["device"],
         "devices": { "where": "patch_sets.device", "contains": "core/sdhc-large" },
         "modules": ["digikit/usb-fast"],
-        "plusdrive": true
+        "plusdrive": true,
+        "sources": ["sdk/decl/imports/sdhc_large.toml"]
       }
     ]
   }

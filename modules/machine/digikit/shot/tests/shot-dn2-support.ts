@@ -1,3 +1,4 @@
+import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload, type Prepared } from '@digi/dk-session/dksample';
@@ -11,9 +12,11 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
-import { RATE, selectDynamicMachine, trackApi, trackRecord, wav } from './shot-support.ts';
+import { startMono, startStereo } from './shot-start.ts';
+import { RATE, trackApi, trackRecord, wav } from './shot-support.ts';
+import { errorText } from '@digi/error-text';
 
-// Shared setup of the DN2 SHOT device tests (shot-dn2-pool, shot-dn2-audio, shot-dn2-supersede): install, plan, the fixture
+// Shared setup of the DN2 SHOT device tests (shot-pool-planes, shot-stereo-audio, shot-supersede): install, plan, the fixture
 // files in the digikit store, the pool and DSP readers, and the phase runner. Each test file boots on its own and uploads only
 // the files it uses. Phases do not stop at the first failure; the failures are collected and asserted at the end, so one run
 // reports every phase of its file.
@@ -56,6 +59,8 @@ const SPECS: Record<string, () => [Uint8Array, number]> = {
   t: () => [wav(5, [440, 660]), 2], // the long tone and the throughput load
   l: () => [wav(4, [220, 330]), 2], // the load that is superseded
   y: () => [wav(1.2, [600, 900]), 2], // the file that supersedes it
+  k: () => [startStereo(), 2], // pulse trains, L and R different: where the sound starts
+  u: () => [startMono(), 1], // the same, mono
   q: () => [wav(10, [440, 660]), 2], // a long load (375 pages, about 2 s of emulated time): the lease test replaces and deletes it while it runs
 };
 
@@ -80,7 +85,7 @@ async function setup(runtime: Parameters<Parameters<typeof runtimeTests>[1]>[0],
       log[`${name}.ms`] = Date.now() - t0;
       return value;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorText(error);
       failures.push(`${name}: ${message}`);
       log[`${name}.error`] = message;
       return undefined;
@@ -133,7 +138,7 @@ async function setup(runtime: Parameters<Parameters<typeof runtimeTests>[1]>[0],
     return { beat: beat!, nerr: nerr! };
   };
   const clocks = async () => {
-    const st = (await session.client.call('status')) as { elapsed: number; dsp_frames: number };
+    const st = await session.client.call<{ elapsed: number; dsp_frames: number }>('status');
     return { elapsed: st.elapsed, dspFrames: st.dsp_frames };
   };
   // The track table lives in the samples service (a `.bss` of samples.dks): its address is the load address plus the map offset.
@@ -223,7 +228,7 @@ export function dn2Tests(title: string, id: string, uploads: string[], body: (c:
           log.statusAtEnd = await session.client.status();
           log.faultsAtEnd = (await session.faults()).slice(-8);
         } catch (error) {
-          log.statusAtEnd = `unavailable: ${error instanceof Error ? error.message : String(error)}`;
+          log.statusAtEnd = `unavailable: ${errorText(error)}`;
         }
         record(artifacts, 'measurements', log);
         console.info(`${id} measurements`, JSON.stringify(log));

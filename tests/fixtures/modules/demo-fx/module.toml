@@ -1,0 +1,49 @@
+[module]
+id = "test/demo-fx"
+version = "0.1.0"
+name = "Demo effect"
+category = "test"
+type = "fx"
+author = "digikit"
+status = "experimental"
+summary = "Test module: the design-system demo effect. On the device it is an effect on the stock FX page (a mix, a time, a feedback and a mode knob; routes master and send); its digikit FX page design (src/page.c, drawn from the same parameter table) is shown by the host stories until fx step F6 adds an FX canvas hook."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The id stays what the key hashes: `test/demo-fx:echo`. `patchkit gen` writes build/gen/module_ids.h from it. The DSP passes the block through (symbols start with `fd`).
+[[fx]]
+id = "echo"
+dsp = "fd"
+
+[[object]]
+path = "build/demo-fx-cf.dko.json"
+sources = ["src/module.c", "src/page.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/demo-fx-dsp.dko.json"
+sources = ["src/dsp/fxdemo.s"]
+place = "dsp.l2"
+devices = ["dt2", "dn2"]
+
+[uses.dt2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 436
+"fx.param_rows" = 4
+"fx.send_rows" = 1
+"fx.cost" = 1170
+
+[uses.dn2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 436
+"fx.param_rows" = 4
+"fx.send_rows" = 1
+"fx.cost" = 1170

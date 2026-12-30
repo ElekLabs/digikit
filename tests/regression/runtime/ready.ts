@@ -1,10 +1,11 @@
 import { PollTimeout } from '@digi/dk-session';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { timePhase, timingContext } from '../timing.ts';
 import { liveArtifacts, record } from './artifacts.ts';
 import { planSymbol, prepareRuntimePlan, type PatchExec, type RuntimePlan } from './runtime-plan.ts';
 import { pollEmulated } from './waits.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * Wait for the runtime's normal UI hook on a fresh free-running daemon, before the first install.
@@ -32,7 +33,7 @@ export async function expectRuntimeUi(
   session: Session,
   plan: RuntimePlan,
   artifacts: string,
-  options: { fresh?: boolean; afterEpoch?: number; emulatedMs?: number; hangMs?: number; paused?: boolean } = {},
+  options: { fresh?: boolean; afterEpoch?: number; emulatedMs?: number; stalledPolls?: number; paused?: boolean } = {},
 ): Promise<number> {
   // The wait is bounded in emulated time; a stuck emulator is closed by the no-progress watchdog.
   const emulatedMs = options.emulatedMs ?? 120_000;
@@ -74,14 +75,14 @@ export async function expectRuntimeUi(
         {
           emulatedMs,
           intervalMs: 500,
-          hangMs: options.hangMs,
+          stalledPolls: options.stalledPolls,
           message: 'current runtime boot reached the normal UI hook',
         },
       );
     } catch (error) {
       // Only the emulated-time bound is an expiry; a watchdog close or a stuck clock is recorded as it is.
       if (error instanceof PollTimeout) expired = true;
-      else stopped = error instanceof Error ? error.message : String(error);
+      else stopped = errorText(error);
       throw error;
     }
     if (options.fresh) {

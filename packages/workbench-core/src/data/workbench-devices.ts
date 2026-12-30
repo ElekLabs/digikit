@@ -3,6 +3,7 @@
 // the stimulus controllers; `[input.keys]` and `[fx] send_indices` stay in the device files and are read here for the same callers.
 import type { DeviceRecord, MidiParam, Registry } from '@digi/devices';
 import { parse as parseToml } from 'smol-toml';
+import { errorText } from '@digi/error-text';
 
 /** The Menu object, as offsets: the Menu sits `viewOffset` bytes before the observer's object (the View sub-object). */
 export interface MenuLayout {
@@ -212,9 +213,9 @@ function stimulusParams(id: string, v: unknown): Record<string, MidiParam> {
 
 function table(file: string, text: string): Table {
   try {
-    return parseToml(text) as Table;
+    return parseToml(text);
   } catch (e) {
-    throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
 }
 

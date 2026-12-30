@@ -44,6 +44,26 @@ mark = "D"
 rule = "fw/machine:cf_ptr"
 
 [[anchor]]
+name = "cf.machine.fn.current_track_type"
+cpu = "cf"
+kind = "code"
+addr = 0x40030622
+len = 6
+sha256 = "57cd2f2ae64ef3525fed80bc297406c22e5713d3e35545772731462c2067c002"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.fn.default_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x400b3db2
+len = 6
+sha256 = "fc01a954be2131cd9207ff1f931dad29463c1cf4cb585ae8bbaa9519c8fd99be"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.fn.dispatch"
 cpu = "cf"
 kind = "code"
@@ -214,6 +234,16 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
+name = "cf.machine.site.kit_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x400a772a
+len = 6
+sha256 = "b2e39fcf7797c2bd135ebd2c5dbccf5aa98758b2672b9317483347577786d4fc"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.site.list_alloc.0"
 cpu = "cf"
 kind = "code"
@@ -231,6 +261,26 @@ addr = 0x4002650a
 len = 4
 sha256 = "78b018984bfbb644a3314219fbb37c22aa3cfc6e1775da54f9c05853bd610dd8"
 mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.paste_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x40045b30
+len = 6
+sha256 = "bc2082b6a4065d7cd840888c9794063d4fde00de80bf846abb3aa694d6c95d75"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.paste_sound_undo"
+cpu = "cf"
+kind = "code"
+addr = 0x40045670
+len = 6
+sha256 = "bc2082b6a4065d7cd840888c9794063d4fde00de80bf846abb3aa694d6c95d75"
+mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
@@ -414,6 +464,24 @@ name = "cf.machine.hook.gain_index"
 site = "cf.machine.site.gain_index"
 mode = "before"
 clobbers = ["d0"]
+
+[[hook]]
+name = "cf.machine.hook.kit_sound"
+site = "cf.machine.site.kit_sound"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.paste_sound"
+site = "cf.machine.site.paste_sound"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.paste_sound_undo"
+site = "cf.machine.site.paste_sound_undo"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "cf.machine.hook.track_type_store"

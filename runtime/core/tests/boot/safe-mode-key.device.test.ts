@@ -11,9 +11,8 @@ import { stateName } from '@digi/regression/runtime/load-states.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * Safe mode by the REC key (the rest of safe-mode.device.test.ts runs on link). The key is pressed before the cold boot through the daemon's
- * `initial_buttons`, which the daemon accepts only with the coupled engine (`firmware_load/inner.rs`: "requires configured coupled audio"):
- * these rigs keep the SHARC for that reason, not for a DSP read.
+ * Safe mode by the REC key (the other ways are in safe-mode.device.test.ts). The key is pressed before the cold boot through the daemon's
+ * `initial_buttons`.
  */
 const E_SAFE_MODE = -44;
 const SAFE_KEY = 2;
@@ -22,7 +21,7 @@ const SAFE_KEY = 2;
 for (const held of [true, false]) {
   cardRigs(
     `cold boot with REC ${held ? 'held' : 'released'}`,
-    { dsp: 'sharc',
+    {
       roots: RT, // default tier: these two cases run in the normal gate
       symbols: CARD_SYMBOLS,
       startEmpty: true,
@@ -42,7 +41,7 @@ for (const held of [true, false]) {
           // Check the first decision, not a later boot: a wrong safe result must fail here.
           const first = await bootInfo(h.session, h.plan);
           expect(first).toMatchObject({ safe: held ? 1 : 0, reason: held ? SAFE_KEY : 0, count: 1 });
-          // the safe-mode screen replaces the stock intro in a safe boot only (its bytes are the host test's fixture)
+          // the safe-mode screen replaces the black intro in a safe boot only (its bytes are the host test's fixture)
           const shown = await introNow(h.session);
           expect(shown.equals(safeFrame('key')), held ? 'REC held: the SAFE MODE / REC HELD frame' : 'REC released: not the safe-mode frame').toBe(held);
           expect(shown.equals(safeFrame('counter')), 'never the counter frame').toBe(false);

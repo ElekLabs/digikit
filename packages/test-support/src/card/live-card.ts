@@ -3,7 +3,7 @@ import path from 'node:path';
 import { cachedCard, cardKey, fileSha, folderSha } from './card-cache.ts';
 import { buildCard } from './card-store.ts';
 import { deviceProfile } from '../emulator/device-data.ts';
-import { resolveInputs, repoRoot, type Device } from '../index.ts';
+import { resolveInputs, repoRoot, type Device } from '../firmware-inputs.ts';
 
 /**
  * Stable period of a live session's card, in DSP blocks (1500 blocks are one second). A card with no selection record gives the

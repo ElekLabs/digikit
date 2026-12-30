@@ -1,10 +1,9 @@
 // Service files as dependencies (src/modules/services.ts): the NEEDS and PROVIDES readers, the service set of an install and the delete plan.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { HEADER_BYTES } from '@digi/dk-session';
+import { HEADER_BYTES, PROVIDER_MAX } from '@digi/dk-session';
 import { FakeHeaders } from '../src/modules/fake-headers.ts';
 import {
-  PROVIDER_MAX,
   nameHash,
   portFileOf,
   planDelete,
@@ -102,6 +101,25 @@ test('readNeeds names the service needs and gives [] without a table', () => {
   assert.deepEqual(readNeeds(headers, build({ needs })), needs);
   assert.deepEqual(readNeeds(headers, build({ needs, noTable: true })), []);
   assert.deepEqual(readNeeds(headers, new Uint8Array(4)), []);
+});
+
+test('an unknown-hash refusal names the service when the repository has one of that hash, else shows the hash', () => {
+  const r = resolveServices(
+    [
+      { id: 'a', needs: [need('sequencer')] },
+      { id: 'b', needs: [need('nothing')] },
+    ],
+    [],
+    RT,
+    RUNTIME,
+  );
+  assert.deepEqual(
+    r.refused.map((x) => [x.module, x.kind, x.service]),
+    [
+      ['a', 'unknown-hash', 'sequencer'],
+      ['b', 'unknown-hash', `0x${nameHash('nothing').toString(16).padStart(8, '0')}`],
+    ],
+  );
 });
 
 test('a module with no readable header table is refused, not installed with no needs', () => {
@@ -231,6 +249,14 @@ test('an older minor or another major of a service is refused as version', () =>
   assert.equal(newerMajor.refused[0]!.kind, 'version');
 });
 
+test('a module built for an earlier 0.x minor of a service is refused, as the loader refuses it', () => {
+  const machines = svc('machines', v(0, 14));
+  const old = resolveServices([{ id: 'a', needs: [need('machines', v(0, 13))] }], [machines], RT, RUNTIME);
+  assert.deepEqual(old.refused, [{ module: 'a', service: 'machines', kind: 'version', need: '0.13', have: '0.14' }]);
+  const current = resolveServices([{ id: 'a', needs: [need('machines', v(0, 14))] }], [machines], RT, RUNTIME);
+  assert.deepEqual(current.order, [machines]);
+});
+
 test('a service built for another ABI fingerprint refuses that module only', () => {
   const fx = svc('fx', v(1, 0), [], 0xaaaa, v(0, 5));
   const lfo = svc('lfo', v(1, 0), [], 0xbbbb, v(0, 5));
@@ -289,7 +315,7 @@ const card = (...e: [string, Need[]][]) => e.map(([path, needs]) => ({ path, nee
 test('deleting the only module of a service deletes the service too', () => {
   const c = card(['modules/a.dkm', [need('fx')]], ['modules/b.dkm', []], ['services/fx.dks', []]);
   const p = planDelete(c, ['modules/a.dkm']);
-  assert.deepEqual(p.delete.sort(), ['modules/a.dkm', 'services/fx.dks']);
+  assert.deepEqual(p.delete.toSorted(), ['modules/a.dkm', 'services/fx.dks']);
   assert.deepEqual(p.kept, []);
   assert.deepEqual(p.refused, []);
 });
@@ -312,7 +338,7 @@ test('deleting a needed service alone is refused', () => {
 test('deleting a module and its service together deletes both', () => {
   const c = card(['modules/a.dkm', [need('fx')]], ['services/fx.dks', []]);
   const p = planDelete(c, ['modules/a.dkm', 'services/fx.dks']);
-  assert.deepEqual(p.delete.sort(), ['modules/a.dkm', 'services/fx.dks']);
+  assert.deepEqual(p.delete.toSorted(), ['modules/a.dkm', 'services/fx.dks']);
   assert.deepEqual(p.refused, []);
   assert.deepEqual(p.kept, []);
 });
@@ -378,9 +404,9 @@ test('the port file goes with the last module that needs a service, and stays wh
   );
   const one = planDelete(c, ['modules/a.dkm']);
   assert.deepEqual(one.delete, ['modules/a.dkm']);
-  assert.deepEqual(one.kept.map((k) => k.path).sort(), ['ports/dt-1.dkport', 'services/lfo.dks']);
+  assert.deepEqual(one.kept.map((k) => k.path).toSorted(), ['ports/dt-1.dkport', 'services/lfo.dks']);
   const both = planDelete(c, ['modules/a.dkm', 'modules/b.dkm']);
-  assert.deepEqual(both.delete.sort(), ['modules/a.dkm', 'modules/b.dkm', 'ports/dt-1.dkport', 'services/lfo.dks']);
+  assert.deepEqual(both.delete.toSorted(), ['modules/a.dkm', 'modules/b.dkm', 'ports/dt-1.dkport', 'services/lfo.dks']);
   // the port file alone is refused while a service needs it
   assert.deepEqual(
     planDelete(c, ['ports/dt-1.dkport']).refused.map((r) => r.path),

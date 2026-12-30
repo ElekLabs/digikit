@@ -1,7 +1,8 @@
-import { encoder, type Session, word, wordBase } from '@digi/test-support';
-import type { TestRuntime } from '../test-runtime.ts';
+import { encoder, word, wordBase } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
-import { bounded } from './guest-access.ts';
+import { rpc } from './guest-access.ts';
 import { captureNote, pausedTrigger } from './note-capture.ts';
 import { frames } from './dsp-state.ts';
 import type { FxProfile } from './fx-session.ts';
@@ -11,6 +12,49 @@ export async function halfword(session: Session, address: number): Promise<numbe
   const offset = address % 4;
   if (offset <= 2) return (value >>> (8 * (2 - offset))) & 0xffff;
   return ((value & 0xff) << 8) | ((await word(session, wordBase(address) + 4)) >>> 24);
+}
+
+/** Write the halfword at `address` (big endian) through the daemon's ColdFire poke, keeping the neighbouring halfword. A halfword inside one word goes in one poke, so
+ * the firmware never sees a half-written value (a byte-wise write showed 0x194F between 0x1D4F and 0x1900 to the parameter observer); only one that straddles two words
+ * takes two pokes. */
+export async function pokeHalfword(session: Session, address: number, value: number): Promise<void> {
+  const offset = address % 4;
+  if (offset <= 2) {
+    const shift = 8 * (2 - offset);
+    const at = wordBase(address);
+    const old = await word(session, at);
+    await rpc(session, 'mem.cf.poke', {
+      addr: at,
+      value: ((old & ~(0xffff << shift)) | ((value & 0xffff) << shift)) >>> 0,
+    });
+    return;
+  }
+  for (let i = 0; i < 2; i++) {
+    const at = address + i;
+    const shift = 8 * (3 - (at % 4));
+    const old = await word(session, wordBase(at));
+    const byte = (value >>> (8 * (1 - i))) & 0xff;
+    await rpc(session, 'mem.cf.poke', {
+      addr: wordBase(at),
+      value: ((old & ~(0xff << shift)) | (byte << shift)) >>> 0,
+    });
+  }
+}
+
+/** The address of Sound word `index` (the mirror index) of `track` (0 based): the array starts 0x14 into the track's Sound object. */
+export async function soundWordAddress(
+  session: Session,
+  profile: FxProfile,
+  track: number,
+  index: number,
+): Promise<number> {
+  return (
+    (await word(session, profile.fx.kit_ptr)) +
+    profile.fx.sound_off +
+    profile.fx.sound_stride * track +
+    0x14 +
+    2 * index
+  );
 }
 
 export async function soundImage(session: Session, profile: FxProfile, track: number): Promise<number[]> {
@@ -38,7 +82,7 @@ export async function setAmount(rt: Rt, profile: FxProfile, enc: string, track: 
     const error = want - got;
     const fast = Math.abs(error) > 12;
     for (let event = 0; event < (fast ? 2 : 1); event++) {
-      await bounded(() => session.client.inputTurn(encoder(enc), (error > 0 ? 1 : -1) * (fast ? 8 : 1)));
+      await session.client.inputTurn(encoder(enc), (error > 0 ? 1 : -1) * (fast ? 8 : 1));
       await rt.ui.wait({ ms: fast ? 2 : 40, why: 'spacing of the encoder events' });
     }
     await rt.ui.wait({ ms: 120, why: SETTLE });

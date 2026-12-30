@@ -1,21 +1,16 @@
 //! `patchkit` command line.
 
 use patchkit::apply;
+use patchkit::cli_args::{find_root, flag, library_source, selected_source};
 use patchkit::error::{Error, Result, sha256_hex};
 use patchkit::firmware::Firmware;
-use patchkit::module::{Library, LibrarySource, library_with, selected_library};
+use patchkit::module::{Library, library_with, selected_library};
 use patchkit::port::Registry;
 use patchkit::verify;
 use std::path::{Path, PathBuf};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod build_cli;
-#[cfg(not(target_arch = "wasm32"))]
-mod flash_cli;
-#[cfg(not(target_arch = "wasm32"))]
-mod storedump;
-#[cfg(not(target_arch = "wasm32"))]
-mod workbench_cli;
 
 const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
 
@@ -39,16 +34,11 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          names for addresses from address maps and a module load table (docs/ADDRMAP.md); JSON by default
   budget  [--device SHORT]... [--fx-max N] [--budget-pct P]   the DSP budget of each device in instructions per block (headroom, voice-block, note-on-block;
                                          with --fx-max the effect budget of the tightest device): JSON from devices/*.toml and devices/cycle-factors.json
-  size    [--set NAME] [--device SHORT,...] [--firmware FILE]... [--no-drop-one] [--runtime-object FILE] [--top N] [--json] [--baseline FILE] [--write-baseline FILE]
-                                         size gate: stored container of the set and of core/runtime with its requires against container_max (measured past the limit),
-                                         drop-one saving per module, the runtime object by crate and module (docs/PATCHING.md \"Size gate\")
-  uses    set --id MODULE --device SHORT [--dsp-cost-voice N] [--dsp-cost-fx N]   write the measured DSP cost (instructions per block) into
-                                         [uses.<device>] of the module's module.toml (only those lines change; comments stay); prints wrote/unchanged PATH
   services --device SHORT [--pack-dir DIR] [--module ID]... [--service NAME]... [FILE.dkm]...   the card services that the .dkm files need, including transitive local dependencies (the NEEDS of their header
                                          tables, matched to the modules with `role = \"service\"` and `service = NAME`) and those named by --module (id) or --service (name): one JSON line each
                                          {service, module_id, store_path}; with --pack-dir each is also written as DIR/<name>.dks and the line has file;
                                          explicit names alone without files or --pack-dir are a manifest lookup
-  pack    MODULE_ID -o OUT.dkm [--addrmap map.json] [--name N] [--device SHORT] [--trace] [--manifest PATH]...   the module's ColdFire object as a run-time .dkm
+  pack    MODULE_ID -o OUT.dkm [--addrmap map.json] [--name N] [--device SHORT] [--trace] [--write-ids] [--manifest PATH]...   the module's ColdFire object as a run-time .dkm (--write-ids: write declared_ids.txt anew)
                                          (a `role = \"service\"` module packs to a .dks: OUT must end in .dks; any other module: not .dks);
                                          builds the objects that are stale first (content modules: cache out/cache/dko)
                                          (a `dynamic = true` module: its machine and param records for --device)
@@ -58,36 +48,35 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   pack-all --device SHORT --out DIR ID...  pack many modules for a device in one process into DIR/<last part of id>.dkm (.dks for a service), one JSON line each:
                                          {id, file, bytes, sha256}, {id, error} or {id, skipped: \"patch-only\"}; exit 1 when a module failed
   synth-dkm SPEC.toml --device SHORT -o OUT.dkm [--size]   a synthetic .dkm of a chosen size, machines, parameters and DSP voices (capacity tests;
-                                         the spec keys are in packages/patchkit/src/dkmsynth.rs)
+                                         the spec keys are in packages/patchkit-module/src/dkmsynth.rs)
   dkm-info FILE.dkm                      check a .dkm and list what it holds
   port    facts --firmware FW.syx [--port DIR|FILE|-]   the site facts (len, kind, check) of the hooks that services use, as JSON; the port TOML on stdin, in FILE or the port folder DIR
                                          (`tools/patchkit/port_resolve.py` calls it and writes them into the port folders ports/<device>-<version>/)
   port    build (--device SHORT --version V | --all) --out DIR   the port file DIR/<device>-<version>.dkport (role 2) of each selected committed port, from ports and
                                          ports/fw only (no firmware); one JSON line each {port, file, bytes, sha256, names, sites}; --with-test-hooks also lists the hooks of the test fixture service (the port file of the test image)
   port    stock --firmware FW.syx --port DIR|FILE   the site facts as TOML with the address and the stock bytes of each site (firmware bytes: for host tests, never committed)
+  port    verify FW.syx...               every anchor of the port of each stock image against the image (the sha256 of its bytes, as apply checks the anchors it uses), every difference listed;
+                                         an image without a port is skipped; exit 1 on a difference or when a committed port has none of the images (nothing is patched or booted)
   port    check [--with-test-hooks] SERVICE.dks...   every firmware name and hook a service takes is in the port file of every committed port that a service targets (an absent one
                                          counts as listed); exit 1 on a difference
   dkm-identity BEFORE_DIR AFTER_DIR      do two sets of .dkm (patchkit pack-all) differ only in the header table? (image, relocs, imports, DSP section compared)
   fit     --json -                       the fit rule (dkrt-fit): {caps, needs, empty?} on stdin -> {each, set, line}; exit 1 on a bad request
-  records --json FILE|-                  the decoded records (counts, params, machines, pages, effects, and `problems`) of a committed record block
-  records --check FILE|-                 the block's records against the rule of the service that owns each kind (Records::validate); exit 1 with the problems
+  records --json FILE|-                  the decoded records (counts, params, machines, pages, effects) of a committed record block
   needs   [--json] FILE.dkm...           what a load of each file takes (arena, DSP area, rows), inferred from its contents; `-` reads stdin;
                                          --json: one object, file -> the needs or {\"error\": text}; exit 1 when a file has none
   decode  --json FILE|-...               the header and the header table of each .dkm/.dks/port file (or of a prefix that holds them): one object, file -> {name, role, group, table, ...}\n                                         or {\"error\": text}; exit 1 when a file is not of the format
-  imports [--json] FILE.dkm...           the SDK imports (service calls and builder calls of init) each file links, from its import table
-  coverage --sdk sdk/sdk.toml [--allow FILE] [--json] FILE.dkm...   the [[import]] entries of sdk.toml that the files link, by service;
-                                         exit 1 when one is neither linked nor in the allow-list (docs/TESTING.md, SDK-surface coverage)
+  sdk-split [--from FILE] [--to DIR]     convert an sdk/sdk.toml into the folder sdk/decl/ (default: in place; nothing to do on a split tree);
+                                         for open branches, until 2026-12-24 (packages/patchkit-contract/src/sdkgen/split.rs)
   dkm-dsp-image FILE BASE [NAME=VALUE..]  the relocated DSP image of a .dkm at the L2 byte address BASE (hex)
   pack-section IN OUT                    aPLib-pack a raw file as a section stream (for tests)
-  store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]   digikit's own data on a card image or a raw sector dump:
-                                         the store header and files, the selection record, the settings record (both copies, the one in use,
-                                         every entry decoded); `store dump --record FILE` reads one settings record file (docs/design/digikit-store.md)
   build   [MODULE...] [--check] [--force] [--define NAME]... [--out DIR] [--status] [--paths] [--tree DIR]
-                                         module sources -> objects: build/*.dko.json for a core/* module (committed), else the cache
-                                         out/cache/dko/<module id>/<src12>/<path> (ColdFire C, asm and Rust, and SHARC+ with Selache as a
+                                         module sources -> objects: build/*.dko.json for a core/* module (ignored; the objects store holds it, docs/LAYOUT.md), else the cache
+                                         out/cache/dko/v<N>/<module id>/<src12>/<path> (ColdFire C, asm and Rust, and SHARC+ with Selache as a
                                          library: all in this process). MODULE is a directory or a module id; none: every module.
-                                         An object whose stored source_sha256 equals the hash of its sources is not compiled
+                                         An object whose provenance sidecar (x.dko.prov.json, ignored build output) names the hash of its sources is not compiled
                                          (--force compiles it). --check writes nothing and fails on a stale object.
+                                         --check-hash lists the core objects whose source hash differs from the index of the merge base with main and builds
+                                         nothing (no compiler; ColdFire C and asm objects are left to --check).
                                          --define NAME[=V] selects an #ifdef of the DSP sources (needs --out; the stored objects
                                          stay). --status prints {module: \"unchanged\"|\"needs build\"} as JSON and builds nothing.
                                          --paths prints {module: {object path: stored file}} for the sources now and builds nothing.
@@ -95,27 +84,24 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          export packs the folder without build/ deterministically (default out/patch/<id>-<version>.dkmod; a module with workbench/index.tsx also
                                          packs its page bundle, dist/module-pages/<id>/index.js or --page); import checks every sha256 and refuses author core, type framework and a known
                                          id without --replace (default target: the first PATCHKIT_MODULES folder); read prints the package as JSON
-  workbench-ts MODDIR [--write|--check]  the TypeScript settings file MODDIR/workbench/gen/settings.ts from MODDIR/workbench.toml, and from
-                                         MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js and .d.ts and <name>.methods there
-                                         (needs node): printed, written (--write; refuses a removed or reordered method), or checked
-                                         (--check: exit 1 and the paths when missing or different). A module with neither has nothing to do.
-                                         --tree DIR: every module under DIR only.
   objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]... [--owners owners.toml]
                                          do two objects hold the same code up to names, order and addresses? (proof for moves of Rust items;
                                          docs/PATCHING.md); exit 1 and the differences when not
-  service-check DIR... [--sdk sdk/sdk.toml]
-                                         the structure check of a service crate (services/NAME): layout, one exported entry,
-                                         declarations equal to the manifest in sdk.toml (`module:check service/NAME`)
-  syspkg build OBJECT [--part OBJECT]... --out FILE
-                                         the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (the DIGIKIT menu's): header, image, bss size and relocations
+  syspkg build OBJECT [--part OBJECT]... [--repo-parts] --out FILE
+                                         the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (`--part`, or `--repo-parts` for the repository's list, `PACKAGE_PARTS` of syspkg.rs): header, image, bss size and relocations
   syspkg pack BODY --out FILE --table MAJOR.MINOR
                                          the system package: the 48-byte header (`dkrt_sdk::syspkg`) in front of BODY
   syspkg envelope --out FILE
                                          this build's system package behind its four-byte runtime version (big endian): what the desktop app and the site read
-  syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
-                                         recover module support on a matching core-only runtime; use this build's package when FILE.dksp is omitted
   owners RUNTIME.dko.json [--owners runtime/core/owners.toml] --out DIR
                                          one sha256 file per owner of the runtime object (docs/TESTING.md, Owner hashes)
+  objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...]
+                                         add the built core objects (and with --index the index of COMMIT) to the objects store (dry run without --push)
+  objects fetch [OBJECT.dko.json...]     make the object files equal to the store's build of their key (a local sidecar, else the index of the merge base)
+  objects index [REV]                    print the objects index that stands for REV (default: the merge base with origin/main)
+  objects plan                           `build`, or `copy COMMIT` when the objects index of an older main commit stands for HEAD (CI)
+  objects index-copy [--push] COMMIT     publish the index that stands for COMMIT as COMMIT's own (CI, a commit that changed no object)
+  lines MODULE... [--device D] --out DIR | lines --plan PLAN... --out DIR   the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
   dko show FILE.dko.json [--relocs]      arch, toolchain record, sections, symbols and relocations of an object
   dko isa-digest FILE.dko.json           the ISA check record the object's bytes need (toolchain.isa_check)
   dko isa-check FILE...                  ColdFire V4e ISA check of .dko.json (cf), ELF objects and ar archives
@@ -123,14 +109,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          object placed at a short-word address and verified, the shift-immediate rule on hex words
   cf-link SRC... --base HEX [--sym NAME=HEX]... [-I DIR]... [--bin OUT] [--json OUT]
                                          compile, link at BASE against the symbols, ISA-check (unit tests of C routines)
-  flash   STOCK.syx (--port NAME | --emulator SOCKET) [--restore] [--set NAME] [--dry-run] [--save OUT.syx] [--yes]
-                                         patch the stock file with the device's patch set, check the image and the messages the way the
-                                         device's OS UPGRADE receiver does, send and verify the image, then install its system package when the image includes the runtime;
-                                         --restore sends the stock file itself; --dry-run only checks (docs/PATCHING.md, \"Flashing\")
   list                                   modules under the repository roots and ports under ports/
-  catalog-check                          validate all committed module manifests and requires, that generation from the explicit core
-                                         manifests equals a full scan, that each service object's source hash reads the abi boundary
-                                         files and that each record kind has an owner rule; host only: no builds or firmware are read
   gen [--check [--paths] [--scope all|modules|shared]] [--modules a,b] [--manifest PATH]...
                                          write (or check) generated module, SDK and firmware files
                                          --manifest PATH (repeatable, needs --modules, incompatible with --scope shared): explicit library including requires;
@@ -146,29 +125,8 @@ struct Args {
     rest: Vec<String>,
 }
 
-fn find_root(given: Option<String>) -> PathBuf {
-    if let Some(g) = given {
-        return PathBuf::from(g);
-    }
-    let mut d = std::env::current_dir().unwrap_or_default();
-    loop {
-        if d.join("ports").is_dir() {
-            return d;
-        }
-        if !d.pop() {
-            return std::env::current_dir().unwrap_or_default();
-        }
-    }
-}
-
-fn flag(rest: &[String], name: &str) -> Option<String> {
-    rest.iter()
-        .position(|a| a == name)
-        .and_then(|i| rest.get(i + 1).cloned())
-}
-
 fn registry(root: &Path) -> Result<Registry> {
-    Registry::from_dir(&root.join("ports"))
+    Ok(Registry::from_dir(&root.join("ports"))?)
 }
 
 /// The committed module roots, then the extra roots of `--modules-dir DIR` and the PATCHKIT_MODULES
@@ -176,36 +134,6 @@ fn registry(root: &Path) -> Result<Registry> {
 /// objects from the cache `out/cache/dko`; a stale object is built.
 fn library(root: &Path, rest: &[String]) -> Result<Library> {
     library_with(root, &library_source(rest), false, None)
-}
-
-/// The `--manifest`, `--modules-dir` and `--trace` flags. A `--manifest` without a path is an error only in `selected_source`.
-fn library_source(rest: &[String]) -> LibrarySource {
-    let mut manifests = vec![];
-    for (i, arg) in rest.iter().enumerate() {
-        if arg == "--manifest"
-            && let Some(path) = rest.get(i + 1).filter(|p| !p.starts_with('-'))
-        {
-            manifests.push(PathBuf::from(path));
-        }
-    }
-    LibrarySource {
-        manifests,
-        modules_dirs: flag(rest, "--modules-dir")
-            .into_iter()
-            .map(PathBuf::from)
-            .collect(),
-        trace: rest.iter().any(|a| a == "--trace"),
-    }
-}
-
-/// `library_source`; refuses a `--manifest` without a path (for `selected_library`).
-fn selected_source(rest: &[String]) -> Result<LibrarySource> {
-    for (i, arg) in rest.iter().enumerate() {
-        if arg == "--manifest" && rest.get(i + 1).is_none_or(|p| p.starts_with('-')) {
-            return Err(Error("--manifest requires a path".into()));
-        }
-    }
-    Ok(library_source(rest))
 }
 
 /// The selection plus its requirements; says what it added.
@@ -262,7 +190,7 @@ fn preflight_known(root: &Path) -> Result<Vec<patchkit::preflight::Known>> {
 /// The text of the port a `--port` argument names: a port folder (`ports/<device>-<version>/`) or one file of port text.
 fn port_arg(src: &str) -> Result<String> {
     if Path::new(src).is_dir() {
-        return patchkit::port::port_text(Path::new(src));
+        return Ok(patchkit::port::port_text(Path::new(src))?);
     }
     Ok(String::from_utf8_lossy(&read(src)?).into_owned())
 }
@@ -287,21 +215,6 @@ fn run(a: Args) -> Result<()> {
         &a.rest[1..]
     };
     match cmd {
-        "catalog-check" => {
-            if !rest.is_empty() {
-                return Err(Error(
-                    "catalog-check takes no arguments (use --root DIR before the command)".into(),
-                ));
-            }
-            let count = Library::catalog_check(&a.root)?;
-            let generated = patchkit::catalog_check::core_generation(&a.root)?;
-            patchkit::catalog_check::abi_boundaries(&a.root)?;
-            #[cfg(feature = "record-rules")]
-            patchkit::catalog_check::record_owners()?;
-            println!(
-                "catalog ok: {count} module manifests, {generated} generated files of the core modules, abi boundary files, record owners"
-            );
-        }
         "inspect" => {
             let raw = read(need(rest)?)?;
             let fw = Firmware::parse(&raw)?;
@@ -326,13 +239,6 @@ fn run(a: Args) -> Result<()> {
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
-        "store" => {
-            if rest.first().map(String::as_str) != Some("dump") {
-                return Err(Error(USAGE.into()));
-            }
-            storedump::run(&rest[1..]).map_err(Error)?;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
         "build" => {
             // a module that needs device tables is not built for a device that lacks them (the objects hold the generated constants)
             if !rest.iter().any(|a| a == "--status" || a == "--paths") {
@@ -355,19 +261,21 @@ fn run(a: Args) -> Result<()> {
             build_cli::build(&a.root, rest)?
         }
         #[cfg(not(target_arch = "wasm32"))]
-        "dko" => build_cli::dko(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
-        "workbench-ts" => workbench_cli::run(&a.root, rest)?,
+        "lines" => build_cli::lines(&a.root, rest)?,
+        "dko" => build_cli::dko(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
         "dkmod" => patchkit::dkmod::run(&a.root, rest)?,
         "owners" => {
-            patchkit::owners::run(rest)?;
+            patchkit::owners::run(rest, &patchkit::build::object_keys::BuildKeys::new())?;
         }
-        "service-check" => patchkit::svccheck::run(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
-        "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {
-            flash_cli::recover_system_package(&a.root, &rest[1..])?;
-        }
+        "objects" => patchkit::objstore::publish::run(
+            &a.root,
+            rest,
+            &patchkit::build::object_keys::BuildKeys::new(),
+            &|| patchkit::build::object_keys::core_objects(&a.root),
+        )?,
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {
             patchkit::syspkg::run_envelope(&a.root, &rest[1..])?;
@@ -376,7 +284,8 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "services" => patchkit::services::run(&a.root, rest)?,
         "objdiff" => {
-            let code = patchkit::objdiff::run(rest)?;
+            let code =
+                patchkit::objdiff::run(rest, &patchkit::build::object_keys::BuildKeys::new())?;
             if code != 0 {
                 std::process::exit(code);
             }
@@ -495,7 +404,7 @@ fn run(a: Args) -> Result<()> {
                 if let Some(p) = addrmap {
                     write(
                         &p,
-                        patchkit::addrmap::ship_map(&out.plan).to_json().as_bytes(),
+                        patchkit::ship_map::ship_map(&out.plan).to_json().as_bytes(),
                     )?;
                 }
                 let o = out.plan.output.as_ref().unwrap();
@@ -511,10 +420,6 @@ fn run(a: Args) -> Result<()> {
                     println!("{b}");
                 }
             }
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        "flash" => {
-            flash_cli::run(&a.root, &library_source(rest), rest)?;
         }
         "gen" => {
             let check = rest.iter().any(|a| a == "--check");
@@ -583,14 +488,19 @@ fn run(a: Args) -> Result<()> {
                     let mut files = patchkit::modgen::generate(&lib, &models, m.id())?;
                     files.extend(patchkit::devgen::generate(&lib, &facts, m.id())?);
                     files.extend(patchkit::modgen::module_ids(&lib, m.id())?);
+                    files.extend(patchkit::interruptgen::generate(&lib, &a.root, m.id())?);
                     for (rel, text) in files {
                         emit(m.dir.join(rel), text)?;
                     }
                 }
             }
             if scope.as_deref() != Some("modules") {
-                let mut files = patchkit::sdkgen::generate(&a.root)?;
+                let mut files = patchkit::devgen::sdk_files(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
+                files.extend(patchkit::chaingen::generate(&a.root)?);
+                files.extend(patchkit::exportgen::generate(&a.root)?);
+                files.extend(patchkit::hookgen::generate(&a.root)?);
+                files.extend(patchkit::versiongen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;
@@ -801,10 +711,12 @@ plan.json {}",
                 device: flag(rest, "--device"),
                 name: flag(rest, "--name"),
                 trace: rest.iter().any(|a| a == "--trace"),
+                write_ids: rest.iter().any(|a| a == "--write-ids"),
                 ports: Some(
                     patchkit::port::Registry::from_dir(&a.root.join("ports")).map_err(|e| e.0),
                 ),
                 workbench: None,
+                known_manifests: vec![],
             };
             let packed = patchkit::pack::pack_module(&lib, id, &opts)?;
             let service = packed.dkm.role == patchkit::dkm::ROLE_SERVICE;
@@ -819,9 +731,27 @@ plan.json {}",
                     )
                 }));
             }
+            // a default key binding that takes a stock key combination is a warning: the file is still written
+            if let Some(m) = lib.get(id) {
+                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
+                let devices = patchkit::port::target_devices(
+                    m.manifest.module.ports.iter().map(String::as_str),
+                );
+                let bindings = patchkit::key_binding_stock::BindingKeys::of_file(&packed.bytes)?;
+                let check = patchkit::key_binding_stock::KeyBindingStock::new(&stock);
+                for w in check.warnings(id, &devices, &bindings)? {
+                    eprintln!("warning: {w}");
+                }
+            }
             write(&out, &packed.bytes)?;
+            if opts.write_ids
+                && let Some(m) = lib.get(id)
+            {
+                patchkit::packed_declaration::PackedDeclaration::of_packed(&packed.dkm)?
+                    .write_ids(&m.dir)?;
+            }
             if let Some(p) = flag(rest, "--addrmap") {
-                write(&p, packed.addrmap()?.to_json().as_bytes())?;
+                packed.write_addrmap(std::path::Path::new(&p))?;
             }
             let d = packed.dkm;
             println!(
@@ -963,24 +893,7 @@ plan.json {}",
             let dev = flag(rest, "--device").ok_or_else(|| Error(USAGE.into()))?;
             let out = flag(rest, "-o").ok_or_else(|| Error(USAGE.into()))?;
             let models = patchkit::typed::Models::from_dir(&a.root.join("devices"))?;
-            // a spec with machines packs the object of the fixture synth-decl (built when stale)
-            let decl_id = patchkit::dkmsynth::DECL_MODULE.to_string();
-            let decl = if spec.machines > 0 {
-                let lib = selected_library(
-                    &a.root,
-                    &selected_source(rest)?,
-                    false,
-                    std::slice::from_ref(&decl_id),
-                    std::slice::from_ref(&decl_id),
-                )?;
-                let m = lib
-                    .get(&decl_id)
-                    .ok_or_else(|| Error(format!("no module {decl_id}")))?;
-                m.objects.iter().find(|o| o.arch == "cf").cloned()
-            } else {
-                None
-            };
-            let file = patchkit::dkmsynth::synth(&spec, &dev, &models, decl.as_ref())?;
+            let file = patchkit::dkmsynth::synth(&spec, &dev, &models)?;
             if rest.iter().any(|a| a == "--size") {
                 let d = patchkit::dkm::Dkm::parse(&file)?;
                 println!(
@@ -995,14 +908,7 @@ plan.json {}",
         "records" => patchkit::records_cli::run(rest)?,
         "addr" => patchkit::addrmap::run(rest)?,
         "budget" => patchkit::budget_cli::run(rest)?,
-        #[cfg(not(target_arch = "wasm32"))]
-        "wire" => patchkit::wire_cli::run(rest)?,
-        #[cfg(not(target_arch = "wasm32"))]
-        "size" => patchkit::size_cli::run(&a.root, rest)?,
-        #[cfg(not(target_arch = "wasm32"))]
-        "uses" => patchkit::uses::run(&a.root, rest)?,
-        "imports" => patchkit::coverage_cli::run_imports(rest)?,
-        "coverage" => patchkit::coverage_cli::run_coverage(rest)?,
+        "sdk-split" => patchkit::sdkgen::split::run(&a.root, rest)?,
         "decode" => {
             // the header and header table of each file as JSON (`header_decode::header_json`), keyed by the path as given; `-` is stdin
             if !rest.iter().any(|a| a == "--json") {
@@ -1230,6 +1136,10 @@ plan.json {}",
             let o = rest.get(1).ok_or_else(|| Error(USAGE.into()))?;
             write(o, &patchkit::aplib::pack_section(&data))?;
         }
+        "catalog-check" | "coverage" | "imports" | "flash" | "size" | "store" | "service-check"
+        | "uses" | "wire" | "workbench-ts" => {
+            return Err(Error(format!("`patchkit {cmd}` moved to patchkit-tools")));
+        }
         _ => {
             eprint!("{USAGE}");
             std::process::exit(2);
@@ -1239,6 +1149,7 @@ plan.json {}",
 }
 
 fn main() {
+    patchkit::build::rustc_wrapper::dispatch();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut given = None;
     if args.first().is_some_and(|a| a == "--root") && args.len() >= 2 {
@@ -1352,6 +1263,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
     let sub = rest.first().map(String::as_str).unwrap_or("");
     let texts = patchkit::fwgen::fw_texts(root)?;
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let takes = patchkit::service_takes::read(root)?;
     // `--with-test-hooks`: the port file of the test image, which also lists the hooks of the test fixture service
     let with_test = rest.iter().any(|x| x == "--with-test-hooks");
     match sub {
@@ -1379,6 +1291,8 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                             portfile::SiteKind::Patch => "patch",
                         },
                         "check": patchkit::error::hex(&f.check),
+                        "tail": f.tail.as_ref().map(patchkit::tail_text::steps_text),
+                        "resume": f.tail.as_ref().map(|t| t.resume()),
                     }),
                 );
             }
@@ -1409,6 +1323,8 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 return Err(Error(USAGE.into()));
             }
             std::fs::create_dir_all(&out).map_err(|e| Error(format!("{}: {e}", out.display())))?;
+            // the rule of the missing address is one check for the build, not one for each port
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             for p in reg.ports.iter().filter(|p| {
                 all || (Some(&p.port.device) == dev.as_ref()
                     && Some(&p.port.version) == ver.as_ref())
@@ -1428,6 +1344,40 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 );
             }
         }
+        "verify" => {
+            let reg = registry(root)?;
+            let files: Vec<&String> = rest.iter().skip(1).collect();
+            if files.is_empty() {
+                return Err(Error(USAGE.into()));
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            let mut bad = 0;
+            for f in &files {
+                match apply::verify_port(&read(f)?, &reg)? {
+                    None => println!("skipped {f}: no port belongs to this image"),
+                    Some(c) => {
+                        println!(
+                            "{} {f}: {} anchors, {} differ",
+                            c.port,
+                            c.checked,
+                            c.problems.len()
+                        );
+                        for p in &c.problems {
+                            eprintln!("{p}");
+                        }
+                        bad += c.problems.len();
+                        seen.insert(c.port);
+                    }
+                }
+            }
+            for p in reg.ports.iter().filter(|p| !seen.contains(&p.id())) {
+                eprintln!("{}: no image of this port among the files given", p.id());
+                bad += 1;
+            }
+            if bad > 0 {
+                return Err(Error(format!("port verify: {bad} problem(s)")));
+            }
+        }
         "check" => {
             let reg = registry(root)?;
             let files: Vec<&String> = rest
@@ -1440,6 +1390,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
             }
             // every firmware name and hook a service takes is in the port file of every committed port that a service targets (a name or hook that only some devices
             // have is listed and absent on the others)
+            portfile::check_decls(&reg, &decls, &takes, with_test)?;
             let mut bad = 0;
             for p in reg
                 .ports

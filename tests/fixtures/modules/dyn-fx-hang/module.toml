@@ -19,7 +19,7 @@ conflicts = []
 # Like test/dyn-fx-gain-send (route = send) with a process routine that stores its step in `_dk_step` and enters an endless loop on the HANG_AFTER-th call
 # (src/dsp/hang.s). `patchkit pack test/dyn-fx-hang --device dt2` makes the .dkm.
 # Never select this module on a device you care about: the DSP stops until the restart that the runtime's hang record makes (docs/findings/77-fault-trace.md).
-# The effect is declared by builder calls in init (src/module.c). The id `hang` is what the keys hash; the DSP symbols start with `hf`.
+# The effect is declared by tables (src/module.c). The id `hang` is what the keys hash; the DSP symbols start with `hf`.
 [[fx]]
 id = "hang"
 dsp = "hf"
@@ -39,8 +39,12 @@ devices = ["dt2", "dn2"]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 1
 
 [uses.dn2]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 1

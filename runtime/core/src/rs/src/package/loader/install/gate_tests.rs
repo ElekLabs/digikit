@@ -57,6 +57,7 @@ fn hook(ctx: u8) -> HookItem {
         check: crate::package::loader::port::bytes_check(&STOCK),
         entry: 0x40,
         ctx,
+        mode: HookMode::Plain,
     }
 }
 
@@ -75,7 +76,19 @@ fn bytes(f: &FakePlatform) -> Vec<u8> {
 }
 
 fn install(ins: &mut Installer, f: &FakePlatform, ctx: u8, gate: &Gate<'_>) -> Result<(), i32> {
-    unsafe { ins.install_gated(f, 1, &[hook(ctx)], &[], BASE, SIZE, &[], gate) }
+    unsafe {
+        ins.install_gated(
+            f,
+            1,
+            &[hook(ctx)],
+            &[],
+            BASE,
+            SIZE,
+            &[],
+            gate,
+            sort_key(None, 0),
+        )
+    }
 }
 
 const JMP: [u8; 6] = [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40];
@@ -255,12 +268,36 @@ fn a_patch_of_task_context_waits_too() {
     let mut ins = Installer::new();
     put(&f, QUEUE + 0xc, 0);
     assert_eq!(
-        unsafe { ins.install_gated(&f, 1, &[], &[patch(CTX_TASK)], BASE, SIZE, &[], &live(&p)) },
+        unsafe {
+            ins.install_gated(
+                &f,
+                1,
+                &[],
+                &[patch(CTX_TASK)],
+                BASE,
+                SIZE,
+                &[],
+                &live(&p),
+                sort_key(None, 0),
+            )
+        },
         Err(E_BUSY)
     );
     assert_eq!(ins.patch_count(), 0);
     assert_eq!(
-        unsafe { ins.install_gated(&f, 1, &[], &[patch(CTX_UI)], BASE, SIZE, &[], &live(&p)) },
+        unsafe {
+            ins.install_gated(
+                &f,
+                1,
+                &[],
+                &[patch(CTX_UI)],
+                BASE,
+                SIZE,
+                &[],
+                &live(&p),
+                sort_key(None, 0),
+            )
+        },
         Ok(())
     );
 }
@@ -370,11 +407,15 @@ mod quiet {
     use dkrt_lifecycle::Step;
     use dkrt_sdk::logk;
 
-    static mut SEEN: Vec<Ev> = Vec::new();
+    // The sink is one global of the runtime, and it runs in the thread that logs. A test that does not hold the test lock may log lifecycle events on its own
+    // thread while this one has the sink set; its events land in its own thread's list, which nobody reads.
+    thread_local! {
+        static SEEN: std::cell::RefCell<Vec<Ev>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
 
     unsafe extern "C" fn keep(e: *const Ev) {
         if (*e).kind == logk::LIFECYCLE {
-            (*core::ptr::addr_of_mut!(SEEN)).push(*e);
+            SEEN.with(|s| s.borrow_mut().push(*e));
         }
     }
 
@@ -387,9 +428,9 @@ mod quiet {
         install(&mut ins, &f, CTX_TASK, &live(&p)).unwrap();
         put(&f, OBJECT + 0x18, 0);
         unsafe {
-            (*core::ptr::addr_of_mut!(SEEN)).clear();
+            SEEN.with(|s| s.borrow_mut().clear());
             dlog::dk_debug_log_sink_set(
-                keep as *const () as usize as *mut u8,
+                crate::test_lock::code_word(keep as *const ()) as *mut u8,
                 core::ptr::null_mut(),
             );
             assert_eq!(
@@ -397,11 +438,13 @@ mod quiet {
                 Err(Refusal::Busy { task: 1 })
             );
             dlog::test_reset_sinks();
-            (*core::ptr::addr_of!(SEEN))
-                .iter()
-                .filter(|e| e.a[2] >> 8 & 0xff == Step::ParkWait as u32)
-                .map(|e| (e.a[0], e.a[4]))
-                .collect()
+            SEEN.with(|s| {
+                s.borrow()
+                    .iter()
+                    .filter(|e| e.a[2] >> 8 & 0xff == Step::ParkWait as u32)
+                    .map(|e| (e.a[0], e.a[4]))
+                    .collect()
+            })
         }
     }
 

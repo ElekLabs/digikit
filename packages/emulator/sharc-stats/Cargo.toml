@@ -12,3 +12,6 @@ description = "Counters and profiles the SHARC+ engine reports (shared by the en
 [lib]
 name = "sharc_stats"
 crate-type = ["rlib"]
+
+[lints]
+workspace = true

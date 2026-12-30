@@ -1,0 +1,17 @@
+[package]
+name = "dkrt-input-keys"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "KeyCapture of core/input: who receives each key's up. Pure, no allocation, no firmware addresses; the object crate (../src/rs) owns the statics and the C seams, host tests run here"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# the input constants of sdk/decl ([input]): plain no_std numbers
+dkrt-abi = { path = "../../../core/abi" }
+dkrt-sdk = { path = "../../../core/sdk" }
+
+[lints]
+workspace = true

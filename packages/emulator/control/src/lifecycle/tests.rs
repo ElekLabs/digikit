@@ -18,8 +18,18 @@ fn take_args_removes_only_the_lifecycle_flags() {
     assert!(l.exit_with_stdin);
     assert_eq!(rest, args(&["x.syx", "--paused"]));
     let (l, rest) = Lifecycle::take_args(args(&["x.syx"])).unwrap();
-    assert_eq!(l, Lifecycle::default());
+    assert!(!l.exit_with_stdin);
     assert_eq!(rest, args(&["x.syx"]));
+}
+
+#[test]
+fn a_daemon_with_no_lifetime_flag_idles_out_and_never_keeps_it() {
+    let idle = |list: &[&str]| Lifecycle::take_args(args(list)).unwrap().0.idle_exit;
+    assert_eq!(idle(&[]), Some(Duration::from_secs(30 * 60)));
+    assert_eq!(idle(&["--idle-exit", "never"]), None);
+    assert_eq!(idle(&["--idle-exit", "90"]), Some(Duration::from_secs(90)));
+    // a daemon that dies with its parent's stdin needs no idle exit
+    assert_eq!(idle(&["--exit-with-stdin"]), None);
 }
 
 #[test]

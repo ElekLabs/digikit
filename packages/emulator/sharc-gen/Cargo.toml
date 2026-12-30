@@ -22,3 +22,6 @@ crate-type = ["rlib"]
 # machine, 2026-10-19) and ran rustdoc over it.
 test = false
 doctest = false
+
+[lints]
+workspace = true

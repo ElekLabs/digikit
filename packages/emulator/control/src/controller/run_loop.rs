@@ -106,6 +106,7 @@ impl Controller {
         result["epoch"] = at.epoch.into();
         result["icount"] = at.icount.into();
         result["elapsed"] = at.elapsed.into();
+        result["watch_seq"] = self.engine.watch_seq().into();
         result["mode"] = self.engine.mode().name().into();
         result
     }

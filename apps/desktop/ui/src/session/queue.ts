@@ -1,10 +1,12 @@
 // The queue admits commands: one run at a time, one `next` slot, and the side runs admitted beside the run. The planner decides how a command is taken
 // (`admission`: the Queue table of docs/design/workspace-session.md); this carries it out: run it, run it beside (a tracked side run with its own
-// AbortController), refuse it with the reason, wait for the run in `next`, drop it, keep it as the latest of its kind, or interrupt a boot and wait for
-// the side runs. A command that waited is planned again when it runs, on the state as it is then.
+// AbortController), refuse it with the reason, wait for the run in `next`, run it after the runs that hold what it needs, drop it, keep it as the
+// latest of its kind, or interrupt a boot and wait for the side runs. A command that waited is planned again when it runs, on the state as it is then.
+// Every run, main or beside, holds its claims (`resources.ts`) until it ends; the queue knows nothing of a command but what it holds.
 import { createSignal } from 'solid-js';
 import type { Command, CommandKind } from './command';
 import { dropped, wait, type Admit, type Refusal, type Result } from './plan';
+import { BOOTING, clash, sameClaims, type Claims } from './resources';
 import type { RunFacts } from './session-state';
 import type { RunHooks } from './executor';
 
@@ -48,6 +50,8 @@ const ASKING = 'the open question';
 export interface QueueDeps {
   /** How the planner takes the command on the facts now. */
   admission(command: Command): Admit | Refusal;
+  /** What a run of the command holds until its boot step starts. */
+  claims(command: Command): Claims;
   /** The executor on a command, with the hooks of its run. */
   execute(command: Command, hooks: RunHooks): Promise<Result>;
   /** Ask each holder that can stop to stop, and settle when nothing runs: a boot the controller started itself. */
@@ -58,6 +62,8 @@ export interface QueueDeps {
 
 interface Run {
   facts: RunFacts;
+  /** What the run holds besides its boot step: the claims of its command. */
+  own: Claims;
   ctrl: AbortController;
   done: Promise<Result>;
 }
@@ -70,36 +76,48 @@ interface Waiting {
 export function createQueue(deps: QueueDeps) {
   const [run, setRun] = createSignal<RunFacts>();
   const [next, setNext] = createSignal<CommandKind>();
-  /** The labels of the side runs: what the facts say of them (a command that needs the workspace waits for the first). */
-  const [sideLabels, setSideLabels] = createSignal<string[]>([]);
+  /** The side runs as the facts show them: what each holds (a command that needs it waits for the run). */
+  const [sideFacts, setSideFacts] = createSignal<RunFacts[]>([]);
   let active: Run | undefined;
   /** The runs admitted beside the run: a Save beside a boot, an edit. Tracked, so a leave waits for them. */
   const sides = new Set<Run>();
   let waiting: Waiting | undefined;
-  /** Events kept as the latest of their kind while a run runs. */
-  const latest = new Map<CommandKind, Waiting>();
+  /** Commands that run once the runs that hold what they need have ended (`after`, `latest`), in the order they arrived. */
+  let waiters: (Waiting & { latest: boolean })[] = [];
 
-  const asking = (command: Command): RunFacts => ({
+  const asking = (command: Command, own: Claims): RunFacts => ({
     command: command.kind,
     label: ASKING,
     background: false,
     asking: true,
     booting: false,
     leaves: false,
+    claims: own,
   });
+
+  /** A boot step holds the emulator's life alone: the rest of what the run holds is free for it, and back when the step ends. */
+  const holding = (mine: Run, patch: Partial<RunFacts>) => {
+    Object.assign(mine.facts, patch);
+    if ('booting' in patch) mine.facts.claims = patch.booting ? BOOTING : mine.own;
+  };
+
+  /** The runs that hold what the command needs. */
+  const holders = (command: Command): Run[] => {
+    const needs = deps.claims(command);
+    return [...(active ? [active] : []), ...sides].filter((held) => clash(needs, held.facts.claims));
+  };
 
   /** A command that runs beside the run in progress: its own run, tracked, with its own abort. It plans on the facts with the other run in them. */
   function side(command: Command): Promise<Result> {
-    const mine = { facts: asking(command), ctrl: new AbortController() } as Run;
-    // what the facts say of the side runs: the ones that take time (a write). A pure edit is done within the step and keeps nothing waiting.
-    const labels = () =>
-      setSideLabels([...sides].filter((run) => run.facts.opensJobs !== false).map((run) => run.facts.label));
+    const own = deps.claims(command);
+    const mine = { facts: asking(command, own), own, ctrl: new AbortController() } as Run;
+    const labels = () => setSideFacts([...sides].map((run) => ({ ...run.facts })));
     const hooks: RunHooks = {
       signal: mine.ctrl.signal,
       abort: () => mine.ctrl.abort(),
-      beside: true,
+      beside: { others: () => [...sides].filter((other) => other !== mine).map((other) => ({ ...other.facts })) },
       progress(patch) {
-        Object.assign(mine.facts, patch);
+        holding(mine, patch);
         labels();
       },
     };
@@ -108,6 +126,7 @@ export function createQueue(deps: QueueDeps) {
     const finish = (result: Result): Result => {
       sides.delete(mine);
       labels();
+      wake();
       return result;
     };
     mine.done = deps.execute(command, hooks).then(finish, (error: unknown) => finish({ kind: 'failed', error }));
@@ -115,15 +134,16 @@ export function createQueue(deps: QueueDeps) {
   }
 
   function start(command: Command, gate?: RunHooks['gate']): Promise<Result> {
-    const facts = asking(command);
-    const mine = { facts, ctrl: new AbortController() } as Run;
+    const own = deps.claims(command);
+    const facts = asking(command, own);
+    const mine = { facts, own, ctrl: new AbortController() } as Run;
     const hooks: RunHooks = {
       signal: mine.ctrl.signal,
       abort: () => mine.ctrl.abort(),
       gate,
       progress(patch) {
         if (active !== mine) return;
-        Object.assign(facts, patch);
+        holding(mine, patch);
         setRun({ ...facts });
       },
     };
@@ -137,6 +157,7 @@ export function createQueue(deps: QueueDeps) {
         active = undefined;
         setRun(undefined);
         drain();
+        wake();
       }
       return result;
     };
@@ -144,19 +165,12 @@ export function createQueue(deps: QueueDeps) {
     return mine.done;
   }
 
-  /** The run ended: the command that waits goes first, then the events. Each is planned again on the state as it is now. */
+  /** The run ended: the command that waits goes first, planned again on the state as it is now. */
   function drain() {
-    if (waiting) {
-      const taken = waiting;
-      waiting = undefined;
-      setNext(undefined);
-      taken.resolve(start(taken.command));
-      return;
-    }
-    const first = latest.entries().next();
-    if (first.done) return;
-    const [kind, taken] = first.value;
-    latest.delete(kind);
+    if (!waiting) return;
+    const taken = waiting;
+    waiting = undefined;
+    setNext(undefined);
     taken.resolve(start(taken.command));
   }
 
@@ -190,48 +204,71 @@ export function createQueue(deps: QueueDeps) {
   /**
    * The command is made ready while the run it pre-empts goes on (a boot, or a run that only asks) or something else holds the emulator: its
    * questions first, then the run is cancelled. A boot must have ended before the command goes on; a question has nothing to wait for. The side
-   * runs (a Save beside the boot) are waited for, never stopped: a write takes the time it takes.
+   * runs (a Save beside the boot) are waited for, never stopped: a write takes the time it takes. The holds of other owners that can be cancelled are
+   * stopped once the boot has ended.
    */
   function interrupt(command: Command): Promise<Result> {
     const preempted = active;
     return start(command, async () => {
-      if (!preempted) await deps.stopHolds();
-      else {
+      if (preempted) {
         preempted.ctrl.abort();
         if (preempted.facts.booting) await preempted.done;
       }
+      // after the boot: the idle check of the holds includes the session's own emulator job, and a job of another owner (a build) that can be
+      // cancelled is beside the boot just the same. It is a no-op when nothing else runs.
+      await deps.stopHolds();
       await Promise.allSettled([...sides].map((run) => run.done));
     });
   }
 
-  function keepLatest(command: Command): Promise<Result> {
-    latest.get(command.kind)?.resolve(dropped('A newer event took the place of this one.'));
-    return new Promise<Result>((resolve) => latest.set(command.kind, { command, resolve }));
+  /**
+   * The command waits for the runs that hold what it needs, and is admitted again when they have ended (the others that waited for them were admitted
+   * first). The newest `latest` command that needs the same resources replaces an older one that still waits.
+   */
+  function waitFor(command: Command, latest: boolean): Promise<Result> {
+    if (latest) {
+      const needs = deps.claims(command);
+      const same = (w: (typeof waiters)[number]) => w.latest && sameClaims(deps.claims(w.command), needs);
+      for (const older of waiters.filter(same)) older.resolve(dropped('A newer event took the place of this one.'));
+      waiters = waiters.filter((w) => !same(w));
+    }
+    return new Promise<Result>((resolve) => waiters.push({ command, resolve, latest }));
+  }
+
+  /** A run ended: what no longer waits for any run is admitted again, in order. */
+  function wake() {
+    const ready = waiters.filter((w) => !holders(w.command).length);
+    waiters = waiters.filter((w) => !ready.includes(w));
+    for (const w of ready) w.resolve(submit(w.command));
+  }
+
+  function submit(command: Command): Promise<Result> {
+    const how = deps.admission(command);
+    if (typeof how === 'object') return Promise.resolve(how);
+    switch (how) {
+      case 'run':
+        return start(command);
+      case 'beside':
+        return side(command);
+      case 'interrupt':
+        return interrupt(command);
+      case 'queue':
+        // behind a run, which ends and takes it; a hold of another owner (a recording) tells nothing of when it ends
+        return active ? enqueue(command, active) : Promise.resolve(wait('Wait for the running job to finish.'));
+      case 'after':
+        return waitFor(command, false);
+      case 'latest':
+        return waitFor(command, true);
+    }
   }
 
   return {
     /** The run in progress, and the command that waits behind it (the state of the session). */
     run,
     next,
-    /** The labels of the runs beside the run. */
-    sides: sideLabels,
-    submit(command: Command): Promise<Result> {
-      const how = deps.admission(command);
-      if (typeof how === 'object') return Promise.resolve(how);
-      switch (how) {
-        case 'run':
-          return start(command);
-        case 'beside':
-          return side(command);
-        case 'interrupt':
-          return interrupt(command);
-        case 'queue':
-          // behind a run, which ends and takes it; a hold of another owner (a recording) tells nothing of when it ends
-          return active ? enqueue(command, active) : Promise.resolve(wait('Wait for the running job to finish.'));
-        case 'latest':
-          return keepLatest(command);
-      }
-    },
+    /** The runs beside the run, with what each holds. */
+    sides: sideFacts,
+    submit,
   };
 }
 

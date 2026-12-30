@@ -1,10 +1,9 @@
 """Run-time effects, the static side (F4 step 1; docs/design/digikit-dkm.md "DSP section", effect records): the fixture `test/dyn-fx-gain` packs into a `.dkm` whose
 header says fx 1.0 and no machine, its DSP section (version 4) holds one effect record that the reference loader and the packer's own numbers agree on, and the needs
-the file infers are one effect slot and no row of any other kind. The emulator proof is runtime/platform/dynfx/tests/fx-chain.device.test.ts (both devices)."""
+the file infers are one effect slot and no row of any other kind. The committed objects are current by `patchkit:objects-check` and the module build checks (tools/nx/module-build.mjs). The emulator proof is runtime/platform/dynfx/tests/fx-chain.device.test.ts (both devices)."""
 
 import re
 import struct
-import tomllib
 
 import pytest
 from support.paths import REPO_ROOT
@@ -13,19 +12,14 @@ ROOT = REPO_ROOT
 
 from tools.device import dkneeds, dkproto  # noqa: E402
 from tools.patchkit import (  # noqa: E402
-    modroots,
     pk_device,
     pk_dkrt,
     pk_dkrt_machine,
-    pk_toolchains,
+    pk_sdk_decl,
 )
-from tools.patchkit import patchkit as front_end  # noqa: E402
 
 pytestmark = [pytest.mark.integration, pytest.mark.port]
 
-needs_selache = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None, reason="SHARC+ assembler not installed"
-)
 FX = "test/dyn-fx-gain"
 
 
@@ -40,29 +34,28 @@ def packed(tmp_path_factory):
     return tools, out
 
 
-@needs_selache
-@pytest.mark.parametrize("mod", ["core/dynfx", FX])
-def test_committed_objects_are_current(mod):
-    front_end.build_module(modroots.module_dir(mod), check=True)
-
-
 def test_the_header_has_no_contract_pairs(packed):
     _, out = packed
     b = out.read_bytes()
     # 0x38..0x40 are reserved zero; the word at 0x30 counts only runtime-served imports (packed major << 16 | minor << 8 | patch, trace flag in the top bit).
-    # The fixture's init calls only builders served by the fx service (`provided`), so it needs no runtime version: the word is 0.
+    # The fixture declares its effect in tables and calls nothing, so no import raises the word; the runtime of `[declaration_tables]` first reads the tables, which is
+    # above the floor of the IDENTITY entry the file carries, so the word is that floor.
     assert bytes(b[0x38:0x40]) == bytes(8)
-    imports = {
-        i["name"]: i
-        for i in tomllib.loads((ROOT / "sdk/sdk.toml").read_text())["import"]
-    }
+    imports = {i["name"]: i for i in pk_sdk_decl.imports(ROOT)}
     source = (ROOT / "tests/fixtures/modules/dyn-fx-gain/src/module.c").read_text()
     linked = {
         n for n in re.findall(r"\b(dk_\w+)\(", source) if "since" in imports.get(n, {})
     }
-    assert linked == {"dk_fx_add", "dk_fx_add_page", "dk_fx_page_add_param"}
-    assert all(imports[n].get("provided") for n in linked)
-    assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == 0
+    assert linked == set()
+    major, minor, patch = map(
+        int,
+        pk_sdk_decl.read(ROOT, "version.toml")["declaration_tables"]["runtime"].split(
+            "."
+        ),
+    )
+    assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == (
+        major << 16 | minor << 8 | patch
+    )
 
 
 def effect_ids(dkm: bytes) -> list[int]:

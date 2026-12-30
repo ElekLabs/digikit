@@ -16,6 +16,7 @@ import {
   ADAPTER,
   DIAG,
   FRAME,
+  FRAME_WORDS,
   GUARD,
   REC,
   RECORDS,
@@ -88,7 +89,7 @@ class GuardRig extends VoiceRig {
         diag: [nw(DIAG), 32],
         row: [nw(TABLE), VOICE_ROW],
         g: [nw(GUARD), 32],
-        frame: [nw(FRAME), 256],
+        frame: [nw(FRAME), FRAME_WORDS],
         flags: [nw(GuardRig.rec(v) + 0x1b8), 1],
         seen: [nw(CL_SEEN), 8],
       },
@@ -117,7 +118,7 @@ describe('core/dsp-voice runtime guard on the rig', () => {
     rig.setType(0, TYPE);
     rig.knobs(0, words);
     rig.arm();
-    const frame0 = Array.from({ length: 256 }, (_, k) => rig.word(nw(FRAME) + k));
+    const frame0 = Array.from({ length: FRAME_WORDS }, (_, k) => rig.word(nw(FRAME) + k));
     const [y, out] = await rig.step();
     expect(y).toEqual(RAMP);
     expect(out.reads.seen, 'in range: the routine sees the engine words').toEqual(words);
@@ -136,12 +137,26 @@ describe('core/dsp-voice runtime guard on the rig', () => {
     const words = [0xffff, 0x0800, 0x2001, 0x0000, 0x8000, 0x0000, 0x7f01, 0x7f00];
     rig.knobs(3, words);
     rig.arm(3);
-    const frame0 = Array.from({ length: 256 }, (_, k) => rig.word(nw(FRAME) + k));
+    const frame0 = Array.from({ length: FRAME_WORDS }, (_, k) => rig.word(nw(FRAME) + k));
     const [y, out] = await rig.step(3);
     expect(out.reads.seen).toEqual([0x7f00, 0x1000, 0x2001, 0, 0x7f00, 1, 0x7f00, 0x7f00]);
     expect(out.reads.frame, 'the engine words are put back, neighbours untouched').toEqual(frame0);
     expect(out.reads.g![6], 'the knobs the clamp changed').toBe(0b01110011);
     expect(y).toEqual(RAMP);
+  });
+
+  it.each(Array.from({ length: 16 }, (_, track) => track))('all eight knobs of track %i reach the routine, clamped', async (track) => {
+    const rig = clean();
+    rig.setType(track, TYPE);
+    rig.ranges({ 1: [0x1000, 0x2000] });
+    const words = (t: number) => Array.from({ length: 8 }, (_, j) => 0x100 * (j + 1) + t); // a different word on every knob of every track
+    for (let t = 0; t < 16; t++) rig.knobs(t, words(t));
+    rig.arm(track);
+    const frame0 = Array.from({ length: FRAME_WORDS }, (_, k) => rig.word(nw(FRAME) + k));
+    const [, out] = await rig.step(track);
+    expect(out.reads.seen).toEqual(words(track).map((w, j) => (j === 1 ? 0x1000 : w)));
+    expect(out.reads.g![6], 'the knobs the clamp changed').toBe(0b10);
+    expect(out.reads.frame, 'the engine words are put back, on every track').toEqual(frame0);
   });
 
   it('a NaN block is zeroed, the voice ends and the fault is counted', async () => {

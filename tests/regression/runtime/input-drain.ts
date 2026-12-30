@@ -1,5 +1,4 @@
-import { type Session } from '@digi/test-support';
-import { bounded } from './guest-access.ts';
+import { type Session } from '@digi/test-support/device';
 import { pollEmulated } from './waits.ts';
 
 /** Wait until the boot input has finished, so the run can pause. */
@@ -7,7 +6,7 @@ export async function drainInputs(session: Session, emulatedMs = 30_000): Promis
   await pollEmulated(
     session,
     async () => {
-      const status = await bounded(() => session.status());
+      const status = await session.status();
       return { pending: status.cf.input_pending, scheduled: status.scheduled_inputs };
     },
     (state) => state.pending === 0 && state.scheduled === 0,

@@ -9,8 +9,19 @@ export interface ControllerJob {
   phase?: string | null;
   progress?: number | null;
   icount?: number;
+  /** A boot that waits for another process's boot: how far that boot has advanced. */
+  holder_advance?: number;
   /** A boot: the card it loads (a path), or none. */
   card?: string | null;
+}
+/** What closing the app while a job runs comes to, as the job says it for its present phase (close-guard.ts asks). */
+export interface CloseWarning {
+  /** The question: what runs and what closing does to it. */
+  message: string;
+  /** The label of the answer that keeps the app open. */
+  stay: string;
+  /** The job is to be cancelled, and waited for, before the app goes. */
+  stop?: true;
 }
 export interface Job {
   id: number;
@@ -25,6 +36,10 @@ export interface Job {
   cancel?: () => void;
   /** Started by the controller, not by this page (a device RESTART's cold boot). */
   external?: boolean;
+  /** The job writes a device's flash: it ranks above every other job where one is shown, and its page is the Firmware page. */
+  writesFlash?: boolean;
+  /** Set while leaving the app needs a question. */
+  closeWarning?: CloseWarning;
   /** The owner that opened the job, when it is one that must tell its own jobs from the others' (the workspace session's). */
   owner?: string;
 }
@@ -33,6 +48,13 @@ export interface JobsState {
   list: Job[];
 }
 export const emptyJobs = (): JobsState => ({ next: 1, list: [] });
+/**
+ * Whether a job of `group` has the selected target to itself: nothing else may go to the target while it runs. A job of the emulator has it when
+ * the emulator is the target. The one rule for what waits (the target's MIDI) and for what the target owes afterwards.
+ */
+export const holdsTarget = (group: JobGroup, emulatorSelected: boolean): boolean =>
+  group === 'target' || (group === 'emulator' && emulatorSelected);
+
 export const groupBusy = (s: JobsState, group: JobGroup): boolean => s.list.some((j) => j.group === group);
 
 /** Add a job; undefined when its group already has one. */
@@ -49,7 +71,7 @@ export function addJob(
 export function updateJob(
   s: JobsState,
   id: number,
-  patch: Pick<Partial<Job>, 'progress' | 'detail' | 'label' | 'cancel'>,
+  patch: Pick<Partial<Job>, 'progress' | 'detail' | 'label' | 'cancel' | 'closeWarning'>,
 ): JobsState {
   // An update that changes nothing returns the same state, so no reader is notified.
   const job = s.list.find((j) => j.id === id);

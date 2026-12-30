@@ -12,9 +12,9 @@ import { intro, lastFrame, SAFE_COUNTER, SAFE_KEY, spec, valid } from './bootscr
 
 cardRigs(
   'boot screen with REC held',
-  { dsp: 'sharc',
+  {
     relaxFs: true,
-    roots: rootsOf('ib'), // the image with the intro adapter: the safe-mode frame replaces its black intro
+    roots: rootsOf('rt-ui'), // the image with the intro adapter: the safe-mode frame replaces its black intro
     symbols: CARD_SYMBOLS,
     startEmpty: true,
     initialButtons: [{ key: 'RECORD', down: true }],
@@ -36,24 +36,25 @@ cardRigs(
   },
 );
 
-// The plain runtime image has no intro adapter: REC held still gives safe mode by key with no module loaded, and the stock intro runs.
+// The stock-intro image has no intro adapter: REC held still gives safe mode by key with no module loaded, and the safe-mode frame replaces the stock intro.
 cardRigs(
   'boot screen with REC held, plain runtime',
   {
-    dsp: 'sharc',
     relaxFs: true,
-    roots: RT,
+    roots: rootsOf('stock-intro'),
     symbols: CARD_SYMBOLS,
     startEmpty: true,
     initialButtons: [{ key: 'RECORD', down: true }],
     initial: () => ({ modules: [], selection: [] }),
   },
   (h) => {
-    test('REC held from cold with a valid file on the plain runtime: safe mode by key, the module is not loaded, the stock intro runs', async () => {
+    test('REC held from cold with a valid file on the plain runtime: safe mode by key, the module is not loaded, the safe-mode frame replaces the stock intro', async () => {
       await h.boot(await h.card(spec(h, { name: 'test.dkbs', file: valid })));
       const info = await h.ready(true);
       expect(info).toMatchObject({ safe: 1, reason: SAFE_KEY, loaded: 0 });
-      expect((await intro(h)).equals(lastFrame), 'not the module frame').toBe(false);
+      const shown = await intro(h);
+      expect(shown.equals(safeFrame('key')), 'the SAFE MODE / REC HELD frame').toBe(true);
+      expect(shown.equals(lastFrame), 'not the module frame').toBe(false);
     });
   },
 );
@@ -80,7 +81,7 @@ cardRigs(
         expect(info.seq, 'two raised counters before the safe boot').toBe(3);
         const raw = await intro(h);
         expect(raw.length).toBe(1024);
-        expect(raw.equals(lastFrame), 'the stock intro, not a module frame').toBe(false);
+        expect(raw.equals(lastFrame), 'the safe-mode screen, not a module frame').toBe(false);
         expect(currentRecord(await h.records())?.paths, 'selection kept').toEqual([reset.name]);
       },
     );

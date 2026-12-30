@@ -14,12 +14,13 @@ function mount() {
   render(
     () => (
       <>
-        <button class="title-toggle" onClick={() => setOpen(!open())} />
+        <button class="title-toggle" aria-label="Toggle navigation" onClick={() => setOpen(!open())} />
         <Navigation
           open={open()}
           page="run"
           modules={[]}
           moduleId=""
+          explore
           onToggle={() => setOpen(!open())}
           onNavigate={onNavigate}
           onOpenModule={() => {}}
@@ -45,7 +46,7 @@ test('the arrow and the title bar toggle flip one state; folded shows labelled i
   root.querySelector<HTMLButtonElement>('.title-toggle')!.click();
   expect(nav.classList.contains('closed')).toBe(true);
   const names = [...nav.querySelectorAll('.side')].map((b) => b.getAttribute('aria-label'));
-  expect(names).toEqual(['Device', 'DSP', 'Transfer', 'Files', 'Firmware', 'Settings', 'About']);
+  expect(names).toEqual(['Device', 'DSP', 'Explore', 'Transfer', 'Files', 'Firmware', 'Settings', 'About']);
   const files = nav.querySelector<HTMLButtonElement>('.side[aria-label="Files"]')!;
   expect(files.title).toBe('Files');
   files.click();

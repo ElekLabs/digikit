@@ -2,7 +2,7 @@
 // MIDI link) and the identify read of the device on it. A save takes nothing from it (`capture` is none).
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import { sameTarget, type Target } from '@digi/workbench-core/transfer/target.ts';
-import type { HardwareFacts } from '../../workspace-decisions';
+import type { HardwareFacts } from '../../workspace/workspace-decisions';
 import type { TargetFacts, WorkspaceTarget } from './target';
 
 export interface DeviceTargetDeps {

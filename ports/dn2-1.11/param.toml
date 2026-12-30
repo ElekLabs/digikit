@@ -21,6 +21,36 @@ mark = "D"
 rule = "fw/param:cf_words"
 
 [[anchor]]
+name = "cf.param.fn.object_of"
+cpu = "cf"
+kind = "code"
+addr = 0x40041a40
+len = 4
+sha256 = "e59cdca0d536f67a27bdb308b1683f2c5d97565cb4d2dfe566afb0c8f6dae402"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.fn.receive_fx"
+cpu = "cf"
+kind = "code"
+addr = 0x40038f78
+len = 4
+sha256 = "e26a6edd1fa03cb09e71e68d5c523db6fb0975d75aaf4aabb1a08024a42e5344"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.fn.receive_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x40038e88
+len = 4
+sha256 = "e26a6edd1fa03cb09e71e68d5c523db6fb0975d75aaf4aabb1a08024a42e5344"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.fn.set_value"
 cpu = "cf"
 kind = "code"

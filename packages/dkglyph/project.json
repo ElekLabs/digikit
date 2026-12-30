@@ -12,6 +12,21 @@
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project dkglyph",
         "cwd": "."
       }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the glyph JSON of the whole real design root (sdk/design), from memory and from disk.",
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/dkglyph-integration.json",
+        "{workspaceRoot}/sdk/design/**/*"
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project dkglyph-integration",
+        "cwd": "."
+      }
     }
   }
 }

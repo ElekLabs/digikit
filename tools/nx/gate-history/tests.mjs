@@ -1,9 +1,9 @@
 // Views over the per-test records (tests.jsonl, written by packages/test-support/src/test-events): the slowest tests,
-// flaky tests and files that declare sharc but never used the DSP. Reports, never gate failures.
+// flaky tests and files that run the real DSP but never used it. Reports, never gate failures.
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
-const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const median = (values) => [...values].toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
 // A record of one test; the other types are per-file records (DSP use outside a test, hook failures).
 const isTest = (r) => r.type !== 'unattributed' && r.type !== 'suite-error';
 const keyOf = (r) => `${r.file}\0${r.name}`;
@@ -49,7 +49,7 @@ export const slowestTests = (records, top = 10) =>
       medianMs: median(rs.map((r) => r.durationMs)),
       runs: new Set(rs.map((r) => r.run)).size,
     }))
-    .sort((a, b) => b.medianMs - a.medianMs)
+    .toSorted((a, b) => b.medianMs - a.medianMs)
     .slice(0, top);
 
 // Tests that both passed and failed on the same commit and the same tree (clean, or the same dirty-tree hash), in
@@ -71,9 +71,11 @@ export const flakyTests = (records) =>
       failed: rs.filter((r) => r.state === 'failed').length,
     }))
     .filter((t) => t.passed > 0 && t.failed > 0)
-    .sort((a, b) => b.failed - a.failed);
+    .toSorted((a, b) => b.failed - a.failed);
 
-// Files whose session declared sharc and whose last `lastRuns` runs show no DSP use in any test: [{ file, runs, tests }].
+// Files whose last `lastRuns` runs all ran the real DSP and recorded no DSP call in any test: [{ file, runs, tests }].
+// These are candidates to read, not proof: the reporter sees only DSP calls, so a test that observes the DSP through
+// faults, SPI replies or audio peaks shows no use here.
 // Fewer than `lastRuns` runs of a file is not enough evidence. A file that used the DSP outside any test in those runs
 // (hooks, a session started or reloaded in a hook, a reused runtime, concurrent tests) is not a candidate; it is listed
 // by `hookDspFiles`.
@@ -87,30 +89,37 @@ const recentRuns = (rs, lastRuns) =>
     ),
   ].slice(-lastRuns);
 
+// The passed test records of the judged runs: a test that failed may have stopped before it touched the DSP.
+const passedRecent = (rs, runs) => rs.filter((r) => runs.includes(r.run) && r.state === 'passed');
+
+// Every judged record ran the real DSP (a file now on link or zero is not listed). Records before `realDsp` name only the SHARC.
+const ranRealDsp = (recent) => recent.length > 0 && recent.every((r) => r.realDsp ?? r.dspMode === 'sharc');
+
 export const unusedDsp = (records, lastRuns = 3) => {
   const out = [];
   for (const [file, all] of group(records, (r) => r.file)) {
     const rs = all.filter((r) => isTest(r));
-    if (!rs.some((r) => r.dspMode === 'sharc')) continue;
     const runs = recentRuns(all, lastRuns);
     if (runs.length < lastRuns) continue;
+    const recent = passedRecent(rs, runs);
+    if (!ranRealDsp(recent)) continue;
     if (all.some((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run))) continue;
-    const recent = rs.filter((r) => runs.includes(r.run));
     if (recent.every((r) => !r.dsp?.used)) out.push({ file, runs: runs.length, tests: recent.length });
   }
-  return out.sort((a, b) => b.tests - a.tests);
+  return out.toSorted((a, b) => b.tests - a.tests);
 };
 
-// Files that declared sharc, show no DSP use in any test of the last `lastRuns` runs, but did use it outside a test:
+// Files that ran the real DSP, show no DSP use in any test of the last `lastRuns` runs, but did use it outside a test:
 // [{ file, runs, calls }]. Their DSP use cannot be pinned to a test.
 export const hookDspFiles = (records, lastRuns = 3) => {
   const out = [];
   for (const [file, all] of group(records, (r) => r.file)) {
     const rs = all.filter((r) => isTest(r));
-    if (!rs.some((r) => r.dspMode === 'sharc')) continue;
     const runs = recentRuns(all, lastRuns);
+    const recent = passedRecent(rs, runs);
+    if (!ranRealDsp(recent)) continue;
     const hook = all.filter((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run));
-    if (hook.length > 0 && !rs.some((r) => runs.includes(r.run) && r.dsp?.used))
+    if (hook.length > 0 && !recent.some((r) => r.dsp?.used))
       out.push({
         file,
         runs: new Set(hook.map((r) => r.run)).size,
@@ -118,6 +127,18 @@ export const hookDspFiles = (records, lastRuns = 3) => {
       });
   }
   return out;
+};
+
+// The end-of-gate warning: the files of one run that had the real DSP, made no DSP call and give no reason. A file with a failed test is
+// left out: the test that uses the DSP may be the one that stopped.
+export const unusedDspLines = (records) => {
+  const failed = new Set(records.filter((r) => isTest(r) && r.state === 'failed').map((r) => r.file));
+  return unusedDsp(records, 1)
+    .filter((f) => !failed.has(f.file))
+    .map(
+      (f) =>
+        `WARNING: ${f.file} runs the real DSP and never uses it: drop its dsp option (link is the default), or say why with usesRealDspFor (docs/TESTING.md)`,
+    );
 };
 
 export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
@@ -129,7 +150,9 @@ export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
   for (const t of flaky.slice(0, top))
     lines.push(`  ${t.passed} ok ${t.failed} fail  ${t.commit} ${t.tree}  ${t.file}  ${t.name}`);
   const unused = unusedDsp(records, lastRuns);
-  lines.push(`declared sharc, no DSP use in the last ${lastRuns} runs (${unused.length})`);
+  lines.push(
+    `real DSP, no recorded DSP call in the last ${lastRuns} runs: candidates to read before switching (DSP use seen only through faults, replies or audio is not recorded) (${unused.length})`,
+  );
   for (const f of unused.slice(0, top)) lines.push(`  ${f.tests} tests  ${f.file}`);
   const hooks = hookDspFiles(records, lastRuns);
   lines.push(

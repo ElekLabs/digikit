@@ -1,43 +1,85 @@
-//! The owner object of the `fx` service. It holds the collection of one module's builder calls (`Builder`) and what the effect guard has logged (`FxGuard`); the effect pages, the
-//! send cells and the effect rows are tables the service keeps by name (`fxpage::DKRT_FXP*`, `fxsend::DKRT_FXS`, `rows::DKRT_FROWS`: see README.md for the reader of each).
-//! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `records.rs`, `dsp/part.rs` and `queries.rs` hold the other parts.
-use crate::builder::Builder;
+//! The owner object of the `fx` service. It owns the parts: the rows of the effect chain (`Effects`: who holds each row, its route and the routes it may take; `DspRows`: the words
+//! published to the DSP), the knobs (`Knobs`), the send cells (`Sends`), the page rows (`Pages`), the page lists of the views (`ViewPages`) and the route change in progress (`RouteChange`), with the collection of one
+//! module that loads (`OpenCollection`) and what the effect guard has logged (`FxGuard`). A part imports neither another part nor `Fx`: `Fx` is the one that knows the order of a load, an
+//! unload and a tick. What something outside the service reads by symbol (the page table, the hooks' tables, `DKRT_FX_COUNTS`) is a static in `image/`, written by the part that owns it
+//! (see README.md).
+//! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `fx/provider.rs` holds the parts.
 use crate::click::Clicks;
-use crate::dsp::FxGuard;
-use crate::fxpage;
-use crate::fxsend;
-use crate::routing::{self, Routing};
+use crate::declared::OpenCollection;
+use crate::dsp_guard::FxGuard;
+use crate::dsp_rows::DspRows;
+use crate::effects::Effects;
+use crate::image::{self, RowTables};
+use crate::knobs::Knobs;
+use crate::page_plan::Placed;
+use crate::pages::Pages;
+use crate::project_part::{Absent, Notice, Notices, PartPass, ProjectLink};
+use crate::route::Route;
+use crate::route_change::RouteChange;
+use crate::route_view::RouteView;
+use crate::sends::Sends;
+use crate::view_pages::{Firmware, ViewFacts, ViewPages};
+use core::mem::MaybeUninit;
+use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::{ConsumerId, Describe, Provider, Reentry, Status, Ticker, WordSink};
-use dkrt_abi::record_mask::RecordMask;
-use dkrt_abi::service::{tick_phase, TableFault};
+use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::mem::iw;
 
-/// The fx service: nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
+/// The fx service: no row held, nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {
-    builder: Builder,
+    effects: Effects,
+    dsp: DspRows,
+    sends: Sends,
+    knobs: Knobs,
+    pages: Pages,
+    view_pages: ViewPages,
+    open_collection: OpenCollection,
     /// The clicks of the effect knobs (`dk_fx_param_on_click`) and the flow of `dk_fx_param_set`.
     clicks: Clicks,
     guard: FxGuard,
-    routing: Routing,
-    /// The UI handle the FX ROUTING row was added with (0: the image has no UI, or the row was refused).
+    route_change: RouteChange,
+    route_view: RouteView,
+    /// The pass over the project, for the knob values and the send amounts.
+    part: PartPass,
+    /// The project service and the layout of the kits: what the values of the effects are kept in (`Real` on the card; a host build starts with none).
+    project: &'static dyn ProjectLink,
+    /// core/ui's handle for the FX ROUTING popups (0: the image has no UI).
     ui: usize,
 }
 
 impl Fx {
-    /// An owner with nothing collected and nothing logged, and no table bound (`start` binds it).
-    pub const fn new() -> Fx {
-        Fx {
-            builder: Builder::new(),
-            clicks: Clicks::new(),
-            guard: FxGuard::new(),
-            routing: Routing::new(),
-            ui: 0,
+    /// Make the owner in `slot`, in place: all-zero bytes are the state of `effects`, `dsp` and `guard` (no row held, no word published, nothing logged), and the fields that start
+    /// otherwise are written after them. Nothing of the state goes over the stack.
+    pub(crate) fn make_in(slot: &mut MaybeUninit<Fx>, ui: usize, tables: RowTables) {
+        let at = slot.as_mut_ptr();
+        // SAFETY: `at` is valid for one `Fx`; the written fields are the ones whose start is not all-zero bytes
+        unsafe {
+            at.write_bytes(0, 1);
+            OpenCollection::make_in(addr_of_mut!((*at).open_collection));
+            addr_of_mut!((*at).clicks).write(Clicks::new());
+            addr_of_mut!((*at).route_view).write(RouteView::new());
+            (*at).route_view.clear();
+            addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewFacts::of_port()));
+            (*at).sends.bind(tables.sends);
+            (*at).knobs.bind(tables.knobs);
+            addr_of_mut!((*at).part).write(PartPass::new());
+            addr_of_mut!((*at).ui).write(ui);
+            addr_of_mut!((*at).project).write(Fx::initial_link());
         }
     }
 
-    /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
-    pub fn builder(&mut self) -> &mut Builder {
-        &mut self.builder
+    /// An owner with no row held, nothing collected and nothing logged, and no table bound (`start` binds it). A host test makes one this way; the file's `start_in` makes
+    /// it in its cell.
+    pub fn new() -> Fx {
+        let mut slot = MaybeUninit::<Fx>::uninit();
+        Fx::make_in(&mut slot, 0, RowTables::closed());
+        // SAFETY: `make_in` wrote every field
+        unsafe { slot.assume_init() }
+    }
+
+    /// The collection of the module that loads.
+    pub fn open_collection(&mut self) -> &mut OpenCollection {
+        &mut self.open_collection
     }
 
     /// The clicks of the effect knobs: the hooks of the parameter page and `dk_fx_param_set` reach them here.
@@ -45,14 +87,104 @@ impl Fx {
         &mut self.clicks
     }
 
-    /// What the FX ROUTING steps keep between two popups, and the UI handle they show them with (0: none).
-    pub fn routing(&mut self) -> (&mut Routing, usize) {
-        (&mut self.routing, self.ui)
+    /// The route change in progress, and the UI handle the popups are shown with (0: none).
+    pub fn route_change(&mut self) -> (&mut RouteChange, usize) {
+        (&mut self.route_change, self.ui)
     }
 
-    /// What the guard's diagnostics have logged already.
-    pub(crate) fn guard(&mut self) -> &mut FxGuard {
-        &mut self.guard
+    /// The owner of the effect rows.
+    pub fn effects(&self) -> &Effects {
+        &self.effects
+    }
+
+    /// The project service of this build: the card's on the ColdFire, none on a host.
+    pub(crate) fn initial_link() -> &'static dyn ProjectLink {
+        #[cfg(target_arch = "m68k")]
+        {
+            &crate::project_part::Real
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            &Absent
+        }
+    }
+
+    /// Use `project` for the values of the effects and register the part with it: the file's `init` does this once (the project service takes a registration only from `init`). A host
+    /// test gives a fake of the project service and the kit layout. The status of a refusal is the project service's.
+    pub fn use_project<C: CoreApi>(&mut self, core: &C, project: &'static dyn ProjectLink) -> i32 {
+        self.project = project;
+        self.part.register(core, project)
+    }
+
+    /// Show what the user is to be told about the values of the effects.
+    pub(crate) fn show(&self, notices: Notices) {
+        for notice in notices.iter() {
+            let line = match notice {
+                Notice::NotKept(name) => crate::route_menu::not_kept_line(&name),
+                Notice::Ignored => crate::route_menu::part_ignored_line(),
+                Notice::NotSaved => crate::route_menu::not_saved_line(),
+                Notice::None => continue,
+            };
+            crate::route_menu::toast(self.ui, &line);
+        }
+    }
+
+    /// Use `facts` for the effect views: the file takes its port's, a host test those of a fake main screen.
+    pub fn use_views(&mut self, facts: ViewFacts) {
+        self.view_pages = ViewPages::new(facts);
+    }
+
+    /// Make the page lists of the effect views show the placed effects (`ViewPages::apply`).
+    ///
+    /// # Safety
+    /// The UI task runs it.
+    pub(crate) unsafe fn place_pages<C: CoreApi>(&mut self, core: &C) {
+        let mut routes = [None; MAX_FX];
+        for (k, route) in routes.iter_mut().enumerate() {
+            *route = self.effects.effect(k).map(|e| e.route());
+        }
+        self.show_pages(core, routes);
+    }
+
+    /// Put the stock page lists back into the views.
+    ///
+    /// # Safety
+    /// The UI task runs it.
+    pub(crate) unsafe fn drop_pages<C: CoreApi>(&mut self, core: &C) {
+        self.show_pages(core, [None; MAX_FX]);
+    }
+
+    unsafe fn show_pages<C: CoreApi>(&mut self, core: &C, routes: [Option<Route>; MAX_FX]) {
+        let inf = image::info(core);
+        if inf.is_null() {
+            return;
+        }
+        let placed = Placed {
+            first: iw(inf, image::w::FIRST),
+            slots: iw(inf, image::w::PAGES),
+            routes,
+        };
+        self.view_pages.apply(core, &mut Firmware, &placed);
+    }
+
+    /// The effect pages.
+    pub fn pages(&self) -> &Pages {
+        &self.pages
+    }
+
+    /// The knobs.
+    pub fn knobs(&self) -> &Knobs {
+        &self.knobs
+    }
+
+    /// The send cells.
+    pub fn sends(&self) -> &Sends {
+        &self.sends
+    }
+
+    /// The words published to the DSP.
+    pub fn dsp(&self) -> &DspRows {
+        &self.dsp
     }
 }
 
@@ -62,66 +194,8 @@ impl Default for Fx {
     }
 }
 
-impl<C: CoreApi> Provider<C> for Fx {
-    /// The file's `init`, before its hooks are installed: the table of the effect pages is bound (the device facts, the parameter blocks of `rows_info` and the firmware words of the
-    /// hooks), or the file is refused (`E_NO_REGISTRY`: no `rows_info` with the blocks, or no effect pages on this device).
-    fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Fx>) -> Result<(), Status> {
-        // SAFETY: the table is this crate's static; the words are the file's own data (none on a host)
-        let r = unsafe { fxpage::bind(core, fxpage::firmware()) };
-        if r != dkrt_sdk::OK {
-            return Err(r);
-        }
-        let mut fx = Fx::new();
-        fx.clicks.bind_device(core);
-        fx.ui = routing::attach();
-        slot.write(fx);
-        Ok(())
-    }
-
-    // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the
-    // master chain passes the signal dry, a send bus returns nothing) and `detach` (page, list, send cell, defaults) are the teardown, whatever route the effect runs on. The route and
-    // the send amounts are settings keyed by the module id, so the next load of the module gets them back; the knob values stay in the kit's array (`fxpage::apply`).
-    fn detach(&mut self, core: &C, consumer: ConsumerId) {
-        self.builder.end();
-        // no callback of the module that goes may run, and its click flow ends
-        self.clicks.forget_owner(consumer.get());
-        // the wait of a reload that tore this effect down some other way is over
-        self.routing.effect_gone(core, consumer.get());
-        // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1
-        unsafe { fxpage::remove(core, consumer.get()) };
-    }
-}
-
-impl<C: CoreApi> Ticker<C> for Fx {
-    fn tick(&mut self, core: &C, phase: u32) {
-        if phase == tick_phase::LATE {
-            // SAFETY: the UI task runs the tick; the pages and the send cells are this crate's tables
-            unsafe { fxpage::tick(core) };
-            // the end of the reload a pick queued
-            routing::poll(&mut self.routing, core, self.ui);
-        }
-    }
-}
-
-impl<C: CoreApi> Reentry<C> for Fx {
-    type Event = routing::Event;
-    /// A pick and a list asked for while a call of the service runs: the UI task makes one at a time, so a few wait at most.
-    const QUEUE: usize = 4;
-
-    /// A UI callback's step, run with the owner free (a pick that arrived inside another call of the service waited for it).
-    fn apply(&mut self, core: &C, event: routing::Event) {
-        routing::apply(&mut self.routing, core, self.ui, event);
-    }
-}
-
-impl<C: CoreApi> Describe<C> for Fx {
-    fn table_check(&self, _core: &C, used: &RecordMask, out: &mut TableFault) -> u32 {
-        // SAFETY: reads the rows this crate owns
-        unsafe { crate::dsp::table_check(used, out) }
-    }
-
-    /// One word for each effect row of module record `who` - 1 that has a page (`fxsend::describe`); none for a module with no such row.
-    fn describe(core: &C, who: ConsumerId, out: &mut WordSink) {
-        fxsend::describe(core, who.get(), out)
-    }
-}
+mod load;
+mod provider;
+#[cfg(test)]
+mod tests;
+mod values;

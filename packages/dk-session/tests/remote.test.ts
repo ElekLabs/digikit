@@ -41,17 +41,21 @@ class FakeRemote {
     }
     const cmd = msg[5];
     const seq = msg[6];
+    if (cmd === undefined || seq === undefined) throw new Error('request shorter than a service header');
     const body = decode8in7(msg.subarray(7, msg.length - 1));
+    const [arg0, arg1] = body;
     const names = Object.fromEntries(Object.entries(SERVICE_CMD).map(([k, v]) => [v, k]));
-    this.seen.push(names[cmd]!);
+    this.seen.push(names[cmd] ?? `unknown ${cmd}`);
     if (cmd === SERVICE_CMD.REMOTE_STATE) return void this.queue.push(reply(cmd, seq, 0, [1, 1, this.limit]));
     if (cmd === SERVICE_CMD.REMOTE_KEY) {
-      if (body[1]) this.held.add(body[0]);
-      else this.held.delete(body[0]);
+      if (arg0 === undefined) throw new Error('REMOTE_KEY without a key');
+      if (arg1) this.held.add(arg0);
+      else this.held.delete(arg0);
       return void this.queue.push(reply(cmd, seq, 0));
     }
     if (cmd === SERVICE_CMD.REMOTE_TURN) {
-      const d = body[1] > 127 ? body[1] - 256 : body[1];
+      if (arg1 === undefined) throw new Error('REMOTE_TURN without a delta');
+      const d = arg1 > 127 ? arg1 - 256 : arg1;
       const took = Math.max(-this.limit, Math.min(this.limit, d));
       return void this.queue.push(reply(cmd, seq, 0, [took & 255]));
     }
@@ -117,7 +121,7 @@ test('a screenshot reply decodes to the 1024 buffer bytes, every value restored'
   const buffer = Uint8Array.from({ length: 1024 }, (_, i) => i & 255); // bit 7 included: the 8-in-7 packing must restore it
   const parsed = parseRpcReply(screenReply(concat(SCREEN_HEADER, buffer)));
   assert.equal(parsed?.[0], 0x04);
-  assert.deepEqual(decodeScreen(parsed![1]), buffer);
+  assert.deepEqual(decodeScreen(parsed[1]), buffer);
 });
 
 test('a screenshot reply of another shape is refused', () => {

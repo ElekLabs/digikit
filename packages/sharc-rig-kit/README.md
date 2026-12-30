@@ -8,13 +8,13 @@ TypeScript kit on the SHARC-only rig ([`packages/sharc-rig`](../sharc-rig/README
 module type and runs the module's own Python tests. A module with `tests/**/*.device.test.ts` files gets
 Nx `test-device` targets (inferred by `tools/nx/modules.mjs`, read from the Nx graph); `module:check` runs all owners serially after Python success, propagates a
 failure, and reports size/fit only after both stages pass. With no Python tests, the existing source
-check still precedes the owned targets. Frequency shifter owns the exact existing TypeScript shifter
+check still precedes the owned targets. Frequency Shifter owns the exact existing TypeScript shifter
 suite on both devices, including when `--device` limits other checks. Its daemons and ready inputs
 use the existing harness resolution/overrides; only resolution holds a shared benchlock, released
 before the target. The target does not run the broad gate. Its bounded source inputs are conservative affected-selection inputs, not a cache-closure or
 fine-routing claim. This does not replace automatic gate routing.
-`module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit uses set`.
-`pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all` runs it for every module.
+`module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit-tools uses set`.
+`pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules` runs it for every module.
 
 Machine rules (`packages/sharc-rig-kit/src/spec.ts`, `cases.ts`, `checks.ts`), checked in every block of every case:
 
@@ -34,12 +34,13 @@ The merge gate gives every manifest exercised by the machine or FX suite its own
 sources and includes, generated gallery, shared rig-kit source, and the adapter and suite for
 the module kind. `pnpm nx:pilot run-many -t test-dsp-conformance` runs these cached targets
 and checks the shared FX write-set harness once in the kit project. The kit's explicit
-`test-dsp-conformance-all` target and the full gate run the aggregate suite.
+`test-dsp-conformance-all-modules` target and the full gate run the aggregate suite.
 
 The rig targets do not key on the patchkit binary. `@digi/sharc-rig-kit:dsp-fingerprint` (cached; `node packages/sharc-rig-kit/src/dsp-fingerprint.ts`)
 assembles and links every module's DSP sources the way the kit does (`buildMachine`, `buildFx`) and writes `dist/dsp-fingerprint/<module>.json`
 (the hash of the linked output per device) and `_shared.json` (the budgets). `test-dsp` and `test-dsp-conformance` of a module take its own
-file in place of the binary, so a patchkit change that leaves the output alone reruns none of them. Targets that place code at bases of their
+file in place of the binary, so a patchkit change that leaves the output alone reruns none of them. Device data reaches the kit through
+`src/device-facts.ts` only (docs/TESTING.md "What a DSP test's cache key contains"). Targets that place code at bases of their
 own keep the binary as an input: the `test-dsp` of `runtime/` and `services/` projects (`core/dsp-voice`, `core/dsp-link`, `core/fx`,
 `core/sample-pool`), `core/dsp-stereo-proof`, and the projects outside the conformance roots (`sdk/templates/*`, `sdk/tests/dsp`).
 
@@ -53,12 +54,17 @@ the hostile contexts come from `PyRandom`, the generator of Python's `random.Ran
 and the recorded costs stay comparable. Host tests (fake transport, made-up build, no toolchain) run with
 `pnpm nx:pilot run @digi/sharc-rig-kit:test-host`.
 
+The conformance tests list no groups. The groups asserted for a module are the ones its generated cases name (`machineGroups`, `fxGroups` in
+`conform.ts`; a machine with the `sample-pool` fixture also gets `sample`, and one that declares the fixture without `[conformance] sample_records` or
+without the parameters `smp`, `start`, `end`, `play`, `pitch` fails the generator), and a generated group with no result in the report fails. Two machine
+specs share one report only when device, sources, parameters, fixtures and sample records are equal (`machineKey`).
+
 The machine and effect conformance on the rig (about 45 s for all 30 specs with 4 workers, no daemon, firmware or emulator):
 
 ```sh
 pnpm nx:pilot run-many -t test-dsp-conformance                    # cached contract checks for all modules
 pnpm nx:pilot run digikit/pluck:test-dsp-conformance               # fixed machine cases on both devices
-pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all     # uncached, accepts selectors and report overrides
+pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules     # uncached, accepts selectors and report overrides
 DIGI_CONFORM_MODULES=digikit/pluck DIGI_CONFORM_DEVICE=dt2 DIGI_JOBS=4 DIGI_CONFORM_REPORTS=/tmp/reports \
   pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-conformance conformance/machine.test.ts
 ```
@@ -71,7 +77,7 @@ The explicit target and raw Vitest accept `DIGI_CONFORM_MODULES`, `DIGI_CONFORM_
 `DIGI_CONFORM_REPORTS`. The explicit target runs uncached so those invocations write fresh
 reports. `module:check` refuses to write a cost from a report of another worktree.
 
-The cost writer, `patchkit uses set --id MODULE --device dt2 --dsp-cost-voice N` (or `--dsp-cost-fx N`), edits `[uses.<device>]` of the
+The cost writer, `patchkit-tools uses set --id MODULE --device dt2 --dsp-cost-voice N` (or `--dsp-cost-fx N`), edits `[uses.<device>]` of the
 module.toml like `pk_modcheck.write_uses` does: only the lines of the keys given change, comments and other keys stay, and the file
 is written only when a count differs. It prints `wrote PATH` or `unchanged PATH`.
 
@@ -101,7 +107,7 @@ max = 0.5
 
 An effect case has `[case.input]` (`kind` = `sine` with `freq` and `amp`, `table` with a `file` of float32 words (64 per block: left,
 then right), `square-noise`, or a test signal of the conformance cases), `observe = "scratch"` (the effect's own block, the default) or
-`"master"`, `mix` (a float32 word) and steps with `params_f32 = [..]` (the effect's float parameters), `blocks` and `mix` (a float32 word written to the row before the step's first block: a MIX change during the run, which the adapter ramps over the next block).
+`"master"`, `mix` (a float32 word) and steps with `params_f32 = [..]` (the effect's float parameters), `blocks`, `ramp_f32 = [from, to]` (parameter 0 takes a new value in every block, evenly from `from` in the step's first block to `to` in its last) and `mix` (a float32 word written to the row before the step's first block: a MIX change during the run, which the adapter ramps over the next block).
 
 A machine that plays a sample has `[[case.pool]]` tables (`index`, `frames`, `rate`, `channels`, `token`, `planes` = a file of int16 words, left then right;
 the kit publishes the planes and the record before the first block), `pool_ctl` (the data symbol of the control sets: the count word must be 0 after every
@@ -119,7 +125,7 @@ fine, the module writes only its own memory, the output is finite). Check kinds:
 synthetic signals. A reference table is the output of the old float32 model of the module (or of the rig, for a new pin) as float32
 words; changing one is a re-pin and needs review like a PCM pin of `tests/scenarios`.
 
-A `same-as` pin comes from the rig itself: a machine case with a `same-as` check names one device (an effect case runs once for the effect and uses the key `fx`), and `DIGI_RIG_PIN=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig <module dir>/tests/`
+A `same-as` pin comes from the rig itself: a machine case with a `same-as` check names one device (an effect case runs on each device its manifest builds DSP for; its pin is one file, key `fx`, taken from the first device), and `DIGI_RIG_PIN=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig <module dir>/tests/`
 runs no checks and writes the words hash of every `same-as` signal into its `sha256` line (`pinRigFile` in `soundcheck.ts`; the n-th `sha256` line belongs to the n-th `same-as` check of the file) and prints `pin CASE [device] HASH`.
 Every machine case runs twice with all module state filled differently: the module's `.PKBSS` and the voice state blocks (the state array is a bss run in the rig's data layout) hold NaN words in the first run and a seeded integer pattern (`FILL_SEED`) in the second (`MachineRigOptions.poison` default true, `fillSeed`). The case fails with kind `initial state` when the two outputs differ in any sample: the output does not depend on the initial state, so a read of state the machine never wrote shows, float or integer, and a NaN output fails the finite rule. That is a machine bug to report, not a value to pin. The adapter's `note_on` clears the first `clear` bytes of the voice state, as on the device. `poison = false` on a case zeroes the memory, skips the second run and needs a `poison_reason`. A `MachineRig` refuses to open a machine whose device is missing from `build/gen/gallery.json` or has no parameter there (`galleryGaps`; `module:check` writes the gallery).
 The machine note pins of analog, bd, pd and pluck are `tests/rig/equiv-note.toml`: note 60, velocity 100, default parameters, 375 blocks (0.25 s) in a friendly context, one case per device (pluck adds a second note, 67, for 375 blocks).
@@ -131,7 +137,7 @@ The machine note pins of analog, bd, pd and pluck are `tests/rig/equiv-note.toml
 | Loop period across the note and TUNE grid, bounded model output | `test_pluck_range.py` exercises the float32 model. The same file probes the real SHARC state at the corners. |
 | Sound, pitch, retriggers, idle and ending behavior | `digikit/pluck:test-dsp` runs the sound cases in `tests/rig/`. The model tables, pitch, corner and voice lifecycle checks run on DT2. The numeric two-note fingerprints and initial-state check run on DT2 and DN2. |
 | DSP contract and budget | `digikit/pluck:test-dsp-conformance` uses the shared machine suite on both devices. Its limits, corners, modulation, long-note, retrigger and write-set cases check returns, context, bounded samples, memory ownership and instruction cost. |
-| Controls and registration | The four controls in `src/module.c` are declarative SDK builder calls. The rig reads knob slots, defaults and ranges from the generated gallery. SDK host tests exercise the shared builder contract. Runtime fixture tests check machine rows and parameter state, and the module's device load checks its real pack, published voice row and type. The shipped DT2 pages scenario exercises the actual panel. |
+| Controls and registration | The four controls in `src/module.c` are declaration tables. The rig reads knob slots, defaults and ranges from the generated gallery. SDK host tests exercise the shared builder contract. Runtime fixture tests check machine rows and parameter state, and the module's device load checks its real pack, published voice row and type. The shipped DT2 pages scenario exercises the actual panel. |
 | Runtime loader integration | `core/runtime-fixture-tests:test-device` exercises the common upload and load assertions with `test/sine` on both devices and the machine with its own page, `test/dyn-dn2`, on DN2. `core/runtime:test-assembly` exercises the loader seams on the host. |
 
 A Pluck DSP-source edit selects the pack and both rig checks. An edit to its private
@@ -140,14 +146,14 @@ packed-module policy as other shipped modules. It covers USB upload, persisted b
 reboot, registration and runtime faults.
 The DT2 menu scenario is available through `module:check`
 with the module's host and generic rig conformance checks. The SRC page of a run-time machine (one page) is checked by
-`core/runtime-machines-tests:test-device--src-page-dt2--dt2`.
+`core/services/machines-rows-tests:test-device--machine-rows-and-source-page--dt2`.
 
 ```sh
 pnpm nx:pilot run digikit/pluck:test-dsp
 pnpm nx:pilot run digikit/pluck:test-conformance         # shipped load on DT2 and DN2
 pnpm nx:pilot run core/runtime-fixture-tests:test-device # representative fixture loads
 mise run module:check -- digikit/pluck                  # includes the module's DT2 menu scenario
-pnpm nx:pilot run core/runtime-machines-tests:test-device--src-page-dt2--dt2
+pnpm nx:pilot run core/services/machines-rows-tests:test-device--machine-rows-and-source-page--dt2
 ```
 
 ## Classifying a changed pin (fingerprint, report, plots)

@@ -171,6 +171,8 @@ id = 2
 name = "dn2"
 # The tracks of the device: what a module that draws or counts tracks reads through `dk_device_track_count()` (a Syntakt file gives its own number later; absent: 0).
 tracks = 16
+# The track the firmware's parameter functions take for an effect knob (finding 238 section 7.3). A device file without it has no effect value that a parameter call may touch.
+fx_track = 16
 # The panel key held at power-on for safe mode: RECORD (a code of [[panel.group]] "transport", tools/patchkit/pk_harness.py BUTTONS).
 safe_key = 19
 # The longest sample path the runtime accepts for a `select` or a SysEx sample transfer, in bytes, relative to the samples root: the device's own
@@ -197,17 +199,16 @@ span_clock_hz = 132000000
 [limits]
 modules = 64
 machine_rows = 8
-arena_bytes = 524288
+arena_bytes = 2097120
 stage_bytes = 131072
-fx_slots = 3   # effects in the chain; core/dynfx reserves this many free effect rows for run-time effects (at most DK_FX_MAX = 4)
-send_slots = 1 # effects that run on a send bus (core/fx send route, the send page of the FX key: one knob each; at most the entries of [fx] send_indices)
 send_rows = 2  # parameter rows core/rows reserves for the send page's cells (the two devices share the count, so the parameter table has one layout); at least send_slots
 param_rows = 48
 page_rows = 16
 lfo_waves = 32  # wave numbers core/lfo-table adds to the LFO WAVE parameter (7 .. 38); the lfo service holds shapes for them (at most `[limits.max] lfo_waves` of sdk/sdk.toml)
-key_subscribers = 16    # rows of the platform table key_subscribers (core/input; KEY_SUBSCRIBER_SLOTS of key_subscribers.h, checked by tools/nx/key-slots.mjs)
+key_subscribers = 16    # rows of the platform table key_subscribers (core/input; SLOTS of input/keys/src/subscribers.rs, checked by tools/nx/key-slots.mjs)
 machine_type_rows = 24  # rows of the platform table machine_types, from the first run-time type (core/rows). The first `machine_rows` of them are the run-time types the DSP has voice rows for; the others are gap rows until Phase 2 gives them voice rows
 shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service (at most `[limits.max] shortcut_bindings` of sdk/sdk.toml, its array size)
+sample_clients = 2  # modules that hold a sample pool at once (services/samples: a client slot for each track table)
 
 # The reservation of the parameter table (runtime/platform/rows): the image makes room, the loaded services fill their blocks. The platform knows
 # the blocks by number only: `owner` is the number a service finds its block by, the rows are `per` times the `[limits]` key `limit`, `template` the
@@ -233,7 +234,7 @@ template = 0x75
 
 # The effect pages of run-time effects (services/fx, docs/design/digikit-registry.md "Effect pages", docs/findings/61-fx-pages.md "The Digitone II"): the
 # same facts as in the Digitakt II file, read from the 1.12 image. The kit's Fx array has 101 halfwords here (the Fx parameters use the indices 1 to 69; the
-# indices 70 to 100 belong to no Fx parameter, are not sent to the DSP and not saved by the stock saver), so the effect values and the mark live above 69.
+# indices 70 to 100 belong to no Fx parameter, are not sent to the DSP and not saved by the stock saver), so the effect values live above 69.
 [fx]
 kit_ptr = 0x800052a0
 array_off = 0x48e4
@@ -244,11 +245,10 @@ value_indices = [70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
 template_percent = 0x75
 template_bipolar = 0x73
 template_mix = 0x79
-# The storage record of the Fx array is the Digitakt II's (a u32 at +0, 46 halfwords from +4, spare from +0x60, a u32 at +0x98).
-store_off = 0x60
-store_halfwords = 28
-mark_index = 100
-# The u32 after the array's 101 halfwords.
+# Where the kit objects are in the project: kit k is at data + kit_base - kit_skew + k * kit_stride (the Digitakt II's comment says what each is). The reload's number is the start of the 16
+# Sound objects, which lie 0x34 into the kit object (finding 236 section 7: kit 0 is data + 0xef371c, the live kit pointer equals it).
+kit_skew = 0x34
+# The u32 after the array's 101 halfwords (the loader copies it from the storage record's +0x98).
 tail_off = 0xca
 # The send page (FX routing step 6, finding 67): the track FX key's page 16 (the stock page: cells 0x12d, 0x130, 0x12e, 0x12f, 0x44, 0x45, 0x43, 0x131 and the level slot 0xa) gets a second page with
 # a knob for each effect on a send bus, as on the Digitakt II (its comment says what each fact is). The 16 Sound objects lie inline in the kit object, track t at kit + 0x34 + 0x48b * t (an
@@ -279,6 +279,11 @@ lfo_frame_words = 41
 send_template = 0x44
 send_indices = [100]
 
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 # The Brain pointer global (the global that the Brain getter tests; the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). This device has no
 # window that ends its boot, so it has no [ui.boot_window] table and the view stack offsets of the Digitakt II file are not needed here.
 [ui]
@@ -291,6 +296,44 @@ list_off = 0x14
 list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
+
+# The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
+# The current project's slot, a signed byte (-1: none, a project that was never saved; finding 168). The save keys read it: a project with a slot gets the confirmation on FUNC + SETTINGS, one without gets the slot list. **[D]** (the project-flow facts of the workbench, packages/workbench-core/src/data/device-facts/project-flow.toml, hold the same address).
+current_slot_byte = 0x405ce899
+# loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
+[ui.views]
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). A VIEW_CHANGED to it ends the build **[D]**.
+help_bubble = 0x402008e8
+# The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
+settings = 0x401ec864
+# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). The stack holds the View sub-object of a menu (vtable with offset_to_top -56, like the settings menu). Seen on the DN2 stack above the settings menu **[D]**.
+project_menu = 0x401ec718
+# ProjectManager, the project list (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS and FUNC + SETTINGS before the first save): a stock menu, so the View sub-object of the stack. Seen on the DN2 stack above the PROJECT menu and after FUNC + SETTINGS **[D]**.
+project_list = 0x401ec284
+# NameView, the name editor of a project slot. Seen on the DN2 stack **[D]**.
+name_editor = 0x40206f78
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Seen on the DN2 stack **[D]**.
+confirm = 0x4020671c
+# VerticalMenuView, a stock menu (the ui-demo module menu; the View sub-object, vtable offset -56). Seen on the DN2 stack in the ui-demo test **[D]**.
+vertical_menu = 0x40207764
+# MessageWindow, the stock message. Seen on the DN2 stack in the ui-demo test **[D]**.
+message = 0x40206cd8
+# PopupWindow, a short info popup (COPY PROJECT) that closes by itself. Seen on the DN2 stack in the project test **[D]**.
+popup = 0x40207294
+# MultiChoiceWindow, the stock choice popup. Seen on the DN2 stack in the ui-demo test **[D]**.
+multi_choice = 0x40206df4
+# MachineSelectionView, the machine chooser that SRC with FUNC opens (the View sub-object, vtable offset 0; `fw.py class MachineListView` is another view: its class was the earlier value here). Seen as the top of the DN2 stack after FUNC + SRC with `dk:dev --keys` **[D]** (no VIEW_CHANGED trace on DN2 yet).
+machine_list = 0x401dfde8
+
+# The data pointers of the two COW strings of a ConfirmWindow (its first and second line): offsets in the object, read from the constructor cf.window.fn.confirm_ctor (0x40112d0e
+# constructs the title argument's string at this + 0x50 and the text argument's at this + 0x54, as the Digitakt II's does) **[D]**.
+[ui.confirm]
+title_off = 0x50
+text_off = 0x54
+
+# The cursor of the machine chooser (MachineSelectionView, `machine_list` above): the row under it is the longword at view + `cursor_off`, a row index that DOWN and UP move at once (a row that is no choice, such as a separator, is skipped: one press may move it by two). Read from a dump of the view object after DOWN and UP in a test session **[D]** (DT2 with the dyn-dsp-hang fixture installed, DN2 on a plain card).
+[ui.machine_chooser]
+cursor_off = 0x1a4
 
 # What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
@@ -324,13 +367,14 @@ dsp_l2_excludes = [[0x200FA000, 0x200FE000]]
 # emulator testing; the `device` set (what is flashed) does not, until the SPI wire-size decision and a hardware read-back of the reserved DDR range.
 # A module such as digikit/remote is on exactly when its check mark in DIGIKIT > MODULES is set.
 [patch_sets]
-emulator = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio"]
+# core/introblank in the emulator sets: the Elektron animation is about 70 % of a cold boot; a real device (`device`) keeps it.
+emulator = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio", "core/introblank"]
 # Flashed image (the emulator set has core/usb-bulk and core/usb-bulk-audio too, so usb-fast loads there). core/usb-bulk is inert until the usb-fast module is selected; usb-fast requires it. core/usb-bulk-audio is in too: the bulk OUT interface in USB AUDIO/MIDI, so usb-fast works without changing USB CONFIG.
 device = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/usb-bulk", "core/usb-bulk-audio", "core/sdhc-large"]
 # `device` plus the optional black intro (core/introblank): the Workbench Firmware page picks it with its "Custom boot screen" toggle.
 device-introblank = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/usb-bulk", "core/usb-bulk-audio", "core/introblank", "core/sdhc-large"]
 # `emulator` plus the sample pool (core/sample-pool), core/dsp-link (the pool's DSP tail needs it) and the dsp-voice stereo hooks, for the per-track sample tests (API 1.5).
-sample-tracks = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/dsp-link", "core/dsp-voice"]
+sample-tracks = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/dsp-link", "core/dsp-voice", "core/introblank"]
 
 # The input backend core/input uses to press keys and turn encoders from software (docs/plans/remote-control.md). The profile chooses; `panel-uart`: the panel
 # MCU's UART packets are decoded by the firmware's own key and encoder decoders, which core/input calls (anchors by hash in the port files).
@@ -340,11 +384,11 @@ backend = "panel-uart"
 # Logical key names: name = the key's id in the firmware's key events (the id at +0xc of the event): the firmware's key index. It equals the panel code on this
 # device (the decoder tables are the identity, finding 58) and differs on the Syntakt (finding 153); it is not the wire code (channel, bit) that `dk_input_key` injects.
 # The names are the keys of the panel as the firmware labels them (tools/patchkit/pk_harness.py BUTTONS; the groups below arrange the same codes). `patchkit gen` writes the
-# C names (`dk_key`, sdk/include/dk/gen/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
+# C names (`dk_key`, sdk/include/dk/shared/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
 # Names come from `[keys] order` of sdk/sdk.toml. core/ui needs YES, NO, RIGHT and LEVEL_PUSH (the second YES key, id 49 here) by name.
 [input.keys]
 PAGE_TRIG = 1
-SRC = 2   # the panel prints SYN on this device; the logical key is the same (the firmware calls the page SourcePageView on both)
+SRC = 2
 FLTR = 3
 AMP = 4
 FX = 5
@@ -392,6 +436,17 @@ ENC6 = 46
 ENC7 = 47
 ENC8 = 48
 LEVEL_PUSH = 49
+
+# What the panel prints on a key, only where that is not the logical name: `dk_key_label` of <dk/shared/key_labels.h>.
+[input.key_labels]
+# Read on a Digitone II panel; the faceplate legend agrees. The logical key stays SRC (the firmware calls the page SourcePageView on both).
+SRC = "SYN"
+
+# The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
+# core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.
+[input.swallowed_release]
+held = "FUNC"
+key = "FLTR"
 
 # The bits of the flags word (+0x10) of a key event, by meaning: set on a press (clear on a release), set while FUNC is held, set on the repeat of a held key, set on a
 # release. Read from the compact menu view's key handler (finding 71: bit 0 moves, bit 4 acts) and the key walker (finding 155) **[D]**.
@@ -608,6 +663,51 @@ pan = 0x47       # 71 PAN
 onoff = 0xdd     # 221 ATRG
 tune = 0xee      # 238 TUN1
 play = 0xd5      # DN2 has no PLAY row: falls back to the encoder (shows 0 .. 3)
+
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
+# The Digitone II (finding 201 section 3): continuous 0 .. 127 are B, ATRG (the stepped kind) D, TUN1 A with factors 1 and 3. Its stock PLAY copy 0xd5 is a class B row, but PLAY is a
+# stepped kind and takes D as on the Digitakt II; the sample slot takes X3 (the object exists, no row of it was found).
+
+[modules.feel.roles.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.tune]
+class = "A"
+mult = 1
+coarse_mult = 3
+
+[modules.feel.roles.play]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
 
 # The DSP's copy of the frame holds the word of sound-array slot s of voice v at halfword 0x6d + 0x49 v + (s - 25).
 [modules.frame]

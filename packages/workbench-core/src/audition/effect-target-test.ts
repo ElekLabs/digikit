@@ -4,21 +4,21 @@ import {
   RuntimeEvents,
   parseSoftwareVersion,
   RPC_SOFTWARE_VERSION,
+  sessionMidiSink,
   wallClock,
   withParameterObserver,
   type Clock,
-  type MidiSink,
   type ParameterKey,
 } from '@digi/dk-session';
-import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
-import type { CheckTakes } from '../host/target-fixture.ts';
+import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
+import type { CheckTakes, TargetRunPublisher } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
-import type { TargetBinding } from '../transfer/target';
+import type { TargetBinding } from '../transfer/target.ts';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
 import { ParamSetter } from './param-setter.ts';
 import { sessionParamPort } from './session-param-port.ts';
 import { stimulusPlayer } from './stimulus.ts';
-import type { TargetScenario } from './target-scenario';
+import type { TargetScenario } from './target-scenario.ts';
 import { projectPanelFor } from './project-panel.ts';
 import {
   TestProject,
@@ -28,9 +28,9 @@ import {
   type TestProjectPlan,
   type TestProjectReport,
 } from './test-project.ts';
-import type { TargetRunPublisher } from '../host/target-fixture.ts';
 import { shapeTargetReport } from './fixture-report.ts';
 import { runTargetTest, type TargetTestOptions, type TargetTestResult } from './target-test.ts';
+import { errorText } from '@digi/error-text';
 
 /** Where a target test saved its takes and report: always set once the run ends, `error` when saving failed (the folder may still hold part). */
 export interface TargetArtifacts {
@@ -47,8 +47,6 @@ export interface EffectTargetTestOptions extends TargetTestOptions {
   checkTakes: CheckTakes;
   controls(deviceId: string): { trigger: number; sendEncoder: number } | undefined;
   playbackClock?: Clock;
-  /** Where the scenario's `[stimulus]` notes go: the target's MIDI input (the emulator's `midi.usb.in`, or the host's MIDI port). */
-  midi?: MidiSink;
   /** Saves the takes (partial ones too) and the report of every run that reached the target, even a failed one. */
   publish?: { port: TargetRunPublisher; onArtifacts(artifacts: TargetArtifacts): void };
   /** Sets up its own test project on the target and loads the original again afterwards (instead of a scratch project the user prepared). */
@@ -72,7 +70,7 @@ export async function runEffectTargetTest(
   scenario: TargetScenario,
   options: EffectTargetTestOptions,
 ): Promise<EffectTargetTestResult> {
-  const { binding, capture, source, devices, controls, signal, playbackClock, onStep, checkTakes, midi } = options;
+  const { binding, capture, source, devices, controls, signal, playbackClock, onStep, checkTakes } = options;
   const leaving = new AbortController();
   const runSignal = signal ? AbortSignal.any([signal, leaving.signal]) : leaving.signal;
   const check = () => {
@@ -123,7 +121,9 @@ export async function runEffectTargetTest(
     const checkRoute = async (guard = check) => {
       if ((await verify(guard)).row !== effect.row) throw new Error('The active FX send row changed.');
     };
-    const stimulus = scenario.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, midi) : undefined;
+    const stimulus = scenario.stimulus
+      ? stimulusPlayer(scenario.stimulus, profile.midi, sessionMidiSink(session))
+      : undefined;
     const clock = playbackClock ?? session.clock;
     const measure = () =>
       withParameterObserver(session, events, key, async (raw, generation, watchWord) => {
@@ -237,7 +237,7 @@ export async function runEffectTargetTest(
                 restoration.observed = current;
               }
             } catch (cause) {
-              restoration.error = cause instanceof Error ? cause.message : String(cause);
+              restoration.error = errorText(cause);
             }
           }
         }
@@ -280,7 +280,7 @@ export async function runEffectTargetTest(
     await projectPanel.close().catch(() => {});
     const { restoration: restored } = project.report;
     if (failure) {
-      const reason = failure instanceof Error ? failure.message : String(failure);
+      const reason = errorText(failure);
       throw restored.outcome === 'fail'
         ? new Error(`${reason} The original project was not restored. ${restored.error}`)
         : failure;
@@ -297,7 +297,7 @@ export async function runEffectTargetTest(
     unbind();
   }
   if (options.publish && identity) {
-    const reason = failure instanceof Error ? failure.message : String(failure);
+    const reason = errorText(failure);
     const report: TargetTestResult & { error?: string } = result ?? {
       ...(measured ?? { schema: 'dk.target-test/1', module: scenario.module, name: scenario.name, steps: [] }),
       outcome: 'fail',
@@ -324,7 +324,7 @@ async function publishRun(
     for (const { name, pcm } of files) await port.publishTake(run, name, pcm);
     await port.publishReport(run, json);
   } catch (cause) {
-    artifacts.error = `Could not save the target test artifacts. ${cause instanceof Error ? cause.message : String(cause)}`;
+    artifacts.error = `Could not save the target test artifacts. ${errorText(cause)}`;
   }
   return artifacts;
 }

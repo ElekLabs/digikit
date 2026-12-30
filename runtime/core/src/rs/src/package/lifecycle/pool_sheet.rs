@@ -3,7 +3,7 @@
 //! - **Service pools**: the `RESOURCES` items of a service file, owned by the package that provides the service. A number is the limit as packed; a limit from the device profile
 //!   (`profile:<key>`, and the scale of a pool that counts a per-voice maximum) is the value of the key in the profile of the device (`dkrt_abi::profiles::limits`, generated from the device
 //!   files); a limit from a platform table (`table:<name>`) is the capacity of the bound table of that name (`TableCapacity`, the image's descriptors; 0 when the image has no such
-//!   table, as on a device without it); a limit from `init` is not known here, so such a pool is declared with limit 0 and refuses every claim until its source is read. A pool with no
+//!   table and the profile says 0 under its name). A name the image does not know (no such key or table) refuses the service; a limit from `init` is not known here, so such a pool is declared with limit 0 and refuses every claim until its source is read. A pool with no
 //!   limit of its own packs `u32::MAX` and is bounded by the pool it draws from.
 //! - **Platform pools**: one of capacity 1 for each hook site and each slot a package takes, named by the site or slot hash (`dkrt_abi::plan::site_pool`, `slot_pool`); the package
 //!   claims it, and the claims are the first of its wants (`platform_claims`). A second package that names the site is short, and the short names the first as the holder. The
@@ -12,7 +12,8 @@
 //!   capacity is the table's (`Manifest::platform_capacity`).
 //! - **Core pools**: the module arena and the DSP time headroom of the device, declared once at boot (`dkrt_abi::plan::POOL_ARENA`, `POOL_DSP_COST`).
 //! - **Claims**: a `USES` item is a claim on the pool (owner, name). It becomes a want only on a pool that a package of the sheet or the core declares; the ledger judges every want
-//!   (`PackageManager::plan_fit`), and `admission.rs` keeps only the key rules.
+//!   (`PackageManager::plan_fit`), and `admission.rs` keeps only the key rules. A claim on a service's pool that no package of the sheet declares is a want on a pool of
+//!   `Owner::Absent`: it never fits, so the module is refused and the refusal names the service and the pool. An unknown `core` name is skipped (the record block).
 //!
 //! The pools of the services are stored in `OWN_MAX` places and the claims (platform claims first) in `MAX_CLAIMS`; a package whose pools or claims do not fit is marked full and
 //! refused. The sheet is part of the session, in the runtime package's bss, so each array is as small as the budget of the ledger allows.
@@ -63,6 +64,8 @@ struct Span {
     wants: u16,
     /// The package has more pools or claims than the sheet holds.
     full: bool,
+    /// A pool of the package has a limit (or a scale) that this image does not know.
+    unknown: bool,
 }
 
 /// The pools and claims of every package of the manifest.
@@ -184,10 +187,14 @@ impl PoolSheet {
         let mut r = 0;
         while let Some(pool) = keys.resource(r) {
             r += 1;
+            // a name the image does not know is no 0: the package is refused (`is_unknown`)
+            let limit = limit_of(&pool, limits, tables_bound);
+            let aggregate = aggregate_of(&pool, limits);
+            span.unknown |= limit.is_none() || aggregate.is_none();
             let mut decl = ResourceDecl::new(
                 pool.name,
-                limit_of(&pool, limits, tables_bound),
-                aggregate_of(&pool, limits),
+                limit.unwrap_or(0),
+                aggregate.unwrap_or(Aggregate::Sum),
             );
             // why the limit is what it is and the menu's text for the pool: both ride in the file's header table
             decl = decl.with_limit_kind(pool.limit_kind);
@@ -270,7 +277,7 @@ impl PoolSheet {
         self.push_want(Want::new(key, units))
     }
 
-    /// The pool (owner, name) of a claim, when a package of the sheet or the core declares it: the core pools by name, a service's by the package that provides the service.
+    /// The pool (owner, name) of a claim: the core pools by name (`None`: not one), a service's by the package that provides the service, `Owner::Absent` when none does.
     fn pool_of(&self, owner: u32, name: u32, tables: &[(PackageId, &[u8])]) -> Option<PoolKey> {
         if owner == CORE {
             return self
@@ -288,7 +295,7 @@ impl PoolSheet {
                 return Some(PoolKey::new(Owner::Package(OwnerId(pid.0)), name));
             }
         }
-        None
+        Some(PoolKey::new(Owner::absent(owner), name))
     }
 
     fn push_decl(&mut self, d: ResourceDecl) -> bool {
@@ -336,6 +343,11 @@ impl PoolSheet {
         &self.wants[s.wants_at as usize..s.wants_at as usize + s.platform as usize]
     }
 
+    /// Whether `id` has a pool whose number this image does not know (no such profile key or table): it is refused, not planned with a 0.
+    pub fn is_unknown(&self, id: PackageId) -> bool {
+        self.span(id).unknown
+    }
+
     /// Whether `id` has more pools or claims than the sheet holds: it is refused, not planned with part of them.
     pub fn is_full(&self, id: PackageId) -> bool {
         self.span(id).full
@@ -350,34 +362,36 @@ fn profile_value(limits: &[(u32, u32)], key: u32) -> Option<u32> {
         .map(|i| limits[i].1)
 }
 
-/// The limit of a pool as far as the header and the device profile say: the number packed, the profile's value of a `profile:` key (0 when the device lacks the key: the pool
-/// refuses every claim), the capacity of the bound table a `table:` limit names (0 when the image has none), `u32::MAX` for a pool bounded by its parent, 0 for a limit whose source is
-/// not read here.
+/// The limit of a pool as far as the header, the device profile and the bound tables say: the number packed, the profile's value of a `profile:` key,
+/// the capacity of the bound table a `table:` limit names, `u32::MAX` for a pool bounded by its parent, 0 for a limit whose source is not read here.
+/// `None`: the image does not know the name. A table of no rows is not bound, and its device's profile says 0 under the table's name: that is a 0, not an
+/// unknown name.
 fn limit_of(
     pool: &dkheader::Resource,
     limits: &[(u32, u32)],
     tables_bound: &dyn TableCapacity,
-) -> u32 {
+) -> Option<u32> {
     match pool.limit_src {
-        limit_src::NUMBER => pool.limit,
-        limit_src::PROFILE => profile_value(limits, pool.limit).unwrap_or(0),
-        limit_src::TABLE => tables_bound.capacity(pool.limit).unwrap_or(0),
-        _ => 0,
+        limit_src::NUMBER => Some(pool.limit),
+        limit_src::PROFILE => profile_value(limits, pool.limit),
+        limit_src::TABLE => tables_bound
+            .capacity(pool.limit)
+            .or_else(|| profile_value(limits, pool.limit).filter(|&n| n == 0)),
+        _ => Some(0),
     }
 }
 
-fn aggregate_of(pool: &dkheader::Resource, limits: &[(u32, u32)]) -> Aggregate {
-    if pool.aggregate == aggregate::MAX {
-        Aggregate::Max {
-            scale: match pool.scale_src {
-                scale_src::NUMBER => pool.scale,
-                scale_src::PROFILE => profile_value(limits, pool.scale).unwrap_or(0),
-                _ => 0,
-            },
-        }
-    } else {
-        Aggregate::Sum
+/// How the claims of a pool add up; `None` when the image does not know the name of its scale.
+fn aggregate_of(pool: &dkheader::Resource, limits: &[(u32, u32)]) -> Option<Aggregate> {
+    if pool.aggregate != aggregate::MAX {
+        return Some(Aggregate::Sum);
     }
+    let scale = match pool.scale_src {
+        scale_src::NUMBER => pool.scale,
+        scale_src::PROFILE => profile_value(limits, pool.scale)?,
+        _ => 0,
+    };
+    Some(Aggregate::Max { scale })
 }
 
 #[cfg(test)]

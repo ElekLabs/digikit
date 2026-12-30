@@ -5,19 +5,19 @@
     uv run python -m tools.devtools.verify_build profile-daemon --device ID [--env-out FILE]
 
 Before this, every python-tests process that drove a daemon asked cargo for the binary itself
-(tools/patchkit/pk_harness.py `daemon_binary`): the first build of a new generated core ran inside a
+(tools/control/emu_session.py `daemon_binary`): the first build of a new generated core ran inside a
 test file, in parallel with the other files and the other steps. The Nx target `digi-control:daemons` runs
 this once, before the targets that use a daemon.
 
 For each device that has its ready inputs it takes the daemon from a content-addressed store,
 `<git common dir>/emud-cache/<device>/<key>/` (digi-emud, key.txt, depfile.d, files.txt, engine-files.txt), shared by every worktree of the
-clone. The key is `tools/devtools/emud_key.py key`. On a miss it builds the profile-guided daemon when a PGO
+clone. The key is `tools/nx/emud-key.mjs key`. On a miss it builds the profile-guided daemon when a PGO
 profile exists (`pgo-emud-<device>` variant; the launcher's `pgo-use` is never touched), else the plain daemon;
 checks that the key did not change during the build; audits cargo's dependency file against the key; and inserts
 the result with one rename. The last 4 used keys per device stay, and every key that
 `dist/daemons.json` of any worktree of the clone points at (a restore refreshes the use time). `DIGI_EMUD_<DEV>=<stored digi-emud>` is written
 to --env-out (JSON); a stored file is never rewritten, so the test processes run it and ask cargo for nothing.
-`pk_harness.daemon_binary` takes that variable before anything else.
+`emu_session.daemon_binary` takes that variable before anything else.
 
 `daemons` also provides the core library of each device (`DIGI_SHARC_CORE_LIB_<DEV>` in the
 --env-out file, and the library key in the daemon test key); a daemon has no static core. `cores` provides the generated SHARC core of each device as a library from the same kind of store
@@ -27,7 +27,6 @@ to --env-out (JSON); a stored file is never rewritten, so the test processes run
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -38,45 +37,42 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 from tools import python_env  # noqa: E402
+from tools.control import emu_session  # noqa: E402
 from tools.devtools import (  # noqa: E402
     benchlock,
     core_store,
     emud_key,
     stablebin,
     store,
+    wb_pgo,
 )
-from tools.patchkit import pk_emud_pgo, pk_harness  # noqa: E402
+from tools.emulator import digi_env, native_pgo  # noqa: E402
+from tools.patchkit import pk_device  # noqa: E402
+
+FIRMWARE = pk_device.ready_firmware()  # the harness' default firmware per device
 
 
 def cargo_target_dir(binary: Path) -> Path:
     """The cargo target dir of `<target>[/<triple>]/release/<bin>`."""
     target = binary.parent.parent
-    return target.parent if target.name == pk_emud_pgo.digi_env.TRIPLE else target
+    return target.parent if target.name == digi_env.TRIPLE else target
 
 
-def daemon_pgo(device: str) -> tuple[object, str, str, bool]:
-    """How the daemon of DEVICE is built: the usable profile (None: no), the profile state, its message, and whether a stale
-    profile is applied anyway. A plain daemon has no profile and no stale one."""
-    pgo = pk_emud_pgo.native_pgo
-    gen = pk_emud_pgo.generated_core(device)
-    profile, state, message = pgo.profile_for_tests(device, gen)
-    stale = (
-        profile is None
-        and state != "off"
-        and pgo.current_profile(device, gen) is not None
-    )
-    return profile, state, message, stale
+def daemon_pgo(device: str) -> tuple[str | None, str, str]:
+    """How the daemon of DEVICE is built: the profile (None: plain by design, see `profile_for_tests`), its state and
+    message (the stale warning)."""
+    return native_pgo.profile_for_tests(device, daemon=True)
 
 
 def build_one(device: str, syx: Path) -> tuple[Path, Path]:
     """Build the daemon of DEVICE as `daemons` does: (release binary, cargo target dir)."""
-    pgo = pk_emud_pgo.native_pgo
-    profile, state, message, stale = daemon_pgo(device)
-    pgo.report_profile(device, state, message, applied=stale)
-    if profile is None and not stale:
-        plain = pk_harness.daemon_binary(device, syx, pgo=False)
+    profile, state, message = daemon_pgo(device)
+    native_pgo.report_profile(state, message)
+    if profile is None:
+        plain = emu_session.daemon_binary(device, syx, pgo=False)
         return plain, cargo_target_dir(plain)
-    return pk_emud_pgo.build(device), pk_emud_pgo.target_dir(device)
+    built = wb_pgo.build_daemon(device)
+    return built, cargo_target_dir(built)
 
 
 def store_root() -> Path:
@@ -90,9 +86,29 @@ referenced_keys = store.referenced_keys
 evict = store.evict
 
 
+def daemon_key(device: str) -> str:
+    """The store key of the daemon of DEVICE (tools/nx/emud-key.mjs resolves its inputs)."""
+    return emud_key.ask("emud-key", ["key", "--device", device])
+
+
+def daemon_audit(device: str, depfile: Path, target: Path) -> dict:
+    """`{missing, control, crates, files, engineFiles}` of the dependency file of the daemon build (see emud-key.mjs `audit`)."""
+    args = [
+        "audit",
+        "--device",
+        device,
+        "--depfile",
+        str(depfile),
+        "--target-dir",
+        str(target),
+        "--daemon",
+    ]
+    return json.loads(emud_key.ask("emud-key", args))
+
+
 def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
     """The stored daemon of DEVICE: restored when its key is in ROOT, else built, audited and inserted."""
-    key = emud_key.key(device)
+    key = daemon_key(device)
     device_dir = root / device
     final = device_dir / key
     binary = final / "digi-emud"
@@ -100,27 +116,35 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
         print(f"{device} daemon: restored {key[:12]}", flush=True)
         return binary
     built, target = build_one(device, syx)
-    inputs = emud_key.inputs(device)
-    after = emud_key.key_of(inputs)
+    after = daemon_key(device)
     if after != key:
-        raise pk_harness.HarnessError(
+        raise emu_session.HarnessError(
             f"the inputs of {device} changed during the build ({key} -> {after})"
         )
     depfile = built.with_suffix(".d")
     if not depfile.is_file():
-        raise pk_harness.HarnessError(f"cargo wrote no {depfile}")
+        raise emu_session.HarnessError(f"cargo wrote no {depfile}")
     try:
-        emud_key.check_engine(target)
-    except (OSError, ValueError) as exc:
-        raise pk_harness.HarnessError(str(exc)) from exc
-    missing = emud_key.audit(inputs, depfile.read_text(), target)
-    if missing:
+        audit = daemon_audit(device, depfile, target)
+    except OSError as exc:
+        raise emu_session.HarnessError(str(exc)) from exc
+    if audit["control"]:
+        raise emu_session.HarnessError(
+            "the engine build reads control files (the guest must not depend on the plumbing): "
+            + ", ".join(audit["control"])
+        )
+    if audit["crates"]:
+        raise emu_session.HarnessError(
+            "the crates of the daemon differ from SOURCE_GLOBS (tools/nx/emud-key.mjs): "
+            + "; ".join(audit["crates"])
+        )
+    if missing := audit["missing"]:
         lines = "".join(f"\n  {path}" for path in missing)
-        raise pk_harness.HarnessError(
+        raise emu_session.HarnessError(
             f"{len(missing)} build inputs of {device} are not in the cache key:{lines}"
         )
 
-    daemon_names = emud_key.repo_files_of_depfile(depfile.read_text(), ROOT, target)
+    daemon_names = audit["files"]
 
     def fill(tmp: Path) -> None:
         with stablebin.build_lock(target):  # cargo may be rewriting BUILT
@@ -129,9 +153,9 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
         # the repository files the build read: the daemon part of the key of a device test that does not run patchkit
         (tmp / "files.txt").write_text("".join(f"{n}\n" for n in daemon_names))
         shutil.copyfile(depfile, tmp / "depfile.d")
-        # the guest files: the daemon's files that digi-engine reaches (the guest part of the key, emud_key.guest_key_of)
+        # the guest files: the daemon's files that digi-engine reaches (the guest part of the key, `guest-key` of tools/nx/emud-key.mjs)
         (tmp / "engine-files.txt").write_text(
-            "".join(f"{n}\n" for n in emud_key.engine_files(daemon_names))
+            "".join(f"{n}\n" for n in audit["engineFiles"])
         )
 
     if store.insert(device_dir, key, "digi-emud", fill):
@@ -158,7 +182,7 @@ def core_env(devices: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     keys: dict[str, str] = {}
     root = core_store.store_root()
     for device in devices:
-        profile = daemon_pgo(device)[0] if device in pk_emud_pgo.FIRMWARE else None
+        profile = daemon_pgo(device)[0] if device in FIRMWARE else None
         profdata = Path(str(profile)) if profile else None
         try:
             library = core_store.ensure_core(
@@ -171,7 +195,7 @@ def core_env(devices: list[str]) -> tuple[dict[str, str], dict[str, str]]:
         except (core_store.CoreStoreError, OSError, SystemExit) as exc:
             # no static fallback: a host without its core library cannot run the DSP
             reason = " ".join(str(exc).split()) or type(exc).__name__
-            raise pk_harness.HarnessError(
+            raise emu_session.HarnessError(
                 f"{device} core library unavailable: {reason}; build with: "
                 f"uv run python -m tools.devtools.verify_build cores --device {device}"
             ) from exc
@@ -196,45 +220,71 @@ def write_if_changed(path: Path, text: str) -> None:
 
 def stale_key_files(present: list[str], produced: set[str]) -> list[str]:
     """Names of per-device key files in `present` whose device is not in `produced`."""
-    keep = {f"daemon-{kind}-{d}.key" for d in produced for kind in ("test", "guest")}
+    keep = {
+        f"daemon-{kind}-{d}.key"
+        for d in produced
+        for kind in ("test", "guest", "build")
+    }
     return [n for n in present if n not in keep]
 
 
 def build_daemons(
     devices: list[str],
-) -> tuple[dict[str, str], dict[str, str]]:
+) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
     """Provide the daemons of DEVICES from the store: the paths for downstream consumers (with the core libraries, see
-    `core_env`), and the key of each device's tests (from the files the build read, see emud_key.guest_key_of, and the key of the
-    device's core library)."""
+    `core_env`), the key of each device's tests (from the files the build read, see `guest-key` of tools/nx/emud-key.mjs, and the guest key of the
+    device's core library: what it computes, not its profile or flags) and the build key of each device (`build-key`: profile, rustc, flags, recipe, and
+    the store key of the core library), which only the guard set of device runs follows."""
     env: dict[str, str] = {}
     guest_keys: dict[str, str] = {}
+    build_keys: dict[str, str] = {}
     root = store_root()
     for device in devices:
-        cell = pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
+        cell = emu_session.Cell(device, FIRMWARE[device])
         try:
-            syx, _ready = pk_harness.firmware_inputs(cell)
-        except pk_harness.HarnessError as exc:
+            syx, _ready = emu_session.firmware_inputs(cell)
+        except emu_session.HarnessError as exc:
             print(f"SKIP {device}: {exc}", file=sys.stderr, flush=True)
             continue
         binary = ensure_daemon(device, syx, root)
         env[f"DIGI_EMUD_{device.upper()}"] = str(binary)
-        guest_key = emud_key.guest_key(device, binary.parent)
         core, keys = core_env([device])
         env.update(core)
-        if device in keys:
-            guest_key = hashlib.sha256(
-                f"{guest_key}\ncore {keys[device]}".encode()
-            ).hexdigest()
-        guest_keys[device] = guest_key
-    return env, guest_keys
+        guest_keys[device] = emud_key.ask(
+            "emud-key",
+            [
+                "guest-key",
+                "--device",
+                device,
+                "--entry",
+                str(binary.parent),
+                "--keep",
+                device,
+                *(
+                    ["--core-key", core_store.current(device)[1].guest]
+                    if device in keys
+                    else []
+                ),
+            ],
+        )
+        build_keys[device] = emud_key.ask(
+            "emud-key",
+            [
+                "build-key",
+                "--device",
+                device,
+                *(["--core-key", keys[device]] if device in keys else []),
+            ],
+        )
+    return env, guest_keys, build_keys
 
 
 def build_profile_daemon(device: str) -> Path:
     """The daemon of DEVICE with the `sharc-profile` feature (`sharc.profile`, `sharc.tier_report` counting), built by the daemon
     launcher (`native_emu --daemon --sharc-profile`) into its own cargo target dir. It is not in the store: it is for
     `mise run module:cost`, not for tests. The core library comes with it in `--env-out` (`DIGI_SHARC_CORE_LIB_<DEV>`)."""
-    syx, _ready = pk_harness.firmware_inputs(
-        pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
+    syx, _ready = emu_session.firmware_inputs(
+        emu_session.Cell(device, FIRMWARE[device])
     )
     # shared like every build (a nested shared hold, e.g. under the Nx launcher, passes through)
     with benchlock.hold("shared", f"verify_build profile-daemon {device}"):
@@ -256,7 +306,7 @@ def build_profile_daemon(device: str) -> Path:
     lines = [ln for ln in done.stdout.splitlines() if ln.strip()]
     if done.returncode or not lines or not Path(lines[-1]).is_file():
         tail = "\n".join((done.stderr or done.stdout).strip().splitlines()[-12:])
-        raise pk_harness.HarnessError(
+        raise emu_session.HarnessError(
             f"cannot build the sharc-profile daemon of {device}:\n{tail}"
         )
     return Path(lines[-1])
@@ -266,10 +316,10 @@ def build_cores(
     devices: list[str], env_out: Path | None = None, pgo: bool = False
 ) -> int:
     """`verify_build cores`: the core libraries of DEVICES from the store (tools/devtools/core_store.py). With PGO the
-    library of a device with a fresh profile (`native_pgo` status ok or partial) is the one built with it."""
+    library of a device with a fresh profile (`native_pgo` status ok or stale) is the one built with it."""
     try:
         env: dict[str, str] = {}
-        profiles = pk_emud_pgo.native_pgo.fresh_profiles(devices) if pgo else {}
+        profiles = native_pgo.fresh_profiles(devices) if pgo else {}
         for device in devices:
             # standalone: every library is built, whatever the daemon build of the device is
             root = core_store.store_root()
@@ -311,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
     devices = [d for d in args.device.split(",") if d]
     if args.what == "cores":
         return build_cores(devices, args.env_out, args.pgo)
-    unknown = sorted(set(devices) - set(pk_emud_pgo.FIRMWARE))
+    unknown = sorted(set(devices) - set(FIRMWARE))
     if unknown:
         ap.error(f"unknown devices: {', '.join(unknown)}")
     if args.what == "profile-daemon":
@@ -321,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
                 built[f"DIGI_EMUD_{d.upper()}"] = str(build_profile_daemon(d))
                 # the daemon holds no core: the library of the store that matches this checkout (as `daemons` provides it)
                 built.update(core_env([d])[0])
-        except pk_harness.HarnessError as exc:
+        except emu_session.HarnessError as exc:
             print(f"verify_build: {exc}", file=sys.stderr)
             return 1
         for name, path in built.items():
@@ -330,8 +380,8 @@ def main(argv: list[str] | None = None) -> int:
             args.env_out.write_text(json.dumps(built, indent=2) + "\n")
         return 0
     try:
-        env, guest_keys = build_daemons(devices)
-    except pk_harness.HarnessError as exc:
+        env, guest_keys, build_keys = build_daemons(devices)
+    except emu_session.HarnessError as exc:
         print(f"verify_build: {exc}", file=sys.stderr)
         return 1
     if not env:
@@ -353,7 +403,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         present = [
             f.name
-            for pattern in ("daemon-test-*.key", "daemon-guest-*.key")
+            for pattern in (
+                "daemon-test-*.key",
+                "daemon-guest-*.key",
+                "daemon-build-*.key",
+            )
             for f in key_file.parent.glob(pattern)
         ]
         for name in stale_key_files(present, set(guest_keys)):
@@ -361,6 +415,9 @@ def main(argv: list[str] | None = None) -> int:
         for d, k in guest_keys.items():
             write_if_changed(key_file.parent / f"daemon-test-{d}.key", f"{k}\n")
             write_if_changed(key_file.parent / f"daemon-guest-{d}.key", f"{k}\n")
+        # the build key: profile, rustc, flags and recipe, which the guest key leaves out; only the guard set of device runs lists it as an input
+        for d, k in build_keys.items():
+            write_if_changed(key_file.parent / f"daemon-build-{d}.key", f"{k}\n")
     return 0
 
 

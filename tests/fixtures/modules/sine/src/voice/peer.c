@@ -5,7 +5,7 @@
    The frequency is 440 Hz * 2^((semitone - 69) / 12): the exponential is a Taylor series in Q28. The sine is a parabola with one correction step
    (peak error 0.1 percent), from a phase of 24 bits per cycle. The voice does not read the gate (a trig of the peer-CPU device releases it after about 30 ms): it plays
    SINE_BLOCKS blocks of audio, then ends (DK_DONE). */
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <stddef.h>
 
 #ifdef __m68k__

@@ -89,8 +89,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
   let t = 0; // seconds recorded
   let last = Date.now();
   let elapsed = 0n;
-  const sums = MODEL.map(() => 0n);
-  const calls = MODEL.map(() => 0);
+  const tally = MODEL.map((model) => ({ model, sum: 0n, calls: 0 }));
   const advance = () => {
     const now = Date.now();
     const dt = running ? Math.min(2, (now - last) / 1000) : 0;
@@ -98,11 +97,11 @@ export function createRecorder(deps: ProfileDeps): Recorder {
     if (dt <= 0) return;
     t += dt;
     elapsed += BigInt(Math.round(dt * HZ));
-    MODEL.forEach((m, i) => {
-      const s = m.share(t);
-      sums[i] += BigInt(Math.round(s * dt * HZ));
-      calls[i] += s > 0 ? Math.round((s * dt) / (m.meanUs * 1e-6)) : 0;
-    });
+    for (const row of tally) {
+      const s = row.model.share(t);
+      row.sum += BigInt(Math.round(s * dt * HZ));
+      row.calls += s > 0 ? Math.round((s * dt) / (row.model.meanUs * 1e-6)) : 0;
+    }
   };
   const sampleDsp = (): typeof dspBlocks => ({
     unit: emulator ? 'instructions' : 'cycles',
@@ -119,13 +118,13 @@ export function createRecorder(deps: ProfileDeps): Recorder {
     running,
     hz: HZ,
     elapsedTicks: elapsed,
-    spans: MODEL.map((m, i) => ({
+    spans: tally.map(({ model, sum, calls }, i) => ({
       row: i,
-      kind: m.kind,
-      index: m.index,
-      calls: calls[i]!,
-      sumTicks: sums[i]!,
-      maxTicks: calls[i]! > 0 ? Math.round((m.maxUs * HZ) / 1e6) : 0,
+      kind: model.kind,
+      index: model.index,
+      calls,
+      sumTicks: sum,
+      maxTicks: calls > 0 ? Math.round((model.maxUs * HZ) / 1e6) : 0,
     })),
     polls: [
       { owner: 'runtime', fn: 0x40101000, name: 'usb_bulk_tick' },
@@ -156,11 +155,11 @@ export function createRecorder(deps: ProfileDeps): Recorder {
     for (let s = 1; s <= 60; s++) {
       t = s;
       elapsed += BigInt(HZ);
-      MODEL.forEach((m, i) => {
-        const share = m.share(t);
-        sums[i] += BigInt(Math.round(share * HZ));
-        calls[i] += share > 0 ? Math.round(share / (m.meanUs * 1e-6)) : 0;
-      });
+      for (const row of tally) {
+        const share = row.model.share(t);
+        row.sum += BigInt(Math.round(share * HZ));
+        row.calls += share > 0 ? Math.round(share / (row.model.meanUs * 1e-6)) : 0;
+      }
       backfill.push(snap());
     }
     backfill.pop(); // the last one is the reading itself
@@ -244,8 +243,10 @@ export function createRecorder(deps: ProfileDeps): Recorder {
       advance();
       t = 0;
       elapsed = 0n;
-      sums.fill(0n);
-      calls.fill(0);
+      for (const row of tally) {
+        row.sum = 0n;
+        row.calls = 0;
+      }
     },
     async exportFile() {
       return { text: '{}\n', name: 'preview.dkprof.json' };

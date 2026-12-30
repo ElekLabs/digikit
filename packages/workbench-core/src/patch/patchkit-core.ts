@@ -1,7 +1,7 @@
-// A thin, host-neutral wrapper over patchkit.wasm (packages/patchkit/src/wasm.rs). Used by the patch
+// A thin, host-neutral wrapper over patchkit.wasm (packages/patchkit-wasm/src/wasm.rs). Used by the patch
 // worker in the browser and by the node tests, so both run the same code. Everything stays in memory:
 // the firmware is never sent anywhere. Written without TS-only runtime syntax so node can import it.
-import type { SystemPackageAction, SystemPackagePlanInput } from '../runtime/activate-system-package';
+import type { SystemPackageAction, SystemPackagePlanInput } from '../runtime/activate-system-package.ts';
 
 export interface CheckModule {
   id: string;
@@ -226,12 +226,13 @@ export class PatchKit {
 
   /** Which bundle modules can be used on this image (a read-only pass over the manifests and the port). */
   check(firmware: Uint8Array): CheckResult {
-    const m = [this.put(firmware), this.put(this.bundle)];
+    const fw = this.put(firmware),
+      bundle = this.put(this.bundle);
     try {
-      if (this.x.pk_check(m[0][0], m[0][1], m[1][0], m[1][1]) !== 0) this.fail();
+      if (this.x.pk_check(...fw, ...bundle) !== 0) this.fail();
       return JSON.parse(this.plan()) as CheckResult;
     } finally {
-      this.free(m);
+      this.free([fw, bundle]);
     }
   }
 
@@ -240,13 +241,15 @@ export class PatchKit {
    * Firmware page shows. A failed check is in `checks` (and `ok` is false). Throws patchkit's text for a file that is no known stock image.
    */
   prepare(stock: Uint8Array, restore: boolean, set = ''): PreparedFlash {
-    const m = [this.put(stock), this.put(this.bundle), this.put(new TextEncoder().encode(set))];
+    const fw = this.put(stock),
+      bundle = this.put(this.bundle),
+      setIds = this.put(new TextEncoder().encode(set));
     try {
-      if (this.x.pk_prepare(m[0][0], m[0][1], m[1][0], m[1][1], m[2][0], m[2][1], restore ? 1 : 0) !== 0) this.fail();
+      if (this.x.pk_prepare(...fw, ...bundle, ...setIds, restore ? 1 : 0) !== 0) this.fail();
       const image = this.get(this.x.pk_out_ptr(), this.x.pk_out_len());
       return preparedFromSummary(JSON.parse(this.plan()), image);
     } finally {
-      this.free(m);
+      this.free([fw, bundle, setIds]);
     }
   }
 
@@ -325,21 +328,24 @@ export class PatchKit {
 
   /** Apply the modules (patchkit orders them) and verify the result against the stock image. Throws patchkit's error text. */
   apply(firmware: Uint8Array, ids: string[]): PatchResult {
-    const m = [this.put(firmware), this.put(this.bundle), this.put(new TextEncoder().encode(ids.join(',')))];
+    const fw = this.put(firmware),
+      bundle = this.put(this.bundle),
+      list = this.put(new TextEncoder().encode(ids.join(',')));
     try {
-      if (this.x.pk_apply(m[0][0], m[0][1], m[1][0], m[1][1], m[2][0], m[2][1]) !== 0) this.fail();
+      if (this.x.pk_apply(...fw, ...bundle, ...list) !== 0) this.fail();
       const syx = this.get(this.x.pk_out_ptr(), this.x.pk_out_len());
       const plan = JSON.parse(this.plan()) as PatchPlan;
-      const v = [this.put(syx), this.put(firmware)];
+      const out = this.put(syx),
+        original = this.put(firmware);
       try {
-        if (this.x.pk_verify(v[0][0], v[0][1], m[1][0], m[1][1], v[1][0], v[1][1]) !== 0) this.fail();
+        if (this.x.pk_verify(...out, ...bundle, ...original) !== 0) this.fail();
         const verify = JSON.parse(this.plan()) as VerifyReport;
         return { syx, plan, verify, sha256: plan.output?.syx_sha256 ?? '' };
       } finally {
-        this.free(v);
+        this.free([out, original]);
       }
     } finally {
-      this.free(m);
+      this.free([fw, bundle, list]);
     }
   }
 }

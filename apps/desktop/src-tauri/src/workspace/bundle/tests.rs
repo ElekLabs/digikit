@@ -19,6 +19,8 @@ use tempfile::TempDir;
 type CheckpointFn = Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>;
 
 pub(in crate::workspace) struct Card {
+    /// The card the emulator runs, as its status says.
+    pub(in crate::workspace) running: Option<PathBuf>,
     pub(in crate::workspace) image: String,
     bytes: RefCell<Vec<u8>>,
     /// What a checkpoint does here (none: the default, declining as a runtime with no pair does), and how often it was asked.
@@ -33,6 +35,7 @@ impl Card {
             bytes: RefCell::new(bytes.to_vec()),
             checkpoint: Default::default(),
             asked: Default::default(),
+            running: None,
         }
     }
 
@@ -43,7 +46,7 @@ impl Card {
 
 impl WorkingCard for Card {
     fn path(&self) -> Result<PathBuf, String> {
-        Err("no default card".into())
+        self.running.clone().ok_or("no default card".into())
     }
 
     fn read(&self, _: &Path) -> Result<CardCheckpoint, String> {

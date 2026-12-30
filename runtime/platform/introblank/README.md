@@ -1,6 +1,6 @@
 # core/introblank
 
-Optional. The stock intro draws the Elektron animation. With this adapter in the image, the intro draws black until a boot screen module (or the safe-mode screen) takes it over. When nothing takes it over, the runtime ends the intro right after the module load, so the UI starts in a fraction of a second instead of after the 5.8 s animation. It is in no default patch set.
+Optional. The stock intro draws the Elektron animation. With this adapter in the image, the intro draws black until a boot screen module (or the safe-mode screen) takes it over. When nothing takes it over, the runtime ends the intro right after the module load, so the UI starts in a fraction of a second instead of after the 5.8 s animation. The emulator patch sets (`emulator`, `sample-tracks`) include it, so the tests and the Workbench emulator boot without the animation; among the static test images only `stock-intro` (`tests/regression/runtime/image-roots.json`) keeps it. The `device` set does not include it, so a real device keeps the animation.
 
 ## How it works
 
@@ -22,7 +22,7 @@ The Workbench Firmware page adds it with the toggle "Custom boot screen" (patch 
 
 ## Risk
 
-The black callback runs at intro frame 0, before REC is read and before the boot counter is raised. A bug in the hook or the callback would halt every boot, and the safe-mode paths cannot help: only the stock FUNC bootstrap recovery and a reflash recover. The code takes no input and reads no storage, so one successful boot in the emulator and one on hardware prove it for every boot. The adapter stays out of the default sets until it has booted on a device.
+The black callback runs at intro frame 0, before REC is read and before the boot counter is raised. A bug in the hook or the callback would halt every boot, and the safe-mode paths cannot help: only the stock FUNC bootstrap recovery and a reflash recover. The code takes no input and reads no storage, so one successful boot in the emulator and one on hardware prove it for every boot. The adapter stays out of the `device` set until it has booted on a device.
 
 ## What does not depend on the intro length
 

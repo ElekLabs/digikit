@@ -46,3 +46,44 @@ export function sampleLocations(
     }
   });
 }
+
+export interface SamplePathIntent {
+  /** The command writes (put, rm): a read-only location refuses it. */
+  write?: boolean;
+  /** The command names a numbered slot: only a slot location takes one. */
+  slot?: boolean;
+}
+
+/**
+ * Split a path as the workbench Samples pane shows it into its location and the folder inside that location. A device with one location takes the
+ * path as it is. With two or more, the first segment names a location by its kind (`stock-slots`, `digikit`); the empty path is the list of
+ * locations (`location` undefined; a write or a slot there is refused). An unknown, unavailable or (for a write) read-only location throws.
+ */
+export function resolveSamplePath(
+  locations: readonly SampleLocation[],
+  path: string,
+  intent: SamplePathIntent = {},
+): { location: SampleLocation | undefined; folder: string } {
+  const only = locations.length === 1 ? locations[0] : undefined;
+  const clean = path.replace(/^\/+|\/+$/g, '');
+  const names = locations.map((l) => l.kind).join(', ');
+  let location = only;
+  let folder = clean;
+  if (!only) {
+    if (clean === '') {
+      if (intent.write || intent.slot) throw new Error(`name a sample location first (one of: ${names})`);
+      return { location: undefined, folder: '' };
+    }
+    const cut = clean.indexOf('/');
+    const head = cut < 0 ? clean : clean.slice(0, cut);
+    location = locations.find((l) => l.kind === head);
+    if (!location) throw new Error(`unknown sample location "${head}" (one of: ${names})`);
+    folder = cut < 0 ? '' : clean.slice(cut + 1);
+  }
+  if (!location) throw new Error('this device has no sample location');
+  if (location.unavailable) throw new Error(`${location.kind}: ${location.unavailable}`);
+  if (intent.write && location.readOnly) throw new Error(`${location.kind} is read-only`);
+  if (intent.slot && location.kind !== 'stock-slots')
+    throw new Error('--slot works only in a location with numbered sample slots (stock-slots)');
+  return { location, folder };
+}

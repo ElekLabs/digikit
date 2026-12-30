@@ -1,0 +1,19 @@
+# State has one owner: a `static mut` is state any code can reach. Today's cases are in config/arch-rules-baseline.json and the list only shrinks.
+id: no-static-mut
+language: Rust
+severity: error
+message: A `static mut` is state without an owner; give the state to a type with private fields and verb methods (docs/ENGINEERING.md).
+files:
+  - 'apps/**/*.rs'
+  - 'packages/**/*.rs'
+  - 'runtime/**/*.rs'
+  - 'services/**/*.rs'
+  - 'sdk/**/*.rs'
+  - 'modules/**/*.rs'
+ignores:
+  - '**/tests/**'
+  - '**/tests.rs'
+  - '**/*_tests.rs'
+rule:
+  kind: static_item
+  has: { kind: mutable_specifier }

@@ -1,5 +1,5 @@
 """The settings record on the host (tools/device/dksettings.py) and the SETTINGS command of tools/device/dkupload.py, on the shared vectors
-(runtime/core/vectors/settings-vectors.json); `dkrt_sdk::settings` and `patchkit store dump` read the same file."""
+(runtime/core/vectors/settings-vectors.json); `dkrt_sdk::settings` and `patchkit-tools store dump` read the same file."""
 
 import json
 import struct

@@ -7,6 +7,9 @@ knob = [17, 17]
 panel = [51, 17]
 # A label tile in place of the knob: the room between the neighbours of a parameter cell. The stock knob's centre is column 10 of it (measured on the Digitakt II).
 cell = [28, 17]
+logo = [32, 32]
+logo-medium = [27, 27]
+logo-small = [15, 15]
 
 # Empty outer ring (px) an invertible glyph keeps. icon and inline use the full cell: the context gives the
 # inverted border (11 px selection bar around a 9 px icon, bar padding around 5 px text).
@@ -17,3 +20,6 @@ inline = 0
 digit = 0
 panel = 1
 cell = 0
+logo = 0
+logo-medium = 0
+logo-small = 0

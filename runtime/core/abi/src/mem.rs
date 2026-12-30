@@ -120,10 +120,7 @@ pub unsafe fn call_at(a: DevAddr, args: &[usize]) -> usize {
         usize,
     ) -> usize;
     // On the device the address is the code address; the host maps it to the host function of its address space.
-    #[cfg(target_pointer_width = "32")]
-    let f: F = core::mem::transmute(a.get() as usize);
-    #[cfg(not(target_pointer_width = "32"))]
-    let f: F = core::mem::transmute(a.code_addr());
+    let f: F = crate::dev_fn!(a.get());
     f(
         v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11],
     )

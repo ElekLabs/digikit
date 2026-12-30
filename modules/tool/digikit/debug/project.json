@@ -1,7 +1,7 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/debug",
-  "implicitDependencies": ["core/services/machines", "core/services/fx", "dkrt-svc-machines", "dkrt-svc-fx"],
+  "implicitDependencies": ["core/services/machines", "core/services/fx", "core/services/project", "dkrt-svc-machines", "dkrt-svc-fx", "dkrt-svc-project"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -23,6 +23,19 @@
         ]
       },
       {
+        "files": ["tests/sampler.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
+        "dsp": "zero",
+        "firmwareOnly": "the CPU enters the sampler's handler through the vector word of PIT1 and samples arrive; after a stop, an unload, a reload and the reset that follows a CPU fault PIT1 is off and the word is the firmware's own again",
+        "modules": ["digikit/debug", "test/dyn-crash"],
+        "incidental": [
+          {
+            "module": "test/dyn-crash",
+            "reason": "the fault injector that faults the CPU while the sampler runs; its own behaviour is not asserted"
+          }
+        ]
+      },
+      {
         "files": ["tests/debug-heap.device.test.ts"],
         "devices": { "where": "patch_sets.emulator", "contains": "core/health" },
         "firmwareOnly": "core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it, and the monitor logs nothing once off",
@@ -35,7 +48,7 @@
         "devices": [
           "dt2"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "digikit/probe",
           "digikit/remote",
@@ -64,7 +77,8 @@
           "test/sine",
           "test/dyn-fx-gain",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ]
       },
       {

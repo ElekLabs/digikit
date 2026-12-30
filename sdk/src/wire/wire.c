@@ -1,5 +1,5 @@
-/* Protobuf wire helpers of the generated query codecs (declarations and rules: <dk/wire.h>). */
-#include <dk/wire.h>
+/* Protobuf wire helpers of the generated query codecs (declarations and rules: <dk/runtime/wire.h>). */
+#include <dk/runtime/wire.h>
 
 void dk_wire_reader_init(dk_wire_reader *r, const uint8_t *p, uint32_t n)
 {

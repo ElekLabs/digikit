@@ -24,7 +24,10 @@ pub(crate) struct SelectionDraft {
 impl SelectionDraft {
     /// A draft of no path. `flags`: only the safe-once bit is kept.
     pub(crate) const fn begin(flags: u32) -> SelectionDraft {
-        SelectionDraft { list: PathList::empty(), flags: flags & sel::FLAG_SAFE_ONCE }
+        SelectionDraft {
+            list: PathList::empty(),
+            flags: flags & sel::FLAG_SAFE_ONCE,
+        }
     }
 
     /// A draft that starts as the saved selection (its safe-once flag too): `E_READ` when the record or the tail cannot be read.
@@ -36,7 +39,10 @@ impl SelectionDraft {
         };
         let (list, tail) = PathList::of_record(&head);
         match tail {
-            Ok(()) => Ok(SelectionDraft { list, flags: head.flags & sel::FLAG_SAFE_ONCE }),
+            Ok(()) => Ok(SelectionDraft {
+                list,
+                flags: head.flags & sel::FLAG_SAFE_ONCE,
+            }),
             Err(E_NOMEM) => Err(E_NOMEM),
             Err(_) => Err(E_READ),
         }
@@ -60,7 +66,8 @@ impl SelectionDraft {
         self.list.push(path)
     }
 
-    /// Save the draft: both head copies, or only copy `only` (a power cut between the two writes, as `CMD_SELECT_ONE` makes it). The status is the first write that failed.
+    /// Save the draft: both head copies, or only copy `only` (a power cut between the two writes, as `CMD_SELECT_ONE` makes it). `OK` when the card holds the draft as the current selection,
+    /// else the first write that failed, and the selection is the one of before.
     pub(crate) unsafe fn commit(mut self, only: Option<u32>) -> i32 {
         let choice = current();
         let cur = match choice {
@@ -73,9 +80,27 @@ impl SelectionDraft {
             Ok(t) => t,
             Err(e) => return e,
         };
-        let r = sel::next_record(&cur, self.flags, n.min(SEL_V1_PATHS) as u32, self.list.head_paths()).with_tail(tail);
-        dlog::ev(logk::MENU, dlog::INFO, [logk::MENU_SELECT, n as u32, 0, 0, 0]);
-        Self::write_heads(&choice, only, &r)
+        let r = sel::next_record(
+            &cur,
+            self.flags,
+            n.min(SEL_V1_PATHS) as u32,
+            self.list.head_paths(),
+        )
+        .with_tail(tail);
+        dlog::ev(
+            logk::MENU,
+            dlog::INFO,
+            [logk::MENU_SELECT, n as u32, 0, 0, 0],
+        );
+        let wrote = Self::write_heads(&choice, only, &r);
+        if wrote == OK {
+            return OK;
+        }
+        // the save is done as soon as one copy of it is the current one: the card is asked, so that the status never says otherwise
+        match current() {
+            Choice::Use { record, .. } if record.seq == r.seq => OK,
+            _ => wrote,
+        }
     }
 
     /// Step 3: the tail of a draft longer than the head holds goes to the slot the saved head does not name. `Ok(None)`: the draft fits the head and has no tail.

@@ -1,31 +1,29 @@
-//! The service file's own code over the owner cell, on the host: the builder export `dk_shortcut_add` and the key hook `dk_shortcuts_key` reach the owner through
-//! `DK_SVC_OWNER.with`, and answer the neutral way when there is none. The imports of the file (`dkc_*`) are stubs here.
+//! The service file's own code over the owner cell, on the host: the key hook `dk_shortcuts_key` reaches the owner through `DK_SVC_OWNER.with` and answers the neutral way (the stock
+//! walker runs) when there is none or when a call of the service runs already. The imports of the file (`dkc_*`) are stubs here.
 use core::sync::atomic::Ordering::SeqCst;
 use dkrt_abi::profiles::ALL;
-use dkrt_abi::provider::Records;
 use dkrt_sdk::keys::{TRK, YES};
-use dkrt_sdk::{E_CONTEXT, E_FORMAT};
-use dkrt_svc_rt::ImportCore;
 use dkrt_svc_shortcuts::bindings::Binding;
+use dkrt_svc_shortcuts::key_pair::KeyPair;
+use dkrt_svc_shortcuts::key_range::KeyRange;
 
 use dkrt_test_support::hook_context::HookContext;
-use std::sync::Mutex;
 
-// the service file's source, as the ColdFire build has it: the key hook and the builder call reach the owner as `crate::DK_SVC_OWNER`
+// the service file's source, as the ColdFire build has it: the key hook reaches the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-use file::builder::dk_shortcut_add;
-use file::key_routine::dk_shortcuts_key;
-pub use file::{builder, DK_SVC_OWNER};
+use file::hooks::dk_shortcuts_key;
+pub use file::{exports, DK_SVC_OWNER};
 
-/// The owner of the file: the service over the fake subscription of a host build.
+/// The owner of the file: the service over the file's own key routine.
 type Shortcuts = file::Owner;
 use file::{dk_svc_start, dk_svc_stop};
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
-use stubs::{DEVICE, RUNNING};
+use dkrt_test_support::address_map::AddressMap;
+use stubs::DEVICE;
 
 /// One key event as the walker hands it over: the firmware's `KeyEvent` has the key code at +0xc and the flags at +0x10.
 fn key(code: u32, flags: u32) -> u32 {
@@ -34,61 +32,39 @@ fn key(code: u32, flags: u32) -> u32 {
     unsafe { dk_shortcuts_key(core::ptr::null_mut(), ev.as_ptr().cast()) }
 }
 
-/// The cell is one per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
-
-#[test]
-fn without_an_owner_the_export_and_the_hook_answer_the_neutral_way() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    assert!(DK_SVC_OWNER.with(|_| ()).is_none());
-    // SAFETY: a null definition is refused before it is read; the hook runs no module code
-    assert_eq!(
-        unsafe { dk_shortcut_add(core::ptr::null_mut(), core::ptr::null()) },
-        E_CONTEXT
-    );
-    assert_eq!(key(1, 0), 0, "the stock walker runs");
-}
-
-#[test]
-fn the_export_reaches_the_started_owner_and_the_hook_swallows_a_completed_binding() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+/// The device of a profile that has TRK and YES, the owner started with the binding TRK + YES, and the key codes and the press flag of that device.
+fn started_with_binding() -> (u32, u32, u32) {
     let p = ALL
         .iter()
         .find(|p| p.key_code(TRK) != 0 && p.key_code(YES) != 0)
         .expect("a profile with TRK and YES");
     DEVICE.store(p.id, SeqCst);
     dk_svc_start().expect("start");
-    // the gate is closed until the collection opens: the owner answers, not the fallback
-    assert_eq!(
-        unsafe { dk_shortcut_add(core::ptr::null_mut(), core::ptr::null()) },
-        E_CONTEXT
-    );
-    DK_SVC_OWNER.with(|s| {
-        Records::<ImportCore>::begin(
-            s,
-            &ImportCore,
-            0,
-            &dkrt_abi::keys::KeysCopy::empty(),
-            &mut [],
-        )
-    });
-    RUNNING.store(1, SeqCst);
-    assert_eq!(
-        unsafe { dk_shortcut_add(core::ptr::null_mut(), core::ptr::null()) },
-        E_FORMAT,
-        "the owner's builder judged the call"
-    );
-    // a binding in the owner's table: the hook answers from the owner's state
     DK_SVC_OWNER.with(|s: &mut Shortcuts| {
         let mut b = Binding::free();
         b.owner = 1;
-        b.keys = [TRK as u8, YES as u8];
-        b.on = None;
-        s.table_mut().add(b)
+        b.keys = KeyPair::new(TRK as u8, KeyRange::single(YES as u8));
+        s.bindings_mut().bind(b)
     });
-    let (trk, yes) = (p.key_code(TRK), p.key_code(YES));
     // the press flag of the device's key word is set for a press (`[input.key_flags]`)
-    let press = 1u32 << p.key_flags.press;
+    (p.key_code(TRK), p.key_code(YES), 1u32 << p.key_flags.press)
+}
+
+#[test]
+fn without_an_owner_the_hook_answers_the_neutral_way() {
+    let _t = dkrt_test_support::contract::locked();
+    let map = AddressMap::new();
+    let _space = map.install();
+    assert!(DK_SVC_OWNER.with(|_| ()).is_none());
+    assert_eq!(key(1, 0), 0, "the stock walker runs");
+}
+
+#[test]
+fn the_hook_swallows_a_completed_binding_and_passes_again_after_the_service_stops() {
+    let _t = dkrt_test_support::contract::locked();
+    let map = AddressMap::new();
+    let _space = map.install();
+    let (trk, yes, press) = started_with_binding();
     assert_eq!(key(trk, press), 0, "the first key passes");
     assert_eq!(key(yes, press), 1, "the second key is swallowed");
     dk_svc_stop();
@@ -97,22 +73,10 @@ fn the_export_reaches_the_started_owner_and_the_hook_swallows_a_completed_bindin
 
 #[test]
 fn a_key_in_the_ui_task_with_the_owner_idle_enters_the_owner_and_is_not_refused() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let p = ALL
-        .iter()
-        .find(|p| p.key_code(TRK) != 0 && p.key_code(YES) != 0)
-        .expect("a profile with TRK and YES");
-    DEVICE.store(p.id, SeqCst);
-    dk_svc_start().expect("start");
-    DK_SVC_OWNER.with(|s: &mut Shortcuts| {
-        let mut b = Binding::free();
-        b.owner = 1;
-        b.keys = [TRK as u8, YES as u8];
-        b.on = None;
-        s.table_mut().add(b)
-    });
-    let (trk, yes) = (p.key_code(TRK), p.key_code(YES));
-    let press = 1u32 << p.key_flags.press;
+    let _t = dkrt_test_support::contract::locked();
+    let map = AddressMap::new();
+    let _space = map.install();
+    let (trk, yes, press) = started_with_binding();
     let hold = |f: &mut dyn FnMut()| {
         DK_SVC_OWNER.run((), |_| f());
     };
@@ -130,22 +94,10 @@ fn a_key_in_the_ui_task_with_the_owner_idle_enters_the_owner_and_is_not_refused(
 
 #[test]
 fn a_key_that_arrives_inside_a_call_of_the_service_is_refused_and_counted() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let p = ALL
-        .iter()
-        .find(|p| p.key_code(TRK) != 0 && p.key_code(YES) != 0)
-        .expect("a profile with TRK and YES");
-    DEVICE.store(p.id, SeqCst);
-    dk_svc_start().expect("start");
-    DK_SVC_OWNER.with(|s: &mut Shortcuts| {
-        let mut b = Binding::free();
-        b.owner = 1;
-        b.keys = [TRK as u8, YES as u8];
-        b.on = None;
-        s.table_mut().add(b)
-    });
-    let (trk, yes) = (p.key_code(TRK), p.key_code(YES));
-    let press = 1u32 << p.key_flags.press;
+    let _t = dkrt_test_support::contract::locked();
+    let map = AddressMap::new();
+    let _space = map.install();
+    let (trk, yes, press) = started_with_binding();
     // the hook fires inside a part call (a module's callback reaches the key walker): the stock walker runs and the service never sees the key
     let hold = |f: &mut dyn FnMut()| {
         DK_SVC_OWNER.run((), |_| f());
@@ -164,7 +116,9 @@ fn a_key_that_arrives_inside_a_call_of_the_service_is_refused_and_counted() {
 
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _t = dkrt_test_support::contract::locked();
+    let map = AddressMap::new();
+    let _space = map.install();
     dk_svc_start().expect("start");
     dkrt_test_support::contract::row_is_guarded(
         file::dk_svc_row(),
@@ -174,4 +128,25 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
         &|| DK_SVC_OWNER.refused(),
     );
     dk_svc_stop();
+}
+
+/// The queued `on` and `off` calls only run in the UI pass: the file must adopt the tick part, and no query or records part.
+#[test]
+fn the_file_adopts_the_tick_part_alone() {
+    use dkrt_abi::provider::{
+        check, PartLookup, PART_QUERY, PART_RECORDS, PART_TICK, QUERY_NEWEST, RECORDS_NEWEST,
+        TICK_NEWEST,
+    };
+    // SAFETY: the row is a static of this binary
+    let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
+    assert!(matches!(
+        row.part(PART_TICK, TICK_NEWEST),
+        PartLookup::Found { .. }
+    ));
+    for (tag, newest) in [(PART_QUERY, QUERY_NEWEST), (PART_RECORDS, RECORDS_NEWEST)] {
+        assert!(
+            !matches!(row.part(tag, newest), PartLookup::Found { .. }),
+            "part {tag}"
+        );
+    }
 }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAnalyzerStream } from '../src/analyzer/stream';
+import { at } from '@digi/workbench-core/testing';
 
 const PCM = { generation: 1, rate: 48000, left: [0], right: [0] };
 
@@ -30,7 +31,7 @@ describe('analyzer capture', () => {
     slow.resolve(1);
     await vi.advanceTimersByTimeAsync(0);
     expect(close).toHaveBeenCalledExactlyOnceWith(1);
-    expect(open.mock.invocationCallOrder[1]).toBeGreaterThan(close.mock.invocationCallOrder[0]);
+    expect(at(open.mock.invocationCallOrder, 1)).toBeGreaterThan(at(close.mock.invocationCallOrder, 0));
     expect(open).toHaveBeenLastCalledWith('emulator');
     expect(read).toHaveBeenCalledExactlyOnceWith(2);
     expect(receive).toHaveBeenCalledExactlyOnceWith(revision, PCM);

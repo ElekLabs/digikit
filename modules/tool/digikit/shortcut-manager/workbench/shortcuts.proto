@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package shortcuts;
+
+import "dk/options.proto";
+
+// The Workbench page of digikit/shortcut-manager. The device owns the rules: the page shows what these methods
+// give. A module and an action are the numbers that List gives (dk_shortcut_entry.module and .action). A key is
+// a DK_KEY_* value. A press can also be a key group, for example TRIG 1-16.
+service Shortcuts {
+  // The actions of the loaded modules from `first` on, 7 at most; next is the first index of the next page, 0
+  // when there are no more. revision changes when a module comes or goes and when the user changes keys. A page
+  // that gets two revisions reads the list again from the start.
+  rpc List(ListRequest) returns (ListReply);
+  // The keys of this device from `first` on, 16 at most, with their names; next is as in List.
+  rpc Keys(KeysRequest) returns (KeysReply);
+  // What the new keys of an action would do, before a save. It writes nothing.
+  rpc Check(CheckRequest) returns (CheckReply);
+  // Gives the action new keys. The request holds the complete new keys, thus it is safe to do it again.
+  rpc Save(SaveRequest) returns (WriteReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Gives the action the keys of its module again. It is safe to do it again.
+  rpc Reset(ResetRequest) returns (WriteReply) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// The store that takes a change.
+enum Scope {
+  SCOPE_UNSET = 0;
+  // All projects.
+  SCOPE_EVERY_PROJECT = 1;
+  // The current project. A project save keeps it.
+  SCOPE_THIS_PROJECT = 2;
+}
+
+// Why the device did not save, or did not save all.
+enum Refusal {
+  REFUSAL_NONE = 0;
+  REFUSAL_NO_PROJECT = 1;
+  REFUSAL_NO_ROOM = 2;
+  REFUSAL_MODULE_GONE = 3;
+  REFUSAL_UPDATE_DIGIKIT = 4;
+  REFUSAL_SHORTCUTS_FULL = 5;
+  REFUSAL_CARD_ERROR = 6;
+  REFUSAL_TRY_AGAIN = 7;
+  // All projects have the new keys, but this project keeps its own.
+  REFUSAL_NOT_IN_THIS_PROJECT = 8;
+  // These keys are not keys of this action: one key for a key group, a key group for one key, or no key.
+  REFUSAL_WRONG_KEYS = 9;
+  // The hold key is also a press key.
+  REFUSAL_SAME_KEY = 10;
+}
+
+message ListRequest {
+  uint32 first = 1;
+}
+
+message Action {
+  uint32 module = 1;
+  uint32 action = 2;
+  // 0 when no keys are set.
+  uint32 hold = 3;
+  uint32 press = 4;
+  // The number of keys from `press` that operate the action: more than 1 for a key group.
+  uint32 press_count = 5;
+  string label = 6 [(dk.max_len) = 23];
+  // The name of the module, or its id when its file has none.
+  string module_name = 7 [(dk.max_len) = 31];
+  // What the device also does with these keys. Empty when it does nothing.
+  string stock_name = 8 [(dk.max_len) = 15];
+  // A different action has these keys, thus they do not operate this one.
+  bool clash = 9;
+  // This device does not have one of the keys.
+  bool inactive = 10;
+  // The device has no room for these keys, thus they do nothing.
+  bool no_room = 11;
+  // The action operates only on its page.
+  bool page_only = 12;
+  // The user chose these keys.
+  bool changed = 13;
+  // The action takes a key group, not one key.
+  bool group = 14;
+  // This device does not have the key group of the action, so keys cannot be set.
+  bool no_group = 15;
+}
+
+message ListReply {
+  uint32 revision = 1;
+  repeated Action actions = 2 [(dk.max_count) = 7];
+  uint32 next = 3;
+}
+
+message KeysRequest {
+  uint32 first = 1;
+}
+
+message Key {
+  uint32 code = 1;
+  string name = 2 [(dk.max_len) = 15];
+  // The user can hold this key.
+  bool hold = 3;
+  // The user can press this key, or one key of this group.
+  bool press = 4;
+  // The keys that `code` stands for: from the key `first`, `count` keys. For one key, first is `code` and
+  // count is 1. Action.press and Action.press_count use the same two numbers.
+  uint32 first = 5;
+  uint32 count = 6;
+}
+
+message KeysReply {
+  repeated Key keys = 1 [(dk.max_count) = 16];
+  uint32 next = 2;
+}
+
+message CheckRequest {
+  uint32 module = 1;
+  uint32 action = 2;
+  uint32 hold = 3;
+  uint32 press = 4;
+}
+
+message CheckReply {
+  // A different action has these keys. clash_label and clash_module_name name it.
+  bool clash = 1;
+  string clash_label = 2 [(dk.max_len) = 23];
+  string clash_module_name = 3 [(dk.max_len) = 31];
+  // What the device does with these keys. Empty when it does nothing.
+  string stock_name = 4 [(dk.max_len) = 15];
+  // This device does not have one of the keys.
+  bool inactive = 5;
+  // A project can take the change.
+  bool project = 6;
+  // Why a save of these keys would not operate. REFUSAL_NONE when it would.
+  Refusal refusal = 7;
+}
+
+message SaveRequest {
+  uint32 module = 1;
+  uint32 action = 2;
+  uint32 hold = 3;
+  uint32 press = 4;
+  Scope scope = 5;
+}
+
+message ResetRequest {
+  uint32 module = 1;
+  uint32 action = 2;
+}
+
+message WriteReply {
+  Refusal refusal = 1;
+  // The project changed: save the project to keep the change.
+  bool save_project = 2;
+}

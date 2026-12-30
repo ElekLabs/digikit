@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Session } from '../index.ts';
+import type { Session } from '../device/session.ts';
 import { expect, onTestFinished } from 'vitest';
 
 export function record(dir: string, name: string, value: unknown): void {

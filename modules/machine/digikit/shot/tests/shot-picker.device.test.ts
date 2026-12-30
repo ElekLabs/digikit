@@ -1,3 +1,4 @@
+import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { expectNoRefusedCalls } from '@digi/regression/runtime/service-symbols.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -7,17 +8,22 @@ import { encoder, repoRoot } from '@digi/test-support';
 import { expect } from 'vitest';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
-import { memory } from '@digi/regression/runtime/memory.ts';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
-import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { RATE, selectDynamicMachine, trackApi, wav } from './shot-support.ts';
+import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
+import { RATE, trackApi, wav } from './shot-support.ts';
 
 // DT2 1.17: the glue of digikit/shot with the shared sample picker (docs/design/sample-picker.md): a click on knob D (SMP) opens shot's slot list;
-// YES on a slot, a folder and a file loads the file into that pool slot and sets SMP; a held TRIG refuses SMP but the file still loads; NO goes back
-// one level; a press with a turn opens no list. The picker logic (order, levels, cursor) is tested once, in runtime/platform/ui/host/tests/picker.rs;
+// YES on an empty slot, a folder and a file loads the file into that pool slot and sets SMP; YES on a filled slot selects it (no load); RIGHT, REPLACE opens the
+// browser on that slot's file; a TRIG pressed inside the chooser reaches no step and the pick sets SMP; NO goes
+// back to the page; a press with a turn opens no list. The picker logic (order, levels, the cursor on the SMP slot and on a slot's file, NO up to the list) is tested once, in runtime/platform/ui/host/tests/picker.rs;
 // this test is the only one that runs the real hooks (the page click, `smp_pick`, the keys). State comes from the pool API (`sample_pool_status`) and
-// SMP (word 0 of `_dv_params`); only which view is on top is read as a screen hash. It cannot run on zero DSP: shot's DSP part is part of its pack, and without a DSP the load fails with E_DSP_XFER (-35).
+// SMP (the stock word the setter writes, read from the sound object); a view opening or closing is read from the view stack. The fixed waits left are those with nothing to read (the card listing, a side panel, a press with a turn). It runs on link: shot's DSP part is part of its pack, and with no DSP at all (zero) the load fails with E_DSP_XFER (-35); link
+// acknowledges the code channel and the pool pages, which is all the load needs. No PCM and no DSP-written word is read.
 
 const FOLDER = 'KICKS';
 
@@ -30,18 +36,19 @@ runtimeTests(
     const ui = panelKeys(runtime);
     try {
       await installWithDebug(runtime, 'digikit/shot', 'test/track-select', 'test/stock-pool');
-      const plan = await prepareRuntimePlan(session, artifacts, ['_dv_params']);
+      const plan = await prepareRuntimePlan(session, artifacts, []);
       await selectDynamicMachine(runtime, artifacts);
       await ui.settle(2500);
 
       const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
       const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
       await backend.mkdir(FOLDER);
-      for (const [name, tones] of [
-        ['K1.wav', [440, 660]],
-        ['K2.wav', [330, 495]],
+      // K2 is shorter than K1: the frames of a slot tell which of the two it holds.
+      for (const [name, seconds, tones] of [
+        ['K1.wav', 3, [440, 660]],
+        ['K2.wav', 2, [330, 495]],
       ] as const) {
-        const file = prepareUpload(sample, name, wav(3, [...tones]));
+        const file = prepareUpload(sample, name, wav(seconds, [...tones]));
         await backend.put(FOLDER, file);
         expect((await backend.verify(FOLDER, file)).ok, `${name} verifies on the card`).toBe(true);
       }
@@ -49,18 +56,18 @@ runtimeTests(
       // Navigation only: the browser lists folders first, then names without case (row 0 is "..").
       const rank = (e: { name: string; kind: string }) => [e.kind === 'folder' ? 0 : 1, e.name.toLowerCase()] as const;
       const order = async (dir: string) =>
-        (await backend.list(dir)).sort((a, b) => {
+        (await backend.list(dir)).toSorted((a, b) => {
           const [ka, na] = rank(a);
           const [kb, nb] = rank(b);
           return ka - kb || (na < nb ? -1 : na > nb ? 1 : 0);
         });
       const root = await order('');
-      const inFolder = await order(FOLDER);
+      const inFolder = await order(FOLDER); // the file list of KICKS; the last step adds a file and refreshes it
       const folderRow = 1 + root.findIndex((e) => e.name === FOLDER);
       const fileRow = (name: string) => 1 + inFolder.findIndex((e) => e.name === name);
       expect(folderRow).toBeGreaterThan(0);
       expect(fileRow('K1')).toBeGreaterThan(0);
-      expect(fileRow('K2')).toBeGreaterThan(0);
+      expect(fileRow('K2')).toBeGreaterThan(1);
       const move = async (key: 'UP' | 'DOWN', n: number) => {
         for (let i = 0; i < n; i++) await ui.tap(key);
       };
@@ -68,20 +75,9 @@ runtimeTests(
       expect((await api.status(0)).state, 'pool slot 0 starts unused').toBe(0);
       expect((await api.status(1)).state, 'pool slot 1 starts unused').toBe(0);
 
-      /** The screen hash: used only to tell the page from the list and the browser (no other state shows which view is on top). */
-      const view = async () => (await session.client.framebufferGet({ hash: true, data: false })).sha256 ?? '';
-      /** SMP of track 1: `_dv_params` is rewritten only while a voice renders, so TRIG 1 is held for the read. */
-      const smp = async () => {
-        await session.client.inputButton(session.key('TRIG 1'), true);
-        try {
-          await ui.settle(300);
-          const peek = await memory(session).dsp(planSymbol(plan, '_dv_params'), 4);
-          expect(peek.unknown, 'the SMP word is readable while a voice renders').toBe(0);
-          return Buffer.from(peek.hex, 'hex').readUInt32LE(0) >> 8;
-        } finally {
-          await session.client.inputButton(session.key('TRIG 1'), false);
-        }
-      };
+      /** SMP of track 1 as the sound object stores it: the word a pick (`dk_param_turn`) writes (a held TRK, FUNC or PAGE refuses it, so the base word stays). */
+      const smpWord = deviceProfile('dt2').adapter!.machine!.param_slots![0]!;
+      const smp = async () => (await storedKnobWord(runtime, 'dt2', 1, smpWord)) >> 8;
       /** Press D, turn `name` once, release D. */
       const pressTurn = async (name: 'ENC D' | 'ENC C') => {
         await session.client.inputButton(session.key('PUSH D'), true);
@@ -94,48 +90,51 @@ runtimeTests(
         }
         await ui.settle(1500);
       };
-      /** Click SMP, cursor to `slot`, YES (the browser opens in the root, or in the folder an earlier load left it in), then the file `name` of KICKS
-       * with YES. `hold` keeps TRIG 1 down for that last YES. Returns the hash of the browser inside KICKS. */
-      const loadSlot = async (slot: number, name: string, inRoot: boolean, hold = false) => {
-        await ui.tap('PUSH D', 600);
+      const depth = async () => (await runtime.ui.stack()).length;
+      const pageDepth = await depth();
+      /** The click on SMP: ends when the slot list is on the view stack. */
+      const openList = () => runtime.ui.tap('PUSH D', { until: { stack: (now) => now.length === pageDepth + 1, what: 'the click opens the slot list' } });
+      /** Click SMP, cursor to `slot`, YES on an empty slot or RIGHT, REPLACE on a filled one (the browser opens in the root, or in the folder an earlier load left it
+       * in, or in the folder of the file the slot holds), then the file `name` of KICKS with YES, which ends when `picked` holds. `hold` keeps TRIG 1 down for that last YES and its wait. */
+      const loadSlot = async (slot: number, name: string, inRoot: boolean, hold = false, replace = false, picked?: () => Promise<boolean>) => {
+        await openList();
         await move('UP', 20);
         await move('DOWN', slot);
+        if (replace) await ui.tap('RIGHT', 600);
         await ui.tap('YES', 1500);
         if (inRoot) {
           await move('UP', root.length + 3);
           await move('DOWN', folderRow);
           await ui.tap('YES', 1500);
         }
-        const browser = await view();
         await move('UP', inFolder.length + 3);
         await move('DOWN', fileRow(name));
         if (hold) await session.client.inputButton(session.key('TRIG 1'), true);
         try {
-          if (hold) await ui.settle(200);
-          await ui.tap('YES', 300);
+          // the list and the browser close in one step, and the machine writes SMP when they are gone
+          await runtime.ui.tap('YES', {
+            until: {
+              state: picked ?? (async () => (await depth()) === pageDepth && (await smp()) === slot),
+              done: (ok: boolean) => ok,
+              what: `the pick of ${name} sets SMP to slot ${slot} and closes the list and the browser`,
+              withinMs: 30_000,
+            },
+          });
         } finally {
           if (hold) await session.client.inputButton(session.key('TRIG 1'), false);
         }
-        await ui.settle(1500);
-        return browser;
       };
-      const page = await view();
 
       // A click opens the slot list; NO goes back to the page.
-      await ui.tap('PUSH D', 600);
-      const list = await view();
-      expect(list, 'the slot list is not the page').not.toBe(page);
-      await ui.tap('NO', 800);
-      await ui.settle(1500);
-      expect(await view(), 'NO from the list leaves the list').not.toBe(list);
+      await openList();
+      await runtime.ui.tap('NO', { until: { stack: (now) => now.length === pageDepth, what: 'NO closes the slot list' } });
 
       // Slot 0 gets K1: loaded, SMP 0, the flow closed to the page.
-      const browser0 = await loadSlot(0, 'K1', true);
+      await loadSlot(0, 'K1', true);
       const ready0 = await api.settle(0);
       expect(ready0.state, 'slot 0 is READY').toBe(3);
       expect(ready0.channels).toBe(2);
       expect(ready0.rate).toBe(RATE);
-      expect(await view(), 'the list and the browser are closed: the page is back').not.toBe(browser0);
       expect(await smp(), 'SMP is slot 0').toBe(0);
 
       // Slot 1 gets K2: SMP follows.
@@ -144,59 +143,68 @@ runtimeTests(
       expect(ready1.state, 'slot 1 is READY').toBe(3);
       expect(await smp(), 'SMP is slot 1').toBe(1);
 
-      // The click opens the list again with SMP at 1 (the callback reads it with `dk_machine_param_get` outside the owner: expectNoRefusedCalls below). The cursor
-      // placement on the current slot is a host test of the picker (runtime/platform/ui/host/tests/picker.rs).
-      await ui.tap('PUSH D', 600);
-      expect(await view(), 'the click opens the slot list').not.toBe(page);
-      await ui.tap('NO', 800);
-      await ui.settle(1500);
-      expect(await smp(), 'closing the list changed nothing').toBe(1);
+      // YES on a filled slot selects it: SMP changes, the page is back, nothing loads again.
+      const before1 = await api.status(1);
+      await openList();
+      await move('UP', 20);
+      await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'the list closes on YES' } });
+      expect(await smp(), 'YES on the filled slot 0 selected it').toBe(0);
+      expect(await depth(), 'the list is closed: the page is back').toBe(pageDepth);
+      expect((await api.status(0)).token, 'selecting loaded nothing').toBe(ready0.token);
+      expect((await api.status(1)).token, 'slot 1 is untouched').toBe(before1.token);
 
-      // YES on a filled slot replaces it.
-      await loadSlot(0, 'K2', false);
-      let replaced = await api.status(0);
-      for (let i = 0; i < 100 && !(replaced.state === 3 && replaced.token !== ready0.token); i++) {
-        await ui.settle(200);
-        replaced = await api.status(0);
-      }
+      // RIGHT, REPLACE on a filled slot opens the browser on its file; the new file replaces it.
+      await loadSlot(0, 'K2', false, false, true);
+      const replaced = await pollEmulated(session, () => api.status(0), (st) => st.state === 3 && st.token !== ready0.token, {
+        emulatedMs: 20_000,
+        message: 'slot 0 holds the replacing file',
+      });
       expect(replaced.state, 'slot 0 is READY again').toBe(3);
       expect(replaced.token, 'slot 0 holds a new file').not.toBe(ready0.token);
       expect(await smp(), 'SMP is slot 0').toBe(0);
+      expect(replaced.frames, 'K2 is shorter than K1').toBeLessThan(ready0.frames);
 
-      // NO goes back one level: KICKS, the root, the slot list, the page. Nothing is picked.
-      await ui.tap('PUSH D', 600);
-      const list0 = await view();
-      await move('UP', 20);
-      await ui.tap('YES', 1500); // slot 0: the browser, in KICKS
-      const inKicks = await view();
-      await ui.tap('NO', 1000);
-      const atRoot = await view();
-      expect(atRoot, 'NO in KICKS is one folder up, still the browser').not.toBe(inKicks);
-      await ui.tap('NO', 1000);
-      const listAgain = await view();
-      expect(listAgain, 'NO from the browser root is the slot list, not the page').not.toBe(page);
-      expect([atRoot, inKicks], 'the slot list is not a browser').not.toContain(listAgain);
-      await ui.tap('NO', 800);
-      await ui.settle(1500);
-      expect(await view(), 'NO again is the page').not.toBe(listAgain);
-      expect(await smp(), 'NO changed nothing').toBe(0);
-
-      // A held TRIG refuses the SMP write (E_HELD): the file still loads into slot 1, SMP stays 0.
-      await loadSlot(1, 'K1', true, true); // the NO chain above left the browser in the root
-      const held = await api.settle(1);
-      expect(held.token, 'the file loaded into slot 1 although SMP was refused').not.toBe(ready1.token);
-      for (let i = 0; i < 4; i++) await ui.tap('NO', 200); // the list may still be open when the chord did not reach it
-      await ui.settle(500);
-      expect(await smp(), 'a held TRIG left SMP at 0').toBe(0);
+      // TRIG 1 pressed inside the chooser: the full-screen view stops the press (the sequencer never sees it), so the pick writes the base SMP of slot 1. (Only TRK, FUNC and PAGE refuse the write.)
+      await loadSlot(1, 'K1', false, true, true); // REPLACE on slot 1: the browser opens in KICKS, on K2
+      const held = await pollEmulated(session, () => api.status(1), (st) => st.state === 3 && st.token !== ready1.token, {
+        emulatedMs: 20_000,
+        message: 'slot 1 holds the file picked with TRIG 1 held',
+      });
+      expect(held.token, 'the file loaded into slot 1').not.toBe(ready1.token);
+      expect(await smp(), 'the pick set SMP to slot 1 although TRIG 1 was pressed').toBe(1);
 
       // A press with a turn is the stock coarse step, and a turn of the unused C also cancels the click: no list opens
       // (`dkrt_page_turn` reaches `turn_input` before the native page takes the event).
       for (const name of ['ENC D', 'ENC C'] as const) {
         await pressTurn(name);
-        const after = await view();
-        expect(after, `${name}: no slot list opened`).not.toBe(list);
-        expect(after, `${name}: no slot list opened (cursor on slot 0)`).not.toBe(list0);
+        expect(await depth(), `${name}: no slot list opened`).toBe(pageDepth);
       }
+
+      // The largest free run of the pool (`dk_sample_pool_free`, samples 0.8.4): the pool holds two 3 s samples by now and has room for more.
+      const free = await api.free();
+      expect(free, 'the pool reports its largest free run in frames').toBeGreaterThan(3 * RATE);
+
+      // A load that fails after the pick: a file that is no sample is listed and accepted by `dk_sample_pool_set`, which only queues it; the load then ends in
+      // a sticky error and the picker (its flow closed long ago) opens one message, which NO dismisses and which does not come again. The text and the TOO BIG
+      // case are host tests (picker.rs) and the render of the window is `test/ui-demo`; a too-big file would need more bytes than the pool holds.
+      await backend.put(FOLDER, prepareUpload(sample, 'JUNK', Uint8Array.from({ length: 4096 }, (_, i) => (i * 7) & 0xff)));
+      const withJunk = await order(FOLDER);
+      inFolder.splice(0, inFolder.length, ...withJunk);
+      const stackBefore = await runtime.ui.stack();
+      // SMP is written once the list and the browser are gone: a view over the page after it is the message
+      await loadSlot(2, 'JUNK', false, false, false, async () => (await smp()) === 2);
+      // The message opens when the queued load ends in its error: the stack grows, and the slot's state is the error.
+      await runtime.ui.wait(
+        { stack: (now) => now.length > stackBefore.length, withinMs: 30_000, what: 'the load error message is on the view stack' },
+        { stack: stackBefore },
+      );
+      expect((await api.status(2)).state, 'slot 2 ends in a load error').toBeLessThan(0);
+      await runtime.ui.tap('NO', { until: { stack: stackChanged, what: 'the message closes on NO' } });
+      expect(await depth(), 'a message was open and NO closed it').toBe(pageDepth);
+      // Absence: the sticky error is spent, so the stack does not change again within three seconds of emulated time.
+      await expect(
+        runtime.ui.wait({ stack: stackChanged, withinMs: 3000, what: 'a message that does not come again' }),
+      ).rejects.toThrow();
 
       for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
       await session.expectNoFault('SMP click flow');
@@ -209,5 +217,5 @@ runtimeTests(
       }
     }
   },
-  { dsp: 'sharc', devices: ['dt2'] },
+  { dsp: 'link', devices: ['dt2'] },
 );

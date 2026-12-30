@@ -418,7 +418,7 @@ fn the_vacant_row_of_machine_types_is_a_gap_row_of_the_registry() {
 /// The boot values of the registry rows of `machine_types` (`core/rows`: `[registry.gap]` and the `position` default of the fields): the stock gap row (the vacant row, one before the
 /// first run-time type) has position `0xffffffff`; the reserved rows (`machine_rows`, or the device's own `[rows] reservation`) have position `0xff`, their place in the list left to the
 /// registry's `order`; the rows behind them are gap rows again. Every one of them, the vacated rows of the list included, has the gap row's pointer at the empty string as its name word,
-/// which the machines list reads a byte through (`Registry::list`), never zero.
+/// which the machines list reads a byte through (`MachineList::list`), never zero.
 #[test]
 fn the_boot_rows_of_machine_types_have_the_gap_position_and_the_reserved_position_and_one_empty_name(
 ) {

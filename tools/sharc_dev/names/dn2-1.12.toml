@@ -1,0 +1,142 @@
+# Names of SHARC functions from findings, in our words (docs/findings/<finding>*.md).
+# Addresses are short words of dn2-1.12. Read by tools/sharc_dev/sharc_names.py.
+
+[[function]]
+addr = 0x1c06ba
+name = "float_divide"
+finding = "72"
+mark = "D"
+text = "Float divide, R4 / R8 to F0, plain call"
+
+[[function]]
+addr = 0x1c0c76
+name = "powf"
+finding = "72"
+mark = "D"
+text = "powf with table lookups"
+
+[[function]]
+addr = 0x1c1226
+name = "reciprocal_sqrt"
+finding = "72"
+mark = "D"
+text = "Reciprocal square root"
+
+[[function]]
+addr = 0x1c1f1e
+name = "master_mix"
+finding = "55"
+mark = "D"
+text = "Master mix of one block"
+
+[[function]]
+addr = 0x1c244d
+name = "post_master_and_pack"
+finding = "55"
+mark = "D"
+text = "Post-master work of the block, with the output pack"
+
+[[function]]
+addr = 0x1c2712
+name = "block_orchestrator"
+finding = "53"
+mark = "D"
+text = "Per-block frame orchestrator: unpacks, renders, mixes"
+
+[[function]]
+addr = 0x1c54c7
+name = "fm_tone_engine"
+finding = "53"
+mark = "D"
+text = "FM Tone engine, one block"
+
+[[function]]
+addr = 0x1c6d4a
+name = "wavetone_engine"
+finding = "53"
+mark = "D"
+text = "Wavetone engine, one block"
+
+[[function]]
+addr = 0x1c778b
+name = "fm_drum_engine"
+finding = "53"
+mark = "D"
+text = "FM Drum engine, one block"
+
+[[function]]
+addr = 0x1c85ad
+name = "swarmer_engine"
+finding = "53"
+mark = "D"
+text = "Swarmer engine, one block"
+
+[[function]]
+addr = 0x1c8ef1
+name = "voice_render_all"
+finding = "53"
+mark = "D"
+text = "Renders all voices of one block"
+
+[[function]]
+addr = 0x1c9d3f
+name = "master_to_q31"
+finding = "55"
+mark = "D"
+text = "Master converter, run after the block orchestrator"
+
+[[function]]
+addr = 0x1cdb56
+name = "saturator"
+finding = "72"
+mark = "D"
+text = "Overdrive saturator with ramped drive and output gain"
+
+[[function]]
+addr = 0xb80345
+name = "envelope_generator"
+finding = "72"
+mark = "D"
+text = "Multi-stage envelope: one block of gain values"
+
+[[function]]
+addr = 0xb80c39
+name = "amp_envelope"
+finding = "53"
+mark = "D"
+text = "Amplitude envelope that ends a voice"
+
+[[function]]
+addr = 0xb8135a
+name = "block_biquad_reset"
+finding = "72"
+mark = "D"
+text = "Clears the two state words of the block biquad"
+
+[[function]]
+addr = 0xb81368
+name = "block_biquad"
+finding = "72"
+mark = "D"
+text = "Block biquad: second-order IIR over one block of floats"
+
+[[function]]
+addr = 0xb82342
+name = "filter_type_process"
+finding = "72"
+mark = "D"
+text = "Processing of one filter type"
+
+[[function]]
+addr = 0xb8251b
+name = "block_copy_fill"
+finding = "72"
+mark = "D"
+text = "Block copy or fill"
+
+[[function]]
+addr = 0xb826c8
+name = "decimator_2x"
+finding = "72"
+mark = "D"
+text = "Half-band FIR decimator, 64 samples to 32"

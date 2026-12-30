@@ -73,12 +73,12 @@ fn object(sections: Vec<DkoSection>, relocs: Vec<DkoReloc>) -> Dko {
             section: Some(s.name.clone()),
             value: 0,
             global: false,
+            size: 0,
         })
         .collect();
     Dko {
         format: 1,
         arch: "cf".into(),
-        source_sha256: String::new(),
         toolchain: BTreeMap::new(),
         sections,
         symbols,

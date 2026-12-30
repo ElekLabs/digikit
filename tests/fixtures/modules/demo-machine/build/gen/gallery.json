@@ -1,0 +1,219 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "param": "sample",
+              "slot": 25
+            },
+            {
+              "param": "cutoff",
+              "slot": 26
+            },
+            {
+              "param": "decay",
+              "slot": 27
+            },
+            null,
+            {
+              "param": "pan",
+              "slot": 29
+            },
+            {
+              "param": "level",
+              "slot": 30
+            },
+            {
+              "param": "tune",
+              "slot": 31
+            }
+          ],
+          "level": 10,
+          "name": "DEMO",
+          "own_dsp": true,
+          "page": {
+            "name": "DEM",
+            "title": "DEMO"
+          },
+          "position": null,
+          "short": "DEM",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "cutoff",
+              "slot": 1
+            },
+            {
+              "param": "decay",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "pan",
+              "slot": 4
+            },
+            {
+              "param": "level",
+              "slot": 5
+            },
+            {
+              "param": "tune",
+              "slot": 6
+            },
+            {
+              "param": "sample",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "DEMO",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "DEM",
+          "type": null
+        }
+      },
+      "id": "demo",
+      "name": "DEMO",
+      "short": "DEM"
+    }
+  ],
+  "module": "test/demo-machine",
+  "params": {
+    "dn2": [
+      {
+        "default": 25600,
+        "id": "cutoff",
+        "max": 32512,
+        "min": 0,
+        "name": "Cutoff",
+        "short": "CUT",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 10240,
+        "id": "decay",
+        "max": 32512,
+        "min": 0,
+        "name": "Decay",
+        "short": "DEC",
+        "slot": 27,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "pan",
+        "max": 32512,
+        "min": 0,
+        "name": "Pan",
+        "short": "PAN",
+        "slot": 29,
+        "template": 71
+      },
+      {
+        "default": 25600,
+        "id": "level",
+        "max": 32512,
+        "min": 0,
+        "name": "Level",
+        "short": "LEV",
+        "slot": 30,
+        "template": 215
+      },
+      {
+        "default": 16384,
+        "id": "tune",
+        "max": 31744,
+        "min": 1024,
+        "name": "Tune",
+        "short": "TUNE",
+        "slot": 31,
+        "template": 238
+      },
+      {
+        "default": 768,
+        "id": "sample",
+        "max": 3840,
+        "min": 0,
+        "name": "Sample",
+        "short": "SMP",
+        "slot": 25,
+        "template": 213
+      }
+    ],
+    "dt2": [
+      {
+        "default": 25600,
+        "id": "cutoff",
+        "max": 32512,
+        "min": 0,
+        "name": "Cutoff",
+        "short": "CUT",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 10240,
+        "id": "decay",
+        "max": 32512,
+        "min": 0,
+        "name": "Decay",
+        "short": "DEC",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "pan",
+        "max": 32512,
+        "min": 0,
+        "name": "Pan",
+        "short": "PAN",
+        "slot": 4,
+        "template": 71
+      },
+      {
+        "default": 25600,
+        "id": "level",
+        "max": 32512,
+        "min": 0,
+        "name": "Level",
+        "short": "LEV",
+        "slot": 5,
+        "template": 209
+      },
+      {
+        "default": 16384,
+        "id": "tune",
+        "max": 31744,
+        "min": 1024,
+        "name": "Tune",
+        "short": "TUNE",
+        "slot": 6,
+        "template": 202
+      },
+      {
+        "default": 768,
+        "id": "sample",
+        "max": 3840,
+        "min": 0,
+        "name": "Sample",
+        "short": "SMP",
+        "slot": 7,
+        "template": 204
+      }
+    ]
+  }
+}

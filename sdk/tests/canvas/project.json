@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "canvas-contract",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/ui", "dkui-host", "dkrt-svc-machines", "dkstories"],
+  "targets": {
+    "test-host-c": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/sdk/include/dk/platform/canvas.h",
+        "{workspaceRoot}/sdk/include/dk/platform/sub_canvas.h",
+        "{workspaceRoot}/runtime/platform/ui/src/canvas_*",
+        "{workspaceRoot}/runtime/platform/ui/host/build.rs",
+        "{workspaceRoot}/runtime/platform/ui/host/src/**/*",
+        "{workspaceRoot}/runtime/platform/ui/host/tests/canvas_conformance.rs",
+        "{workspaceRoot}/runtime/platform/ui/host/tests/c/**/*",
+        "{workspaceRoot}/services/machines/src/native_page/canvas_c.rs",
+        "{workspaceRoot}/services/machines/src/native_page/canvas_c/**/*",
+        "{workspaceRoot}/services/machines/src/native_page/canvas.rs",
+        "{workspaceRoot}/services/machines/src/native_page/canvas_bytes.rs",
+        "{workspaceRoot}/services/machines/src/native_page/canvas/**/*",
+        "{workspaceRoot}/packages/dkstories/src/canvas_c.rs",
+        "{workspaceRoot}/packages/dkstories/src/canvas_c/**/*",
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project sdk/tests/canvas" },
+        "{workspaceRoot}/tools/nx/rust-env.mjs"
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs -- cargo nextest run --release --locked --offline -p dkui-host -p dkrt-svc-machines -p dkstories -E 'binary(canvas_conformance) | (package(dkrt-svc-machines) & test(canvas::conformance)) | (package(dkstories) & test(canvas_c::conformance))'",
+        "cwd": "."
+      }
+    }
+  }
+}

@@ -2,11 +2,17 @@
 import { createSignal } from 'solid-js';
 import { fmtVersion } from '@digi/dk-session';
 import type { DkSession } from '@digi/dk-session';
-import { isCancelled, isNoRuntime } from '../modules/backend';
-import { CONNECTING, isLost, lostReason, step, type Connection, type ConnectionEvent } from './connection-core';
+import { isCancelled, isNoRuntime } from '../modules/backend.ts';
+import { CONNECTING, isLost, lostReason, step, type Connection, type ConnectionEvent } from './connection-core.ts';
 
 /** How long the target may stay disconnected before what was read from it is dropped. */
 export const DISCONNECT_GRACE_MS = 3000;
+
+/**
+ * Why the target still owes an answer on this connection: a new target, a lost or closed link, a flash (`update`), or other work on it that did
+ * not finish (`failed`). Unknown counts as owing: what may only reach a target that listens (its MIDI) waits.
+ */
+export type AnswerOwed = 'first' | 'lost' | 'update' | 'failed';
 
 /** `deviceName` is the app's (`TransferEnv.deviceName`): the name of the device with this id. */
 export function createConnection(
@@ -18,12 +24,21 @@ export function createConnection(
   const [connection, setConnection] = createSignal<Connection>(CONNECTING);
 
   let selection = 0;
+  // beside the indicator, which keeps showing a device that answered before a flash
+  const [owed, setOwed] = createSignal<AnswerOwed | undefined>('first');
+  /** What `lost` leaves behind: the work that left the target unknown says more than a lost link. */
+  const lostAnswer = () => setOwed((o) => (o === 'update' || o === 'failed' ? o : 'lost'));
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   const noteConnection = (e: ConnectionEvent): void => {
     // Health is judged by core requests only: an optional request (LOG, PEEK, LOGCFG: a module the target may not have loaded) that is lost
     // says nothing about the connection and starts no re-read.
     if (e.type === 'lost' && e.optional) return;
-    if (e.type === 'target') selection++;
+    if (e.type === 'target') {
+      selection++;
+      setOwed('first');
+    }
+    if (e.type === 'lost' || e.type === 'closed') lostAnswer();
+    if (e.type === 'answered') setOwed(undefined);
     const next = step(connection(), e);
     // A lost request is not a new device: one unanswered request (a command the target does not know) must not empty the module
     // inventory and the pages built from it, and the next answer brings the indicator back. A read that fails clears the inventory itself.
@@ -60,7 +75,7 @@ export function createConnection(
    * show the device, ask INFO once (short, no retries) so it does. A failure is left to the page's own error line. `still` tells whether the
    * target is the one asked: an answer of another target is dropped. */
   async function noteReply(s: DkSession, still: () => boolean): Promise<void> {
-    if (connection().state === 'connected') return;
+    if (connection().state === 'connected' && !owed()) return;
     try {
       const info = await s.info(true);
       const name = await env.deviceName(info.port);
@@ -80,6 +95,21 @@ export function createConnection(
     graceTimer = undefined;
   }
 
-  return { connection, setConnection, noteConnection, asked, noteReply, dispose };
+  /** The target may not be listening (it was flashed, or work on it failed): it owes an answer again. */
+  const doubt = (why: 'update' | 'failed'): void => void setOwed(why);
+  /**
+   * A successful identify of the target, read now (`identifyDevice`): the one thing beside an INFO answer (`answered`) that clears what it
+   * owes, as a device without the runtime answers no INFO.
+   */
+  const identified = (d: { id: string; name: string; os?: string | undefined; runtime?: string | null }): void => {
+    noteConnection(
+      d.runtime
+        ? { type: 'answered', device: { id: d.id, name: d.name, runtime: d.runtime, ...(d.os ? { os: d.os } : {}) } }
+        : { type: 'noruntime', reason: 'Stock firmware', ...(d.os ? { os: d.os } : {}) },
+    );
+    setOwed(undefined);
+  };
+
+  return { connection, setConnection, noteConnection, asked, noteReply, owed, doubt, identified, dispose };
 }
 export type ConnectionApp = ReturnType<typeof createConnection>;

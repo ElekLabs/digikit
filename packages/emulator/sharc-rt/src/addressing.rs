@@ -5,7 +5,7 @@
 /// multiple of 0x2000, so two small-immediate band tests on A >> 13 decide
 /// it (most data addresses fail both at once).
 #[inline(always)]
-fn nw_band(a: u32) -> bool {
+pub(crate) fn nw_band(a: u32) -> bool {
     let h = a >> 13;
     h.wrapping_sub(0x48) < 0x2c || h.wrapping_sub(0x2000) < 0xa000
 }

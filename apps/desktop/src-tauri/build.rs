@@ -40,27 +40,17 @@ fn symbol_port_fingerprints() {
 
     let ports = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../ports");
     println!("cargo:rerun-if-changed={}", ports.display());
-    let mut paths: Vec<_> = std::fs::read_dir(&ports)
-        .expect("open ports directory")
-        .map(|entry| entry.expect("read ports directory").path())
-        .map(|dir| dir.join("port.toml")) // `[port]` is in the head file of a port folder
-        .filter(|p| p.is_file())
-        .collect();
-    paths.sort();
+    // the ports are read by their owner (dkports); a port that does not read is a build error
+    let registry = dkports::Registry::from_dir(&ports).expect("read the ports");
     let mut source = String::from("const PORTS: &[PortFingerprint] = &[\n");
-    for path in paths {
-        println!("cargo:rerun-if-changed={}", path.display());
-        let text = std::fs::read_to_string(&path).expect("read port file");
-        let doc: toml::Table = text.parse().expect("parse port file");
-        let port = &doc["port"];
-        let field = |key: &str| port[key].as_str().expect("port field is text");
+    for port in registry.ports.iter().map(|p| &p.port) {
         let (device, firmware, stock, main) = (
-            field("device"),
-            field("version"),
-            field("syx_sha256"),
-            field("main_sha256"),
+            &port.device,
+            &port.version,
+            &port.syx_sha256,
+            &port.main_sha256,
         );
-        let dsp = port.get("dsp_sha256").and_then(toml::Value::as_str);
+        let dsp = port.dsp_sha256.as_deref();
         writeln!(
             source,
             "    PortFingerprint {{ id: {id:?}, device: {device:?}, firmware: {firmware:?}, stock: {stock:?}, main: {main:?}, dsp: {dsp:?} }},",

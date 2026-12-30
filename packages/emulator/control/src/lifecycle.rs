@@ -1,5 +1,6 @@
 //! How a headless daemon ends by itself: after a quiet period (`--idle-exit SECS`) or when its
-//! stdin closes (`--exit-with-stdin`, so a daemon dies with the process that started it).
+//! stdin closes (`--exit-with-stdin`, so a daemon dies with the process that started it). With neither flag it ends after
+//! `DEFAULT_IDLE_EXIT` with no request, so a daemon started by hand does not run for days; `--idle-exit never` keeps it.
 
 use std::{
     io::Read,
@@ -14,6 +15,9 @@ use std::{
 use serde_json::json;
 
 use crate::controller::Handle;
+
+/// The quiet period after which a daemon started with neither `--idle-exit` nor `--exit-with-stdin` ends.
+pub const DEFAULT_IDLE_EXIT: Duration = Duration::from_secs(30 * 60);
 
 /// When the last request arrived, readable from any thread.
 #[derive(Debug)]
@@ -61,27 +65,35 @@ pub struct Lifecycle {
 }
 
 impl Lifecycle {
-    /// Take `--idle-exit SECS` and `--exit-with-stdin` out of `args`; the rest is returned in order.
+    /// Take `--idle-exit SECS|never` and `--exit-with-stdin` out of `args`; the rest is returned in order. With neither flag the
+    /// idle exit is `DEFAULT_IDLE_EXIT`; `never` is no idle exit.
     pub fn take_args(
         args: impl IntoIterator<Item = std::ffi::OsString>,
     ) -> Result<(Self, Vec<std::ffi::OsString>), String> {
         let mut lifecycle = Self::default();
         let mut rest = Vec::new();
+        let mut idle_given = false;
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "--exit-with-stdin" {
                 lifecycle.exit_with_stdin = true;
             } else if arg == "--idle-exit" {
-                let secs = args.next().ok_or("--idle-exit requires seconds")?;
-                let secs: f64 = secs
-                    .to_str()
-                    .and_then(|s| s.parse().ok())
-                    .filter(|s: &f64| s.is_finite() && *s > 0.0)
-                    .ok_or("--idle-exit needs a positive number of seconds")?;
-                lifecycle.idle_exit = Some(Duration::from_secs_f64(secs));
+                let secs = args.next().ok_or("--idle-exit requires seconds or never")?;
+                idle_given = true;
+                if secs != "never" {
+                    let secs: f64 = secs
+                        .to_str()
+                        .and_then(|s| s.parse().ok())
+                        .filter(|s: &f64| s.is_finite() && *s > 0.0)
+                        .ok_or("--idle-exit needs a positive number of seconds, or never")?;
+                    lifecycle.idle_exit = Some(Duration::from_secs_f64(secs));
+                }
             } else {
                 rest.push(arg);
             }
+        }
+        if !idle_given && !lifecycle.exit_with_stdin {
+            lifecycle.idle_exit = Some(DEFAULT_IDLE_EXIT);
         }
         Ok((lifecycle, rest))
     }
@@ -97,7 +109,9 @@ impl Lifecycle {
                     loop {
                         thread::sleep(poll);
                         if idle_expired(&activity, handle.working(), limit, Instant::now()) {
-                            eprintln!("digi-emud: no request for {limit:?}, exiting");
+                            eprintln!(
+                                "digi-emud: no request for {limit:?}, exiting (start with `--idle-exit never` to keep it)"
+                            );
                             let _ = handle.call("quit", json!({}));
                             return;
                         }

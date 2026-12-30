@@ -11,12 +11,15 @@ use patchkit::verify::read_segments;
 use serde_json::json;
 use std::path::PathBuf;
 
+mod common;
+use common::library::{cf_obj, library, module, try_module};
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn image(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware").join(name)).ok()
+    patchkit::test_input::stock_image(&root(), name)
 }
 
 const DT2: &str = "Digitakt_II_OS1.17.syx";
@@ -32,44 +35,6 @@ macro_rules! need_image {
 
 fn registry() -> Registry {
     Registry::from_dir(&root().join("ports")).unwrap()
-}
-
-fn library(extra: Vec<Module>) -> Library {
-    // without the toolchain the content modules are left out; the tests that need one start with `need_toolchain!()`
-    let mut lib = Library::scan_repo_or_skip(&root())
-        .unwrap_or_else(|| Library::scan_repo_for(&root(), true, Some(&[])).unwrap());
-    lib.modules.extend(extra);
-    lib
-}
-
-fn try_module(
-    id: &str,
-    header_extra: &str,
-    body: &str,
-    dko: Option<serde_json::Value>,
-) -> patchkit::Result<Module> {
-    let text = format!(
-        "[module]\nid = \"{id}\"\nversion = \"1.0.0\"\nname = \"{id}\"\ncategory = \"test\"\ntype = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"synthetic\"\n{header_extra}\n{body}\n"
-    );
-    let read = move |_p: &str| -> patchkit::Result<String> { Ok(dko.clone().unwrap().to_string()) };
-    Module::from_parts(&text, &read)
-}
-
-fn module(id: &str, header_extra: &str, body: &str, dko: Option<serde_json::Value>) -> Module {
-    try_module(id, header_extra, body, dko).unwrap()
-}
-
-/// A ColdFire object with `rts; rts` in .text and the global symbols `_f` (0) and `_g` (2).
-fn cf_obj() -> serde_json::Value {
-    json!({
-        "format": 1, "arch": "cf", "source_sha256": "0".repeat(64),
-        "sections": [{"name": ".text", "kind": "text", "align": 2, "size": 4, "hex": "4e754e75"}],
-        "symbols": [
-            {"name": "_f", "section": ".text", "value": 0, "global": true},
-            {"name": "_g", "section": ".text", "value": 2, "global": true}
-        ],
-        "relocs": []
-    })
 }
 
 fn expect_err<T>(r: patchkit::Result<T>, needle: &str) {
@@ -118,6 +83,7 @@ fn add_anchor(reg: &mut Registry, img: &str, name: &str, kind: &str, addr: u64, 
         p.anchor.push(Anchor {
             name: name.into(),
             cpu: "cf".into(),
+            space: Default::default(),
             kind: kind.into(),
             addr,
             pm: None,
@@ -147,6 +113,8 @@ fn add_hook(reg: &mut Registry, img: &str, name: &str, site: &str, offset: i64, 
             len: None,
             kind: None,
             check: None,
+            tail: None,
+            resume: None,
             fixups: vec![],
         });
     }
@@ -1402,7 +1370,7 @@ fn a_registry_limit_caps_the_entries_at_the_device_files_number() {
     let bad = FW.replace("max = 3", "max = 3\nlimit = \"nope\"");
     expect_err(
         try_module("t/fw", "", &bad, Some(cf_obj())),
-        "is not a device limit",
+        "is a limit of no device file",
     );
 }
 
@@ -1821,15 +1789,25 @@ fn another_owner_is_still_refused_when_an_allowed_owner_shares_the_registry() {
 #[test]
 fn a_patch_time_effect_row_of_any_module_but_core_dynfx_is_refused() {
     need_image!(DT2);
-    // an effect is a run-time module: core/fx refuses `[[entry]] registry = "fx"` except for core/dynfx
-    let lib = library(vec![module(
+    // an effect is a run-time module: core/fx refuses `[[entry]] registry = "fx"` except for core/dynfx (the real manifests)
+    let mut lib = common::library::committed_repo();
+    lib.modules.push(module(
         "t/fxrow",
         "requires = [\"core/fx\"]",
         "[[entry]]\nregistry = \"fx\"\nid = \"gain\"\npc = \"_g_process\"\ndesc = \"_g_desc\"\nstate = \"_g_state\"\n",
         None,
-    )]);
+    ));
+    let ids: Vec<String> = ["core/dsp-link", "core/fx", "t/fxrow"]
+        .map(String::from)
+        .into();
     expect_err(
-        run(&lib, &["core/dsp-link", "core/fx", "t/fxrow"]),
-        "core/fx: registry fx takes no patch-time entry (an effect is a run-time module (builder calls in init, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx); t/fxrow adds `gain`",
+        apply::apply_with(
+            &image(DT2).unwrap(),
+            &registry(),
+            &lib,
+            &ids,
+            Options::default(),
+        ),
+        "core/fx: registry fx takes no patch-time entry (an effect is a run-time module (declared in tables, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx); t/fxrow adds `gain`",
     );
 }

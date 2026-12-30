@@ -34,30 +34,21 @@ fn plain_values_and_pointers_come_back_as_through_the_real_core() {
 }
 
 #[test]
-fn the_keys_of_an_accepted_module_come_through_the_c_shape() {
+fn the_header_items_of_an_accepted_module_come_through_the_c_shape() {
     let _g = lock();
     let ic = ImportCore;
     // no plan accepted index 3: none, as through the real core
-    let (mut a, mut b) = ([9u32; 8], [9u32; 8]);
+    let (mut a, mut b) = ([9u8; 16], [9u8; 16]);
+    assert_eq!(ic.header_items(3, dkheader::tag::KEYS, &mut a), Ok(0));
     assert_eq!(
-        ic.keys_of(
-            3,
-            dkheader::SERVICE_LFO_SHAPE,
-            dkheader::KIND_LFO_SHAPE,
-            &mut a
-        ),
-        0
+        REAL_CORE.header_items(3, dkheader::tag::KEYS, &mut b),
+        Ok(0)
     );
     assert_eq!(
-        REAL_CORE.keys_of(
-            3,
-            dkheader::SERVICE_LFO_SHAPE,
-            dkheader::KIND_LFO_SHAPE,
-            &mut b
-        ),
-        0
+        (a, b),
+        ([9; 16], [9; 16]),
+        "nothing is written for no module"
     );
-    assert_eq!((a, b), ([9; 8], [9; 8]), "no key is written for no module");
 }
 
 #[test]
@@ -65,16 +56,6 @@ fn slices_and_status_results_are_converted_both_ways() {
     let _g = lock();
     let ic = ImportCore;
     unsafe {
-        // the settings: the same refusal for the same key, and an output slice that is the caller's
-        let (mut x, mut y) = ([7u8; 16], [7u8; 16]);
-        let want = REAL_CORE.settings_get(b"nokey", &mut y);
-        assert_eq!(ic.settings_get(b"nokey", &mut x), want);
-        assert_eq!(x, y);
-        let value = [1u8, 2, 3];
-        assert_eq!(
-            ic.settings_put(b"nokey", &value),
-            REAL_CORE.settings_put(b"nokey", &value)
-        );
         // the log takes five words
         ic.log(dkrt_sdk::logk::MODULE_COMMIT, LOG_INFO, [1, 2, 3, 4, 5]);
     }
@@ -149,7 +130,7 @@ mod glue {
 fn the_service_macro_gives_the_fingerprint_and_an_init_that_declares_kinds_and_row() {
     let _g = lock();
     // the handler is a host function of this file: the map gives it its device address
-    let map = crate::fake_platform::address_map::AddressMap::new();
+    let map = dkrt_test_support::address_map::AddressMap::new();
     let _space = map.install();
     assert_eq!(glue::abi(), SVC_ABI);
     assert_ne!(SVC_ABI, 0);

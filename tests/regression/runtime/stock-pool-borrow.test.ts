@@ -5,7 +5,7 @@ import { openSamples } from '@digi/dk-session/samples';
 import { RpcFiles } from '@digi/dk-session/rpcfiles';
 import { repoRoot } from '@digi/test-support';
 import { expect } from 'vitest';
-import type { PatchedSession } from '../test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from './artifacts.ts';
 import { installModule } from './module-install.ts';
 import { moduleArtifact } from './module-artifact.ts';
@@ -150,7 +150,7 @@ async function projectSectors({ session }: PatchedSession, file: string) {
 /** Byte differences of two sector maps, as offsets from the start of the project slot area. */
 function sectorDiff(a: Map<number, Buffer>, b: Map<number, Buffer>) {
   const diffs: { offset: number; a: number | null; b: number | null }[] = [];
-  for (const sector of [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => x - y)) {
+  for (const sector of [...new Set([...a.keys(), ...b.keys()])].toSorted((x, y) => x - y)) {
     const x = a.get(sector);
     const y = b.get(sector);
     for (let i = 0; i < SECTOR; i++) {

@@ -34,3 +34,13 @@ export const placementLines = (p) =>
         `WARNING: the server runs from ${p.checkout}, not the main worktree ${p.main}: removing that checkout stops it.`,
         'One-time fix when no gate or test run is using it: node tools/nx/remote-cache.mjs stop && node tools/nx/remote-cache.mjs start',
       ];
+
+// The pid of the running cache server, or null. The pid file is only a hint (a restart outside `start`, or a reused pid, leaves it
+// stale): it counts when its pid is alive and its command line is our server; otherwise the server is the process listening on the
+// port. `commandOf(pid)` is a `ps` command line ('' for no such process); `listeners(port)` the pids listening there (both injectable).
+export const findServer = ({ pidText, port, commandOf, listeners }) => {
+  const hint = (pidText ?? '').trim();
+  if (/^\d+$/.test(hint) && serverScript(commandOf(hint))) return { pid: hint, source: 'pid file' };
+  for (const pid of listeners(port)) if (serverScript(commandOf(pid))) return { pid, source: `port ${port}` };
+  return null;
+};

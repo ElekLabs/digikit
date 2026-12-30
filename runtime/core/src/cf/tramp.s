@@ -33,6 +33,30 @@ dkrt_flush:
     bne.s   1b
 2:  rts
 
+/* void dkrt_zero_block(u32 block, u32 bytes): clear `bytes` rounded up to 16 from `block` (the hook at the exit of operator new, `memory/new_exit.rs`), 16 bytes per
+ * movem. Every block of the firmware's allocator is 16-byte aligned and a multiple of 16 bytes long (the buddy's smallest block is one 16-byte unit), so the rounding stays inside
+ * the block and nothing is written past it. `bytes` is more than 0 (the allocator executes `illegal` on 0). d0, d1, a0 and a1 are free; d2 and d3 are saved. */
+    .globl dkrt_zero_block
+dkrt_zero_block:
+    move.l  4(%sp),%a0
+    move.l  8(%sp),%d0
+    add.l   #15,%d0
+    lsr.l   #4,%d0
+    beq.s   2f
+    move.l  %d2,-(%sp)
+    move.l  %d3,-(%sp)
+    moveq   #0,%d1
+    moveq   #0,%d2
+    moveq   #0,%d3
+    suba.l  %a1,%a1
+1:  movem.l %d1-%d3/%a1,(%a0)
+    lea     16(%a0),%a0
+    subq.l  #1,%d0
+    bne.s   1b
+    move.l  (%sp)+,%d3
+    move.l  (%sp)+,%d2
+2:  rts
+
 /* u32 dkrt_irq_mask(void): status register to 0x2700, returns the old one. void dkrt_irq_restore(u32 sr). */
     .globl dkrt_irq_mask
 dkrt_irq_mask:

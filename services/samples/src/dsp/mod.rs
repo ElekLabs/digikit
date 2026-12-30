@@ -1,6 +1,6 @@
 //! Sample part of the DSP loader: the track-table record of a DSP section.
-use crate::table::PoolCell;
-use crate::tracks::Tracks;
+use crate::pool::table::PoolCell;
+use crate::pool::tracks::Tracks;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{in_sec, rd32le, DspSec, Job, FX_REC};
 use dkrt_abi::mem::rd32;

@@ -5,16 +5,16 @@
 // Two clients live here. `DkClient` wraps the wasm codec (the web page). `DkSession`, at the end of the file, is pure TypeScript:
 // the same framing and every command of the protocol (INFO, LIST, upload, DELETE, CLEAR, ABORT, MODULES, CAPACITY, READ, VERIFY, SELECT,
 // RESTART, LOG), with the numbers generated from sdk/sdk.toml (`gen_proto.ts`). The desktop app uses it (no wasm, no Python).
-import { be32, concat, hexOf } from './bytes.ts';
-import { parseBootReport, type DkBootReport } from './boot-report.ts';
+import { be32, concat, hexOf, u32 } from './bytes.ts';
+import { DkError, deviceError, statusName } from './dk-error.ts';
+import { bootLoading, parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
-import { decodeModulesPage, MODULES_FLAG, OLD_MODULES } from './modules-reply.ts';
+import { decodeModulesPage, MODULES_FLAG, OLD_MODULES, type ModuleSpace } from './modules-reply.ts';
 import {
   CAP as GCAP,
   CMD as GCMD,
-  LOAD_STATUS,
   LOG_KIND,
   MAX_CHUNK,
   PROTO_VERSION,
@@ -22,12 +22,11 @@ import {
   PEEK_MAX,
   SEL_CEIL,
   SERVICE_CMD,
-  STATUS as GSTATUS,
 } from './gen_proto.ts';
 import { parseLoads, parseLoadsPage, type ModuleState } from './loads.ts';
 import type { LoadFailure } from './runtime-log.ts';
 import { LogCursor } from './runtime-events.ts';
-import { BOOT_WAIT_MS, DEFAULT_HANG_MS, WALL_POLL_MS, poll, stuckGuard, wallClock, type Clock } from './waits.ts';
+import { BOOT_WAIT_MS, DEFAULT_STALLED_POLLS, WALL_POLL_MS, poll, stuckGuard, wallClock, type Clock } from './waits.ts';
 import { PROBE_EMULATED_MS } from './emu-clock.ts';
 import { parseHeapMonitorState } from './heap-monitor.ts';
 import { parseViewObserverState, type ViewObserverState } from './view-observer.ts';
@@ -38,6 +37,7 @@ import {
   type ParameterKey,
   type ParameterObserverState,
 } from './parameter-observer.ts';
+import { errorText } from '@digi/error-text';
 
 export interface DkInfo {
   protocol: number;
@@ -54,6 +54,8 @@ export interface DkEntry {
   /** The file's hash slot, hex (64 characters): the content hash, 4 bytes, then 28 zeros (`fileHashHex`); all zero for a folder. */
   hash: string;
 }
+/** An empty folder entry: LIST has no kind field, so a folder is size 0 with an all-zero hash. */
+export const isFolderEntry = (e: DkEntry): boolean => e.size === 0 && /^0*$/.test(e.hash);
 export interface DkReply {
   cmd: number;
   seq: number;
@@ -90,6 +92,13 @@ export interface DkTransport {
   recover?(): Promise<void>;
   /** Wait for host commands still completing after a cancelled request. */
   drain?(): Promise<void>;
+  /**
+   * Channel messages on this link, in order, each one whole and none inside a SysEx message of `send`. Ends when the link has taken them:
+   * how that is known is the link's own matter. A link that carries no channel messages leaves it out.
+   */
+  sendMidi?(messages: readonly Uint8Array[]): Promise<void>;
+  /** As `sendMidi`, for messages that only end sound and have no order among them: all are put on the wire at once. */
+  endMidi?(messages: readonly Uint8Array[]): Promise<void>;
   /** Let go of the link. */
   close?(): Promise<void>;
 }
@@ -161,21 +170,6 @@ export interface DspStats {
     overruns: number;
     rows: DspRow[];
   };
-}
-
-export class DkError extends Error {
-  kind: string;
-  /** The spec's status name (`E_FULL`) for a device error. */
-  status?: string;
-  freeBytes?: number;
-  /** The revision a module settings refusal carried. */
-  revision?: number;
-  constructor(j: { error: string; kind: string; status?: string; free_bytes?: number | null }) {
-    super(j.error);
-    this.kind = j.kind;
-    this.status = j.status;
-    this.freeBytes = j.free_bytes ?? undefined;
-  }
 }
 
 export const CMD = {
@@ -349,9 +343,11 @@ export const QUICK_TIMEOUT_MS = 1000;
 /**
  * A probe: `true` is one try of QUICK_TIMEOUT_MS; a number is one try with that wait in ms (a loaded host answers late). `{ signal, ms }` is one try that
  * the caller ends with `signal` (a harness that measures the wait in emulated time) and that waits `ms` of wall time at most (default: `this.timeoutMs`,
- * a guard for a dead link); an ended probe fails with a `timeout` error like any lost request, so a wait loop treats it as no answer.
+ * a guard for a dead link); an ended probe fails with a `timeout` error like any lost request, so a wait loop treats it as no answer. `optional`: a
+ * lost reply says nothing about the connection (`onLink`), as for a service command.
  */
-export type Quick = boolean | number | { signal: AbortSignal; ms?: number } | { timeoutMs: number; retries?: number };
+export type Quick =
+  boolean | number | { signal: AbortSignal; ms?: number } | { timeoutMs: number; retries?: number; optional?: boolean };
 
 /**
  * The wait of the first try of an INFO that finds out whether a runtime answers (`{ timeoutMs, retries }` of `Quick`): unlike the other probes, E_BUSY
@@ -405,7 +401,7 @@ export class DkClient {
           if (raw[6] === seq && (raw[5]! & 0x3f) === cmd) throw e;
           continue;
         }
-        if (r && r.seq === seq && r.cmd === cmd) return r;
+        if (r?.seq === seq && r.cmd === cmd) return r;
       }
     }
     throw new DkError({ error: 'no reply from the device', kind: 'timeout' });
@@ -634,31 +630,6 @@ export function splitMessages(stream: Uint8Array): { messages: Uint8Array[]; res
   }
 }
 
-const STATUS_NAMES = new Map<number, [string, string]>([
-  ...LOAD_STATUS.map(([c, n, t]) => [c, [n, t]] as [number, [string, string]]),
-  ...GSTATUS.map(([c, n, t]) => [c, [n, t]] as [number, [string, string]]),
-]);
-
-/** `E_NOFILE` for -59 (a protocol status wins over a load status with the same number: E_READ is both). */
-export function statusName(code: number): string {
-  return STATUS_NAMES.get(code)?.[0] ?? `status ${code}`;
-}
-
-/** A device status as an error: `what: E_NOFILE (that path is not in the store)`. */
-export function deviceError(what: string, status: number, body?: Uint8Array): DkError {
-  const [name, text] = STATUS_NAMES.get(status) ?? [`status ${status}`, ''];
-  let free: number | undefined;
-  if (name === 'E_FULL' && body && body.length >= 4) free = new DataView(body.buffer, body.byteOffset, 4).getUint32(0);
-  return new DkError({
-    error: `${what}: ${name}${text ? ` (${text})` : ''}`,
-    kind: 'device',
-    status: name,
-    free_bytes: free,
-  });
-}
-
-export const fmtVersion = (packed: number): string => `${packed >>> 16}.${(packed >>> 8) & 255}.${packed & 255}`;
-
 /**
  * The refusal counters of the card write guard (`core/card-guard`; INFO appends them after the card state): requests to the firmware's eMMC block write
  * and erase that lay outside the rows of their writer class were refused with the driver's out-of-range error. `last_*` describe the last refused request.
@@ -699,6 +670,9 @@ export interface DkInfoFull extends DkInfo {
   fw_id: string | null;
   /** The boot report when the resident core supplies it. */
   boot?: DkBootReport;
+  /** The range of the debug log as runtime 3 reported it; later runtimes send zeros (the LOG command has the range). */
+  log_oldest?: number;
+  log_newest?: number;
 }
 
 /** The LOGCFG state: the default log level, the level of each module record (0xff: the default), and whether the debug module is loaded (it always answers 1). */
@@ -706,6 +680,23 @@ export interface LogConfig {
   level: number;
   modules: number[];
   debug: boolean;
+}
+
+/** A LOG reply: the oldest and newest sequence number of the ring, a count, then 32 bytes per event. */
+export function parseLogPage(b: Uint8Array): [oldest: number, newest: number, events: DkLogEvent[]] {
+  const n = b[8]!;
+  const events: DkLogEvent[] = [];
+  for (let i = 0; i < n; i++) {
+    const at = 9 + 32 * i;
+    events.push({
+      seq: u32(b, at),
+      time: u32(b, at + 4),
+      kind: u16(b, at + 8),
+      flags: u16(b, at + 10),
+      args: [0, 1, 2, 3, 4].map((k) => u32(b, at + 12 + 4 * k)),
+    });
+  }
+  return [u32(b, 0), u32(b, 4), events];
 }
 
 function parseLogConfig(b: Uint8Array): LogConfig {
@@ -862,6 +853,8 @@ export interface DkSessionOptions {
    * fires after that much emulated time and a wall-time guard `ms` for a dead link. Unset (real hardware), `rpc` waits `timeoutMs` of wall time.
    */
   emulatedProbe?: EmulatedProbe;
+  /** The probes of the first stock request after a restart (default 30 tries of 1 s each): the stock service must answer one of them. */
+  rpcReady?: { tries: number; probeMs: number };
   /** Time source of `waitForBoot` and `waitForRestart` (default `wallClock`). A harness and `wb --emu` give `emulatedClock(status)`; a paused daemon gives a stepping clock. */
   clock?: Clock;
   /**
@@ -884,16 +877,16 @@ export interface BootWaitOptions {
   probeTimeoutMs?: number;
   /** Clock ms between rounds (default: the clock's `pollMs`: 100 emulated, 500 wall). */
   pollMs?: number;
-  /** Wall ms the clock may stand still before the wait fails (default DEFAULT_HANG_MS). */
-  hangMs?: number;
+  /** Readings in a row the clock may stand still before the wait fails (default DEFAULT_STALLED_POLLS). */
+  stalledPolls?: number;
   /**
    * `waitForBoot` only. 'ready' (default): end at FW_READY of the new boot. 'boot': end at its BOOT_START, for a test of a crash, a fault or the boot itself,
    * where the firmware may never reach its UI loop. `waitForRestart` always waits for 'ready'.
    */
   until?: 'boot' | 'ready';
-  /** Require fresh boot events. An INFO reply after a missed probe is insufficient. */
+  /** Judge the new boot from the INFO boot report alone, never from the debug log. An INFO reply after a missed probe is insufficient. */
   requireBootEvidence?: boolean;
-  /** The INFO boot report read before the restart: the baseline `requireBootEvidence` compares with when the device has no debug log. */
+  /** The INFO boot report read before the restart: the baseline `requireBootEvidence` compares with. */
   bootBefore?: DkBootReport;
 }
 
@@ -934,7 +927,6 @@ const STORE_COMMANDS = new Set<number>([
 ]);
 export const BUSY_RETRIES = 100;
 
-export const u32 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset + at, 4).getUint32(0);
 const u16 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset + at, 2).getUint16(0);
 const text = new TextEncoder();
 const cstr = (b: Uint8Array, at: number): [string, number] => {
@@ -1033,6 +1025,7 @@ export class DkSession {
   private chunk: number;
   private depth: number;
   private emulatedProbe: EmulatedProbe | undefined;
+  private rpcReady: { tries: number; probeMs: number };
   private sessionClock: Clock;
   private fileHashOk = false;
   /** The `caps` word of the last INFO (undefined before the first one): MODULES decodes by it without asking again. */
@@ -1041,6 +1034,8 @@ export class DkSession {
   private turn: Promise<unknown> = Promise.resolve();
   /** False from `restart()` until a stock MidiRpc request has been answered in the new boot (`waitRpcService`). */
   private rpcProven = true;
+  /** How many RESTARTs of this session the runtime accepted (the log check expects a new boot when a command adds one). */
+  restartsAsked = 0;
   /** Aborted by `cancelPending`: the requests made before it (waiting for a reply or for their turn) fail with kind `cancelled`. */
   private ctl = new AbortController();
   constructor(transport: DkTransport, options: DkSessionOptions = {}) {
@@ -1050,6 +1045,7 @@ export class DkSession {
     this.chunk = options.chunk ?? MAX_CHUNK;
     this.depth = Math.max(1, Math.floor(options.depth ?? transport.dataDepth ?? 1));
     this.emulatedProbe = options.emulatedProbe;
+    this.rpcReady = options.rpcReady ?? { tries: RPC_READY_TRIES, probeMs: RPC_READY_PROBE_MS };
     this.sessionClock = options.clock ?? wallClock;
     this.onLink = options.onLink;
   }
@@ -1089,6 +1085,43 @@ export class DkSession {
   }
 
   private rawPortHeld = false;
+  private midiTail: Promise<unknown> = Promise.resolve();
+  private midiPending = 0;
+
+  /**
+   * Channel messages to the target (notes, control changes; not SysEx) on the link of this session, in call order. They wait for no reply
+   * and take no turn between the requests. Refused (kind `cancelled`) while the link is reserved for raw traffic; what was sent before the
+   * reservation goes out first. A failed send reopens the link and is not repeated.
+   */
+  sendMidi(messages: readonly Uint8Array[]): Promise<void> {
+    return this.queueMidi(this.t.sendMidi, messages, false);
+  }
+
+  /**
+   * `sendMidi` for messages that only end sound (note off, pedal up), where order among them does not matter: with nothing queued before them
+   * they all leave at once, so they are out also when the page goes away right after.
+   */
+  endMidi(messages: readonly Uint8Array[]): Promise<void> {
+    return this.queueMidi(this.t.endMidi ?? this.t.sendMidi, messages, !this.midiPending && !!this.t.endMidi);
+  }
+
+  private queueMidi(send: DkTransport['sendMidi'], messages: readonly Uint8Array[], atOnce: boolean): Promise<void> {
+    if (this.rawPortHeld) return Promise.reject(cancelledError());
+    const t = this.t;
+    if (!send) return Promise.reject(new Error('This link carries no MIDI.'));
+    const run = async () => {
+      try {
+        await send.call(t, messages);
+      } catch (error) {
+        await t.recover?.().catch(() => {});
+        throw error;
+      }
+    };
+    const done = atOnce ? run() : this.midiTail.then(run);
+    this.midiPending++;
+    this.midiTail = done.catch(() => {}).then(() => void this.midiPending--);
+    return done;
+  }
 
   /** Reserve the link for raw firmware traffic. Queued exchanges finish before the handoff.
    * New session requests are cancelled until the owner releases the link. */
@@ -1100,6 +1133,7 @@ export class DkSession {
     };
     try {
       await this.turn;
+      await this.midiTail;
       await this.t.drain?.();
       return release;
     } catch (error) {
@@ -1237,9 +1271,9 @@ export class DkSession {
       if (!(failure instanceof DkError && failure.kind === 'cancelled'))
         this.onLink?.(
           false,
-          failure instanceof Error ? failure.message : String(failure),
+          errorText(failure),
           cmd === GCMD.INFO && failure instanceof DkError && failure.kind === 'timeout',
-          OPTIONAL_COMMANDS.has(cmd),
+          OPTIONAL_COMMANDS.has(cmd) || (timed?.optional ?? false),
         );
       throw failure;
     } finally {
@@ -1287,7 +1321,7 @@ export class DkSession {
           }
           if (!raw) break;
           const r = parseReply(raw);
-          if (r && r.seq === seq && r.cmd === cmd) {
+          if (r?.seq === seq && r.cmd === cmd) {
             if (!retryBusy || statusName(r.status) !== 'E_BUSY' || busy >= BUSY_RETRIES) return r;
             // the device's store is in use: the request did nothing; ask again shortly (not a timeout: it does not use up a retry)
             busy++;
@@ -1406,6 +1440,8 @@ export class DkSession {
       card_read_only: (flags & 4) !== 0,
       log_sink: (flags & 8) !== 0,
       fault_found: (flags & 16) !== 0,
+      log_oldest: b.length >= at + 9 + 8 ? u32(b, at + 9) : 0,
+      log_newest: b.length >= at + 9 + 8 ? u32(b, at + 13) : 0,
     };
     this.fileHashOk = hasCap(info, 'FILEHASH');
     this.lastCaps = caps;
@@ -1462,47 +1498,44 @@ export class DkSession {
   /** The loaded modules with their ranges, needed runtime versions and faults (MODULES, runtime 0.2.0, capability MODULES), every page. */
   async modules(quick: Quick = false): Promise<DkModule[]> {
     const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info(quick)).caps;
-    if (caps === null || ((caps >>> GCAP.MODULE_SECTIONS) & 1) === 0)
-      throw new DkError({ error: OLD_MODULES, kind: 'request' });
-    // a device with PAGED_LISTS has more than eight module records: ask for the kinds form, which lists all of them (the old form stops at eight)
-    const kinds = ((caps >>> GCAP.PAGED_LISTS) & 1) !== 0;
-    const flags = kinds ? MODULES_FLAG.KINDS : 0;
-    const out: DkModule[] = [];
-    let start = 0;
-    for (;;) {
-      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, flags), quick);
-      const { total, modules } = decodeModulesPage(b, caps, kinds);
-      for (const m of modules) {
-        out.push(m);
-        start = m.index + 1;
-      }
-      const n = modules.length;
-      if (out.length >= total || n === 0) return out;
-    }
+    return (await this.modulePages(caps, 0, quick)).modules;
   }
 
   /**
    * The loaded modules and the loaded services (MODULES with the services flag, capability SERVICE_LIST). `services` is `null` when the runtime does not list them: a host
-   * then cannot tell what runs. Every page is read.
+   * then cannot tell what runs. `total` is the number of listed records and `space` the free space the reply names. Every page is read.
    */
-  async loaded(quick: Quick = false): Promise<{ modules: DkModule[]; services: DkService[] | null }> {
+  async loaded(quick: Quick = false): Promise<{
+    modules: DkModule[];
+    services: DkService[] | null;
+    total: number;
+    space: ModuleSpace;
+  }> {
     const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info(quick)).caps;
-    if (caps === null || ((caps >>> GCAP.SERVICE_LIST) & 1) === 0)
-      return { modules: await this.modules(quick), services: null };
+    const listed = caps !== null && ((caps >>> GCAP.SERVICE_LIST) & 1) === 1;
+    const all = await this.modulePages(caps, listed ? MODULES_FLAG.SERVICES : 0, quick);
+    return listed ? all : { ...all, services: null };
+  }
+
+  /** Every page of MODULES; `flags` without the kinds bit, which this adds for a device with PAGED_LISTS. */
+  private async modulePages(caps: number | null, flags: number, quick: Quick) {
+    if (caps === null || ((caps >>> GCAP.MODULE_SECTIONS) & 1) === 0)
+      throw new DkError({ error: OLD_MODULES, kind: 'request' });
+    // a device with PAGED_LISTS has more than eight module records: ask for the kinds form, which lists all of them (the old form stops at eight)
     const kinds = ((caps >>> GCAP.PAGED_LISTS) & 1) !== 0;
-    const flags = MODULES_FLAG.SERVICES | (kinds ? MODULES_FLAG.KINDS : 0);
+    const bits = flags | (kinds ? MODULES_FLAG.KINDS : 0);
     const modules: DkModule[] = [];
     const services: DkService[] = [];
     let start = 0;
     for (;;) {
-      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, flags), quick);
+      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, bits), quick);
       const page = decodeModulesPage(b, caps, kinds);
       modules.push(...page.modules);
       services.push(...page.services);
       const last = [...page.modules, ...page.services].at(-1);
-      if (!last) return { modules, services };
+      if (!last || modules.length + services.length >= page.total)
+        return { modules, services, total: page.total, space: page.space };
       start = last.index + 1;
-      if (modules.length + services.length >= page.total) return { modules, services };
     }
   }
 
@@ -1603,6 +1636,7 @@ export class DkSession {
   /** RESTART: the reply comes first, then the device resets. See `waitForBoot`. */
   async restart(): Promise<void> {
     await this.ok(GCMD.RESTART, 'restart');
+    this.restartsAsked += 1;
     this.rpcProven = false;
   }
   /**
@@ -1648,11 +1682,22 @@ export class DkSession {
       op: b[7] ?? 0,
     };
   }
+  /**
+   * What tells a host that the device is no longer as it was read, from the RELOAD_STATE reply: `modules`, the change number of the module set
+   * (it moves on each load, unload and reload, whoever asked), and `blocks`, the audio block clock since the boot (1500 a second). `null` from a
+   * runtime that sends neither. One short try, and a lost reply says nothing about the connection: the caller asks again.
+   */
+  async changes(): Promise<{ modules: number; blocks: number } | null> {
+    const r = await this.request(GCMD.RELOAD_STATE, new Uint8Array(), { timeoutMs: 1000, optional: true });
+    if (r.status !== 0 || r.body.length < 16) return null;
+    const view = new DataView(r.body.buffer, r.body.byteOffset, r.body.byteLength);
+    return { modules: view.getUint32(8), blocks: view.getUint32(12) };
+  }
   /** Queue with `queue`, then `reloadState` on the session clock until the job ends: `{ result, unloaded }` (see `reloadState`). A job that does not end within `withinMs` rejects. */
   private async liveAndWait(
     queue: () => Promise<void>,
     what: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number },
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number },
   ): Promise<{ result: number; unloaded: boolean }> {
     await queue();
     const s = await poll(
@@ -1663,7 +1708,7 @@ export class DkSession {
         withinMs: opts.withinMs ?? 30_000,
         intervalMs: opts.pollMs ?? this.sessionClock.pollMs ?? WALL_POLL_MS,
         message: what,
-        hangMs: opts.hangMs,
+        stalledPolls: opts.stalledPolls,
       },
     );
     return { result: s.result, unloaded: s.unloaded };
@@ -1671,40 +1716,27 @@ export class DkSession {
   /** `reload`, then wait for the job: `{ result, unloaded }` (see `reloadState`). */
   async reloadAndWait(
     path: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number } = {},
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number } = {},
   ): Promise<{ result: number; unloaded: boolean }> {
     return this.liveAndWait(() => this.reload(path), `the reload of ${path}`, opts);
   }
   /** `load`, then wait for the job: `{ result, unloaded }`; a result of 0 means the module is loaded. */
   async loadAndWait(
     path: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number } = {},
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number } = {},
   ): Promise<{ result: number; unloaded: boolean }> {
     return this.liveAndWait(() => this.load(path), `the load of ${path}`, opts);
   }
   /** `unload`, then wait for the job: `{ result, unloaded }`; a result of 0 (with `unloaded`) means the module is not loaded any more. */
   async unloadAndWait(
     path: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number } = {},
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number } = {},
   ): Promise<{ result: number; unloaded: boolean }> {
     return this.liveAndWait(() => this.unload(path), `the unload of ${path}`, opts);
   }
   /** LOG (the debug module `digikit/debug`): events from `from` on (the log of this boot), `[oldest, newest, events]`. */
   async logPage(from: number, quick: Quick = false): Promise<[number, number, DkLogEvent[]]> {
-    const b = await this.ok(SERVICE_CMD.LOG, 'log', be32(from), quick);
-    const n = b[8]!;
-    const events: DkLogEvent[] = [];
-    for (let i = 0; i < n; i++) {
-      const at = 9 + 32 * i;
-      events.push({
-        seq: u32(b, at),
-        time: u32(b, at + 4),
-        kind: u16(b, at + 8),
-        flags: u16(b, at + 10),
-        args: [0, 1, 2, 3, 4].map((k) => u32(b, at + 12 + 4 * k)),
-      });
-    }
-    return [u32(b, 0), u32(b, 4), events];
+    return parseLogPage(await this.ok(SERVICE_CMD.LOG, 'log', be32(from), quick));
   }
   /**
    * PEEK (the debug module `digikit/debug`): `length` bytes of RAM from `addr`, inside the ranges of the device file (`[digikit] peek`); longer
@@ -1733,6 +1765,11 @@ export class DkSession {
     const b = await this.ok(SERVICE_CMD.SETUP, 'setup', Uint8Array.of(op, track, type), quick);
     if (b.length < 1) throw new DkError({ error: 'setup: malformed reply', kind: 'protocol' });
     return b[0]!;
+  }
+  /** The sampler of the debug module (`@digi/dk-session/sampler`): PROFILE_STATE ops 5 to 7, or PROFILE_READ with a body of 6 bytes. */
+  sampler(command: 'state' | 'read', body: Uint8Array, quick: Quick = false): Promise<Uint8Array> {
+    const cmd = command === 'read' ? SERVICE_CMD.PROFILE_READ : SERVICE_CMD.PROFILE_STATE;
+    return this.ok(cmd, 'sampler', body, quick);
   }
   /** PROFILE_STATE (debug module): get the state, start spans (with a trace for `startTrace`), stop, or reset. The reply includes the span clock ticks elapsed while running since reset. */
   async profileState(
@@ -1891,7 +1928,7 @@ export class DkSession {
         if (row >= st.rows) break;
         const kind = row < modules ? 'module' : row < modules + 3 ? 'phase' : 'poll';
         const index = kind === 'module' ? row : kind === 'phase' ? row - modules : row - modules - 3;
-        spans.push({ row, kind: kind as 'module' | 'phase' | 'poll', index, ...r });
+        spans.push({ row, kind: kind, index, ...r });
       }
     }
     return {
@@ -2030,7 +2067,7 @@ export class DkSession {
       }
     }
     const rank = (x: CardLogFile) => (x.kind === 'rolling' ? 0 : 1);
-    return out.sort((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
+    return out.toSorted((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
   }
   /** Every event of the log. */
   async readLog(quick: Quick = false): Promise<DkLogEvent[]> {
@@ -2108,8 +2145,27 @@ export class DkSession {
   rpc(type: number, payload: Uint8Array = new Uint8Array(), timeoutMs: number = this.timeoutMs): Promise<Uint8Array> {
     if (this.rawPortHeld) return Promise.reject(cancelledError());
     const next = this.turn.then(async () => {
-      if (!this.rpcProven) await this.waitRpcService();
+      if (!this.rpcProven) {
+        // a request that is not a readiness check goes out after the tries, as it would have: only `stockRpcReady` fails on a silent firmware
+        await this.waitRpcService().catch((e) => {
+          if (!(e instanceof DkError) || e.kind !== 'timeout') throw e;
+          this.rpcProven = true;
+        });
+      }
       return this.rpcOnce(type, payload, timeoutMs);
+    });
+    this.turn = next.catch(() => {});
+    return next;
+  }
+
+  /**
+   * Resolves once the stock MidiRpc service answers in this boot (at once when it already did), else fails with "the firmware did not answer after the
+   * restart". For a caller whose next step needs stock requests (the Samples tab after a restart).
+   */
+  stockRpcReady(): Promise<void> {
+    if (this.rawPortHeld) return Promise.reject(cancelledError());
+    const next = this.turn.then(async () => {
+      if (!this.rpcProven) await this.waitRpcService();
     });
     this.turn = next.catch(() => {});
     return next;
@@ -2118,19 +2174,20 @@ export class DkSession {
   /**
    * After `restart()` the digikit runtime answers while the firmware still shows its intro, and the stock MidiRpc service drops every request until the
    * intro ends (measured on the emulator: a first +Drive request after an install got no reply, the next one did). Before the first stock request of a
-   * boot, ask the read-only Screenshot until it answers, so a write is never the request that is lost. Gives up after `RPC_READY_TRIES` tries: the
-   * real request then goes out as it would have.
+   * boot, ask the read-only Screenshot until it answers, so a write is never the request that is lost. After `rpcReady.tries` unanswered tries it fails
+   * with "the firmware did not answer after the restart" and the session stays unproven: `rpc` then sends its request anyway, `stockRpcReady` reports it.
    */
   private async waitRpcService(): Promise<void> {
-    for (let i = 0; i < RPC_READY_TRIES; i++) {
+    for (let i = 0; i < this.rpcReady.tries; i++) {
       try {
-        await this.rpcOnce(RPC_SCREENSHOT, new Uint8Array(), RPC_READY_PROBE_MS);
-        break;
+        await this.rpcOnce(RPC_SCREENSHOT, new Uint8Array(), this.rpcReady.probeMs);
+        this.rpcProven = true;
+        return;
       } catch (e) {
         if (!(e instanceof DkError) || e.kind !== 'timeout') throw e;
       }
     }
-    this.rpcProven = true;
+    throw new DkError({ error: 'the firmware did not answer after the restart', kind: 'timeout' });
   }
 
   private async rpcOnce(type: number, payload: Uint8Array, timeoutMs: number): Promise<Uint8Array> {
@@ -2147,7 +2204,7 @@ export class DkSession {
         const raw = await abortable(this.t.recv(Math.max(1, left), stop), stop);
         if (!raw) break;
         const r = parseRpcReply(raw);
-        if (r && r[0] === type) return r[1].slice();
+        if (r?.[0] === type) return r[1].slice();
       } while ((left = deadline - Date.now()) > 0);
       throw lost();
     };
@@ -2229,12 +2286,12 @@ export class DkSession {
   }
 
   /**
-   * After `restart()`: wait until the device has booted again and its UI loop runs. With the debug module loaded a reboot is seen in the log: the old
+   * After `restart()`: wait until the device has booted again and its UI loop runs. With `opts.requireBootEvidence` (a restart or a flash: the runtime core alone decides, the debug module is developer-only and its log is never read) the INFO boot report must change and no module of the selection may still be loading, see below. Otherwise, with the debug module loaded a reboot is seen in the log: the old
    * boot's log holds the RESTART request (an UPLOAD event whose first argument is the command), the new boot's log starts with BOOT_START and never saw
    * it; then FW_READY (first UI-loop pass, the stock MidiRpc service answers). A runtime older than FW_READY logs only UI_FIRST: FW_READY_GRACE_MS of
    * clock time after UI_FIRST without FW_READY ends the wait. `opts.until: 'boot'` ends the wait at BOOT_START instead (a test of a crash, a fault or the boot itself). Without the
    * log (INFO has no LOG capability) the device is taken as booted when it answers again after a failed read (the port is silent while it resets); with
-   * `opts.requireBootEvidence` it must show a new boot in the INFO boot report instead (a changed counter, or the stable flag gone; an answer after a silent first probe
+   * `opts.requireBootEvidence`, on every device, it must show a new boot in the INFO boot report instead (a changed counter, or the stable flag gone; an answer after a silent first probe
    * counts when the report is not stable yet). Every request goes through `probe` (2 s emulated on the emulator, 1 s on hardware), so a request lost while the device resets costs one probe, not
    * `timeoutMs` of the session. Time is the session clock (`timeoutMs` in its ms; default `wallClock`).
    * `opts.signal` cancels the wait; `opts.stillBooting()` extends the deadline.
@@ -2261,7 +2318,7 @@ export class DkSession {
         intervalMs: opts.pollMs ?? this.sessionClock.pollMs ?? WALL_POLL_MS,
         message: 'MODULES after the restart',
         retry: (e) => !(e instanceof DkError && e.kind === 'cancelled'),
-        hangMs: opts.hangMs,
+        stalledPolls: opts.stalledPolls,
       },
     );
   }
@@ -2271,7 +2328,7 @@ export class DkSession {
     const pollMs = opts.pollMs ?? clock.pollMs ?? WALL_POLL_MS;
     const untilBoot = opts.until === 'boot';
     const quick: Quick = opts.probeTimeoutMs ?? true;
-    const stuck = stuckGuard('boot wait', opts.hangMs ?? DEFAULT_HANG_MS, clock);
+    const stuck = stuckGuard('boot wait', opts.stalledPolls ?? DEFAULT_STALLED_POLLS, clock);
     // The budget counts forward clock time only (as `poll` does): a clock that drops (a daemon restore) adds nothing and does not restart it.
     let elapsed = 0;
     let lastNow: number | undefined;
@@ -2297,7 +2354,7 @@ export class DkSession {
       if (elapsed >= timeoutMs) break;
       try {
         const info = await this.probe((q) => this.info(q), quick);
-        if (hasCap(info, 'LOG')) {
+        if (!opts.requireBootEvidence && hasCap(info, 'LOG')) {
           if (cursor === null) {
             cursor = new LogCursor(
               { logPage: (from, q) => this.logPage(from, q) },
@@ -2329,21 +2386,24 @@ export class DkSession {
             last = 'the new boot has not reached its UI loop';
           } else last = 'the old boot still runs';
         } else if (opts.requireBootEvidence) {
-          // Without the debug module the boot report of INFO is the evidence (counter, stable flag, boot level and selection sequence, see `bootChanged`).
+          // The boot report of INFO is the evidence (counter, stable flag, boot level and selection sequence, see `bootChanged`), with or without the debug module: the log is never read.
           const now = info.boot;
-          if (now === undefined) last = 'INFO answered without a boot log or a boot report';
+          if (now === undefined) last = 'INFO answered without a boot report';
           else if (before === undefined && !silent) {
             before = now;
             last = 'the old boot still runs';
-          } else if (before === undefined ? !now.stable : bootChanged(before, now)) return;
-          else last = 'the boot report did not change';
+          } else if (before === undefined ? !now.stable : bootChanged(before, now)) {
+            // the new boot is seen; its modules are in place once none of them still loads (a module with DSP code answers LOADING first)
+            if (!bootLoading(now)) return;
+            last = 'the modules of the new boot are still loading';
+          } else last = 'the boot report did not change';
         } else if (silent) return;
         else last = 'the old boot still runs';
       } catch (e) {
         if (e instanceof DkError && e.kind === 'cancelled') throw e;
         silent = true;
         if (e instanceof DkError && e.kind === 'device' && e.status === 'E_PROTO') throw e;
-        last = e instanceof Error ? e.message : String(e);
+        last = errorText(e);
         if (e instanceof DkError && e.kind === 'refused') throw e;
       }
       await clock.pause(pollMs);
@@ -2373,23 +2433,3 @@ function bootChanged(before: DkBootReport, now: DkBootReport): boolean {
 export const HEADER_BYTES = 0xa0;
 /** The most bytes one READ returns. */
 export { READ_MAX };
-
-/**
- * Has the device booted since its RESTART was answered? True: this log has no RESTART request (a new boot, with BOOT_START); false: the
- * old boot still runs or nothing booted. Throws `DkError` kind "refused" when the runtime refused the restart.
- */
-export function restarted(events: DkLogEvent[]): boolean {
-  let asked = false;
-  for (const e of events) {
-    if (e.kind === LOG_KIND.UPLOAD && e.args[0] === GCMD.RESTART) {
-      if ((e.flags & 1) !== 0 && e.args[1] !== 0)
-        throw new DkError({
-          error: `the runtime refused the restart (status ${e.args[1]! | 0}; a card transfer is in flight, try again)`,
-          kind: 'refused',
-        });
-      asked = true;
-    }
-  }
-  if (asked) return false;
-  return events.some((e) => e.kind === LOG_KIND.BOOT_START);
-}

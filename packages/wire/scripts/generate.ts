@@ -1,6 +1,6 @@
-// Writes src/gen/*_pb.ts (protobuf-es) for the schemas of tests/fixtures/wire: `patchkit wire descriptor` makes the descriptor set
+// Writes src/gen/*_pb.ts (protobuf-es) for the schemas of tests/fixtures/wire: `patchkit-tools wire descriptor` makes the descriptor set
 // (protox, no protoc), this script wraps it in a CodeGeneratorRequest and runs protoc-gen-es on it. No protoc or buf binary.
-// Usage: node scripts/generate.ts [--patchkit PATH]
+// Usage: node scripts/generate.ts [--patchkit-tools PATH]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,13 +10,13 @@ import { protocGenEs } from './protoc-es.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
-const flag = process.argv.indexOf('--patchkit');
-const patchkit = flag > 0 ? (process.argv[flag + 1] as string) : join(root, 'target/debug/patchkit');
+const flag = process.argv.indexOf('--patchkit-tools');
+const patchkitTools = flag > 0 ? process.argv[flag + 1] : join(root, 'target/debug/patchkit-tools');
 const proto = 'project_manager.proto';
 
 const dir = mkdtempSync(join(tmpdir(), 'wire-gen-'));
 const setFile = join(dir, 'set.bin');
-execFileSync(patchkit, [
+execFileSync(patchkitTools, [
   'wire',
   'descriptor',
   '--proto',

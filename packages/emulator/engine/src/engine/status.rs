@@ -23,9 +23,9 @@ impl Engine {
         self.loaded.as_ref().map(|l| {
             json!({
                 "base_sha256": l.base_sha,
-                "syx_sha256": firmware::sha256_hex(&l.current),
+                "syx_sha256": l.current.sha256(),
                 "card": l.card,
-                "injected": l.base.as_ref() != Some(&l.current),
+                "injected": l.base.as_deref() != Some(&*l.current),
                 "runtime": l.runtime_info,
             })
         })
@@ -99,13 +99,13 @@ impl Engine {
         let rejected =
             |m: String| EngineError::new(ErrorKind::FirmwareRejected, format!("runtime.maps: {m}"));
         let loaded = self.loaded.as_ref().ok_or_else(EngineError::no_firmware)?;
-        let sha = firmware::sha256_hex(&loaded.current);
+        let sha = loaded.current.sha256().to_string();
         if let Some((s, v)) = &self.maps_cache
             && *s == sha
         {
             return Ok(v.clone());
         }
-        let record = patchkit::verify::patch_record(&loaded.current)
+        let record = patchkit_apply::verify::patch_record(&loaded.current)
             .map_err(|e| rejected(e.to_string()))?
             .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;
         let root = runtime_patch::find_root(modules_dir.or(self.paths.repo_root.as_deref()))

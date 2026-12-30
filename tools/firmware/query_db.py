@@ -46,6 +46,11 @@ def short_image(name: str) -> str:
     return name[: -len("-emac")] if name.endswith("-emac") else name
 
 
+def release_of(image: str) -> str:
+    """The release of an image name: `st-1.42-peer-emac` -> `st-1.42`."""
+    return short_image(image).removesuffix("-peer")
+
+
 def parse_addr(text: str) -> int | None:
     t = text.strip().lower()
     if t.startswith("fun_") or t.startswith("lab_") or t.startswith("dat_"):

@@ -5,13 +5,13 @@
 //
 // Writes out/coverage/{rust,ts,py}.lcov and out/coverage/summary.md (docs/TESTING.md "Coverage"). `--project` names crates, Vitest
 // projects or (Python) a path fragment of the test files, e.g. `tests/devtools`. The level membership comes from
-// tools/nx/test-levels.mjs and the HERMETIC list of tools/nx/cargo.mjs (read-only). The Python run needs no dependency change:
+// tools/nx/test-levels.mjs and the crates of tools/nx/crate-config.mjs (read-only). The Python run needs no dependency change:
 // coverage.py and pytest-cov come from `uv run --with`.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARTIFACT_TESTS, HERMETIC } from '../nx/cargo.mjs';
+import { crates } from '../nx/crate-config.mjs';
 import { levelOfTarget, targetOfVitestProject } from '../nx/test-levels.mjs';
 import { readLcov, summarize } from './coverage-summary.mjs';
 
@@ -48,22 +48,27 @@ const picked = (names) => (opt.project.length ? names.filter((n) => opt.project.
 const sections = [];
 const failed = [];
 
-// Rust: one `cargo llvm-cov nextest --no-report` per crate, one report. The crates of the level are the HERMETIC ones (tests without
-// artifacts); the integration level runs the artifact tests of those crates (ARTIFACT_TESTS), plus any crate named by --project.
+// Rust: one `cargo llvm-cov nextest --no-report` per crate, one report. The crates of the level are those cached as a whole (tests without
+// artifacts); the integration level runs the artifact tests of those crates (`tests/artifact_*.rs`), plus any crate named by --project.
 const rust = () => {
   const level = opt.level;
-  const crates = level === 'test' ? Object.keys(HERMETIC) : Object.keys(ARTIFACT_TESTS);
-  const chosen = opt.project.length ? opt.project : crates;
+  const whole = crates().filter((c) => c.cached && !c.lib && c.hasTests());
+  const artifacts = Object.fromEntries(whole.filter((c) => c.artifacts()).map((c) => [c.name, c.artifacts()]));
+  const chosen = opt.project.length
+    ? opt.project
+    : level === 'test'
+      ? whole.map((c) => c.name)
+      : Object.keys(artifacts);
   const cov = (...a) => ['node', 'tools/nx/rust-env.mjs', '--', 'cargo', 'llvm-cov', ...a];
   const env = { CARGO_LLVM_COV_TARGET_DIR: join(ROOT, 'dist', 'cargo-llvm-cov') };
   const call = (label, a) => run(label, 'nice', ['-n', '10', ...cov(...a)], env);
   call('rust: clean', ['clean', '--workspace']);
   for (const name of chosen) {
     const filter =
-      level === 'integration' && ARTIFACT_TESTS[name]
-        ? ['-E', ARTIFACT_TESTS[name]]
-        : level === 'test' && ARTIFACT_TESTS[name]
-          ? ['-E', `not (${ARTIFACT_TESTS[name]})`]
+      level === 'integration' && artifacts[name]
+        ? ['-E', artifacts[name]]
+        : level === 'test' && artifacts[name]
+          ? ['-E', `not (${artifacts[name]})`]
           : [];
     if (!call(`rust: ${name}`, ['nextest', '-p', name, '--no-report', '--locked', '--offline', ...filter]))
       failed.push(`rust ${name}`);
@@ -81,7 +86,7 @@ const rust = () => {
   const files = readLcov(join(OUT, 'rust.lcov'), ROOT);
   const own = new Set(chosen);
   const projectOf = (f) => {
-    const hit = dirs.filter(([, d]) => f.startsWith(`${d}/`)).sort((a, b) => b[1].length - a[1].length)[0];
+    const hit = dirs.filter(([, d]) => f.startsWith(`${d}/`)).toSorted((a, b) => b[1].length - a[1].length)[0];
     if (!hit || f.includes('/tests/')) return undefined;
     return own.has(hit[0]) ? hit[0] : undefined;
   };
@@ -135,7 +140,7 @@ const ts = () => {
   if (!merged.length) return sections.push(`## TypeScript (${opt.level})\n\nno coverage produced\n`);
   const files = readLcov(tmp, ROOT);
   const dirOf = (f) =>
-    chosen.filter((p) => f.startsWith(`${p.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0]?.name;
+    chosen.filter((p) => f.startsWith(`${p.dir}/`)).toSorted((a, b) => b.dir.length - a.dir.length)[0]?.name;
   sections.push(summarize(`TypeScript (${opt.level})`, files, (f) => (f.includes('/tests/') ? undefined : dirOf(f))));
 };
 

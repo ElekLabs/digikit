@@ -154,6 +154,21 @@ impl BootRow {
             || self.step(STATE_UNLOADED, STATE_FAILED)
     }
 
+    /// The module's package is held until a restart. A row that had failed already says that now; any other goes FAILED by [`BootRow::taken_down`].
+    pub fn held(&mut self) {
+        if self.state == STATE_FAILED {
+            self.result = E_RELOAD_RETAINED;
+        }
+    }
+
+    /// A held package is gone after all: the module is not loaded and nothing asks for a restart.
+    pub fn released(&mut self) {
+        if self.state == STATE_FAILED && self.result == E_RELOAD_RETAINED {
+            self.state = STATE_UNLOADED;
+            self.result = OK;
+        }
+    }
+
     /// An unload took the module down: UNLOADED when it was ACTIVE. A row in any other state stays as it is (a module that failed stays failed, one that was still loading is
     /// settled by the report of its load).
     pub fn unloaded(&mut self) -> bool {

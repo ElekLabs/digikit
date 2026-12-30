@@ -36,7 +36,7 @@ for (const [device, byVersion] of Object.entries(flow)) {
     }
     const words = TRANSPORT_WORDS.map((name) => anchors.find((a) => a.name === name)?.addr);
     if (words.includes(undefined)) failures.push(`${file}: no ${TRANSPORT_WORDS.join(' or ')}`);
-    else if ([...words].sort().join() !== [...facts.transport_words].sort().join())
+    else if ([...words].toSorted().join() !== [...facts.transport_words].toSorted().join())
       failures.push(
         `project-flow.toml [${device}."${version}"] transport_words differ from ${file} (${words.map((w) => `0x${w.toString(16)}`).join(', ')})`,
       );

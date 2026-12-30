@@ -8,7 +8,7 @@
 //!
 //! Nothing here names a buffer, a state machine or a helper of the current layout, so the tests hold when store, writer and routes move into other files.
 //! The route table `dkrt_test_support::routes` is the one answer to "who serves this root"; `the_writer_routes_agree_with_the_route_table` here, the
-//! adapter's check in `storage_adapter.rs` and the samples service's check in `services/samples/src/tracks.rs` each hold one decider to it.
+//! adapter's check in `storage_adapter.rs` and the samples service's check in `services/samples/src/pool/tracks.rs` each hold one decider to it.
 //!
 //! Not covered: the DT2 firmware file system's directory listing and the +Drive adapter's own behaviour (the device tests and the adapter's tests have them).
 use crate::fake_platform::FakePlatform;
@@ -1271,13 +1271,13 @@ fn upload_op(tear: bool) {
     );
 }
 
-/// One SDK write of a new file: create, write, close.
-fn sdk_write_op(tear: bool) {
+/// One SDK write of a new file: create, write, close (after `prep` has set the card up).
+fn sdk_write_op(tear: bool, prep: &dyn Fn()) {
     let b = pattern(5000, 5);
     cut_sweep_of(
         tear,
         CutOp {
-            prep: &|| {},
+            prep,
             run: &|| sdk_put(STORE, "keep/b", &b, 0),
         },
     );
@@ -1295,8 +1295,8 @@ fn sdk_replace_op(tear: bool) {
     );
 }
 
-/// Three deferred files and one commit: all three files are in the table or none.
-fn sdk_batch_op(tear: bool) {
+/// Three deferred files and one commit: all three files are in the table or none (after `prep` has set the card up).
+fn sdk_batch_op(tear: bool, prep: &dyn Fn()) {
     let files = [
         ("keep/b1", pattern(1500, 7)),
         ("keep/b2", pattern(700, 3)),
@@ -1305,7 +1305,7 @@ fn sdk_batch_op(tear: bool) {
     cut_sweep_of(
         tear,
         CutOp {
-            prep: &|| {},
+            prep,
             run: &|| {
                 for (path, bytes) in &files {
                     let r = sdk_put(STORE, path, bytes, sf::FILE_DEFER);
@@ -1317,6 +1317,43 @@ fn sdk_batch_op(tear: bool) {
             },
         },
     );
+}
+
+/// A CLEAR whose commit is refused its first card write leaves the old store, and the pending files stay pending (not listed) and are committed afterwards.
+#[test]
+fn a_clear_whose_commit_is_cut_leaves_the_old_store_and_the_pending_files_pending() {
+    let _f = Fixture::new();
+    let (a, b) = (pattern(1500, 7), pattern(1500, 8));
+    assert_eq!(upload("old/a", &pattern(1200, 1)), OK);
+    let old = held();
+    assert_eq!(sdk_put(STORE, "p/a", &a, sf::FILE_DEFER), OK);
+    assert_eq!(sdk_put(STORE, "p/b", &b, sf::FILE_DEFER), OK);
+    // every card write from now on is refused (the count is at the cut)
+    unsafe {
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_WRITES), 1);
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 1);
+    }
+    assert_ne!(
+        clear_with(CLEAR_MAGIC),
+        OK,
+        "the CLEAR is refused its write"
+    );
+    unsafe { write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 0) };
+    assert_eq!(
+        held(),
+        old,
+        "the old store is intact, pending files not listed"
+    );
+    assert_eq!(
+        in_step(|| unsafe { sf::sdk_pending() }),
+        2,
+        "both still pending"
+    );
+    assert_eq!(in_step(|| unsafe { sf::sdk_commit() }), OK);
+    let h = held();
+    assert_eq!(h["p/a"], (1500, slot(&a)));
+    assert_eq!(h["p/b"], (1500, slot(&b)));
+    assert!(h.contains_key("old/a"), "the old file is still there");
 }
 
 #[test]
@@ -1331,12 +1368,12 @@ fn a_sector_torn_at_any_card_write_leaves_the_old_table_or_the_new_one() {
 
 #[test]
 fn an_sdk_write_cut_at_any_card_write_leaves_the_old_table_or_the_new_one() {
-    sdk_write_op(false);
+    sdk_write_op(false, &|| {});
 }
 
 #[test]
 fn an_sdk_write_with_a_sector_torn_at_any_card_write_leaves_the_old_table_or_the_new_one() {
-    sdk_write_op(true);
+    sdk_write_op(true, &|| {});
 }
 
 #[test]
@@ -1351,12 +1388,111 @@ fn an_sdk_replace_with_a_sector_torn_at_any_card_write_leaves_the_old_file_or_th
 
 #[test]
 fn a_batch_commit_cut_at_any_card_write_leaves_all_of_its_files_or_none() {
-    sdk_batch_op(false);
+    sdk_batch_op(false, &|| {});
 }
 
 #[test]
 fn a_batch_commit_with_a_sector_torn_at_any_card_write_leaves_all_of_its_files_or_none() {
-    sdk_batch_op(true);
+    sdk_batch_op(true, &|| {});
+}
+
+/// The card as a computer leaves it after a copy of the store: header A holds the store and header B is blank. A write must still leave the old store or the new one.
+fn header_b_blank() {
+    card(|c| {
+        c.sectors.remove(&(L.first + L.header_b()));
+    });
+    crate::store::test_forget_checked();
+}
+
+#[test]
+fn a_torn_sdk_write_on_a_card_with_only_header_a_leaves_the_old_store_or_the_new_one() {
+    sdk_write_op(true, &header_b_blank);
+}
+
+#[test]
+fn a_torn_batch_commit_on_a_card_with_only_header_a_leaves_all_of_its_files_or_none() {
+    sdk_batch_op(true, &header_b_blank);
+}
+
+/// Where the older header B sat (`sectors - 3` from the end of the area) and where a header holds its `seq` (offset 24, 4 bytes): docs/design/digikit-store.md,
+/// "A store written before 2026-10-25" and the header table. The runtime has no constant for either.
+const OLD_HEADER_B_FROM_END: u32 = 3;
+const HEADER_SEQ: core::ops::Range<usize> = 24..28;
+
+/// A card an older runtime left: header A holds the store, the old header B (a copy of A) sits at `sectors - 3`, today's header B is blank. Header A wins and nothing is
+/// lost (the files and the selection read as before); the first write repairs header B at today's place with the sequence number of A.
+#[test]
+fn an_old_header_b_at_the_end_reads_through_header_a_and_the_next_write_repairs_it() {
+    let _f = Fixture::new();
+    assert_eq!(upload("keep/a", &pattern(3000, 3)), OK);
+    unsafe { card_gate::check() };
+    let mut r = dkrt_sdk::sel::Record::empty();
+    r.count = 1;
+    r.paths[0][..9].copy_from_slice(b"keep/a.dk");
+    assert_eq!(unsafe { crate::selection::update(r, 0, false) }, OK);
+    let old_header = card(|c| c.sectors[&L.first]);
+    let old_b = L.first + L.sectors - OLD_HEADER_B_FROM_END;
+    card(|c| {
+        c.sectors.remove(&(L.first + L.header_b()));
+        c.sectors.insert(old_b, old_header);
+    });
+    crate::store::test_forget_checked();
+    let before = held();
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        ["keep/a"],
+        "the store of header A is read"
+    );
+    assert_eq!(verify_cmd("keep/a", None), (OK, before["keep/a"].1));
+    let [sel_a, _] = selection_copies();
+    assert_eq!(
+        &sel_a.expect("the selection copy is valid").paths[0][..9],
+        b"keep/a.dk",
+        "the selection is kept"
+    );
+    assert_eq!(
+        card(|c| c.sectors.get(&(L.first + L.header_b())).copied()),
+        None,
+        "reading wrote nothing to header B"
+    );
+    // the very first card write of an upload is that repair: cut right after it, header B is there already, before any data or table is written
+    unsafe {
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_WRITES), 0);
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 1);
+    }
+    assert_ne!(
+        upload("t.bin", &pattern(768, 3)),
+        OK,
+        "the upload is refused its second write"
+    );
+    unsafe { rest() };
+    let (ha, hb) = card(|c| (c.sectors[&L.first], c.sectors[&(L.first + L.header_b())]));
+    assert_eq!(
+        (&hb[..4], &hb[HEADER_SEQ]),
+        (&dkrt_sdk::store::MAGIC.to_be_bytes()[..], &ha[HEADER_SEQ]),
+        "the first write repaired header B"
+    );
+    assert_eq!(
+        held().keys().collect::<Vec<_>>(),
+        ["keep/a"],
+        "nothing else changed"
+    );
+    assert_eq!(upload("t.bin", &pattern(768, 3)), OK);
+    let (ha, hb) = card(|c| (c.sectors[&L.first], c.sectors[&(L.first + L.header_b())]));
+    assert_eq!(
+        &hb[..4],
+        &dkrt_sdk::store::MAGIC.to_be_bytes(),
+        "header B is back at today's place"
+    );
+    assert_eq!(
+        &hb[HEADER_SEQ], &ha[HEADER_SEQ],
+        "a header of the same sequence number as A"
+    );
+    assert_eq!(
+        held().keys().collect::<Vec<_>>(),
+        ["keep/a", "t.bin"],
+        "both files are listed"
+    );
 }
 
 // ---- the Storage contract table against the real store -----------------------------------------------------------------------------------
@@ -1589,7 +1725,7 @@ fn a_dn2_sample_read_goes_to_the_store_and_never_to_the_firmware_file_system() {
 // ---- one lister -----------------------------------------------------------------------------------------------------------------------
 
 /// The same folder through every lister of the table: the SysEx LIST, the runtime's `store::list` (which the module scan and the loader's provider search
-/// use), and the `Storage` listing. The module scan (`dkrt_scan`) calls `store::list` too; dkrt_scan segfaults on the host (cause not found); covered again when RS-S S2b replaces the listers with one. Files with a path that fits 63 bytes and at least one byte are what all of them give, so that is the
+/// use), and the `Storage` listing. The module scan (`dkrt_scan`) calls `store::list` too (`package/scan/list_assembly_tests.rs` runs it over a small store). Files with a path that fits 63 bytes and at least one byte are what all of them give, so that is the
 /// folder here.
 #[test]
 fn every_lister_gives_the_same_entries_for_the_same_folder() {
@@ -1647,7 +1783,7 @@ fn every_lister_gives_the_same_entries_for_the_same_folder() {
     // 3: the loader's provider search lists through the same call
     let mut out2 = unsafe { core::mem::zeroed::<[DkrtStoreEntry; 8]>() };
     let n2 = unsafe {
-        crate::package::loader::discover::Cards::list(
+        crate::package::loader::cards::Cards::list(
             &mut crate::package::loader::RealImages,
             b"modules/\0".as_ptr(),
             out2.as_mut_ptr(),
@@ -1734,4 +1870,91 @@ fn store_find_gives_the_error_of_a_busy_store_and_not_a_missing_file() {
     sw::unlock();
     assert_eq!(r, dkrt_sdk::E_BUSY);
     assert_eq!(find_module("a-x.dkm").0 as usize, "modules/m/a-x.dkm".len());
+}
+
+/// Header A torn or blank and header B unreadable: a card read error, not "no store". Nothing is written, and the settings store is off for this boot.
+#[test]
+fn an_unreadable_header_b_beside_an_unusable_a_is_a_read_error_and_nothing_is_written() {
+    let hb = L.first + L.header_b();
+    for a in [torn_header(), [0u8; 512]] {
+        for check in [false, true] {
+            let _f = Fixture::new();
+            card(|c| {
+                c.sectors.insert(L.first, a);
+                c.bad_reads.push(hb);
+            });
+            unsafe {
+                if check {
+                    card_gate::check();
+                }
+                let mut list = [const { unsafe { core::mem::zeroed::<DkrtStoreEntry>() } }; 4];
+                assert_eq!(
+                    crate::store::list(b"modules/\0".as_ptr(), list.as_mut_ptr(), 4),
+                    dkrt_sdk::E_READ
+                );
+                assert!(matches!(
+                    crate::store::find(b"modules/a.dkm\0".as_ptr()),
+                    Err(dkrt_sdk::E_READ)
+                ));
+                // a card with nothing of ours and a sector that cannot be read is not ours to write; before the check it is refused for its store
+                let refused = if check { p::E_INUSE } else { p::E_NOSTORE };
+                assert_eq!(
+                    begin("modules/a.dkm", 1000, slot(&pattern(1000, 3))),
+                    refused
+                );
+                *addr_of_mut!(crate::settings::DKRT_SET) = crate::settings::State::INITIAL;
+                crate::settings::load();
+                assert!(crate::settings::is_off());
+                assert_eq!(crate::settings::flush(), dkrt_sdk::proto::E_SET_OFF);
+            }
+            assert_eq!(card(|c| c.writes), 0, "nothing reached the card");
+        }
+    }
+}
+
+/// A fresh card where header B cannot be read once: the upload is refused and writes nothing, and the next try works.
+#[test]
+fn a_fresh_card_with_one_failed_read_of_header_b_refuses_one_upload_and_takes_the_next() {
+    let _f = Fixture::new();
+    unsafe { card_gate::check() };
+    let sha = slot(&pattern(1000, 3));
+    card(|c| {
+        c.bad_reads.push(L.first + L.header_b());
+        c.writes = 0;
+    });
+    assert_eq!(begin("modules/a.dkm", 1000, sha), p::E_NOSTORE);
+    assert_eq!(card(|c| c.writes), 0, "nothing reached the card");
+    card(|c| c.bad_reads.clear());
+    assert_eq!(begin("modules/a.dkm", 1000, sha), OK);
+}
+
+/// `dkm_store_has` of a NUL ended path.
+fn store_has(path: &str) -> i32 {
+    unsafe { crate::package::scan::dkm_store_has(zpath(path).as_ptr()) }
+}
+
+#[test]
+fn dkm_store_has_says_not_found_only_of_a_file_the_store_does_not_have() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    assert_eq!(store_has("modules/a.dkm"), OK);
+    assert_eq!(store_has("modules/b.dkm"), dkrt_sdk::E_NOT_FOUND);
+}
+
+#[test]
+fn dkm_store_has_gives_the_error_of_a_busy_store() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    assert!(sw::try_lock(), "the store lock is free");
+    let r = store_has("modules/a.dkm");
+    sw::unlock();
+    assert_eq!(r, dkrt_sdk::E_BUSY);
+}
+
+#[test]
+fn dkm_store_has_gives_the_error_of_a_card_it_cannot_read() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    card(|c| c.bad_reads = (L.first..L.first + L.sectors).collect());
+    assert_eq!(store_has("modules/a.dkm"), dkrt_sdk::E_READ);
 }

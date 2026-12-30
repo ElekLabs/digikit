@@ -3,7 +3,6 @@ use super::*;
 use crate::dlog::{self, Ev};
 use crate::package::lifecycle::stem_hash;
 use crate::package::refusal_detail::*;
-use crate::test_lock::LOCK;
 use dkrt_lifecycle::{Phase, Step};
 
 static mut SEEN: std::vec::Vec<Ev> = std::vec::Vec::new();
@@ -29,10 +28,12 @@ fn events_of(s: &mut Script, op: u32) -> (std::vec::Vec<(u32, u32, i32)>, std::v
 
 /// The events of one job over `s`.
 fn run_events(s: &mut Script, op: u32) -> std::vec::Vec<Ev> {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         (*core::ptr::addr_of_mut!(SEEN)).clear();
-        dlog::dk_debug_log_sink_set(keep as *const () as usize as *mut u8, core::ptr::null_mut());
+        dlog::dk_debug_log_sink_set(
+            crate::test_lock::code_word(keep as *const ()) as *mut u8,
+            core::ptr::null_mut(),
+        );
         let mut j = Job::new();
         assert_eq!(j.queue(s, op, PATH.as_ptr()), OK);
         let mut n = 0;

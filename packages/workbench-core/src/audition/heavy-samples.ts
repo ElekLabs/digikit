@@ -78,7 +78,7 @@ export function heavyPlan(spec: HeavySpec = HEAVY_DEFAULT): HeavyItem[] {
     const tones = kind === 'chord' ? CHORD.map((r) => root * r) : [root];
     const noiseSeed = Math.floor(rnd() * 0xffffffff) | 1;
     const name = `h${String(i).padStart(3, '0')}-${kind}-${channels === 1 ? 'm' : 's'}`;
-    const item: HeavyItem = { name, kind, channels: channels as 1 | 2, frames, tones, noiseSeed };
+    const item: HeavyItem = { name, kind, channels: channels, frames, tones, noiseSeed };
     items.push(item);
     rest -= pcmBytes(item);
   }

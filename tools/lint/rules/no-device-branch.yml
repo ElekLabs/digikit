@@ -1,0 +1,132 @@
+# Code takes device facts from `devices/*.toml` and branches on `[capabilities]`, never on a device name (docs/design/device-data.md). These rules
+# find the branch itself: a comparison with a device id or name (`device === 'dt2'`), and a `case` or `match` arm on one. Naming a device in prose,
+# a table, a type or a test is no branch and passes. One rule per language, as ast-grep has one language per rule. A new device in `devices/` adds
+# its id and name word to each `regex`.
+#
+# Not in scope: tests, the test kits and preview mocks (they pin a device on purpose) and tools/ (analysis of one firmware).
+# The files at the end of the Rust rule's `ignores` branched on a device before the rule existed: remove a file from the list when it is fixed, add none.
+id: no-device-branch-ts
+language: TypeScript
+severity: error
+message: Code branches on a device name; branch on a capability of the device profile (devices/*.toml, docs/design/device-data.md).
+files:
+  - 'apps/**/*.ts'
+  - 'packages/**/*.ts'
+  - 'runtime/**/*.ts'
+  - 'services/**/*.ts'
+  - 'sdk/**/*.ts'
+  - 'modules/**/*.ts'
+ignores:
+  - '**/node_modules/**'
+  - '**/tests/**'
+  - '**/*.test.*'
+  - 'packages/test-support/**'
+  - 'packages/sharc-rig-kit/**'
+  - 'apps/desktop/ui/preview/**'
+rule:
+  any:
+    - kind: binary_expression
+      all:
+        - has: { field: operator, regex: '^[!=]==?$' }
+        - has: { kind: string, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$' }
+    - kind: switch_case
+      has: { field: value, kind: string, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$' }
+---
+id: no-device-branch-tsx
+language: Tsx
+severity: error
+message: Code branches on a device name; branch on a capability of the device profile (devices/*.toml, docs/design/device-data.md).
+files:
+  - 'apps/**/*.tsx'
+  - 'packages/**/*.tsx'
+  - 'runtime/**/*.tsx'
+  - 'services/**/*.tsx'
+  - 'sdk/**/*.tsx'
+  - 'modules/**/*.tsx'
+ignores:
+  - '**/node_modules/**'
+  - '**/tests/**'
+  - '**/*.test.*'
+  - 'packages/test-support/**'
+  - 'packages/sharc-rig-kit/**'
+  - 'apps/desktop/ui/preview/**'
+rule:
+  any:
+    - kind: binary_expression
+      all:
+        - has: { field: operator, regex: '^[!=]==?$' }
+        - has: { kind: string, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$' }
+    - kind: switch_case
+      has: { field: value, kind: string, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$' }
+---
+id: no-device-branch-js
+language: JavaScript
+severity: error
+message: Code branches on a device name; branch on a capability of the device profile (devices/*.toml, docs/design/device-data.md).
+files:
+  - 'apps/**/*.mjs'
+  - 'apps/**/*.js'
+  - 'packages/**/*.mjs'
+  - 'packages/**/*.js'
+  - 'runtime/**/*.mjs'
+  - 'runtime/**/*.js'
+  - 'services/**/*.mjs'
+  - 'services/**/*.js'
+  - 'sdk/**/*.mjs'
+  - 'sdk/**/*.js'
+  - 'modules/**/*.mjs'
+  - 'modules/**/*.js'
+ignores:
+  - '**/node_modules/**'
+  - '**/tests/**'
+  - '**/*.test.*'
+  - 'packages/test-support/**'
+  - 'packages/sharc-rig-kit/**'
+  - 'apps/desktop/ui/preview/**'
+rule:
+  any:
+    - kind: binary_expression
+      all:
+        - has: { field: operator, regex: '^[!=]==?$' }
+        - has: { kind: string, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$' }
+    - kind: switch_case
+      has: { field: value, kind: string, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$' }
+---
+id: no-device-branch-rust
+language: Rust
+severity: error
+message: Code branches on a device name; branch on a capability of the device profile (devices/*.toml, docs/design/device-data.md).
+files:
+  - 'apps/**/*.rs'
+  - 'packages/**/*.rs'
+  - 'runtime/**/*.rs'
+  - 'services/**/*.rs'
+  - 'sdk/**/*.rs'
+  - 'modules/**/*.rs'
+ignores:
+  - '**/node_modules/**'
+  - '**/tests/**'
+  - '**/tests.rs'
+  - 'packages/test-support/**'
+  - 'packages/sharc-rig-kit/**'
+  - 'apps/desktop/ui/preview/**'
+  # branched on a device before the rule existed
+  - 'apps/desktop/src-tauri/src/audio_inputs.rs'
+  - 'packages/emulator/engine/src/cards.rs'
+  - 'packages/emulator/engine/src/engine/load/default_card.rs'
+  - 'packages/emulator/plusdrive/src/bin/plusdrive.rs'
+  - 'packages/emulator/sharc-peer/src/dsp_core.rs'
+  - 'packages/patchkit-module/src/dkmsynth.rs'
+rule:
+  any:
+    - kind: binary_expression
+      all:
+        - has: { field: operator, regex: '^[!=]=$' }
+        - has: { kind: string_literal, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$' }
+    - kind: match_pattern
+      has: { kind: string_literal, regex: '(?i)^.(dt2|dn2|st|digitakt|digitone|syntakt)( (ii|2))?.$', stopBy: end }
+  not:
+    inside:
+      kind: mod_item
+      has: { field: name, regex: '^tests$' }
+      stopBy: end

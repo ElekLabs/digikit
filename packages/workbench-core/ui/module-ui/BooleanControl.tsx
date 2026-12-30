@@ -1,6 +1,6 @@
 import type { BooleanSetting } from '@digi/module-ui';
 import { Switch } from '@digi/module-ui/ui';
-import type { SettingFieldModel } from './setting-field-model';
+import type { SettingFieldModel } from './setting-field-model.ts';
 
 /** The switch of a boolean setting; its label is the row's. */
 export default function BooleanControl(props: { field: BooleanSetting; model: SettingFieldModel }) {

@@ -38,21 +38,59 @@ static int ctx_token, files_token, ub_token, sl_token;
 
 /* allocators: the largest block each gives (the arena is small, the firmware's allocator large) */
 static u32 arena_max, fw_max;
+/* what each allocator holds: a free must go to the allocator that gave the block */
+typedef struct {
+    void *p[8];
+    u32 size[8];
+    int asked; /* calls, answered or not */
+} heap_t;
+static heap_t arena, fw;
+static void *heap_take(heap_t *h, u32 max, u32 size)
+{
+    h->asked++;
+    if (size > max)
+        return NULL;
+    for (int i = 0; i < 8; i++)
+        if (!h->p[i]) {
+            h->size[i] = size;
+            return h->p[i] = aligned_alloc(16, (size + 15u) & ~15u);
+        }
+    CHECK(!"too many live blocks");
+    return NULL;
+}
+static void heap_give(heap_t *h, void *p)
+{
+    for (int i = 0; i < 8; i++)
+        if (p && h->p[i] == p) {
+            h->p[i] = NULL;
+            h->size[i] = 0;
+            free(p);
+            return;
+        }
+    CHECK(!"a free of a block that this allocator did not give");
+}
+static u32 heap_bytes(const heap_t *h)
+{
+    u32 n = 0;
+    for (int i = 0; i < 8; i++)
+        n += h->size[i];
+    return n;
+}
 void *dk_alloc(uint32_t size)
 {
-    return size <= arena_max ? aligned_alloc(16, (size + 15u) & ~15u) : NULL;
+    return heap_take(&arena, arena_max, size);
 }
 void dk_free(void *p)
 {
-    free(p);
+    heap_give(&arena, p);
 }
 void *dk_fw_alloc(uint32_t size)
 {
-    return size <= fw_max ? aligned_alloc(16, (size + 15u) & ~15u) : NULL;
+    return heap_take(&fw, fw_max, size);
 }
 void dk_fw_free(void *p)
 {
-    free(p);
+    heap_give(&fw, p);
 }
 uint32_t dk_time_blocks(void)
 {
@@ -871,7 +909,7 @@ static void case_the_staging_buffer_gives_the_file_its_bytes_at_every_size(void)
             if (pid == 0) {
                 fresh();
                 u32 size = sizes[s];
-                /* tier 0: the reservation of 1 MiB (the firmware allocator); 1: only 256 KiB can be had; 2: only the arena's small blocks; 3: no buffer at all */
+                /* tier 0: the reservation of 1 MiB (the firmware heap); 1: only 256 KiB can be had; 2: only the arena's small blocks; 3: no buffer at all */
                 if (tier == 1)
                     fw_max = 256u << 10;
                 if (tier == 2) {
@@ -910,6 +948,51 @@ static void case_the_staging_buffer_gives_the_file_its_bytes_at_every_size(void)
                 failed = 1;
             }
         }
+    }
+}
+
+/* The large block comes from the firmware heap; the module arena, which other modules load into, is the second choice. */
+static void case_the_staging_buffer_leaves_the_arena_to_modules_while_the_heap_gives(void)
+{
+    for (int heap_refuses = 0; heap_refuses < 2; heap_refuses++) {
+        const heap_t *gives = heap_refuses ? &arena : &fw, *other = heap_refuses ? &fw : &arena;
+        /* the session's reservation: taken at the enable, freed when the session ends */
+        fresh();
+        arena_max = 2u << 20;
+        fw_max = heap_refuses ? 0 : 8u << 20;
+        arena.asked = 0;
+        run();
+        CHECK(res_raw != NULL);
+        CHECK_EQ(res_cap, ACC_BIG);
+        CHECK_EQ(res_fw, !heap_refuses);
+        CHECK_EQ(heap_bytes(gives), ACC_BIG);
+        CHECK_EQ(heap_bytes(other), 0);
+        if (!heap_refuses)
+            CHECK_EQ(arena.asked, 0);
+        bulk_state |= DK_USB_BULK_WRONG_MODE;
+        run();
+        now_blocks += WRONG_MODE_BLOCKS;
+        run();
+        CHECK(res_raw == NULL);
+        CHECK_EQ(heap_bytes(&arena) + heap_bytes(&fw), 0);
+        bulk_state &= ~DK_USB_BULK_WRONG_MODE;
+        /* a file's own buffer (no reservation could be had at the enable): freed at END */
+        u32 a = arena_max, f = fw_max;
+        arena_max = fw_max = 0;
+        run();
+        CHECK(res_raw == NULL);
+        arena_max = a;
+        fw_max = f;
+        make_pattern(1u << 20);
+        transfer(big, begin_frame(big, 1, 0, 1u << 20, NULL));
+        run();
+        CHECK_EQ(acc_cap, ACC_BIG);
+        CHECK_EQ(acc_fw, !heap_refuses);
+        CHECK_EQ(heap_bytes(gives), ACC_BIG);
+        CHECK_EQ(heap_bytes(other), 0);
+        send_frame(CMD_ABORT, 2, NULL, 0);
+        run();
+        CHECK_EQ(heap_bytes(&arena) + heap_bytes(&fw), 0);
     }
 }
 
@@ -1159,6 +1242,7 @@ int main(int argc, char **argv)
     RUN(case_a_bad_request_is_answered_in_every_state);
     RUN(case_a_new_begin_aborts_the_open_file);
     RUN(case_the_staging_buffer_gives_the_file_its_bytes_at_every_size);
+    RUN(case_the_staging_buffer_leaves_the_arena_to_modules_while_the_heap_gives);
     RUN(case_abort_and_a_bus_reset_drop_the_file_and_free_the_buffer);
     RUN(case_a_busy_store_is_retried_and_then_reported);
     RUN(case_an_idle_session_ends_with_state_and_no_stray_write);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { at } from '../testing/at.ts';
 import {
   addJob,
   emptyJobs,
@@ -25,7 +26,7 @@ describe('jobs', () => {
     expect(updateJob(first.state, first.id, { progress: 0.5, detail: '1/2' })).toBe(first.state);
     const changed = updateJob(first.state, first.id, { progress: 0.6 });
     expect(changed).not.toBe(first.state);
-    expect(changed.list[0].progress).toBe(0.6);
+    expect(at(changed.list, 0).progress).toBe(0.6);
   });
 });
 
@@ -35,17 +36,17 @@ describe('syncController', () => {
     const own = addJob(emptyJobs(), { group: 'emulator', label: 'Load' }, 1)!;
     const next = syncController(own.state, { kind: 'boot', wall_seconds: 2, phase: 'dsp', progress: 0.5 }, 2, cancel);
     expect(next.list).toHaveLength(1);
-    expect(next.list[0]).toMatchObject({ id: own.id, progress: 0.5, detail: 'dsp' });
-    expect(next.list[0].external).toBeUndefined();
+    expect(at(next.list, 0)).toMatchObject({ id: own.id, progress: 0.5, detail: 'dsp' });
+    expect(at(next.list, 0).external).toBeUndefined();
   });
   it('shows a controller job as an external job and updates it', () => {
     const job = { kind: 'card', wall_seconds: 1, phase: 'copy', progress: 0.1 };
     const a = syncController(emptyJobs(), job, 5, cancel);
     expect(a.list).toHaveLength(1);
-    expect(a.list[0]).toMatchObject({ external: true, label: controllerLabel(job), progress: 0.1, cancel });
+    expect(at(a.list, 0)).toMatchObject({ external: true, label: controllerLabel(job), progress: 0.1, cancel });
     const b = syncController(a, { ...job, progress: 0.7 }, 6, cancel);
     expect(b.list).toHaveLength(1);
-    expect(b.list[0]).toMatchObject({ id: a.list[0].id, progress: 0.7 });
+    expect(at(b.list, 0)).toMatchObject({ id: at(a.list, 0).id, progress: 0.7 });
   });
   it('removes the external job when the controller has none and keeps an own job', () => {
     const ext = syncController(emptyJobs(), { kind: 'boot', wall_seconds: 1 }, 1, cancel);

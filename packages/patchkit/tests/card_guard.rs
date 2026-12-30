@@ -6,12 +6,14 @@ use patchkit::module::Library;
 use patchkit::port::Registry;
 use std::path::PathBuf;
 
+mod common;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn image() -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware/Syntakt_OS1.42.syx")).ok()
+    patchkit::test_input::stock_image(&root(), "Syntakt_OS1.42.syx")
 }
 
 /// A symbol of the plan by module id and name; the version of the module is not part of the lookup.
@@ -36,7 +38,7 @@ fn registry() -> Registry {
 
 /// The plan of a patched image as JSON (the fields of `Plan`; a stable record of what was installed where).
 fn plan_of(raw: &[u8], set: &str) -> serde_json::Value {
-    let lib = Library::scan_repo_or_skip(&root()).expect("the library");
+    let lib = common::library::committed_repo();
     let st = patchkit::devdata::all()
         .iter()
         .find(|d| d.short == "st")
@@ -51,9 +53,6 @@ fn plan_of(raw: &[u8], set: &str) -> serde_json::Value {
 fn the_entry_hooks_are_installed_at_the_firmware_entries_with_their_displaced_instructions_and_tails()
  {
     let Some(raw) = image() else { return };
-    if Library::scan_repo_or_skip(&root()).is_none() {
-        return;
-    }
     for set in ["device", "emulator"] {
         let plan = plan_of(&raw, set);
         let hooks = plan["hooks"].as_array().unwrap();
@@ -160,9 +159,7 @@ fn the_entry_hooks_are_installed_at_the_firmware_entries_with_their_displaced_in
 #[test]
 fn a_set_with_the_runtime_and_without_the_guard_is_refused_by_apply() {
     let Some(raw) = image() else { return };
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let reg = registry();
     let st = patchkit::devdata::all()
         .iter()
@@ -228,6 +225,8 @@ fn the_runtime_only_info_entry_matches_the_stock_firmware_port_file() {
     let port = reg.find(&stock_hash).unwrap();
     let texts = patchkit::fwgen::fw_texts(&root()).unwrap();
     let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let takes = patchkit::service_takes::read(&root()).unwrap();
+    patchkit::portfile::check_decls(&reg, &decls, &takes, false).unwrap();
     let port_data = patchkit::portfile::build_data(&reg, port, &decls, false).unwrap();
     let port_file = patchkit::portfile::pack(&port_data).unwrap();
     let port_id = patchkit::portfile::parse(&port_file).unwrap().fw_id;

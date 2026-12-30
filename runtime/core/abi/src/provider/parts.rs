@@ -13,12 +13,12 @@ use dkrt_sdk::fault::DIAG_WORDS;
 /// A module load runs: `scratch_bytes`, then `begin` (with the block of that size) before the module's `init`; `commit` after it (a `PREPARE` and a `WRITE` pass, then `DECLARE`); `check` once per `check_step` over the
 /// block the services wrote; then `apply` for each record, in file order, after every provider's `attach`. A part with a refusal stops the walk.
 pub trait Records<C: CoreApi>: Sized {
-    /// Check the records of kind `kind` that one module wrote. Callable without a device (`patchkit records --check` runs the same rule before load); the table of
+    /// Check the records of kind `kind` that one module wrote. Callable without a device (`patchkit-tools records --problems` runs the same rule before load); the table of
     /// the part does not hold it. `bodies` are the bodies (after the 8-byte header) of one module's records of that kind, in file order; each fault goes to `report`.
     /// A service without rules keeps the default, which accepts.
     fn validate(_kind: u32, _bodies: &[&[u8]], _report: &mut dyn FnMut(Problem)) {}
 
-    /// The bytes of load scratch the module whose header table is `keys` needs for its builder calls (`init`), 0 for none. Pure: it reads the module's own header counts
+    /// The bytes of load scratch the module whose header table is `keys` needs for what it declares, 0 for none. Pure: it reads the module's own header counts
     /// (and the service's fixed limits) and nothing else, so the loader can add it to the arena need of a load before anything is placed. A module that declares more
     /// than it said is refused cleanly by the service (the call past the block is a refusal at the commit), never by a write past the block.
     fn scratch_bytes(&self, _core: &C, _keys: &KeysCopy) -> usize {
@@ -30,7 +30,7 @@ pub trait Records<C: CoreApi>: Sized {
     /// service's until the last commit phase returns, and is freed after that, on a refusal or an abort too: the service keeps no reference past `end` of its collection.
     fn begin(&mut self, _core: &C, _module: usize, _keys: &KeysCopy, _scratch: &mut [u8]) {}
 
-    /// The commit of module record `module` after its `init` (`commit_phase`): check what its builder calls collected, write the service's records into `c.sink`.
+    /// The commit of module record `module` after its `init` (`commit_phase`): check what the module declares, write the service's records into `c.sink`.
     fn commit(&mut self, _core: &C, _module: usize, _c: &ModuleCommitCtx) -> Result<(), Status> {
         Ok(())
     }
@@ -147,6 +147,14 @@ pub trait Ticker<C: CoreApi> {
 pub trait Query<C: CoreApi> {
     /// The length of the reply written to `reply`.
     fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status>;
+}
+
+/// A synchronous change a resident app asks of a service, in the UI task: the part beside [`Query`] that may change the owner. The numbers of the operations are the
+/// service's own (from `Q_OWN` on, as a query's); the contract names none. It runs on the owner (`&mut self`), so a refusal must leave the state as it was, and every operation is safe to repeat.
+pub trait Command<C: CoreApi> {
+    /// The length of the reply written to `reply`.
+    fn command(&mut self, core: &C, op: u32, req: &[u8], reply: &mut [u8])
+        -> Result<usize, Status>;
 }
 
 /// What the service tells the core about itself: the check of its tables and the words a consumer contributes to diagnostics.

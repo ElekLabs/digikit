@@ -7,14 +7,14 @@ import { repoRoot } from './firmware-inputs.ts';
 
 /** How a host C program is built: the owner's sources, include paths and defines. Relative paths resolve against the repository root. */
 export interface CHarnessOptions {
-  sources: string[];
-  includes?: string[];
+  sources: readonly string[];
+  includes?: readonly string[];
   /** `NAME` or `NAME=value`, without `-D`. */
-  defines?: string[];
+  defines?: readonly string[];
   /** The language standard; `null` leaves the compiler default. */
   std?: string | null;
   /** The warning flags; the default is `-Wall -Wextra -Werror`. */
-  warnings?: string[];
+  warnings?: readonly string[];
   optimize?: string;
 }
 
@@ -40,6 +40,12 @@ export interface CHarness {
 
 const HOST_CC = process.env.CC ?? 'cc';
 
+/**
+ * The compiler's memory and undefined-behaviour checks. The first error stops the program, which prints the report to stderr and exits
+ * with a non-zero status. `buildCHarness` always sets them. A test that calls the compiler itself adds them.
+ */
+export const C_SANITIZE_FLAGS: readonly string[] = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-g'];
+
 function absolute(p: string): string {
   return path.isAbsolute(p) ? p : path.join(repoRoot(), p);
 }
@@ -48,6 +54,7 @@ function flags(options: CHarnessOptions): string[] {
   return [
     ...(options.std === null ? [] : [`-std=${options.std ?? 'c11'}`]),
     ...(options.warnings ?? ['-Wall', '-Wextra', '-Werror']),
+    ...C_SANITIZE_FLAGS,
     ...(options.optimize ? [options.optimize] : []),
     ...(options.defines ?? []).map((d) => `-D${d}`),
     ...(options.includes ?? []).flatMap((i) => ['-I', absolute(i)]),
@@ -61,7 +68,7 @@ function dependencies(args: string[], sources: string[]): string[] {
     .replace(/\\\n/g, ' ')
     .split(/\s+/)
     .filter((t) => t && !t.endsWith(':'))
-    .sort();
+    .toSorted();
 }
 
 /**
@@ -81,12 +88,24 @@ export function buildCHarness(options: CHarnessOptions): CHarness {
   const dir = path.join(os.tmpdir(), 'digikit-c-harness', hash.digest('hex').slice(0, 24));
   const binary = path.join(dir, 'harness');
   if (!fs.existsSync(binary)) {
-    fs.mkdirSync(dir, { recursive: true });
-    const partial = `${binary}.${process.pid}`;
-    const build = spawnSync(HOST_CC, [...args, ...sources, '-o', partial], { encoding: 'utf8', timeout: 60_000 });
+    // The whole folder moves into place: on macOS the line numbers of a sanitizer report are in `harness.dSYM` beside the binary.
+    const partial = `${dir}.${process.pid}`;
+    fs.mkdirSync(partial, { recursive: true });
+    const build = spawnSync(HOST_CC, [...args, ...sources, '-o', path.join(partial, 'harness')], {
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
     if (build.status !== 0)
       throw new Error(`${HOST_CC} failed for ${sources.join(' ')}:\n${build.stdout}${build.stderr}`);
-    fs.renameSync(partial, binary);
+    // A folder without its program is left over from a partial cleanup of the temp folder.
+    if (!fs.existsSync(binary)) fs.rmSync(dir, { recursive: true, force: true });
+    try {
+      fs.renameSync(partial, dir);
+    } catch (error) {
+      // Another process built the same program first.
+      if (!fs.existsSync(binary)) throw error;
+      fs.rmSync(partial, { recursive: true, force: true });
+    }
   }
   return {
     run({ args: argv = [], input, timeoutMs = 60_000, allowFailure = false } = {}) {

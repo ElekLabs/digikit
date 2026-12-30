@@ -1,0 +1,22 @@
+[module]
+id = "test/menu-row"
+version = "0.1.0"
+name = "Menu row"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: a DIGIKIT menu row (dk_module_menu_row) whose page is a full-screen view with a title bar; the subject of the common row behaviour on the device."
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store.
+[[object]]
+path = "build/menu-row.dko.json"
+sources = ["src/menu_row.c"]
+place = "cf.expansion"

@@ -1,7 +1,7 @@
 import { repoRoot, scheduledTurns } from '@digi/test-support';
 import { trackSetup, withViewObserver } from '@digi/dk-session';
 import { landOnPage, viewWatch } from '@digi/regression/runtime/machine-list.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expect } from 'vitest';
 import fs from 'node:fs';
@@ -10,12 +10,14 @@ import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
-import { found, glyphById, H, glyphSet, grid, picture, settledGlyph, type Glyph } from '@digi/regression/runtime/glyph-screen.ts';
+import { area, found, glyphById, H, glyphSet, grid, picture, settledGlyph, type Glyph } from '@digi/regression/runtime/glyph-screen.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 
 /** The width of one knob cell of the stock grid. */
 const CELL = 26;
+/** the stock knob picture a glyph is centred on: 19 columns from the cell paint's x, centred on x + 9 */
+const PICTURE = 19;
 const MODULE = 'test/glyph-set';
 const FIXTURE = path.join(repoRoot(), 'tests/fixtures/modules/glyph-set');
 
@@ -35,6 +37,20 @@ function declared(set: Glyph[]): Map<string, Glyph[]> {
       const id = set.find((g) => `${g.id.replace(/[/-]/g, '_')}` === glyph[1])!.id;
       out.get(owner)!.push(glyphById(set, id));
     }
+  }
+  return out;
+}
+
+/** The labels of the parameters of the first page of a machine or effect of the fixture, in order (the encoder of the page that turns a parameter is the one at its index). */
+function pageParams(owner: string): string[] {
+  const source = fs.readFileSync(path.join(FIXTURE, 'src/module.c'), 'utf8');
+  const out: string[] = [];
+  let current = '';
+  for (const line of source.split('\n')) {
+    const add = /DK_(?:MACHINE|FX)_ID_(\w+),/.exec(line);
+    if (add) current = add[1]!.toLowerCase();
+    const param = /add_param\(p, "[^"]*", "(\w+)"/.exec(line);
+    if (param && current === owner) out.push(param[1]!);
   }
   return out;
 }
@@ -81,6 +97,22 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
     for (const g of owners.get(owner)!) if (found(screen, g).length === 0) missing.push(`${owner} ${g.id}\n${picture(screen)}`);
     return screen;
   };
+  // PLAIN is a parameter of the effect page with no glyph (a machine page of the fixture has no room for it): its encoder is the one at its index in the fixture's parameter order, and its cell sits that many cells after the cell of a glyph parameter of the same page, found by its label (the former glyph.device case)
+  const stockKnobFollows = async (screen: boolean[][], owner: string, reference: string, glyph: Glyph) => {
+    const params = pageParams(owner);
+    const plainIndex = params.indexOf('PLAIN');
+    const [cell] = found(screen, glyph);
+    expect(cell, `${reference} is drawn on the ${owner} page`).toBeDefined();
+    const next = cell!.x + (plainIndex - params.indexOf(reference)) * CELL;
+    expect(found(screen, glyph).filter((h) => h.x > cell!.x + 4), 'no glyph frame in the PLAIN cell').toEqual([]);
+    const before = area(screen, next, cell!.y, glyph.w, glyph.h);
+    expect(before.includes('1'), 'the stock knob is drawn in the PLAIN cell').toBe(true);
+    const encoder = `ENC ${'ABCDEFGH'[plainIndex]}`;
+    await turns.burst(encoder, 40, 4, 7.5);
+    const last = await settledGlyph(runtime, glyph, `${encoder} turned`);
+    expect(area(last, next, cell!.y, glyph.w, glyph.h), 'the stock knob follows its value').not.toBe(before);
+    expect(found(last, glyph).filter((h) => h.x > cell!.x + 4), 'still no glyph frame there').toEqual([]);
+  };
   for (const [owner, type] of types) {
     await setup.setMachine(0, type);
     await withViewObserver(dk, events, async (base, generation) => {
@@ -96,7 +128,7 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
       const glyph = glyphById(set, id);
       const [at] = found(screen, glyph);
       expect(at, `${id} is drawn on the first machine's page`).toBeDefined();
-      const column = Math.round((at!.x - (CELL - glyph.w) / 2) / CELL) - 1;
+      const column = Math.round((at!.x - (PICTURE - glyph.w) / 2) / CELL) - 1;
       const encoder = `ENC ${'ABCDEFGH'[column + (at!.y >= H / 2 - 4 ? 4 : 0)]}`;
       await turns.burst(encoder, 40, 4, 7.5);
       const after = found(await settledGlyph(runtime, glyph, `${encoder} turned`), glyph);
@@ -110,7 +142,8 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
     await runtime.ui.tap('FX', { until: { drained: true }, held: 'FUNC' });
     for (let i = 0; i < 3 + k; i++) await runtime.ui.tap('DOWN', { until: { drained: true } });
     await stableFrameHash(runtime);
-    await check(owner, `${owner}-fx`);
+    const screen = await check(owner, `${owner}-fx`);
+    if (owner === 'f1') await stockKnobFollows(screen, 'f1', 'MORPH', glyphById(set, 'wave/morph'));
     await runtime.ui.tap('NO', { until: { drained: true } });
   }
   expect(missing, 'glyphs not drawn in their cell').toEqual([]);

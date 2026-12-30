@@ -3,7 +3,7 @@
 # DSP register contract
 
 The one register contract for module DSP code, on both devices. The table is `[dsp.registers]` in `sdk/sdk.toml`.
-`patchkit gen` writes this file, the rule comments of `sdk/include/dk/gen/machine.h` and `fx.h`, and `packages/dksharc/src/rules_table.rs`.
+`patchkit gen` writes this file, the rule comments of `sdk/include/dk/machines/gen/machine.h` and `fx.h`, and `packages/dksharc/src/rules_table.rs`.
 The check in `dksharc::rules` runs in `patchkit build` for module code. It only warns for now.
 
 | Class | Registers | Rule |

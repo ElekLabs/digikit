@@ -2,16 +2,16 @@
   "name": "workspace",
   "$schema": "node_modules/nx/schemas/project-schema.json",
   "targets": {
-    "device-literals": {
+    "test-names": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["{workspaceRoot}/**/*", "{workspaceRoot}/devices/*.toml", { "runtime": "git ls-files" }],
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/device-literals.mjs",
+        "command": "node tools/nx/test-names.mjs",
         "cwd": "."
       },
-      "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
+      "description": "A test project that sits under another owner than its dependencies name fails the check (reads every tracked file: not cached; `lint` depends on it)."
     },
     "env-registry": {
       "executor": "nx:run-commands",
@@ -42,14 +42,86 @@
     "layercheck": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["patchkit:cli"],
+      "dependsOn": ["patchkit:cli", "core/digikit-menu:fetch-objects", "core/ui-components:fetch-objects", "core/package-shared:fetch-objects"],
       "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
       "outputs": [],
       "options": {
         "command": "node tools/nx/layercheck.mjs",
         "cwd": "."
       },
-      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks the packed `patchkit build --paths` (patchkit:cli, replayed from the cache) where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
+      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks the packed `patchkit build --paths` (patchkit:cli, replayed from the cache) where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
+    },
+    "ui-layers": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/lint/ui-layers/**/*",
+        "{workspaceRoot}/sdk/include/**/*.{h,inc}",
+        "{workspaceRoot}/runtime/core/include/**/*.h",
+        "{workspaceRoot}/runtime/apps/ui-components/**/*.{c,h}",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/**/*.{c,h}",
+        "{workspaceRoot}/modules/*/*/*/src/c/**/*.{c,h}",
+        "{workspaceRoot}/**/*_screen.{c,h}",
+        "{workspaceRoot}/packages/dkstories/project.json",
+        { "runtime": "clang --version" }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/lint/ui-layers/check.mjs",
+        "cwd": "."
+      },
+      "description": "The UI layers (docs/DESIGN-SYSTEM.md), checked by Clang's `-fmodules-decluse` over the module map of tools/lint/ui-layers/map.mjs: an include of a layer that is not below fails with file, line and what to do; a `*_screen.c` or `*_screen.h` includes only the drawing layers and screen headers, and compiles against what they declare. Needs clang (CI installs it); `lint` depends on it."
+    },
+    "test-contract": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/lint/rules/*.yml",
+        "{workspaceRoot}/sgconfig.yml",
+        "{workspaceRoot}/config/test-contract-baseline.json",
+        "{workspaceRoot}/config/preview-selectors-baseline.json",
+        "{workspaceRoot}/config/gate.json",
+        "{workspaceRoot}/**/*.ts",
+        "{workspaceRoot}/**/*.tsx",
+        "{workspaceRoot}/**/*.js",
+        "{workspaceRoot}/**/*.mjs",
+        "{workspaceRoot}/**/*.rs",
+        "{workspaceRoot}/**/package.json",
+        { "externalDependencies": ["@ast-grep/cli"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/lint/test-contract.mjs",
+        "cwd": "."
+      },
+      "description": "The test-file convention: a unit or contract test imports no boot or daemon helper (ast-grep rules in tools/lint/rules), a shared helper has a sibling `<name>.contract.test.ts`, a name with \"contract\" holds contract tests only, a tsc script is named `typecheck`; and no product code branches on a device name (no-device-branch). The first two ratchet against config/test-contract-baseline.json (`--write` regenerates it; `lint` depends on it)."
+    },
+    "arch-rules": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/lint/arch-rules.mjs",
+        "{workspaceRoot}/tools/lint/new-python.mjs",
+        "{workspaceRoot}/tools/lint/ratchet.mjs",
+        "{workspaceRoot}/tools/lint/arch/**/*",
+        "{workspaceRoot}/tools/**/*.py",
+        "{workspaceRoot}/config/arch-rules-baseline.json",
+        "{workspaceRoot}/Cargo.toml",
+        "{workspaceRoot}/**/Cargo.toml",
+        "{workspaceRoot}/**/*.rs",
+        "{workspaceRoot}/**/*.ts",
+        "{workspaceRoot}/**/*.tsx",
+        "{workspaceRoot}/**/*.mjs",
+        "{workspaceRoot}/sdk/include/**/*.h",
+        "{workspaceRoot}/**/*_screen.{c,h}",
+        { "externalDependencies": ["@ast-grep/cli", "oxlint", "smol-toml"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/lint/arch-rules.mjs",
+        "cwd": "."
+      },
+      "description": "The architecture rules that a tool checks (docs/ENGINEERING.md \"What checks each rule\"): the ast-grep rules of tools/lint/arch and the oxlint limits of 6 arguments and 800 lines, ratcheted per file and rule against config/arch-rules-baseline.json (`--write` shrinks it); every Cargo workspace member opts in to [workspace.lints]; each rule has a failing and a passing example (`lint` depends on it)."
     },
     "fixed-waits": {
       "executor": "nx:run-commands",
@@ -74,7 +146,8 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/nx/feature-gated-tests.mjs",
-        "{workspaceRoot}/tools/nx/cargo.mjs",
+        "{workspaceRoot}/tools/nx/{cargo,crate-config}.mjs",
+        "{workspaceRoot}/**/project.json",
         "{workspaceRoot}/**/*.rs",
         "{workspaceRoot}/**/Cargo.toml",
         "{workspaceRoot}/mise.toml",
@@ -85,7 +158,7 @@
         "command": "node tools/nx/feature-gated-tests.mjs",
         "cwd": "."
       },
-      "description": "Rust test code gated on a cargo feature (`cfg(all(test, feature = ...))`, a tests file with a feature cfg, `required-features` of a [[test]]) must be built by a generated test target: fails for a gate no target enables (`TEST_FEATURES` in tools/nx/cargo.mjs; `lint` depends on it)."
+      "description": "Rust test code gated on a cargo feature (`cfg(all(test, feature = ...))`, a tests file with a feature cfg, `required-features` of a [[test]]) must be built by a generated test target: fails for a gate no target enables (`targets.rust-tests.metadata.features` in the crate's project.json; `lint` depends on it)."
     },
     "contract-pins": {
       "executor": "nx:run-commands",
@@ -97,6 +170,8 @@
         "{workspaceRoot}/packages/emulator/boot/snapshot-golden.txt",
         "{workspaceRoot}/packages/emulator/control/src/**/*.rs",
         "{workspaceRoot}/packages/emulator/boot/src/**/*.rs",
+        "{workspaceRoot}/packages/dksharc/src/dko.rs",
+        "{workspaceRoot}/packages/dksharc/src/dko_names.rs",
         { "externalDependencies": [] }
       ],
       "outputs": [],
@@ -106,15 +181,40 @@
       },
       "description": "The controller's RPC surface (the method names of `Controller::rpc`, the types of proto.rs) and the snapshot bytes (golden file, `Emulator::save_state`/`load_state` bodies) match the hashes pinned to SCHEMA_VERSION and SNAPSHOT_FORMAT: fails with the version to bump or the pin to update (`lint` depends on it)."
     },
+    "import-order": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/import-order.mjs",
+        "{workspaceRoot}/tools/nx/file-at-ref.mjs",
+        "{workspaceRoot}/packages/runtime-abi/src/import-order.ts",
+        "{workspaceRoot}/packages/runtime-abi/src/sdk-decl.ts",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/runtime/core/abi/src/resident/table.rs",
+        { "runtime": "git merge-base HEAD origin/main" },
+        { "externalDependencies": ["smol-toml"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/import-order.mjs",
+        "cwd": "."
+      },
+      "description": "The optional imports keep their places against the merge base with origin/main, and sdk/decl/imports/order.toml only grows at its end; only a new RESIDENT_MAJOR frees both (`lint` depends on it)."
+    },
     "service-versions": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/nx/service-versions.mjs",
         "{workspaceRoot}/tools/nx/service-surface.mjs",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/packages/runtime-abi/src/service-surface.ts",
+        "{workspaceRoot}/packages/runtime-abi/src/sdk-decl.ts",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
+        "{workspaceRoot}/tools/lint/ratchet.mjs",
+        { "runtime": "git merge-base HEAD origin/main" },
         { "externalDependencies": [] }
       ],
       "outputs": [],
@@ -122,14 +222,14 @@
         "command": "node tools/nx/service-versions.mjs",
         "cwd": "."
       },
-      "description": "Each service's imports and record kinds match its committed services/<service>/dks/surface.toml, or its version was bumped enough (MINOR in 0.x for a removal or change, at least PATCH for an addition), and each provided import's `since` is at most the service version: fails with the bump command or `--write` (`lint` depends on it)."
+      "description": "Each service's imports and record kinds match its committed services/<service>/dks/surface.toml, or its version was bumped enough (MINOR in 0.x for a removal or change, at least PATCH for an addition); a service without surface.toml is compared with origin/main, and a new one with nothing, and each provided import's `since` is at most the service version: fails with the bump command or `--write` (`lint` depends on it)."
     },
     "key-slots": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/nx/key-slots.mjs",
-        "{workspaceRoot}/runtime/platform/input/src/cf/key_subscribers.h",
+        "{workspaceRoot}/runtime/platform/input/keys/src/subscribers.rs",
         "{workspaceRoot}/devices/*.toml",
         { "externalDependencies": [] }
       ],
@@ -138,7 +238,7 @@
         "command": "node tools/nx/key-slots.mjs",
         "cwd": "."
       },
-      "description": "KEY_SUBSCRIBER_SLOTS of runtime/platform/input/src/cf/key_subscribers.h is `[limits] key_subscribers` of every device file (`lint` depends on it)."
+      "description": "`SLOTS` of runtime/platform/input/keys/src/subscribers.rs is `[limits] key_subscribers` of every device file (`lint` depends on it)."
     },
     "test-source": {
       "executor": "nx:run-commands",
@@ -171,11 +271,10 @@
       },
       "description": "The current slot byte and slot table offset of every project-flow.toml table equal the port file's cf.project.value.slot_byte and rec_base (the Workbench copies follow the port)."
     },
-    "vitest-host": {
+    "test-levels": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
-        "{workspaceRoot}/vitest.host/*.json",
         "{workspaceRoot}/**/project.json",
         "{workspaceRoot}/**/package.json",
         "{workspaceRoot}/nx.json",
@@ -187,10 +286,10 @@
       ],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/check-vitest-host.mjs",
+        "command": "node tools/nx/check-test-levels.mjs",
         "cwd": "."
       },
-      "description": "Every target that runs a Vitest project of vitest.host/ names that project's file in its inputs, and every file has a target (reads the resolved project graph, so generated targets count)."
+      "description": "Every target whose command runs cargo test, nextest, Vitest or pytest has a level in tools/nx/test-levels.mjs (reads the resolved project graph, so generated targets count)."
     },
     "device-keys": {
       "executor": "nx:run-commands",
@@ -201,6 +300,7 @@
         "{workspaceRoot}/nx.json",
         "{workspaceRoot}/tools/nx/*.{mjs,json}",
         "{workspaceRoot}/config/test-source-patterns.json",
+        "{workspaceRoot}/config/gate.json",
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
         "{workspaceRoot}/**/Cargo.toml",
@@ -215,6 +315,43 @@
       },
       "description": "The key of every device-test half names the test file, the sources its record lists and the files its test imports (read independently of the import reader that builds the key); the devices a record declares are the ones the test source pins; the test-source exclusions of nx.json and of subjectInputs are the ones the rule derives (reads the resolved project graph)."
     },
+    "device-settings": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/**/package.json",
+        "{workspaceRoot}/nx.json",
+        "{workspaceRoot}/tools/nx/*.{mjs,json}",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
+        "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
+        "{workspaceRoot}/**/Cargo.toml",
+        "{workspaceRoot}/{modules,runtime,services,tests,packages}/**/*.{ts,tsx}",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/check-device-settings.mjs",
+        "cwd": "."
+      },
+      "description": "No device-level target or test-dsp target (by the level of its name) hashes a file of an app or a whole general settings file (reads the resolved inputs that Nx plans)."
+    },
+    "size-budget": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["patchkit:cli", "patchkit-tools:cli"],
+      "inputs": ["{workspaceRoot}/config/size-budget.json"],
+      "outputs": [],
+      "options": {
+        "commands": [
+          { "command": "dist/patchkit/patchkit --root . objects fetch", "forwardAllArgs": false },
+          "dist/patchkit-tools/patchkit-tools --root . size-budget"
+        ],
+        "parallel": false,
+        "cwd": "."
+      },
+      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against the limits of config/size-budget.json; a size over its limit fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; CI runs it as a step of test shard 1; no other task depends on it; `mise run size:budget` builds the objects and runs it."
+    },
     "port-users": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -222,7 +359,7 @@
         "command": "node tools/nx/check-port-users.mjs",
         "cwd": "."
       },
-      "description": "Every ports/fw declaration is named by an object, a manifest or a file; an entry nothing names is in tools/nx/port-uses.baseline.json. Not cached: the index reads every tracked file."
+      "description": "Every service that names a firmware entry in [object.externs] is in that entry's users in ports/fw, else the device refuses the service at load."
     },
     "runtime-areas": {
       "executor": "nx:run-commands",
@@ -243,19 +380,15 @@
         "command": "node tools/nx/check-areas.mjs",
         "cwd": "."
       },
-      "description": "Every tracked runtime file is in an area of tools/nx/runtime-areas.json or host-proven, and every test the map names exists in the project graph."
+      "description": "Every tracked file of runtime/core is in an area of tools/nx/runtime-areas.json or host-proven, and every test the map names exists in the project graph."
     },
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
-        "{workspaceRoot}/vitest.host/nx-selection.json",
-        "{workspaceRoot}/tools/nx/*.{mjs,json}",
-        "{workspaceRoot}/tools/nx/tests/*",
-        "!{workspaceRoot}/tools/nx/tests/*.md",
-        "{workspaceRoot}/tools/nx/status/*.mjs",
-        "{workspaceRoot}/tools/nx/gate-history/*.mjs",
-        "{workspaceRoot}/tools/devtools/emu-slot.mjs",
+        "{workspaceRoot}/vitest.host/contract.json",
+        "{workspaceRoot}/**/*.{ts,tsx}",
+        "!{workspaceRoot}/**/node_modules/**",
         "{workspaceRoot}/devices/*.toml",
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
@@ -264,13 +397,13 @@
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
-        "command": "pnpm exec vitest run --config vitest.host.config.ts --project nx-selection",
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project contract",
         "cwd": "."
       },
-      "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
+      "description": "Every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once). The tests of tools/nx run in tools:test-host."
     },
     "lint": {
-      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "import-order", "test-levels", "key-slots", "test-source", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }, { "projects": ["@digi/script-lang"], "target": "check-generated" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -287,6 +420,8 @@
         "{workspaceRoot}/**/*.vue",
         "{workspaceRoot}/**/*.svelte",
         "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/config/lint-warnings-baseline.json",
+        "{workspaceRoot}/**/tsconfig*.json",
         "jsToolchain",
         "jsLintTooling"
       ],
@@ -335,12 +470,12 @@
     "rust-fmt": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/mise.toml"],
+      "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/mise.toml", "{workspaceRoot}/tools/nx/rust-fmt.mjs"],
       "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-engine -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkheader -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project && node tools/nx/rust-env.mjs -- cargo fmt --check --manifest-path runtime/core/src/rs/Cargo.toml",
+        "command": "node tools/nx/rust-fmt.mjs --check",
         "cwd": "."
       },
-      "description": "Workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs."
+      "description": "cargo fmt --check over the workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs (tools/nx/rust-fmt.mjs holds the list)."
     }
   }
 }

@@ -4,7 +4,6 @@
 //   node tools/nx/gate-history.mjs [--days N] [--top N] [--since EPOCH_MS]
 //   node tools/nx/gate-history.mjs --trace <gate run dir>   (summary and trace.json of one gate run)
 //   node tools/nx/gate-history.mjs --tests [--days N] [--top N] [--runs N]   (per-test records: slowest, flaky, sharc without DSP use)
-//   node tools/nx/gate-history.mjs --selection [--days N] [--top N]   (minutes of device halves by selection rule, with the headline numbers)
 //   node tools/nx/gate-history.mjs --all-lanes [--days N] [--top N]   (every worktree: slowest targets, run clusters, tails)
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { allLanesReport } from './gate-history/lanes.mjs';
 import { readTestFiles, testsReport } from './gate-history/tests.mjs';
-import { selectionReport } from './gate-history/selection.mjs';
 import { localStamp } from './gate-history/time.mjs';
 import { readJsonLines, readProfile, readSlots, taskRows } from './gate-history/trace-rows.mjs';
 import { listWorktrees } from './status/system.mjs';
@@ -22,18 +20,18 @@ const dataDir = () => process.env.NX_WORKSPACE_DATA_DIRECTORY || join(process.cw
 export const readRuns = (sinceMs = 0) => readRunsFrom(dataDir(), sinceMs);
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
-const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const median = (values) => [...values].toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
 
 export const slowest = (runs, top) => {
   const best = new Map();
   for (const run of runs) if (!best.has(run.id) || run.ms > best.get(run.id).ms) best.set(run.id, run);
-  return [...best.values()].sort((a, b) => b.ms - a.ms).slice(0, top);
+  return [...best.values()].toSorted((a, b) => b.ms - a.ms).slice(0, top);
 };
 
 export const failed = (runs) => {
   const last = new Map();
   for (const run of runs) if (run.code !== 0) last.set(run.id, run);
-  return [...last.values()].sort((a, b) => b.start - a.start);
+  return [...last.values()].toSorted((a, b) => b.start - a.start);
 };
 
 // The latest run against the median of up to ten earlier runs of the same task.
@@ -47,7 +45,7 @@ export const slower = (runs, ratio = 1.5, minMs = 5000) => {
     const before = median(list.slice(-11, -1).map((run) => run.ms));
     if (latest.ms > before * ratio && latest.ms - before > minMs) out.push({ id, before, ms: latest.ms });
   }
-  return out.sort((a, b) => b.ms - b.before - (a.ms - a.before));
+  return out.toSorted((a, b) => b.ms - b.before - (a.ms - a.before));
 };
 
 export function report(runs, top = 10) {
@@ -92,7 +90,7 @@ export function traceSummary(dir, top = 10) {
     `  emulator slots: wait ${minutes(sum('wait'))} min, run ${minutes(sum('run'))} min`,
     `  top ${top} tasks by run time (task time minus slot wait)`,
   ];
-  for (const row of rows.sort((a, b) => b.run - a.run).slice(0, top))
+  for (const row of rows.toSorted((a, b) => b.run - a.run).slice(0, top))
     lines.push(
       `  ${seconds(row.run * 1000).padStart(9)}  ${row.id}${row.wait >= 1 ? ` (waited ${seconds(row.wait * 1000)})` : ''}`,
     );
@@ -131,15 +129,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   const flag = (name, fallback) => (args.includes(name) ? Number(args[args.indexOf(name) + 1] || fallback) : fallback);
   const since = args.includes('--since') ? flag('--since') : Date.now() - flag('--days', 14) * 86400000;
-  if (args.includes('--selection')) {
-    console.log(
-      selectionReport(listWorktrees(), since, {
-        top: flag('--top', 10),
-        testRecords: readTestFiles(listWorktrees(), since),
-      }),
-    );
-    process.exit(0);
-  }
   if (args.includes('--tests')) {
     console.log(
       testsReport(readTestFiles(listWorktrees(), since), { top: flag('--top', 10), lastRuns: flag('--runs', 3) }),
@@ -150,7 +139,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(allLanesReport(listWorktrees(), since, flag('--top', 10)));
     process.exit(0);
   }
-  console.log(report(readRuns(since), flag('--top', 10)));
-  const record = readRecord(commonDir());
-  console.log(describeRun(lastFullRun(record), Date.now()));
+  const runs = readRuns(since);
+  if (runs.length === 0 && readRuns(0).length === 0) {
+    console.log('gate-history: no Nx task history in this worktree; run it from a lane or use --all-lanes');
+    process.exit(0);
+  }
+  console.log(report(runs, flag('--top', 10)));
 }

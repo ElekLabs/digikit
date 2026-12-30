@@ -31,7 +31,7 @@ function fakeDevice(options: {
     tryUntil: async (kind: string, _match: unknown, { withinMs }: { withinMs: number }) => {
       now += withinMs;
       const emit = options.emit;
-      return emit && emit.event.kind === kind && now >= emit.at ? emit.event : undefined;
+      return emit?.event.kind === kind && now >= emit.at ? emit.event : undefined;
     },
   };
   const state = {

@@ -8,7 +8,7 @@
  * three. Negative controls: a shared history, and the stage's control words copied after the L call, give a different R. Original
  * firmware is supplied at run time, never copied into a fixture.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DN2_112,
   HEARTBEAT,
@@ -19,7 +19,7 @@ import {
   filled,
   newSession,
   stockAvailable,
-  stockSkipReason,
+  requireStock,
 } from '@digi/sharc-rig-kit';
 import {
   DIRTY_FILLED,
@@ -44,10 +44,10 @@ const differ = (a: readonly number[], b: readonly number[]): boolean => a.some((
 const rOf = (history: { r: number[] }[]): number[][] => history.map((h) => h.r);
 
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'the R twins of core/dsp-voice (DN2 1.12)';
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const rig = enabled ? StereoRig.build() : (undefined as never);
   const names = Object.keys(STAGES);
 

@@ -1,6 +1,7 @@
 // Formats or checks the hand-written C with the clang-format pinned in mise.toml.
-// Usage: node tools/nx/c-format.mjs [--write]
-// The files are the tracked and untracked *.c and *.h; .clang-format-ignore lists the generated ones.
+// Usage: node tools/nx/c-format.mjs [--write] [FILE...]
+// The files are the given ones, else the tracked and untracked *.c and *.h; .clang-format-ignore lists the generated ones, which
+// clang-format itself skips. The pre-commit hook runs `--write` on the staged files.
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,14 @@ const write = process.argv.includes('--write');
 const run = (cmd, args, options = {}) =>
   spawnSync(cmd, args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, ...options });
 
-const listed = run('git', ['ls-files', '-co', '--exclude-standard', '--', '*.c', '*.h']);
+const given = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const listed = run('git', [
+  'ls-files',
+  '-co',
+  '--exclude-standard',
+  '--',
+  ...(given.length > 0 ? given : ['*.c', '*.h']),
+]);
 if (listed.status !== 0) {
   process.stderr.write(listed.stderr);
   process.exit(listed.status ?? 1);

@@ -1,11 +1,11 @@
 //! The role of a `.dkm` or `.dks` file (docs/plans/runtime-and-services.md section 13.2): the role word of the header and what the header table may hold for it.
-//! `RoleSteps` are the steps that differ by role, chosen from the role word: a module has only a check (its table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item), a service (`.dks`) checks, keeps its table, publishes its exports and
+//! `RoleSteps` are the steps that differ by role, chosen from the role word: a module has only a check (its table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item; its EXPORTS items are data for a service to look up by name, never published or linked), a service (`.dks`) checks, keeps its table, publishes its exports and
 //! installs its hooks (the row of the service is R12-4).
 //! The service search (`discover.rs`) uses `role_of` and `role_ok`; the loader runs the steps.
 use super::exports::EXPORTS_MAX;
 use super::image::Head;
 use super::install::{
-    Backend, CfItems, DspItems, HookItem, PatchItem, SERVICE_PATCHES_MAX, SITES_MAX,
+    Backend, CfItems, DspItems, HookItem, HookMode, PatchItem, SERVICE_PATCHES_MAX, SITES_MAX,
 };
 use super::{Images, Loader, ProvRec, Registry};
 use dkheader::{tag, PackageHeader, FLAG_ABSENT};
@@ -59,7 +59,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> RoleSteps<P, M, R> {
         }
     }
 
-    /// A module has only a check: its header table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item.
+    /// A module has only a check: its header table has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item. It may have EXPORTS items: a module's exports are data for a service to look up by name; they are never published or linked.
     pub const MODULE: Self = RoleSteps {
         check: module_check,
         place: no_place,
@@ -90,9 +90,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> RoleSteps<P, M, R> {
 unsafe fn module_check<P: PackagePlatform, M: Images, R: Registry>(
     _: &mut Loader<P, M, R>,
     file: *const u8,
-    _: &Head,
+    head: &Head,
 ) -> i32 {
-    // only the role is checked here; a table outside the file or damaged keeps the error of the later steps
+    // the role and the exports are checked here; a table outside the file or damaged keeps the error of the later steps
     let (off, len) = (
         dkrt_abi::mem::rd32(file.add(super::H_REG_OFF)),
         dkrt_abi::mem::rd32(file.add(super::H_REG_SIZE)),
@@ -102,9 +102,39 @@ unsafe fn module_check<P: PackagePlatform, M: Images, R: Registry>(
         return OK;
     }
     match table_of(file, off, len) {
-        Ok(k) => role_ok(0, &k).err().unwrap_or(OK),
+        Ok(k) => match role_ok(0, &k)
+            .and_then(|()| exports_ok(0, &k, head.image_size.saturating_add(head.bss)))
+        {
+            Ok(()) => OK,
+            Err(e) => e,
+        },
         Err(_) => OK,
     }
+}
+
+/// The rules of the `EXPORTS` items of a table, for both roles: at most `EXPORTS_MAX` items, each entry below `limit` (the first offset out of range). A service's entry may
+/// have the flags `EXPORT_BOUND` and `EXPORT_QUERY` (a query entry has the query name and is bound). A module's entry has no flag: a module's exports are data for
+/// a service to look up by name; they are never published or linked.
+fn exports_ok(role: u32, keys: &PackageHeader, limit: u32) -> Result<(), i32> {
+    if keys.count(tag::EXPORTS) > EXPORTS_MAX {
+        return Err(E_FORMAT);
+    }
+    let query_hash = dkheader::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
+    let mut i = 0;
+    while let Some((name, entry, _)) = keys.words(tag::EXPORTS, i) {
+        let bad = if role == 0 {
+            entry & dkheader::EXPORT_FLAGS != 0 || entry >= limit
+        } else {
+            entry & !dkheader::EXPORT_FLAGS >= limit
+                || (entry & dkheader::EXPORT_QUERY != 0
+                    && (name != query_hash || entry & dkheader::EXPORT_BOUND == 0))
+        };
+        if bad {
+            return Err(E_FORMAT);
+        }
+        i += 1;
+    }
+    Ok(())
 }
 unsafe fn no_place<P: PackagePlatform, M: Images, R: Registry>(
     _: &mut Loader<P, M, R>,
@@ -161,11 +191,9 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
         }
         let optional = dkheader::hook_is_optional(entry);
         let entry = entry & dkheader::HOOK_ENTRY_MASK;
-        let site = match l.port_keys() {
-            Some((port, ..)) => port.find_site(hash),
-            None => None,
-        };
-        let Some(s) = site else {
+        let port = l.port_keys();
+        let site = port.as_ref().and_then(|p| p.0.find_site(hash));
+        let (Some((keys, _, _)), Some(s)) = (port, site) else {
             l.import_hash = hash;
             return Err(E_IMPORT);
         };
@@ -190,6 +218,7 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
             check: s.check,
             entry,
             ctx: dkheader::site_context(s.flags),
+            mode: super::port::hook_mode(&keys, &s)?,
         };
         n += 1;
     }
@@ -303,8 +332,8 @@ unsafe fn service_check<P: PackagePlatform, M: Images, R: Registry>(
     if let Err(e) = role_ok(1, &keys) {
         return e;
     }
-    if keys.count(tag::EXPORTS) > EXPORTS_MAX {
-        return E_FORMAT;
+    if let Err(e) = exports_ok(1, &keys, head.image_size) {
+        return e;
     }
     // every hook and patch site holds the stock bytes the port file's check value is of: checked here, before `init` runs, and again under the mask at the install
     let mut hooks = core::mem::zeroed::<[HookItem; SITES_MAX]>();
@@ -402,18 +431,6 @@ unsafe fn service_place<P: PackagePlatform, M: Images, R: Registry>(
         .words(tag::PROVIDES, 0)
         .map(|(name, version, _)| (name, version));
     l.provs[idx].callback_order = keys.words(tag::CALLBACK_ORDER, 0).map(|w| w.1);
-    // the exports are image offsets
-    let mut i = 0;
-    let query_hash = dkheader::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
-    while let Some((name, entry, _)) = keys.words(tag::EXPORTS, i) {
-        if entry & !dkheader::EXPORT_FLAGS >= a.image_size
-            || (entry & dkheader::EXPORT_QUERY != 0
-                && (name != query_hash || entry & dkheader::EXPORT_BOUND == 0))
-        {
-            return E_FORMAT;
-        }
-        i += 1;
-    }
     if keys.count(tag::HOOKS) == 0 && keys.count(tag::EXPORTS) == 0 && keys.count(tag::SLOTS) == 0 {
         return OK;
     }
@@ -474,7 +491,11 @@ unsafe fn port_check<P: PackagePlatform, M: Images, R: Registry>(
         if !super::port::site_ok(&s) {
             return E_RANGE;
         }
-        if super::port::copies(&s)
+        // a relay site has its tail recipe in the file: without it the pool entry has nothing to continue through
+        if s.flags & dkheader::FLAG_RELAY != 0 && keys.find_tail(s.hash).is_none() {
+            return E_FORMAT;
+        }
+        if super::port::checks_stock(&s)
             && super::port::site_check(&l.p, s.addr, s.len as usize) != s.check
         {
             return E_HOOK_STOCK;
@@ -484,7 +505,8 @@ unsafe fn port_check<P: PackagePlatform, M: Images, R: Registry>(
 }
 
 /// The port file keeps its whole table in an arena block (the staged file is overwritten while `init` reads from the store, and the imports of the services that load
-/// after it are looked up in it), and fills the copies of its tail and stock sites in the bss of its image: the displaced bytes from flash, then `jmp.l` behind the site.
+/// after it are looked up in it), and fills the copies of its tail and stock sites in the bss of its image: the displaced bytes from flash, then `jmp.l` behind the site (`TailBuild`);
+/// a relay site has none, its pool entry builds its tail at claim.
 /// The check of the file compared those bytes with the check value; the caches are written back at the end.
 unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
     l: &mut Loader<P, M, R>,
@@ -516,15 +538,22 @@ unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
         if s.flags & dkheader::FLAG_ABSENT != 0 || !super::port::copies(&s) {
             continue;
         }
-        let len = s.len as usize;
         let at = a.mem.add(off as usize);
-        l.p.read_code(s.addr, core::slice::from_raw_parts_mut(at, len));
-        core::ptr::copy_nonoverlapping(0x4ef9u16.to_be_bytes().as_ptr(), at.add(len), 2);
-        core::ptr::copy_nonoverlapping(
-            s.addr.wrapping_add(s.len as u32).to_be_bytes().as_ptr(),
-            at.add(len + 2),
-            4,
-        );
+        // the displaced bytes from flash and `jmp.l` behind the site: the tail of the recipe `[Copy { 0, len }]`
+        let len = s.len as usize;
+        let mut stock = [0u8; super::port::SITE_LEN_MAX as usize];
+        l.p.read_code(s.addr, &mut stock[..len]);
+        let built = match super::tail_build::TailBuild::plain(len as u8) {
+            Some(b) => b.build(
+                &stock[..len],
+                s.addr.wrapping_add(s.len as u32),
+                core::slice::from_raw_parts_mut(at, super::port::tail_bytes(&s) as usize),
+            ),
+            None => Err(E_FORMAT),
+        };
+        if let Err(e) = built {
+            return e;
+        }
         off += super::port::tail_bytes(&s);
     }
     l.p.flush(a.base.wrapping_add(a.image_size), off - a.image_size);
@@ -532,7 +561,7 @@ unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
 }
 
 /// The table of the loaded service file `rec` that its place step kept, and the record's copy of what it keeps; `None` when it kept none (no hooks, exports or slots).
-unsafe fn kept_table<P: PackagePlatform, M: Images, R: Registry>(
+pub(super) unsafe fn kept_table<P: PackagePlatform, M: Images, R: Registry>(
     l: &Loader<P, M, R>,
     rec: usize,
 ) -> Result<Option<(PackageHeader<'static>, ProvRec)>, i32> {
@@ -566,6 +595,8 @@ pub(super) unsafe fn service_publish<P: PackagePlatform, M: Images, R: Registry>
         let addr = base.wrapping_add(w.1 & !dkheader::EXPORT_FLAGS);
         if w.1 & dkheader::EXPORT_QUERY != 0 {
             query_v1 = addr;
+        } else if w.0 == dkheader::MENU_ROW_EXPORT {
+            // data of this file (`menu_rows`), never linked: every file with a row exports the same name
         } else if let Err(e) = l.exports.publish_with_scope(rec, w.0, addr, bound) {
             return Err(e);
         }
@@ -598,6 +629,7 @@ impl ServiceItems {
                 check: [0; 8],
                 entry: 0,
                 ctx: 0,
+                mode: HookMode::Plain,
             }; SITES_MAX],
             nh: 0,
             patches: [PatchItem {
@@ -674,19 +706,29 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
     Ok(true)
 }
 
+/// The service file `rec` is activated: its row answers commands from now on (`Loader::resident_command`).
+fn up<P: PackagePlatform, M: Images, R: Registry>(
+    l: &mut Loader<P, M, R>,
+    rec: usize,
+    query_v1: u32,
+) -> i32 {
+    l.provs[index_of(rec)].bring_up(query_v1);
+    OK
+}
+
 unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
     l: &mut Loader<P, M, R>,
     rec: usize,
 ) -> i32 {
     let query_v1 = match service_publish(l, rec) {
         Ok(Some(q)) => q,
-        Ok(None) => return OK,
+        Ok(None) => return up(l, rec, 0),
         Err(e) => return e,
     };
     let mut it = ServiceItems::empty();
     match service_items(l, rec, &mut it) {
         Ok(true) => {}
-        Ok(false) => return OK,
+        Ok(false) => return up(l, rec, 0),
         Err(e) => return e,
     }
     let base = crate::package::records::module(rec).base;
@@ -711,12 +753,10 @@ unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
         image_size,
         slots: &it.slots[..it.ns],
         gate: parks.gate(l.live()).in_op(l.logging_op()),
+        key: l.provs[index_of(rec)].sort_key(),
     };
     match Backend::install(&mut l.installer, &l.p, rec as u8, &cf) {
-        Ok(()) => {
-            l.provs[index_of(rec)].query_v1 = query_v1;
-            OK
-        }
+        Ok(()) => up(l, rec, query_v1),
         Err(e) => {
             Backend::restore(&mut l.dsp_install, &l.p, rec as u8);
             e
@@ -744,20 +784,20 @@ pub fn role_of(head: &[u8; 64]) -> u32 {
 }
 
 /// Whether the header table `keys` fits the role (the table has one version, so a tag is valid by the role of the file): a module (0) has no PROVIDES, HOOKS, KINDS, SLOTS, RESOURCES,
-/// LABELS, BIND, FW, FWNAMES or SITES item; a service (1) has exactly one PROVIDES item and no BIND or FW item (a bound file, which this runtime does not load); the port file
+/// LABELS, BIND, FW, FWNAMES or SITES item (it may have EXPORTS items: data for a service to look up by name, never published or linked); a service (1) has exactly one PROVIDES item and no BIND, FW or IDENTITY item (a bound file, which this runtime does not load); the port file
 /// (2) has one PROVIDES and one FW item and no item of a module or a service. Another role is `E_FORMAT`, like the other refusals.
 pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     // the entries the table has, one bit per tag
     let mut has = 0u32;
     let mut t = tag::NEEDS;
-    while t <= tag::LABELS {
+    while t <= tag::IDENTITY {
         if keys.count(t) != 0 {
             has |= 1 << t;
         }
         t += 1;
     }
     let bit = |t: u16| 1u32 << t;
-    let port = bit(tag::FWNAMES) | bit(tag::SITES);
+    let port = bit(tag::FWNAMES) | bit(tag::SITES) | bit(tag::TAILS);
     if role == 0 {
         // No packer writes HOOKS, KINDS or SLOTS for a module (patchkit major3.rs writes only USES and KEYS, dkm.rs adds NEEDS): they are a service's (role 1).
         // A content module owns no firmware hook, record kind or plug-in point, so two modules can clash only on keys and capacity.
@@ -775,7 +815,9 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
         }
         Ok(())
     } else if role == 1 {
-        if keys.count(tag::PROVIDES) != 1 || has & (port | bit(tag::BIND) | bit(tag::FW)) != 0 {
+        if keys.count(tag::PROVIDES) != 1
+            || has & (port | bit(tag::BIND) | bit(tag::FW) | bit(tag::IDENTITY)) != 0
+        {
             return Err(E_FORMAT);
         }
         if let Some(order) = keys.words(tag::CALLBACK_ORDER, 0) {
@@ -800,308 +842,4 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use dkheader::{write_table, KindDecl, Pair, Slot, Table};
-    use std::vec;
-    use std::vec::Vec;
-
-    const KEEP: Table<'static> = Table {
-        needs: &[],
-        platform_needs: &[],
-        claims: &[],
-        groups: &[],
-        kinds: &[],
-        slots: &[],
-        hooks: &[],
-        exports: &[],
-        resources: &[],
-        provides: &[],
-        bind: &[],
-        fw: &[],
-        names: &[],
-        sites: &[],
-        callback_order: None,
-        service_imports: &[],
-        payloads: &[],
-        labels: &[],
-    };
-
-    fn bytes(t: &Table) -> Vec<u8> {
-        let mut b = vec![0u8; dkheader::table_size(t)];
-        write_table(t, &mut b).unwrap();
-        b
-    }
-
-    fn check(role: u32, t: &Table) -> Result<(), i32> {
-        let b = bytes(t);
-        role_ok(role, &PackageHeader::parse(&b).unwrap())
-    }
-
-    const ONE: &[Pair] = &[Pair { a: 7, b: 0x010000 }];
-
-    #[test]
-    fn the_role_word_is_read_big_endian_from_the_header() {
-        let mut head = [0u8; 64];
-        assert_eq!(role_of(&head), 0);
-        head[dkheader::H_ROLE as usize + 3] = 1;
-        assert_eq!(role_of(&head), 1);
-        head[dkheader::H_ROLE as usize] = 1;
-        assert_eq!(role_of(&head), 0x0100_0001);
-    }
-
-    #[test]
-    fn a_module_with_nothing_for_a_service_is_ok() {
-        assert_eq!(check(0, &KEEP), Ok(()));
-    }
-
-    #[test]
-    fn a_module_with_a_provides_hooks_kinds_slots_or_fw_item_is_refused() {
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    provides: ONE,
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    hooks: &[Pair { a: 9, b: 4 }],
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    kinds: &[KindDecl {
-                        kind: 90,
-                        len: 16,
-                        entry: 8
-                    }],
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    slots: &[Slot {
-                        id: 7,
-                        flags: 0,
-                        entry: 0
-                    }],
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    fw: &[[0; 8]],
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-    }
-
-    #[test]
-    fn callback_order_must_belong_to_the_providing_service() {
-        let order = Table {
-            provides: ONE,
-            callback_order: Some(Pair {
-                a: ONE[0].a,
-                b: 100,
-            }),
-            ..KEEP
-        };
-        assert_eq!(check(1, &order), Ok(()));
-        assert_eq!(check(0, &order), Err(E_FORMAT));
-        let mismatch = Table {
-            callback_order: Some(Pair { a: 42, b: 100 }),
-            ..order
-        };
-        assert_eq!(check(1, &mismatch), Err(E_FORMAT));
-    }
-
-    #[test]
-    fn a_service_has_exactly_one_provides_item_and_may_declare_pools() {
-        assert_eq!(
-            check(
-                1,
-                &Table {
-                    provides: ONE,
-                    ..KEEP
-                }
-            ),
-            Ok(())
-        );
-        assert_eq!(check(1, &KEEP), Err(E_FORMAT));
-        assert_eq!(
-            check(
-                1,
-                &Table {
-                    provides: &[Pair { a: 7, b: 0 }, Pair { a: 8, b: 0 }],
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        // the pools and labels a service adds are its own: a module has none
-        let pool = [dkheader::Resource::default()];
-        let with_pool = Table {
-            provides: ONE,
-            resources: &pool,
-            ..KEEP
-        };
-        assert_eq!(check(1, &with_pool), Ok(()));
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    resources: &pool,
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        let labels = [dkheader::Label {
-            name: 1,
-            text: *b"FX  ",
-        }];
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    labels: &labels,
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-    }
-
-    #[test]
-    fn another_role_is_refused() {
-        assert_eq!(
-            check(
-                3,
-                &Table {
-                    provides: ONE,
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(check(u32::MAX, &KEEP), Err(E_FORMAT));
-    }
-
-    #[test]
-    fn the_port_file_has_names_or_sites_one_provides_and_one_fw_and_no_item_of_a_service() {
-        use dkheader::{NameRec, SiteRec};
-        const NAMES: &[NameRec] = &[NameRec {
-            hash: 1,
-            addr: 0x100,
-            n: 0,
-            kind: 0,
-            flags: 0,
-        }];
-        const SITES: &[SiteRec] = &[SiteRec {
-            hash: 2,
-            addr: 0x200,
-            len: 6,
-            kind: 0,
-            flags: 0,
-            check: [0; 8],
-        }];
-        let port = Table {
-            provides: ONE,
-            fw: &[[7; 8]],
-            names: NAMES,
-            sites: SITES,
-            ..KEEP
-        };
-        assert_eq!(check(2, &port), Ok(()));
-        assert_eq!(
-            check(2, &Table { fw: &[], ..port }),
-            Err(E_FORMAT),
-            "a port file names its firmware"
-        );
-        assert_eq!(
-            check(
-                2,
-                &Table {
-                    provides: &[],
-                    ..port
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(
-            check(
-                2,
-                &Table {
-                    hooks: &[Pair { a: 9, b: 4 }],
-                    ..port
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(
-            check(
-                2,
-                &Table {
-                    exports: &[Pair { a: 9, b: 4 }],
-                    ..port
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        // a port file without a name or a site says nothing about the firmware: refused
-        assert_eq!(
-            check(
-                2,
-                &Table {
-                    names: &[],
-                    sites: &[],
-                    ..port
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        // a module or a service holds none of the port's entries
-        assert_eq!(
-            check(
-                0,
-                &Table {
-                    names: NAMES,
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-        assert_eq!(
-            check(
-                1,
-                &Table {
-                    provides: ONE,
-                    sites: SITES,
-                    ..KEEP
-                }
-            ),
-            Err(E_FORMAT)
-        );
-    }
-}
+mod tests;

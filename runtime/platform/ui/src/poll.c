@@ -1,7 +1,8 @@
 /* The per-pass poll of core/ui (poll.h). */
-#include <dk/gen/imports.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 #include "defer_queue.h"
+#include "dialog_windows.h"
 #include "dkrt.h"
 #include "menu_unload.h"
 #include "module_views.h"
@@ -25,13 +26,17 @@ int ui_poll_start(void)
 
 static void ui_poll(void)
 {
-    uint32_t timers = ui_tick_run();
+    uint32_t per_s,
+        now = ui_tick_clock(&per_s); /* one reading per pass, for the timers and the page timers */
+    uint32_t timers = ui_tick_run(now, per_s);
     ui_defer_queue_run();
-    ui_module_views_poll();
+    ui_module_views_poll(now, per_s);
     ui_settings_list_pass();
     ui_menu_unload_sweep();
+    ui_dialog_windows_pass();
     if (timers == 0 && ui_module_views_used() == 0 && ui_defer_queue_pending() == 0 &&
-        !ui_settings_list_dirty() && ui_menu_unload_pending() == 0 && g_polling) {
+        !ui_settings_list_dirty() && ui_menu_unload_pending() == 0 &&
+        ui_dialog_windows_pending() == 0 && g_polling) {
         dkrt_poll_remove((uintptr_t)ui_poll);
         g_polling = 0;
     }

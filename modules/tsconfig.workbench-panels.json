@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js"
+  },
+  // The panels build with a bundler (extensionless imports), so they check with it and not with the NodeNext of the base.
+  "include": ["**/workbench/**/*.ts", "**/workbench/**/*.tsx"],
+  "exclude": ["**/node_modules"]
+}

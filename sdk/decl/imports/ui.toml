@@ -1,0 +1,374 @@
+[[import]]
+name = "dk_ui_menu_new"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "dk_ui_menu *(dk_ui *ui, const void *desc)"
+doc = "Make a menu from a `dk_ui_menu_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype). A menu is detached when the module that built it unloads: closed, cut off from the module and its submenu rows removed; its firmware view stays in the heap (freed in a later stage)."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_menu_desc (see <dk/platform/ui.h>); kept, not copied: static or module memory, never the stack" }
+returns = "the menu, or NULL when desc is NULL, the handle has no owner (not made by dk_ui_open), 48 menus of unloadable modules exist already, or memory runs out"
+kind = "helper"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_confirm"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *title, const char *text, ui_confirm_fn done, void *arg)"
+doc = "Shows a YES or NO dialog. `done(arg, yes)` runs after it closes. While another dialog is open, the question does not show: `done(arg, 0)` runs on the next UI pass, so your module gets the answer \"no\"."
+params = { ui = "the screen handle, from `dk_ui_open`", title = "the title, cut to 80 characters", text = "the question, cut to 80 characters", done = "gets `yes` 1 for YES and 0 for NO; not called when your module is unloaded first", arg = "given to `done`" }
+returns = "0 when the dialog shows, or when the answer \"no\" waits. DK_E_BUSY when another dialog is open and no answer can wait, or `done` is NULL. DK_E_NOMEM when memory is full or the dialog cannot show"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_choice"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *title, const void *items, i32 n, ui_choice_fn done, void *arg)"
+doc = "A choice of `n` items (`items` is a `const char *const *`, declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, index)` runs after the dialog closed; NO closes it without calling `done`."
+params = { ui = "the UI handle from dk_ui_open", title = "dialog title, NUL-terminated; cut to 23 characters", items = "array of n NUL-terminated item texts, each cut to 79 characters; an item NAME<TAB>REST lines its REST up with the other items", n = "number of items, 1 to 32", done = "called as done(arg, index) with the chosen item; not called when the user presses NO", arg = "passed to done unchanged" }
+returns = "0 when shown; DK_E_BUSY when another dialog is open; DK_E_NOMEM when memory is full or it cannot show; -1 when items is NULL or n is not 1 to 32"
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_choice_at"
+service = "ui"
+since = "0.13.3"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *title, const void *items, i32 n, i32 start, ui_choice_fn done, void *arg)"
+doc = "Like `dk_ui_choice`, and the popup opens with item `start` selected."
+params = { ui = "the UI handle from dk_ui_open", title = "dialog title, NUL-terminated; cut to 23 characters", items = "array of n NUL-terminated item texts, each cut to 79 characters; an item NAME<TAB>REST lines its REST up with the other items", n = "number of items, 1 to 32", start = "index of the item selected on open; an index outside 0..n-1 selects item 0", done = "called as done(arg, index) with the chosen item; not called when the user presses NO", arg = "passed to done unchanged" }
+returns = "0 when shown; DK_E_BUSY when another dialog is open; DK_E_NOMEM when memory is full or it cannot show; -1 when items is NULL or n is not 1 to 32"
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_toast"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *text)"
+doc = "Shows a short message on the main screen. It goes away after a short time. An open menu or dialog hides it."
+params = { ui = "the screen handle, from `dk_ui_open`", text = "the message, cut to 32 characters (DK_UI_TOAST)" }
+returns = "0, or -1 when the image has no core/ui"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_tick"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, ui_tick_fn fn, void *arg, u32 period_ms)"
+doc = "Calls `fn(arg)` in the UI task about each `period_ms` milliseconds. Use it to redraw a screen when something changes without a key. The time is exact to about 8 ms at best, and a busy task delays it: read your state and do not count calls. `fn` must be short and must not wait. The pair `fn` and `arg` names the timer: a second call changes its period. Stop the timer when you close its screen."
+params = { ui = "the screen handle, from `dk_ui_open`", fn = "the function", arg = "given to `fn`", period_ms = "the period in milliseconds; above 1000000 is cut to 1000000; 0 stops the timer, also from inside `fn`" }
+returns = "0, or -1 when `fn` is NULL, all 4 timers of all modules are in use or the timer cannot start"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_settings_row"
+service = "ui"
+since = "0.10.5"
+context = "init"
+sig = "i32 (dk_ui *ui, const char *text, ui_settings_open_fn open, void *arg)"
+doc = "Replaced: declare `dk_module_menu_row` of <dk/platform/menu_row.h>, which puts a row in the DIGIKIT menu. This function goes at the next MINOR version. It adds a row at the end of the SETTINGS list. `open(arg)` runs in the UI task when the user presses YES on it. The row goes away when your module is unloaded. Call it in `init`."
+params = { ui = "the screen handle, from `dk_ui_open`", text = "the text of the row, cut to 23 characters", open = "the function", arg = "given to `open`" }
+returns = "0, or a negative error. DK_E_CONTEXT: not in `init`. DK_E_CONTRACT: `text` or `open` is NULL, or the handle is not from your module. DK_E_NOMEM: all 4 rows are in use."
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_view_open"
+service = "ui"
+since = "0.20.0"
+context = "ui"
+sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
+doc = "Open a screen the module draws from a `dk_ui_view_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype). Opening the `id` of a view that this module has open gives that view. Closed for the module when it unloads."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_view_desc (see <dk/platform/ui.h>); copied" }
+returns = "the view handle (the open one for an `id` that is open); NULL when desc is NULL, its `size` is not the size this runtime knows, it has no `id` or no draw, has unknown flags, has `tick` with a `tick_ms` of 0, the 4 views of the image (DK_UI_VIEWS) are open, the UI poll could not be started, or the view could not be made (logged once as UI_OPEN_REFUSED)"
+kind = "helper"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_view_close"
+service = "ui"
+since = "0.10.5"
+context = "ui"
+sig = "void (dk_ui_view *view)"
+doc = "Closes a screen. A screen that is closed already does nothing."
+params = { view = "the screen, from `dk_ui_view_open`" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_view_toggle"
+service = "ui"
+since = "0.20.0"
+context = "ui"
+sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
+doc = "Close the screen of this module with the `id` of the desc when it is open, else open it as `dk_ui_view_open` does (declared in <dk/platform/ui.h>, which also has the typed prototype): one key that shows and hides a page."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_view_desc (see <dk/platform/ui.h>); copied" }
+returns = "the new view when it opened one; NULL when it closed the open one, and also when the desc is wrong or the view could not be opened (refused as `dk_ui_view_open` is, and logged)"
+kind = "helper"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_view_set_chords"
+service = "ui"
+since = "0.20.1"
+context = "ui"
+sig = "i32 (dk_ui_view *view, const void *chords, u32 count, u32 modal)"
+doc = "Keep the chords the focused control of a screen acts on (a `dk_chord` list, declared in <dk/platform/ui.h>, which also has the typed prototype), and whether the screen is modal: at a key press the shortcuts service lets the control's chord win over every shortcut, a page's shortcut over a global one, and fires none under a modal screen. The list is kept by pointer."
+params = { view = "a view from dk_ui_view_open", chords = "count dk_chord entries, static module memory (kept, never the stack); NULL with a count of 0 is the empty list", count = "entries in chords, at most 64", modal = "1 while no page or global shortcut may fire" }
+returns = "0; DK_E_NOT_FOUND when view is not an open view; DK_E_CONTRACT when chords is NULL with a count, odd, or count is above 64 (logged as UI_OPEN_REFUSED; the view keeps its list)"
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_text_input"
+service = "ui"
+since = "0.10.5"
+context = "ui"
+sig = "i32 (dk_ui *ui, const void *desc)"
+doc = "Open the stock naming screen from a `dk_ui_text_input_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, text)` runs on YES only."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_text_input_desc (see <dk/platform/ui.h>); copied" }
+returns = "0 when shown (or when it will be on the release of the key, in a key callback); DK_E_CONTRACT when desc is NULL, has no title or done, or max_len is 0 or above 15 (DK_UI_TEXT_INPUT_MAX), or the firmware has no naming screen; DK_E_BUSY while another input is open; DK_E_NOMEM when memory runs out or the key defer table is full"
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+# ---- The service imports (docs/plans/sdk.md section 5.1) -----------------------------------------------------------------
+# `service`: runtime, samples, machines, fx, ui, input, usb_bulk, dsp_link, sdhc_large. `since`: the runtime version that added the import ("0.7.0"); `patchkit pack` writes the newest `since` among the imports
+# a module links as the runtime version it needs. `context`: where the call may run. `init`: only inside the
+# module's `init`. `ui`: the UI task, which includes init, fini, tick, menu and the callbacks that run there. `io-step`: only inside an I/O step.
+# `any`: any task, never an interrupt. `isr`: also from an interrupt handler. A handle type (`dk_module_ctx`, `dk_settings`, ...) is opaque: the runtime or
+# the provider module gives it out in `init`. The prototypes of the imports that have `service` and no `kind` are written into
+# sdk/include/dk/shared/imports.h. An import with `requires` binds to a stub when its provider is not in the image: `absent = "missing"` makes
+# the stub return DK_E_MISSING.
+
+[[import]]
+name = "dk_ui_open"
+service = "ui"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_ui **out)"
+doc = "Gives the screen handle of your module. Call it in `init`. See <dk/platform/ui.h>."
+params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
+returns = "0, or a negative error: DK_E_CONTRACT (`out` is NULL or `ctx` is not valid), DK_E_NOMEM or DK_E_MISSING (no core/ui)"
+requires = "core/ui"
+absent = "missing"
+
+[[import]]
+name = "dk_ui_menu_open"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui_menu *m)"
+doc = "Fills a menu and shows it on top of the screen."
+params = { m = "the menu, from `dk_ui_menu_new`" }
+returns = "0 when the menu is open, also when it was open already. -1 when `m` is NULL, a side panel or closed by an unload, or it cannot show"
+requires = "core/ui"
+absent = "missing"
+
+[[import]]
+name = "dk_ui_menu_close"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m)"
+doc = "Closes a menu. A menu that is not open does nothing."
+params = { m = "the menu, from `dk_ui_menu_new`" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_select"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, i32 row)"
+doc = "Puts the cursor of a menu on a row. Call it before `dk_ui_menu_open` to start on the current choice. `dk_ui_menu_open` keeps the cursor; a text page opens at its first row."
+params = { m = "the menu, from `dk_ui_menu_new`", row = "the row, from 0; a negative row is ignored, and a row after the last goes to the last" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_refresh"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m)"
+doc = "Fills an open menu again. The cursor stays on the same row when it can."
+params = { m = "the menu, from `dk_ui_menu_new`" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_is_open"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (const dk_ui_menu *m)"
+doc = "Tells whether a menu is on the screen."
+params = { m = "the menu, or NULL" }
+returns = "1 when it is open, else 0"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_menu_add_text"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text)"
+doc = "Adds a row of text without an action."
+params = { m = "the menu that your fill function adds rows to", text = "the text, cut to 23 characters (79 in a list)" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_action"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, ui_action_fn run, void *arg, i32 value)"
+doc = "Adds a row that runs a function on YES."
+params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters", run = "called as `run(arg, value)`; NULL gives a row that does nothing", arg = "given to `run`", value = "given to `run`" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_submenu"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, dk_ui_menu *sub)"
+doc = "Adds a row that opens another menu."
+params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters", sub = "the menu that the row opens; NULL adds no row" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_toggle"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, i32 *value, ui_action_fn changed, void *arg)"
+doc = "Adds an ON/OFF row."
+params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters. In a list (DK_UI_LIST or DK_UI_WIDE) it is cut to 16 characters when OFF and 17 when ON", value = "the flag that the row shows and changes: 0 is OFF, another value is ON. A change writes 0 or 1. Keep it in static memory", changed = "called as `changed(arg, value)` after a change, or NULL", arg = "given to `changed`" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_value"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, i32 *value, i32 min, i32 max, ui_action_fn changed, void *arg)"
+doc = "Adds a number row that the encoder changes."
+params = { m = "the menu that your fill function adds rows to", text = "the text of the row, cut to 23 characters (16 in a list). A list row shows values from -99 to 999 only", value = "the number that the row shows and changes; keep it in static memory", min = "the lowest value", max = "the highest value", changed = "called as `changed(arg, value)` after a turn that changed the value, or NULL", arg = "given to `changed`" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_check"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *list, i32 row, i32 on)"
+doc = "Sets or clears the check mark of a list row."
+params = { list = "a menu with the flag DK_UI_LIST; other menus are ignored", row = "the row, from 0; a negative row is ignored", on = "not 0 sets the mark, 0 clears it" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_checked"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (const dk_ui_menu *list, i32 row)"
+doc = "Tells whether a list row has a check mark."
+params = { list = "a menu with the flag DK_UI_LIST", row = "the row, from 0" }
+returns = "1 when the row has a mark, else 0"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_message"
+service = "ui"
+since = "0.17.1"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *line1, const char *line2)"
+doc = "Shows the message window of the firmware: two lines in the centre, which the user closes with YES or NO. It gives no answer. While another dialog is open, the message waits. One message can wait, and a newer one replaces it."
+params = { ui = "the screen handle, from `dk_ui_open`", line1 = "the first line, cut to the 104 pixels of the window, at most 32 characters", line2 = "the second line, cut in the same way" }
+returns = "0 when the message shows or waits; -1 when memory is full or the message cannot wait"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_popup_open"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "dk_ui_popup *(dk_ui *ui, const char *text)"
+doc = "Shows the small popup window of the firmware with a text. The firmware closes it after a short time. It takes each other key while it is open. On the Digitakt II and Digitone II, NO closes it at once."
+params = { ui = "the screen handle, from `dk_ui_open`", text = "the text, cut to 23 characters" }
+returns = "the popup, or NULL when memory is full or all DK_UI_WINDOWS windows are in use. The pointer stays valid until the window is gone. The window is closed when your module is unloaded"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_popup_close"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "void (dk_ui_popup *popup)"
+doc = "Closes a popup before its time ends. A popup that is closed already does nothing."
+params = { popup = "the popup, from `dk_ui_popup_open`" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_progress_open"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "dk_ui_progress *(dk_ui *ui, const char *title)"
+doc = "Shows the progress window of the firmware: a title and an empty bar. It takes each key and does not close by itself, so your module must close it."
+params = { ui = "the screen handle, from `dk_ui_open`", title = "the title, cut to 23 characters" }
+returns = "the window, or NULL when memory is full or all DK_UI_WINDOWS windows are in use. It is closed when your module is unloaded"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_progress_set"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "void (dk_ui_progress *progress, i32 value, i32 max)"
+doc = "Sets the bar of a progress window to `value` of `max`. A closed window does nothing."
+params = { progress = "the window, from `dk_ui_progress_open`", value = "the value; below 0 shows an empty bar, above `max` a full bar", max = "the value of a full bar; below 1 shows an empty bar" }
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_progress_close"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "void (dk_ui_progress *progress)"
+doc = "Closes a progress window. A closed window does nothing."
+params = { progress = "the window, from `dk_ui_progress_open`" }
+requires = "core/ui"
+absent = "void"

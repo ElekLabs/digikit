@@ -1,0 +1,24 @@
+[[import]]
+name = "dk_sdhc_large_open"
+service = "sdhc_large"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_sdhc_large **out)"
+doc = "Gives the handle for large card commands. Call it in `init`. See <dk/platform/sdhc_large.h>."
+params = { ctx = "the context of your module", out = "receives the handle; not changed on an error" }
+returns = "0, or DK_E_MISSING without core/sdhc-large"
+requires = "core/sdhc-large"
+absent = "missing"
+
+[[import]]
+name = "dk_sdhc_large_ctl"
+service = "sdhc_large"
+since = "0.7.0"
+context = "any"
+sig = "u32 (dk_sdhc_large *sl, u32 key, u32 val)"
+doc = "Sets the switch for large card commands or reads a counter. A large command moves up to 1022 blocks (511 KiB)."
+params = { sl = "the handle, from `dk_sdhc_large_open`; without core/sdhc-large it can be NULL", key = "0: the switch, which is on after each boot. 1: a counter", val = "for key 0: 0 off, 1 on, another value changes nothing. For key 1: 0 block writes, 1 large writes, 2 block reads, 3 large reads; a transfer in pieces counts one for each piece" }
+returns = "for key 0, the old value of the switch; for key 1, the counter; for another key, or without core/sdhc-large, 0"
+requires = "core/sdhc-large"
+absent = "0"
+

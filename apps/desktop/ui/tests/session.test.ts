@@ -18,6 +18,7 @@ import {
   slot,
   started,
   when,
+  ranCard,
 } from './fixtures/session-harness';
 
 test('a saved workspace opens while offline, then Start mounts the card', async () => {
@@ -361,13 +362,15 @@ test('New Workspace without saving is the unsaved workspace with a new card', as
 });
 
 test('Select Target identifies the device inside the command: on a port with no answer the app target changes, the document does not, and the line says so', async () => {
-  const { workspace, hardware, selectTarget, announced } = setup();
+  const { workspace, hardware, selectTarget, notices } = setup();
   await workspace.open();
   hardware.read.mockRejectedValue(new Error('no answer'));
   expect(await workspace.pickTarget({ kind: 'midi', port: 'USB' })).toBe(true);
   expect(selectTarget).toHaveBeenCalledWith({ kind: 'midi', port: 'USB' });
   expect(workspace.saved()?.document.target).toBe('emulator');
-  expect(announced).toContain('No device answered on USB. The workspace keeps its target.');
+  expect(notices.list()).toMatchObject([
+    { tone: 'warn', text: 'No device answered on USB. The workspace keeps its target.' },
+  ]);
 });
 
 test('a device that connects is recorded as last seen without an edit; another model, an emulator workspace and a disconnect record nothing', async () => {
@@ -413,10 +416,75 @@ test('Quit enters the quitting state only when it goes through: a failed save st
   await workspace.open();
   workspace.setName('Changed');
   host.persist.mockRejectedValueOnce(new Error('disk full'));
-  expect(await workspace.quit()).toBe(false);
+  expect(await workspace.quit()).toBe('stay');
   expect(session.explain({ kind: 'save' })).toMatchObject({ enabled: true });
-  expect(await workspace.quit()).toBe(true);
+  expect(await workspace.quit()).toBe('quit');
   expect(session.explain({ kind: 'save' })).toEqual({ visible: true, enabled: false, reason: 'The app is quitting.' });
+});
+
+/** A job that warns and ends when it is cancelled, as a flash that is being sent. */
+function sendingJob(jobs: ReturnType<typeof setup>['jobs']) {
+  const cancel = vi.fn();
+  let end!: () => void;
+  const running = jobs.runJob(
+    'Flashing firmware',
+    { group: 'target', writesFlash: true, cancel: () => (cancel(), end()) },
+    (job) => {
+      job.warnOnClose?.({ message: 'Being sent.', stay: 'Keep Sending', stop: true });
+      return new Promise<void>((resolve) => (end = resolve));
+    },
+  );
+  return { cancel, running, end: () => end() };
+}
+
+test('Quit during a flash asks first: Keep Sending leaves the run alone, Quit cancels it and then quits', async () => {
+  const { workspace, jobs, confirm, decide } = setup();
+  await workspace.open();
+  const flash = sendingJob(jobs);
+
+  confirm.mockResolvedValueOnce(false);
+  expect(await workspace.quit()).toBe('stay');
+  expect(confirm).toHaveBeenLastCalledWith('Being sent.', 'Quit', expect.any(AbortSignal), 'Keep Sending');
+  expect(flash.cancel).not.toHaveBeenCalled();
+  expect(jobs.jobs().list).toHaveLength(1);
+
+  expect(await workspace.quit()).toBe('quit');
+  await flash.running;
+  expect(flash.cancel).toHaveBeenCalledOnce();
+  expect(jobs.jobs().list).toEqual([]);
+  expect(decide).not.toHaveBeenCalled();
+});
+
+test('unsaved changes and a flash are one question', async () => {
+  const { workspace, jobs, confirm, decide, host } = setup({ choice: 'discard' });
+  await workspace.open();
+  workspace.setName('Changed');
+  const flash = sendingJob(jobs);
+  expect(await workspace.quit()).toBe('quit');
+  await flash.running;
+  expect(decide).toHaveBeenCalledOnce();
+  const prompt = decide.mock.calls[0]![0] as { message: string };
+  expect(prompt.message).toMatch(/^Being sent\. Save changes to Changed before quitting\?/);
+  expect(prompt).toMatchObject({
+    save: 'Save and Quit',
+    discard: 'Quit Without Saving',
+    stay: 'Keep Sending',
+  });
+  expect(confirm).not.toHaveBeenCalled();
+  expect(flash.cancel).toHaveBeenCalledOnce();
+  expect(folderWrites(host)).toEqual([]);
+});
+
+test('a save that fails keeps the app open and the flash running', async () => {
+  const { workspace, jobs, host } = setup({ choice: 'save' });
+  await workspace.open();
+  workspace.setName('Changed');
+  const flash = sendingJob(jobs);
+  host.persist.mockRejectedValueOnce(new Error('disk full'));
+  expect(await workspace.quit()).toBe('stay');
+  expect(flash.cancel).not.toHaveBeenCalled();
+  expect(jobs.jobs().list.map((job) => job.label)).toEqual(['Flashing firmware']);
+  flash.end();
 });
 
 test('the workspace says its emulator is starting from the card mount to the end of the boot, before any controller job shows it', async () => {
@@ -428,7 +496,7 @@ test('the workspace says its emulator is starting from the card mount to the end
   const starting = workspace.start();
   await vi.waitFor(() => expect(firmware.load).toHaveBeenCalled());
   expect(workspace.starting()).toBe(true);
-  end({ kind: 'running', resumed: false });
+  end(ranCard());
   await starting;
   expect(workspace.starting()).toBe(false);
 });

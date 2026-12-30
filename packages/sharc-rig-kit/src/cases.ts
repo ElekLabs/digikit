@@ -141,9 +141,18 @@ export function machineCases(sp: MachineSpec): Case[] {
       trig: Array.from({ length: Math.ceil(RETRIG_BLOCKS / RETRIG_EVERY) }, (_, i) => i * RETRIG_EVERY),
     });
   // 5. a machine that plays a pool sample: the same shapes with a sample published (setup "sample-pool"), so the render path runs
-  if (sp.fixtures.includes('sample-pool') && sp.sampleRecords) out.push(...sampleCases(sp, dflt));
+  if (sp.fixtures.includes('sample-pool')) {
+    if (!sp.sampleRecords)
+      throw new Error(
+        `${sp.module}@${sp.device}: declares the sample-pool fixture but no [conformance] sample_records`,
+      );
+    out.push(...sampleCases(sp, dflt));
+  }
   return out;
 }
+
+/** The parameters the sample cases play with. */
+const SAMPLE_PARAMS = ['smp', 'start', 'end', 'play', 'pitch'];
 
 // The `sample` group. PLAY words are mode * 256 (the module README): REV 0, REV.L 1, FWD.L 2, FWD 3.
 export const SAMPLE_RATE_HZ = sample.source_rate;
@@ -151,7 +160,11 @@ export const SAMPLE_FRAMES = sample.frames;
 
 function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
   const byId = new Map(sp.params.map((p) => [p.id, p]));
-  if (!['sample', 'start', 'end', 'play', 'pitch'].every((id) => byId.has(id))) return [];
+  const missing = SAMPLE_PARAMS.filter((id) => !byId.has(id));
+  if (missing.length)
+    throw new Error(
+      `${sp.module}@${sp.device}: declares the sample-pool fixture but has no parameter ${missing.join(', ')}`,
+    );
   const out: Case[] = [];
   const add = (
     name: string,
@@ -174,7 +187,7 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
   };
   // sample 0 (the pool index the worker publishes), the rest of the module's parameters at their defaults
   const one = (over: Record<string, number>): Words[] => {
-    const merged = new Map<string, number>([...dflt, ['sample', 0]]);
+    const merged = new Map<string, number>([...dflt, ['smp', 0]]);
     for (const [k, v] of Object.entries(over)) merged.set(k, v);
     return [[...merged]];
   };
@@ -197,7 +210,7 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
     });
   // the random walk of group 3, over every parameter but the sample index (a walk of it would leave the published pool entry)
   for (const note of modulation.notes)
-    add(`random-walk/note${note}`, note, walk(sp, note, [['sample', 0]], 'sample'), WALK_BLOCKS);
+    add(`random-walk/note${note}`, note, walk(sp, note, [['smp', 0]], 'smp'), WALK_BLOCKS);
   return out;
 }
 

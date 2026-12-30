@@ -12,6 +12,7 @@ import {
   situations as s,
   stepsOf,
 } from './fixtures/session-facts';
+import { EMULATOR_JOB, LIBRARY_JOB } from '../src/session/resources';
 
 const hidden = { kind: 'refused', why: 'hidden' };
 const cancelled = { kind: 'refused', why: 'cancelled' };
@@ -56,8 +57,18 @@ describe('the emulator', () => {
   });
 
   test('the run controls are the emulator target and nothing else: no card is needed, and a device target hides them', () => {
-    // as RunControls: Reload needs a firmware file, Cold Boot a started card, Rebuild a started emulator; the plan is the session's own
+    // as RunControls: Reload and Cold Boot need a firmware file; an emulator that does not run is started from the document, one that runs loads again
     expect(stepsOf(plan(s.saved(), { kind: 'reload', cold: false }, {}))).toEqual([
+      { kind: 'mount', text: 'Mounting card…' },
+      { kind: 'selectTarget', target: { kind: 'emulator' } },
+      { kind: 'boot', why: 'Reloaded at', text: 'Loading os.syx…' },
+    ]);
+    expect(stepsOf(plan(s.saved(), { kind: 'reload', cold: true }, {}))).toEqual([
+      { kind: 'mount', text: 'Mounting card…' },
+      { kind: 'selectTarget', target: { kind: 'emulator' } },
+      { kind: 'boot', why: 'Cold boot at', cold: true, text: 'Loading os.syx…' },
+    ]);
+    expect(stepsOf(plan(s.savedRunning(), { kind: 'reload', cold: false }, {}))).toEqual([
       { kind: 'preserve' },
       reboot('reload', 'Reloaded at'),
     ]);
@@ -69,32 +80,41 @@ describe('the emulator', () => {
     ]);
     expect(plan(s.hardwareOnly(), { kind: 'reload', cold: false }, {})).toEqual(hidden);
     expect(plan(s.hardwareOnly(), { kind: 'rebuildModules' }, {})).toEqual(hidden);
-    const unloaded = facts({ firmware: { source: false, started: false, watching: true } });
+    // each refusal says its own reason
+    const unloaded = facts({ firmware: { source: false, watching: true } });
     expect(explain(unloaded, { kind: 'reload', cold: false })).toEqual({
       visible: true,
       enabled: false,
-      reason: 'No firmware is loaded.',
+      reason: 'No firmware file is chosen.',
     });
-    const notStarted = 'The emulator has not started.';
-    expect(explain(s.saved(), { kind: 'reload', cold: true })).toMatchObject({ enabled: false, reason: notStarted });
-    expect(explain(s.saved(), { kind: 'rebuildModules' })).toMatchObject({ enabled: false, reason: notStarted });
+    expect(explain(facts({ card: 'starting' }), { kind: 'reload', cold: true })).toMatchObject({
+      enabled: false,
+      reason: 'The emulator is starting.',
+    });
+    expect(explain(s.saved(), { kind: 'rebuildModules' })).toMatchObject({
+      enabled: false,
+      reason: 'The emulator is not running.',
+    });
     expect(explain(s.savedRunning(), { kind: 'reload', cold: true }).enabled).toBe(true);
     expect(explain(s.slotRunning(), { kind: 'rebuildModules' }).enabled).toBe(true);
     // an empty workspace shows Reload too: the emulator may run without a workspace's card (the launcher loaded it), and a Cold Boot needs a card
-    const launched = facts({ ...s.emptySlot(), firmware: { source: true, started: true, watching: true } });
+    const launched = facts({ ...s.emptySlot(), emulatorLoaded: true });
     expect(explain(launched, { kind: 'reload', cold: false }).enabled).toBe(true);
-    expect(explain(launched, { kind: 'reload', cold: true })).toMatchObject({ enabled: false, reason: notStarted });
+    expect(explain(launched, { kind: 'reload', cold: true })).toMatchObject({
+      enabled: false,
+      reason: 'This emulator has no workspace card to cold boot.',
+    });
+    expect(explain(s.emptySlot(), { kind: 'reload', cold: false })).toMatchObject({
+      enabled: false,
+      reason: 'This workspace has no emulator to start.',
+    });
     // a saved workspace pins its build: no module rebuild on a card, and the watcher reloads only the unsaved workspace that follows its file
     expect(explain(s.savedRunning(), { kind: 'rebuildModules' }).reason).toBe(
       'This workspace uses a fixed firmware build. Close it to rebuild modules.',
     );
     expect(plan(s.savedRunning(), { kind: 'sourceChanged' }, {})).toEqual(hidden);
     expect(
-      plan(
-        facts({ ...s.slotRunning(), firmware: { source: true, started: true, watching: false } }),
-        { kind: 'sourceChanged' },
-        {},
-      ),
+      plan(facts({ ...s.slotRunning(), firmware: { source: true, watching: false } }), { kind: 'sourceChanged' }, {}),
     ).toEqual(hidden);
     expect(stepsOf(plan(s.slotRunning(), { kind: 'sourceChanged' }, {})).map((step) => step.kind)).toEqual([
       'preserve',
@@ -190,7 +210,10 @@ describe('Select Target', () => {
   const answered = { device: { model: 'model-a' } };
   /** The read is a job of the command, so the status bar shows it from the first moment. */
   const identify = (port: string) =>
-    inquiry('device', { port, job: { label: 'Selecting target', text: `Identifying the device on ${port}…` } });
+    inquiry('device', {
+      port,
+      job: { label: 'Selecting target', text: `Identifying the device on ${port}…`, scope: 'target' },
+    });
 
   test('a device is identified before anything changes, in a job of the command', () => {
     expect(plan(s.saved(), pick('USB'), {})).toEqual(identify('USB'));
@@ -201,7 +224,7 @@ describe('Select Target', () => {
       const made = planOf(plan(state, pick('USB'), { device: null }));
       expect(stepsOf(made)).toEqual([
         { kind: 'selectTarget', target: { kind: 'midi', port: 'USB' } },
-        { kind: 'note', text: 'No device answered on USB. The workspace keeps its target.', announce: false },
+        { kind: 'warn', text: 'No device answered on USB. The workspace keeps its target.' },
       ]);
     }
   });
@@ -258,7 +281,7 @@ describe('devices that connect and leave', () => {
   });
 
   test('a device of another model is not the workspace device: the event does not apply', () => {
-    expect(plan(onDevice, { ...connected, device: 'model-b' } as Command, {})).toEqual(hidden);
+    expect(plan(onDevice, { ...connected, device: 'model-b' }, {})).toEqual(hidden);
   });
 
   test('another model, or what the document has already, records nothing', () => {
@@ -275,5 +298,41 @@ describe('devices that connect and leave', () => {
   test('a device that connects never gives an empty workspace a target, and does nothing to an emulator workspace', () => {
     expect(plan(facts({ ...s.emptySlot(), appTarget: { kind: 'midi', port: 'USB' } }), connected, {})).toEqual(hidden);
     expect(plan(s.saved(), connected, {})).toEqual(hidden);
+  });
+});
+
+describe('Update Card Modules', () => {
+  const update = { kind: 'updateCardModules' } as const;
+  const stale = { update: ['a/pluck'], noSource: ['modules/fx/b-gone.dkm'] };
+  const running = (patch: Parameters<typeof facts>[0] = {}) => facts({ ...s.savedRunning(), stale, ...patch });
+
+  test('installs the library modules the runtime refused, in one step', () => {
+    expect(stepsOf(plan(running(), update, {}))).toEqual([
+      { kind: 'installModules', ids: ['a/pluck'], text: 'Updating card modules…' },
+    ]);
+  });
+
+  test('waits, with a reason, when nothing was refused as stale or only files with no library entry were', () => {
+    expect(explain(s.savedRunning(), update)).toMatchObject({
+      enabled: false,
+      reason: expect.stringContaining('No card module'),
+    });
+    expect(explain(running({ stale: { update: [], noSource: ['modules/fx/b-gone.dkm'] } }), update).enabled).toBe(
+      false,
+    );
+  });
+
+  test('waits while the card boots or another emulator job holds it', () => {
+    expect(explain(facts({ ...s.booting(), stale }), update).enabled).toBe(false);
+    const held = running({ holds: [{ label: 'Reloading emulator', cancellable: true, claims: EMULATOR_JOB }] });
+    expect(explain(held, update)).toMatchObject({ enabled: false, holder: 'Reloading emulator' });
+    // a library job leaves the emulator alone
+    expect(
+      explain(running({ holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }] }), update).enabled,
+    ).toBe(true);
+  });
+
+  test('applies only while the emulator is the target', () => {
+    expect(plan(running({ appTarget: { kind: 'midi', port: 'USB' } }), update, {})).toEqual(hidden);
   });
 });

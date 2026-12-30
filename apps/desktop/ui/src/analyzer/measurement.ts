@@ -35,8 +35,10 @@ export function createAnalyzerMeasurement() {
 
   function spectrumOf(samples: Float32Array) {
     const mean = samples.reduce((sum, sample) => sum + sample, 0) / FFT_SIZE;
-    for (let index = 0; index < FFT_SIZE; index++) {
-      input[index] = (samples[index] - mean) * window[index];
+    for (const [index, weight] of window.entries()) {
+      const sample = samples[index];
+      if (sample === undefined) throw new Error(`the spectrum needs ${FFT_SIZE} samples, got ${samples.length}`);
+      input[index] = (sample - mean) * weight;
     }
     fft.realTransform(output, input);
     for (let bin = 0; bin < magnitudes.length; bin++) {
@@ -89,8 +91,10 @@ export function createAnalyzerMeasurement() {
           new Float32Array(SPECTRUM_POINTS).fill(SPECTRUM_FLOOR),
         ];
         for (const channel of [0, 1] as const) {
-          for (let point = 0; point < SPECTRUM_POINTS; point++) {
-            held[channel][point] = Math.max(held[channel][point], spectrum[channel][point]);
+          const kept = held[channel];
+          // a point not yet held is at the floor, the value the hold starts from
+          for (const [point, level] of spectrum[channel].entries()) {
+            kept[point] = Math.max(kept[point] ?? SPECTRUM_FLOOR, level);
           }
         }
       }

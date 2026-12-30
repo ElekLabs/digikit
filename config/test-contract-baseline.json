@@ -1,0 +1,19 @@
+{
+  "_comment": "Ratchet: files that still break the test-file convention (tools/lint/test-contract.mjs, docs/TESTING.md \"Test files\"). It only shrinks: a file leaves a list when it is fixed, no file joins one; `node tools/lint/test-contract.mjs --write` regenerates it. bootImports: a unit-named test that imports a boot or daemon helper (rename it `.device.test.ts` or drop the import).",
+  "bootImports": [
+    "tests/regression/dt2/idle-pause.test.ts",
+    "tests/regression/dt2/pages.test.ts",
+    "tests/regression/dt2/rec-play.test.ts",
+    "tests/regression/dt2/transport.test.ts",
+    "tests/regression/host/fx-route-live.test.ts",
+    "tests/regression/host/reusable-runtime.test.ts",
+    "tests/regression/host/runtime.test.ts",
+    "tests/regression/runtime/dsp-cache-registers.test.ts",
+    "tests/regression/runtime/dsp-ddr-monitor.test.ts",
+    "tests/regression/runtime/dsp-stereo-proof.test.ts",
+    "tests/regression/runtime/file-catalog.test.ts",
+    "tests/regression/runtime/files-api.test.ts",
+    "tests/regression/runtime/stock-sampler-lifetime.test.ts",
+    "tests/regression/runtime/storage-fault-proof.test.ts"
+  ]
+}

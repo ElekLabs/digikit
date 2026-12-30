@@ -1,30 +1,20 @@
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
+import { buildCHarness, type CHarness } from '@digi/test-support/c-harness';
 import path from 'node:path';
-import { test } from 'vitest';
+import { beforeAll, test } from 'vitest';
+
+let harness: CHarness;
+
+beforeAll(() => {
+  harness = buildCHarness({
+    sources: [path.join(import.meta.dirname, 'remote-pacing.c'), 'runtime/apps/ui-components/src/text.c'],
+    includes: ['sdk/include'],
+  });
+});
 
 test('remote pacing unit uses the C handler with a controlled block clock', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-pacing-'));
-  try {
-    const binary = path.join(directory, 'remote-pacing');
-    execFileSync(
-      'cc',
-      [
-        '-std=c11',
-        '-Wall',
-        '-Wextra',
-        '-Werror',
-        '-I',
-        path.join(import.meta.dirname, '../../../../../sdk/include'),
-        path.join(import.meta.dirname, 'remote-pacing.c'),
-        path.join(import.meta.dirname, '../../../../../sdk/src/core/text.c'),
-        '-o',
-        binary,
-      ],
-    );
-    execFileSync(binary, { timeout: 120_000 });
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
+  harness.run({ timeoutMs: 120_000 });
+});
+
+test('remote commands answer STATE, KEY and RELEASE, refuse malformed bodies and pass on core/input errors', () => {
+  harness.run({ args: ['commands'], timeoutMs: 120_000 });
 });

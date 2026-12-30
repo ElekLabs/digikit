@@ -4,7 +4,8 @@ import type { Command } from '../src/session/command';
 import type { RunHooks } from '../src/session/executor';
 import { dropped, wait, type Admit, type Plan, type Refusal, type Result } from '../src/session/plan';
 import { createQueue, settleWrites, type SlowChoice } from '../src/session/queue';
-import { slowPrompt } from '../src/workspace-decisions';
+import { BOOTING, claims, type Claims } from '../src/session/resources';
+import { slowPrompt } from '../src/workspace/workspace-decisions';
 
 const save: Command = { kind: 'save' };
 const close: Command = { kind: 'close' };
@@ -22,13 +23,17 @@ function runs() {
   return { open, execute };
 }
 
-function setup(admission: (command: Command) => Admit | Refusal = () => 'run', slow: SlowChoice[] = []) {
+function setup(
+  admission: (command: Command) => Admit | Refusal = () => 'run',
+  slow: SlowChoice[] = [],
+  held: (command: Command) => Claims = () => claims(['card']),
+) {
   const { open, execute } = runs();
   const ask = vi.fn(async (_command: Command) => slow.shift() ?? 'wait');
   const stopHolds = vi.fn(async () => {});
   const queue = createRoot((dispose) => {
     onTestFinished(dispose);
-    return createQueue({ admission, execute, stopHolds, slow: ask });
+    return createQueue({ admission, claims: held, execute, stopHolds, slow: ask });
   });
   return { queue, open, execute, ask, stopHolds };
 }
@@ -113,7 +118,9 @@ test('a second waiting command takes the slot, and the first is dropped', async 
 });
 
 test('an event is kept as the latest of its kind while a run runs, and runs when it is idle', async () => {
-  const { queue, open } = setup((command) => (command.kind === 'save' ? 'run' : 'latest'));
+  const held: { queue?: ReturnType<typeof setup>['queue'] } = {};
+  const { queue, open } = setup((command) => (command.kind !== 'save' && held.queue!.run() ? 'latest' : 'run'));
+  held.queue = queue;
   void queue.submit(save);
   const first = queue.submit({ kind: 'deviceConnected', device: 'model-a', at: '1' });
   const second = queue.submit({ kind: 'deviceConnected', device: 'model-a', at: '2' });
@@ -125,7 +132,7 @@ test('an event is kept as the latest of its kind while a run runs, and runs when
   expect(await second).toEqual({ kind: 'done' });
 });
 
-test('a command that interrupts a boot starts at once, and its gate aborts the boot and waits for it to end', async () => {
+test('a command that interrupts a boot starts at once, and its gate aborts the boot, waits for it to end, then stops the holds', async () => {
   const { queue, open, stopHolds } = setup((command) => (command === save ? 'run' : 'interrupt'));
   void queue.submit(save);
   open[0]!.hooks.progress({ booting: true });
@@ -137,9 +144,10 @@ test('a command that interrupts a boot starts at once, and its gate aborts the b
   expect(open[0]!.hooks.signal.aborted).toBe(true);
   await Promise.resolve();
   expect(gated, 'the gate waits for the boot to end').toBe(false);
+  expect(stopHolds, 'the holds are stopped after the boot has ended').not.toHaveBeenCalled();
   open[0]!.end({ kind: 'cancelled' });
   await vi.waitFor(() => expect(gated).toBe(true));
-  expect(stopHolds).not.toHaveBeenCalled();
+  expect(stopHolds).toHaveBeenCalledOnce();
   // the boot's end does not clear the run that replaced it
   expect(queue.run()).toMatchObject({ command: 'close' });
 });
@@ -151,7 +159,7 @@ test('a command that pre-empts a run that only asks starts at once and cancels t
   expect(open).toHaveLength(2);
   await open[1]!.hooks.gate!({} as never);
   expect(open[0]!.hooks.signal.aborted, 'the question is cancelled').toBe(true);
-  expect(stopHolds).not.toHaveBeenCalled();
+  expect(stopHolds).toHaveBeenCalledOnce();
   expect(queue.run()).toMatchObject({ command: 'close' });
 });
 
@@ -244,10 +252,10 @@ test('a command admitted beside a run is a tracked side run: its own signal, no 
   expect(queue.run()).toMatchObject({ command: 'start', booting: true });
   expect(queue.next()).toBeUndefined();
   // a side run plans on the facts with the run in them, and aborts on a signal of its own
-  expect(open[1]!.hooks.beside).toBe(true);
+  expect(open[1]!.hooks.beside).toBeDefined();
   expect(open[1]!.hooks.signal).not.toBe(open[0]!.hooks.signal);
   open[1]!.hooks.progress({ label: 'Saving workspace' });
-  expect(queue.sides()).toEqual(['Saving workspace']);
+  expect(queue.sides().map((run) => run.label)).toEqual(['Saving workspace']);
   open[1]!.end();
   expect(await saving).toEqual({ kind: 'done' });
   expect(queue.sides()).toEqual([]);
@@ -286,4 +294,59 @@ test('an interrupt stops the boot after its questions, and goes on when the boot
   open[1]!.end();
   await closing;
   expect(open.map((o) => o.command)).toEqual([boot, close]);
+});
+
+const pick = (port: string): Command => ({ kind: 'selectTarget', target: { kind: 'midi', port } });
+
+test('a run holds what its command holds, and only the emulator while its boot step runs', () => {
+  const { queue, open } = setup(
+    () => 'run',
+    [],
+    () => claims(['card', 'library'], ['document']),
+  );
+  void queue.submit(save);
+  expect(queue.run()?.claims).toEqual(claims(['card', 'library'], ['document']));
+  open[0]!.hooks.progress({ booting: true });
+  expect(queue.run()?.claims).toEqual(BOOTING);
+  open[0]!.hooks.progress({ booting: false });
+  expect(queue.run()?.claims).toEqual(claims(['card', 'library'], ['document']));
+});
+
+test('two picks beside a boot run one after the other, and the last one runs last', async () => {
+  const needs = (command: Command) => (command.kind === 'selectTarget' ? claims(['selection']) : claims(['card']));
+  const held: { queue?: ReturnType<typeof setup>['queue'] } = {};
+  const order: string[] = [];
+  const { queue, open } = setup(
+    (command) => {
+      if (command.kind === 'save') return 'run';
+      const holders = [held.queue!.run(), ...held.queue!.sides()].filter((run) =>
+        run?.claims.holds.includes('selection'),
+      );
+      return holders.length ? 'after' : held.queue!.run() ? 'beside' : 'run';
+    },
+    [],
+    needs,
+  );
+  held.queue = queue;
+  void queue.submit(save);
+  open[0]!.hooks.progress({ booting: true });
+  const first = queue.submit(pick('A'));
+  const second = queue.submit(pick('B'));
+  const third = queue.submit(pick('C'));
+  [first, second, third].forEach((done, index) => void done.then(() => order.push('ABC'[index]!)));
+  // the first runs beside the boot; the others wait for it, and the queue shows the pick as a side run with what it holds
+  expect(open.map((run) => run.command)).toEqual([save, pick('A')]);
+  expect(queue.sides().map((side) => side.claims.holds)).toEqual([['selection']]);
+  open[1]!.end();
+  await first;
+  await vi.waitFor(() => expect(open).toHaveLength(3));
+  expect(open[2]!.command).toEqual(pick('B'));
+  expect(open).toHaveLength(3); // C waits for B
+  open[2]!.end();
+  await second;
+  await vi.waitFor(() => expect(open).toHaveLength(4));
+  expect(open[3]!.command).toEqual(pick('C'));
+  open[3]!.end();
+  expect(await third).toEqual({ kind: 'done' });
+  expect(order).toEqual(['A', 'B', 'C']);
 });

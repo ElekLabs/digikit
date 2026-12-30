@@ -3,12 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, resolveInputs, withinRuntimeDeadline } from '@digi/test-support';
+import { repoRoot, resolveInputs } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
-import { withSession } from '@digi/regression/session-handle.ts';
+import { withSession } from '@digi/regression/device/session-handle.ts';
 import type { RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { optInPatchkit } from '@digi/regression/runtime/patchkit.ts';
+import { optInPatchkit } from '@digi/regression/runtime/patchkit-opt-in.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 const binary = process.env.DIGI_PATCHED_STARTUP_EMUD;
@@ -17,13 +17,6 @@ const enabled = Boolean(binary && patchkit);
 const root = repoRoot();
 const exec = promisify(execFile);
 const hash = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-
-/** Wall bound for a dead link or a hung owned daemon (RuntimeDeadlineError names no label, so the label prefixes the failure). */
-async function bounded<T>(operation: Promise<T>, ms: number, label: string): Promise<T> {
-  return withinRuntimeDeadline(Date.now() + ms, () => operation).catch((error) => {
-    throw new Error(`${label}: ${String(error)}`, { cause: error });
-  });
-}
 
 // The patched DSP is core/dsp-link (its ColdFire code changes MAIN) with core/fx. Opt in with immutable prebuilt daemon/patchkit binaries and existing stock
 // ready inputs (DIGI_PK_READY_DT2_117 may select a private ready directory).
@@ -52,9 +45,9 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
     let stopped = false;
     const save = (name: string, value: unknown) =>
       fs.writeFileSync(path.join(runDir, name), JSON.stringify(value, null, 2));
-    const rpc = async <T>(method: string, params: object = {}, ms = 5000): Promise<T> => {
+    const rpc = async <T>(method: string, params: object = {}): Promise<T> => {
       if (stopped) throw new Error('startup proof has stopped');
-      const value = await bounded(session.client.call<T>(method, params), ms, method);
+      const value = await session.client.call<T>(method, params);
       if (stopped) throw new Error('startup proof has stopped');
       return value;
     };
@@ -83,7 +76,7 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
         (value) => expect(value).toBeGreaterThan(frame),
         { emulatedMs: 10_000, intervalMs: 50, message: 'the DSP frame count advances' },
       );
-      await bounded(session.expectNoFault(phase), 5000, 'no-fault check');
+      await session.expectNoFault(phase);
       evidence[`${phase}AfterStatus`] = await rpc<Status>('status');
     };
     const run = async () => {
@@ -147,7 +140,7 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
       fs.writeFileSync(path.join(runDir, 'patch.log'), patched.stdout + patched.stderr);
       const plan = JSON.parse(fs.readFileSync(planFile, 'utf8')) as RuntimePlan;
       expect(plan.base).toMatchObject({ device: 'dt2', version: '1.17', syx_sha256: stockSha });
-      expect(plan.modules.map((id) => id.split('@')[0]).sort()).toEqual(['core/dsp-link', 'core/expansion', 'core/fx']);
+      expect(plan.modules.map((id) => id.split('@')[0]).toSorted()).toEqual(['core/dsp-link', 'core/expansion', 'core/fx']);
       const outputSha = hash(output);
       expect(plan.output?.syx_sha256).toBe(outputSha);
       evidence.patchIdentity = { planFile, output, sha256: outputSha, plan };
@@ -162,7 +155,6 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
           start: 'cold',
           auto_no: true,
         },
-        180000,
       );
       evidence.coldLoad = cold;
       save('cold-load.json', cold);
@@ -187,7 +179,6 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
           start: 'snapshot',
           auto_no: true,
         },
-        30000,
       );
       evidence.stockRestore = stock;
       expect(stock.syx_sha256).toBe(stockSha);
@@ -201,7 +192,6 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
           start: 'snapshot',
           auto_no: true,
         },
-        30000,
       );
       evidence.cachedLoad = cached;
       save('cached-load.json', cached);
@@ -222,21 +212,17 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
       expect(hash(coldState)).toBe((evidence.identity as { hashes: { coldState: string } }).hashes.coldState);
     };
     try {
-      await bounded(run(), 300000, 'changed-DSP startup proof');
+      await run();
       save('result.json', { passed: true, phase, ...evidence });
     } catch (error) {
       stopped = true;
       save('result.json', { passed: false, phase, error: String(error), ...evidence });
-      const diagnostics = await bounded(
-        Promise.allSettled([session.status(), session.faults()]),
-        5000,
-        'failure diagnostics',
-      ).catch((failure) => ({ error: String(failure) }));
+      const diagnostics = await Promise.allSettled([session.status(), session.faults()]).catch((failure) => ({ error: String(failure) }));
       save('failure-diagnostics.json', diagnostics);
       throw error;
     } finally {
       stopped = true;
-      await bounded(session.close(), 10000, 'owned daemon shutdown');
+      await session.close();
     }
   }, 330000);
 }, !enabled);

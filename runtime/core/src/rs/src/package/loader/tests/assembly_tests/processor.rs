@@ -66,49 +66,6 @@ impl Drop for MachineRow {
 }
 
 #[test]
-fn a_dropped_consumer_keeps_its_processor_job_until_the_provider_acknowledges() {
-    let artifact = read(
-        &repo().join("dist/modules/st/sine.dkm"),
-        "pnpm nx:pilot run test/sine:pack",
-    );
-    let _g = clean();
-    let mut peer = PeerVoice::default();
-    unsafe {
-        let _ = services();
-        provider_rows::remove(REC_CEIL + PROVIDER_MAX - 1);
-        let _restore = MachineRow;
-        let row = Fixture::of::<PeerVoice>("machines")
-            .processor::<PeerVoice>()
-            .row();
-        let source = RowSource {
-            row,
-            instance: (&mut peer as *mut PeerVoice).cast(),
-            extent: 0..usize::MAX,
-        };
-        assert_eq!(provider_rows::add(PROVIDER_BASE, source, Some(200)), OK);
-        let mut loader = loader_of(Init::Ok, artifact);
-        loader.p = FakePlatform::new(profiles::ST);
-        let mut checked = Checked::empty();
-        assert_eq!(
-            loader.check_head(PATH.as_ptr(), Slot::Free, &mut checked),
-            OK
-        );
-        assert_eq!(loader.check_body(&mut checked), OK);
-        assert_eq!(loader.stage_processor(0, &checked), OK);
-        // the provider answers LOADING: the job stays held
-        loader.processor_dropped(0);
-        assert!(loader.processor_held(0));
-        assert!(loader.advance_processor(services()).is_none());
-        assert!(loader.processor_held(0));
-        // a new stage for the record refuses while the job is present
-        assert_eq!(loader.stage_processor(0, &checked), E_BUSY);
-        peer.retire = true;
-        assert!(loader.advance_processor(services()).is_none());
-        assert!(!loader.processor_held(0));
-    }
-}
-
-#[test]
 fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
     let artifact = read(
         &repo().join("dist/modules/st/sine.dkm"),
@@ -153,10 +110,11 @@ fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
             loader.advance_processor(services()),
             Some(ProcessorEvent::Finished(0, OK))
         ));
-        assert!(!loader.package_retire_ready(PackageId(0)));
+        assert!(!loader.package_dsp_ready(PackageId(0)));
+        assert!(!loader.reload_abort(0), "the retirement is sent");
         assert_eq!(peer.staged, expected);
         peer.retire = true;
-        assert!(loader.package_retire_ready(PackageId(0)));
+        assert!(loader.package_dsp_ready(PackageId(0)));
         assert!(peer.staged.is_empty());
     }
 }

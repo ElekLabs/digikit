@@ -1,6 +1,6 @@
-import { runUntilFramesWithProgress, type Session } from '@digi/test-support';
+import { runUntilFramesWithProgress, type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
-import { bounded, rpc } from './guest-access.ts';
+import { rpc } from './guest-access.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 // core/fx's published registry row: runtime/platform/fx/module.toml.
@@ -51,12 +51,12 @@ export async function rows(session: Session, plan: RuntimePlan, slots: number): 
 
 export async function frames(session: Session): Promise<number> {
   session.requireDsp('frames (the DSP frame count)');
-  const frame = (await bounded(() => session.status())).dsp_frames;
+  const frame = (await session.status()).dsp_frames;
   if (typeof frame !== 'number') throw new Error('status lacks DSP frame count');
   return frame;
 }
 
-/** Run to absolute DSP frame `target`; fails only when a half emulated second makes no progress for PROGRESS_HANG_S. */
+/** Run to absolute DSP frame `target`; fails only when a half emulated second makes no progress (`guardProgress`). */
 export async function runToFrame(session: Session, target: number): Promise<void> {
   await runUntilFramesWithProgress(session.client, () => frames(session), target);
 }

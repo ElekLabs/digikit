@@ -3,11 +3,12 @@
  * It exports dk_svctest_ping, which returns 42, and dk_svctest_hits, how often its hook ran. The hook is the firmware's `cf.menu.hook.settings_list.tail`
  * (the last step of the SETTINGS list rebuild) as the test-only hook `cf.menu.hook.settings_list.test`: the runtime installs a jump to the routine `svc_test_hook`
  * (src/cf/hook.s) after `init`; it calls `svc_test_settings_tail` and runs the tail. `init` repeats the hook and the exports with dk_service_declare_*: the runtime compares them with the HOOKS and EXPORTS of the header
- * table at the commit. The test-only imports have no public header, so the prototypes are declared here.
+ * table at the commit. It has a DIGIKIT menu row too, which the assembly tests reload a service with. The test-only imports have no public header, so the prototypes are declared here.
  */
 
 #include <dk/core/module.h>
-#include <dk/gen/imports.h>
+#include <dk/platform/menu_row.h>
+#include <dk/shared/imports.h>
 
 int dk_svctest_ping(void);
 uint32_t dk_svctest_hits(void);
@@ -57,5 +58,14 @@ static int32_t init(dk_module_ctx *ctx)
     return dk_service_declare_export(ctx, name_hash("dk_svctest_hits"),
                                      (const void *)dk_svctest_hits);
 }
+
+/* The row does nothing: the host runs no module code. */
+static void open_row(void *arg)
+{
+    (void)arg;
+}
+
+const dk_menu_row_def dk_module_menu_row = {
+    .size = sizeof(dk_menu_row_def), .open = open_row, .text = "SVC TEST"};
 
 const dk_module_def dk_module = {.init = init};

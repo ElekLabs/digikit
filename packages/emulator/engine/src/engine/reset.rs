@@ -16,6 +16,8 @@ pub struct SoftReset {
     pub new: Analysis,
     pub base_sha: String,
     pub base_bytes: Option<Vec<u8>>,
+    /// The keys held since power-on in the boot this reset interrupts: they are still down in the next one.
+    pub initial_buttons: InitialButtons,
     /// The report to continue: that of the boot this reset interrupts, else empty.
     pub report: Value,
     /// The flash the guest wrote, to publish when the boot reaches ready.
@@ -110,7 +112,7 @@ impl Engine {
         let same_image = flashed_image.is_none();
         let runtime_info = same_image.then(|| loaded.runtime_info.clone()).flatten();
         let (bytes, card, base_sha, base_bytes) = (
-            flashed_image.unwrap_or_else(|| loaded.current.clone()),
+            flashed_image.unwrap_or_else(|| loaded.current.to_vec()),
             loaded.card.clone(),
             loaded.base_sha.clone(),
             loaded.base.clone(),
@@ -121,6 +123,7 @@ impl Engine {
             .and_then(|(base, bytes)| self.runtime.as_mut().map(|r| r.peek_ram(base, bytes)));
         // A reset during boot continues the original load request, as the coupled worker does.
         let boot = self.job.take();
+        self.want_auto_no(boot.is_some() && self.auto_no);
         let mut report = boot
             .as_ref()
             .map_or_else(|| json!({}), |job| job.partial.clone());
@@ -130,7 +133,14 @@ impl Engine {
         if let Some(runtime) = runtime_info {
             report["runtime"] = runtime;
         }
+        let initial_buttons = match boot.as_ref().map(|job| &job.kind) {
+            Some(JobKind::Boot {
+                initial_buttons, ..
+            }) => initial_buttons.clone(),
+            _ => Vec::new(),
+        };
         Ok(SoftReset {
+            initial_buttons,
             bytes,
             card,
             new,

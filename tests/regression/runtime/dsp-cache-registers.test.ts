@@ -3,27 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, resolveInputs } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
-import { withSession } from '../session-handle.ts';
+import { withSession } from '../device/session-handle.ts';
 import { expectPollEmulated } from './waits.ts';
 
 const binary = process.env.DIGI_DSP_PEEK_EMUD;
 const enabled = Boolean(binary);
 const root = repoRoot();
 const hash = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-
-async function bounded<T>(operation: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} exceeded ${ms} ms`)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 // Existing stock-ready inputs only. The caller provides the compatible daemon
 // and may explicitly select a private ready directory with DIGI_PK_READY_DN2_112.
@@ -47,7 +33,7 @@ describe.skipIf(!enabled)('DN2 1.12 exact cache-register observation', () => {
       fs.writeFileSync(path.join(runDir, name), JSON.stringify(value, null, 2));
     const rpc = async <T>(method: string, params: object = {}): Promise<T> => {
       if (stopped) throw new Error('cache-register proof has stopped');
-      const value = await bounded(session.client.call<T>(method, params), 5000, method);
+      const value = await session.client.call<T>(method, params);
       if (stopped) throw new Error('cache-register proof has stopped');
       return value;
     };
@@ -111,11 +97,11 @@ describe.skipIf(!enabled)('DN2 1.12 exact cache-register observation', () => {
       const afterWords = await words('after');
       evidence.afterWords = afterWords;
       expect(afterWords).toEqual(observed);
-      await bounded(session.expectNoFault('exact cache-register reads'), 5000, 'no-fault check');
+      await session.expectNoFault('exact cache-register reads');
       evidence.afterStatus = await rpc<Status>('status');
     };
     try {
-      await bounded(run(), 30000, 'cache-register proof');
+      await run();
       save('result.json', { passed: true, ...evidence });
     } catch (error) {
       stopped = true;
@@ -123,7 +109,7 @@ describe.skipIf(!enabled)('DN2 1.12 exact cache-register observation', () => {
       throw error;
     } finally {
       stopped = true;
-      await bounded(session.close(), 10000, 'owned daemon shutdown');
+      await session.close();
     }
   }, 45000);
 });

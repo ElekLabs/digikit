@@ -1,0 +1,19 @@
+# A `<component>.contract.c` (sdk/stories/<tier>/) holds contract stories only: every story in it names its component as the third element, `{"name", draw, "component", "caption"}`.
+# The other half is stories-contract-in-contract-file; check-stories.mjs counts the files and the components.
+id: stories-contract-file-only-contracts
+language: c
+severity: error
+message: 'A story in a .contract.c file is a contract story: its third element names the component; a story with 0 there belongs in <component>.c.'
+files:
+  - 'sdk/stories/**/*.contract.c'
+rule:
+  kind: initializer_list
+  all:
+    - has: { kind: string_literal, nthChild: 1 }
+    - has: { kind: identifier, nthChild: 2 }
+    - has:
+        nthChild: 3
+        any:
+          - kind: number_literal
+          - kind: 'null'
+    - has: { kind: string_literal, nthChild: 4 }

@@ -8,8 +8,8 @@ use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 
-use crate::builder::FX_KNOBS;
-use crate::fxpage;
+use crate::declared::FX_KNOBS;
+use crate::image;
 
 mod detector;
 #[cfg(test)]
@@ -156,9 +156,9 @@ impl Clicks {
     }
 
     /// Second half: queue the action of parameter `code` (what the page maps the clicked encoder to), if it is a knob of a loaded effect with an action. `first` is the code of
-    /// row 0's word 0 (`fxpage::param_first`).
+    /// row 0's word 0 (`image::param_first`).
     pub fn queue(&mut self, first: u32, code: i32) {
-        if let Some((k, j)) = fxpage::row_word(first, code) {
+        if let Some((k, j)) = image::row_word(first, code) {
             if j < FX_KNOBS && self.owner[k] != 0 && self.actions[k][j].callback != 0 {
                 self.pending = Some((k, j));
             }
@@ -190,7 +190,7 @@ impl Clicks {
     /// `dk_fx_param_set`, owner half: the effect row and word to set. `E_STATE` outside a click flow, `E_ARG` for a word past MIX.
     pub fn target(&self, word: u32) -> Result<(usize, usize), i32> {
         let k = self.held.ok_or(E_STATE)?;
-        if word as usize >= fxpage::ROW_WORDS {
+        if word as usize >= image::ROW_WORDS {
             return Err(E_ARG);
         }
         Ok((k, word as usize))

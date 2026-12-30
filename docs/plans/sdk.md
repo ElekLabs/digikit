@@ -129,7 +129,7 @@ A module reaches the device through named imports, grouped by service in `sdk.to
   `dk_sample_pool_open`, `dk_ui_open`, `dk_input_open`, `dk_usb_bulk_open`, `dk_dsp_link_open`, `dk_sdhc_large_open`.
 - When an optional provider is not loaded, its imports bind to stubs: `_open` returns `DK_E_MISSING`, the other functions return the same
   code or do nothing. The module decides whether it can run without the service. When `init` returns DK_E_MISSING, the load fails with E_IMPORT and the loader records the provider of the last `_open` stub that answered DK_E_MISSING during `init` as the module's need (DIGIKIT shows it in `DkrtBootInfo.needs`, as for an unresolved import); a module that tolerates the missing service and returns DK_OK records nothing.
-- Records of a generic kind: `dk_record_add(ctx, kind, bytes, len)` (runtime 0.8.0, `<dk/gen/imports.h>`, kinds in `<dk/gen/records.h>`) emits a record of a kind that a service owns and `[records.kinds]` marks `generic`; the module lists the record in `module.toml` (`[[record]] kind = "lfo_shape", id = "ramp"`); its key derives from the module id and the id, and `patchkit gen` writes it as `DK_KEY_RAMP`. The typed kinds (machine, page, parameter, effect) stay builder calls. A service module declares its kinds, slots, hooks, exports and resources with `dk_service_declare_kind`, `_slot`, `_hook`, `_export` and `_resource`; the commit compares them with the header table and refuses a difference with `DK_E_DECL_KIND`.
+- Records of a generic kind: `dk_record_add(ctx, kind, bytes, len)` (runtime 0.8.0, `<dk/shared/imports.h>`, kinds in `<dk/shared/records.h>`) emits a record of a kind that a service owns and `[records.kinds]` marks `generic`; the module lists the record in `module.toml` (`[[record]] kind = "lfo_shape", id = "ramp"`); its key derives from the module id and the id, and `patchkit gen` writes it as `DK_KEY_RAMP`. The typed kinds (machine, page, parameter, effect) stay builder calls. A service module declares its kinds, slots, hooks, exports and resources with `dk_service_declare_kind`, `_slot`, `_hook`, `_export` and `_resource`; the commit compares them with the header table and refuses a difference with `DK_E_DECL_KIND`.
 - Sink channels: `dk_sink_set(channel, sink)` (runtime 0.7.1, `<dk/core/sink.h>`) sets the sink of the `log` or `span` channel for the calling module; one owner per channel
   (`DK_E_BUSY` for a second), cleared after the owner's `fini` (runtime-and-services 5.11). A new import is a PATCH: the runtime went from 0.7.0 to 0.7.1 and the import has `since = "0.7.1"`.
 - Each import has `service`, `since`, `context` and `sig` in `sdk.toml`:
@@ -562,7 +562,7 @@ Rule: every built `.dkm` stays byte-identical. What shipped:
   the vectors in `modules/core/runtime/vectors`. Every include was updated directly; there are no forwarding headers.
 - Names: `chooser` is its own component (`chooser.h`, `logic.h`); `picker_logic` became `chooser/logic`; the `pk_*` helpers became
   `dk_text_*`, `dk_path_*` and `dk_chooser_row*`; "pool" replaces "track" and "strack" for the 16-entry sample store (`dk_sample_pool_*`,
-  `DK_SAMPLE_POOL_*`); the waveform helpers are `dk_sample_view_*`; `dk_picker_*` is `dk_sample_picker_*`. The test-only region wrappers
+  `DK_SAMPLE_POOL_*`); the waveform is the component `dk_waveform_draw` (`<dk/ui/components/waveform.h>`; `dk_sample_view_play_glyph` remains in `<dk/sample/view.h>`); `dk_picker_*` is `dk_sample_picker_*`. The test-only region wrappers
   were deleted and their tests draw through `view.h`.
 - Generated from `sdk.toml`: `core/status.h` (one definition of each `DK_E_*` code; the family error names stay as aliases), `gen/sample.h`
   and `dsp/contract/dk_sample_pool.inc` (the pool entry and control word offsets, `DK_SAMPLE_POOL_*`, `DK_SAMPLE_PEAK_BINS`,
@@ -578,7 +578,7 @@ Rule: every built `.dkm` stays byte-identical. What shipped:
 - `-std=c11` for ColdFire builds. The 2026-11-12 scan found no GNU extension that strict C11 rejects (`__attribute__` and `__asm__` are
   accepted). Fall back to `-std=gnu11` if the compiler disagrees.
 - Helpers into `core/`: `core/bytes.h` (big-endian put and get, replacing about 10 copies of `put32`/`get32`), `core/text.h` and
-  `src/core/text.c` (length, bounded copy, equal, unsigned and signed to text, and the `dk_text_*` functions now in `chooser/logic.c`, all
+  `src/core/text.c` (length, bounded copy, equal, unsigned and signed to text, and the `dk_text_*` functions, today imports of the system package, all
   with `uint32_t` lengths), `core/path.h` and `src/core/path.c` (`dk_path_*`). Text centring stays in `shot` until `platform/draw` offers a
   text-width query.
 - SDK sources are linked automatically: the packer builds the SDK sources a module uses and links them with `--gc-sections`. Modules stop

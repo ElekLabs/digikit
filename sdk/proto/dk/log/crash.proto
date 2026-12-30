@@ -1,0 +1,71 @@
+// Crash and fault records of the boot before. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+message CrashFound {
+  option (dk.log_id) = 12;
+  uint32 pc = 1;
+  uint32 vector = 2 [(dk.bits) = 8];
+  uint32 format = 3 [(dk.bits) = 24];
+  uint32 sr = 4;
+  uint32 a7 = 5;
+  uint32 time = 6;
+}
+
+message CrashDetail {
+  option (dk.log_id) = 19;
+}
+
+message CrashMod {
+  option (dk.log_id) = 22;
+  uint32 module = 1;
+  uint32 phase = 2 [(dk.bits) = 16];
+  uint32 stable = 3 [(dk.bits) = 16];
+  uint32 name0 = 4;
+  uint32 name1 = 5;
+  uint32 name2 = 6;
+}
+
+message CrashReg {
+  option (dk.log_id) = 23;
+  uint32 first = 1;
+  uint32 r0 = 2;
+  uint32 r1 = 3;
+  uint32 r2 = 4;
+  uint32 r3 = 5;
+}
+
+message CrashStack {
+  option (dk.log_id) = 24;
+  uint32 first = 1;
+  uint32 w0 = 2;
+  uint32 w1 = 3;
+  uint32 w2 = 4;
+  uint32 w3 = 5;
+}
+
+message CrashTail {
+  option (dk.log_id) = 25;
+  uint32 a = 1;
+  uint32 b = 2;
+  uint32 c = 3;
+  uint32 d = 4;
+  uint32 e = 5;
+}
+
+// a fault record of the boot before was found (a CPU crash or a DSP stop) and kept as the settings key dk/fault; `step` is the module step, `at` the PC or the DSP site's last word
+message FaultFound {
+  option (dk.log_id) = 36;
+  uint32 kind = 1 [(dk.bits) = 8];
+  uint32 site = 2 [(dk.bits) = 8];
+  uint32 stage = 3 [(dk.bits) = 8];
+  uint32 id = 4;
+  uint32 step = 5;
+  uint32 at = 6;
+  uint32 module = 7;
+}

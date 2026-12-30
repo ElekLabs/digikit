@@ -22,7 +22,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     ///
     /// The channel sinks (`dlog::CHAN`) are cleared and an abort does not set them again: a module that owned one (the debug module's log sink) loses it until the
     /// next boot. The legacy single sink and tick words of `dlog` (`SINK`, `TICK`) are not touched here: they point into the module's code, which stays mapped until
-    /// `release_record` frees it, and `dlog::sink_drop` clears them (masked) before that free, so a task that calls them in between runs code that is still there.
+    /// `free_stopped` frees it, and `dlog::sink_drop` clears them (masked) before that free, so a task that calls them in between runs code that is still there.
     pub unsafe fn reload_quiesce(&mut self, rec: usize) -> i32 {
         if rec >= records::REC_MAX || records::module(rec).used == 0 {
             return E_NOT_FOUND;
@@ -46,10 +46,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
-    /// The teardown of a reload cannot go on (the DSP did not drain in time): if `fini` has not run, the old module gets its tick back and the reload ends with
-    /// the old module live. `false` when the old code is gone (`fini` ran): the caller finishes the teardown.
+    /// The teardown of a reload cannot go on (the DSP did not drain in time): if nothing irreversible has begun, the old module gets its tick back and the reload ends
+    /// with the old module live. `false` when the module is leaving (`TORN_LEAVING`): the manager finishes the teardown.
     pub unsafe fn reload_abort(&mut self, rec: usize) -> bool {
-        if rec >= records::REC_MAX || self.torn[rec] & TORN_FINI != 0 {
+        if rec >= records::REC_MAX || self.torn[rec] & (TORN_STOPPED | TORN_LEAVING) != 0 {
             return false;
         }
         if self.torn[rec] & TORN_TICK != 0 {

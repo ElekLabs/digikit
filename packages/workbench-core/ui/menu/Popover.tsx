@@ -1,6 +1,7 @@
 // A popover in the top layer (the HTML `popover` attribute: light dismiss, Escape), placed under or beside its anchor from
 // getBoundingClientRect when it opens, when the window resizes or scrolls and when the popover's size changes.
 import { createEffect, onCleanup, type JSX } from 'solid-js';
+import { MENU_POPOVER_CLASS } from './menu-open.ts';
 import { placePopover, type Placement } from './popover-position.ts';
 import './menu.css';
 
@@ -59,7 +60,7 @@ export default function Popover(props: {
       }}
       id={props.id}
       popover="auto"
-      class={`popover ${props.class ?? ''}`}
+      class={`${MENU_POPOVER_CLASS} ${props.class ?? ''}`}
       aria-label={props.label}
       onToggle={(e) => props.onOpenChange((e as ToggleEvent).newState === 'open')}
     >

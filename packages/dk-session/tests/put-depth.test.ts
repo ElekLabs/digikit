@@ -1,10 +1,16 @@
 // `DkSession.put` with several DATA requests in flight, against a fake device that keeps the runtime's DATA rule (the next offset, or the exact repeat of the last chunk).
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { afterEach, beforeEach, test, vi } from 'vitest';
 import { DkError, DkSession, decode8in7, encode8in7, fileHash } from '../src/index.ts';
+
+// The session measures its deadlines with `Date.now()`. Only the fake device moves that clock (a reply arriving late, a timeout running out), so a loaded host
+// cannot make a wait run out; the timers of the muted link and of the cancel test stay real.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => void vi.useRealTimers());
 
 const E_OFFSET = -54;
 const E_WRITE = -57;
+const E_HASH = -56;
 const CMD = { INFO: 0x01, BEGIN: 0x10, DATA: 0x11, END: 0x12, ABORT: 0x15 };
 const concat = (...p: Uint8Array[]) => Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
 const reply = (cmd: number, seq: number, status: number, body: Uint8Array = new Uint8Array()) =>
@@ -43,10 +49,22 @@ class FakeDevice {
   /** reply ordinals (counting DATA requests from 0) to drop, and offsets that answer an error */
   dropReply = new Set<number>();
   failAt = new Map<number, number>();
+  /** DATA ordinal whose first payload byte is flipped on the way in (the device then holds a different hash at END). */
+  flipAt = -1;
+  /** reply ordinals to deliver late: ordinal -> milliseconds of the device's clock after the request */
+  lateReply = new Map<number, number>();
   /** Never deliver replies (a stalled link). */
   mute = false;
   private dataWaits: { n: number; resolve: () => void }[] = [];
   private queue: Uint8Array[] = [];
+  /** The device's clock, in ms: it moves only when `recv` waits (a reply arriving late, a timeout running out), never with the wall clock. */
+  private clock = 0;
+  private readonly start = Date.now();
+  private advance(to: number) {
+    this.clock = to;
+    vi.setSystemTime(this.start + to);
+  }
+  private late: { at: number; msg: Uint8Array }[] = [];
   private waiter: (() => void) | null = null;
   constructor(depth?: number) {
     this.dataDepth = depth;
@@ -86,7 +104,7 @@ class FakeDevice {
       const ok = this.next === this.size && fileHash(Uint8Array.from(this.got)).every((x, i) => x === this.hash[i]);
       this.ended = ok;
       this.open = false;
-      return this.out(cmd, seq, ok ? 0 : -53);
+      return this.out(cmd, seq, ok ? 0 : E_HASH);
     }
     assert.equal(cmd, CMD.DATA);
     const ordinal = this.dataSent++;
@@ -104,13 +122,19 @@ class FakeDevice {
     else if (off === this.lastOff && data.length === this.lastLen) status = 0;
     else if (off !== this.next) status = E_OFFSET;
     else {
-      this.got.push(...data);
+      this.got.push(...(ordinal === this.flipAt ? [data[0]! ^ 1, ...data.subarray(1)] : data));
       this.next = off + data.length;
       this.lastOff = off;
       this.lastLen = data.length;
     }
     if (this.dropReply.has(ordinal)) {
       this.outstanding--;
+      return;
+    }
+    const delay = this.lateReply.get(ordinal);
+    if (delay !== undefined && !this.mute) {
+      this.late.push({ at: this.clock + delay, msg: reply(cmd, seq, status) });
+      this.late.sort((a, b) => a.at - b.at);
       return;
     }
     this.out(cmd, seq, status);
@@ -120,7 +144,10 @@ class FakeDevice {
   }
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
     await new Promise((r) => setImmediate(r)); // a link takes a moment: the host's other work (timers) runs between replies
-    if (this.queue.length === 0) {
+    // A reply is queued by `send`, in the same turn as the request, so an empty queue after the yield above is a wait on the device's clock, with no wall time
+    // in it (a loaded host cannot make a reply late): a late reply that falls within `timeoutMs` is delivered, otherwise the timeout runs out and the reply
+    // stays on its way (the next wait may meet it). A muted link has nothing on its way and waits for the abort or the timer.
+    if (this.queue.length === 0 && this.mute) {
       await new Promise<void>((resolve) => {
         const done = () => {
           clearTimeout(timer);
@@ -131,6 +158,14 @@ class FakeDevice {
         this.waiter = done;
         signal?.addEventListener('abort', done, { once: true });
       });
+    } else if (this.queue.length === 0 && !signal?.aborted) {
+      const next = this.late[0];
+      if (next && next.at <= this.clock + timeoutMs) {
+        this.advance(Math.max(this.clock, next.at));
+        this.queue.push(this.late.shift()!.msg);
+      } else {
+        this.advance(this.clock + timeoutMs);
+      }
     }
     const m = this.queue.shift() ?? null;
     if (m) this.outstanding--;
@@ -211,6 +246,21 @@ test('a lost reply with nothing behind it (the last chunk, and the last of a win
   }
 });
 
+test('a reply just inside the timeout is taken, one just after it is sent again and the late one is ignored', async () => {
+  for (const [delay, resent] of [
+    [59, false],
+    [61, true],
+  ] as const) {
+    const d = new FakeDevice();
+    d.lateReply.set(11, delay); // the last chunk: nothing behind it to show it was done
+    const data = bytes(CH * 12);
+    await session(d, 2).put('f', data); // timeoutMs 60
+    assert.equal(Buffer.compare(Buffer.from(d.got), Buffer.from(data)), 0, `delay ${delay}`);
+    assert.equal(d.ended, true, `delay ${delay}`);
+    assert.equal(d.dataSent > 12, resent, `delay ${delay}: sent ${d.dataSent}`);
+  }
+});
+
 test('both replies of the window lost: the chunks are sent again from the first, E_OFFSET for the one that was done is fine', async () => {
   const d = new FakeDevice();
   d.dropReply.add(2).add(3);
@@ -234,7 +284,7 @@ test('a device error mid-window stops the sending, ends the upload with the firs
     const log: number[] = [];
     await assert.rejects(
       s.put('f', bytes(CH * 20), (n) => log.push(n)),
-      (e) => e instanceof DkError && e.kind === 'device' && e.status === name && /data at 2560/.test(e.message),
+      (e) => e instanceof DkError && e.kind === 'device' && e.status === name && e.message.includes('data at 2560'),
     );
     assert.ok(d.dataSent <= 7, `no new request after the error (sent ${d.dataSent})`);
     assert.equal(d.seen.at(-1), 'ABORT');
@@ -276,4 +326,18 @@ test('another request waits for one window of the upload, not for the whole file
     `INFO waited for ${after - before} DATA requests: one window of 8, plus the two in flight`,
   );
   assert.equal(d.ended, true);
+});
+
+test('a flipped bit in one chunk: END answers E_HASH, the upload ends with it, and the session goes on and sends the file whole', async () => {
+  const d = new FakeDevice();
+  d.flipAt = 4;
+  const s = session(d, 2);
+  const data = bytes(CH * 12);
+  await assert.rejects(s.put('f', data), (e) => e instanceof DkError && e.kind === 'device' && e.status === 'E_HASH');
+  assert.equal(d.ended, false, 'the device refused the END');
+  assert.equal(d.open, false);
+  d.flipAt = -1;
+  await s.put('f', data);
+  assert.equal(d.ended, true);
+  assert.equal(Buffer.compare(Buffer.from(d.got), Buffer.from(data)), 0, 'the retry is stored whole');
 });

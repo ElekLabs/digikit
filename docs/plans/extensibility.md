@@ -73,7 +73,7 @@ Deferred, each as-is meanwhile:
 | # | Deferred | Meanwhile |
 | --- | --- | --- |
 | X1 | DSP section v6, DSP part v2, DSP rows in a table owner. When taken up: one `DspHost` owns placement, linking, quarantine and the idle rule, with thin per-kind adapters (voice, fx, Syntakt peer) | today's section, `DspPart` and `DspState.phase`; a closure with a DSP part refuses reload (`runtime/core/src/rs/src/package/lifecycle/reload.rs:34-41`, `:70-72`); a new service with SHARC entries needs a core edit |
-| X2 | Orphan take-down (RC2c): a service stopping when no loaded module needs it. Service live reload (closure reload: consumers down, service replaced, consumers up, `provider_reload.rs`) and live provider search exist today and the plan keeps them working, under its row rules | an unneeded service stays up until a restart; the job does not unload a service |
+| X2 | Done 2026-12-27: a service that nothing needs leaves at the end of a live change if it answers `can_leave` and `can_stop` ([ARCHITECTURE](../ARCHITECTURE.md) "Package lifecycle"); `machines` stays until it can tell that no kit of the project holds a type of ours, `fx` until the effect values it holds are kept with the project | `project`, `machines` and `fx` stay up |
 | X3 | Project-event tables and page tables (fx page data, DT2 type-page data) | service hooks; built at the second consumer |
 | X4 | Folding `ProcessorPart` (`parts.rs:191-212`) into `Payloads` | `ProcessorPart` stays |
 
@@ -188,7 +188,7 @@ A platform module declares a table, and patchkit collects the descriptors into o
 # runtime/platform/input/module.toml
 [[table]]
 name = "key_subscribers"
-limit = "key_subscribers"      # a [limits] key; today a #define 4 (runtime/platform/input/src/cf/key_subscribers.h:18)
+limit = "key_subscribers"      # a [limits] key; today `SLOTS` (runtime/platform/input/keys/src/subscribers.rs)
 shared = true
 readers = ["ui"]
 columns = [{ symbol = "key_slots", bytes = 4 }]
@@ -234,7 +234,7 @@ Invariants:
 1. **A vacate replaces every column of the row with its vacant value at once.** Vacant values are platform-owned (the image's gap, template or fallback row), never service memory. A row's vacant value is its own boot value in the image: stock gap rows hold pos 0xffffffff (not in the machine list), reserved rows pos 0xff so the list built at start includes them for later fills (machines `list.rs` treats only 0xffffffff as "none"); DN2 page-row gap strings are static reps (refcount -1).
 2. **A module's rows are free at once.** `vacate_consumer` writes the vacant values and the rows are `Free`. Nothing waits, because no row holds a pointer into the module (decision F).
 3. **Numbers are the service's policy.** The table never renumbers. `add_at` puts a saved number back, and a held row keeps a number with no consumer.
-4. **`park` turns a leased row into a held row at once.** This is the sticky-reload path (`services/machines/src/unload.rs:92-100` [D]).
+4. **`park` turns a leased row into a held row at once.** This is the sticky-reload path (`services/machines/src/module_records/unload.rs:92-100` [D]).
 5. **Every write is masked and published last.** A fill writes every word and then makes the row visible (count, bound, row pointer). A vacate hides the row first. A reader above the UI task or at interrupt level never sees a half row.
 6. **`remove_owner` leaves no pointer into the service.** The table writes the vacant values, not the service. Only those rows are `Retiring`. They are `Free`, and the service's memory is freed, after the grace of 4.2.
 7. **The table holds no holder check.** Who may write a table is the ledger's fact (section 6); who wrote a row is the table's.
@@ -468,7 +468,7 @@ Adding a service, end to end:
 | `runtime/core/src/rs/Cargo.toml`, `handlers/dks_decls.rs`, `fit.ts` | one line each or new fields [D] | none |
 | `ports/fw/*.toml` | when it hooks a new site | the same |
 
-No runtime change is needed when the service uses only tables in the image's list, existing slots, hook sites the port file can declare, the existing parts and the core pools. A new table, slot or `[limits]` key is a platform extension (flashed; Em decides). A new service with SHARC entries needs a core edit until X1.
+No runtime change is needed when the service uses only tables in the image's list, existing slots, hook sites the port file can declare, the existing parts and the core pools. A new table, slot or `[limits]` key is a platform extension (flashed; Em decides). A relay site is port data, not a platform extension: it needs no flash once the relay is in the core. A new service with SHARC entries needs a core edit until X1.
 
 ## 8. Module needs
 
@@ -617,7 +617,7 @@ Contract first, on fixtures. Phase 1 extends `local-ping` and `local-ping-user` 
 | `PlatformTable`, `PlatformTables` | states, verbs, shared and exclusive, `remove_owner`, grace, stuck, bad descriptor; fill and vacate byte-equal to today's writers | the image's `tables` entry binds on each device's address map; one row filled and vacated through `MaskedRows` | per table: the firmware acts on a filled row and on a vacated row |
 | `ResourceLedger`, planner | `lower`, `retire`, `Short`, platform need, site, slot and table pools, kinds | `local-ping` with a pool of 2 and a greedy consumer; a module refused for a missing capability | usb-fast refused on an image without core/usb-bulk |
 | Lifecycle | L1, K1, step order | a reload of a packed consumer with a held row; a reload of a service with a held row | consumer reload and service reload once per device |
-| Each service | the suite over `FakeRows` | boot-effects snapshot, every changed line explained | the firmware facts it already owns |
+| Each service | the suite over `FakeRows` | boot-effects tests, every changed check explained | the firmware facts it already owns |
 | Header v4, catalogue | parse and write vectors | `@digi/web:test-wasm` for `pk_fit` | none |
 
 Device batch (end of Phase 3): the e2e set, then per table:
@@ -663,7 +663,7 @@ Device batch (end of Phase 3): the e2e set, then per table:
 **Phase 2: services onto the contract. One PR, no reflash.**
 - Lane A: shortcuts, lfo, samples, project onto the suite. The old fit's admission side (`take_fit`, `needs_of_uses`, `Reason::Fit`, the `caps` parameters) is deleted here, after lane B's services are on the ledger; `fit::Needs` stays for the menu and the hosts until Phase 3.
 - Lane B: machines rows and fx parameter rows through table verbs, with sticky numbers and MISSING placeholders. The list getter hook (one device run per device for the picker). The DT2 `srcpage` merge.
-- Exit proof: each service passes the suite over `FakeRows`; boot-effects snapshot explained; the gate's selected device tests; machine entry and site counts match section 5 in the built files.
+- Exit proof: each service passes the suite over `FakeRows`; boot-effects tests pass; the gate's selected device tests; machine entry and site counts match section 5 in the built files.
 
 **Phase 3: no central edit, Workbench, CAPACITY v2, folder proof, device batch. One PR.**
 - Generated `[[service]]`, kinds and patchkit rules.
@@ -711,7 +711,7 @@ Open items (each listed once):
 | O4 | List getter: the boot-time constructor call, the allocation-failure path, DT2 neighbour stepping | Phase 2 device runs |
 | O5 | Gap rows equal today's release writes on three devices; DT2's `0x4020f0e8` reader stays consistent | a second agent against image bytes, Phase 1 |
 | O6 | Whether a view keeps the `fx_view_list.load` list pointer after the hook is restored | static read in Phase 2 |
-| O7 | **Settled [D].** `track_type_store` runs in BgWorker at task level (12 hits, project load). `gain_index` runs at IPL 5 only (92,903 hits, none at task level): its declaration in `ports/fw/machine.toml` is corrected from `task` to `interrupt`. The console task ran neither hook | Phase 1 device batch, `runtime/core/tests/ext-facts/task-hook-context.device.test.ts` |
+| O7 | **Settled [D].** `track_type_store` runs in BgWorker at task level (12 hits, project load). `gain_index` runs at IPL 5 only (92,903 hits, none at task level): its declaration in `ports/fw/machine.toml` is corrected from `task` to `interrupt`. The console task ran neither hook | Phase 1 device batch, `services/machines/tests/ext-facts/site-task-context.device.test.ts` |
 | O8 | `MAX_NEEDS = 8` against the largest module once platform needs are packed; `FOREIGN_MAX = 24` against a full selection | Phase 1 measurement |
 | O9 | The list of `type` values patchkit accepts | read in Phase 1 |
 | O10 | The unit a `samples.tracks` claim counts; reader contexts of `page_rows` beyond the UI task; Syntakt's IPL for vector 191 | Phase 2 reads |
@@ -734,7 +734,7 @@ Follow-ups (decided, not in Phase 2):
 
 - **G3: the DT2 source-page merge is deferred (Em).** DT2 stays at 8 machine sites (DN2 has 12 after the list-getter hook replaces the four list sites). The open problem: for an added machine type that has native pages, with page index `1 <= index < n`, a merged draw hook cannot force the knob page without clearing `0x90`, so the DT2 source-page hooks stay separate until that is solved.
 
-- **DN2 page rows onto `PlatformTable`.** The DN2 page rows are not table rows yet: on a service stop `pagerows::forget_strings` points their name and title back at the stock row's strings by hand. As table rows the table's `remove_owner` would rewrite them to their boot values like the machine rows. A held MISSING machine row is vacated on a service stop (no owner holds it while the service is down); the machines service now carries its sticky map and the rows that read MISSING across a service reload (`State`, version 1: `services/machines/src/carry.rs`): the next copy plans its numbers from the carried map and holds those rows again at its start; a refused or absent carry starts as a first start.
+- **DN2 page rows onto `PlatformTable`.** The DN2 page rows are not table rows yet: on a service stop `pagerows::forget_strings` points their name and title back at the stock row's strings by hand. As table rows the table's `remove_owner` would rewrite them to their boot values like the machine rows. A held MISSING machine row is vacated on a service stop (no owner holds it while the service is down); the machines service now carries its sticky map and the rows that read MISSING across a service reload (`State`, version 1: `services/machines/src/type_numbers/carry.rs`): the next copy plans its numbers from the carried map and holds those rows again at its start; a refused or absent carry starts as a first start.
 
 - **The remaining old-fit use (Em, 2026-12-02).** Phase 2 deleted `take_fit`, `needs_of_uses`, `Reason::Fit` and the `caps` parameters of boot, live load and reload: counted resources are judged by the ledger (`plan_fit`), and CAPACITY's `DSP_COST` reads the pool `core.dsp_cost` (largest: the largest claim of `machines.voice_cost`). `dkheader::Needs` keeps its row and DSP-cost fields and `DkrtScan` its `need_*` words for the DIGIKIT menu's `dkrt_fit` and the hosts (`patchkit fit`, `fit-vectors.json`, `fit.ts`, `memory-core.ts`, `dktransfer`): a scan entry has no per-pool claims, so they judge a file's counted needs against CAPACITY by kind. Phase 3 replaces them together with CAPACITY v2 (the scan entry then carries per-pool claims, an ABI change), and `fits_now` keeps only the memory rule (`MemoryFit`: file size, arena, DSP area, alignment). A live load and a module reload do judge the fit in their check: `Rt::live_check_load` and `Rt::reload_check` put the new file's table where the manager reads it and ask the ledger (`check_load_fit`, `check_reload_fit_of`) before anything is touched, and a service closure reload checks the same before its take-down.
 

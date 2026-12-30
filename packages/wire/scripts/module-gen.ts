@@ -1,4 +1,4 @@
-// The protobuf-es files of one module's query schema: `patchkit workbench-ts` writes the descriptor set (protox) and runs this.
+// The protobuf-es files of one module's query schema: `patchkit-tools workbench-ts` writes the descriptor set (protox) and runs this.
 // Usage: node scripts/module-gen.ts --descriptor SET --proto NAME.proto --out DIR
 // Writes DIR/NAME_pb.js and DIR/NAME_pb.d.ts. The import of dk/options_pb is the one the package holds (`@digi/wire/dk/options_pb.js`).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

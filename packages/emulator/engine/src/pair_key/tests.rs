@@ -30,7 +30,7 @@ fn a_regenerated_core_misses_the_ready_pair() {
         )
         .unwrap()
     };
-    let id = |a, b, c, d| super::core_identity_text(a, b, c, d);
+    let id = |a: &str, b: &str, c: &str, d: u32| format!("{a}:{b}:{c}:{d}");
     let base = key(&id("dn2-1.12", "img", "src", 3));
     assert_eq!(base, key(&id("dn2-1.12", "img", "src", 3)), "stable");
     for other in [

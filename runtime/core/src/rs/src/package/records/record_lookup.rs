@@ -4,7 +4,7 @@ use super::module_index::index;
 use super::provider_cells::{DKRT_PROVIDERS, PROVIDER_PATHS};
 use core::ptr::addr_of_mut;
 use dkrt_abi::module::Module;
-use dkrt_abi::PROVIDER_BASE;
+use dkrt_abi::{PROVIDER_BASE, REC_MAX};
 
 /// What a module record with no entry reads as: unused.
 static NO_MODULE: Module = Module {
@@ -16,6 +16,12 @@ static NO_MODULE: Module = Module {
     fini: 0,
 };
 static NO_PATH: [u8; 64] = [0; 64];
+
+/// Does `owner` (a record index + 1) name a record that holds a loaded file (`used`: 1 loaded, 2 loading)? 0 and an owner past the records name none.
+pub unsafe fn is_loaded(owner: u8) -> bool {
+    let rec = usize::from(owner);
+    rec != 0 && rec <= REC_MAX && module(rec - 1).used != 0
+}
 
 /// The record `rec` (below `REC_MAX`): unused when it is a module that has no entry.
 pub unsafe fn module(rec: usize) -> &'static Module {

@@ -27,6 +27,9 @@ pub const PHASE_COLDFIRE: u8 = 1;
 #[cfg_attr(not(feature = "sharc"), allow(dead_code))]
 const PHASE_STARTING: u8 = 2;
 
+/// The boot waits for another process's boot of the same entry (and restores it, or takes the boot over when that holder stalls).
+pub const PHASE_WAITING: u8 = 3;
+
 /// Most guest resets before ready that a coupled boot follows.
 const BOOT_RESET_LIMIT: u32 = 8;
 
@@ -52,6 +55,7 @@ pub struct PatchBooted {
     pub frames: usize,
     pub wall_seconds: f64,
     pub dsp_start_seconds: f64,
+    pub dsp_start_reused: bool,
     /// Seconds this load waited for another process's boot of the same entry; set when it restored that entry instead of booting.
     pub waited_seconds: Option<f64>,
 }
@@ -66,8 +70,10 @@ pub(super) struct PatchBoot {
     progress: Arc<AtomicU64>,
     /// Estimated boot fraction 0..1 (`f64` bits), stored with `progress`.
     fraction: Arc<AtomicU64>,
-    /// The boot phase: `PHASE_DSP`, `PHASE_COLDFIRE`, or `PHASE_STARTING` before the first callback.
+    /// The boot phase: `PHASE_DSP`, `PHASE_COLDFIRE`, `PHASE_WAITING`, or `PHASE_STARTING` before the first callback.
     phase: Arc<AtomicU8>,
+    /// While `PHASE_WAITING`: how far the other process's boot has advanced (a count that grows while it does), else 0.
+    holder_advance: Arc<AtomicU64>,
     install: PatchInstall,
     /// The worker's outcome, once the thread is running (`poll_patch` takes it).
     done: Option<std::sync::mpsc::Receiver<Result<PatchBooted, String>>>,
@@ -85,6 +91,8 @@ pub struct PatchStatus {
     pub card: Option<PathBuf>,
     pub fraction: f64,
     pub icount: u64,
+    /// While `PHASE_WAITING`: how far the other process's boot has advanced.
+    pub holder_advance: u64,
     pub elapsed: f64,
 }
 
@@ -120,6 +128,7 @@ impl Engine {
             card: boot.install.card.clone(),
             fraction: f64::from_bits(boot.fraction.load(Ordering::Relaxed)),
             icount: boot.progress.load(Ordering::Relaxed),
+            holder_advance: boot.holder_advance.load(Ordering::Relaxed),
             elapsed: boot.started.elapsed().as_secs_f64(),
         })
     }
@@ -202,7 +211,7 @@ impl Engine {
                 }
                 info
             }),
-            current: bytes,
+            current: HashedImage::new(bytes),
             card: card.clone(),
             base_analysis: base_analysis.clone(),
             current_analysis: Some(new.clone()),
@@ -275,6 +284,7 @@ impl Engine {
                     "icount": booted.icount, "frames": booted.frames,
                     "wall_seconds": booted.wall_seconds,
                     "dsp_start_seconds": booted.dsp_start_seconds,
+                    "dsp_start_reused": booted.dsp_start_reused,
                 });
                 if let Some(waited) = booted.waited_seconds {
                     // Another process booted this entry; this load restores it, as a cache hit.
@@ -374,6 +384,7 @@ pub struct ColdBoot {
     progress: Arc<AtomicU64>,
     fraction: Arc<AtomicU64>,
     phase: Arc<AtomicU8>,
+    holder_advance: Arc<AtomicU64>,
     forced_fresh: bool,
 }
 
@@ -387,6 +398,18 @@ impl ColdBoot {
     /// lock and never restores a pair. (A patched DSP's `cold_state` is only an input of the key, not a force.)
     pub fn forced_fresh(&self) -> bool {
         self.forced_fresh
+    }
+
+    /// The claim looked at another process's boot of the entry, which has advanced to `advance`.
+    pub fn waiting_for_holder(&self, advance: u64) {
+        self.holder_advance.store(advance, Ordering::Relaxed);
+        self.phase.store(PHASE_WAITING, Ordering::Relaxed);
+    }
+
+    /// The claim ended: this boot runs itself (a waiting boot that restored the entry never calls `run`).
+    pub fn claim_ended(&self) {
+        self.holder_advance.store(0, Ordering::Relaxed);
+        self.phase.store(PHASE_STARTING, Ordering::Relaxed);
     }
 
     /// Where the boot stages its pair.
@@ -430,6 +453,7 @@ impl ColdBoot {
             frames: report.frames,
             wall_seconds: report.wall_seconds,
             dsp_start_seconds: report.dsp_start_seconds,
+            dsp_start_reused: report.dsp_start_reused,
             waited_seconds: None,
         })
     }
@@ -491,6 +515,7 @@ impl Engine {
         let progress = Arc::new(AtomicU64::new(0));
         let fraction = Arc::new(AtomicU64::new(0f64.to_bits()));
         let phase = Arc::new(AtomicU8::new(PHASE_STARTING));
+        let holder_advance = Arc::new(AtomicU64::new(0));
         let inputs = digi_coupled::cold::ColdInputs {
             initial_buttons: install.initial_buttons.clone().unwrap_or_default(),
             deliver_exceptions: self.deliver_exceptions,
@@ -498,7 +523,15 @@ impl Engine {
             cold_idle,
             cold_state,
             dsp_patch: boot_patch,
+            // DIGI_DSP_INIT_CACHE=0: every boot runs a changed DSP from raw reset (to measure or prove that start)
+            dsp_init: std::env::var_os("DIGI_DSP_INIT_CACHE")
+                .is_none_or(|v| v != "0")
+                .then(|| {
+                    Arc::new(crate::stored_files::StoredFiles::new(self.store.clone()))
+                        as Arc<dyn sharc_peer::dsp_init::DspInitStore>
+                }),
             relax_fs_check: reset_overlay.is_some() || relax_env,
+            after_soft_reset: reset_overlay.is_some(),
             reset_out: Some(reset_out.clone()),
             keep_ram,
         };
@@ -514,6 +547,7 @@ impl Engine {
             progress: progress.clone(),
             fraction: fraction.clone(),
             phase: phase.clone(),
+            holder_advance: holder_advance.clone(),
             forced_fresh,
         };
         let ticket = self.mint_ticket();
@@ -524,6 +558,7 @@ impl Engine {
             progress,
             fraction,
             phase,
+            holder_advance,
             install,
             done: None,
             flash_boot: None,

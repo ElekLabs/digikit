@@ -5,6 +5,8 @@ Paths of files that do not exist yet are written without their directory prefix 
 
 Status 2026-10-21: PR 1 (steps 1 to 5) built on lane/tasks-images; results and corrections in docs/findings/57-capacity-isolation.md (the DSP area's first range starts at offset 4 and 60 bytes stay unusable, so it cannot be filled byte-exactly; the full set has 5 loaded modules; `SEL_MAX` and `MAP_N` are tied to `[limits.max]` by a cargo test, generation moves to PR 2). PR 2 (step 6) is not started.
 
+2026-12-26: the capacity device file follows the test pyramid. It has one ColdFire-only test (the empty arena, the staging-size file, the arena filled to the last byte) and the coupled full set, which also checks the MODULES and CAPACITY replies on both devices. The ColdFire-only full set and the Digitakt II `MODULES and CAPACITY` boot are gone; the refusals that need no firmware are loader tests (`loader/tests/{arena_room,staging_size}.rs`, `assembly_tests/{refused_dsp,sample_clients}.rs`; the assembly tests need the firmware image and skip a device without it). Mapping: [ledger](ledgers/debug-card-safe.md), section "capacity, inferred-needs, fits, menu-open, isolation".
+
 ## Goal (agreed with Em)
 
 Prove, on both devices (DT2 1.17, DN2 1.12), that:
@@ -26,12 +28,12 @@ Module types that load at run time today: machine (DSP), machine (data only) and
 | module records | 8 | 8 | `[limits] modules` -> `LIMIT_MODULES` (generated `device.rs`) | `MAX_MODULES` in tools/patchkit/pk_dkrt.py:59 |
 | selection paths | 8 | 8 | `SEL_MAX` in modules/core/runtime/sdk/src/lib.rs (record format) | `SEL_MAX` in pk_dkrt.py:54 and in pk_dkrt_boot.py |
 | sticky map entries | 8 | 8 | `MAP_N` in the same file, line 319 (record format: bytes 28-31 and 480-507) | none |
-| ColdFire arena | 512 KiB | 512 KiB | `[limits] arena_bytes` | `ARENA_BYTES` in pk_dkrt.py:58 |
+| ColdFire arena | 2 MiB | 2 MiB | `[limits] arena_bytes` | `ARENA_BYTES` in pk_dkrt.py:58 |
 | staging buffer, file size | 64 KiB | 64 KiB | `[limits] stage_bytes` | none |
 | machine types, machine rows, voice rows | 8 | 8 | `[limits] machine_rows`, tied to types.toml by an assert (dsp.rs ~50) | none |
 | parameter rows, page rows | 16, 8 (DN2 only) | same | count of reserved `[[entry]]` rows in modules/core/rows/module.toml; read by the runtime from the device object (`P_DYN_N`, `PG_DYN_N`, registry.rs ~388-407) | none; not in `[limits]` |
 | DSP run-time area | 512 KiB | 320 KiB | `[digikit] dsp_area_bytes` (PerDevice in devgen.rs) | `0x80000` and `0x20000` in modules/core/dsp-link/src/cf/dsp-link.c:37,135 |
-| effects in the chain | 4 | 4 | `DK_FX_MAX` | sdk/sdk.toml:47, sdk/include/dk/gen/fx.h:11, sdk/asm/dk_fx.inc, `max = 4` in modules/core/fx/module.toml:55, `FX_MAX` in tools/patchkit/pk_conform.py:417 |
+| effects in the chain | 4 | 4 | `DK_FX_MAX` | sdk/sdk.toml:47, sdk/include/dk/fx/gen/fx.h:11, sdk/asm/dk_fx.inc, `max = 4` in modules/core/fx/module.toml:55, `FX_MAX` in tools/patchkit/pk_conform.py:417 |
 
 All `[limits]` are `Shared` in packages/patchkit/src/devgen.rs: the runtime is one image for both devices, so `gen` refuses a value that differs (docs/design/device-data.md). Only `dsp_area_bytes` is `PerDevice` (the runtime reads it from the `core/dyndsp` info table, dsp.rs `iw(I_AREA_BYTES)`).
 

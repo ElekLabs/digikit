@@ -1,5 +1,6 @@
 import net from 'node:net';
 import type {
+  MemSampleResult,
   EmuEvent,
   FirmwareLoadParams,
   FirmwareLoadResult,
@@ -22,6 +23,8 @@ export const SCHEMA_VERSION = 1;
 export class RpcError extends Error {
   code: number;
   data: unknown;
+  /** The request this answers, so a failure names its call. */
+  method?: string;
   constructor(code: number, message: string, data?: unknown) {
     super(`${message} (code ${code})`);
     this.name = 'RpcError';
@@ -30,7 +33,19 @@ export class RpcError extends Error {
   }
 }
 
+const PARAMS_SHOWN = 200;
+
+/** A call as one line for an error: uploads and memory writes carry up to 64 KB, so the params are cut. */
+export function callText(method: string, params: object): string {
+  const text = JSON.stringify(params);
+  return `${method}(${text.length > PARAMS_SHOWN ? `${text.slice(0, PARAMS_SHOWN)}...` : text})`;
+}
+
 interface Pending {
+  method: string;
+  params: object;
+  /** Made at call time, its stack is read only on failure: the reply arrives on the socket reader, which has no caller. */
+  site: Error;
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
 }
@@ -63,6 +78,11 @@ export class Client {
   #watch: Promise<Client> | undefined;
   /** Events dropped because the buffer was full. */
   dropped = 0;
+
+  /** Why the connection ended (the peer closed it, the socket failed, or `close` was called); null while it is open. */
+  get closedReason(): Error | null {
+    return this.#closed;
+  }
 
   constructor(socket: net.Socket, options: ConnectOptions = {}) {
     this.#socket = socket;
@@ -104,8 +124,14 @@ export class Client {
     const pending = msg.id === undefined ? undefined : this.#pending.get(msg.id);
     if (!pending || msg.id === undefined) return;
     this.#pending.delete(msg.id);
-    if (msg.error) pending.reject(new RpcError(msg.error.code, msg.error.message, msg.error.data));
-    else pending.resolve(msg.result);
+    if (msg.error) {
+      const err = new RpcError(msg.error.code, msg.error.message, msg.error.data);
+      err.method = pending.method;
+      // the message stays as callers match it; the stack names the call and the caller
+      const caller = (pending.site.stack ?? '').split('\n').slice(2).join('\n');
+      err.stack = `${err.name}: ${err.message} in ${callText(pending.method, pending.params)}\n${caller}`;
+      pending.reject(err);
+    } else pending.resolve(msg.result);
   }
 
   #onClose(err: Error): void {
@@ -126,8 +152,9 @@ export class Client {
   call<T = unknown>(method: string, params: object = {}): Promise<T> {
     if (this.#closed) return Promise.reject(this.#closed);
     const id = this.#nextId++;
+    const site = new Error();
     return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      this.#pending.set(id, { method, params, site, resolve: resolve as (v: unknown) => void, reject });
       this.#socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
   }
@@ -191,10 +218,10 @@ export class Client {
   }
   /** `fromNow`: each `at_instr` counts from the daemon's elapsed count at placement; the reply's `base` is that count. */
   inputSchedule(events: InputScheduleEvent[], fromNow = false): Promise<{ placed: number; base: number }> {
-    return this.call('input.schedule', opt({ events, from_now: fromNow || undefined })) as Promise<{
-      placed: number;
-      base: number;
-    }>;
+    return this.call<{ placed: number; base: number }>(
+      'input.schedule',
+      opt({ events, from_now: fromNow || undefined }),
+    );
   }
   framebufferGet(params: FramebufferParams = {}): Promise<FramebufferResult> {
     return this.call('framebuffer.get', params);
@@ -223,6 +250,13 @@ export class Client {
     const r = await this.call<{ value: number | null }>('mem.cf.peek', { addr });
     return r.value === null ? null : Number(r.value);
   }
+  /**
+   * `count` reads of the longwords at `addrs`, the first now and then one every `every` base-rate instructions of emulated time (132000 a ms),
+   * taken inside the emulator with no round trip between two reads. `at` of a sample is the emulated time of its read in the same unit.
+   */
+  memSample(addrs: number[], every: number, count: number): Promise<MemSampleResult> {
+    return this.call('mem.cf.sample', { addrs, every, count });
+  }
   guardSet(params: GuardSetParams): Promise<unknown> {
     return this.call('guard.set', params);
   }
@@ -241,6 +275,29 @@ export class Client {
   }
   pcProbeClear(): Promise<unknown> {
     return this.call('pc.probe.clear');
+  }
+  /**
+   * Record which ColdFire instructions run in the `[lo, hi)` ranges, from now on and in every runtime installed later (so a call before
+   * `firmware.load` records the boot and survives reloads). Drops earlier hits.
+   */
+  coverageStart(ranges: [number, number][]): Promise<{ ranges: number }> {
+    return this.call('coverage.start', { ranges });
+  }
+  /**
+   * The start addresses of the instructions run since the start or the last reset, ascending; `reset` begins the next window and keeps recording.
+   * `hits` are the running runtime's; `retired` holds those of each runtime a reload replaced, apart by generation: their addresses name code of
+   * another load generation, so they never resolve against the running one's load table.
+   */
+  coverageDump(reset = false): Promise<{
+    generation: number;
+    ranges: [number, number][];
+    hits: number[];
+    retired: { generation: number; hits: number[] }[];
+  }> {
+    return this.call('coverage.dump', { reset });
+  }
+  coverageStop(): Promise<unknown> {
+    return this.call('coverage.stop');
   }
   quit(): Promise<unknown> {
     return this.call('quit');
@@ -285,9 +342,9 @@ export class Client {
     void opening?.then((side) => side.close()).catch(() => {});
   }
 
-  /** Close the socket and the watch connection (does not stop the daemon). */
-  close(): void {
-    this.#onClose(new Error('client closed'));
+  /** Close the socket and the watch connection (does not stop the daemon). `reason` is what every pending call rejects with. */
+  close(reason?: Error): void {
+    this.#onClose(reason ?? new Error('client closed'));
     this.#socket.destroy();
   }
 }

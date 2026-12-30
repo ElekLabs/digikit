@@ -2,8 +2,8 @@
 // plays made-up captures with the runner's progress lines, and the fit is the same arithmetic as dkprof's (fit minimising the squared relative error,
 // budget the worst ratio) over the worst-case pairs, without wasm. The numbers show layout, not measurements. `cal=slow` stretches a capture to 3 s.
 import { loadCalibrationFiles, parseRunLine, worstValues } from '@digi/workbench-core/profile/calibration-view.ts';
-import type { CalibrationDoc, CalProfileDoc } from '@digi/workbench-core/profile/calibration-view.ts';
-import type { Calibrator, CalibrationDeps } from '../src/calibration-backend';
+import type { CalibrationDoc } from '@digi/workbench-core/profile/calibration-view.ts';
+import type { Calibrator, CalibrationDeps } from '../src/profile/calibration/calibration-backend';
 
 const slow = new URLSearchParams(location.search).get('cal') === 'slow';
 
@@ -35,7 +35,7 @@ export function createCalibrator(deps: CalibrationDeps): Calibrator {
       })),
     async run(opts) {
       const profile = files.profiles.find((p) => p.name === opts.profile)!;
-      const emulator = !!deps.rpc;
+      const emulator = deps.emulator;
       const captures: { caseId: string; repeat: number; file: string; profile: Record<string, unknown> }[] = [];
       const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
       for (const c of profile.cases.slice(0, 3)) {
@@ -57,8 +57,8 @@ export function createCalibrator(deps: CalibrationDeps): Calibrator {
       return { profile: profile.name, emulator, captures, skipped: [], failed: [], stopped: false };
     },
     async fit(emu, dev) {
-      const m = worstValues(emu.captures as CalProfileDoc[]);
-      const d = worstValues(dev.captures as CalProfileDoc[]);
+      const m = worstValues(emu.captures);
+      const d = worstValues(dev.captures);
       const pairs = [...m.keys()]
         .filter((k) => d.has(k))
         .map((key) => {

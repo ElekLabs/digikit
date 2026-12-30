@@ -86,14 +86,14 @@ impl Timers {
 
     /// `unicorn-reference-final:tools/mmio_record.py`'s `release_intro_timers`: at the intro's exit
     /// hook, the PIT bank's intro-only `(3,)` channel set expands to the
-    /// full `(3, 2, 0)` (DTIM's stays `(3,)`), and both banks release their
+    /// full [`CHANNELS`](crate::pit::CHANNELS) (DTIM's stays `(3,)`), and both banks release their
     /// `held` flag. A trace's `MARK {"event": "intro handover"}` record is
     /// this instant; it carries no channel list of its own (Python mutates
     /// `channels` in place), so a replay has to know this rule rather than
     /// read it off the record.
     pub fn release_intro(&mut self) {
         if self.pit.channels() == [3] {
-            self.pit.set_channels(vec![3, 2, 0]);
+            self.pit.set_channels(crate::pit::CHANNELS.to_vec());
         }
         self.pit.release();
         self.dtim.release();

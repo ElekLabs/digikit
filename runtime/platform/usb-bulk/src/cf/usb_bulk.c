@@ -38,7 +38,7 @@
 
 #include "../../include/usb_bulk_port5.h"
 
-/* The opaque handle types of the service imports (sdk/sdk.toml [handle]); <dk/gen/imports.h> is not included: it also declares the old import names with the SDK's integer types. */
+/* The opaque handle types of the service imports (sdk/sdk.toml [handle]); <dk/shared/imports.h> is not included: it also declares the old import names with the SDK's integer types. */
 typedef struct dk_module_ctx dk_module_ctx;
 typedef struct dk_usb_bulk dk_usb_bulk;
 
@@ -1256,7 +1256,7 @@ static i32 ub_ring(i32 set)
     return r;
 }
 
-/* ---- the service imports of <dk/gen/imports.h> (docs/plans/sdk.md section 5.1) ----
+/* ---- the service imports of <dk/shared/imports.h> (docs/plans/sdk.md section 5.1) ----
    The new names of the calls above, with the handle that dk_usb_bulk_open gives out. The service has one owner (the I/O job of ub_enable), so the
    handle is only a token. */
 

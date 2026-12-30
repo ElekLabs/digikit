@@ -44,7 +44,10 @@ const emptyTable = (): HeaderTable => ({
 export class FakeHeaders implements HeaderReader {
   private byFile = new Map<string, FakeHeader>();
 
-  constructor(private readonly plain = false) {}
+  private readonly plain: boolean;
+  constructor(plain = false) {
+    this.plain = plain;
+  }
 
   /** Declares what the header of `bytes` decodes to; the last call for the same name and salt wins. */
   add(bytes: Uint8Array, header: FakeHeader = {}): void {
@@ -73,7 +76,7 @@ export class FakeHeaders implements HeaderReader {
       version: h.version ?? (this.plain ? word(bytes, 0x34) : 0),
       size: h.size ?? (this.plain ? word(bytes, 8) : bytes.length),
       abi: h.abi ?? 0,
-      group: h.group ?? 'Tools',
+      group: table ? (h.group ?? 'Tools') : null,
       table,
       tableError: table ? null : (h.tableError ?? 'no header table of this runtime'),
     };

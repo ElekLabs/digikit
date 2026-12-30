@@ -8,6 +8,7 @@ use crate::package::admission::Admission;
 use crate::package::dsp;
 use crate::package::handlers::ServiceTable;
 use crate::package::loader::{Images, Loader, PhaseKind, ProcessorEvent, Registry};
+use crate::package::reload::Change;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::boot_path::path_hash;
@@ -15,7 +16,7 @@ use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
-use dkrt_abi::state::{path_leaf, BootRows};
+use dkrt_abi::state::{path_leaf, BootRow, BootRows};
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_fit::ledger::Owner;
 use dkrt_lifecycle::{
@@ -24,9 +25,9 @@ use dkrt_lifecycle::{
 use dkrt_sdk::sel::Record;
 use dkrt_sdk::*;
 
-/// The UI passes (`PackageManager::step`) an attach may stay pending before its package is taken down: 6000 passes, a minute or more, since a payload that takes over a DSP range
-/// waits for the link.
-const ATTACH_PASSES: u32 = 6000;
+/// The UI passes (`PackageManager::step`) a package may wait, for its attach or for one step of its way out: 6000 passes, a minute or more, since a payload that takes
+/// over or gives back a DSP range waits for the link. An attach over it is taken down; a way out over it is held for a restart.
+const PASS_LIMIT: u32 = 6000;
 
 /// The package manager of the runtime over its seams.
 pub type Manager<P, M, R> = PackageManager<
@@ -44,13 +45,14 @@ pub struct Rt<P: PackagePlatform, M: Images, R: Registry> {
     /// Written in place by `init`; valid while `up`.
     manager: MaybeUninit<Manager<P, M, R>>,
     up: bool,
-    /// The take-down of a DSP part whose restore answered busy (a task below the UI task is not parked): the DSP load stays pending and a later UI pass finishes it. Once the guard
-    /// gave the wait up, the record stays here until the manager's pending take-down ends, so that its end is still settled.
-    dsp_down: DspDown,
+    /// The take-down of a DSP part that has not finished: the DSP load stays pending until `PackageManager::step` says how it ended.
+    dsp_down: Option<DspWait>,
     /// Where the reload of a service stands (`Rt::reload_closure`): whether the live job must ask again (`dsp_step` then leaves the manager's pending take-down to it) and whether a
     /// member went down.
     pub(super) reload: ReloadState,
-    /// What the log last said about the pending take-down that `dsp_step` retries every pass.
+    /// Why the manager's `step` could not bring a waiting reload's closure back, for the job's next call.
+    pub(super) reload_fault: Option<LifecycleError>,
+    /// What the log last said about the pending take-down that `PackageManager::step` retries every pass.
     watch: PendingWatch,
 }
 
@@ -58,90 +60,17 @@ pub struct Rt<P: PackagePlatform, M: Images, R: Registry> {
 /// rows to the modules' entries.
 static mut REPORT_ROWS: BootRows = BootRows::new();
 
-/// A DSP part's take-down that waits for a busy restore (`Rt::take_down_dsp`): the record, its boot index, the failure code, the passes spent, and whether the load in flight
-/// (`in_flight`) or a queued one (`!in_flight`) is the one taken down.
+/// A DSP part's take-down that waits (`Rt::take_down_dsp`): the record, its boot index, the failure code, and whether the load in flight (`in_flight`) or a queued
+/// one (`!in_flight`) is the one taken down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DspWait {
     in_flight: bool,
     rec: usize,
     idx: u32,
     code: i32,
-    tries: u32,
 }
 
-/// Where the take-down of a DSP part that answered busy stands. `Abandoned` is a wait that the guard (or a permanent error) ended: the DSP loader went on and the manager keeps the
-/// take-down pending, so the quiet retry that completes it must still settle the record's closure.
-#[derive(Clone, Copy)]
-enum DspDown {
-    None,
-    Waiting(DspWait),
-    Abandoned { rec: usize },
-}
-
-/// What one retry of the manager's pending take-down asks of `Rt::dsp_step`, for the state it found.
-#[derive(Debug, PartialEq, Eq)]
-enum Retried {
-    /// Nothing of the DSP part waits on it (another path's take-down).
-    Ignore,
-    /// The take-down completed: settle the closure of `rec`, then end the wait when there still is one.
-    Settle { rec: usize, end: Option<DspWait> },
-    /// Still busy within the guard: the wait goes on.
-    Wait,
-    /// Busy past the guard, or failed for good: the wait ends unreclaimed, the take-down stays pending.
-    Give(DspWait),
-}
-
-impl DspDown {
-    /// The state after one retry whose outcome was `done` (`Ok`), `busy` or neither, and what `dsp_step` does about it.
-    fn retried(&mut self, done: bool, busy: bool, guard: u32) -> Retried {
-        match *self {
-            Self::None => Retried::Ignore,
-            Self::Abandoned { rec } if done => {
-                *self = Self::None;
-                Retried::Settle { rec, end: None }
-            }
-            Self::Abandoned { .. } => Retried::Ignore,
-            Self::Waiting(mut w) => {
-                if done {
-                    *self = Self::None;
-                    Retried::Settle {
-                        rec: w.rec,
-                        end: Some(w),
-                    }
-                } else if busy && w.tries < guard {
-                    w.tries += 1;
-                    *self = Self::Waiting(w);
-                    Retried::Wait
-                } else {
-                    *self = Self::Abandoned { rec: w.rec };
-                    Retried::Give(w)
-                }
-            }
-        }
-    }
-
-    /// A take-down of another record answered busy and starts a wait. The manager's one pending take-down is the abandoned record's (the new one was refused with
-    /// `RestorePending` and waits with it), so its completion settles that record: the wait keeps the abandoned `rec`, not the new one, and the settle is not lost.
-    fn wait(&mut self, mut wait: DspWait) {
-        if let Self::Abandoned { rec } = *self {
-            wait.rec = rec;
-        }
-        *self = Self::Waiting(wait);
-    }
-
-    /// The manager has no take-down pending (another path ended it): an abandoned wait has nothing left to settle.
-    fn nothing_pending(&mut self) {
-        if matches!(self, Self::Abandoned { .. }) {
-            *self = Self::None;
-        }
-    }
-
-    fn in_flight(&self) -> bool {
-        matches!(self, Self::Waiting(w) if w.in_flight)
-    }
-}
-
-/// How a take-down of a DSP part ended: `Done` with whether every record's memory is back, or `Busy` (the manager keeps the rest pending; `Rt::dsp_step` finishes it).
+/// How a take-down of a DSP part ended: `Done` with whether every record's memory is back, or `Busy` (the manager keeps the rest pending and its `step` finishes it).
 enum Down {
     Done(bool),
     Busy,
@@ -156,8 +85,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     pub unsafe fn init_at(out: *mut Self, loader: *mut Loader<P, M, R>) {
         Session::init(addr_of_mut!((*out).session), loader);
         addr_of_mut!((*out).up).write(false);
-        addr_of_mut!((*out).dsp_down).write(DspDown::None);
+        addr_of_mut!((*out).dsp_down).write(None);
         addr_of_mut!((*out).reload).write(ReloadState::Idle);
+        addr_of_mut!((*out).reload_fault).write(None);
         addr_of_mut!((*out).watch).write(PendingWatch::new());
     }
 
@@ -194,7 +124,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             linker,
             installers,
             host,
-            ATTACH_PASSES,
+            PASS_LIMIT,
         )?;
         self.up = true;
         Ok(())
@@ -263,7 +193,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let report = match (init, self.mgr()) {
             (Ok(()), Some(m)) => m.boot(&roots[..n]),
             (Err(e), _) => Err(e),
-            (Ok(()), None) => Err(LifecycleError::NothingPending),
+            (Ok(()), None) => Err(LifecycleError::NotLive {
+                package: PackageId(0),
+            }),
         };
         l.set_phase(PhaseKind::Closed);
         // a boot that did not get as far as its first module still numbers the keys of the modules (none stay)
@@ -311,12 +243,34 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         } else {
             id
         };
+        let service = self.provided_name(service);
+        let absent = self.absent_service(id, why);
         verdict_of(
             why,
             self.session.reason(id),
-            self.provided_name(service),
+            service,
             |p| self.provided_name(p),
+            absent,
         )
+    }
+
+    /// The whole name hash of the service that `id` claims and nobody provides, when `why` is that shortage (`Owner::Absent` keeps only its low byte, which stands for it
+    /// when no claim of the file says more).
+    unsafe fn absent_service(&mut self, id: PackageId, why: &LifecycleError) -> u32 {
+        let LifecycleError::Short { short, .. } = *why else {
+            return 0;
+        };
+        let (Owner::Absent(low), pool) = (short.pool().owner(), short.pool().name()) else {
+            return 0;
+        };
+        self.loader()
+            .package_table(id)
+            .and_then(|t| dkheader::PackageHeader::parse(t).ok())
+            .and_then(|h| {
+                h.claims()
+                    .find(|c| c.resource == pool && c.owner as u8 == low)
+            })
+            .map_or(low as u32, |c| c.owner)
     }
 
     /// The log and the counters from what the manager did, and the boot report's rows: one per module of the selection, by selection index, which the modules' records take
@@ -485,34 +439,65 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
-    /// Take module record `rec` down for the live job: its live consumers and the module itself, no service (`take_down_closure`). The steps that can answer busy run first, while the
-    /// module is whole, so that the job can give its tick back; a record whose memory could not be released is tried again on the next call. `OK`, or `E_BUSY` while the
-    /// job must ask again.
-    pub unsafe fn unload(&mut self, rec: usize) -> i32 {
+    /// Take module record `rec` down for the live job, called each pass until it is over: its live consumers and the module itself, no service
+    /// (`take_down_closure`). The DSP side is asked first, while the module is whole, so that the job can give its tick back; once the manager has started
+    /// (`Change::Waiting`) the module is leaving and is never given back.
+    pub unsafe fn unload(&mut self, rec: usize) -> Change {
         let id = PackageId(rec as u8);
         let Some(m) = self.mgr() else {
-            return E_NOT_FOUND;
+            return Change::Unchanged(E_NOT_FOUND);
         };
-        if m.live().contains(id) {
-            if !self
+        if m.restart_needed(id) {
+            return Change::Over(E_RELOAD_RETAINED);
+        }
+        if !m.live().contains(id) {
+            return Change::Over(OK);
+        }
+        if m.is_leaving(id) {
+            return Change::Waiting;
+        }
+        // the manager's own refusal comes before a DSP row is cleared
+        if m.restore_pending().is_some()
+            || !self
                 .session
                 .loader
                 .as_mut()
-                .is_some_and(|l| l.package_retire_ready(id))
-            {
+                .is_some_and(|l| l.package_dsp_ready(id))
+        {
+            return Change::Unchanged(E_BUSY);
+        }
+        match m.take_down_closure(id) {
+            // the consumers that went with the module are no longer active in the boot record (the job marks the module itself)
+            Ok(report) => {
+                self.settle_down(id, &report);
+                Change::Over(OK)
+            }
+            Err(LifecycleError::Busy { .. }) => Change::Waiting,
+            Err(e) => Change::Unchanged(code_of(&e)),
+        }
+    }
+
+    /// The end of a live change: take down the services that nothing needs and that may leave (`PackageManager::take_down_unneeded`). `OK`, or `E_BUSY` while the job asks
+    /// again: a service that would leave has work of its own in flight, or a service is still leaving (a file or I/O step of it still runs).
+    pub unsafe fn sweep(&mut self) -> i32 {
+        let Some(m) = self.mgr() else {
+            return OK;
+        };
+        if m.restore_pending().is_some() {
+            return E_BUSY;
+        }
+        let (order, busy) = m.unneeded();
+        for &p in order.as_slice() {
+            if !self.loader().package_dsp_ready(p) {
                 return E_BUSY;
             }
-            match m.take_down_closure(id) {
-                // the consumers that went with the module are no longer active in the boot record (the job marks the module itself)
-                Ok(report) => {
-                    self.settle_down(id, &report);
-                }
-                Err(e) => return code_of(&e),
-            }
-        } else if self.session.retained(id) {
-            self.session.retry_free(id);
         }
-        if self.session.retained(id) {
+        // any other failure leaves the service up: the job asks no code
+        let leaving = matches!(
+            m.take_down_unneeded(order),
+            Err(LifecycleError::Busy { .. })
+        );
+        if busy || leaving {
             E_BUSY
         } else {
             OK
@@ -605,106 +590,176 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
         match m.take_down_closure(id) {
             Ok(report) => Down::Done(self.settle_down(id, &report)),
-            Err(LifecycleError::NotLive { .. }) => Down::Done(!self.session.retained(id)),
-            // `RestorePending`: an earlier take-down (a queued load given up) still waits for a task to park: this one waits with it
+            Err(LifecycleError::NotLive { .. }) => Down::Done(true),
+            // past its restore nothing of it can be given back to the DSP loader in this pass: the failure ends now with the memory not reclaimed, and the manager goes on
+            Err(LifecycleError::Busy { .. }) if past_restore(m, id) => Down::Done(false),
+            // `RestorePending`: an earlier take-down (a queued load given up) still waits: this one waits with it
             Err(LifecycleError::Busy { .. } | LifecycleError::RestorePending { .. }) => Down::Busy,
             Err(_) => Down::Done(false),
         }
     }
 
-    /// One retry of the pending take-down that logs nothing itself (the loader runs it as a quiet operation: the seams and the gate log nothing): a note says when the wait starts or changes and when it ends.
-    unsafe fn retry_quietly(
-        &mut self,
-        m: &mut Manager<P, M, R>,
-    ) -> Result<OperationReport, LifecycleError> {
-        let Some(package) = m.restore_pending() else {
-            return m.retry_pending();
-        };
-        let l = self.loader();
-        let name = Trace::name_of(&RtTrace::new(Handle(&mut self.session as *mut _)), package);
-        let op = l.op();
-        l.enter_quiet();
-        let r = m.retry_pending();
-        l.leave_quiet();
-        let (status, task) = match &r {
-            Ok(_) => (OK, None),
-            Err(LifecycleError::Busy { task, .. }) => (E_BUSY, *task),
-            Err(e) => (code_of(e), None),
-        };
-        if let Some(note) = self.watch.observe(package, status, task) {
-            if super::trace_on() {
-                let step = if note.waiting() {
-                    Step::ParkWait
-                } else {
-                    Step::Restore
-                };
-                super::trace_emit(op, Phase::Note, step, package, name, note.status, note.task);
-            }
-        }
-        r
-    }
-
-    /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back.
+    /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record, but not `id` and not one the report refused (those get their own
+    /// code); whether every one's memory is back (none needs a restart). Each has finished its stop, so none holds a processor any more.
     unsafe fn settle_down(&mut self, id: PackageId, report: &OperationReport) -> bool {
-        self.settle_down_once(id, report, &mut 0)
-    }
-
-    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (bit n for module n), so a consumer in the `taken_down` list of every refusal is
-    /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
-    unsafe fn settle_down_once(
-        &mut self,
-        id: PackageId,
-        report: &OperationReport,
-        done: &mut u32,
-    ) -> bool {
-        let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
-            reclaimed &= !self.session.retained(d);
-            if d != id && (d.0 as usize) < PROVIDER_BASE && first_settle(done, d) {
-                // a consumer that went down with the package holds no processor any more; the retirement is silent (no trace), so it is the same for a quiet retry of a pending take-down
-                if let Some(l) = self.session.loader.as_mut() {
-                    l.processor_dropped(d.0 as usize);
-                }
-                let k = self
-                    .session
-                    .loader
-                    .as_ref()
-                    .map_or(u8::MAX, |l| l.sel_index(d.0 as usize));
-                if k != u8::MAX {
-                    crate::package::resident::boot::report_taken_down(k as u32, E_MISSING);
+            let own_code = d == id || report.refused().iter().any(|r| r.package == d);
+            if !own_code && (d.0 as usize) < PROVIDER_BASE {
+                if let Some(idx) = self.boot_index(d) {
+                    crate::package::resident::boot::report_taken_down(idx, E_MISSING);
                 }
             }
         }
-        reclaimed
+        report.restart_needed().is_empty()
     }
 
-    /// One UI pass of what waits in the manager: the attaches that answered `Pending` (`PackageManager::step`). The end of each is reported to the boot record the way the end of a
-    /// DSP part is: a module that was LOADING is ACTIVE, or FAILED with the code of the refusal, and the modules that went down with a failed package are marked taken down.
-    pub(super) unsafe fn step_attaches(&mut self) {
+    /// One UI pass of what waits in the manager (`PackageManager::step`): the only driver of a package that leaves and of an attach that answered `Pending`. The
+    /// retries of a take-down log nothing themselves (a quiet operation: the seams and the gate log nothing), except while a reload waits: a note says when the wait
+    /// starts or changes and when it ends. The end of each is reported to the boot record the way the end of a DSP part is: a module that was LOADING is ACTIVE or
+    /// FAILED with the code of the refusal, the modules that went down with a failed package are marked taken down, and one that needs a restart says so.
+    unsafe fn step_packages(&mut self) {
         let Some(m) = self.mgr() else {
             return;
         };
+        let leaving = m.restore_pending();
+        // a take-down that ended outside `step` leaves no stale wait behind
+        self.watch.follow(leaving);
+        let l = self.loader();
+        // the asks of a held package are quiet too: nothing but them runs when nothing leaves and nothing attaches
+        let quiet = (leaving.is_some() || !m.is_attaching()) && !self.reload.is_waiting();
+        let name = match leaving {
+            Some(p) if quiet => {
+                Trace::name_of(&RtTrace::new(Handle(&mut self.session as *mut _)), p)
+            }
+            _ => 0,
+        };
+        let op = l.op();
+        if quiet {
+            l.enter_quiet();
+        }
         let report = m.step();
+        if quiet {
+            l.leave_quiet();
+        }
+        let Some(report) = report else {
+            return;
+        };
+        if let Some(package) = leaving.filter(|_| quiet) {
+            self.note_wait(op, package, name, &report);
+        }
         for &p in report.brought_up().as_slice() {
             if let Some(idx) = self.boot_index(p) {
                 crate::package::resident::boot::report_dsp(idx, OK);
             }
         }
-        let mut settled = 0u32;
-        for r in report.refused() {
-            let code = code_of(&r.reason);
-            self.settle_down_once(r.package, &report, &mut settled);
-            if let Some(idx) = self.boot_index(r.package) {
-                crate::package::resident::boot::report_dsp(idx, code);
-            } else if let Some(j) = (r.package.0 as usize).checked_sub(PROVIDER_BASE) {
-                let l = self.loader();
-                crate::package::resident::boot::report_provider(
-                    l.provider_file(j),
-                    code,
-                    l.provided_hash(j),
-                    0,
-                );
+        // a package that is gone: its row takes the end it parked while it was leaving (`end_row`), or loses the RESTART NEEDED of one that was held (not while the
+        // DSP is retained: it could not be loaded again)
+        for &p in report.taken_down().as_slice() {
+            if report.restart_needed().as_slice().contains(&p) {
+                continue;
             }
+            if let Some((idx, row)) = self.boot_index(p).and_then(|i| Some((i, row_of(i)?))) {
+                if row.state() == STATE_DSP_LOADING && row.result() < OK {
+                    crate::package::resident::boot::report_dsp(idx, row.result());
+                } else if !dsp::retained() {
+                    row.released();
+                }
+            }
+        }
+        if let Some(first) = report.refused().first() {
+            self.settle_down(first.package, &report);
+        }
+        for r in report.refused() {
+            self.report_failed(r.package, code_of(&r.reason));
+        }
+        for &p in report.restart_needed().as_slice() {
+            // a module that is up shows it too, not only one whose load was not over
+            if let Some(idx) = self.boot_index(p) {
+                crate::package::resident::boot::report_taken_down(idx, E_RELOAD_RETAINED);
+                // a row that had failed before the package was held says it too
+                if let Some(row) = row_of(idx) {
+                    row.held();
+                }
+            } else {
+                self.report_failed(p, E_RELOAD_RETAINED);
+            }
+        }
+        if self.reload.is_waiting() && leaving.is_some() {
+            self.reload_fault = self
+                .reload_fault
+                .or_else(|| report.refused().first().map(|r| r.reason));
+        }
+        if let Some(w) = self.dsp_down {
+            let id = PackageId(w.rec as u8);
+            if past_restore(m, id) {
+                self.dsp_down = None;
+                self.end_down(w);
+            } else if m.restore_pending().is_none() {
+                // the take-down it waited for is over, or left this record out: ask for it
+                self.settle_down(id, &report);
+                self.dsp_down = None;
+                self.fail_part(w);
+            }
+        }
+    }
+
+    /// Does the manager take a package down by itself, with or without a job that asked? A held package is not waited for.
+    pub unsafe fn taking_down(&self) -> bool {
+        self.mgr().is_some_and(|m| m.restore_pending().is_some())
+    }
+
+    /// The log's note about the wait of `package`, after a quiet pass.
+    unsafe fn note_wait(
+        &mut self,
+        op: u32,
+        package: PackageId,
+        name: u32,
+        report: &OperationReport,
+    ) {
+        let (status, task) = if report.restart_needed().as_slice().contains(&package) {
+            (E_RELOAD_RETAINED, None)
+        } else if report.pending() == Some(package) {
+            (E_BUSY, report.pending_task())
+        } else {
+            (OK, None)
+        };
+        let Some(note) = self.watch.observe(package, status, task) else {
+            return;
+        };
+        if super::trace_on() {
+            let step = if note.waiting() {
+                Step::ParkWait
+            } else {
+                Step::Restore
+            };
+            super::trace_emit(op, Phase::Note, step, package, name, note.status, note.task);
+        }
+    }
+
+    /// The DSP part or the attach of package `p` (boot index `idx`) ended with `code`. A package that is still leaving is not done: its row stays DSP_LOADING and only
+    /// keeps the code, and `step_packages` ends it when the package is gone, or says RESTART NEEDED when it is held.
+    unsafe fn end_row(&mut self, p: PackageId, idx: u32, code: i32) {
+        let leaving = self
+            .mgr()
+            .is_some_and(|m| m.is_leaving(p) && !m.restart_needed(p));
+        match row_of(idx) {
+            Some(row) if leaving && row.state() == STATE_DSP_LOADING => row.set_result(code),
+            _ => crate::package::resident::boot::report_dsp(idx, code),
+        }
+    }
+
+    /// The boot record's account of package `p` that failed or needs a restart, with `code`.
+    unsafe fn report_failed(&mut self, p: PackageId, code: i32) {
+        if let Some(idx) = self.boot_index(p) {
+            self.end_row(p, idx, code);
+        } else if let Some(j) = (p.0 as usize).checked_sub(PROVIDER_BASE) {
+            let l = self.loader();
+            crate::package::resident::boot::report_provider(
+                l.provider_file(j),
+                code,
+                l.provided_hash(j),
+                0,
+            );
         }
     }
 
@@ -721,23 +776,30 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         (k != u8::MAX).then_some(k as u32)
     }
 
-    /// The take-down of a DSP part waits for a busy restore: remember it, the DSP load stays pending.
-    fn wait_down(&mut self, rec: usize, idx: u32, code: i32, in_flight: bool) {
-        self.dsp_down.wait(DspWait {
-            in_flight,
-            rec,
-            idx,
-            code,
-            tries: 0,
-        });
+    /// Take down the package of a DSP part that failed or was given up, then end the part (`end_down`). A take-down that waits keeps the part pending, and
+    /// `step_packages` ends it here.
+    #[inline(never)]
+    unsafe fn fail_part(&mut self, d: DspWait) {
+        match self.take_down_dsp(d.rec) {
+            Down::Done(_) => self.end_down(d),
+            Down::Busy => self.dsp_down = Some(d),
+        }
     }
 
-    /// The end of a DSP part's take-down: the boot record gets the code and the DSP loader goes on (or stays retained when memory is not back).
-    unsafe fn end_down(&mut self, d: DspWait, reclaimed: bool) {
-        crate::package::resident::boot::report_dsp(d.idx, d.code);
+    /// The end of a DSP part's take-down: the boot record gets the code and the DSP loader goes on. It stays retained only when the DSP cannot be used
+    /// (`dsp::usable`); a package that did not leave keeps its own range either way.
+    #[inline(never)]
+    unsafe fn end_down(&mut self, d: DspWait) {
+        let usable = dsp::usable(d.rec, d.in_flight);
+        if usable {
+            self.end_row(PackageId(d.rec as u8), d.idx, d.code);
+        } else {
+            // the retained DSP ends the load here: nothing can finish it, and the row says RESTART NEEDED when the package is held
+            crate::package::resident::boot::report_dsp(d.idx, d.code);
+        }
         if d.in_flight {
-            dsp::fail_done(reclaimed, d.code);
-        } else if !reclaimed {
+            dsp::fail_done(usable, d.code);
+        } else if !usable {
             dsp::ds().phase = dsp::PH_RETAINED;
         }
     }
@@ -753,35 +815,22 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return true;
         }
         let d = dsp::ds();
-        if d.phase != dsp::PH_IDLE && d.pending.rec as usize == rec {
-            let idx = d.pending.boot_idx;
-            match self.take_down_dsp(rec) {
-                Down::Done(reclaimed) => {
-                    crate::package::resident::boot::report_dsp(idx, code);
-                    dsp::fail_done(reclaimed, code);
-                }
-                Down::Busy => self.wait_down(rec, idx, code, true),
-            }
-            true
-        } else if dsp::dequeue(rec) {
-            let idx = self
-                .session
-                .loader
-                .as_ref()
-                .map_or(u8::MAX, |l| l.sel_index(rec)) as u32;
-            match self.take_down_dsp(rec) {
-                Down::Done(reclaimed) => self.end_down(
-                    DspWait {
-                        in_flight: false,
-                        rec,
-                        idx,
-                        code,
-                        tries: 0,
-                    },
-                    reclaimed,
-                ),
-                Down::Busy => self.wait_down(rec, idx, code, false),
-            }
+        let in_flight = d.phase != dsp::PH_IDLE && d.pending.rec as usize == rec;
+        if in_flight || dsp::dequeue(rec) {
+            let idx = if in_flight {
+                d.pending.boot_idx
+            } else {
+                self.session
+                    .loader
+                    .as_ref()
+                    .map_or(u8::MAX, |l| l.sel_index(rec)) as u32
+            };
+            self.fail_part(DspWait {
+                in_flight,
+                rec,
+                idx,
+                code,
+            });
             true
         } else if let Some(m) = self
             .mgr()
@@ -802,7 +851,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             };
             self.settle_down(id, &report);
             if let Some(idx) = self.boot_index(id) {
-                crate::package::resident::boot::report_dsp(idx, code);
+                self.end_row(id, idx, code);
             }
             true
         } else {
@@ -810,43 +859,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
-    /// One UI-loop pass of the DSP loader. A take-down that waits for a busy restore goes on first (`retry_pending`): when it ends the DSP part's failure is settled, and while a
-    /// failed load in flight waits for it the loader does not step. After `GUARD_TICKS` passes the failure is final and the DSP state stays retained. A DSP part that failed takes its
-    /// package's closure down through the manager (`take_down_dsp`) before the loader tells the boot record and starts the next load. After a permanent failure or the `GUARD_TICKS`
-    /// timeout `dsp_down` is cleared while the manager keeps its pending take-down and retries it silently (acceptable: the retained state ends the session).
+    /// One UI-loop pass of the DSP loader. What waits in the manager goes on first (`step_packages`): when a take-down of a DSP part ends the failure is settled, and
+    /// while a failed load in flight waits for it the loader does not step. One the manager holds for a restart leaves the DSP state retained. A DSP part that failed
+    /// takes its package's closure down through the manager (`take_down_dsp`) before the loader tells the boot record and starts the next load.
     pub unsafe fn dsp_step(&mut self, l: ServiceTable) {
         // the reader clock counts this pass, then the tables free the rows that are idle: before the manager's step, so a take-down that waits for them can end in it
         if let Some(t) = crate::package::tables::get() {
             t.clock().pass();
             t.sweep();
         }
-        self.step_attaches();
-        if let Some(m) = self.mgr() {
-            // a take-down that another path ended leaves no stale wait behind
-            self.watch.follow(m.restore_pending());
-            if m.restore_pending().is_none() {
-                self.dsp_down.nothing_pending();
-            }
-            if m.restore_pending().is_some() && !self.reload.is_waiting() {
-                let r = self.retry_quietly(m);
-                let busy = matches!(r, Err(LifecycleError::Busy { .. }));
-                let done = r.as_ref().ok();
-                match self
-                    .dsp_down
-                    .retried(done.is_some(), busy, dsp::GUARD_TICKS)
-                {
-                    Retried::Ignore | Retried::Wait => {}
-                    Retried::Settle { rec, end } => {
-                        let reclaimed =
-                            self.settle_down(PackageId(rec as u8), done.expect("settled by an Ok"));
-                        if let Some(w) = end {
-                            self.end_down(w, reclaimed);
-                        }
-                    }
-                    Retried::Give(w) => self.end_down(w, false),
-                }
-            }
-        }
+        self.step_packages();
         match self.loader().advance_processor(l) {
             Some(ProcessorEvent::Finished(rec, result)) => {
                 if result != OK {
@@ -859,14 +881,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             Some(ProcessorEvent::Retired(_)) if self.reload.is_waiting() => {}
             Some(ProcessorEvent::Retired(rec)) => {
                 let id = PackageId(rec as u8);
-                if self.session.retained(id) {
-                    self.session.retry_free(id);
-                }
                 let quiesced = self.loader().reload_quiesce(rec);
                 // a take-down that waits for a task to park (`Down::Busy`) keeps the job in `Reclaiming`: the event comes again on a later pass
                 if matches!(quiesced, OK | E_NOT_FOUND)
                     && !crate::package::records::menus_held(rec)
-                    && self.loader().package_retire_ready(id)
+                    && self.loader().package_dsp_ready(id)
                     && matches!(self.take_down_dsp(rec), Down::Done(true))
                 {
                     self.loader().processor_reclaimed(rec);
@@ -874,37 +893,42 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             }
             None => {}
         }
-        if self.dsp_down.in_flight() {
+        if self.dsp_down.is_some_and(|w| w.in_flight) {
             return;
         }
         match self.loader().dsp_advance(l) {
             dsp::Advance::Pending => {}
             dsp::Advance::Failed(code) => {
-                let (rec, idx) = {
-                    let p = &dsp::ds().pending;
-                    (p.rec as usize, p.boot_idx)
-                };
-                match self.take_down_dsp(rec) {
-                    Down::Done(reclaimed) => {
-                        crate::package::resident::boot::report_dsp(idx, code);
-                        dsp::fail_done(reclaimed, code);
-                    }
-                    Down::Busy => self.wait_down(rec, idx, code, true),
-                }
+                let p = &dsp::ds().pending;
+                self.fail_part(DspWait {
+                    in_flight: true,
+                    rec: p.rec as usize,
+                    idx: p.boot_idx,
+                    code,
+                });
             }
             dsp::Advance::Loaded => self.loader().dsp_loaded(l),
         }
     }
 }
 
+/// The boot record's row of selection index `idx`.
+unsafe fn row_of(idx: u32) -> Option<&'static mut BootRow> {
+    crate::package::records::index()
+        .get(idx as usize)
+        .map(|r| r.entry_mut().row_mut())
+}
+
 /// The verdict the module states show for a package the manager refused for `why`: the planner's reasons for a refusal that is the graph's or the rules of the core's, none for a
 /// failure of a step (its code is its result). `admission` is why the rules of the core refused the package, `service` the name hash of the service a need refused, `named` the name hash of
-/// the service a package provides (0: none): the service of a `Short` is the owner of a service pool, or the holder of a platform pool.
+/// the service a package provides (0: none): the service of a `Short` is the owner of a service pool, or the holder of a platform pool. `claimed` is the whole name hash
+/// of the absent service a `Short` names (0 otherwise).
 pub(crate) fn verdict_of(
     why: &LifecycleError,
     admission: Option<Reason>,
     service: u32,
     named: impl Fn(PackageId) -> u32,
+    absent: u32,
 ) -> Verdict {
     // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
     if let LifecycleError::Graph(Refusal::Unmet { service, .. }) = *why {
@@ -918,9 +942,13 @@ pub(crate) fn verdict_of(
         Verdict::Refused(Reason::Short(service, dkrt_abi::plan::POOL_SERVICES))
     } else if let LifecycleError::Short { short, .. } = *why {
         let pool = short.pool();
-        let holder = match pool.owner() {
-            Owner::Package(o) => Some(o),
-            Owner::Core => short.holder(),
+        if let Owner::Absent(_) = pool.owner() {
+            return Verdict::Refused(Reason::NoPool(absent, pool.name()));
+        }
+        let holder = if let Owner::Package(o) = pool.owner() {
+            Some(o)
+        } else {
+            short.holder()
         };
         let service = holder.map_or(dkheader::name_hash("core"), |o| named(PackageId(o.0)));
         Verdict::Refused(Reason::Short(service, pool.name()))
@@ -988,12 +1016,12 @@ pub(crate) unsafe fn test_up(modules: usize, active: &[usize]) {
     }
 }
 
-/// Whether consumer `d` is settled for the first time in `done` (bit n for module n); marks it. A package at or past `PROVIDER_BASE` is not a consumer and is never marked.
-fn first_settle(done: &mut u32, d: PackageId) -> bool {
-    let bit = 1u32 << (d.0 as u32);
-    let first = *done & bit == 0;
-    *done |= bit;
-    first
+/// Whether `id` is on its way out with its entries already back in the firmware: what it still waits for is its stop or its memory.
+fn past_restore<P: PackagePlatform, M: Images, R: Registry>(
+    m: &Manager<P, M, R>,
+    id: PackageId,
+) -> bool {
+    m.state_of(id) >= Some(dkrt_lifecycle::State::Stopping)
 }
 
 /// One UI-loop pass of the DSP loader, through the lifecycle once the boot has started it (a safe boot has no DSP load and starts none).
@@ -1004,166 +1032,4 @@ pub(crate) unsafe fn dsp_step() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn wait(in_flight: bool) -> DspDown {
-        DspDown::Waiting(DspWait {
-            in_flight,
-            rec: 3,
-            idx: 1,
-            code: -5,
-            tries: 0,
-        })
-    }
-
-    #[test]
-    fn a_live_wait_settles_and_ends_when_the_retry_completes() {
-        let mut d = wait(true);
-        let Retried::Settle { rec, end: Some(w) } = d.retried(true, false, 4) else {
-            panic!("settles and ends")
-        };
-        assert_eq!((rec, w.idx, w.code), (3, 1, -5));
-        assert_eq!(
-            d.retried(true, false, 4),
-            Retried::Ignore,
-            "nothing settles twice"
-        );
-    }
-
-    #[test]
-    fn a_wait_past_the_guard_is_abandoned_and_its_late_completion_still_settles_once() {
-        let mut d = wait(false);
-        for _ in 0..4 {
-            assert_eq!(d.retried(false, true, 4), Retried::Wait);
-        }
-        assert!(matches!(d.retried(false, true, 4), Retried::Give(w) if w.rec == 3));
-        assert_eq!(
-            d.retried(false, true, 4),
-            Retried::Ignore,
-            "still busy: nothing more to end"
-        );
-        assert_eq!(
-            d.retried(true, false, 4),
-            Retried::Settle { rec: 3, end: None }
-        );
-        assert_eq!(d.retried(true, false, 4), Retried::Ignore);
-    }
-
-    #[test]
-    fn a_permanent_error_abandons_the_wait_the_same_way() {
-        let mut d = wait(true);
-        assert!(matches!(d.retried(false, false, 4), Retried::Give(_)));
-        assert_eq!(
-            d.retried(true, false, 4),
-            Retried::Settle { rec: 3, end: None }
-        );
-    }
-
-    #[test]
-    fn a_wait_that_starts_over_an_abandoned_one_keeps_its_record_to_settle() {
-        let mut d = wait(true);
-        assert!(matches!(d.retried(false, false, 4), Retried::Give(_)));
-        d.wait(DspWait {
-            in_flight: true,
-            rec: 7,
-            idx: 2,
-            code: -6,
-            tries: 0,
-        });
-        let Retried::Settle { rec, end: Some(w) } = d.retried(true, false, 4) else {
-            panic!("settles and ends")
-        };
-        assert_eq!(
-            rec, 3,
-            "the abandoned record, whose take-down the manager holds"
-        );
-        assert_eq!(
-            (w.idx, w.code),
-            (2, -6),
-            "the new wait still reports its own code"
-        );
-    }
-
-    #[test]
-    fn a_wait_with_nothing_abandoned_keeps_its_own_record() {
-        let mut d = DspDown::None;
-        d.wait(DspWait {
-            in_flight: false,
-            rec: 7,
-            idx: 2,
-            code: -6,
-            tries: 0,
-        });
-        assert!(matches!(
-            d.retried(true, false, 4),
-            Retried::Settle { rec: 7, .. }
-        ));
-    }
-
-    #[test]
-    fn a_take_down_that_ended_elsewhere_leaves_nothing_to_settle() {
-        let mut d = wait(true);
-        d.retried(false, false, 4);
-        d.nothing_pending();
-        assert_eq!(d.retried(true, false, 4), Retried::Ignore);
-    }
-
-    #[test]
-    fn a_consumer_of_two_refused_packages_is_settled_once() {
-        // two refused packages (1 and 2), each with the same taken-down list [3, 4, 1, 2]: every consumer's drop runs once over the whole step
-        let taken = [PackageId(3), PackageId(4), PackageId(1), PackageId(2)];
-        let mut done = 0u32;
-        let mut drops = [0u32; 8];
-        for refused in [PackageId(1), PackageId(2)] {
-            for &d in &taken {
-                if d != refused && first_settle(&mut done, d) {
-                    drops[d.0 as usize] += 1;
-                }
-            }
-        }
-        // 1 and 2 are each skipped as the refused package of their own pass but are consumers of the other's: once each too
-        assert_eq!(drops, [0, 1, 1, 1, 1, 0, 0, 0], "one drop per consumer");
-        assert_eq!(done, 0b11110);
-    }
-
-    #[test]
-    fn the_graphs_refusals_are_the_planners_verdicts() {
-        let p = PackageId(1);
-        let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0, |_| 0);
-        assert_eq!(
-            graph(Refusal::Unmet {
-                package: p,
-                service: 7
-            }),
-            Verdict::Refused(Reason::NeedMissing(7))
-        );
-        assert_eq!(
-            graph(Refusal::Incompatible {
-                package: p,
-                service: 7
-            }),
-            Verdict::Refused(Reason::NeedVersion)
-        );
-        assert_eq!(
-            graph(Refusal::Cycle { package: p }),
-            Verdict::Refused(Reason::NeedMissing(0))
-        );
-        // a second provider of one service: `Short` of the one place of `core.services`, which the first provider holds
-        assert_eq!(
-            graph(Refusal::DuplicateService {
-                package: p,
-                service: 7
-            }),
-            Verdict::Refused(Reason::Short(7, dkrt_abi::plan::POOL_SERVICES))
-        );
-        assert_eq!(
-            graph(Refusal::DuplicateService {
-                package: p,
-                service: 7
-            })
-            .result(),
-            E_PLAN_FIT
-        );
-    }
-}
+mod tests;

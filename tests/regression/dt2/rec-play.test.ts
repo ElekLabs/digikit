@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { golden, stepWithProgress } from '@digi/test-support';
+import { golden } from '@digi/test-support';
+import { stepWithProgress } from '@digi/test-support/device';
 import { armFreeRegionGuard, expectNoGuardHits } from '../free-region-guard.ts';
-import { withSession } from '../session-handle.ts';
+import { withSession } from '../device/session-handle.ts';
 
 // Replays tests/scenarios/dt2.json "dt2-rec-play" (exact_events: events land at their at_instr). The reference is
 // `coupled-run --dsp zero --trace` on the same scenario; the expected hashes live in tests/regression/goldens/dt2-1.17.json.
@@ -26,7 +27,7 @@ describe('dt2 rec-play', () => {
     const events = scenario.scenarios.find((s) => s.name === 'dt2-rec-play')!.events;
     await c.inputSchedule(events);
 
-    const points = [...new Set(events.map((e) => e.at_instr))].sort((a, b) => a - b);
+    const points = [...new Set(events.map((e) => e.at_instr))].toSorted((a, b) => a - b);
     const seen: string[] = [];
     let at = 0;
     const advance = async (to: number) => {

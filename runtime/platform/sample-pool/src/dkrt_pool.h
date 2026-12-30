@@ -84,7 +84,7 @@ void dkpool_cancel(uint32_t req);
 /* Optional bounded overview: READY handle only, native-endian int16 min/max
    pairs, <=512 bins, width ceil(frames/512). Capacity in bytes, no IO/PCM scan. */
 int32_t dkpool_peaks(const dkpool_handle *h, uint8_t *out, uint32_t capacity);
-/* Optional symbol (added after version 1, no version change; the runtime tests its address for 0). One step of a peak window,
+/* One step of a peak window (the samples service needs it: a table without it is no backing),
    in the worker task (never the UI task). The window is `columns` equal parts of the frames [first, first + frames) of the
    sample behind h. path: the slot's file path (NUL-terminated) as the runtime loaded it; an adapter that kept its own file
    record may ignore it. The step reads at most DKPOOL_WINDOW_CHUNK bytes of PCM from frame *cursor on, folds each frame (all

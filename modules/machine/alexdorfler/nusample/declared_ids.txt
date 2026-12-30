@@ -1,0 +1,7 @@
+machine nusample
+parameter nusample osc
+parameter nusample pitch
+parameter nusample edit
+parameter nusample glide
+parameter nusample insert-fx
+parameter nusample insert-edit

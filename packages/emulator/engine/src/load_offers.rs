@@ -18,11 +18,11 @@ impl LoadOffers {
             dsp_choice: true,
             registry_error: None,
         };
-        let Ok(fw) = patchkit::firmware::Firmware::parse(syx) else {
+        let Ok(fw) = patchkit_firmware::firmware::Firmware::parse(syx) else {
             return all;
         };
         let short = fw.device.short();
-        let Some(id) = patchkit::devdata::identities()
+        let Some(id) = patchkit_firmware::devdata::identities()
             .iter()
             .find(|i| i.short == short)
         else {

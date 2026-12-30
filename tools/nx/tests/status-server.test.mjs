@@ -85,10 +85,21 @@ describe('status server', () => {
   });
 
   it('takes the first free port of the range and fails on a taken explicit port', async () => {
+    // two neighbouring ports from the OS: the first held, the second free (another run may hold the neighbour of a port, so look again)
     const busy = http.createServer();
     open.push(busy);
-    await new Promise((resolve) => busy.listen(0, HOST, resolve));
-    const taken = busy.address().port;
+    let taken;
+    for (;;) {
+      await new Promise((resolve) => busy.listen(0, HOST, resolve));
+      taken = busy.address().port;
+      const probe = http.createServer();
+      const free = await new Promise((resolve) => {
+        probe.once('error', () => resolve(false));
+        probe.listen(taken + 1, HOST, () => probe.close(() => resolve(true)));
+      });
+      if (free) break;
+      await new Promise((resolve) => busy.close(resolve));
+    }
     const found = await listen(() => {}, undefined, { from: taken, to: taken + 1 });
     open.push(found.server);
     expect(found.port).toBe(taken + 1);

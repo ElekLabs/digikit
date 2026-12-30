@@ -1,10 +1,10 @@
 //! Place SHARC objects and link them against the rig’s stock hook stand-ins.
 
-use patchkit::build::{
+use patchkit_build::build::{
     sharc::{expand_includes, include_dirs},
     sharc_obj::{Obj, assemble, link_json, object_json},
 };
-use patchkit::error::{hex, unhex};
+use patchkit_firmware::error::{hex, unhex};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};

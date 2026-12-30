@@ -21,13 +21,11 @@ const fake = vi.hoisted(() => {
     patchSets,
     firmware: [],
   });
-  return {
-    chosen: 'nohw',
-    records: {
-      nohw: record('nohw', 'Nohardware', {}),
-      locked: record('locked', 'Sitelocked', { device: ['core/x'] }),
-    } as Record<string, ReturnType<typeof record>>,
+  const records: Record<string, ReturnType<typeof record>> = {
+    nohw: record('nohw', 'Nohardware', {}),
+    locked: record('locked', 'Sitelocked', { device: ['core/x'] }),
   };
+  return { chosen: 'nohw', records };
 });
 vi.mock('../src/patch/identify.ts', () => ({ identify: () => ({ device: fake.chosen }) }));
 vi.mock('../src/data/device-profiles.ts', async (importOriginal) => {
@@ -53,7 +51,7 @@ function page(
     async () =>
       ({ ok: true, restore: false, device: 'locked', imageId: '0123456789abcdef', image: new Uint8Array(0) }) as never,
   );
-  const env = { log: () => {}, prepare, ...over } as unknown as FirmwareEnv;
+  const env = { log: () => {}, onPageLeave: () => () => {}, prepare, ...over } as unknown as FirmwareEnv;
   const transfer = {
     target: target ?? { target: () => ({ kind: 'emulator' }) },
     jobs: createJobs(),
@@ -155,8 +153,10 @@ test.each([false, true])('holds both job groups through the emulator flash and s
         expect(jobs.busy('target')).toBe(true);
         expect(jobs.busy('emulator')).toBe(true);
         expect(jobs.currentJob()?.cancel).toBeTypeOf('function');
+        expect(jobs.currentJob()?.closeWarning).toMatchObject({ stay: 'Keep Sending', stop: true });
         report({ phase: 'rebooting', rpc: true, stage: 'leaving', nowMs: 0, sinceMs: 0 });
         expect(jobs.currentJob()?.cancel).toBeUndefined();
+        expect(jobs.currentJob()?.closeWarning).toMatchObject({ stay: 'Keep Waiting' });
         state.cancelFlash();
         expect(signal.aborted).toBe(false);
         return { state: { phase: 'done', message: 'Verified', lines: [] } };
@@ -261,6 +261,7 @@ test('reports verified emulator setup through package check, services, and defau
   const expectSetup = (text: string, fraction?: number) => {
     expect(state.run()).toMatchObject({ phase: 'rebooting', stage: 'asking', setup: { text, fraction } });
     expect(jobs.currentJob()).toMatchObject({ detail: text, progress: fraction });
+    expect(jobs.currentJob()?.closeWarning).toMatchObject({ stay: 'Keep Installing' });
   };
   const flashing = state.startFlash();
   try {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test, vi } from 'vitest';
-import { emulatorClock, pollUntil, type Clock } from '../src/emulated-clock.ts';
-import { MS } from '../src/session.ts';
+import { emulatorClock, freeClock } from '../src/emulated-clock.ts';
+import { MS } from '../src/session-policy.ts';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -27,24 +27,25 @@ test('emulatorClock steps a paused daemon and waits on a free one', async () => 
   assert.deepEqual(steps, [2 * MS]);
 });
 
-test('pollUntil applies DIGI_CLOCK_STUCK_MS', async () => {
-  const before = process.env.DIGI_CLOCK_STUCK_MS;
-  process.env.DIGI_CLOCK_STUCK_MS = '2000';
-  try {
-    const slowFrozen: Clock = { now: async () => 7, pause: (ms) => new Promise((r) => setTimeout(r, ms)) };
-    const out = pollUntil(slowFrozen, async () => 0, Boolean, {
-      withinMs: 100_000,
-      message: 'ready',
-      intervalMs: 100,
-    }).then(
-      () => 'ok',
-      (e: Error) => e,
-    );
-    for (let i = 0; i < 10; i++) await vi.advanceTimersByTimeAsync(500);
-    const error = await out;
-    assert.ok(error instanceof Error && /emulated clock stuck/.test(error.message), String(error));
-  } finally {
-    if (before === undefined) delete process.env.DIGI_CLOCK_STUCK_MS;
-    else process.env.DIGI_CLOCK_STUCK_MS = before;
-  }
+test('a clock wait is declared to the session while it is pending, and only then', async () => {
+  const pending: Array<string | undefined> = [];
+  let open: string | undefined;
+  const session = {
+    status: async () => ({ mode: 'free', elapsed: 0 }),
+    awaitingGuest: async <T>(what: string, work: () => Promise<T>): Promise<T> => {
+      open = what;
+      try {
+        return await work();
+      } finally {
+        open = undefined;
+      }
+    },
+  };
+  const clock = freeClock(session as never);
+  const wait = clock.pause(100);
+  pending.push(open);
+  await vi.advanceTimersByTimeAsync(100);
+  await wait;
+  pending.push(open);
+  assert.deepEqual(pending, ['emulated-clock wait', undefined]);
 });

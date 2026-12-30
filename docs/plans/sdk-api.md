@@ -36,7 +36,7 @@ A manifest that still uses a removed form is refused with a message that names t
 3. One spec, `sdk/sdk.toml`, generates the C headers, the runtime import table and the SHARC
    `.inc` files. It stays one file: about 50 tools and crates read it.
 4. `core/ui` is the UI adapter, in C, one per device, on the generated `dk_fw_*.h` bindings.
-   `core/digikit-menu` is rewritten in C on `<dk/ui.h>` and is its first user. The runtime
+   `core/digikit-menu` is rewritten in C on `<dk/ui/ui.h>` and is its first user. The runtime
    (loader, store, upload, arena) stays in Rust. Reason: fast gcc builds, the adapter is
    firmware glue where Rust would be mostly `unsafe`, and one API for core and content modules.
 5. The Rust runtime and the C UI layer share one ABI spec, `abi.toml` (new) in `modules/core/runtime/`.
@@ -58,7 +58,7 @@ A manifest that still uses a removed form is refused with a message that names t
 ## Layers
 
 ```
-C module  --  <dk/fx.h> <dk/machine.h> <dk/ui.h>
+C module  --  <dk/fx.h> <dk/machine.h> <dk/ui/ui.h>
   |  DK_* macros write .dk.desc records; dk_ui_*() calls are named imports
   v
 .dkm  --  register records (lowered from .dk.desc) + imports
@@ -115,7 +115,7 @@ firmware: VerticalMenuView, MenuItem, ConfirmWindow, MultiChoiceWindow, Toast, p
       several pages per machine); several pages per effect in core/fxpages; a module type that
       patches stock machines.
 
-### Phase 3: `<dk/ui.h>`, `core/ui` in C, and the runtime menu in C
+### Phase 3: `<dk/ui/ui.h>`, `core/ui` in C, and the runtime menu in C
 
 - [x] `abi.toml` (new) in `modules/core/runtime/`: the `dkrt_*` exports and structs. `patchkit gen` writes
       the C header and the Rust `gen_abi.rs` (layout asserts, signature checks). Card scan,
@@ -127,12 +127,12 @@ firmware: VerticalMenuView, MenuItem, ConfirmWindow, MultiChoiceWindow, Toast, p
 - [x] List-view anchors (trace of the stock PRESET MANAGER): `MenuWithPopoutSideBarsView` (title bar,
       side panel on RIGHT), `CompactVerticalMenuView`, the check marks of `Menu` (check, toggle, select
       all, count), `setTitle`, `setTitleBar`, on DT2 1.17 and DN2 1.12.
-- [x] `<dk/ui.h>`: menus, text pages, lists (title bar, check column, side panel, empty text), rows
+- [x] `<dk/ui/ui.h>`: menus, text pages, lists (title bar, check column, side panel, empty text), rows
       (action, submenu, text, toggle, value), confirm, choice, toast, `dk_ui_has(cap)`.
 - [x] `core/ui` C adapter on `dk_fw_*.h`. Menus are built once and kept; dialogs are freed by the
       firmware after they close; `std::function` captures are two words, no heap.
-- [x] Host build of `<dk/ui.h>` with a fake adapter that records calls and drives callbacks, for unit tests.
-- [x] `core/digikit-menu` rewritten in C on `<dk/ui.h>`, in the new design (no pixel-identical
+- [x] Host build of `<dk/ui/ui.h>` with a fake adapter that records calls and drives callbacks, for unit tests.
+- [x] `core/digikit-menu` rewritten in C on `<dk/ui/ui.h>`, in the new design (no pixel-identical
       intermediate step):
   - SETTINGS > DIGIKIT stays a vertical menu: ABOUT, HEALTH, MEMORY, MODULES. Glyphs later.
   - MODULES is a list like PRESET MANAGER: a title bar; rows of name, kind and size; a check mark
@@ -314,7 +314,7 @@ Fault instrumentation follow-ups (the base is in finding 77): only when a real b
 ## Status at end of session
 
 2026-10-27: plan agreed. Phase 1 done in ae364ec3. Phase 2 done in 1eb92a86 and its follow-up. Phase 3 started: the ABI spec, the runtime exports and the UI firmware anchors are done; the
-menu is unchanged (goldens match). Then the list-view anchors, `<dk/ui.h>`, core/ui (demo fixture
+menu is unchanged (goldens match). Then the list-view anchors, `<dk/ui/ui.h>`, core/ui (demo fixture
 `test/ui-demo`, screenshots and a flat heap on dt2 and dn2) and the host harness `dkui-host`.
 Then the digikit menu in C on core/ui (the Rust menu crate is deleted; core/ui is in the
 runtime sets of both devices); Em approved the new goldens. Phase 3 done. Then core modules grouped by role

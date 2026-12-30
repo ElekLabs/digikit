@@ -14,4 +14,18 @@ dkrt-sdk = { path = "../sdk" }
 dkrt-link = { path = "../link", features = ["fake"] }
 dkrt-tables = { path = "../tables" }
 dkrt-table-fakes = { path = "../table-fakes" }
+# the outliving-work case leaves a service through the real package manager over its recording seams (this crate is only ever a dev-dependency)
+dkrt-lifecycle = { path = "../lifecycle", features = ["fake"] }
 dkheader = { path = "../../../packages/dkheader" }
+module-tables = { path = "../../../packages/module-tables", features = ["entries"] }
+
+[features]
+# The C driver of the canvas contract (sdk/tests/canvas/sub_driver.c: the calls of every case, with the boxes of `dk_canvas_sub`), built for the conformance test of a provider
+# written in Rust (`canvas_driver`). Off by default: the other tests need no C compiler.
+canvas-driver = ["dep:cc"]
+
+[build-dependencies]
+cc = { version = "1", optional = true }
+
+[lints]
+workspace = true

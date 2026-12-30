@@ -15,7 +15,7 @@ import {
   type ProtocolRun,
 } from '@digi/regression/runtime/project-kit.ts';
 import { bootReloads } from '@digi/regression/runtime/guest-mailbox.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
  * Hot reload of the `project` service (hot reload slice 2, the State part): `RELOAD services/project.dks` takes `test/project-user` and the service down, carries the service's state
@@ -86,7 +86,7 @@ cardRigs(
       const after = await answers(rt, (s) => s.puts > before.puts, 'the put ran');
       void after;
     }
-    const modules = async (rt: TestRuntime) => (await run.usb(rt, (dk) => dk.modules())).map((m) => m.name).sort();
+    const modules = async (rt: TestRuntime) => (await run.usb(rt, (dk) => dk.modules())).map((m) => m.name).toSorted();
     const reloadsAt = (rt: TestRuntime) => bootReloads(rt.session, run.plan);
     const fileOf = async (rt: TestRuntime) => {
       const path = slotFile(await projectPaths(usbOf(rt)), SLOT)!;

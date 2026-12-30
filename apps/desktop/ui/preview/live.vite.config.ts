@@ -105,7 +105,7 @@ function controller(socketPath: string): Plugin {
               }
             };
             walk(base);
-            return send(200, JSON.stringify(files.sort((a, b) => a.path.localeCompare(b.path))));
+            return send(200, JSON.stringify(files.toSorted((a, b) => a.path.localeCompare(b.path))));
           }
           if (url.pathname === '/__lib/read' && /^[a-z0-9]+$/.test(device)) {
             const rel = url.searchParams.get('path') ?? '';

@@ -1,0 +1,36 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "sharc-rig",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "cache": false,
+      "metadata": {
+        "gen": true
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/sharc-rig-bin.mjs",
+        "cwd": "."
+      },
+      "cache": false,
+      "parallelism": true,
+      "description": "Builds the SHARC-only rig against the shared generated core into dist/bin/sharc-rig and writes dist/bytes/sharc-rig.sha256 (tools/nx/sharc-rig-bin.mjs). Uncached: cargo decides; the hash file it writes is the cache key of the tasks that run the rig.",
+      "inputs": [
+        "source",
+        "^production",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/sharc-rig"
+        },
+        "{workspaceRoot}/tools/nx/sharc-rig-bin.mjs",
+        "{workspaceRoot}/tools/nx/rust-env.mjs",
+        "{workspaceRoot}/out/native/shared-core/gen/CORE_FINGERPRINT"
+      ],
+      "outputs": ["{workspaceRoot}/dist/bin/sharc-rig", "{workspaceRoot}/dist/bytes/sharc-rig.sha256"]
+    }
+  }
+}

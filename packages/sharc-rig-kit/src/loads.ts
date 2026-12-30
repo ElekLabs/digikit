@@ -28,7 +28,7 @@ export interface LoadRule {
 
 /** Sorted ranges with the ones that touch or overlap merged: a load that spans two adjacent words lies inside. */
 export function mergeRanges(ranges: readonly ByteRange[]): ByteRange[] {
-  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  const sorted = [...ranges].toSorted((a, b) => a[0] - b[0]);
   const out: ByteRange[] = [];
   for (const [first, end] of sorted) {
     const last = out[out.length - 1];

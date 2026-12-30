@@ -34,7 +34,13 @@ describe('rig profile producer', () => {
         [0x201, 2],
       ]),
       moduleBaseOf(built),
-    ) as Record<string, any>;
+    ) as {
+      schema: string;
+      raw: unknown;
+      metrics: unknown;
+      run: { loads: { modules: unknown } };
+      clock: { unit: string };
+    };
     expect(p.schema).toBe('dk.profile/1');
     expect(p.raw).toEqual([
       { cpu: 'sharc', addr: 0x201, count: 2, series: 'pc' },

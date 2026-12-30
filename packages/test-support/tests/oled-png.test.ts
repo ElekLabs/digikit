@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
-import { oledPng, renderShots } from '../src/oled-png.ts';
+import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
+import { oledPng, readGrayPng, renderShots } from '../src/oled-png.ts';
 
 // The input of the golden: bit 0, bit 6 and bit 7 of scattered bytes, so a wrong bit or byte order moves pixels.
 const frame = Uint8Array.from(
@@ -31,6 +32,25 @@ describe('oledPng', () => {
   });
 });
 
+describe('readGrayPng', () => {
+  it('reads back the pixels of the frame that oledPng wrote', () => {
+    const image = readGrayPng(oledPng(frame, 1));
+    expect([image.width, image.height]).toEqual([128, 64]);
+    const expected = Uint8Array.from({ length: 128 * 64 }, (_, i) =>
+      oledPixel(frame, i % 128, Math.floor(i / 128)) ? 255 : 0,
+    );
+    expect(image.pixels).toEqual(expected);
+  });
+
+  it('reads a committed story golden, which is 1-bit: every pixel 0 or 255, some lit', () => {
+    const root = new URL('../../../sdk/stories/golden/', import.meta.url);
+    const [device] = fs.readdirSync(root);
+    const image = readGrayPng(fs.readFileSync(new URL(`${device}/level-showcase.png`, root)));
+    expect(image.pixels).toHaveLength(image.width * image.height);
+    expect(new Set(image.pixels)).toEqual(new Set([0, 255]));
+  });
+});
+
 describe('renderShots', () => {
   const dirs: string[] = [];
   const tmp = () => {
@@ -55,7 +75,7 @@ describe('renderShots', () => {
     expect(result).toEqual({ files: [path.join(dir, 'a.png'), path.join(dir, 'b.png')], count: 2 });
     expect(fs.readFileSync(path.join(dir, 'b.png')).readUInt32BE(16)).toBe(128 * 3);
     expect(decoded(fs.readFileSync(path.join(dir, 'b.png')))).toEqual(decoded(oledPng(frame, 3)));
-    expect(fs.readdirSync(copy).sort()).toEqual(['a.png', 'b.png']);
+    expect(fs.readdirSync(copy).toSorted()).toEqual(['a.png', 'b.png']);
   });
 
   it('refuses a missing directory and a frame of the wrong size, and writes nothing then', () => {

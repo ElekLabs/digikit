@@ -1,0 +1,6 @@
+{
+  "name": "script-lang-integration",
+  "dir": "packages/script-lang",
+  "include": "tests/*.wasm.test.ts",
+  "testTimeout": 120000
+}

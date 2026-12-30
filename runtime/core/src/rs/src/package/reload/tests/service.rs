@@ -99,11 +99,11 @@ fn a_service_that_stays_busy_ends_the_job_busy_with_nothing_changed() {
 }
 
 #[test]
-fn a_busy_module_refusal_is_not_asked_again() {
+fn a_busy_module_refusal_is_asked_again_as_a_service_one_is() {
     let mut s = Script::new();
-    s.refusal_busy = 1;
-    assert_eq!(run(&mut s).1, E_BUSY);
-    assert_eq!(s.log.iter().filter(|l| **l == "refusal").count(), 1);
+    s.refusal_busy = 3;
+    assert_eq!(run(&mut s), (2, OK, step::DONE));
+    assert_eq!(s.log.iter().filter(|l| **l == "refusal").count(), 4);
 }
 
 #[test]

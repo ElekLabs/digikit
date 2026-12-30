@@ -78,6 +78,7 @@ impl MachineBuild {
 
         let mut layout = DataLayout::place(&objects)?;
         let (desc, state, stride, clear) = reserve_state(spec, &mut layout)?;
+        let playhead = reserve_playhead(spec, &mut layout)?;
 
         let fixed = [
             ("_fw_type_cache", TYPE_CACHE),
@@ -113,6 +114,7 @@ impl MachineBuild {
                 .iter()
                 .flatten()
                 .copied()
+                .chain(playhead)
                 .collect(),
             wrapper_data: layout.ranges[..module_start]
                 .iter()
@@ -137,6 +139,28 @@ impl MachineBuild {
             .copied()
             .ok_or_else(|| format!("no machine code symbol {name}"))
     }
+}
+
+/// The words core/dsp-link keeps for the playhead, for a voice that publishes its position. No track is selected, so none is
+/// published.
+fn reserve_playhead(spec: &MachineSpec, layout: &mut DataLayout) -> Result<AddressRanges, String> {
+    let publishes = spec.sources.iter().any(|file| {
+        std::fs::read_to_string(file).is_ok_and(|text| text.contains("dk_playhead.inc"))
+    });
+    let mut ranges = Vec::new();
+    if publishes {
+        for name in [
+            "_dk_playhead",
+            "_dk_playhead_age",
+            "_dk_playhead_sel",
+            "_dk_playhead_serial",
+        ] {
+            ranges.push((layout.end, 4));
+            layout.data.insert(name.into(), layout.end);
+            layout.add_init(vec![0; 4], false)?;
+        }
+    }
+    Ok(ranges)
 }
 
 fn reserve_state(

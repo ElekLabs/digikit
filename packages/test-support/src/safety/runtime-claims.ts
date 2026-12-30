@@ -1,5 +1,4 @@
-import { type Session } from '../index.ts';
-import { bounded } from '../guest/guest-access.ts';
+import type { Session } from '../device/session.ts';
 import { liveMemory, runtimeCode } from '../guest/memory-cell.ts';
 import { type RuntimePlan } from '../rig/runtime-plan.ts';
 
@@ -13,7 +12,7 @@ export class RuntimeClaims {
   /** Reads the spans the boot published in `DKRT_MEM`; a plan without that symbol has none (nothing is noted). */
   async note(session: Session, plan: RuntimePlan): Promise<void> {
     if (!Object.keys(plan.symbols).some((k) => k.endsWith(':DKRT_MEM'))) return;
-    for (const span of runtimeCode(await bounded(() => liveMemory(session, plan)))) this.spans.set(span.join(), span);
+    for (const span of runtimeCode(await liveMemory(session, plan))) this.spans.set(span.join(), span);
   }
 
   /** The distinct spans [lo, hi) noted so far. */

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SHARC+ test support: the Rust build (packages/patchkit/src/build/sharc_obj.rs) for rigs that place an object themselves, and the
+"""SHARC+ test support: the Rust build (packages/patchkit-build/src/build/sharc_obj.rs) for rigs that place an object themselves, and the
 runner of the concrete SHARC+ core.
 
 `patchkit build` makes the SHARC+ objects of the modules: Selache as a library assembles, the encoding-bug guards and fix-ups apply, and
@@ -138,7 +138,7 @@ def compile_c(source: str) -> SharcObject:
         raise PkSharcError(
             "selache is not built (uv run python -m tools.patchkit.pk_toolchains selache)"
         )
-    selcc_path = sel / "target" / "release" / "selcc"
+    selcc_path = pk_toolchains.selache_bin("selcc", sel)
     if not selcc_path.exists():
         raise PkSharcError(
             f"{selcc_path} does not exist: selcc is not built by `pk_toolchains selache`"

@@ -8,7 +8,7 @@ import {
   type DkInfoFull,
   type FirmwareView,
 } from '@digi/dk-session';
-import type { ProjectFlowFacts } from '../data/workbench-devices';
+import type { ProjectFlowFacts } from '../data/workbench-devices.ts';
 import { readCowString, u32 } from './cow-string.ts';
 
 export interface SlotEntry {

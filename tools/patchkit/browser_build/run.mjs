@@ -37,7 +37,7 @@ const GLOBAL_INC = [
 ];
 
 function walk(dir, out = []) {
-  for (const n of readdirSync(dir).sort()) {
+  for (const n of readdirSync(dir).toSorted()) {
     const p = path.join(dir, n);
     if (statSync(p).isDirectory()) walk(p, out);
     else out.push(p);

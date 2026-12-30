@@ -4,9 +4,10 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
-import { connect, RpcError, spawnDaemon, type EmuEvent } from '../src/index.ts';
+import { callText } from '../src/client.ts';
+import { connect, RpcError, type EmuEvent } from '../src/index.ts';
 
-type Handler = (method: string, params: any, reply: (msg: object) => void) => void;
+type Handler = (method: string, params: unknown, reply: (msg: object) => void) => void;
 
 /**
  * `serial` models the daemon: a connection's next request line is read only after the previous one was answered. `connections`
@@ -60,7 +61,12 @@ async function fakeServer(handler: Handler, { serial = false }: { serial?: boole
 
 test('call returns the result and maps errors', async () => {
   const srv = await fakeServer((method, params, reply) => {
-    if (method === 'step') reply({ result: { icount: params.instructions } });
+    if (method === 'step')
+      reply({
+        result: {
+          icount: typeof params === 'object' && params !== null && 'instructions' in params ? params.instructions : 0,
+        },
+      });
     else reply({ error: { code: 6, message: 'guest fault', data: { pc: 1 } } });
   });
   const c = await connect(srv.sock);
@@ -69,6 +75,8 @@ test('call returns the result and maps errors', async () => {
     assert.ok(e instanceof RpcError);
     assert.equal(e.code, 6);
     assert.deepEqual(e.data, { pc: 1 });
+    assert.equal(e.message, 'guest fault (code 6)');
+    assert.equal(e.method, 'status');
     return true;
   });
   c.close();
@@ -175,49 +183,6 @@ test('abort closes a connection whose hello handshake never replies', { timeout:
   }
 });
 
-test('spawnDaemon gives up on a daemon that never opens its socket and stops the child', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-ts-'));
-  const binary = path.join(dir, 'silent-daemon');
-  fs.writeFileSync(binary, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
-  try {
-    await assert.rejects(
-      spawnDaemon({ binary, runDir: path.join(dir, 'run'), timeoutMs: 300 }),
-      /did not open its socket .* within 300 ms/,
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('spawnDaemon ties the daemon to its parent unless told not to', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-ts-'));
-  const binary = path.join(dir, 'echo-daemon');
-  // records its arguments and whether stdin is a pipe (not /dev/null), publishes the record by rename, then never opens a socket
-  fs.writeFileSync(
-    binary,
-    `#!/bin/sh\necho "$@" > "$0.tmp"\n[ -c /dev/stdin ] || echo pipe >> "$0.tmp"\nmv "$0.tmp" "$0.args"\nexec sleep 30\n`,
-    { mode: 0o755 },
-  );
-  try {
-    for (const exitWithParent of [undefined, false]) {
-      fs.rmSync(`${binary}.args`, { force: true });
-      // no timeout of its own: the spawn is aborted once the daemon has recorded its arguments
-      const controller = new AbortController();
-      const spawned = assert.rejects(
-        spawnDaemon({ binary, runDir: path.join(dir, 'run'), timeoutMs: 0, exitWithParent, signal: controller.signal }),
-      );
-      while (!fs.existsSync(`${binary}.args`)) await new Promise((resolve) => setTimeout(resolve, 5));
-      controller.abort();
-      await spawned;
-      const args = fs.readFileSync(`${binary}.args`, 'utf8');
-      assert.equal(args.includes('--exit-with-stdin'), exitWithParent !== false);
-      assert.equal(args.includes('pipe'), exitWithParent !== false);
-    }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('watchStatus and cancelJob are answered on a second connection while a step is pending', async () => {
   // A step holds every request behind it on its own connection, as in the daemon.
   const held: Array<(msg: object) => void> = [];
@@ -252,4 +217,10 @@ test('after close, watchStatus and cancelJob reject without opening a connection
   await assert.rejects(c.cancelJob());
   assert.equal(srv.connections.length, 1);
   srv.close();
+});
+
+test('callText: short params are shown whole, long params are cut', () => {
+  assert.equal(callText('status', {}), 'status({})');
+  const cut = callText('write', { data: 'x'.repeat(5000) });
+  assert.ok(cut.length < 230 && cut.endsWith('...)'));
 });

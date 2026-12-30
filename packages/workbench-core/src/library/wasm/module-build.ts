@@ -1,12 +1,13 @@
 // The module build in the browser and the desktop app: the files of a `.dkmod` to the `.dkm` of one device, with gcc's `cc1`, `as`, `ld`, `nm`
 // and `objcopy` as WebAssembly and patchkit.wasm for what patchkit does itself. The steps and flags are those of `patchkit build` and `pack`
-// (packages/patchkit/src/build/cf.rs; finding 160 has the table). The output is byte-identical to the native build.
+// (packages/patchkit-build/src/build/cf.rs; finding 160 has the table). The output is byte-identical to the native build.
 //
 // `inputs` is the repository's side of the build: the include folders, `sdk/src` and the glyph design root `sdk/design` below `ROOT`, gcc's headers in `/gcc-include` and the ColdFire libgcc.
 import { glyphJsonOf, memorySource } from '@digi/dkglyph/build';
 import { parse } from 'smol-toml';
 import { CompileError } from '../module-compiler.ts';
 import { normalize, type BuildTree } from './build-tree.ts';
+import type { SdkObject } from './sdk-object.ts';
 import { PatchkitFailure, ToolFailure, type PatchkitTools, type ToolName, type ToolRunner } from './tools.ts';
 
 /** Where the repository's files sit in the tree: gcc embeds source paths in its output, so the same root gives the same bytes. */
@@ -64,10 +65,14 @@ const lastName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 class Build {
   readonly log: string[] = [];
-  constructor(
-    private readonly tools: ToolRunner,
-    private readonly tree: BuildTree,
-  ) {}
+  private readonly tools: ToolRunner;
+  private readonly tree: BuildTree;
+  private readonly sdk: SdkObject;
+  constructor(tools: ToolRunner, tree: BuildTree, sdk: SdkObject) {
+    this.tools = tools;
+    this.tree = tree;
+    this.sdk = sdk;
+  }
 
   private run(tool: ToolName, args: string[]): Promise<string> {
     this.log.push([tool, args.find((a) => /\.(c|s|o)$/.test(a)) ?? ''].join(' ').trim());
@@ -113,7 +118,7 @@ class Build {
     const globals = new Set(await this.symbols(lib, ['-g', '--defined-only']));
     const roots = [
       ...new Set([...(await this.symbols(merged, ['-u'])), ...named].filter((n) => globals.has(n))),
-    ].sort();
+    ].toSorted();
     if (!roots.length) return merged;
     await this.run('ld', [
       '-r',
@@ -125,6 +130,21 @@ class Build {
     ]);
     await this.run('ld', ['-r', '-o', `${tmp}/${name}-linked.o`, merged, `${tmp}/${name}-part.o`]);
     return `${tmp}/${name}-linked.o`;
+  }
+
+  private async sdkObject(tmp: string, sdkSources: string[]): Promise<Uint8Array> {
+    const sdkObjs: string[] = [];
+    for (const [i, s] of sdkSources.entries()) {
+      const obj = `${tmp}/sdk${i}.o`;
+      await this.compile(
+        s,
+        obj,
+        GLOBAL_INC.map((d) => `${ROOT}/${d}`),
+      );
+      sdkObjs.push(obj);
+    }
+    await this.run('ld', ['-r', '-o', `${tmp}/sdk.o`, ...sdkObjs]);
+    return this.tree.get(`${tmp}/sdk.o`);
   }
 
   /**
@@ -151,17 +171,7 @@ class Build {
       await this.run('ld', ['-r', '-o', merged, ...objs]);
     }
     if (sdkSources.length && sources.some((s) => s.endsWith('.c'))) {
-      const sdkObjs: string[] = [];
-      for (const [i, s] of sdkSources.entries()) {
-        const obj = `${tmp}/sdk${i}.o`;
-        await this.compile(
-          s,
-          obj,
-          GLOBAL_INC.map((d) => `${ROOT}/${d}`),
-        );
-        sdkObjs.push(obj);
-      }
-      await this.run('ld', ['-r', '-o', `${tmp}/sdk.o`, ...sdkObjs]);
+      this.tree.put(`${tmp}/sdk.o`, await this.sdk.get(() => this.sdkObject(tmp, sdkSources)));
       merged = await this.linkUsed(tmp, merged, 'sdk', `${tmp}/sdk.o`, []);
     }
     if (glyphs) {
@@ -176,7 +186,7 @@ class Build {
         const before = new Set(await this.symbols(merged, ['-g', '--defined-only']));
         await this.run('ld', ['-r', '-o', `${tmp}/helpers.o`, merged, LIBGCC]);
         const after = await this.symbols(`${tmp}/helpers.o`, ['-g', '--defined-only']);
-        const added = [...new Set(after)].filter((n) => !before.has(n)).sort();
+        const added = [...new Set(after)].filter((n) => !before.has(n)).toSorted();
         // not in place: objcopy's temporary file needs mkstemp, which WASI lacks
         await this.run('objcopy', [
           '--remove-section=.eh_frame',
@@ -193,6 +203,15 @@ class Build {
 
 function textFiles(tree: BuildTree, dir: string, pattern: RegExp): string[] {
   return tree.list(dir).filter((p) => pattern.test(p));
+}
+
+/** The `module.toml` of the repository's modules (the inputs hold them below their repository paths): what a pack reads of the modules a module may require. */
+function knownManifests(tree: BuildTree): string[] {
+  const roots = ['modules', 'runtime', 'services'].map((r) => `${ROOT}/${r}/`);
+  return tree
+    .list(ROOT)
+    .filter((p) => p.endsWith('/module.toml') && roots.some((r) => p.startsWith(r)))
+    .map((p) => dec.decode(tree.get(p)));
 }
 
 /** The SHARC+ include files by name, in the order of the native include path (a name found first wins). */
@@ -238,7 +257,12 @@ export interface BuildInput {
   patchkit: PatchkitTools;
   /** Holds the inputs (see the top of this file); the module's files are added to it. */
   tree: BuildTree;
+  /** Kept between builds over the same inputs. */
+  sdk: SdkObject;
 }
+
+/** The committed ids of a module's declaration tables, beside its module.toml (patchkit's `ID_LIST`). */
+const ID_LIST = 'declared_ids.txt';
 
 /** The `.dkm` of the package for the device, and the steps that ran. Throws `CompileError` for a module that does not build. */
 export async function buildDkm({
@@ -247,8 +271,9 @@ export async function buildDkm({
   tools,
   patchkit,
   tree,
+  sdk,
 }: BuildInput): Promise<{ dkm: Uint8Array; addrmap: string; log: string }> {
-  const build = new Build(tools, tree);
+  const build = new Build(tools, tree, sdk);
   try {
     const info = patchkit.dkmodInfo(dkmod);
     const files = patchkit.dkmodFiles(dkmod);
@@ -264,10 +289,12 @@ export async function buildDkm({
       tree.put(`${moddir}/build/gen/${name}`, enc.encode(text));
     // the glyph data of a module that includes `dk_glyphs.h`: the header and source are inputs of the C like module_ids.h
     const glyphs = await glyphData(patchkit, tree, moddir, files);
+    // the generators' shared header and the `generate.c` files their generated wrappers include (the native build adds the folder the same way)
+    const generatorDirs = [...files.keys()].some((p) => p.startsWith('generators/')) ? [`${moddir}/generators`] : [];
     // the generated query and glyph sources are compiled with the first ColdFire object that has a C source (two would define them twice)
     let queryTaken: boolean = false;
     let glyphsTaken: boolean = false;
-    const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).sort();
+    const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).toSorted();
     const dkos: Record<string, string> = {};
     for (const o of objectsOf(manifest)) {
       if (o.sources.length === 0) {
@@ -283,30 +310,33 @@ export async function buildDkm({
         build.log.push(`patchkit sharc ${o.path}`);
       } else {
         const takesQueries: boolean =
-          !queryTaken && workbench?.query_source != null && o.sources.some((s) => s.endsWith('.c'));
+          !queryTaken && (workbench?.sources.length ?? 0) > 0 && o.sources.some((s) => s.endsWith('.c'));
         queryTaken ||= takesQueries;
         const takesGlyphs: boolean = glyphs !== null && !glyphsTaken && o.sources.some((s) => s.endsWith('.c'));
         glyphsTaken ||= takesGlyphs;
         const elf = await build.protoElf(
           [
             ...o.sources.map((s) => `${moddir}/${s}`),
-            ...(takesQueries ? [`${moddir}/build/gen/${workbench!.query_source}`] : []),
+            ...(takesQueries ? workbench!.sources.map((s) => `${moddir}/build/gen/${s}`) : []),
           ],
-          [`${moddir}/build/gen`, `${moddir}/src`, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
+          [`${moddir}/build/gen`, `${moddir}/src`, ...generatorDirs, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
           sdkSources,
           takesGlyphs ? { source: `${moddir}/build/gen/${GLYPH_SOURCE}`, names: glyphs!.names } : undefined,
         );
-        dkos[o.path] = patchkit.cfObject(elf, { source_sha256: '0'.repeat(64), toolchain: {} });
+        dkos[o.path] = patchkit.cfObject(elf, { toolchain: {} });
         build.log.push(`patchkit object ${o.path}`);
       }
     }
+    const idList = files.get(ID_LIST);
     const { dkm, addrmap } = patchkit.pack(
       {
         ports: [],
+        known: knownManifests(tree),
         modules: [
           {
             manifest,
-            files: dkos,
+            // the committed ids of the declaration tables: the pack holds them against the tables
+            files: idList ? { ...dkos, [ID_LIST]: dec.decode(idList) } : dkos,
             ...(workbench
               ? { workbench: { runtime_floor: workbench.runtime_floor, descriptor: workbench.descriptor } }
               : {}),

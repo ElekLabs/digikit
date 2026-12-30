@@ -1,6 +1,5 @@
 //! `core/rows` on the peer-CPU device's real image: the machine tables the firmware indexes by type, relocated with rows for the run-time types 64 .. 71 and the gap types between.
 //! What the patch writes is read back from the patched MAIN OS: the table copies, the raised type bounds, the repointed operands, the list builder's sizes and `rows_info`.
-// device-literals: allow
 use super::*;
 use dkrt_svc_rows::rows_info::w;
 

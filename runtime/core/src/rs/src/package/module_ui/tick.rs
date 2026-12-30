@@ -6,7 +6,8 @@ use super::job::Job;
 use super::kind::Kind;
 use super::registry::{enrollment, locked};
 use super::request::{GET, PUT};
-use crate::package::resident::{dlog, platform, settings, store};
+use crate::package::module_scope::ModuleScope;
+use crate::package::resident::{dlog, platform, store};
 use crate::package::{entry, module_cmds, records, settings_overlay};
 use dkrt_abi::{mem::cstr_len, REC_CEIL};
 use dkrt_sdk::proto::{E_MODULE_UI_CONFLICT, E_MODULE_UI_SCOPE, E_SET_NOKEY, E_SET_VALUE};
@@ -17,7 +18,7 @@ pub(super) unsafe fn read_setting(job: &Job) -> Outcome {
         revision: job.revision(),
         ..Outcome::EMPTY
     };
-    let n = settings::module_get(
+    let n = entry::module_get(
         job.rec() as u32 + 1,
         job.key(),
         outcome.value.as_mut_ptr(),
@@ -79,9 +80,9 @@ pub(super) unsafe fn tick_call(now: u32) -> bool {
         return false;
     };
     let rec = job.rec();
-    let prev = dlog::enter_module(rec, dlog::PHASE_CALLBACK);
-    let result = job.run(entry::ctx_ptr(rec) as *mut u8);
-    dlog::leave_module(prev);
+    let result = ModuleScope::run(rec, dlog::PHASE_CALLBACK, || {
+        job.run(entry::ctx_ptr(rec) as *mut u8)
+    });
     locked(|registry| registry.finish_call(&job, result, now));
     true
 }

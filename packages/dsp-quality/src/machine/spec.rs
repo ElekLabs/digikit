@@ -1,7 +1,7 @@
 //! Authored machine entry points, generated knob declarations and the DSP frame layout.
 
 use crate::source::read;
-use patchkit::module::{AllocTable, EntryDef, IdRef, ModuleInfo, ModuleKind, UsesByDevice};
+use patchkit_module::module::{AllocTable, EntryDef, IdRef, ModuleInfo, ModuleKind, UsesByDevice};
 use serde::Deserialize;
 use std::{
     collections::HashMap,

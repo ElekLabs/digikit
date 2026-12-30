@@ -18,6 +18,6 @@ pub mod wasm;
 pub use codec::{
     Message, decode, decode_8in7, encode, encode_8in7, encode_request, file_hash, path_ok,
 };
-pub use proto::{Entry, Error, Info, ListPage, Status};
+pub use proto::{BootReport, Entry, Error, Info, ListPage, Status};
 pub use put::PutMachine;
 pub use session::{Progress, Session, Transport, repack_missing};

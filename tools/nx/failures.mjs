@@ -1,11 +1,10 @@
 // Compact test output: the first failure block of a task's output, and the filter that turns Nx's
-// `static-failures-only` stream into one line per task plus a failure block (used by tools/nx/nx.mjs).
+// `static-failures-only` stream into a line and a failure block per failed task; a passed task prints no line (used by tools/nx/nx.mjs).
 //   node tools/nx/failures.mjs <log file | project:target> [--lines N]
 // A log file is a launcher run log (out/runs/nx/*.log), an Nx terminal output (.nx/cache/terminalOutputs/*)
 // or any tool output. `project:target` reads the newest launcher run log that has a failed section for it.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const BLOCK_LINES = 30;
@@ -92,10 +91,34 @@ const detectsFailure = (text) => {
   return DETECTORS.some((detect) => detect(lines));
 };
 
-// The line the compactor prints for a failed task, and the pattern that reads it back (the gate cancels its device part on it): both
-// live here so the text cannot change without the test that drives the compactor noticing.
+// The last lines of a quiet gate: each failed task with its rerun line, then the outcome and where the rest is.
+export const closingLines = (code, tallies, details) => [
+  ...tallies.flatMap((t) =>
+    (code ? t.failed : []).flatMap((id) => [`gate: failed: ${id}`, ...[t.rerun?.[id] ?? []].flat()]),
+  ),
+  `gate: ${code ? 'failed' : 'passed'}; details in ${details}`,
+];
+
+// The compactor prints a passed task only when asked (`ticks`: CI, and the gate, which counts them and keeps them off its own stdout).
+export const PASSED_TASK_LINE = /^✔ \S+:\S+ .*at \d+ s$/;
+// What is no result, so a gate writes it to its details file and not on screen: commands, trace dirs, budget lines, Nx's chatter.
+export const NARRATION =
+  /^(gate: (pnpm|node|trace dir|read audit of|PGO \w+: current)|\$ node tools\/nx\/nx\.mjs |nx: budget |\[ELIFECYCLE\] |Creating project graph nodes |\s*NX\s+No tasks were run$|Performance Profile: )/;
+
+// The writer of a details file: each line is on disk as it comes, so an interrupt or a crash loses none. One warning on a write error.
+export const detailsWriter = (path, warn = console.log) => {
+  let warned = false;
+  return (line) => {
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      appendFileSync(path, `${line}\n`);
+    } catch (error) {
+      if (!warned) warn(`gate: details not written to ${path}: ${error.message}`);
+      warned = true;
+    }
+  };
+};
 export const failedTaskLine = (id, at) => `✖ ${id}  at ${at} s`;
-export const FAILED_TASK_LINE = /^(?:\[\w+\]\s+)?✖ \S+:\S+  at \d+ s$/;
 
 const TICK = /^(✔|✖|✘|✗|×)\s+nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
 const taskId = (id) => id.replace(/^([^:]+:[^:]+):[^:]+$/, '$1');
@@ -112,11 +135,13 @@ export function parseNxLog(text) {
   return compactor.tasks;
 }
 
-// The filter: feed it the output of `nx ... --output-style=static-failures-only`; it prints one line per task
-// as the task finishes and the first failure block of each failed task. `elapsed()` gives seconds since start.
+// The filter: feed it the output of `nx ... --output-style=static-failures-only`; it prints a line and the first
+// failure block for each failed task as it finishes, and no line for a passed one unless `ticks`. `elapsed()` gives seconds since start.
 export class NxCompactor {
-  constructor({ print, logPath, elapsed = () => 0, hint = () => undefined }) {
+  constructor({ print, logPath, elapsed = () => 0, hint = () => undefined, ticks = false, ci = false }) {
     this.print = print;
+    this.ci = ci;
+    this.ticks = ticks;
     this.hint = hint;
     this.logPath = logPath;
     this.elapsed = elapsed;
@@ -140,6 +165,8 @@ export class NxCompactor {
   line(raw) {
     this.lineNo++;
     const line = stripAnsi(raw).replace(/\r$/, '');
+    // The slot wait is live status, not task output: show it at once. Other benchlock lines (errors) stay in their section.
+    if (line.startsWith('benchlock: waiting for a heavy-run slot')) return this.print(line);
     const tick = TICK.exec(line);
     const header = HEADER.exec(line);
     if (FAILED_HEADING.test(line)) this.inList = true;
@@ -185,8 +212,9 @@ export class NxCompactor {
     task.output ??= task.lines.join('\n');
     if (!this.tasks.includes(task)) this.tasks.push(task);
     const at = Math.round(this.elapsed());
-    if (task.ok) this.print(`✔ ${task.id}${task.cache ? `  ${task.cache}` : ''}  at ${at} s`);
-    else {
+    if (task.ok) {
+      if (this.ticks) this.print(`✔ ${task.id}${task.cache ? `  ${task.cache}` : ''}  at ${at} s`);
+    } else {
       this.print(failedTaskLine(task.id, at));
       if (task.line) this.print(`  full log: ${this.logPath ?? '(none)'}, section from line ${task.line}`);
       const block = task.output ? firstFailure(task.output) : '';
@@ -219,8 +247,11 @@ export class NxCompactor {
       for (const l of this.other.slice(-BLOCK_LINES)) this.print(l);
     }
     const failed = this.tasks.filter((t) => !t.ok).length;
+    const cached = this.tasks.filter((t) => t.ok && t.cache.includes('cache')).length;
+    if (!this.ci && status === 0 && !this.tasks.length && this.other.some((l) => /No tasks were run/.test(l)))
+      return this.print(`nx: nothing to run, ${Math.round(this.elapsed())} s`);
     this.print(
-      `nx: ${this.tasks.length - failed} ok, ${failed} failed, ${Math.round(this.elapsed())} s${this.logPath ? `; full output ${this.logPath}` : ''}`,
+      `nx: ${this.tasks.length - failed} ok${cached ? ` (${cached} cached)` : ''}, ${failed} failed, ${Math.round(this.elapsed())} s${this.logPath ? `; full output ${this.logPath}` : ''}`,
     );
   }
 }
@@ -231,7 +262,7 @@ function logFor(id, dir = 'out/runs/nx') {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith('.log'))
     .map((f) => join(dir, f))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
   return files.find((f) => parseNxLog(readFileSync(f, 'utf8')).some((t) => t.id === id && !t.ok));
 }
 

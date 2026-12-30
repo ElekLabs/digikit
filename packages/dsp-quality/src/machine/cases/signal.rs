@@ -1,5 +1,6 @@
 //! Numeric measurements for a 48 kHz machine voice.
 
+pub(super) use crate::measure::{peak, rms};
 use crate::spectrum::{fft, hann};
 use std::f64::consts::TAU;
 
@@ -29,16 +30,6 @@ fn js_max(a: f64, b: f64) -> f64 {
     } else {
         a.max(b)
     }
-}
-
-pub(super) fn peak(samples: &[f32]) -> f64 {
-    samples
-        .iter()
-        .fold(0.0, |top, &v| js_max(top, f64::from(v).abs()))
-}
-
-pub(super) fn rms(samples: &[f32]) -> f64 {
-    (samples.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
 }
 
 pub(super) fn max_abs_diff(a: &[f32], b: &[f32]) -> f64 {

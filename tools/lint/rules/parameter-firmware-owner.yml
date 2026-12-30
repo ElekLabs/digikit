@@ -1,0 +1,37 @@
+# The firmware's parameter object function and its setter check no track (docs/design/parameter-access.md, finding 238 section 7). `StoredValue` takes only a track
+# that `WriteGate` admitted, so it is the only code that may call them: a call from anywhere else could write a track that is not ours (the analog tracks of a Syntakt).
+# The files below carry the functions to it or are its fakes. `services/machines/dks/src/fw.rs` is not one of them: it stores the knob turn of a module's row, on the
+# clicked page's own track, which `RowGate` admits (`row_turn`). `services/midi/dks/src/firmware.rs` is allowed: it is the one caller of slot 13, in the MIDI task, after the
+# service's check of the track; `StoredValue` stays the one owner of the setter in the UI task. Add no other file.
+id: parameter-firmware-owner
+language: Rust
+severity: error
+message: Only StoredValue calls the firmware's parameter functions (they check no track); use dk_param_* or Parameters.
+files:
+  - 'apps/**/*.rs'
+  - 'packages/**/*.rs'
+  - 'runtime/**/*.rs'
+  - 'services/**/*.rs'
+  - 'sdk/**/*.rs'
+  - 'modules/**/*.rs'
+ignores:
+  - '**/node_modules/**'
+  - '**/tests/**'
+  - '**/tests.rs'
+  - 'runtime/core/parameters/src/stored_value.rs'
+  - 'runtime/core/parameters/src/stored_value/fake.rs'
+  - 'runtime/core/src/rs/src/package/parameters/firmware.rs'
+  - 'services/machines/dks/src/fw.rs'
+  - 'services/midi/dks/src/firmware.rs'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^(object_of|set_value)$' }
+          - { kind: field_expression, has: { field: field, regex: '^(object_of|set_value)$' } }
+    - kind: scoped_identifier
+      regex: '(^|::)(param::(object_of|set_value)|ParameterFirmware::(object_of|set_value))$'
+    - kind: field_expression
+      has: { field: field, regex: '^(object_of|set_value)$' }

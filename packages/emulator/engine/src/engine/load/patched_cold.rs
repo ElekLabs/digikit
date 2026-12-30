@@ -16,6 +16,8 @@ pub struct ColdFireLoad<'a> {
     pub base_sha: String,
     pub base_bytes: Option<Vec<u8>>,
     pub start: Start,
+    /// Panel transitions queued before the first instruction of a cold boot; the cache entry's name holds them.
+    pub initial_buttons: &'a [(u8, bool)],
     /// The store's entry for this MAIN and card; a soft reset's private card and RAM never use it.
     pub cache: Option<&'a dyn BootCache>,
     /// `DIGI_COLD_RELAX_FS` is set.
@@ -46,13 +48,13 @@ impl Engine {
             base_sha,
             base_bytes,
             start,
+            initial_buttons,
             cache,
             relax_env,
             synced,
         } = load;
         let options = self.load_options();
         let dsp = options.dsp_mode();
-        let link_image = self.link_window_rows(dsp, &bytes, base_bytes.as_deref(), &base_sha)?;
         // A soft reset's private card/RAM state must neither restore nor replace the
         // initial-load cache for this MAIN. Keep it until installation succeeds.
         let resetting = self.reset_overlay.is_some() || self.reset_ram.is_some();
@@ -66,6 +68,12 @@ impl Engine {
         let playback = options.patched_playback();
         let mut runtime = Runtime::new_patched(&bytes, card_obj, &base_sha, playback)
             .map_err(EngineError::rejected)?;
+        // a peer-CPU device's stand-in needs nothing of the image; the other devices' link responder needs its windows
+        let link_image = if runtime.has_peer_cpu() {
+            None
+        } else {
+            self.link_window_rows(dsp, &bytes, base_bytes.as_deref(), &base_sha)?
+        };
         if dsp.without_engine() {
             self.enable_dsp_stand_in(&mut runtime, dsp, link_image)
                 .map_err(EngineError::rejected)?;
@@ -74,6 +82,8 @@ impl Engine {
             // A used card may skip the boot-time filesystem check, as on the coupled reset path.
             runtime.relax_fs_check();
         }
+        // the reset status register shows which reset began this boot: a guest reset (RCM.RCR) or a power-on
+        runtime.set_reset_status(resetting);
         if let Some(ram) = &self.reset_ram {
             let registry = plusdrive_format::device_profile::Registry::load()
                 .map_err(|e| EngineError::rejected(e.to_string()))?;
@@ -150,12 +160,17 @@ impl Engine {
         }
         if boot_job {
             report["start_used"] = "cold".into();
+            for &(code, down) in initial_buttons {
+                runtime
+                    .button(code, down)
+                    .map_err(EngineError::bad_params)?;
+            }
         }
         self.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
             runtime_info: installed_runtime_info(&bytes, report),
-            current: bytes,
+            current: HashedImage::new(bytes),
             card: card.clone(),
             base_analysis: None,
             current_analysis: Some(new),
@@ -173,6 +188,7 @@ impl Engine {
             let kind = JobKind::Boot {
                 cache: cache.map(|c| c.path().to_path_buf()),
                 limit: BOOT_LIMIT,
+                initial_buttons: initial_buttons.to_vec(),
             };
             return Ok(Some(self.start_job(kind, None, partial, "firmware.load")));
         }

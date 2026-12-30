@@ -20,15 +20,19 @@ three tracks sound as expected. The audio is not played (--no-audio).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.machinery
 import importlib.util
 import math
 import os
 import pathlib
 import random
+import shutil
 import struct
 import sys
+import tempfile
 import time
+from collections.abc import Callable, Mapping
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from tools.control.digi_client import Emu  # noqa: E402
@@ -47,32 +51,96 @@ def native_emu():
     return module
 
 
-def write_wav(path: pathlib.Path, samples: list[int]) -> None:
+def wav_bytes(samples: list[int]) -> bytes:
     data = struct.pack(f"<{len(samples)}h", *samples)
     header = (
         b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt "
         + struct.pack("<IHHIIHH", 16, 1, 1, 48000, 96000, 2, 16)
         + b"data" + struct.pack("<I", len(data))
     )  # fmt: skip
-    path.write_bytes(header + data)
+    return header + data
 
 
-def make_samples(directory: pathlib.Path) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
+def sample_files() -> dict[str, bytes]:
+    """The three test sounds by file name. They never change."""
     n = 48000
-    for name, hz in (("1-sine220.wav", 220.0), ("2-sine880.wav", 880.0)):
-        write_wav(
-            directory / name,
+    files = {
+        name: wav_bytes(
             [
                 int(0.5 * 32767 * math.sin(2 * math.pi * hz * i / 48000))
                 for i in range(n)
-            ],
+            ]
         )
+        for name, hz in (("1-sine220.wav", 220.0), ("2-sine880.wav", 880.0))
+    }
     rng = random.Random(7)
-    write_wav(
-        directory / "3-noise.wav",
-        [int(rng.uniform(-0.5, 0.5) * 32767) for _ in range(n)],
+    files["3-noise.wav"] = wav_bytes(
+        [int(rng.uniform(-0.5, 0.5) * 32767) for _ in range(n)]
     )
+    return files
+
+
+def make_samples(directory: pathlib.Path) -> None:
+    """Put the sounds that DIRECTORY lacks or holds with other bytes into it, each whole (a temp file renamed into
+    place): other processes read this folder."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, data in sample_files().items():
+        path = directory / name
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        tmp = directory / f".{name}.{os.getpid()}.tmp"
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def publish(final: pathlib.Path, build: Callable[[pathlib.Path], None]) -> pathlib.Path:
+    """FINAL, made by BUILD if it does not exist: BUILD writes the file or folder at the path it gets, in a private
+    directory beside FINAL, and one rename puts it in place. A build that fails leaves nothing at FINAL. A use
+    refreshes the mtime of FINAL: `tools.devtools.clean_runs` removes entries by the age of their last use."""
+    try:
+        os.utime(final)
+        return final
+    except FileNotFoundError:
+        pass
+    final.parent.mkdir(parents=True, exist_ok=True)
+    work = pathlib.Path(tempfile.mkdtemp(prefix=f".{final.name}.", dir=final.parent))
+    try:
+        built = work / final.name
+        build(built)
+        try:
+            os.rename(built, final)
+        except OSError:
+            if not final.exists():  # not another builder that was first
+                raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return final
+
+
+class CardFolders:
+    """The card folders below ROOT, which all lanes share. A folder is named after what is in it and never changes:
+    equal content is one folder, and different content never shares one."""
+
+    def __init__(self, root: pathlib.Path) -> None:
+        self._root = root
+
+    def of(self, files: Mapping[str, bytes]) -> pathlib.Path:
+        """The folder that holds exactly FILES (`/` paths relative to it)."""
+        digest = hashlib.sha256()
+        for name, data in sorted(files.items()):
+            digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+
+        def build(folder: pathlib.Path) -> None:
+            folder.mkdir()
+            for name, data in files.items():
+                to = folder / name
+                to.parent.mkdir(parents=True, exist_ok=True)
+                to.write_bytes(data)
+
+        return publish(self._root / digest.hexdigest()[:16], build)
 
 
 def read_left(path: pathlib.Path) -> list[float]:
@@ -123,7 +191,7 @@ def judge(track: int, result: dict) -> tuple[bool, str]:
 def build_daemon(syx: pathlib.Path) -> pathlib.Path:
     """The `digi-emud` for the DT2 core: DIGI_EMUD_DT2 (the PGO copy that verify's build-daemons pinned), else
     what the patchkit harness uses (the profile-guided build when there is one, else the plain build, made here)."""
-    from tools.patchkit import pk_harness
+    from tools.control import emu_session as pk_harness
 
     return pathlib.Path(pk_harness.daemon_binary("dt2", syx))
 

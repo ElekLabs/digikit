@@ -2,7 +2,8 @@
 // meaning into the words; this file does, for the two services a host knows: `machines` (five words) and `fx` (one word per effect row). The fixture
 // tests/fixtures/protocol/modules-reply.json is written by the runtime's encoder test and read by every decoder (here and tools/device/dkupload.py).
 import { CAP, PROVIDER_MAX, REC_CEIL, SERVICE_RECORD_BASE } from './gen_proto.ts';
-import { DkError, type DkEffectRow, type DkModule, type DkService } from './dkupload-core.ts';
+import type { DkEffectRow, DkModule, DkService } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 
 /** What a host says when the device's MODULES records end at `dsp_len` (a runtime before 0.13.0 does not set the `MODULE_SECTIONS` capability). */
 export const OLD_MODULES = 'Update the firmware: this runtime lists modules in an older layout';
@@ -77,6 +78,14 @@ function effects(words: number[]): DkEffectRow[] {
   }));
 }
 
+/** The free bytes of the module arena and of the DSP area, and the largest free piece of each (the head of every MODULES page). */
+export interface ModuleSpace {
+  arenaFree: number;
+  arenaLargest: number;
+  dspFree: number;
+  dspLargest: number;
+}
+
 /**
  * One page of the MODULES reply (the body after the status): the number of listed records and the records of this page. `caps` is the INFO capability word of the
  * device: without the `MODULE_SECTIONS` bit the records are of the older layout and are refused with `OLD_MODULES`, never read as the new one. `kinds` says the request had
@@ -86,13 +95,22 @@ export function decodeModulesPage(
   b: Uint8Array,
   caps: number | null,
   kinds = false,
-): { total: number; modules: DkModule[]; services: DkService[] } {
+): { total: number; space: ModuleSpace; modules: DkModule[]; services: DkService[] } {
   if (caps === null || ((caps >>> CAP.MODULE_SECTIONS) & 1) === 0) throw new Error(OLD_MODULES);
   const total = b[16]!;
   const n = b[17]!;
   if (b.length >= PAGE_HEADER && total <= REC_CEIL + PROVIDER_MAX && n <= total) {
     const records = decodeRecords(b, n, kinds);
-    if (records) return { total, ...records };
+    if (records) {
+      const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const space = {
+        arenaFree: v.getUint32(0),
+        arenaLargest: v.getUint32(4),
+        dspFree: v.getUint32(8),
+        dspLargest: v.getUint32(12),
+      };
+      return { total, space, ...records };
+    }
     if (!kinds && isLegacyPage(b, n)) throw new LegacyModulesReplyError();
   }
   throw new DkError({

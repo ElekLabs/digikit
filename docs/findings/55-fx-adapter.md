@@ -59,7 +59,7 @@ At a block boundary (the half just rendered is `(flag & 1) ^ 1`; these addresses
 - A 0.5 gain effect (then the patch-time fixture `fx-gain`): the master was exactly 0.5 x stock; ring A and the ring C master pair equalled the conversions of that master (largest error 0.00 LSB on DT2, 0.48
   on DN2); both were half of stock (within 2); ring C words 2 to 15 were bit-identical to stock; PCM was -6.0206 dB, largest error 0.5 ulp.
 - With the gain word set to 1.0, and with the row's `enabled` word cleared in mid-run (`dsp.patch`), master and both rings equalled stock again after the fade.
-- Today the halving is checked with the run-time fixture `test/dyn-fx-gain` by `fx-contract.device.test.ts` (wet compare 0.5), and the fade by `tests/patchkit/test_fx.py`.
+- Today the halving is checked with the run-time fixture `test/dyn-fx-gain` by `loaded-fx-chain.device.test.ts` (wet compare 0.5), and the fade by `tests/patchkit/test_fx.py`.
 - **[O]** Ring A and ring C (DAC and USB ring against the master) are no longer checked by any test (docs/plans/ledgers/fixture-consolidation.md).
 
 ## Costs **[D]**

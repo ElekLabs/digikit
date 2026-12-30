@@ -18,7 +18,9 @@ use super::firmware_heap::FirmwareHeap;
 use super::guarded_block::{End, GuardedBlock};
 use super::refusal::MemoryRefusal;
 use super::source::{Block, MemorySource, Span};
+use super::zero_limit::ZeroLimit;
 use core::ptr::{addr_of, addr_of_mut};
+use core::sync::atomic::{AtomicU32, Ordering};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{DkrtBootInfo, ARENA_BYTES};
 
@@ -35,6 +37,9 @@ pub struct RuntimeMemory<S: MemorySource> {
     arena: GuardedBlock,
     package: GuardedBlock,
     broken: u32,
+    relay: GuardedBlock,
+    /// The `ZeroLimit` word: the largest request the firmware's operator new zeroes (`guarantee_zeroed_allocations`), 0 while off; read by the hook at operator new's exit (`new_exit`).
+    zero_new: AtomicU32,
     source: S,
 }
 
@@ -56,9 +61,23 @@ pub(crate) unsafe fn boot_memory() -> &'static mut DeviceMemory {
     &mut *addr_of_mut!(DKRT_MEM)
 }
 
+/// Does the firmware's operator new zero the `size` bytes of `block` it gave? Read by the hook at its exit (`new_exit`) while a claim holds `&mut` of the cell: it reads the one atomic
+/// word through a raw pointer, never a reference to the cell.
+pub(super) unsafe fn zeroes_new_allocation(block: u32, size: u32) -> bool {
+    let limit = (*addr_of!((*addr_of!(DKRT_MEM)).zero_new)).load(Ordering::SeqCst);
+    ZeroLimit(limit).zeroes(block, size)
+}
+
 impl<S: MemorySource> RuntimeMemory<S> {
     pub(crate) const fn new(source: S) -> RuntimeMemory<S> {
-        RuntimeMemory { arena: GuardedBlock::EMPTY, package: GuardedBlock::EMPTY, broken: 0, source }
+        RuntimeMemory {
+            arena: GuardedBlock::EMPTY,
+            package: GuardedBlock::EMPTY,
+            broken: 0,
+            relay: GuardedBlock::EMPTY,
+            zero_new: AtomicU32::new(0),
+            source,
+        }
     }
 
     /// Take `source` as the one to claim from. Before the arena's claim only: the source of a claimed memory stays.
@@ -74,7 +93,20 @@ impl<S: MemorySource> RuntimeMemory<S> {
         if self.is_claimed() {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
-        let span = Self::fit(&mut self.source, Block::Arena, GuardedBlock::span(ARENA_BYTES as u32))?;
+        // from here on the runtime changes which block each stock allocation gets: stock must find every block zeroed, as its boot's one clear left them (finding 218)
+        self.guarantee_zeroed_allocations(ZeroLimit::for_heap(
+            self.source.heap_bytes().unwrap_or(0),
+        ));
+        let fit = Self::fit(
+            &mut self.source,
+            Block::Arena,
+            GuardedBlock::span(ARENA_BYTES as u32),
+        );
+        // a source that gave nothing changed no layout: the memory stays as stock (any other refusal followed a block the source did take)
+        if fit == Err(MemoryRefusal::NoBlock) {
+            self.zero_new.store(ZeroLimit::OFF.0, Ordering::SeqCst);
+        }
+        let span = fit?;
         crate::boot::info().memory_on_heap = 1;
         let arena = GuardedBlock::within(span.base, ARENA_BYTES as u32);
         arena.seal();
@@ -82,10 +114,34 @@ impl<S: MemorySource> RuntimeMemory<S> {
         Ok(())
     }
 
+    /// From now on every block the firmware's operator new gives reads zero over the size asked, up to `limit` (the hook at its exit, `new_exit`; `ZeroLimit` says why large blocks
+    /// are left). Before this call the memory is exactly stock. Repeating it changes nothing; only an arena claim that took no block switches it off again.
+    fn guarantee_zeroed_allocations(&self, limit: ZeroLimit) {
+        self.zero_new.store(limit.0, Ordering::SeqCst);
+    }
+
+    /// Is there no limit, because the source did not know the heap's size?
+    pub(super) fn zeroes_every_size(&self) -> bool {
+        self.zero_new.load(Ordering::SeqCst) == ZeroLimit::ALL.0
+    }
+
+    #[cfg(test)]
+    pub(super) fn zeroes_up_to(&self) -> u32 {
+        self.zero_new.load(Ordering::SeqCst)
+    }
+
+    #[cfg(test)]
+    pub(super) fn zeroes_allocations(&self) -> bool {
+        self.zero_new.load(Ordering::SeqCst) != ZeroLimit::OFF.0
+    }
+
     /// Claim the package block for a package that needs `need` bytes placed, once per boot: the source is asked for `need` rounded up to 16 bytes with the two guards, and the
     /// block is what it gave between them (the heap gives the rounded need). A refusal leaves the package block empty and the arena as it is. The
     /// block's length is published here, in the one place that sets it: the cell (this struct) and `DkrtBootInfo.package_block_bytes`, which the capacity report reads.
-    pub(crate) unsafe fn claim_package(&mut self, need: u32) -> Result<&GuardedBlock, MemoryRefusal> {
+    pub(crate) unsafe fn claim_package(
+        &mut self,
+        need: u32,
+    ) -> Result<&GuardedBlock, MemoryRefusal> {
         if !self.package.base().is_null() {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
@@ -100,6 +156,23 @@ impl<S: MemorySource> RuntimeMemory<S> {
         self.package = package;
         crate::boot::info().package_block_bytes = package.len();
         Ok(&self.package)
+    }
+
+    /// Claim the relay pool of `bytes` (rounded up to 16) between its own guards, once, at boot after the arena (the same way as `claim_package`). A refusal leaves the pool empty
+    /// and the other blocks as they are: no relay hook can be installed without a pool (the loader answers `E_MISSING`).
+    pub(crate) unsafe fn claim_relay(&mut self, bytes: u32) -> Result<(), MemoryRefusal> {
+        if !self.relay.base().is_null() {
+            return Err(MemoryRefusal::AlreadyClaimed);
+        }
+        if !self.is_claimed() {
+            return Err(MemoryRefusal::NoArena);
+        }
+        let len = bytes.checked_add(15).ok_or(MemoryRefusal::NoBlock)? & !15;
+        let span = Self::fit(&mut self.source, Block::Relay, GuardedBlock::span(len))?;
+        let relay = GuardedBlock::within(span.base, span.len - 2 * GuardedBlock::GUARD);
+        relay.seal();
+        self.relay = relay;
+        Ok(())
     }
 
     /// A span of at least `bytes` from `source` for `block` that is not null and is 16-byte aligned.
@@ -124,6 +197,11 @@ impl<S: MemorySource> RuntimeMemory<S> {
     /// The system package block: its device address and its length (null and 0 before its claim).
     pub(crate) fn package(&self) -> (DevAddr, u32) {
         (self.package.base(), self.package.len())
+    }
+
+    /// The relay pool: its device address and its length (null and 0 before its claim, or after a refused one).
+    pub(crate) fn relay(&self) -> (DevAddr, u32) {
+        (self.relay.base(), self.relay.len())
     }
 
     /// The system package block, `None` before its claim.
@@ -176,6 +254,13 @@ impl<S: MemorySource> RuntimeMemory<S> {
         }
         if p == Err(End::Tail) {
             return Err(MemoryRefusal::PackageOverrun);
+        }
+        let r = self.relay.check();
+        if r == Err(End::Head) {
+            return Err(MemoryRefusal::RelayUnderrun);
+        }
+        if r == Err(End::Tail) {
+            return Err(MemoryRefusal::RelayOverrun);
         }
         Ok(())
     }

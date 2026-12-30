@@ -17,7 +17,7 @@ conflicts = []
 "dn2-1.12" = "experimental"
 
 # `patchkit pack test/dyn-fx-nan --device dt2` makes the .dkm. A send-route effect that writes NaN.
-# The effect is declared by builder calls in init (src/module.c). The id `nan` is what the keys hash; the DSP symbols start with `fnn`.
+# The effect is declared by tables (src/module.c). The id `nan` is what the keys hash; the DSP symbols start with `fnn`.
 [[fx]]
 id = "nan"
 dsp = "fnn"
@@ -37,8 +37,12 @@ devices = ["dt2", "dn2"]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 1
 
 [uses.dn2]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 1

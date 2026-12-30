@@ -6,7 +6,7 @@
 //     node packages/dkbs/cli/bootscreen.mjs sheet SRC [-o OUT.png]   contact sheet of up to 24 ticks, drawn from the decoded .dkbs bytes
 //     node packages/dkbs/cli/bootscreen.mjs dev SRC                  pack, then a Vite preview that reloads when SRC changes
 //     node packages/dkbs/cli/bootscreen.mjs [gallery] [--no-open]   gallery of modules/tool/tools/bootscreen/examples/*.mjs in a browser (the default command)
-//     node packages/dkbs/cli/bootscreen.mjs put SRC [--port SUB] [--bin PATH]   pack, then upload to data/tools/bootscreen/<name>.dkbs on the device
+//     node packages/dkbs/cli/bootscreen.mjs put SRC (--port SUB | --emu [--run-dir DIR]) [--bin PATH]     pack, then upload to data/tools/bootscreen/<name>.dkbs on the device
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const usage =
-  'usage: node packages/dkbs/cli/bootscreen.mjs [gallery [--no-open]] | pack SRC [-o OUT] | sheet SRC [-o PNG] | dev SRC | put SRC [--port SUB] [--bin PATH]';
+  'usage: node packages/dkbs/cli/bootscreen.mjs [gallery [--no-open]] | pack SRC [-o OUT] | sheet SRC [-o PNG] | dev SRC | put SRC (--port SUB | --emu [--run-dir DIR]) [--bin PATH]';
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -39,7 +39,7 @@ export async function packScript(src) {
   try {
     mtime = statSync(file).mtimeMs;
   } catch (e) {
-    throw new Error(`cannot read ${src}: ${e.message}`);
+    throw new Error(`cannot read ${src}: ${e.message}`, { cause: e });
   }
   const mod = await import(`${pathToFileURL(file).href}?v=${mtime}`);
   const { ticks, draw } = mod;
@@ -55,7 +55,7 @@ export async function packScript(src) {
     try {
       await draw(ctx, t);
     } catch (e) {
-      throw new Error(`draw failed at tick ${t}: ${e.message}`);
+      throw new Error(`draw failed at tick ${t}: ${e.message}`, { cause: e });
     }
     ctx.restore();
     frames.push({ bitmap: rgbaToBitmap(ctx.getImageData(0, 0, 128, 64).data), ticks: 1 });
@@ -307,7 +307,7 @@ async function gallery(noOpen) {
           res.end(JSON.stringify(list()));
         } else if (url.startsWith('/example/') && url.endsWith('.dkbs')) {
           const e = examples.get(decodeURIComponent(url.slice(9, -5)));
-          if (!e || !e.bytes.length) {
+          if (!e?.bytes.length) {
             res.statusCode = 404;
             res.end();
           } else {
@@ -324,7 +324,8 @@ async function gallery(noOpen) {
         timer = setTimeout(async () => {
           const names = changed;
           changed = new Set();
-          await refresh(names);
+          // a folder read that fails while files change is reported; the next change tries again
+          await refresh(names).catch((e) => console.error(`error: ${e.message}`));
         }, 50);
       };
       for (const ev of ['change', 'add', 'unlink']) s.watcher.on(ev, onFile);
@@ -378,7 +379,8 @@ function put(r) {
     process.exit(1);
   }
   const remote = `data/tools/bootscreen/${fileName}`;
-  const wb = ['--port', option('--port'), '--bin', option('--bin')].filter((v) => v !== undefined);
+  const wb = ['--port', '--bin', '--run-dir'].flatMap((key) => (option(key) === undefined ? [] : [key, option(key)]));
+  if (args.includes('--emu')) wb.push('--emu');
   const run = spawnSync(
     process.execPath,
     [path.join(root, 'tools/devtools/wb.mjs'), ...wb, 'store', 'put', file, remote],

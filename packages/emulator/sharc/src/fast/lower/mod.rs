@@ -347,9 +347,10 @@ pub struct Lower {
     #[cfg(test)]
     flat_ptr64: Option<bool>,
     /// Cold blocks of flat memory accesses (`flat_access`), placed after the
-    /// kernel body, and the variable carrying such an access's page.
+    /// kernel body, and the variables carrying such an access's base and offset.
     cold_blocks: Vec<Inst>,
     flat_pv: Option<Var>,
+    flat_ov: Option<Var>,
     pub env: Env,
     pub plan: Plan,
     pub pass: u8,
@@ -525,6 +526,7 @@ impl Lower {
             flat_ptr64: None,
             cold_blocks: Vec::new(),
             flat_pv: None,
+            flat_ov: None,
             env,
             plan,
             pass,
@@ -717,7 +719,7 @@ impl Lower {
     pub fn un(&mut self, u: Un, x: Val) -> Val {
         let ty = match u {
             Un::FNeg | Un::FAbs | Un::BitsToF | Un::IToF => Ty::F32,
-            Un::FToBits | Un::FToI | Un::Not | Un::Clz => Ty::I32,
+            Un::FToBits | Un::FToI | Un::Not | Un::Clz | Un::IsZero64 => Ty::I32,
             Un::Zext => Ty::I64,
         };
         self.emit(ty, Op::Un(u, x))
@@ -1743,6 +1745,7 @@ impl Lower {
                 if !cond::COND_FORMS.contains(&d.form) {
                     return refuse(format!("conditional {}", d.form));
                 }
+                self.cond_precondition(d)?;
                 let cv = self.cond_value(c as u32)?;
                 self.cond = Some(cv);
                 plain = d.with_unconditional();
@@ -2296,6 +2299,232 @@ mod tests {
         }
     }
 
+    /// The forms of `COND_FORMS` lower with an execution condition and 4d, whose
+    /// condition the reference core does not define, is refused.
+    #[test]
+    fn conditional_forms_lower_exactly_those_the_core_defines() {
+        let with_cond = |raw: u64, cond: u64| (raw & !(0x1f << 33)) | (cond << 33);
+        // (form, fixed bits, lowered when conditional); bits 18:16 vary the
+        // access width of 4b and 4d and the compute of 4a.
+        let forms: [(&str, u64, bool); 5] = [
+            ("4a", 0x6000_0000_0000, true),
+            ("4b", 0x6000_0038_0000, true),
+            ("4d", 0x6000_0030_0000, false),
+            ("7a", 0x0400_0000_0000, true),
+            ("7b", 0x0400_003f_0000, true),
+        ];
+        for (form, base, lowered) in forms {
+            let mut checked = 0;
+            let widths = if form.starts_with('4') { 8 } else { 1 };
+            for width in 0..widths {
+                let raw = base | (width << 16) | (1 << 27);
+                // The short forms (4b, 7b) are told from the wide ones by the
+                // words that follow: three words of the encoding, then NOPs.
+                let decode = |cond| {
+                    let r = with_cond(raw, cond);
+                    let words = [(r >> 32) as u16, (r >> 16) as u16, r as u16, 0, 0, 0, 0, 0];
+                    let d = crate::decode::decode_at(|at| words.get(at as usize).copied(), 0);
+                    Dec::from_decoded(&d).filter(|d| d.form == form)
+                };
+                let Some(always) = decode(0x1f) else {
+                    continue;
+                };
+                let mut e = env();
+                e.flag_v = true;
+                // linear index registers: L is 0 (the form may wrap otherwise)
+                e.dag_l = [Some(0); 16];
+                e.dag_b = [Some(0); 16];
+                if Lower::new(e.clone(), Plan::default(), 0)
+                    .lower_insn(0, &always)
+                    .is_err()
+                {
+                    continue;
+                }
+                checked += 1;
+                // Z, a signed ALU comparison, the complement of one, a
+                // multiplier flag and a shifter flag lower; 0x09 (a flag
+                // input the tier does not track) is refused.
+                for (cond, ok) in [
+                    (0x00, true),
+                    (0x01, true),
+                    (0x11, true),
+                    (0x05, true),
+                    (0x08, true),
+                    (0x09, false),
+                ] {
+                    let eq = decode(cond).unwrap();
+                    let r = Lower::new(e.clone(), Plan::default(), 0).lower_insn(0, &eq);
+                    assert_eq!(
+                        r.is_ok(),
+                        lowered && ok,
+                        "{form} width {width} condition {cond:#x}: {r:?}"
+                    );
+                }
+                // In SIMD each PE has its own condition: refused whatever the form.
+                let mut simd = e.clone();
+                simd.mode1 |= 1 << 21;
+                let eq = decode(0x00).unwrap();
+                let r = Lower::new(simd, Plan::default(), 0).lower_insn(0, &eq);
+                assert!(
+                    r.is_err(),
+                    "{form} width {width}: conditional in SIMD: {r:?}"
+                );
+            }
+            assert!(checked > 0, "{form}: no encoding lowers unconditionally");
+        }
+        // The reference core wraps a conditional 7a on a circular index
+        // register (and stops when M is not smaller than L) where the
+        // unconditional one is a plain add: refused unless L is zero.
+        let raw = 0x0400_0000_0000u64 | (1 << 27);
+        let words = |cond| {
+            let r = with_cond(raw, cond);
+            [(r >> 32) as u16, (r >> 16) as u16, r as u16, 0, 0, 0, 0, 0]
+        };
+        let modify = |cond| {
+            let w = words(cond);
+            Dec::from_decoded(&crate::decode::decode_at(
+                |at| w.get(at as usize).copied(),
+                0,
+            ))
+            .unwrap()
+        };
+        let mut e = env();
+        e.flag_v = true;
+        e.dag_l = [Some(0); 16];
+        e.dag_b = [Some(0); 16];
+        e.dag_l[0] = Some(16); // the source register of the encoding
+        for (cond, lowered) in [(0x1f, true), (0x00, false)] {
+            let r = Lower::new(e.clone(), Plan::default(), 0).lower_insn(0, &modify(cond));
+            assert_eq!(
+                r.is_ok(),
+                lowered,
+                "7a on L0 = 16, condition {cond:#x}: {r:?}"
+            );
+        }
+    }
+
+    /// A 14a with WORD as its absolute address (a DM transfer; STORE and LONG
+    /// pick the d and l bits).
+    fn abs_14a(word: u32, store: bool, long: bool) -> Dec {
+        let mut w0 = 0x13cd_u64 & !0x4_0000_u64;
+        let probe = Dec::from_decoded(&crate::decode::decode_isa(w0 << 32)).unwrap();
+        assert_eq!(probe.form, "14a");
+        // Find the d and l opcode bits from the decode itself.
+        let mut bit = |field: &str, on: bool| {
+            for b in 0..16 {
+                let t = Dec::from_decoded(&crate::decode::decode_isa((w0 ^ (1 << b)) << 32))
+                    .filter(|t| t.form == "14a")
+                    .and_then(|t| t.field(field));
+                if t.is_some() && t != probe.field(field) {
+                    if (t == Some(1)) == on {
+                        w0 ^= 1 << b;
+                    }
+                    return;
+                }
+            }
+            panic!("no opcode bit for {field}");
+        };
+        bit("g", false);
+        bit("d", store);
+        bit("l", long);
+        let raw = (w0 << 32) | u64::from(word);
+        Dec::from_decoded(&crate::decode::decode_isa(raw)).unwrap()
+    }
+
+    /// The word and byte address a 14a lowers to, or the refusal.
+    fn lower_abs(word: u32, store: bool, long: bool) -> Result<Option<i64>, String> {
+        let d = abs_14a(word, store, long);
+        assert_eq!((d.form, d.field("l")), ("14a", Some(long as i64)));
+        let mut l = Lower::new(env(), Plan::default(), 0);
+        l.lower_insn(0, &d).map_err(|e| e.0)?;
+        // The access is a window on the resolved byte address.
+        Ok(l.wins.first().map(|w| w.lo))
+    }
+
+    #[test]
+    fn absolute_access_lowers_at_the_engines_byte_address() {
+        // (word address, byte address): plain, then each mapped range.
+        for (word, byte) in [
+            (0x25_f000_u32, 0x25_f000_i64),
+            (0xE_8000, 0xE_8000),
+            (0x3FF_FFFC, 0x3FF_FFFC),
+            (0x9_0000, 0x2824_0000),
+            (0xB_0010, 0x282C_0040),
+            (0xC_7FFF, 0x2831_FFFC),
+            (0xE_0000, 0x2838_0000),
+            (0x400_0000, 0x6000_0000),
+            (0x800_0040, 0x2000_0100),
+            (0x800_8000, 0x2002_0000),
+            (0xA09_0000, 0x2824_0000),
+            (0x1000_0000, 0x8000_0000),
+            (0x17FF_FFFF, 0x9FFF_FFFC),
+        ] {
+            // Loads and stores alike.
+            for store in [false, true] {
+                match lower_abs(word, store, false) {
+                    Ok(lo) => assert_eq!(
+                        lo.map(|b| b & 0xFFFF_FFFF),
+                        Some(byte & 0xFFFF_FFFF),
+                        "{word:#x} store {store}"
+                    ),
+                    Err(e) => panic!("{word:#x} store {store}: {e}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn absolute_long_word_keeps_the_plain_range() {
+        // The second half of a long word is one word on in a mapped space
+        // and four bytes elsewhere: only the four-byte stride is lowered, so
+        // the first half must be plain. The last plain word still lowers (its
+        // second half, word 0x400_0000, is mapped by the access itself, as
+        // the core does); the first mapped word, and the words below the
+        // plain range, are refused.
+        for word in [0x25_f000, 0xE_8000, 0x3FF_FFFC] {
+            for store in [false, true] {
+                let r = lower_abs(word, store, true);
+                assert!(r.is_ok(), "{word:#x} store {store}: {r:?}");
+            }
+        }
+        for word in [0x9_0000, 0x800_0040, 0x1000_0000, 0x400_0000, 0xE_7FFF] {
+            for store in [false, true] {
+                assert!(
+                    lower_abs(word, store, true).is_err(),
+                    "{word:#x} store {store}: lowered"
+                );
+            }
+        }
+    }
+
+    /// The lowered body of an absolute access, as text.
+    fn abs_body(word: u32, store: bool) -> (String, Vec<bool>) {
+        let d = abs_14a(word, store, false);
+        let mut l = Lower::new(env(), Plan::default(), 0);
+        l.lower_insn(0, &d).unwrap();
+        // Past the address constants (the mapped word is one of them): the
+        // access itself.
+        let n = l.body.len();
+        (
+            format!("{:?}", &l.body[n - 2..]),
+            l.wins.iter().map(|w| w.write).collect(),
+        )
+    }
+
+    #[test]
+    fn absolute_store_through_a_mapped_address_is_a_store_like_any_other() {
+        // Word 0x9_0000 maps to byte 0x2824_0000, a plain word address of the
+        // engine too: the two lower to the same code, a write window with the
+        // store bookkeeping (the decode watch a store to a code page needs)
+        // that every constant-address store takes.
+        let mapped = abs_body(0x9_0000, true);
+        let plain = abs_body(0x2824_0000, true);
+        assert_eq!(mapped.1, vec![true]);
+        assert_eq!(mapped, plain);
+        // A load takes a read window, not a store.
+        assert_eq!(abs_body(0x9_0000, false).1, vec![false]);
+    }
+
     #[test]
     fn dynamic_and_static_windows_do_not_share_a_slot() {
         let mut l = Lower::new(env(), Plan::default(), 2);
@@ -2405,7 +2634,8 @@ mod tests {
         assert_eq!(std::mem::offset_of!(Page, data), 0);
         assert_eq!(PAGE_PRESENT_OFF as usize, PAGE_SIZE);
         assert_eq!(PAGE_DIRTY_OFF as usize, PAGE_SIZE + PAGE_SIZE / 8);
-        assert_eq!(std::mem::size_of::<Page>(), PAGE_SIZE + PAGE_SIZE / 4);
+        // 40: the per-block counts and dirty bits at the end, which no kernel reads.
+        assert_eq!(std::mem::size_of::<Page>(), PAGE_SIZE + PAGE_SIZE / 4 + 40);
         let out = std::env::var_os("WASM_FLAT_OUT").map(std::path::PathBuf::from);
         if let Some(out) = &out {
             std::fs::create_dir_all(out).unwrap();
@@ -2443,6 +2673,7 @@ mod tests {
                 concat!(
                     "{{\"layout\":\"simulated_wasm32\",\"pointer_bytes\":4,",
                     "\"page_bits\":{},\"page_size\":{},\"page_present_off\":{},\"page_dirty_off\":{},",
+                    "\"block_bits\":{},\"direct_load\":{},\"direct_store\":{},",
                     "\"ctx\":{{\"size\":{},\"iters\":{},\"done\":{},\"exit_k\":{},",
                     "\"regs_in\":{},\"regs_out\":{},\"flat_eff\":{},\"flat_watch\":{},\"flat_dec\":{}}},",
                     "\"exit_k\":0,\"store_value\":{},\"kernels\":[{}]}}\n"
@@ -2451,6 +2682,9 @@ mod tests {
                 PAGE_SIZE,
                 PAGE_PRESENT_OFF,
                 PAGE_DIRTY_OFF,
+                crate::mem::BLOCK_BITS,
+                CTX_DIRECT_LOAD,
+                CTX_DIRECT_STORE,
                 CTX_SIZE,
                 CTX_ITERS,
                 CTX_DONE,
@@ -2500,6 +2734,68 @@ mod tests {
         compile_flat_kernels(&l.finish().unwrap().kernel)
     }
 
+    /// A load of BYTES bytes into the output register, which keeps its value
+    /// when the condition (the second register input) is zero.
+    fn flat_cond_load_kernels(bytes: u8) -> Vec<Box<dyn CompiledKernel>> {
+        let mut l = Lower::new(env(), Plan::default(), 2);
+        let addr = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_IN));
+        let c = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_IN + 4));
+        let old = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_OUT));
+        l.cond = Some(c);
+        let (p, o) = l.flat_access(addr, bytes, false).unwrap();
+        let op = if bytes == 4 {
+            Op::Load32 { base: p, off: o }
+        } else {
+            Op::LoadN {
+                base: p,
+                off: o,
+                bytes,
+            }
+        };
+        let loaded = l.emit(Ty::I32, op);
+        let v = l.select(c, loaded, old);
+        l.body.push(Inst::StCtx32 {
+            off: CTX_REGS_OUT,
+            v,
+        });
+        compile_flat_kernels(&l.finish().unwrap().kernel)
+    }
+
+    #[test]
+    fn flat_load_under_a_false_condition_reads_no_null_page() {
+        use crate::mem::Mem;
+        const BASE: u32 = 0x20_0000;
+        for bytes in [1u8, 2, 4] {
+            for k in flat_cond_load_kernels(bytes) {
+                // No page at all.
+                let mut mem = Mem::new();
+                assert_eq!(
+                    flat_test_run_if(&*k, &mut mem, BASE, 0),
+                    (0, 0xdead_beef),
+                    "width {bytes}, no page"
+                );
+                // A page whose block has absent bytes, at present and absent
+                // addresses.
+                for a in BASE..BASE + 4 {
+                    mem.write_byte(a, 0x55);
+                }
+                for addr in [BASE, BASE + 8] {
+                    assert_eq!(
+                        flat_test_run_if(&*k, &mut mem, addr, 0),
+                        (0, 0xdead_beef),
+                        "width {bytes}, address {addr:#x}"
+                    );
+                }
+                let want = u32::MAX >> (32 - 8 * bytes as u32) & 0x5555_5555;
+                assert_eq!(
+                    flat_test_run_if(&*k, &mut mem, BASE, 1),
+                    (0, want),
+                    "width {bytes}, by the rules"
+                );
+            }
+        }
+    }
+
     fn compile_flat_kernels(k: &Kernel) -> Vec<Box<dyn CompiledKernel>> {
         let mut kernels = vec![super::super::interp::InterpBackend.compile(k).unwrap()];
         #[cfg(not(target_family = "wasm"))]
@@ -2538,6 +2834,9 @@ mod tests {
         ctx.set64(CTX_FLAT_EFF, eff as u64);
         ctx.set64(CTX_FLAT_WATCH, watch as u64);
         ctx.set64(CTX_FLAT_DEC, dec as u64);
+        let (load, store) = mem.direct_tables();
+        ctx.set64(CTX_DIRECT_LOAD, load as u64);
+        ctx.set64(CTX_DIRECT_STORE, store as u64);
         ctx.set32(CTX_ITERS, 1);
         ctx.set32(CTX_REGS_IN, addr);
         ctx.set32(CTX_REGS_IN + 4, cond);

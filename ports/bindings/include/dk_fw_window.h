@@ -27,6 +27,15 @@ _Static_assert(offsetof(ConfirmWindow, lines) == 0x58, "ConfirmWindow.lines offs
 _Static_assert(offsetof(ConfirmWindow, cb) == 0x5c, "ConfirmWindow.cb offset");
 _Static_assert(offsetof(ConfirmWindow, flag) == 0x6c, "ConfirmWindow.flag offset");
 
+/* MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open. */
+typedef struct MessageWindow {
+    uint8_t _pad0[104];
+    uint32_t countdown;
+    uint8_t _pad1[4];
+} MessageWindow;
+_Static_assert(sizeof(MessageWindow) == 0x70, "MessageWindow size");
+_Static_assert(offsetof(MessageWindow, countdown) == 0x68, "MessageWindow.countdown offset");
+
 /* MultiChoiceWindow (OverlayWindow base, Observer sub-object at +0x58), 0xd8 bytes; the make_shared block is 0xe8. items is a vector of COW strings (4 bytes each), title the title lines, cb `std::function<void(int)>`, selected the index passed to cb. The constructor clears `selected` (DT2 0x40116c52, DN2 0x401185c6: `clr.l (0x9c,A6)`); the key handler, the paint and the callback read only that field, so a store after the constructor sets the start item (`dk_ui_choice_at`). */
 typedef struct MultiChoiceWindow {
     uint8_t _pad0[116];
@@ -80,13 +89,43 @@ _Static_assert(offsetof(NameView, maxlen) == 0x6c, "NameView.maxlen offset");
 _Static_assert(offsetof(NameView, done) == 0x7c, "NameView.done offset");
 _Static_assert(offsetof(NameView, allow_empty) == 0x94, "NameView.allow_empty offset");
 
+/* PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1). */
+typedef struct PopupWindow {
+    uint8_t _pad0[96];
+    uint32_t countdown;
+    uint8_t _pad1[60];
+} PopupWindow;
+_Static_assert(sizeof(PopupWindow) == 0xa0, "PopupWindow size");
+_Static_assert(offsetof(PopupWindow, countdown) == 0x60, "PopupWindow.countdown offset");
+
+/* ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui). */
+typedef struct ProgressWindow {
+    uint8_t _pad0[108];
+    uint32_t value;
+    uint32_t max;
+    uint8_t indeterminate;
+    uint8_t _pad1[19];
+} ProgressWindow;
+_Static_assert(sizeof(ProgressWindow) == 0x88, "ProgressWindow size");
+_Static_assert(offsetof(ProgressWindow, value) == 0x6c, "ProgressWindow.value offset");
+_Static_assert(offsetof(ProgressWindow, max) == 0x70, "ProgressWindow.max offset");
+_Static_assert(offsetof(ProgressWindow, indeterminate) == 0x74, "ProgressWindow.indeterminate offset");
+
 /* `ConfirmWindow(this, title, text, cb, flag)`: `title` and `text` point at COW `std::string`s (each cut to 80 chars; an empty `text` gives one line), `cb` is a `std::function<void(bool)>` that the constructor clones into +0x5c, `flag` is stored at +0x6c (0: the TRIG keys 0x19 to 0x28 are swallowed). The key handler (0x401114f0) closes the window on press of key 10 (YES) and calls cb(true), on key 12 (NO) and calls cb(false); it sets +0x4c to 1 or 2, and every other key is handled (modal). Allocate 0x8c bytes as a make_shared block: 0x10 control block, then the object at +0x10; push with `cf.view.fn.view_controller_push(brain view manager, &sp, 0)` (as the stock call sites that use 0x4011c08a do) or with `cf.view.fn.view_push` on a view that is on the stack. The shared_ptr is {object, control block}; release your own count after the push (`cf.string.fn.shared_ptr.release`). core/ui does the first. */
 void dk_fw_window_confirm_ctor(uint8_t *this, const uint32_t *title, const uint32_t *text, const std_function *cb, uint8_t flag) __asm__("cf.window.fn.confirm_ctor");
+/* `MessageWindow(this, line1, line2)` (OverlayWindow base, 0x70 bytes): `line1` and `line2` point at COW `std::string`s that the constructor copies into +0x5c and +0x60 (the caller destroys its own afterwards). The window shows the two lines centred and is modal: key 10 or 12 (ST 12 or 13) on press closes it, every other key is swallowed. The constructor starts the auto-close countdown at +0x68 (`countdown`, 60 ticks); a store of 0 there leaves the window open until a key closes it. One hash resolves it on DT2 1.17, DN2 1.12 and ST 1.42 (finding 188, 2.4). */
+void dk_fw_window_message_ctor(uint8_t *this, const uint32_t *line1, const uint32_t *line2) __asm__("cf.window.fn.message_ctor");
 /* `MultiChoiceWindow(this, items, title, cb, vertical)`: `items` points at a vector of COW `std::string` (begin, end, capacity; copied), `title` at a `std::string` (split at line breaks into the title lines at +0x80), `cb` is a `std::function<void(int)>` cloned into +0x8c, `vertical` is stored at +0xac (nonzero: items stacked and UP 11 / DOWN 14 move the selection; 0: items side by side and LEFT 13 / RIGHT 15). The selection index is at +0x9c. The key handler (0x40116e44) calls cb(index) and closes on press of key 10 (YES) or 0x31, and closes without a callback on key 12 (NO). The window is 0x40 x 0x20 pixels before sizing. Allocate 0xe8 bytes as a make_shared block (0x10 control block, object at +0x10); push with `cf.view.fn.view_push`. */
 void dk_fw_window_multichoice_ctor(uint8_t *this, const uint32_t *items_vector, const uint32_t *title, const std_function *cb, uint8_t vertical) __asm__("cf.window.fn.multichoice_ctor");
 /* `NameView(this, prompt, initial, number, maxlen, show_number, number_fmt, done)`: DT2 0x40117ac2, DN2 0x40119436. The strings are pointers to COW `std::string` (copied); `done` is a `std::function<void(std::string, int)>` cloned to +0x7c; on YES it runs before the close with (storage, std::string *, number), NO closes without calling it. An empty text is refused unless byte +0x94 is set. Size 0xa0 (the View is at +0). The 7-argument wrapper (hash 0e537b985689c8d97a905c64f74eb485) omits number_fmt. */
 void dk_fw_window_name_ctor(uint8_t *this, const uint32_t *prompt, const uint32_t *initial, int32_t number, int32_t maxlen, uint8_t show_number, const uint32_t *number_fmt, const std_function *done) __asm__("cf.window.fn.name_ctor");
 /* cf.window.fn.popup_make: no sig yet */
+/* `PopupWindow(this, text)` with the stock defaults (the `PopupWindow(this, 0, text, 0, 1, f1, f2)` constructor with two empty `std::function`s; the 36 stock call sites of a plain popup use it, DT2 0x401191c8, DN2 0x4011ab3c, ST 0x400fdfc8): `text` points at a COW `std::string` that the helper copies (the caller destroys its own afterwards). The window is 0xa0 bytes (`cf.window.struct.PopupWindow`), shows the text in the stock popup box, closes itself when its countdown ends (tick slot 11) or on key 12 (NO), and swallows every other key while it is open. Allocate it as a make_shared block (0x10 control block, object at +0x10) and push it as the other windows (finding 188, 2.1 and 5). */
+void dk_fw_window_popup_text_ctor(uint8_t *this, const uint32_t *text) __asm__("cf.window.fn.popup_text_ctor");
+/* `ProgressWindow(this, title)` (OverlayWindow base, 0x88 bytes; DT2 0x401196c4, DN2 0x4011b038, ST 0x400fe4c4): `title` is a C string that the constructor copies into a `std::string` at +0x7c (a null title leaves it empty); the window grows to the title width plus 0x14. It is modal (key slot 2 returns 1 for every key) and never closes by itself, so only `cf.view` close (slot 10) removes it: the owner must close it. Starts determinate at 0 of 1 (`cf.window.struct.ProgressWindow`). Allocate it as a make_shared block (0x10 control block, object at +0x10); finding 188, 5.1 (either block shape is accepted by the manager). */
+void dk_fw_window_progress_ctor(uint8_t *this, const char *title) __asm__("cf.window.fn.progress_ctor");
+/* `ProgressWindow::set(this, value, max)` (DT2 0x4011962a, DN2 0x4011af9e, ST 0x400fe42a): under the window's lock writes `value` to +0x6c and `max` to +0x70 and asks for a redraw. The bar fills `value / max` of its width (nothing when `max` is below 1; a value above `max` fills it). It takes the window lock (RTOS mutex): call it from a task, not an interrupt. */
+void dk_fw_window_progress_set(uint8_t *this, int32_t value, int32_t max) __asm__("cf.window.fn.progress_set");
 /* Shows a short message on the main screen: if the byte at `UIStates+0x45` is 0, formats `fmt` with vsnprintf into 256 bytes, keeps up to 32 characters in the string at `UIStates+0x48`, sets the timeout at +0x4c and requests a redraw. The text shows for a short time and then goes away; no view is pushed. */
 void dk_fw_window_toast(uint8_t *ui_states, const char *fmt, ...) __asm__("cf.window.fn.toast");
 /* As `cf.window.fn.toast` for a ready `std::string` (pointer to the one-word COW string): keeps up to 32 characters, sets the timeout, requests a redraw; does nothing when `UIStates+0x45` is not 0. */

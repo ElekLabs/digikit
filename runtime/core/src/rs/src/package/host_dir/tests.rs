@@ -1,10 +1,13 @@
 //! The package's entries of the host directory, through the real entry (`attach` over the real resident table).
 use super::*;
-use crate::fake_platform::address_map::AddressMap;
 use crate::test_lock::LOCK;
 use core::ptr::addr_of_mut;
 use dkrt_abi::host_dir::HostDir;
 use dkrt_sdk::{HOST_CORE_OWNED, HOST_COUNT, HOST_PACKAGE_OWNED};
+use dkrt_test_support::address_map::AddressMap;
+
+/// The device address the test gives the one-byte flag, outside what the map hands out.
+const TABLE_BAD_AT: u32 = 0x100;
 
 fn directory() -> HostDir {
     unsafe { *addr_of!(crate::host_dir::DKRT_HOST_DIR) }
@@ -47,8 +50,10 @@ fn the_package_entry_publishes_every_package_owned_id_with_the_address_of_its_st
                     core::mem::size_of_val(&DKRT_TICKS),
                 ),
             ),
-            (HOST_TABLE_BAD, at(addr_of_mut!(DKRT_TABLE_BAD), 1)),
+            // one byte: `place` rounds up to 4, which can reach into the static that follows it
+            (HOST_TABLE_BAD, TABLE_BAD_AT),
         ];
+        map.map(TABLE_BAD_AT..TABLE_BAD_AT + 1, addr_of_mut!(DKRT_TABLE_BAD));
         let _space = map.install();
         crate::host_dir::clear();
         assert!(

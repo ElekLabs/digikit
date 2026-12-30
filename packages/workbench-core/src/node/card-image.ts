@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,13 +39,36 @@ export function systemPackagePath(root: string): string {
 function writeSeedFile(root: string, entry: SeedFile): void {
   const target = path.join(root, entry.name);
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  if ('file' in entry) fs.copyFileSync(entry.file, target);
-  else fs.writeFileSync(target, entry.bytes);
+  // a temp file in the same folder, renamed into place: a reader never sees a partial file
+  const tmp = `${target}.${process.pid}.tmp`;
+  try {
+    if ('file' in entry) fs.copyFileSync(entry.file, tmp);
+    else fs.writeFileSync(tmp, entry.bytes);
+    fs.renameSync(tmp, target);
+  } catch (error) {
+    fs.rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 export function installSystemPackage(seed: string, file: string): void {
   if (!fs.existsSync(file)) throw new Error(`missing ${file}: run nx run core/runtime:package`);
   writeSeedFile(path.join(seed, 'digikit'), { name: SYSTEM_PACKAGE_PATH, file });
+}
+
+/** The package inside the built image must be the file it was built from (size and sha256); a mismatch fails and the caller stores nothing. */
+async function verifyPackageInImage(options: CardImage, output: string): Promise<void> {
+  const want = fs.readFileSync(options.systemPackage!);
+  const { stdout } = await exec(
+    plusdrivePath(options.root),
+    ['store', 'ls', output, '--device', options.device, '--cat', SYSTEM_PACKAGE_PATH],
+    { cwd: options.root, encoding: 'buffer', maxBuffer: want.length + (1 << 20) },
+  );
+  const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+  if (stdout.length !== want.length || sha(stdout) !== sha(want))
+    throw new Error(
+      `${output}: the system package in the built card (${stdout.length} bytes, sha256 ${sha(stdout)}) is not ${options.systemPackage} (${want.length} bytes, sha256 ${sha(want)})`,
+    );
 }
 
 /** Assemble a fresh base image. PlusDrive owns the verified superblock; callers own overlays and boot behavior. */
@@ -72,6 +96,7 @@ export async function buildCardImage(options: CardImage): Promise<{ stdout: stri
       ['build', seed, '-o', output, '--device', device, ...(syx ? ['--syx', syx] : ['--no-project'])],
       { cwd: root, timeout: options.timeoutMs ?? 60_000 },
     );
+    if (systemPackage) await verifyPackageInImage(options, output);
     return { stdout, stderr };
   } finally {
     if (!options.seed) fs.rmSync(seed, { recursive: true, force: true });

@@ -66,6 +66,36 @@ impl PackageGraph {
         }
     }
 
+    /// The services to take down because nothing needs them: each is live, not pinned, has no live consumer outside the result and answers `may`. In take-down order
+    /// (a service before the ones it needs, which are asked only once it goes).
+    pub fn unneeded(&self, live: &LiveSet, mut may: impl FnMut(PackageId) -> bool) -> Steps {
+        let mut out = Steps::new();
+        let mut asked = Steps::new();
+        loop {
+            let before = out.len();
+            for n in self.nodes() {
+                let p = n.id();
+                if n.provides().is_none()
+                    || n.is_pinned()
+                    || asked.contains(p)
+                    || !live.contains(p)
+                    || self
+                        .consumers_of(p)
+                        .any(|c| live.contains(c) && !out.contains(c))
+                {
+                    continue;
+                }
+                asked.push(p);
+                if may(p) {
+                    out.push(p);
+                }
+            }
+            if out.len() == before {
+                return out;
+            }
+        }
+    }
+
     /// Of `candidates` (the packages a bring-up started, in bring-up order) those to take down because nothing needs them: live, unpinned and needed by no
     /// live package outside `removed` and the result, so a service goes together with the last consumer that was refused. In take-down order (consumers first).
     pub fn orphans_among(&self, candidates: &Steps, live: &LiveSet, removed: &Steps) -> Steps {

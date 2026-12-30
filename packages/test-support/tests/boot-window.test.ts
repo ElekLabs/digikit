@@ -5,6 +5,7 @@ import {
   classifyTopView,
   readCheckPending,
   readTopView,
+  readViewStack,
   settleBootWindow,
   viewStackFactsOf,
   type BootWindowFacts,
@@ -18,6 +19,7 @@ const facts: BootWindowFacts = {
   listNextOff: 0,
   listPrevOff: 4,
   nodeViewOff: 8,
+  views: {},
   title: 'FILE SYSTEM OK',
   mainVptr: 0xe0,
   confirmVptr: 0xc0,
@@ -163,12 +165,12 @@ test('bootWindowFactsOf: no [ui.boot_window] means no boot window; a missing fac
     list_next_off: 14,
     list_prev_off: 4,
     node_view_off: 5,
+    confirm: { title_off: 8, text_off: 12 },
     boot_window: {
       title: 'T',
       main_vptr: 10,
       confirm_vptr: 6,
       confirm_result_off: 7,
-      confirm_title_off: 8,
       progress_vptr: 9,
       fs_mounted_ptr: 11,
       fs_state_ptr: 12,
@@ -183,6 +185,8 @@ test('bootWindowFactsOf: no [ui.boot_window] means no boot window; a missing fac
     listNextOff: 14,
     listPrevOff: 4,
     nodeViewOff: 5,
+    views: {},
+    confirm: { titleOff: 8, textOff: 12 },
     title: 'T',
     mainVptr: 10,
     confirmVptr: 6,
@@ -382,8 +386,69 @@ test('viewStackFactsOf: the view stack needs the six [ui] facts and no [ui.boot_
     listNextOff: 0,
     listPrevOff: 4,
     nodeViewOff: 8,
+    views: {},
   });
   assert.equal(viewStackFactsOf({}), undefined);
   assert.equal(viewStackFactsOf({ ui: { view_manager_off: 2 } }), undefined);
   assert.throws(() => viewStackFactsOf({ ui: { brain_ptr: 1 } }), /view_manager_off/);
+});
+
+test('viewStackFactsOf: the named views are [ui.views] and the machine list class by reference; a name in both is refused', () => {
+  const ui = { brain_ptr: 1, view_manager_off: 2, list_off: 3, list_next_off: 0, list_prev_off: 4, node_view_off: 8 };
+  assert.deepEqual(
+    viewStackFactsOf({ ui: { ...ui, views: { settings: 0x10 }, machine_list: { vptr: 0x20 } } })?.views,
+    {
+      settings: 0x10,
+      machine_list: 0x20,
+    },
+  );
+  assert.throws(
+    () => viewStackFactsOf({ ui: { ...ui, views: { machine_list: 0x10 }, machine_list: { vptr: 0x20 } } }),
+    /machine_list is in \[ui.views\] and \[ui.machine_list\]/,
+  );
+  assert.throws(
+    () => viewStackFactsOf({ ui: { ...ui, views: { settings: -1 } } }),
+    /settings must be a non-negative integer/,
+  );
+});
+
+const garbageOnce = (m: Memory, addr: number) => {
+  let garbage = true;
+  return async (a: number, length: number) => {
+    if (a === addr && garbage) {
+      garbage = false;
+      return Uint8Array.from([0xff, 0xff, 0xff, 0xfc]);
+    }
+    return m.read(a, length);
+  };
+};
+
+test('readViewStack: a list that changes during a walk is read again', async () => {
+  const m = new Memory();
+  m.stack([{ vptr: 0xa0 }, { vptr: 0xb0 }]);
+  // the next pointer of the top node is a freed node's garbage in the first walk only
+  const racing = garbageOnce(m, NODE + 0x100 + facts.listPrevOff);
+  assert.deepEqual(await readViewStack(racing, facts), [
+    { view: VIEW + 0x100, vptr: 0xb0, opaque: 0 },
+    { view: VIEW, vptr: 0xa0, opaque: 0 },
+  ]);
+});
+
+test('readViewStack: a list that never settles is an error', async () => {
+  const m = new Memory();
+  m.stack([{ vptr: 0xa0 }, { vptr: 0xb0 }]);
+  // a pointer outside the guest in each walk: the failure is thrown, not hidden
+  const top = NODE + 0x100 + facts.listPrevOff;
+  const broken = async (addr: number, length: number) => {
+    if (addr === top) throw new Error('addr is a 32-bit byte address');
+    return m.read(addr, length);
+  };
+  await assert.rejects(readViewStack(broken, facts), /32-bit/);
+  // every walk gives a different valid list
+  let walks = 0;
+  const changing = async (addr: number, length: number) => {
+    if (addr === facts.brainPtr) m.stack([{ vptr: 0xa0 + walks++ }]);
+    return m.read(addr, length);
+  };
+  await assert.rejects(readViewStack(changing, facts), /changed in each of 8 walks/);
 });

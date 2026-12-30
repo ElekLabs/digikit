@@ -1,5 +1,5 @@
 import type { DkSession } from '@digi/dk-session';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { emulatorDk } from './waits.ts';
 
 /** New protocol and USB receive state; deliberately retain the daemon/card/boot history. */

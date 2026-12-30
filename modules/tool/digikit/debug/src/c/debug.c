@@ -21,6 +21,7 @@
  *   0x1f PROFILE_READ   body: u16 first row   reply: u16 first, u8 n, then n rows of u32 calls, u64 sum, u32 max (ticks of the span clock; big endian)
  *                       trace body: u8 version (1), u32 generation (0 any), u16 first event
  *                       trace reply: u8 version, u32 generation, u16 total, u32 dropped, u32 clock Hz, u16 first, u8 n, then n records of u32 owner, u64 start, u32 duration
+ *                       The sampler (sampler/sampler.h): PROFILE_STATE ops 5 to 7 and PROFILE_READ with a body of 6 bytes.
  *   0x0a SETUP          body: u8 op (1 machine type, 2 filter type), u8 track (0 to 15), u8 type   reply: u8 seq (1 to 255, then from 1 again)
  *                       Queues the request for the next pass of the UI task, which sets the type through the firmware's own kit commit (`dk_debug_setup`, the call a
  *                       chooser makes) and logs SETUP_DONE: op, track, type, seq and the status (0, or a negative code: the firmware kept the old type, or the type is
@@ -34,7 +35,7 @@
 #include <dk/core/log.h>
 #include <dk/core/sink.h>
 #include <dk/core/text.h>
-#include <dk/gen/limits.h>
+#include <dk/shared/limits.h>
 #include <dk/core/time.h>
 #include <dk/platform/debug.h>
 #include <dk/platform/files.h>
@@ -42,10 +43,12 @@
 #include <dk/platform/io.h>
 #include <dk/platform/settings.h>
 #include <dk/platform/ui.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/log_kinds.h>
 #include "heap-monitor.h"
 #include "view-observer.h"
 #include "parameter-observer.h"
+#include "irq-lock.h"
+#include "sampler/sampler.h"
 
 typedef uint32_t u32;
 typedef uint16_t u16;
@@ -89,7 +92,7 @@ typedef uint8_t u8;
 
 #if !defined(DK_REC_CEIL)
 #error                                                                                             \
-    "DK_REC_CEIL (module records) is not in <dk/gen/limits.h>: generate it from [limits.max] modules in sdk/sdk.toml"
+    "DK_REC_CEIL (module records) is not in <dk/shared/limits.h>: generate it from [limits.max] modules in sdk/sdk.toml"
 #endif
 #define SPAN_MODULES ((u32)DK_REC_CEIL)
 #define SPAN_PHASES 3u /* owner 0x100 | p: the service phases */
@@ -687,6 +690,7 @@ static void mod_tick(dk_module_ctx *ctx)
     (void)ctx;
     span_elapse();
     heap_monitor_tick();
+    sampler_tick();
     cl_tick(now());
 }
 
@@ -765,27 +769,6 @@ static struct {
     u8 present; /* the current profiling window has a trace, running or stopped */
 } trace;
 
-/* The UI tick and the host commands share the span clock and table with the IRQ-masked sink. */
-static inline u16 span_lock(void)
-{
-#ifdef __m68k__
-    u16 sr;
-    __asm__ volatile("move.w %%sr,%0\n\tmove.w #0x2700,%%sr" : "=d"(sr) : : "memory", "cc");
-    return sr;
-#else
-    return 0;
-#endif
-}
-
-static inline void span_unlock(u16 sr)
-{
-#ifdef __m68k__
-    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory", "cc");
-#else
-    (void)sr;
-#endif
-}
-
 /* The elapsed window: ticks of the span clock while profiling, since the last reset. Extend the wrapping 32-bit counter at every UI pass, PROFILE_STATE
  * and trace event. At least one read per wrap period (about 32.5 s at 132 MHz) keeps it exact. */
 static uint64_t el_ticks;
@@ -806,9 +789,9 @@ static void span_elapse(void)
     u16 sr;
     if (!profiling)
         return;
-    sr = span_lock();
+    sr = irq_lock();
     span_elapse_locked();
-    span_unlock(sr);
+    irq_unlock(sr);
 }
 
 /* Start a generation at the current clock sample, skipping the wildcard generation. */
@@ -899,7 +882,7 @@ static u32 span_clock(void)
 static void span_reset(void)
 {
     u32 i;
-    u16 sr = span_lock();
+    u16 sr = irq_lock();
     el_ticks = 0;
     if (profiling)
         el_last = DEBUG_READ32(clk_addr);
@@ -910,7 +893,7 @@ static void span_reset(void)
     }
     if (trace.present)
         trace_clear();
-    span_unlock(sr);
+    irq_unlock(sr);
 }
 
 /* The DSP stats window (PROFILE_DSP): on while the DSP counts, and the clear generation last sent. Only the owner of the span channel may control it. */
@@ -925,10 +908,10 @@ static void span_stop(void)
         dk_dsp_stats_ctl(0, dsp_gen); /* before the channel goes: the control is the owner's */
         dsp_on = 0;
     }
-    sr = span_lock();
+    sr = irq_lock();
     span_elapse_locked();
     profiling = 0;
-    span_unlock(sr);
+    irq_unlock(sr);
     dk_span_sink_set(0, 0);
     if (trace.present)
         trace_order();
@@ -941,7 +924,7 @@ static int32_t span_start(u8 with_trace)
     u16 sr;
     if (clk_addr == 0u || (with_trace && !trace_version))
         return E_PROTO;
-    sr = span_lock();
+    sr = irq_lock();
     if (!profiling) {
         r = dk_span_sink_set((uint8_t *)span_sink, (uint8_t *)span_clock);
         if (r == 0) {
@@ -955,7 +938,7 @@ static int32_t span_start(u8 with_trace)
         trace_clear();
         trace.present = 1;
     }
-    span_unlock(sr);
+    irq_unlock(sr);
     return r;
 }
 
@@ -965,6 +948,8 @@ static int32_t cmd_profile_state(const u8 *body, u32 len, u8 *out)
     u32 i, generation;
     uint64_t elapsed;
     u16 sr;
+    if (len >= 1u && body[0] >= SAMPLER_OP_START)
+        return sampler_command(body, len, out);
     if (len != 1u)
         return E_MSG;
     if (body[0] == 1u || body[0] == 4u) {
@@ -979,12 +964,12 @@ static int32_t cmd_profile_state(const u8 *body, u32 len, u8 *out)
     } else if (body[0] > 3u) {
         return E_PROTO;
     }
-    sr = span_lock();
+    sr = irq_lock();
     span_elapse_locked();
     elapsed = el_ticks;
     generation = trace.generation;
     out[0] = profiling;
-    span_unlock(sr);
+    irq_unlock(sr);
     dk_bytes_put32(out + 1, clk_hz);
     out[5] = (u8)(SPAN_ROWS >> 8);
     out[6] = (u8)SPAN_ROWS;
@@ -1042,6 +1027,8 @@ static int32_t cmd_profile_read(const u8 *body, u32 len, u8 *out)
     u32 first, n, i;
     if (len == 7u)
         return cmd_trace_read(body, out);
+    if (len == 6u)
+        return sampler_read(body, out);
     if (len != 2u)
         return E_MSG;
     first = ((u32)body[0] << 8) | body[1];
@@ -1055,9 +1042,9 @@ static int32_t cmd_profile_read(const u8 *body, u32 len, u8 *out)
     out[2] = (u8)n;
     for (i = 0; i < n; i++) {
         u8 *o = out + 3u + 16u * i;
-        u16 sr = span_lock();
+        u16 sr = irq_lock();
         SpanRow w = span_rows[first + i];
-        span_unlock(sr);
+        irq_unlock(sr);
         dk_bytes_put32(o, w.calls);
         dk_bytes_put32(o + 4, (u32)(w.sum >> 32));
         dk_bytes_put32(o + 8, (u32)w.sum);
@@ -1305,6 +1292,7 @@ static int32_t init(dk_module_ctx *ctx)
     dsp_gen = dk_time_blocks();
     cl_init(ctx);
     hm_start();
+    sampler_init();
     /* Give a reloaded module a fresh starting generation for any outstanding host page requests. */
     if (trace_version)
         trace.generation = (cl.boot_seq * 2654435761u) ^ span_clock() ^ dsp_gen;
@@ -1315,6 +1303,7 @@ static int32_t init(dk_module_ctx *ctx)
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
+    sampler_stop(); /* first: no interrupt of this module may stay, and its stop may still log */
     dk_debug_log_sink_set(0, 0);
     setup.ready = 0;
     if (setup.pending)
