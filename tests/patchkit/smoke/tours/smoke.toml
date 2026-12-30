@@ -103,6 +103,15 @@ wait_ms = 300
 expect_frame = "save_prompt"
 [[segment.step]]
 tap = "YES"
+# The new project of DN2 has no slot: the prompt is the slot list, and YES opens the name editor. YES keeps the name NEW PROJECT; SETTINGS would pick a
+# random name there, which depends on the time since the boot.
+[[segment.step]]
+device = "dn2"
+expect_frame = "name_editor"
+within_ms = 3000
+[[segment.step]]
+device = "dn2"
+tap = "YES"
 [[segment.step]]
 expect_frame = "saved"
 within_ms = 10000

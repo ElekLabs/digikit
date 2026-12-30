@@ -4,7 +4,7 @@ import NextPasses from './NextPasses';
 import ParamRow from './ParamRow';
 import type { MantraStore, TrackView } from './mantra-store';
 
-/** The selected track: its switch, its generator, the generator's parameters (all from the device's declaration) and the next passes. */
+/** The selected track: switch, generator, params and next passes. */
 export default function TrackDetails(props: { store: MantraStore; view: TrackView }) {
   // oxlint-disable-next-line solid/reactivity -- the store belongs to the page and does not change while it is open
   const store = props.store;

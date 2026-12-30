@@ -28,7 +28,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARTIFACT_TESTS } from './cargo.mjs';
+import { crates } from './crate-config.mjs';
 import { applyMap, parseMap } from './test-ledger-map.mjs';
 import { recordDevices } from './device-tests.mjs';
 import { rustTestsOf } from './test-source.mjs';
@@ -316,6 +316,7 @@ const trackedFiles = (pattern) =>
 // patchkit's `tests/` and `src/bin` run under rust-tests-integration, assembly tests of the runtime under test-assembly.
 const scanRust = (graph) => {
   const cases = [];
+  const byName = new Map(crates().map((c) => [c.name, c]));
   for (const file of trackedFiles('*.rs')) {
     const text = readFileSync(join(ROOT, file), 'utf8');
     if (!text.includes('test')) continue;
@@ -324,10 +325,13 @@ const scanRust = (graph) => {
     const project = graph.owner(file);
     const rel = project?.root ? file.slice(project.root.length + 1) : file;
     let target = 'rust-tests';
-    // an artifact test of a hermetic crate: `binary(NAME)` is the test file tests/NAME.rs
-    const artifact = ARTIFACT_TESTS[project?.name]?.match(/binary\((\w+)\)/)?.[1];
-    if (artifact) {
-      if (rel === `tests/${artifact}.rs`) target = 'rust-tests-integration';
+    // A crate with `lib` runs all of `tests/` in rust-tests-integration. Another one splits by its artifact filter: each
+    // `binary(NAME)` of it is the test file tests/NAME.rs.
+    const crate = byName.get(project?.name);
+    const filter = crate?.lib ? undefined : crate?.artifacts();
+    const artifacts = [...(filter?.matchAll(/binary\((\w+)\)/g) ?? [])].map(([, name]) => `tests/${name}.rs`);
+    if (artifacts.length) {
+      if (artifacts.includes(rel)) target = 'rust-tests-integration';
     } else if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))
       target = 'rust-tests-integration';
     else if (project?.name === 'core/runtime' && file.includes('assembly_tests')) target = 'test-assembly';

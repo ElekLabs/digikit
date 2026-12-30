@@ -18,7 +18,7 @@ import { afterAll, expect, test } from 'vitest';
 import { storeSampleCard } from './store-sample-card.ts';
 import { NOTE_SECONDS, tapMode, toneWav } from './wave-playhead.ts';
 
-// LOOP and XFD of SHOT are words 29 and 30 of a track's sound on the Digitakt II, which the stock frame builder splits the sample number into (finding 250). Only the firmware
+// LOOP and XFD of SHOT are words 29 and 30 of a track's sound on the Digitakt II, which the stock frame builder splits the sample number into (finding 253). Only the firmware
 // shows that our two hooks keep them: the knobs write them, the frame the voice reads holds them, and a p-lock, an LFO, a save and a load and a track copy do with them what
 // they do with any knob. The stock sample track beside SHOT keeps its split sample number.
 

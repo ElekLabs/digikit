@@ -56,7 +56,7 @@ struct Doc {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MachinesDoc {
-    /// The words of a track's sound with no knob position that a machine can use (finding 250).
+    /// The words of a track's sound with no knob position that a machine can use (finding 253).
     native_words: Vec<u64>,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`

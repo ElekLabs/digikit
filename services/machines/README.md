@@ -66,13 +66,13 @@ native_page/     the native callback pages: `PageTable`, the frame, the clipped 
 ```
 
 Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests that cross the crate: `contract.rs` (the shared service suite), the cases of one part
-(`dsp_checks.rs`, `list_rebuild.rs`, `native_pages.rs`, `page_rows.rs`, `parking.rs`, `placeholder.rs`) with their example machines and images in `fixture/`, `packed_machines.rs` (the contract of every module with a machine table, over its packed file; it reads `dist/`), `state.rs` (the owner), `file.rs`
+(`dsp_checks.rs`, `list_rebuild.rs`, `native_pages.rs`, `page_rows.rs`, `parking.rs`, `placeholder.rs`) with their example machines and images in `fixture/`, `artifact_packed_machines.rs` (the contract of every module with a machine table, over its packed file; it reads `dist/`), `state.rs` (the owner), `file.rs`
 (the file's code over the cell), `records.rs`, `collection.rs`, `assign.rs`, `carry.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
 `roundtrip`, `rows` and `voice`.
 
 ## Words 29 and 30
 
-A device can offer words of a track's sound that have no knob position (`[machines] native_words` of its device file; the Digitakt II: 29 and 30, finding 250). A machine
+A device can offer words of a track's sound that have no knob position (`[machines] native_words` of its device file; the Digitakt II: 29 and 30, finding 253). A machine
 with more parameters than the knob positions before the level puts the next ones there, when a voice of its own plays it (a machine that plays the stock sample keeps its
 sample number in those words). A machine that fits the knobs keeps the places it always had. A parameter on a word is saved, locked, moved by an LFO and copied by the
 firmware; it has no MIDI CC or NRPN, and its value is not clamped for the voice.

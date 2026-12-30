@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { parse } from 'smol-toml';
 import { listAtMergeBase, renamedSince } from '../../lint/ratchet.mjs';
-import { ARTIFACT_TESTS, HERMETIC, LIB_TESTS } from '../cargo.mjs';
+import { crates as workspaceCrates } from '../crate-config.mjs';
 import { levelOfTarget, targetOfVitestProject } from '../test-levels.mjs';
 import { stripComments } from './comments.mjs';
 import { violation } from './violation.mjs';
@@ -44,8 +44,8 @@ export const ALLOWED = [
   'runtime/core/vectors',
 ];
 
-/** The crate tables that say which Rust tests are of level `test`. */
-export const CRATE_TABLES = { HERMETIC, LIB_TESTS, ARTIFACT_TESTS };
+/** The workspace crates, which say which Rust tests are of level `test`. */
+export const CRATES = workspaceCrates();
 
 const SKIP = new Set([
   '.git',
@@ -135,17 +135,17 @@ function quickTypeScript(files, read, isQuickTest) {
 }
 
 /** Whether files of the crate `dir` are tests of level `test`; `inSrc` for a unit test in its sources. */
-function quickCrate(root, dir, file, tables) {
+function quickCrate(root, dir, file, known) {
   const manifest = parse(readFileSync(join(root, dir, 'Cargo.toml'), 'utf8'));
   const name = 'package' in manifest ? manifest.package.name : undefined;
   // a standalone crate is cached, so of level `test`, when it is the module's own (tools/nx/modules.mjs)
   if (manifest.workspace) return existsSync(join(root, dir, 'module.toml'));
-  if (name in tables.HERMETIC) {
-    const slow = tables.ARTIFACT_TESTS[name] ?? '';
-    if (slow.includes(`binary(${posix.basename(file, '.rs')})`)) return false;
-    return !(slow.includes('real_host') && file.includes('real_host'));
-  }
-  return name in tables.LIB_TESTS && under(file, `${dir}/src`);
+  const crate = known.find((c) => c.name === name);
+  if (!crate?.cached || !crate.hasTests()) return false;
+  if (crate.lib) return under(file, `${dir}/src`);
+  const slow = crate.artifacts() ?? '';
+  if (slow.includes(`binary(${posix.basename(file, '.rs')})`)) return false;
+  return !(slow.includes('real_host') && file.includes('real_host'));
 }
 
 /** The folder whose behaviour the test file proves. */
@@ -226,7 +226,7 @@ const withoutComments = (text, ext) =>
     : stripComments(text, '.rs');
 
 /** Every reach of a quick test past its owner: `{ file, line, target, owner }`. */
-export function testReaches(root, tables = CRATE_TABLES) {
+export function testReaches(root, known = CRATES) {
   const { files, crates, modules } = scanTree(root);
   const harnessCrates = new Set(files.filter((f) => /\/tests\/c\/[^/]+\.c$/.test(f)).map((f) => nearest(crates, f)));
   const testFiles = files.filter((f) => f.endsWith('.test.ts'));
@@ -244,10 +244,10 @@ export function testReaches(root, tables = CRATE_TABLES) {
 
   const quick = (file, ext, crate, isBuild) => {
     if (ext === '.rs')
-      return crate !== undefined && quickCrate(root, crate, isBuild ? `${crate}/src/lib.rs` : file, tables);
+      return crate !== undefined && quickCrate(root, crate, isBuild ? `${crate}/src/lib.rs` : file, known);
     if (isTs(ext)) return typeScript.has(file);
     if (crate !== undefined && under(file, `${crate}/tests`))
-      return quickCrate(root, crate, `${crate}/tests/c.rs`, tables);
+      return quickCrate(root, crate, `${crate}/tests/c.rs`, known);
     // host C with no crate: of the level of the tests of its owner that name it
     const owner = ownerOf(file, crate, modules);
     const users = testFiles.filter((t) => under(t, `${owner}/tests`) && read(t).includes(posix.basename(file)));
@@ -307,9 +307,9 @@ export function grownEntries(now, was, renamed = new Map()) {
   });
 }
 
-export function checkTestReach(root, tables = CRATE_TABLES) {
+export function checkTestReach(root, known = CRATES) {
   const listed = existsSync(join(root, BASELINE)) ? JSON.parse(readFileSync(join(root, BASELINE), 'utf8')) : [];
-  const reaches = testReaches(root, tables);
+  const reaches = testReaches(root, known);
   const found = new Set(reaches.map(entryOf));
   const out = reaches
     .filter((r) => !listed.includes(entryOf(r)))

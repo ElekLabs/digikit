@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-abi",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/sdk/include/dk/host/playhead.h",
+      "{workspaceRoot}/sdk/dsp/contract/dk_playhead.inc",
+      "{workspaceRoot}/runtime/platform/dsp-link/src/dsp/dsp-link.inc",
+      "{workspaceRoot}/runtime/platform/peer-audio/src/wire.h"
+    ]
+  }
+}

@@ -74,7 +74,7 @@ During a native run, Workbench shows each phase and fills in case verdicts and n
 
 For a firmware-routed audition, start the desktop with `mise run workbench`. Select a running DSP-enabled emulator or a MIDI device with Remote Control enabled. In a scratch project with the transport stopped and recording off, prepare a sound on Track 1 and configure the loaded effect as a send. Select the effect in **DSP**. For a MIDI target, choose its stereo **USB audio input**. Confirm the scratch setup, set the Track 1 send to zero, and click **Record Dry**. Keep the same sound, set the desired send amount on the target, then return to **DSP** and click **Record Wet**. Use **A · Dry** and **B · Wet** to compare at the same playback position. **Save WAV** exports each take as a stereo 48 kHz float WAV.
 
-To hear and see what a knob movement does to a module's output, [measure clicks and zipper noise](INSTRUMENTATION.md#measure-clicks-and-zipper-noise-while-a-knob-moves).
+To hear and see what a knob movement does to a module's output, [measure clicks and zipper noise](INSTRUMENTATION.md#measure-clicks-and-zipper-noise-while-a-knob-moves). The same baseline runs in the DSP tab (**Run baseline**): verdict per level, failures with plot and sound, and **Export…** to a self-contained HTML page.
 
 ## Extract the firmware
 
@@ -850,8 +850,8 @@ Without `--project` it runs everything of the level, which takes as long as the 
 it while a gate runs. Output in `out/coverage/` (ignored): `rust.lcov`, `ts.lcov`, `py.lcov` and `summary.md`, which has per
 project one line `NAME: covered/total lines P%` and the ten largest uncovered source files per language, plain text.
 
-- Rust: `cargo llvm-cov nextest --no-report` per crate, then one `cargo llvm-cov report --lcov`. The `test` crates are the `HERMETIC`
-  list of `tools/nx/cargo.mjs` without their `ARTIFACT_TESTS`; `--level integration` runs those artifact tests (other crates by `--project`).
+- Rust: `cargo llvm-cov nextest --no-report` per crate, then one `cargo llvm-cov report --lcov`. The `test` crates are those whose
+  `rust-tests` is cached over the whole crate, without their `tests/artifact_*.rs`; `--level integration` runs those artifact tests (other crates by `--project`).
   The tools are pinned in `mise.toml` (nextest) and on the `coverage` task in `mise-tasks.toml` (`cargo-llvm-cov`, installed only when that task runs; the toolchain has `llvm-tools-preview`: `rustup component add
   llvm-tools-preview`). The summary counts a crate's own files only, not the workspace crates its tests also run.
 - TypeScript: each host project of the level (`vitest.host/*.json`, level of its Nx target in `tools/nx/test-levels.mjs`) with

@@ -91,6 +91,8 @@ import { createWorkbenchLiveRun } from './live/live-run-backend';
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
+import BaselineDrawer from './dsp/BaselineDrawer';
+import { createBaselineRuns } from './dsp/baseline-runs';
 import { deferredView } from './layout/deferred-view';
 import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
@@ -650,6 +652,10 @@ export default function WorkbenchShell(
     id: () => workspaceDocument.current()?.id,
   });
   // the MIDI Controller plays the selected target, and lives here so that a chosen input stays forwarded while another view shows
+  const baselinePort = untrack(() => props.host.dspQuality?.baseline);
+  const baseline =
+    baselinePort &&
+    createBaselineRuns(baselinePort, () => ({ theme: props.appearance.theme(), palette: props.appearance.palette() }));
   const midi = createMidiInstrument({
     host: untrack(() => props.host),
     storage: app.storage,
@@ -1170,6 +1176,8 @@ export default function WorkbenchShell(
                   active={page() === 'dsp'}
                   fs={props.host.fs}
                   rig={props.host.dspQuality}
+                  baseline={baseline}
+                  revealFailure={() => showInDock('Test result')}
                   runFixture={
                     props.host.dspQuality?.targetFixture
                       ? (module, device, { signal, onProgress }) =>
@@ -1289,10 +1297,19 @@ export default function WorkbenchShell(
         </div>
         <InstrumentDock
           dock={layout}
-          available={(instrument) => (instrument === 'Scope' || instrument === 'Spectrum' ? !!analyzerFeed : true)}
+          available={(instrument) => {
+            if (instrument === 'Scope' || instrument === 'Spectrum') return !!analyzerFeed;
+            // the tab comes with the first failure that is opened
+            return instrument !== 'Test result' || !!baseline?.selected();
+          }}
           onDragging={setDockDrag}
           render={(instrument) => (
             <Switch>
+              <Match when={instrument === 'Test result'}>
+                <Show when={baseline} keyed>
+                  {(runs) => <BaselineDrawer runs={runs} />}
+                </Show>
+              </Match>
               <Match when={instrument === 'MIDI'}>
                 <MidiPanel panel={midi} />
               </Match>

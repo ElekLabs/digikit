@@ -13,11 +13,12 @@ mod tail;
 mod tests;
 
 use crate::{
+    control::Control,
     parallel::in_order,
     subject::{Kind, Subject},
 };
 
-pub(crate) use reading::{Check, Reading};
+pub(crate) use reading::{Check, Evidence, Reading};
 
 /// What the checks cover.
 pub(crate) struct Plan<'a> {
@@ -25,6 +26,7 @@ pub(crate) struct Plan<'a> {
     pub(crate) device: &'a str,
     pub(crate) quick: bool,
     pub(crate) threads: usize,
+    pub(crate) control: &'a Control,
 }
 
 /// Every knob at its maximum.
@@ -55,6 +57,14 @@ pub(crate) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
     if subject.kind() == Kind::Machine {
         checks.push(retrigger::check);
     }
-    let found = in_order(plan.threads, &checks, |check| check(subject, plan))?;
+    let steps = plan
+        .control
+        .stage(plan.module, plan.device, "Checks", checks.len());
+    let found = in_order(plan.threads, &checks, |check| {
+        steps.check()?;
+        let readings = check(subject, plan);
+        steps.finished_one();
+        readings
+    })?;
     Ok(found.into_iter().flatten().collect())
 }

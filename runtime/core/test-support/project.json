@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-test-support",
+  "namedInputs": {
+    "reads": [
+      "ccEnv"
+    ]
+  }
+}

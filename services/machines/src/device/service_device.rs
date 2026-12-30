@@ -7,7 +7,7 @@ pub(crate) struct ServiceDevice {
     device: u32,
     /// The firmware key id of encoder A's push (encoders B to H follow); 0: the device has none.
     first_encoder: u32,
-    /// The words of a track's sound with no knob position that a machine can use (finding 250); empty: none.
+    /// The words of a track's sound with no knob position that a machine can use (finding 253); empty: none.
     native_words: &'static [u8],
 }
 

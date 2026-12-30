@@ -1,0 +1,53 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digi-coupled",
+  "description": "CI does not run its integration tests: some of its tests read stock images and return early without them (docs/TESTING.md \"Integration tests in CI\").",
+  "tags": [
+    "integration-local"
+  ],
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "cache": false,
+      "metadata": {
+        "features": "sharc,play"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --id-out dist/coupled-dn2.json",
+        "cwd": "."
+      },
+      "cache": false,
+      "inputs": [
+        "buildSources",
+        "^buildSources",
+        "notCompiled"
+      ],
+      "parallelism": true,
+      "outputs": [
+        "{workspaceRoot}/dist/coupled-dn2.json"
+      ]
+    },
+    "build-dt2": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --device dt2 --id-out dist/coupled-dt2.json",
+        "cwd": "."
+      },
+      "cache": false,
+      "inputs": [
+        "buildSources",
+        "^buildSources",
+        "notCompiled"
+      ],
+      "parallelism": true,
+      "outputs": [
+        "{workspaceRoot}/dist/coupled-dt2.json"
+      ]
+    }
+  }
+}

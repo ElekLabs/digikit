@@ -6,7 +6,7 @@
 import type { SaveFile, SaveResult } from '@digi/module-ui';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import type { CaptureHost } from '../audition/capture.ts';
-import type { DspQualityProgress } from './dsp-quality.ts';
+import type { DspBaselineHost, DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
 import type { EditionKind } from '../edition/edition.ts';
 import type { AssetGroups } from '../assets/asset-status.ts';
@@ -93,7 +93,7 @@ export interface LibraryHost {
   read(device: string, path: string): Promise<ArrayBuffer>;
   /** The repository's run-time modules from their manifests (`lib_manifests`: patchkit's parse under its `REPO_MODULE_ROOTS`); reads no build, packs nothing. */
   manifests(): Promise<ModuleManifest[]>;
-  /** The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), which the module compiler takes like an imported package. */
+  /** The repository module `id` as the bytes of a `.dkmod` (its folder without `build/` and `tests/`, packed in memory), which the module compiler takes like an imported package. */
   package(id: string): Promise<ArrayBuffer>;
   /** Copies the built services (`.dks`) and the port files of the device into its library folder; the files it could not copy. */
   services(device: string): Promise<{ id: string; error: string }[]>;
@@ -366,6 +366,7 @@ export interface Host {
     targetFixture?: import('./target-fixture.ts').TargetFixtureHost;
     checkTakes: import('./target-fixture.ts').CheckTakes;
     run(module: string, onProgress?: (event: DspQualityProgress) => void): Promise<{ folder: string }>;
+    baseline?: DspBaselineHost;
   };
   fs: FsHost;
   library: LibraryHost;

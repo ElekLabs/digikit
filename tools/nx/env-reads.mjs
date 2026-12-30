@@ -8,8 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pathDeps } from './cargo.mjs';
-import { workspaceMembers } from './cargo-members.mjs';
+import { pathDeps, workspaceMembers } from './cargo-members.mjs';
 import { sha256FileOrMissing } from './digest.mjs';
 import { read } from './toml.mjs';
 

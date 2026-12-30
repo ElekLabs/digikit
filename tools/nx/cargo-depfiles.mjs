@@ -8,22 +8,14 @@
 // Only the units of THIS build are judged, as cargo names them in its `--message-format=json` stream (the same build again, all fresh):
 // a target dir also holds the dep-info of other and older builds.
 //
-// Not seen: what a build script or a test reads at run time (`std::fs`) without a `rerun-if-changed` line. HERMETIC crates must have none.
+// Not seen: what a build script or a test reads at run time (`std::fs`) without a `rerun-if-changed` line. A cached crate must have none.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspaceMembers } from './cargo-members.mjs';
-import {
-  DAEMON_NODSP_EXTRA,
-  ENV_INPUTS,
-  cachedTestArgs,
-  clippyCached,
-  declaredReads,
-  HERMETIC,
-  LIB_TESTS,
-  pathDeps,
-} from './cargo.mjs';
+import { pathDeps, workspaceMembers } from './cargo-members.mjs';
+import { cachedTestArgs, clippyCached, crates, declaredReads } from './crate-config.mjs';
+import { ENV_INPUTS } from './rust-inputs.mjs';
 import { targetDir } from './rust-env.mjs';
 import { read } from './toml.mjs';
 
@@ -167,8 +159,8 @@ export function checkCrate(name, kind, messages) {
     .map((u) => ({ ...u, files: u.files.filter((f, i) => !(i === 0 && /(^|\/)clippy\.toml$/.test(f))) }));
   if (!mine.length) return [...bad, `${name}: no ${kind} dep-info: nothing proves what the run read`];
 
-  const crates = closure(name);
-  const reads = declaredReads(root, crateRoot, name);
+  const inClosure = closure(name);
+  const reads = declaredReads(root, crateRoot);
   const extras = reads.filter((e) => typeof e === 'string' && !e.startsWith('!')).map((e) => e.replace(WS, ''));
   const declared = new Set([...ENV_INPUTS, ...reads.flatMap((e) => e.env ?? [])]);
   const fileOk = (path) =>
@@ -178,7 +170,7 @@ export function checkCrate(name, kind, messages) {
       // build script output (OUT_DIR): on CI the target dir is not under dist/
       under(path, join(rel(profileDir), 'build')),
       ['Cargo.toml', 'Cargo.lock'].includes(path),
-      crates.some((c) => under(path, byName.get(c))),
+      inClosure.some((c) => under(path, byName.get(c))),
       extras.some((e) => matchesGlob(path, e)),
     ].some(Boolean);
 
@@ -198,10 +190,16 @@ export function checkCrate(name, kind, messages) {
   return bad;
 }
 
-// The cached crates of each kind: the rust-tests targets of HERMETIC and LIB_TESTS crates, the rust-clippy targets of HERMETIC crates.
+// The cached crates of each kind.
 const CACHED = {
-  tests: () => [...Object.keys(HERMETIC), ...Object.keys(LIB_TESTS)],
-  clippy: () => Object.keys(HERMETIC).filter(clippyCached),
+  tests: () =>
+    crates()
+      .filter((c) => c.cached && c.hasTests())
+      .map((c) => c.name),
+  clippy: () =>
+    crates()
+      .map((c) => c.name)
+      .filter(clippyCached),
 };
 
 /** The problems of a clippy run of crate `name` (runCrate of clippy.mjs): one that did not complete proves nothing. */
@@ -213,7 +211,7 @@ export const clippyProblems = (name, { incomplete, stdout }) =>
 const clippyRun = async (name) => (await import('./clippy.mjs')).runCrate(name, byName.get(name));
 
 // The daemon: every repository file the build read is in a crate of digi-control's graph (the `^default` input) or matches
-// DAEMON_NODSP_EXTRA. Cargo reads `tests.rs` and `README.md` files of the crates too (module and doc includes), so `production` is not enough.
+// `nodspExtra` in the project.json of digi-control. Cargo reads `tests.rs` and `README.md` files of the crates too (module and doc includes), so `production` is not enough.
 // A directory read as a whole (devices) is covered by a glob below it.
 const checkDaemon = (bad) => {
   const depFile = join(targetDir('', 'cfprof'), 'release/digi-emud.d');
@@ -221,15 +219,16 @@ const checkDaemon = (bad) => {
     bad.push(`digi-emud: no dep-info at ${relative(root, depFile)} (run digi-control:daemon-nodsp)`);
     return 0;
   }
-  const crates = closure('digi-control');
-  const extras = DAEMON_NODSP_EXTRA.map((e) => e.replace(WS, ''));
+  const inClosure = closure('digi-control');
+  const control = crates().find((c) => c.name === 'digi-control');
+  const extras = control.config.namedInputs.nodspExtra.map((e) => e.replace(WS, ''));
   let count = 0;
   for (const dep of parseDepFile(readFileSync(depFile, 'utf8')).files) {
     const path = rel(dep);
     if (path.startsWith('..') || under(path, 'dist') || under(path, 'out')) continue;
     count++;
     const ok =
-      crates.some((c) => under(path, byName.get(c))) ||
+      inClosure.some((c) => under(path, byName.get(c))) ||
       extras.some((e) => matchesGlob(path, e) || matchesGlob(`${path}/x`, e));
     if (!ok) bad.push(`digi-emud: ${path}`);
   }

@@ -146,7 +146,8 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/nx/feature-gated-tests.mjs",
-        "{workspaceRoot}/tools/nx/cargo.mjs",
+        "{workspaceRoot}/tools/nx/{cargo,crate-config}.mjs",
+        "{workspaceRoot}/**/project.json",
         "{workspaceRoot}/**/*.rs",
         "{workspaceRoot}/**/Cargo.toml",
         "{workspaceRoot}/mise.toml",
@@ -157,7 +158,7 @@
         "command": "node tools/nx/feature-gated-tests.mjs",
         "cwd": "."
       },
-      "description": "Rust test code gated on a cargo feature (`cfg(all(test, feature = ...))`, a tests file with a feature cfg, `required-features` of a [[test]]) must be built by a generated test target: fails for a gate no target enables (`TEST_FEATURES` in tools/nx/cargo.mjs; `lint` depends on it)."
+      "description": "Rust test code gated on a cargo feature (`cfg(all(test, feature = ...))`, a tests file with a feature cfg, `required-features` of a [[test]]) must be built by a generated test target: fails for a gate no target enables (`targets.rust-tests.metadata.features` in the crate's project.json; `lint` depends on it)."
     },
     "contract-pins": {
       "executor": "nx:run-commands",

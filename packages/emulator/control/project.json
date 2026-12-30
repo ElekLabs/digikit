@@ -1,0 +1,144 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digi-control",
+  "description": "CI does not run its integration tests: some of its tests read stock images and return early without them (docs/TESTING.md \"Integration tests in CI\").",
+  "tags": [
+    "integration-local"
+  ],
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "cache": false,
+      "metadata": {
+        "features": "sharc,cf-profile"
+      }
+    },
+    "daemons": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "parallelism": true,
+      "outputs": [
+        "{workspaceRoot}/dist/daemons.json",
+        "{workspaceRoot}/dist/bytes/daemon-test.key",
+        "{workspaceRoot}/dist/bytes/daemon-test-*.key",
+        "{workspaceRoot}/dist/bytes/daemon-guest-*.key",
+        "{workspaceRoot}/dist/bytes/daemon-build-*.key"
+      ],
+      "inputs": [
+        "daemonSources",
+        "{workspaceRoot}/tools/nx/emud-key.mjs",
+        "{workspaceRoot}/tools/devtools/emud_key.py",
+        "{workspaceRoot}/tools/devtools/verify_build.py",
+        "{workspaceRoot}/tools/devtools/stablebin.py",
+        "{workspaceRoot}/tools/devtools/store.py",
+        "{workspaceRoot}/tools/nx/core-key.mjs",
+        "{workspaceRoot}/tools/devtools/core_store.py",
+        "{workspaceRoot}/tools/emulator/digi_env.py",
+        "{workspaceRoot}/tools/emulator/native_pgo.py",
+        "{workspaceRoot}/tools/devtools/wb_pgo.py",
+        "{workspaceRoot}/tools/emulator/native_target.py",
+        "{workspaceRoot}/tools/emulator/native_emu.py"
+      ],
+      "options": {
+        "commands": [
+          "mkdir -p dist",
+          "CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json"
+        ],
+        "parallel": false,
+        "cwd": "."
+      }
+    },
+    "daemon-nodsp": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "parallelism": true,
+      "description": "Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = \"none\"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.",
+      "inputs": [
+        "daemonSources",
+        {
+          "externalDependencies": [
+            "smol-toml"
+          ]
+        },
+        "nodspExtra",
+        {
+          "runtime": "node tools/nx/toolchain-pins.mjs rust"
+        },
+        "{workspaceRoot}/tools/nx/emud-key.mjs"
+      ],
+      "outputs": [
+        "{workspaceRoot}/dist/bin/digi-emud-nodsp",
+        "{workspaceRoot}/dist/bytes/daemon-nodsp.sha256"
+      ],
+      "options": {
+        "commands": [
+          "CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile",
+          "mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp \"$CARGO_TARGET_DIR/release/digi-emud\" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'",
+          "mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'node tools/nx/emud-key.mjs nodsp-key --depfile \"$CARGO_TARGET_DIR/release/digi-emud.d\" --target-dir \"$CARGO_TARGET_DIR\" --out dist/bytes/daemon-nodsp.sha256'"
+        ],
+        "parallel": false,
+        "cwd": "."
+      }
+    }
+  },
+  "namedInputs": {
+    "daemonSources": [
+      {
+        "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/emulator/control"
+      },
+      "{workspaceRoot}/rust-toolchain*",
+      "{workspaceRoot}/.cargo/**/*",
+      "{workspaceRoot}/packages/emulator/**/*",
+      "!{workspaceRoot}/packages/emulator/README.md",
+      "{workspaceRoot}/packages/dkaddrmap/**/*",
+      "{workspaceRoot}/packages/dkports/**/*",
+      "{workspaceRoot}/packages/dkpatchrecord/**/*",
+      "{workspaceRoot}/packages/dksharc/**/*",
+      "{workspaceRoot}/packages/chain/**/*",
+      "{workspaceRoot}/packages/dkheader/**/*",
+      "{workspaceRoot}/packages/module-tables/**/*",
+      "{workspaceRoot}/packages/dkdecl/**/*",
+      "{workspaceRoot}/packages/dksample/**/*",
+      "{workspaceRoot}/packages/dkupload/**/*",
+      "{workspaceRoot}/packages/patchkit-firmware/**/*",
+      "{workspaceRoot}/packages/patchkit-object/**/*",
+      "{workspaceRoot}/packages/patchkit-contract/**/*",
+      "{workspaceRoot}/packages/patchkit-build/**/*",
+      "{workspaceRoot}/packages/patchkit-module/**/*",
+      "{workspaceRoot}/packages/patchkit-apply/**/*",
+      "notCompiled",
+      "{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}",
+      "{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}",
+      "{workspaceRoot}/runtime/core/menu-list/{Cargo.toml,src/**/*}",
+      "{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}",
+      "{workspaceRoot}/devices/**/*",
+      "{workspaceRoot}/ports/*-*/**/*.toml",
+      "{workspaceRoot}/ports/fw/**/*",
+      "{workspaceRoot}/tests/scenarios/*.json",
+      "{workspaceRoot}/sdk/decl/**/*.toml",
+      "{workspaceRoot}/sdk/proto/**/*",
+      "{workspaceRoot}/runtime/core/abi.toml",
+      "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+      "{workspaceRoot}/tools/sharc_dev/sharc_core/seed_tables.py",
+      "{workspaceRoot}/config/test-source-patterns.json",
+      "!{workspaceRoot}/packages/emulator/control/**/*"
+    ],
+    "nodspExtra": [
+      "{workspaceRoot}/rust-toolchain*",
+      "{workspaceRoot}/.cargo/**/*",
+      "{workspaceRoot}/tools/nx/toolchain-pins.mjs",
+      "{workspaceRoot}/tools/nx/rust-env.mjs",
+      "{workspaceRoot}/devices/**/*",
+      "{workspaceRoot}/ports/*-*/**/*.toml",
+      "{workspaceRoot}/ports/fw/**/*",
+      "{workspaceRoot}/sdk/decl/**/*.toml",
+      "{workspaceRoot}/sdk/proto/**/*",
+      "{workspaceRoot}/runtime/core/abi.toml",
+      "{workspaceRoot}/config/test-source-patterns.json",
+      "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+      "{workspaceRoot}/tests/scenarios/*.json"
+    ]
+  }
+}

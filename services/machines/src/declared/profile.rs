@@ -23,7 +23,7 @@ pub struct Profile {
     pub level_knob: u32,
     pub nslots: u32,
     pub slots: [u32; 8],
-    /// The words with no knob position that the device offers a machine (finding 250), 0 past the last.
+    /// The words with no knob position that the device offers a machine (finding 253), 0 past the last.
     pub words: &'static [u8],
     /// Stock rows by row template: encoder, fader, pan, onoff, tune, play (the roles below `ROW_SLOT`).
     pub tpl: [u32; TPLS],
