@@ -7,7 +7,7 @@ import "dk/options.proto";
 // The Workbench page of digikit/midi-mappings. The midi service owns the mappings and LEARN; these methods show
 // them and ask for a change. They have no rule of their own.
 service Mappings {
-  // The mappings from the slot `first` on, 7 at most; next is the first slot of the next page, 0 when there are
+  // The mappings from the slot `first` on, 6 at most; next is the first slot of the next page, 0 when there are
   // no more. revision changes when the list can be different. A page that gets two revisions reads the list
   // again from the start.
   rpc List(ListRequest) returns (ListReply);
@@ -71,11 +71,12 @@ enum Stage {
 
 // A mapping as the device saves it (dk_midi_mapping). It says which mapping a slot holds.
 message Record {
-  // The kind of the source in the high 4 bits, the MIDI channel from 0 in the low 4 bits.
+  // The kind of the source in the high 4 bits (1 CC, 2 NRPN, 3 note), the MIDI channel from 0 in the low 4 bits.
   uint32 source = 1;
-  // The CC number.
+  // The CC or note number, or the NRPN number.
   uint32 number = 2;
-  // The kind of the knob in the high 3 bits, the track in the low 5 bits (16 is the FX track).
+  // The kind of the target in the high 3 bits (1 and 2 a knob, 3 an action), the track of a knob in the low 5 bits (16 is
+  // the FX track).
   uint32 target = 3;
   // The knob's value at CC value 0 and at CC value 127.
   uint32 from = 4;
@@ -92,6 +93,8 @@ message Mapping {
   Record record = 2;
   string name = 3 [(dk.max_len) = 31];
   State state = 4;
+  // For an action: the name of its module, while it is loaded.
+  string module = 5 [(dk.max_len) = 31];
 }
 
 message ListRequest {
@@ -100,7 +103,7 @@ message ListRequest {
 
 message ListReply {
   uint32 revision = 1;
-  repeated Mapping mappings = 2 [(dk.max_count) = 7];
+  repeated Mapping mappings = 2 [(dk.max_count) = 6];
   uint32 next = 3;
 }
 
@@ -139,6 +142,8 @@ message LearnReply {
   // The name of the selected knob or of the last saved one; empty when there is none.
   string name = 5 [(dk.max_len) = 31];
   uint32 track = 6;
+  // The source of that control, as Record.source.
+  uint32 source = 7;
 }
 
 message WriteReply {

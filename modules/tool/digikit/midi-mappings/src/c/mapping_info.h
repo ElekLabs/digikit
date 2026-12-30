@@ -1,9 +1,11 @@
 /* mapping_info: what one mapping is about, for a screen or a query: the name of its knob and its state. The names are asked here and nowhere else: the firmware's own for a
  * knob of the firmware (dk_midi_names: what it is part of and its short name, such as FILTER FREQ), the module's for a knob of a module (dk_param_info), which has one
- * only while the module is loaded. It keeps nothing. */
+ * only while the module is loaded, and the label of an action from the list of actions. It keeps nothing. */
 #ifndef MIDI_MAPPING_INFO_H
 #define MIDI_MAPPING_INFO_H
 #include <dk/platform/midi.h>
+
+#include "action_list.h"
 
 #define MAPPING_NAME_BYTES 32
 
@@ -20,9 +22,9 @@ typedef struct mapping_info {
     mapping_state state;
 } mapping_info;
 
-/* The names of the knob of `m`. 1 when it has them; else `name` says that the knob is not known. The state is left as it was. */
-int mapping_info_name(const dk_midi_mapping *m, mapping_info *out);
+/* The names of the knob or action of `m`. 1 when it has them; else `name` says that it is not known. The state is left as it was. */
+int mapping_info_name(const dk_midi_mapping *m, const action_list *actions, mapping_info *out);
 /* Names and state of the listed mapping `row`. */
-void mapping_info_read(const dk_midi_row *row, mapping_info *out);
+void mapping_info_read(const dk_midi_row *row, const action_list *actions, mapping_info *out);
 
 #endif

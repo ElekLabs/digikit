@@ -70,7 +70,9 @@ void mapping_page_open(mapping_page *p, const mapping_page_effects *fx, dk_ui_vi
     p->has_target = 0;
     mapping_menu_close(&p->menu);
     group_filter_close(&p->filter);
-    mapping_list_open(&p->list, &fx->source);
+    action_picker_close(&p->picker);
+    action_list_open(&p->actions, &fx->actions);
+    mapping_list_open(&p->list, &fx->source, &p->actions);
     mapping_rows_of(&p->rows, &p->list, MAPPING_ALL_GROUPS);
     dk_focus_init(&p->focus, view);
     p->rows_list = dk_focus_add_list(&p->focus);
@@ -103,7 +105,7 @@ mapping_refusal mapping_page_refusal(const mapping_page *p)
 
 int mapping_page_hints(const mapping_page *p)
 {
-    return p->idle && !p->menu.open && !p->filter.open;
+    return p->idle && !p->menu.open && !p->filter.open && !p->picker.open;
 }
 
 /* Deletes the mapping that the user chose; the service refuses when its slot holds another one now. */
@@ -120,12 +122,30 @@ static mapping_page_answer act(mapping_page *p, mapping_action action)
 {
     if (action == MAPPING_ACTION_DELETE) {
         remove_target(p);
-    } else if (action == MAPPING_ACTION_LEARN) {
+    } else if (action == MAPPING_ACTION_LEARN_KNOB) {
         p->note = mapping_refusal_of(p->fx->learn());
         if (!p->note)
             return MAPPING_PAGE_LEARN;
+    } else if (action == MAPPING_ACTION_LEARN_ACTION) {
+        action_picker_open(&p->picker, p->view, &p->actions, &p->list);
     }
     return MAPPING_PAGE_TAKEN;
+}
+
+/* A key while the list of actions has the screen. */
+static mapping_page_answer picker_key(mapping_page *p, const dk_input_event *e)
+{
+    dk_param_id picked;
+    if (action_picker_key(&p->picker, e, &picked) != PICKER_PICKED)
+        return MAPPING_PAGE_TAKEN;
+    const dk_shortcut_entry *action = action_list_find(&p->actions, picked);
+    if (!action)
+        return MAPPING_PAGE_TAKEN;
+    p->note = mapping_refusal_of(p->fx->learn_action(picked, action->label));
+    if (p->note)
+        return MAPPING_PAGE_TAKEN;
+    action_picker_close(&p->picker);
+    return MAPPING_PAGE_LEARN;
 }
 
 /* A key while the list has the screen. */
@@ -185,5 +205,7 @@ mapping_page_answer mapping_page_key(mapping_page *p, const dk_input_event *e)
             keep_group(p, group_filter_group(&p->filter));
         return MAPPING_PAGE_TAKEN;
     }
+    if (p->picker.open)
+        return picker_key(p, e);
     return list_key(p, e);
 }

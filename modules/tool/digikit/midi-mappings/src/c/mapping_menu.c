@@ -10,7 +10,8 @@ static void add(mapping_menu *m, const char *item, mapping_action action)
 void mapping_menu_open(mapping_menu *m, dk_ui_view *view, int has_mapping)
 {
     m->count = 0;
-    add(m, "LEARN", MAPPING_ACTION_LEARN);
+    add(m, "LEARN KNOB", MAPPING_ACTION_LEARN_KNOB);
+    add(m, "LEARN ACTION", MAPPING_ACTION_LEARN_ACTION);
     if (has_mapping)
         add(m, "DELETE", MAPPING_ACTION_DELETE);
     m->open = 1;

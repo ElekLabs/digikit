@@ -91,6 +91,44 @@ int32_t dk_midi_learn_show(void *out)
     return dk_midi_learn_state(out);
 }
 
+int32_t dk_midi_learn_action(const void *action)
+{
+    midi_fake.learned = *(const dk_param_id *)action;
+    const int32_t status = dk_midi_learn_start();
+    if (status == 0) {
+        midi_fake.learn.stage = DK_MIDI_LEARN_CONTROL;
+        midi_fake.learn.mapping.target = dk_midi_target(DK_MIDI_ACTION, 0);
+        midi_fake.learn.mapping.param = midi_fake.learned;
+        midi_fake.learn.serial++;
+    }
+    return status;
+}
+
+uint32_t dk_shortcuts_revision(void)
+{
+    return midi_fake.action_revision;
+}
+
+int32_t dk_shortcuts_list(uint32_t first, void *out, uint32_t max)
+{
+    uint32_t n = 0;
+    for (uint32_t i = first; i < midi_fake.actions && n < max; i++)
+        ((dk_shortcut_entry *)out)[n++] = midi_fake.action[i];
+    return (int32_t)n;
+}
+
+void midi_fake_action(uint32_t module, const char *module_name, uint32_t action, const char *label)
+{
+    dk_shortcut_entry *e = &midi_fake.action[midi_fake.actions++];
+    memset(e, 0, sizeof *e);
+    e->size = sizeof *e;
+    e->module = module;
+    e->action = action;
+    dk_text_copy(e->label, sizeof e->label, label);
+    dk_text_copy(e->module_name, sizeof e->module_name, module_name);
+    midi_fake.action_revision++;
+}
+
 int32_t dk_midi_names(const void *mapping, void *out)
 {
     const dk_midi_mapping *m = mapping;
@@ -119,10 +157,18 @@ static uint32_t midi_fake_blocks(void)
     return midi_fake.blocks;
 }
 
+static int32_t midi_fake_learn_action(dk_param_id id, const char *label)
+{
+    (void)label;
+    return dk_midi_learn_action(&id);
+}
+
 const mapping_page_effects midi_fake_effects = {
     .source = {.revision = dk_midi_revision, .list = dk_midi_list},
     .remove = dk_midi_delete,
     .learn = dk_midi_learn_start,
+    .actions = {.revision = dk_shortcuts_revision, .list = dk_shortcuts_list},
+    .learn_action = midi_fake_learn_action,
     .blocks = midi_fake_blocks,
 };
 
@@ -172,6 +218,23 @@ void midi_fake_module_knob(uint32_t slot, uint32_t cc, uint32_t track)
 void midi_fake_unusable(uint32_t slot)
 {
     take_row(slot, 0, 0, 0, 0)->state = DK_MIDI_UNKNOWN;
+}
+
+void midi_fake_action_mapping(uint32_t slot, uint32_t kind, uint32_t number, uint32_t module,
+                              uint32_t action)
+{
+    dk_midi_row *row = take_row(slot, number, 0, DK_MIDI_ACTION, 0);
+    row->mapping.source = dk_midi_source(kind, 0);
+    row->mapping.param.module = module;
+    row->mapping.param.item = action;
+}
+
+void midi_fake_sample_actions(void)
+{
+    midi_fake_action(100, "MANTRA PLAYER", 1, "NEXT MANTRA");
+    midi_fake_action(100, "MANTRA PLAYER", 2, "RANDOM MANTRA");
+    midi_fake_action(200, "TRACK MANAGER", 1, "NEXT TRACK");
+    midi_fake_action_mapping(8, DK_MIDI_NOTE, 60, 100, 2);
 }
 
 void midi_fake_sample(void)

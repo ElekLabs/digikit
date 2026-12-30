@@ -14,7 +14,7 @@ export interface SampleMapping {
   state?: State;
 }
 
-const LIST_PAGE = 7;
+const LIST_PAGE = 6;
 
 export class SampleDevice {
   readonly #mappings: SampleMapping[];

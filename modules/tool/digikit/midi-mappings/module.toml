@@ -41,5 +41,7 @@ sources = [
   "src/c/learn_screen.c",
   "src/c/learn_steps.c",
   "src/c/mapping_queries.c",
+  "src/c/action_list.c",
+  "src/c/action_picker.c",
 ]
 place = "cf.expansion"

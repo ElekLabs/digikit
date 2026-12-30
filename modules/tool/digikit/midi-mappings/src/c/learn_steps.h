@@ -26,8 +26,8 @@ typedef struct learn_steps {
 /* No state was given yet. */
 void learn_steps_reset(learn_steps *s);
 /* What shows for `state` at `now` (the block clock, 1500 a second) on `track`; `out` receives the header when it shows. `no_lights`: the device can blink NO, so the
- * header need not say how to end. */
+ * header need not say how to end. `action`: the label of the action that LEARN was started for, or "". */
 learn_shows learn_steps_show(learn_steps *s, const dk_midi_learn *state, uint32_t now,
-                             int32_t track, int no_lights, learn_screen *out);
+                             int32_t track, int no_lights, const char *action, learn_screen *out);
 
 #endif

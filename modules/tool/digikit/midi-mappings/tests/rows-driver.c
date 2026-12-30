@@ -9,6 +9,7 @@
 #include "../src/c/mapping_rows.h"
 #include "fake.h"
 
+static action_list actions;
 static mapping_list list;
 static mapping_rows rows;
 
@@ -25,15 +26,39 @@ static dk_detail_list_item item(uint32_t row)
     return it;
 }
 
+/* the actions: their mappings after the tracks, under the module's name, named by the action */
+static void action_mappings(void)
+{
+    midi_fake_empty();
+    midi_fake_sample_actions();
+    midi_fake_stock(3, FAKE_CUTOFF, 74, 0, 0);
+    midi_fake_action_mapping(9, DK_MIDI_NRPN, 1 << 7 | 20, 200, 1);
+    midi_fake_action_mapping(10, DK_MIDI_CC, 80, 300, 1);
+    action_list_open(&actions, &midi_fake_effects.actions);
+    mapping_list_open(&list, &midi_fake_effects.source, &actions);
+    mapping_rows_of(&rows, &list, MAPPING_ALL_GROUPS);
+    is(item(1).name, "MANTRA PLAYER");
+    is(item(2).name, "RANDOM MANTRA");
+    is(item(2).value, "NOTE C5");
+    is(item(3).name, "TRACK MANAGER");
+    is(item(4).name, "NEXT TRACK");
+    is(item(4).value, "NRPN 1:20");
+    /* a module that is not loaded */
+    is(item(5).name, "NOT LOADED");
+    is(item(6).name, "UNKNOWN ACTION");
+    is(item(6).value, "CC 80");
+}
+
 int main(void)
 {
+    action_list_open(&actions, &midi_fake_effects.actions);
     /* the list: by track, FX after the tracks, unusable records last, by slot in a track, a heading before each next group */
     midi_fake_empty();
     midi_fake_unusable(0);
     midi_fake_stock(1, FAKE_TIME, 82, 0, MAPPING_GROUP_FX);
     midi_fake_stock(2, FAKE_PAN, 10, 3, 1);
     midi_fake_stock(3, FAKE_CUTOFF, 74, 0, 0);
-    mapping_list_open(&list, &midi_fake_effects.source);
+    mapping_list_open(&list, &midi_fake_effects.source, &actions);
     mapping_rows_of(&rows, &list, MAPPING_ALL_GROUPS);
     assert(mapping_rows_count(&rows) == 7);
     assert(mapping_rows_at(&rows, 0)->slot == 3 && !mapping_rows_at(&rows, 1));
@@ -79,11 +104,11 @@ int main(void)
     /* a first read that fails: no rows, the reason, one try until the revision changes or the screen opens again */
     midi_fake.refuse = DK_E_RUNTIME;
     const int before = midi_fake.lists;
-    mapping_list_open(&list, &midi_fake_effects.source);
+    mapping_list_open(&list, &midi_fake_effects.source, &actions);
     assert(!list.count && list.failed == MAPPING_REFUSAL_UPDATE_DIGIKIT);
     assert(!mapping_list_poll(&list) && midi_fake.lists == before + 1);
     midi_fake.refuse = 0;
-    mapping_list_open(&list, &midi_fake_effects.source);
+    mapping_list_open(&list, &midi_fake_effects.source, &actions);
     assert(list.count == 5 && !list.failed);
 
     /* states: a knob of a module that is gone, and a knob whose track has another machine */
@@ -91,22 +116,22 @@ int main(void)
     midi_fake_empty();
     midi_fake.loaded = 0;
     midi_fake_module_knob(0, 21, 0);
-    mapping_info_read(&midi_fake.row[0], &info);
+    mapping_info_read(&midi_fake.row[0], &actions, &info);
     is(info.name, "UNKNOWN KNOB");
     assert(info.state == MAPPING_NOT_LOADED);
     midi_fake.loaded = 1;
-    mapping_info_read(&midi_fake.row[0], &info);
+    mapping_info_read(&midi_fake.row[0], &actions, &info);
     is(info.name, "PLUCK DECAY");
     assert(info.state == MAPPING_OTHER_MACHINE);
     midi_fake_stock(1, FAKE_CUTOFF, 74, 0, 0);
     midi_fake.row[1].state = DK_MIDI_ABSENT;
-    mapping_info_read(&midi_fake.row[1], &info);
+    mapping_info_read(&midi_fake.row[1], &actions, &info);
     is(info.name, "CUTOFF");
     assert(info.state == MAPPING_OTHER_MACHINE);
 
     /* a knob of the firmware reads as what it is part of and its short name */
     midi_fake_stock(2, FAKE_PAN, 10, 0, 0);
-    mapping_info_read(&midi_fake.row[2], &info);
+    mapping_info_read(&midi_fake.row[2], &actions, &info);
     is(info.name, "FILTER PAN");
 
     /* reasons */
@@ -115,5 +140,6 @@ int main(void)
     is(mapping_refusal_text(mapping_refusal_of(DK_E_UNMAPPABLE)), "KNOB CANNOT BE MAPPED");
     is(mapping_refusal_text(mapping_refusal_of(DK_E_TABLE_FULL)), "LIST FULL");
     is(mapping_refusal_text(mapping_refusal_of(-9999)), "NOT SAVED");
+    action_mappings();
     return 0;
 }

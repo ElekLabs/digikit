@@ -59,16 +59,25 @@ static void the_list_comes_in_pages(void)
 {
     midi_fake_sample();
     mappings_ListReply reply = list(0);
-    assert(reply.mappings_count == 7 && reply.next == 7 && reply.revision == midi_fake.revision);
+    assert(reply.mappings_count == 6 && reply.next == 6 && reply.revision == midi_fake.revision);
     const mappings_Mapping *m = &reply.mappings[0];
     assert(!strcmp(m->name, "CUTOFF") && m->record.number == 74 && m->record.to == 127 &&
            m->record.source == dk_midi_source(DK_MIDI_CC, 0));
     assert(reply.mappings[4].state == MAPPINGS_State_STATE_MODULE_NOT_LOADED ||
            reply.mappings[4].state == MAPPINGS_State_STATE_OTHER_MACHINE);
     reply = list(reply.next);
-    assert(reply.mappings_count == 1 && reply.next == 0 &&
-           (reply.mappings[0].record.target & 0x1f) == 16);
+    assert(reply.mappings_count == 2 && reply.next == 0 &&
+           (reply.mappings[1].record.target & 0x1f) == 16);
     assert(list(64).mappings_count == 0);
+}
+
+static void an_action_has_the_name_of_its_module(void)
+{
+    midi_fake_empty();
+    midi_fake_sample_actions();
+    const mappings_ListReply reply = list(0);
+    assert(reply.mappings_count == 1 && !strcmp(reply.mappings[0].name, "RANDOM MANTRA") &&
+           !strcmp(reply.mappings[0].module, "MANTRA PLAYER"));
 }
 
 static void a_write_names_what_the_page_saw(void)
@@ -116,6 +125,7 @@ static void learn_is_the_services(void)
 int main(void)
 {
     the_list_comes_in_pages();
+    an_action_has_the_name_of_its_module();
     a_write_names_what_the_page_saw();
     learn_is_the_services();
     return 0;

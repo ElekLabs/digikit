@@ -17,21 +17,22 @@ export declare const file_midi_mappings: GenFile;
  */
 export declare type Record = Message<"mappings.Record"> & {
   /**
-   * The kind of the source in the high 4 bits, the MIDI channel from 0 in the low 4 bits.
+   * The kind of the source in the high 4 bits (1 CC, 2 NRPN, 3 note), the MIDI channel from 0 in the low 4 bits.
    *
    * @generated from field: uint32 source = 1;
    */
   source: number;
 
   /**
-   * The CC number.
+   * The CC or note number, or the NRPN number.
    *
    * @generated from field: uint32 number = 2;
    */
   number: number;
 
   /**
-   * The kind of the knob in the high 3 bits, the track in the low 5 bits (16 is the FX track).
+   * The kind of the target in the high 3 bits (1 and 2 a knob, 3 an action), the track of a knob in the low 5 bits (16 is
+   * the FX track).
    *
    * @generated from field: uint32 target = 3;
    */
@@ -98,6 +99,13 @@ export declare type Mapping = Message<"mappings.Mapping"> & {
    * @generated from field: mappings.State state = 4;
    */
   state: State;
+
+  /**
+   * For an action: the name of its module, while it is loaded.
+   *
+   * @generated from field: string module = 5;
+   */
+  module: string;
 };
 
 /**
@@ -289,6 +297,13 @@ export declare type LearnReply = Message<"mappings.LearnReply"> & {
    * @generated from field: uint32 track = 6;
    */
   track: number;
+
+  /**
+   * The source of that control, as Record.source.
+   *
+   * @generated from field: uint32 source = 7;
+   */
+  source: number;
 };
 
 /**
@@ -460,7 +475,7 @@ export declare const StageSchema: GenEnum<Stage>;
  */
 export declare const Mappings: GenService<{
   /**
-   * The mappings from the slot `first` on, 7 at most; next is the first slot of the next page, 0 when there are
+   * The mappings from the slot `first` on, 6 at most; next is the first slot of the next page, 0 when there are
    * no more. revision changes when the list can be different. A page that gets two revisions reads the list
    * again from the start.
    *

@@ -4,6 +4,7 @@
 #include <dk/core/status.h>
 #include <dk/core/text.h>
 #include <dk/platform/midi.h>
+#include <dk/platform/shortcuts.h>
 
 #include "learn_view.h"
 #include "mappings_view.h"
@@ -37,6 +38,11 @@ _Static_assert(DK_MIDI_LEARN_OFF == MAPPINGS_Stage_STAGE_OFF &&
                    DK_MIDI_LEARN_KNOB == MAPPINGS_Stage_STAGE_KNOB &&
                    DK_MIDI_LEARN_CONTROL == MAPPINGS_Stage_STAGE_CONTROL,
                "the stages of LEARN follow the enum Stage");
+
+/* The actions, read anew for each query that names one: a scratch list, not a state. */
+static const action_source actions_source = {.revision = dk_shortcuts_revision,
+                                             .list = dk_shortcuts_list};
+static action_list actions;
 
 /* A name into a text field of a reply; returns its length. */
 static uint32_t text(char *out, uint32_t capacity, const char *name)
@@ -83,11 +89,17 @@ int32_t mappings_list(dk_module_ctx *ctx, const mappings_ListRequest *request,
     if (n < 0)
         return n;
     const uint32_t count = n > (int32_t)PAGE ? PAGE : (uint32_t)n;
+    action_list_open(&actions, &actions_source);
     for (uint32_t i = 0; i < count; i++) {
         const dk_midi_mapping *m = &rows[i].mapping;
         mappings_Mapping *out = &reply->mappings[i];
         mapping_info info;
-        mapping_info_read(&rows[i], &info);
+        mapping_info_read(&rows[i], &actions, &info);
+        if (dk_midi_target_kind(m) == DK_MIDI_ACTION) {
+            const char *module = action_list_module(&actions, m->param.module);
+            if (module)
+                out->module_len = text(out->module, sizeof out->module, module);
+        }
         out->slot = rows[i].slot;
         out->has_record = 1;
         record_of(m, &out->record);
@@ -104,13 +116,14 @@ int32_t mappings_change(dk_module_ctx *ctx, const mappings_ChangeRequest *reques
                         mappings_WriteReply *reply)
 {
     (void)ctx;
-    if (request->slot >= MAPPING_SLOTS || request->number > 127 || request->channel > 15 ||
+    /* the service judges the number for the kind of the source */
+    if (request->slot >= MAPPING_SLOTS || request->number > 0xffff || request->channel > 15 ||
         request->from > 255 || request->to > 255)
         return DK_E_RANGE;
     const dk_midi_row seen = seen_of(request->slot, &request->seen);
     dk_midi_mapping wanted = seen.mapping;
     wanted.number = (uint16_t)request->number;
-    wanted.source = dk_midi_source(DK_MIDI_CC, request->channel);
+    wanted.source = dk_midi_source(dk_midi_source_kind(&seen.mapping), request->channel);
     wanted.from = (uint8_t)request->from;
     wanted.to = (uint8_t)request->to;
     reply->refusal = (int32_t)mapping_refusal_of(dk_midi_change(&seen, &wanted));
@@ -159,10 +172,12 @@ int32_t mappings_learn(dk_module_ctx *ctx, const mappings_LearnRequest *request,
     reply->refusal = (int32_t)mapping_refusal_of(state.reason);
     reply->saved = state.slot != DK_MIDI_NO_SLOT;
     reply->number = state.mapping.number;
+    reply->source = state.mapping.source;
     reply->track = dk_midi_track(&state.mapping);
     if (dk_midi_target_kind(&state.mapping) != 0) {
         mapping_info info;
-        mapping_info_name(&state.mapping, &info);
+        action_list_open(&actions, &actions_source);
+        mapping_info_name(&state.mapping, &actions, &info);
         reply->name_len = text(reply->name, sizeof reply->name, info.name);
     }
     return 0;

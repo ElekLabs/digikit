@@ -12,6 +12,8 @@
 #define IDLE_BLOCKS (3u * 1500u)
 /* 1 s of the header of the firmware after a change of the track or of the page */
 #define PAGE_BLOCKS 1500u
+/* 1 s of the name of the action before LEARN asks for its control */
+#define NAME_BLOCKS 1500u
 
 void learn_steps_reset(learn_steps *s)
 {
@@ -40,7 +42,7 @@ static void saved(learn_screen *out, const dk_midi_mapping *m)
 }
 
 learn_shows learn_steps_show(learn_steps *s, const dk_midi_learn *state, uint32_t now,
-                             int32_t track, int no_lights, learn_screen *out)
+                             int32_t track, int no_lights, const char *action, learn_screen *out)
 {
     if (state->stage == DK_MIDI_LEARN_OFF)
         return LEARN_SHOWS_NOTHING;
@@ -64,7 +66,10 @@ learn_shows learn_steps_show(learn_steps *s, const dk_midi_learn *state, uint32_
         s->since = now;
     }
     const uint32_t age = now - s->since;
-    if (state->stage == DK_MIDI_LEARN_CONTROL)
+    if (state->stage == DK_MIDI_LEARN_CONTROL && action[0] && age < NAME_BLOCKS &&
+        dk_midi_target_kind(&state->mapping) == DK_MIDI_ACTION)
+        say(out, 0, 2, action);
+    else if (state->stage == DK_MIDI_LEARN_CONTROL)
         say(out, &dk_screen_icon_move, 2, "MOVE A CONTROL");
     else if (state->reason && age < RESULT_BLOCKS)
         say(out, &dk_screen_icon_warn, 0, mapping_refusal_text(mapping_refusal_of(state->reason)));

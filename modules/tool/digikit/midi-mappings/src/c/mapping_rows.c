@@ -79,12 +79,12 @@ static void mapping_item(void *arg, uint32_t index, dk_detail_list_item *out)
     if (!find_row(r, index, &at, &rows))
         return;
     if (!at.mapping) {
-        mapping_text_group(r->heading, at.group);
+        mapping_text_group(r->heading, at.group, r->list->actions);
         out->name = r->heading;
         out->header = 1;
         return;
     }
-    mapping_info_read(at.mapping, &r->info);
+    mapping_info_read(at.mapping, r->list->actions, &r->info);
     out->name = r->info.name;
     out->state = mapping_text_state(r->info.state);
     if (at.mapping->state == DK_MIDI_UNKNOWN)
@@ -125,7 +125,7 @@ dk_detail_list_view mapping_rows_view(mapping_rows *r, uint32_t cursor)
     view.arg = r;
     view.item = mapping_item;
     if (found) {
-        mapping_text_group(r->group, at.group);
+        mapping_text_group(r->group, at.group, r->list->actions);
         view.group = r->group;
     }
     view.narrowed = r->only != MAPPING_ALL_GROUPS;

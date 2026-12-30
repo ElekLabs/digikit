@@ -1,9 +1,11 @@
 /* mapping_list: see mapping_list.h. */
 #include "mapping_list.h"
 
-static uint32_t key_of(const dk_midi_row *row)
+/* whether `a` comes after `b` */
+static int after(const dk_midi_row *a, const dk_midi_row *b)
 {
-    return mapping_group(row) << 8 | row->slot;
+    const uint32_t ga = mapping_group(a), gb = mapping_group(b);
+    return ga > gb || (ga == gb && a->slot > b->slot);
 }
 
 /* the rows come in slot order: an insertion sort by group is short and keeps that order */
@@ -12,7 +14,7 @@ static void sort(mapping_list *l)
     for (uint32_t i = 1; i < l->count; i++) {
         const dk_midi_row row = l->row[i];
         uint32_t at = i;
-        for (; at && key_of(&l->row[at - 1]) > key_of(&row); at--)
+        for (; at && after(&l->row[at - 1], &row); at--)
             l->row[at] = l->row[at - 1];
         l->row[at] = row;
     }
@@ -32,15 +34,17 @@ static void read(mapping_list *l)
 
 int mapping_list_poll(mapping_list *l)
 {
-    if (l->source->revision() == l->revision)
+    const int names = action_list_poll(l->actions);
+    if (l->source->revision() == l->revision && !names)
         return 0;
     read(l);
     return 1;
 }
 
-void mapping_list_open(mapping_list *l, const mapping_source *source)
+void mapping_list_open(mapping_list *l, const mapping_source *source, action_list *actions)
 {
     l->source = source;
+    l->actions = actions;
     l->count = 0;
     read(l);
 }

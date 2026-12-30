@@ -9,6 +9,22 @@ export const trackName = (track: number) => (track === FX_TRACK ? 'FX' : `Track 
 // the record's fields hold two values each (dk_midi_mapping)
 export const trackOf = (record: Pick<SavedRecord, 'target'> | undefined) => (record?.target ?? 0) & 0x1f;
 export const channelOf = (record: Pick<SavedRecord, 'source'> | undefined) => (record?.source ?? 0) & 0xf;
+export const kindOf = (record: Pick<SavedRecord, 'source'> | undefined) => (record?.source ?? 0) >> 4;
+export const isAction = (record: Pick<SavedRecord, 'target'> | undefined) => (record?.target ?? 0) >> 5 === 3;
+
+/** The kinds of a source (DK_MIDI_*). */
+export const NRPN = 2;
+export const NOTE = 3;
+
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+/** "CC 74", "NRPN 1:20" or "Note C5"; note 60 is C5, as on the instrument. */
+export function controlText(source: number, number: number): string {
+  const kind = source >> 4;
+  if (kind === NRPN) return `NRPN ${number >> 7}:${number & 0x7f}`;
+  if (kind === NOTE) return `Note ${NOTES[number % 12]}${Math.floor(number / 12)}`;
+  return `CC ${number}`;
+}
 
 /**
  * Which mapping a slot holds: its knob and its source. A row lasts as long as this does, so its open form and its error do not move to a different mapping.
@@ -19,19 +35,21 @@ export const identityOf = (mapping: Pick<Mapping, 'slot' | 'record'>) => {
   return [mapping.slot, record?.source, record?.number, record?.target, record?.code, record?.module, record?.item].join(' ');
 };
 
-/** The mappings by group, in the order of the device's screen: by track, FX after the tracks, unusable records last. */
+/** The mappings by group, in the order of the device's screen: by track, FX after the tracks, the modules of actions, unusable records last. */
 export function trackGroups(mappings: readonly Mapping[]): { title: string; slots: number[] }[] {
-  const order = (m: Mapping) => (m.state === State.UNUSABLE ? FX_TRACK + 1 : trackOf(m.record));
-  const groups = new Map<number, number[]>();
+  const order = (m: Mapping) => (m.state === State.UNUSABLE ? 0x2_0000_0000 : isAction(m.record) ? 0x1_0000_0000 + (m.record?.module ?? 0) : trackOf(m.record));
+  const groups = new Map<number, { title: string; slots: number[] }>();
   for (const mapping of mappings.toSorted((a, b) => order(a) - order(b) || a.slot - b.slot)) {
-    const slots = groups.get(order(mapping));
-    if (slots) slots.push(mapping.slot);
-    else groups.set(order(mapping), [mapping.slot]);
+    const key = order(mapping);
+    const title = key >= 0x2_0000_0000 ? 'Unknown' : key >= 0x1_0000_0000 ? mapping.module || 'Not loaded' : trackName(key);
+    const group = groups.get(key);
+    if (group) group.slots.push(mapping.slot);
+    else groups.set(key, { title, slots: [mapping.slot] });
   }
-  return [...groups].map(([group, slots]) => ({ title: group > FX_TRACK ? 'Unknown' : trackName(group), slots }));
+  return [...groups.values()];
 }
 
-export const sourceText = (record: SavedRecord | undefined) => `CC ${record?.number ?? 0}, channel ${channelOf(record) + 1}`;
+export const sourceText = (record: SavedRecord | undefined) => `${controlText(record?.source ?? 0x10, record?.number ?? 0)}, channel ${channelOf(record) + 1}`;
 
 const states: Record<State, string> = {
   [State.WORKS]: '',
@@ -84,6 +102,6 @@ export function learnText(learn: LearnReply): string[] {
       ? [`Step 2 of 2: move a control on your controller. Knob: ${knob}, ${trackName(learn.track)}.`]
       : ['Step 1 of 2: press a knob on the instrument.'];
   if (learn.refusal !== Refusal.NONE) lines.push(refusalText(learn.refusal));
-  else if (learn.saved) lines.push(`CC ${learn.number} saved for ${knob}.`);
+  else if (learn.saved) lines.push(`${controlText(learn.source, learn.number)} saved for ${knob}.`);
   return lines;
 }
