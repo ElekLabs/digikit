@@ -1,42 +1,33 @@
 # Update digikit without a flash
 
-Status: agreed with Em 2026-12-30, being built. Read from the code; the emulator run of a 0.21.8 package on a 0.21.7 core was made by hand.
+Status: agreed with Em 2026-12-30; the rule was changed 2026-12-31 after review.
 
-**Problem.** digikit is a small flashed core and a system package on the card. The core and the package already have a versioned boundary: a newer package runs on an older core as long as that core has every function the package needs. But the Workbench compares versions with the ones the CORE reports. So each new version number asks for a flash, also when the flashed part did not change.
+**Problem.** digikit is a small flashed core and a system package on the card. The Workbench compared versions with the ones the CORE reports, so each new version number asked for a flash, also when the flashed part did not change.
 
-**Rule.** The core and the package have a versioned boundary, the resident table, and stage 1 checks it at boot: the same major, and a minor at least the one the package was built against. The host runs the same function. An update needs a flash when:
+**Rule.** A core is named by its content, and a package lists the cores it runs on. Is the device's core in the list of the package that is to be installed? Yes: install. No, or not known: flash needed. No version is compared and no counter is kept. Stage 1 still checks the resident table version at boot, as the device's own safety net.
 
-- that check fails for the core on the device; or
-- the core's **revision** is lower than the package needs. The revision says what the table cannot: a change of a patched site, a hook or a flashed table that the package relies on. It rises with each such change, so two cores of one version are told apart.
+**The name** (`patchkit::core_name`) is a digest over what the release's standard `device` patch set flashes on a stock firmware: each written site with address and bytes, the DSP image and the flashed objects, without the identity record. A place in our own new memory counts as the symbol it names, so that a release, which moves functions, keeps the name; a stock address counts as it is, so that a wrong port gives another name. patchkit writes the 8 bytes into the core's identity record (`DKRT_IDENTITY`), and INFO ends with them (capability `CORE_IDENTITY`). A core of release 0.21.7 has no record: the lists name it `0.21.7` (commit f571a1c591, proven on the emulator).
 
-The oldest core known in use is commit f571a1c591 (0.21.7). On the emulator its image runs today's package and services: debug, remote, freqshift, fx and project load, with no fault, although ef3aadb645 (same version) has since changed the service ABI that a core reports. That change is on the package's side of the boundary only; nothing flashed changed, and the table is 5.13 on both.
+**The name does not cover** a user's content modules, the Firmware page's options (custom boot screen) or the emulator's patch set: all of them report the release's name. So none of these devices is asked for a flash without need. The other side: a package cannot ask for an option.
 
-A core without the identity record (up to 0.21.7) reports neither. Its table comes from a list of releases in the rule; a release that is not in the list needs a flash. There is no flash floor by version: the list and the revision say the same, and one list is enough. There is no "offered" flash: nothing needs it yet.
-
-The table version and the revision that a package needs travel in its envelope, so the tool that installs it decides by the package. An unknown core, or a package without them, needs a flash.
+**The list** is `[cores.DEVICE]` of `sdk/decl/runtime.toml` and travels in the package's envelope. The build fails when today's core is not in it, until it is declared: `still-runs` (the core is added) or `needs-this-core` (the list starts anew). Two branches that merge build a third core, which must be declared again. An older package does not list a newer core, so a downgrade asks for a flash too. A machine with no stock firmware (CI) cannot name a core: it compares a hash of the flashed part's inputs, which fails the build and decides nothing on a host.
 
 **Parts**
 
 | Owner | What |
 | --- | --- |
 | install plan (`patchkit-module` syspkg/install_plan.rs) | the one rule; used by the Workbench on the desktop and in the browser and by the command line |
-| system package | its identity (version, service ABI, table version) at the end of a MODULES reply, asked for with bit 2 of the request's flags. An older package ignores the bit: then INFO holds, since both were installed together. It is not a command of its own because the 6-bit command space is full |
-| package envelope | what the package needs: the table version and, per device, the revision |
-| resident core | one record, `DKRT_IDENTITY` (version, service ABI, revision, table version), read from memory and never folded into code. INFO ends with revision and table (capability `CORE_IDENTITY`). Cores in the field do not have it and need no flash for it |
-| `sdk/decl/runtime.toml` | per device: the revision, and the hashes of the flashed inputs and images |
-| host: one `deviceRuntime()` | the version and ABI that modules and services are judged by: the package's. Replaces the comparisons in host-library, transfer-backend, build-view, live-modules and boot-monitor |
+| system package | its version and service ABI at the end of a MODULES reply (bit 2 of the request's flags). An older package ignores the bit: then INFO holds, since both were installed together |
+| host: `deviceRuntime()` | the version and ABI that modules and services are judged by: the package's. In safe mode with no package to ask they are not known, and nothing is judged |
 
-**A change of the flashed part cannot be forgotten.** The build compares two hashes with the recorded ones: of the inputs (every machine), and of the sites that the patch writes in each stock image (where the firmware is). When one differs, the build fails until the change is declared:
+**Proof.** The rule over listed and unlisted cores (unit). On the emulator (`packages/patchkit-module/tests/update`): the image of the oldest listed core (`tools/nx/oldest-core-image.mjs`) with today's package and services.
 
-| Declared | Meaning | What a user sees |
-| --- | --- | --- |
-| `needed` | the revision rises; older cores cannot run the package | a flash is needed |
-| `silent`, with a reason | the package runs on an older core | nothing |
+**The limit of that proof.** The test runs when the list or the rule changes, which every change of the flashed part does, because the build demands a declaration. A change of the package alone does not run it: what protects there is the table check at boot (the minor version and the size of each group, so also a package that uses an entry newer than its stated minimum is refused: `runtime/core` resident tests).
 
-Nothing declared: the build fails. A second check builds the runtime once as another release and compares everything outside the record. `silent` is to be proven by a test that boots the oldest core with today's package (**not built yet**).
+**Releases without the record.** The lists hold 0.21.7 only. The branch feat/fx-smooth may ship 0.21.8 without the record: whoever merges second adds `0.21.8` to the lists.
 
-**Order of an update.** Read the old package and keep a copy on the computer; services, then package, each verified; one restart. A break in between leaves the old package with some new services: these are refused, and running the update again completes it. If the new package does not start, the core still answers; the Workbench offers to put the old package and services back.
+**Mac and Linux** build the same name: MACLINUX.
 
-**Tests.** The rule over a table of core and package versions (unit). On the emulator: an image with the core of the floor and the package of today, all modules selected before are selected and loaded after; the same with a break after the first service. This pair runs in the device gate when the flashed part, the package's boundary or the floor changes.
+**Not built yet.** The Workbench keeps no copy of the old package, does not install services and package as one update with one restart, and does not offer to put the old ones back. A break between the services and the package leaves services that the old package refuses; installing again completes it.
 
-**Not covered.** A package that needs a new function of the core still needs a flash; the "one flash" step of the plan makes these rare.
+**Not covered.** A package that needs a new function of the core still needs a flash.

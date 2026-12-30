@@ -551,51 +551,49 @@ pnpm dev                                # the gallery at /patch: patch in the br
 
 ## When the flashed part changes
 
-An update of digikit needs a flash only when the flashed core on the device cannot run the new system package
-([design](design/update-without-flash.md)). The core and the package compare resident table versions, as stage 1 does
-at boot. What the table cannot say (a patched site, a hook, a flashed table) is the **core revision**: a number in
-the core's identity record (`DKRT_IDENTITY`, `runtime/core/src/rs/src/build_identity.rs`) that rises with each such
-change.
-
-Each device has a record, `[flash.DEVICE]` in `sdk/decl/runtime.toml`, with the revision that today's package needs
-and two hashes of the flashed part:
-
-- `hash`, of its inputs: the objects without the identity record, what the `module.toml` files say, and the port
-  anchors that they name. CI checks this one: it has no firmware.
-- `images`, one per port: every site that the `device` patch set writes in the stock firmware. Checked where the stock
-  `.syx` is in `firmware/`.
+An update of digikit needs a flash only when the flashed core on the device is not in the list of the new system
+package ([design](design/update-without-flash.md)). A core is named by its content, so a change of anything that is
+flashed (patchkit's own site writers too) gives it a new name. Each device has a record, `[cores.DEVICE]` in
+`sdk/decl/runtime.toml`: the listed `cores`, the commit of the `oldest` one, and a `hash` of the flashed part's inputs
+for a machine with no stock firmware (CI).
 
 ```sh
-mise run size:budget                               # builds the objects
-pnpm nx:pilot run workspace:flash-floor            # "flash-floor: the flashed part matches its record"
+mise run cores:check       # "core-list: the flashed part matches its record"
 ```
 
-When the check fails, say what the change means for a device that has the older core. Run this with the stock
-firmware of each recorded port in `firmware/`.
+When it fails, say what the change means for a device that has an older core. Run this with the stock firmware of
+each port in `firmware/`, and commit the record.
 
 ```sh
-F="dist/patchkit-tools/patchkit-tools --root . flash-floor declare"
-$F needed                  # the new package needs it: older cores need a flash
-$F silent "REASON"         # the package runs without it: no flash
-mise run gen:modules       # after `needed`: the next core reports the new revision
+mise run cores:declare still-runs "REASON"   # the package runs on the listed cores too: the new one is added
+mise run cores:declare needs-this-core       # older cores need a flash: the list starts anew (commit the change first)
 ```
 
-Commit the changed files. If a merge changes the records on both sides and one side is `needed`, declare `needed`
-again. A new resident table version needs no declaration of its own for the rule (the versions are compared), but
-the changed core is declared as any other. Declare `silent` only when today's package and services behave correctly on
-an older core: prove it on the emulator, with an image of that core, then today's package and services with
-`wb store put`.
+Declare `still-runs` only when today's package and services behave correctly on the older cores; the test below proves
+it for the oldest. A merge of two branches builds a third core: declare the merged state again.
 
-The resident code must read the version, the service ABI, the revision and the table version from the identity record
-only. This proof builds the runtime as another release and checks the records again (CI runs it in the object build of
-a pull request):
+The resident code must read the version, the service ABI and the core's name from the identity record only. This proof
+builds the runtime as another release and checks the records again (CI runs it in the object build of a pull request):
 
 ```sh
-pnpm nx:pilot run workspace:flash-floor-proof      # "... only in the identity record"
+pnpm nx:pilot run workspace:core-list-proof      # "... only in the identity record"
 ```
 
-The system package carries what it needs in its envelope, so an older Workbench or command line decides by the
-package. A package without it needs a flash.
+The system package carries the list in its envelope, so an older Workbench or command line decides by the package. A
+package without it needs a flash.
+
+### The oldest core image
+
+`tools/nx/oldest-core-image.mjs` makes the stock firmware with the core of the `oldest` commit, in a throwaway
+worktree, and keeps it in `out/oldest-core/` (inputs: the commit, the stock image's hash).
+
+```sh
+pnpm nx:pilot run workspace:oldest-core-image    # "oldest core image: dn2, dt2 in dist/bytes/oldest-core/"
+```
+
+A first build takes about a minute (52 s with the compiled crates cached); a stored one is a copy. `needs-this-core` stores the image of its commit at once.
+The commit must stay reachable: a rebase of it after the declaration loses the image. The device tests that boot it
+set `"oldestCoreImage": true` in their record.
 
 ## The WebAssembly module toolchain
 
