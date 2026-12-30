@@ -52,50 +52,51 @@
       "tools/sharc_dev/sharc_transpile/**",
       "tools/sharc_dev/sharc_transpile_infer.py",
       "tools/sharc_dev/sharc_rsgen.py",
-      "config/emulator.json"
+      "config/emulator.json",
+      "tools/emulator/**",
+      "tools/devtools/verify_build.py",
+      "tools/devtools/core_store.py",
+      "tools/devtools/pgo/**",
+      "Cargo.toml",
+      "rust-toolchain*"
     ],
     "packages/emulator/tests/firmware/card": [
-      "tools/emulator/card_check.py",
       "tools/firmware/plusdrive_check.py",
       "tools/control/{digi_client,emu_session}.py",
-      "tests/scenarios/dn2.json"
+      "tests/scenarios/dn2.json",
+      "tools/devtools/render_cache.py"
     ],
     "packages/emulator/tests/firmware/dt2-tone": [
-      "tools/emulator/dt2_sample_check.py",
       "tests/scenarios/dn2.json",
-      "tests/scenarios/dt2.json"
+      "tests/scenarios/dt2.json",
+      "tools/devtools/render_cache.py"
     ],
     "packages/emulator/tests/firmware/fx-dn2": [
       "tests/regression/scenarios/{fx-track,fx-send}-oracles.test.ts",
       "tests/regression/scenarios/dn2-sendfx.ts",
       "tests/regression/scenarios/fx-support.ts",
       "tests/regression/scenarios/dn2-trackfx.ts",
-      "tools/emulator/coupled.py",
-      "tools/emulator/fxcheck.py",
-      "tools/emulator/audiocheck.py",
       "tools/devtools/fx_tier.py",
       "tests/regression/{vitest.config,vitest.include,setup-temp,file-temp}.ts",
       "tests/scenarios/dn2.json",
-      "tests/scenarios/dn2-fx.json"
+      "tests/scenarios/dn2-fx.json",
+      "tools/devtools/render_cache.py"
     ],
     "packages/emulator/tests/firmware/fx-dt2": [
       "tests/regression/scenarios/fx-send-track-oracles.test.ts",
       "tests/regression/scenarios/{dt2-trackfx,dt2-sendfx}.ts",
-      "tools/emulator/dt2_sample_check.py",
       "tests/scenarios/dt2.json",
       "tests/regression/scenarios/fx-support.ts",
       "tests/regression/scenarios/dn2-trackfx.ts",
-      "tools/emulator/coupled.py",
-      "tools/emulator/fxcheck.py",
-      "tools/emulator/audiocheck.py",
       "tools/devtools/fx_tier.py",
       "tests/regression/{vitest.config,vitest.include,setup-temp,file-temp}.ts",
       "tests/scenarios/dn2.json",
-      "tests/scenarios/dn2-fx.json"
+      "tests/scenarios/dn2-fx.json",
+      "tools/devtools/render_cache.py"
     ],
     "packages/emulator/tests/firmware/pins": [
-      "tools/emulator/coupled.py",
-      "tests/scenarios/dn2.json"
+      "tests/scenarios/dn2.json",
+      "tools/devtools/render_cache.py"
     ],
     "packages/emulator/tests/firmware/stock": [
       "tests/regression/dt2/**",
@@ -105,11 +106,11 @@
       "tests/regression/{vitest.config,vitest.include,setup-temp,file-temp}.ts"
     ],
     "tests/patchkit/smoke": [
-      "tools/patchkit/pk_harness.py",
+      "tools/patchkit/**",
       "tools/control/{digi_client,emu_session}.py",
-      "tools/emulator/card_check.py",
       "{runtime,tests/fixtures/modules}/**/tests/smoke.toml",
-      "tests/scenarios/dn2.json"
+      "tests/scenarios/dn2.json",
+      "tools/devtools/render_cache.py"
     ]
   },
   "shared": [
