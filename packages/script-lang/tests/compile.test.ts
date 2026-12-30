@@ -51,3 +51,16 @@ describe('compile: the limits of a run', () => {
     ]);
   });
 });
+
+describe('compile: the result', () => {
+  it('has the params of the script, in the order that a run takes their values', () => {
+    const result = compile(inGenerate('', 'param keep 0..100 = 75;\nparam extra 0..8 = 2;\n'));
+    expect(result).toMatchObject({
+      ok: true,
+      params: [
+        { name: 'keep', min: 0, max: 100, def: 75 },
+        { name: 'extra', min: 0, max: 8, def: 2 },
+      ],
+    });
+  });
+});

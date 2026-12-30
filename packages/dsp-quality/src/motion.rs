@@ -16,16 +16,30 @@ pub use path::ParameterPath;
 pub(crate) use row::Row;
 pub(crate) use run::{Plan, Take, run, take};
 
+use crate::plan::{Case, MoveCase, TestPlan};
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What a recorder needs to move a knob as the rig does, as JSON: the number of 32-sample blocks of the course, the encoder events
 /// of a turning hand and the value to send over MIDI in each millisecond.
-pub fn recording_course() -> serde_json::Value {
-    let course = Course::continuous(true);
-    serde_json::json!({
+pub fn recording_course(plans: &[TestPlan]) -> Result<serde_json::Value, String> {
+    let course = Course::of(&stock_case(plans)?.course)?;
+    Ok(serde_json::json!({
         "blocks": course.blocks(),
         "turns": panel::turns(&course),
         "midi": wire::values(&course),
-    })
+    }))
+}
+
+/// The movement of the plan of a stock knob (`suite::stock`).
+pub(crate) fn stock_case(plans: &[TestPlan]) -> Result<&MoveCase, String> {
+    plans
+        .iter()
+        .flat_map(|plan| &plan.cases)
+        .find_map(|case| match case {
+            Case::Move(case) => Some(case),
+            _ => None,
+        })
+        .ok_or_else(|| "The test plan moves no knob.".into())
 }

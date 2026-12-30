@@ -7,6 +7,7 @@ mod format;
 mod judge;
 mod level;
 mod measurement;
+mod module_test;
 mod outcome;
 mod plot;
 mod reference;
@@ -17,14 +18,17 @@ mod verdict;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use collapse::collapse;
-pub(crate) use expectation::{Expectation, Expectations};
+pub(crate) use expectation::{Exempt, Expectation, Expectations};
 pub use format::{Look, emit, read_set};
-pub(crate) use judge::judge;
+pub(crate) use judge::judged;
+pub(crate) use level::Level;
 pub(crate) use measurement::{Measurement, State, of_conformance, of_reading, of_row};
+pub(crate) use module_test::TestResult;
 pub(crate) use outcome::Status;
 pub(crate) use plot::{Plot, fault_plot, sound_plot};
 pub(crate) use reference::Reference;
 pub use report::{Report, ReportSet};
 pub use text::text;
 pub(crate) use verdict::Verdict;
+#[cfg(test)]
+pub(crate) use {collapse::collapse, judge::judge};

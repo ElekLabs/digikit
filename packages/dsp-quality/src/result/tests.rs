@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use super::{
-    Expectations, Look, Measurement, Reference, ReportSet, State, Status, Verdict, collapse, emit,
-    judge,
+    Expectations, Look, Measurement, Reference, ReportSet, State, Status, TestResult, Verdict,
+    collapse, emit, judge, judged,
     level::Level,
     measurement::Test,
     of_conformance,
@@ -16,7 +16,7 @@ fn expectations() -> Expectations {
         {"id": "safe", "test": "conformance", "level": "Safe", "atMost": 0, "limit": "0"},
         {"id": "dip", "test": "knob-movement", "check": "Dropout", "level": "Clean", "atLeast": -20, "limit": "-20"},
         {"id": "click", "test": "knob-movement", "check": "Click", "level": "Smooth", "atMost": -30, "limit": "-30",
-         "provisional": true, "noReference": ["start"], "exempt": [{"module": "m", "knob": "crush", "reason": "wanted"}]},
+         "provisional": true, "noReference": ["start"], "exempt": [{"module": "m", "parameter": "crush", "reason": "wanted"}]},
     ]}))
     .unwrap()
 }
@@ -206,7 +206,7 @@ fn one_outcome_for_each_check_and_knob_with_the_worst_failure_first() {
         .enumerate()
         .map(|(source, outcome)| Candidate {
             outcome,
-            source,
+            source: Some(source),
             device: "dn2".into(),
         })
         .collect(),
@@ -350,4 +350,28 @@ fn a_page_holds_the_data_and_only_a_theme_id_goes_into_it() {
         palette: "lavender",
     };
     assert!(emit(&set, Format::Html, Some(template), bad).is_err());
+}
+
+#[test]
+fn a_case_passes_only_when_every_bound_of_it_was_measured_and_passed() {
+    let bounds: Expectations = serde_json::from_value(json!({"expectations": [
+        {"id": "clipping", "test": "module-check", "check": "Clipping", "level": "Clean", "atMost": 0, "limit": "0"},
+        {"id": "stereo", "test": "module-check", "check": "Stereo", "level": "Clean", "atMost": 3, "limit": "3"},
+    ]}))
+    .unwrap();
+    let mut clipping = measurement("Clipping", "", State::Measured, 0.0);
+    (clipping.test, clipping.knob) = (Test::ModuleCheck, None);
+    let (status, notes) = TestResult::bounded("m", &[clipping.clone()], &bounds, Some("a machine"));
+    assert_eq!(status, Status::NotJudged);
+    assert_eq!(notes, ["Stereo: not measured for a machine"]);
+    // the levels of the baseline take the same outcomes
+    let outcomes: Vec<_> = judged("m", &[clipping], &bounds, None)
+        .into_iter()
+        .map(|c| c.outcome)
+        .collect();
+    let clean = &Verdict::of(&outcomes, &bounds, true).levels[1];
+    assert_eq!(
+        (clean.status, clean.passed, clean.not_judged),
+        (Status::NotJudged, 1, 1)
+    );
 }

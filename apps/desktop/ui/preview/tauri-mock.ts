@@ -94,6 +94,10 @@ export async function invoke<T>(
       return (dspBaseline.modules() ?? [{ id: 'acme/send-effect', name: 'Send Effect' }]) as T;
     case 'dsp_baseline_load':
       return (await dspBaseline.load(text(a.module))) as T;
+    case 'dsp_baseline_digest':
+      return (await dspBaseline.digest()) as T;
+    case 'dsp_baseline_declare':
+      return [] as T;
     case 'dsp_baseline_run':
       return (await dspBaseline.run(text(a.module), a.progress as { onmessage(step: unknown): void })) as T;
     case 'dsp_baseline_cancel':

@@ -1,5 +1,5 @@
 // The JavaScript side of the interpreter's wasm build (packages/script-vm/wasm).
-// lib.rs there describes the buffer. The tests use it, and the editor preview will.
+// lib.rs there describes the buffer.
 import { ERRORS } from './gen/errors.ts';
 import { MASK_BYTES, MAX_BYTES, MAX_LIST, MAX_PARAMS } from './gen/limits.ts';
 
@@ -28,7 +28,8 @@ interface Exports {
   sv_run(pass: number, length: number, track: number, params: number): number;
 }
 
-const bits = (steps = ''): Uint8Array => {
+/** The step mask of a string of `x` and `.`: bit `step % 8` of byte `step / 8`. */
+export const maskOf = (steps = ''): Uint8Array => {
   const mask = new Uint8Array(MASK_BYTES);
   [...steps].forEach((c, s) => {
     if (c === 'x') mask[s >> 3]! |= 1 << (s & 7);
@@ -36,7 +37,9 @@ const bits = (steps = ''): Uint8Array => {
   return mask;
 };
 
-/** One interpreter in its own wasm instance. */
+export type ScriptVm = Awaited<ReturnType<typeof scriptVm>>;
+
+/** One interpreter in its own wasm instance, from the bytes of the module. */
 export async function scriptVm(wasm: BufferSource) {
   const { instance } = await WebAssembly.instantiate(wasm);
   const vm = instance.exports as unknown as Exports;
@@ -62,8 +65,8 @@ export async function scriptVm(wasm: BufferSource) {
       const buffer = io();
       const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
       for (let i = 0; i < MAX_PARAMS; i++) view.setInt32(4 * i, params[i] ?? 0, true);
-      buffer.set(bits(trigs), 4 * MAX_PARAMS);
-      buffer.set(bits(previous), 4 * MAX_PARAMS + MASK_BYTES);
+      buffer.set(maskOf(trigs), 4 * MAX_PARAMS);
+      buffer.set(maskOf(previous), 4 * MAX_PARAMS + MASK_BYTES);
       const error = refusal(vm.sv_run(pass, length, track, params.length));
       if (error !== null) return { error };
       const out = io();

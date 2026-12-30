@@ -19,6 +19,15 @@ pub(crate) struct LevelVerdict {
     pub(crate) provisional: bool,
 }
 
+/// The status of checks none of which failed.
+pub(super) fn unfailed(passed: usize, not_judged: usize, complete: bool) -> Status {
+    if passed > 0 && not_judged == 0 && complete {
+        Status::Pass
+    } else {
+        Status::NotJudged
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Verdict {
     pub(crate) levels: Vec<LevelVerdict>,
@@ -46,10 +55,8 @@ impl Verdict {
                     Status::Fail
                 } else if !declared {
                     Status::NotDeclared
-                } else if passed > 0 && not_judged == 0 && complete {
-                    Status::Pass
                 } else {
-                    Status::NotJudged
+                    unfailed(passed, not_judged, complete)
                 };
                 LevelVerdict {
                     level,

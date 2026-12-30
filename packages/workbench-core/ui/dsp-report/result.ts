@@ -39,6 +39,16 @@ export interface Plot {
   players: { label: string; src: string }[];
 }
 
+/** One case of a module's own test file. It belongs to no level. */
+export interface TestResult {
+  test: string;
+  name: string;
+  device: string;
+  status: 'pass' | 'fail' | 'notJudged';
+  /** Why it failed or was not judged. */
+  notes: string[];
+}
+
 export interface Report {
   module: string;
   name: string;
@@ -55,6 +65,8 @@ export interface Report {
   reference: Partial<Record<string, number | null>>;
   plots: Record<string, Plot>;
   notRun: string[];
+  /** Absent in a result made before module tests. */
+  tests?: TestResult[];
 }
 
 export interface ReportSet {

@@ -1,0 +1,95 @@
+/* The Script tab. Two columns, or one column on a narrow page. */
+.mt-script-tab {
+  container-type: inline-size;
+}
+.mt-script {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
+  align-items: start;
+  gap: 16px 24px;
+  padding: 12px 0;
+}
+@container (max-width: 56rem) {
+  .mt-script {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.mt-write,
+.mt-preview {
+  display: grid;
+  /* a long line of the script scrolls in the editor and does not widen the column */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.mt-problems ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mt-problems li {
+  border-top: 1px solid var(--shell-divider);
+}
+.mt-problems li:last-child {
+  border-bottom: 1px solid var(--shell-divider);
+}
+.mt-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.mt-problem:hover {
+  background: var(--panel-2);
+}
+.mt-problem:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.mt-severity {
+  font-weight: 600;
+}
+.mt-severity.error {
+  color: var(--bad);
+}
+.mt-severity.warning {
+  color: var(--warn);
+}
+.mt-where {
+  color: var(--ink-3);
+}
+.mt-message {
+  flex: 1 1 14rem;
+}
+.mt-field {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.mt-label {
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.mt-cell.rests {
+  border-color: var(--action);
+  background: transparent;
+}
+.mt-old {
+  opacity: 0.45;
+}
+
+.mt-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

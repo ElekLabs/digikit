@@ -1,8 +1,20 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/mantra",
-  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer", "script-vm"],
+  "implicitDependencies": ["@digi/script-lang", "core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer", "script-vm"],
   "targets": {
+    "page-bundle": {
+      "dependsOn": ["...", { "projects": ["script-vm-wasm"], "target": "wasm" }],
+      "inputs": [
+        "...",
+        "{workspaceRoot}/packages/script-lang/src/**/*",
+        "{workspaceRoot}/packages/script-lang/package.json",
+        { "dependentTasksOutputFiles": "dist/script-vm-wasm/**/*.wasm", "transitive": false }
+      ]
+    },
+    "test-host": {
+      "inputs": ["...", "{workspaceRoot}/packages/script-lang/src/**/*", "{workspaceRoot}/packages/script-lang/package.json"]
+    },
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,

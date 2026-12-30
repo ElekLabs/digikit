@@ -46,6 +46,7 @@ impl MachineSubject {
                     } else {
                         p.id.clone()
                     },
+                    short: None,
                     lo,
                     hi,
                     default: f64::from(p.default),
@@ -70,6 +71,10 @@ impl Subject for MachineSubject {
 
     fn knobs(&self) -> &[Knob] {
         &self.knobs
+    }
+
+    fn plays_samples(&self) -> bool {
+        self.spec.sample_records.is_some()
     }
 
     fn stimuli(&self) -> &[Stimulus] {

@@ -4,19 +4,35 @@ import { batch, createSignal } from 'solid-js';
 import { errorText } from '@digi/error-text';
 import { SCHEMA, type Outcome, type Report, type ReportSet } from '@digi/workbench-core/ui/dsp-report/result.ts';
 import type { DspBaselineHost, DspBaselineProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import type { Planner } from './planner';
+
+/** A job that goes on: it declares the module, then runs its plans. */
+export interface BaselineJob {
+  phase: 'declaring' | 'running' | 'cancelling';
+  module: string;
+  job: string;
+  progress?: DspBaselineProgress;
+}
 
 export type BaselineRun =
   | { phase: 'idle' }
-  | { phase: 'running'; module: string; progress?: DspBaselineProgress; cancelling?: boolean }
+  | BaselineJob
   | { phase: 'done'; module: string }
   | { phase: 'failed'; module: string; message: string }
   | { phase: 'cancelled'; module: string };
+
+/** The job of a run; undefined when none goes on. */
+export const jobOf = (run: BaselineRun): BaselineJob | undefined =>
+  run.phase === 'declaring' || run.phase === 'running' || run.phase === 'cancelling' ? run : undefined;
+
+/** How a shown result compares with the module as it is now. */
+export type Freshness = { state: 'current' | 'outdated' } | { state: 'unknown'; why: string };
 
 export interface ShownResult {
   report: Report;
   /** The file it came as, which an export writes out again. */
   json: string;
-  outdated: boolean;
+  freshness: Freshness;
   /** The name of a file the user opened: the stored result does not replace it. */
   file?: string;
 }
@@ -36,7 +52,11 @@ export const exportName = (report: Report) =>
     .filter(Boolean)
     .join('-');
 
-export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: string; palette: string }) {
+export function createBaselineRuns(
+  port: DspBaselineHost,
+  look: () => { theme: string; palette: string },
+  plan: Planner,
+) {
   const [run, setRun] = createSignal<BaselineRun>({ phase: 'idle' });
   const [results, setResults] = createSignal(new Map<string, ShownResult>());
   const [open, setOpen] = createSignal<{ module: string; outcome: Outcome }>();
@@ -69,19 +89,35 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
       setOpen((held) => (held?.module === module ? undefined : held));
     });
 
-  /** Reads the stored result of a module, and whether the module changed since it. */
+  /** Whether a run now would play or measure something else than the run of this report did. */
+  async function compare(module: string, report: Report): Promise<Freshness> {
+    try {
+      const declared = await port.declare(module, report.quick);
+      const why = declared.find((one) => one.error)?.error;
+      if (why) return { state: 'unknown', why };
+      const digest = await port.digest(module, plan(declared, report.quick));
+      return { state: digest === report.digest ? 'current' : 'outdated' };
+    } catch (cause) {
+      return { state: 'unknown', why: errorText(cause) };
+    }
+  }
+
+  /** Reads the stored result of a module, and compares it with the module. */
   async function load(module: string) {
     setNotice('');
-    if (results().get(module)?.file) return;
+    const before = results().get(module);
+    if (before?.file) return;
     try {
-      const stored = await port.load(module);
-      if (!stored) return;
-      const shown = results().get(module);
-      if (shown?.json !== stored.json)
-        keep(module, { report: parseResult(stored.json, module), json: stored.json, outdated: stored.outdated });
+      const json = await port.load(module);
+      if (!json) return;
       // the same result keeps its report, and with it the open failure
-      else if (shown.outdated !== stored.outdated)
-        setResults((held) => new Map(held).set(module, { ...shown, outdated: stored.outdated }));
+      const report = before?.json === json ? before.report : parseResult(json, module);
+      const freshness = await compare(module, report);
+      // a run or an opened file came while this one was read
+      if (results().get(module) !== before) return;
+      if (before?.json !== json) keep(module, { report, json, freshness });
+      else if (JSON.stringify(before.freshness) !== JSON.stringify(freshness))
+        setResults((held) => new Map(held).set(module, { ...before, freshness }));
     } catch (cause) {
       failed('The stored result did not open', cause);
     }
@@ -108,27 +144,43 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
       return load(module);
     },
 
+    /** Declares the module and runs its plans as one job. */
     async start(module: string, quick: boolean) {
-      if (run().phase === 'running') return;
+      if (jobOf(run())) return;
+      const job = crypto.randomUUID();
+      // read after each await: a cancel changes it meanwhile
+      const cancelling = () => jobOf(run())?.phase === 'cancelling';
       setNotice('');
-      setRun({ phase: 'running', module });
+      setRun({ phase: 'declaring', module, job });
       try {
-        const json = await port.run(module, quick, (progress) =>
-          setRun((held) => (held.phase === 'running' ? { ...held, progress } : held)),
+        const declared = await port.declare(module, quick, job);
+        if (cancelling()) return void setRun({ phase: 'cancelled', module });
+        const plans = plan(declared, quick);
+        setRun({ phase: 'running', module, job });
+        const json = await port.run(job, module, quick, plans, (progress) =>
+          setRun((held) => {
+            const going = jobOf(held);
+            return going ? { ...going, progress } : held;
+          }),
         );
-        keep(module, { report: parseResult(json, module), json, outdated: false });
+        keep(module, { report: parseResult(json, module), json, freshness: { state: 'current' } });
         setRun({ phase: 'done', module });
       } catch (cause) {
         const message = errorText(cause);
-        setRun(message.includes('cancelled') ? { phase: 'cancelled', module } : { phase: 'failed', module, message });
+        setRun(
+          cancelling() || message.includes('cancelled')
+            ? { phase: 'cancelled', module }
+            : { phase: 'failed', module, message },
+        );
       }
     },
 
+    /** Stops the job that goes on, in any phase of it. */
     cancel() {
-      const held = run();
-      if (held.phase !== 'running') return;
-      setRun({ ...held, cancelling: true });
-      return attempt('Cancel failed', () => port.cancel());
+      const going = jobOf(run());
+      if (!going || going.phase === 'cancelling') return;
+      setRun({ ...going, phase: 'cancelling' });
+      return attempt('Cancel failed', () => port.cancel(going.job));
     },
 
     /** Shows a result file; the module it is of. */
@@ -139,7 +191,12 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
         if (opened === null) return;
         const report = parseResult(opened.json);
         module = report.module;
-        keep(module, { report, json: opened.json, outdated: false, file: opened.name });
+        keep(module, {
+          report,
+          json: opened.json,
+          freshness: { state: 'current' },
+          file: opened.name,
+        });
       });
       return module;
     },
