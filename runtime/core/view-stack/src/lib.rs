@@ -142,7 +142,11 @@ const MOST_VIEWS: usize = 32;
 const BASES: usize = 6;
 
 /// The first view below the top that is, or derives from, the class of `base`, when the view on top has the class `cover`; 0 for none. The overlays of modules
-/// ([`is_module_overlay`]) at the top of the stack do not count: the top is the first view below them. A class is a view's vtable
+/// ([`is_module_overlay`]) at the top of the stack do not count: the top is the first view below them. That is every view of a module that is not opaque, also one
+/// that takes input, such as a side panel.
+///
+/// Above the unit tests here, the device test of the MIDI mappings module proves it: it opens a real overlay (the header of LEARN) over a parameter page and the midi
+/// service, which asks this function, takes the press of a knob. A class is a view's vtable
 /// pointer. Derivation is read from GCC's typeinfo objects: the word before a vtable is its typeinfo, and the third word of a typeinfo with one base is that base.
 ///
 /// The view that stays on top of the screen is the cover: whatever opens over a page (a menu, a popup, a list, a prompt, a module's view) is pushed above it, so a
