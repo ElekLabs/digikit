@@ -1,0 +1,125 @@
+// The first stage of the fine reader (sample/pcm16_stereo_fine.inc): 6-point reads of two PCM16 planes along a straight
+// path of positions, into an interleaved [left, right] int32 buffer (int16 x Q15 = Q30).
+//
+// _dk_sinc6_stream (private entry, DK_CALL): R8 reads, at position, position + step, ...
+//   R7, R9   position: whole frame and fraction (all 32 bits)
+//   R10, R5  step: whole frames (signed) and fraction
+//   R12, R6  the piece [lo, hi), frames
+//   R3       0: a frame outside the piece is read as the nearest frame of the piece. Else the piece loops and R3 = hi - lo:
+//            the frame after hi - 1 is lo, the frame before lo is hi - 1, and the position wraps (once per step).
+//   I1, I3   the byte addresses of frame 0 of the planes
+//   I2       the output, 2 R8 words
+// A path whose six-frame windows all lie inside the piece runs without any test (35 instructions a read); any other path
+// tests each frame (68 instructions a read). Both give the same numbers, and no read is outside [lo, hi).
+// Returns R7, R9 advanced. Clobbers R0-R2, R4, R8, R11, R14, R15, I0, I1, I3, I4, I5, M2, M4, MRF, MRB.
+
+#include "dsp/sample/sinc6_table.inc"
+
+#define DK_SINC6_TAP \
+    R1 = DM(I4, M6) (SWSE); \
+    R2 = DM(I5, M6) (SWSE); \
+    MRB = MRB + R2 * R8 (SSI); \
+    MRF = MRF + R1 * R8 (SSI), R8 = DM(I0, M6)
+
+// R4 = the frame of this tap, not yet held inside the piece; R11 = what follows hi - 1.
+#define DK_SINC6_HELD_FRAME \
+    COMP(R4, R6); \
+    IF GE R4 = PASS R11; \
+    R0 = MAX(R4, R12); \
+    R4 = R4 + 1, M4 = R0; \
+    R1 = DM(M4, I1) (SWSE); \
+    R2 = DM(M4, I3) (SWSE)
+
+#define DK_SINC6_HELD_TAP \
+    DK_SINC6_HELD_FRAME; \
+    MRB = MRB + R2 * R8 (SSI); \
+    MRF = MRF + R1 * R8 (SSI), R8 = DM(I0, M6)
+
+// The weights of one read, both planes: I4 and I5 are on frame i-2, I0 at the row, R8 loads the first weight.
+#define DK_SINC6_SIX \
+    R8 = DM(I0, M6); \
+    R1 = DM(I4, M6) (SWSE); \
+    R2 = DM(I5, M6) (SWSE); \
+    MRB = R2 * R8 (SSI); \
+    MRF = R1 * R8 (SSI), R8 = DM(I0, M6); \
+    DK_SINC6_TAP; \
+    DK_SINC6_TAP; \
+    DK_SINC6_TAP; \
+    DK_SINC6_TAP; \
+    DK_SINC6_TAP
+
+#define DK_SINC6_STORE \
+    R1 = MR0F; \
+    R2 = MR0B, DM(I2, M6) = R1
+
+.SECTION/PM seg_pmco;
+_dk_sinc6_stream:
+    R15 = _dk_sinc6_table;
+    R14 = 0x7f8;                          // 256 rows of 8 words
+    // The last position is R7 + (n - 1) step, at most one frame above this estimate of it.
+    R0 = R8 - 1;
+    R1 = R0 * R10 (SSI);
+    R2 = R0 * R5 (UUF);
+    R1 = R1 + R2;
+    R1 = R1 + R7;
+    R2 = MIN(R7, R1);
+    R4 = R12 + 1;
+    R4 = R4 + 1;
+    COMP(R2, R4);
+    IF LT JUMP _dk_sinc6_stream_edge;
+    R2 = MAX(R7, R1);
+    R4 = 5;
+    R4 = R6 - R4;                         // the last index is at most one more, its window ends 3 frames above it
+    COMP(R2, R4);
+    IF GT JUMP _dk_sinc6_stream_edge;
+    // Every window inside: the pointers are made two frames early, so the frame index alone picks frame i-2.
+    R0 = I1;
+    R1 = 4;
+    R0 = R0 - R1;
+    I1 = R0;
+    R0 = I3;
+    R0 = R0 - R1;
+    I3 = R0;
+    LCNTR = R8, DO _dk_sinc6_stream_inside_end UNTIL LCE;
+        R0 = LSHIFT R9 BY -21;
+        R0 = R0 AND R14, I0 = R15;
+        R9 = R9 + R5, M2 = R0;            // fraction step (sets the carry)
+        R7 = R7 + R10 + CI, M4 = R7;
+        MODIFY(I0, M2) (NW);              // the table may be a byte or a normal-word address
+        I4 = MODIFY(I1, M4) (SW);
+        I5 = MODIFY(I3, M4) (SW);
+        DK_SINC6_SIX;
+        DK_SINC6_STORE;
+_dk_sinc6_stream_inside_end: DM(I2, M6) = R2;
+    RTS;
+_dk_sinc6_stream_edge:
+    R11 = R6 - 1;                         // what follows hi - 1: the frame hi - 1 again,
+    R3 = PASS R3;
+    IF NE R11 = PASS R12;                 // or lo in a loop
+    LCNTR = R8, DO _dk_sinc6_stream_held_end UNTIL LCE;
+        R0 = LSHIFT R9 BY -21;
+        R0 = R0 AND R14, I0 = R15;
+        M2 = R0;
+        R4 = R7 - 1;
+        R4 = R4 - 1;                      // frame i-2
+        COMP(R4, R12);
+        IF LT R4 = R4 + R3;               // before the piece of a loop: from its end
+        MODIFY(I0, M2) (NW);
+        R8 = DM(I0, M6);
+        DK_SINC6_HELD_FRAME;
+        MRB = R2 * R8 (SSI);
+        MRF = R1 * R8 (SSI), R8 = DM(I0, M6);
+        DK_SINC6_HELD_TAP;
+        DK_SINC6_HELD_TAP;
+        DK_SINC6_HELD_TAP;
+        DK_SINC6_HELD_TAP;
+        DK_SINC6_HELD_TAP;
+        R9 = R9 + R5;
+        R7 = R7 + R10 + CI;
+        COMP(R7, R6);
+        IF GE R7 = R7 - R3;               // R3 = 0 without a loop
+        COMP(R7, R12);
+        IF LT R7 = R7 + R3;
+        DK_SINC6_STORE;
+_dk_sinc6_stream_held_end: DM(I2, M6) = R2;
+    RTS;
