@@ -29,6 +29,8 @@ pub(crate) enum State {
     NotApplicable,
     /// Zipper noise of a knob that moves in steps.
     Stepped,
+    /// Click and zipper noise of a pitch knob: the measures count the new pitch as a fault.
+    Pitch,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -69,10 +71,9 @@ pub(crate) fn of_row(row: &Row) -> [Measurement; 3] {
             share: None,
         }
     };
-    // a pitch knob asks for what click and zipper see; noise in the rests hides an added one
+    // noise in the rests hides an added one
     let noise = |check: Check, fault: Option<crate::measure::Fault>, blind: bool| {
         let found = match fault {
-            _ if row.pitch => Err("the knob changes the pitch"),
             None => Err(row.unjudged().unwrap_or("not measured")),
             Some(_) if blind => Err("the sound hides it"),
             Some(fault) if fault.added() => Ok((State::Measured, fault.moving_db)),
@@ -95,11 +96,14 @@ pub(crate) fn of_row(row: &Row) -> [Measurement; 3] {
         zipper.state = State::Stepped;
         zipper.text = "stepped".into();
     }
-    [
-        measurement(Check::Dropout, dip),
-        noise(Check::Click, faults.map(|f| f.click), click_blind),
-        zipper,
-    ]
+    let mut click = noise(Check::Click, faults.map(|f| f.click), click_blind);
+    if row.pitch {
+        for fault in [&mut click, &mut zipper] {
+            fault.state = State::Pitch;
+            fault.text = "pitch knob".into();
+        }
+    }
+    [measurement(Check::Dropout, dip), click, zipper]
 }
 
 pub(crate) fn of_reading(reading: &Reading) -> Measurement {

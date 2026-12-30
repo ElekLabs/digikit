@@ -8,7 +8,7 @@ use super::{
 };
 
 /// A check fails with one failure. It passes when every device that it applies to could judge it with at least one sound;
-/// else it is not judged. A stepped or exempt value does not apply.
+/// else it is not judged. A stepped, pitch or exempt value does not apply.
 fn one(group: Vec<Candidate>) -> Option<Candidate> {
     let with = |status| group.iter().position(|c| c.outcome.status == status);
     let worst = |status| {
@@ -28,7 +28,8 @@ fn one(group: Vec<Candidate>) -> Option<Candidate> {
         .or_else(unjudged)
         .or_else(|| with(Status::Pass))
         .or_else(|| with(Status::Exempt))
-        .or_else(|| with(Status::Stepped))?;
+        .or_else(|| with(Status::Stepped))
+        .or_else(|| with(Status::Pitch))?;
     group.into_iter().nth(chosen)
 }
 

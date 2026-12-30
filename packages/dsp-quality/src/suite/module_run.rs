@@ -7,9 +7,7 @@ use crate::{
     QualityModule,
     control::Control,
     health, motion,
-    result::{
-        Measurement, Report, fault_plot, of_conformance, of_reading, of_row, sound_plot,
-    },
+    result::{Measurement, Report, fault_plot, of_conformance, of_reading, of_row, sound_plot},
     subject::{self, Subject},
 };
 

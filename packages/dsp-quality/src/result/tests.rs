@@ -63,13 +63,14 @@ fn a_sample_position_knob_is_judged_without_an_elektron_reference() {
 
 #[test]
 fn an_expectation_judges_a_measurement() {
-    use State::{Measured, NotApplicable, NotMeasured, Stepped, Unchanged};
+    use State::{Measured, NotApplicable, NotMeasured, Pitch, Stepped, Unchanged};
     let table = [
         ("Click", "a", Measured, 8.0, Status::Fail, 38.0),
         ("Click", "a", Measured, -30.0, Status::Pass, 0.0),
         ("Click", "a", Unchanged, -10.0, Status::Pass, 0.0),
         ("Click", "a", NotMeasured, 0.0, Status::NotJudged, 0.0),
         ("Click", "a", Stepped, 0.0, Status::Stepped, 0.0),
+        ("Click", "a", Pitch, 8.0, Status::Pitch, 0.0),
         ("Click", "a", NotApplicable, 8.0, Status::Info, 0.0),
         ("Click", "crush", Measured, 8.0, Status::Exempt, 0.0),
         ("Dropout", "a", Measured, -40.0, Status::Fail, 20.0),
@@ -112,7 +113,7 @@ fn outcome(level: Level, knob: &str, status: Status, over: f64) -> Outcome {
 #[test]
 fn a_level_passes_only_with_a_pass_and_no_failure() {
     use Level::{Clean, Safe, Smooth};
-    use Status::{Fail, NotDeclared, NotJudged, Pass, Stepped};
+    use Status::{Fail, NotDeclared, NotJudged, Pass, Pitch, Stepped};
     type Case = (&'static [(Level, Status)], bool, [Status; 4], Option<Level>);
     let table: [Case; 7] = [
         (
@@ -147,12 +148,24 @@ fn a_level_passes_only_with_a_pass_and_no_failure() {
             [Pass, NotJudged, NotJudged, NotDeclared],
             Some(Safe),
         ),
-        // a stepped value does not apply
+        // a stepped knob and a pitch knob do not apply
         (
-            &[(Safe, Fail), (Smooth, Stepped), (Smooth, Pass)],
+            &[
+                (Safe, Fail),
+                (Smooth, Stepped),
+                (Smooth, Pitch),
+                (Smooth, Pass),
+            ],
             true,
             [Fail, NotJudged, Pass, NotDeclared],
             None,
+        ),
+        // nothing applies: nothing was judged
+        (
+            &[(Safe, Pass), (Clean, Pass), (Smooth, Pitch)],
+            true,
+            [Pass, Pass, NotJudged, NotDeclared],
+            Some(Clean),
         ),
         // a device did not run
         (
@@ -229,12 +242,19 @@ fn a_check_passes_when_every_device_judged_it_and_no_judged_sound_failed() {
             NotJudged,
         ),
         (
-            &[("dn2", Measured, -40.0), ("dt2", NotMeasured, 0.0), ("dt2", Measured, -50.0)],
+            &[
+                ("dn2", Measured, -40.0),
+                ("dt2", NotMeasured, 0.0),
+                ("dt2", Measured, -50.0),
+            ],
             Pass,
         ),
         (&[("dn2", NotMeasured, 0.0), ("dt2", Measured, 0.0)], Fail),
         (&[("dn2", Stepped, 0.0), ("dt2", Measured, -40.0)], Pass),
-        (&[("dn2", NotMeasured, 0.0), ("dn2", NotMeasured, 0.0)], NotJudged),
+        (
+            &[("dn2", NotMeasured, 0.0), ("dn2", NotMeasured, 0.0)],
+            NotJudged,
+        ),
     ];
     for (rows, expected) in table {
         let measurements: Vec<Measurement> = rows
@@ -252,7 +272,8 @@ fn a_check_passes_when_every_device_judged_it_and_no_judged_sound_failed() {
 
 #[test]
 fn a_conformance_case_that_did_not_run_leaves_safe_not_judged() {
-    let passed = json!({"cases": [{"status": "pass", "checks": [{"kind": "hook health", "ok": true}]}]});
+    let passed =
+        json!({"cases": [{"status": "pass", "checks": [{"kind": "hook health", "ok": true}]}]});
     let errored = json!({"cases": [
         {"status": "pass", "checks": [{"kind": "hook health", "ok": true}]},
         {"status": "error", "message": "stopped", "checks": []},

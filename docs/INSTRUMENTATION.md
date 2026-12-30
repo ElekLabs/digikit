@@ -1110,7 +1110,7 @@ The limits are data: `packages/dsp-quality/expectations.json`, with exceptions a
 A level passes only when every check that applies was judged and passed. A check on a knob is judged
 when each device of the run judged it with at least one sound. One failure makes the level `FAIL`;
 otherwise a check that was not judged, or a conformance case that did not run, makes it `Not judged`.
-A stepped knob's zipper noise does not apply. A level reached needs every level under it to pass.
+A stepped knob's zipper noise and a pitch knob's click and zipper noise do not apply. A level reached needs every level under it to pass.
 The measures keep their own definitions (full scale for clipping, the -90 dBFS floor of a tail,
 6 dB over rest for an added click or zipper).
 Sample position knobs (START, END, LOOP) have no Elektron reference: the provisional limit still

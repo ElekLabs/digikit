@@ -11,6 +11,7 @@ pub(crate) enum Status {
     Fail,
     NotJudged,
     Stepped,
+    Pitch,
     Exempt,
     NotDeclared,
     /// A measured value that nothing is expected of.

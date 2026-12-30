@@ -1,7 +1,7 @@
 // The result of a DSP baseline as the views read it (`dk.dsp-baseline/1`, packages/dsp-quality/src/result), and what they
 // derive from it. A view needs no knowledge of the baseline: every outcome names its check, expectation and limit.
 
-export type Status = 'pass' | 'fail' | 'notJudged' | 'stepped' | 'exempt' | 'notDeclared' | 'info';
+export type Status = 'pass' | 'fail' | 'notJudged' | 'stepped' | 'pitch' | 'exempt' | 'notDeclared' | 'info';
 export type LevelName = 'Safe' | 'Clean' | 'Smooth' | 'Specified';
 
 export interface LevelVerdict {
@@ -70,6 +70,7 @@ export const statusMark: Record<Status, { symbol: string; word: string }> = {
   fail: { symbol: '✕', word: 'Fail' },
   notJudged: { symbol: '?', word: 'Not judged' },
   stepped: { symbol: '–', word: 'Stepped' },
+  pitch: { symbol: '–', word: 'Pitch knob' },
   exempt: { symbol: '–', word: 'Exempt' },
   notDeclared: { symbol: '○', word: 'Not declared' },
   info: { symbol: '·', word: 'Value' },

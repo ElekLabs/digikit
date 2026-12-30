@@ -23,6 +23,7 @@ pub(crate) fn judge(
                 (None, _) | (_, State::NotApplicable) => (Status::Info, 0.0),
                 _ if exception.is_some() => (Status::Exempt, 0.0),
                 (_, State::Stepped) => (Status::Stepped, 0.0),
+                (_, State::Pitch) => (Status::Pitch, 0.0),
                 (_, State::NotMeasured) => (Status::NotJudged, 0.0),
                 (_, State::Unchanged) => (Status::Pass, 0.0),
                 (Some(e), _) if e.too_small(m.share) => (Status::Pass, 0.0),

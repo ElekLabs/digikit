@@ -41,13 +41,12 @@ impl Verdict {
                 };
                 let (failures, passed) = (count(Status::Fail), count(Status::Pass));
                 let not_judged = count(Status::NotJudged);
-                let measured = outcomes.iter().any(|o| o.level == Some(level));
                 let declared = expectations.expectations.iter().any(|e| e.level == level);
                 let status = if failures > 0 {
                     Status::Fail
                 } else if !declared {
                     Status::NotDeclared
-                } else if measured && not_judged == 0 && complete {
+                } else if passed > 0 && not_judged == 0 && complete {
                     Status::Pass
                 } else {
                     Status::NotJudged
