@@ -6,6 +6,8 @@ use crate::error::*;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+mod flashed_shape;
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Manifest {
     #[serde(skip)]

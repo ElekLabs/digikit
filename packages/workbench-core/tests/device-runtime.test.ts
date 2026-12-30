@@ -13,6 +13,14 @@ describe('what modules and services are judged by', () => {
     expect(deviceRuntime({ ...core, package: null })).toEqual({ version: 0x1507, fingerprint: 1, fw: 'f00d' });
   });
 
+  it('is unknown for a core with the record and a package that does not say', () => {
+    expect(deviceRuntime({ ...core, core_name: 'ab', package: null })).toEqual({
+      version: null,
+      fingerprint: null,
+      fw: 'f00d',
+    });
+  });
+
   it('is unknown, and not the core, in safe mode with no package to ask', () => {
     expect(deviceRuntime({ ...core, safe_mode: true, package: null })).toEqual({
       version: null,

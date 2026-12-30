@@ -551,11 +551,11 @@ pnpm dev                                # the gallery at /patch: patch in the br
 
 ## When the flashed part changes
 
-An update of digikit needs a flash only when the flashed core on the device is not in the list of the new system
-package ([design](design/update-without-flash.md)). A core is named by its content, so a change of anything that is
-flashed (patchkit's own site writers too) gives it a new name. Each device has a record in
-`packages/patchkit-module/src/syspkg/cores.toml`: the listed `cores`, the commit of the `oldest` one, and a `hash` of the flashed part's inputs
-for a machine with no stock firmware (CI).
+An update of digikit needs a flash only when the flashed core on the device was not built from the same source as
+the new system package and is not in that package's list ([design](design/update-without-flash.md)). Each device has a
+record in `packages/patchkit-module/src/syspkg/cores.toml`: the listed `cores`, the commit of the `oldest` one, and a
+`hash` of what the flashed part was built from, for a machine with no stock firmware (CI). A core's name is its
+content, so a change of anything that is flashed (patchkit's own site writers too) gives it a new one.
 
 ```sh
 mise run cores:check       # "core-list: the flashed part matches its record"
@@ -572,7 +572,7 @@ mise run cores:declare needs-this-core       # older cores need a flash: the lis
 Declare `still-runs` only when today's package and services behave correctly on the older cores; the test
 `patchkit-module-update-tests:test-device`, which a change of the list picks, proves it for the oldest. A merge of two branches builds a third core: declare the merged state again.
 
-The resident code must read the version, the service ABI and the core's name from the identity record only. This proof
+The resident code must read the version, the service ABI, the core's name and what it was built from from the identity record only. This proof
 builds the runtime as another release and checks the records again (CI runs it in the object build of a pull request):
 
 ```sh
@@ -592,7 +592,8 @@ pnpm nx:pilot run workspace:oldest-core-image    # "oldest core image: dn2, dt2 
 ```
 
 A first build takes about a minute (52 s with the compiled crates cached); a stored one is a copy. `needs-this-core` stores the image of its commit at once.
-The commit must stay reachable: a rebase of it after the declaration loses the image. The device tests that boot it
+The commit must stay reachable: a rebase of it after the declaration loses the image; the recipe then fails and says
+to copy the stored image or to declare a newer oldest core. The device tests that boot it
 set `"oldestCoreImage": true` in their record.
 
 ## The WebAssembly module toolchain

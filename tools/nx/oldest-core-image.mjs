@@ -106,7 +106,15 @@ const main = () => {
   );
   for (const [commit, group] of missing) {
     console.log(`oldest core image: building ${group.map((i) => i.device).join(', ')} at ${commit.slice(0, 12)}`);
-    build(commit, group);
+    try {
+      build(commit, group);
+    } catch (error) {
+      throw new Error(
+        `oldest core image: ${commit.slice(0, 12)} cannot be built any more (above). Either copy its stored images from a computer that has them ` +
+          `(${group.map((i) => i.store).join(', ')}), or declare a newer oldest core: mise run cores:declare needs-this-core`,
+        { cause: error },
+      );
+    }
   }
   const bytes = join(root, 'dist/bytes/oldest-core');
   rmSync(bytes, { recursive: true, force: true });

@@ -4,30 +4,36 @@
 //! u32be package version  "DKFL"  u32be length  the package's flash facts (JSON)  the package file
 //! ```
 //!
-//! The facts are the cores that the package runs on, per device (`core_list` of the same tree). A host older
-//! than the package so decides by the package. An envelope without them (the older form) has the package right after the version: a flash is
-//! needed.
+//! The facts are, per device, what the package was built from (`BuiltFrom`) and the cores that it was declared to run on (`core_list` of the
+//! same tree). A host older than the package so decides by the package. An envelope without them (the older form) has the package right after
+//! the version: a flash is needed.
 
 use super::core_list::CoreLists;
+use crate::error::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// What a system package says of the flashed cores.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+/// What a system package says of the flashed cores, by device short name.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct PackageFacts {
-    /// The cores it runs on, by device short name.
+    /// The `BuiltFrom` of the flashed part of the tree that the package was built from.
+    #[serde(default)]
+    pub built: BTreeMap<String, String>,
+    /// The cores it was declared to run on.
+    #[serde(default)]
     pub cores: BTreeMap<String, Vec<String>>,
 }
 
 const MAGIC: &[u8; 4] = b"DKFL";
 
-/// The facts of a package of the tree with the records `lists`, as JSON.
-pub fn facts(lists: &CoreLists) -> Option<String> {
+/// The facts of a package of the tree with the records `lists`, built from `built`, as JSON.
+pub fn facts(lists: &CoreLists, built: BTreeMap<String, String>) -> Result<String> {
     let cores = lists
         .iter()
         .map(|(device, list)| (device.clone(), list.cores.clone()))
         .collect();
-    serde_json::to_string(&PackageFacts { cores }).ok()
+    serde_json::to_string(&PackageFacts { built, cores })
+        .map_err(|e| err!("the system package's flash facts: {e}"))
 }
 
 /// The envelope of `package`.

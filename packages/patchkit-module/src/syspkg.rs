@@ -278,6 +278,13 @@ impl Artifact {
         })
     }
 
+    /// The same package with the flash facts of the tree `root`, which it was linked from.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_facts(mut self, root: &Path) -> Result<Self> {
+        self.facts = Some(package_facts(root)?);
+        Ok(self)
+    }
+
     /// The package's flash facts (`envelope`); none for bytes read without their tree.
     pub fn facts(&self) -> Option<&str> {
         self.facts.as_deref()
@@ -303,7 +310,23 @@ impl Artifact {
 /// Link the same committed system package and menu objects used by `core/runtime:package`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_from_repo(root: &Path) -> Result<Artifact> {
-    build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))
+    build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))?.with_facts(root)
+}
+
+/// What a package built from the tree `root` says of the flashed cores: what each device's flashed part is built from, and the core list.
+#[cfg(not(target_arch = "wasm32"))]
+fn package_facts(root: &Path) -> Result<String> {
+    let lib = crate::module::library_with(root, &Default::default(), false, Some(&[]))?;
+    let reg = patchkit_firmware::port::Registry::from_dir(&root.join("ports"))?;
+    let mut built = std::collections::BTreeMap::new();
+    for info in patchkit_firmware::devdata::all()
+        .iter()
+        .filter(|info| info.digikit_id.is_some())
+    {
+        let value = crate::built_from::of(&lib, &reg, info)?;
+        built.insert(info.short.clone(), crate::built_from::text(value));
+    }
+    envelope::facts(&core_list::read(root)?, built)
 }
 
 /// The `[package_part]` objects of the repository that `core/runtime:package` links into the package (`--part` of its command): the DIGIKIT menu, the UI components and their shared compiler helpers. The one list
@@ -319,10 +342,7 @@ pub const PACKAGE_PARTS: [&str; 3] = [
 pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact> {
     let parts: Vec<PathBuf> = PACKAGE_PARTS.iter().map(|p| root.join(p)).collect();
     let (bytes, _, _) = build_files(object, parts.iter().map(PathBuf::as_path))?;
-    let cores = core_list::read(root)?;
-    let mut artifact = Artifact::from_bytes(bytes)?;
-    artifact.facts = envelope::facts(&cores);
-    Ok(artifact)
+    Artifact::from_bytes(bytes)
 }
 
 /// The checkout's built system package in its envelope: what both the desktop app and the site hand to the workbench (`readSystemPackage`).

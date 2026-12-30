@@ -16,7 +16,6 @@ pub mod imageid;
 pub mod live;
 pub mod portfile;
 pub mod preflight;
-pub mod resident;
 pub mod ship_map;
 pub mod verify;
 pub(crate) use patchkit_build::build;

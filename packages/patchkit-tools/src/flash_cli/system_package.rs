@@ -223,16 +223,20 @@ fn install<T: PackageTransport>(
         runtime: initial.runtime(),
     };
     let name = initial.core_name.map(patchkit::core_name::text);
+    let built = initial.core_built.map(patchkit::built_from::text);
     let core = syspkg::Core {
         version: initial.runtime(),
         name: name.as_deref(),
+        built: built.as_deref(),
     };
     let flash = syspkg::flash_advice(core, package.facts(), &initial.port)?;
     identity.confirm(&initial)?;
     let repair = prepared.is_none();
     let module_support = upload(module_support(&mut session, &initial), "checking MODULES")?;
     // Manual recovery must refuse an already healthy target before reading its card.
-    syspkg::install_plan(flash, repair, module_support, false).map_err(refusal)?;
+    if repair {
+        syspkg::install_plan(flash, repair, module_support, false).map_err(refusal)?;
+    }
     writable(&initial)?;
     println!("checking {STORE_PATH} on {}", identity.device);
     let bytes = package.bytes();

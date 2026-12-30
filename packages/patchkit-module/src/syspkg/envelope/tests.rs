@@ -16,6 +16,8 @@ fn the_facts_are_each_devices_cores() {
         ..CoreList::default()
     };
     let lists = CoreLists::from([("dt2".to_string(), record)]);
-    let read: PackageFacts = serde_json::from_str(&facts(&lists).unwrap()).unwrap();
+    let built = [("dt2".to_string(), "ab".to_string())].into();
+    let read: PackageFacts = serde_json::from_str(&facts(&lists, built).unwrap()).unwrap();
     assert_eq!(read.cores["dt2"], ["0.21.7"]);
+    assert_eq!(read.built["dt2"], "ab");
 }

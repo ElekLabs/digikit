@@ -677,6 +677,8 @@ export interface DkInfoFull extends DkInfo {
   svc_abi: number | null;
   /** What the flashed core is, by content: 16 hex digits (capability CORE_IDENTITY); null or absent for a core without the record. */
   core_name?: string | null;
+  /** The hash of what the flashed core was built from, 16 hex digits, with `core_name`. */
+  core_built?: string | null;
   /** The firmware identity of the image as 16 hex digits (`CAP_FW_ID`): the first 8 bytes of the SHA-256 of the stock firmware, the `FW` item of its port file; null when the runtime does not report it. */
   fw_id: string | null;
   /** The boot report when the resident core supplies it. */
@@ -1028,6 +1030,12 @@ export interface RemoteState {
  * The whole protocol over a transport (`send` one message, `recv` the next): pure TypeScript, requests one at a time.
  * Required reply fields assume the command's wire format; indexed assertions retain that existing decoder contract.
  */
+/** The last 16 bytes of an INFO reply of a core with the identity record: its name and what it was built from. */
+function coreIdentity(caps: number | null, b: Uint8Array): Pick<DkInfoFull, 'core_name' | 'core_built'> {
+  if (caps === null || ((caps >>> GCAP.CORE_IDENTITY) & 1) === 0) return { core_name: null, core_built: null };
+  return { core_name: hexOf(b.subarray(b.length - 16, b.length - 8)), core_built: hexOf(b.subarray(b.length - 8)) };
+}
+
 export class DkSession {
   private t: DkTransport;
   private seq = 0;
@@ -1438,7 +1446,7 @@ export class DkSession {
       caps,
       image_id: imageId,
       svc_abi: svcAbi,
-      core_name: caps !== null && ((caps >>> GCAP.CORE_IDENTITY) & 1) !== 0 ? hexOf(b.subarray(b.length - 8)) : null,
+      ...coreIdentity(caps, b),
       fw_id: fwId,
       card_sectors: cardSectors,
       card_state: cardState,

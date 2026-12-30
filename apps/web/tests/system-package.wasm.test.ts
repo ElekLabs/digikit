@@ -14,6 +14,7 @@ test('browser package planning preserves native installation order and refusals'
       device: 'dt2',
       core,
       name: '',
+      built: '',
       facts,
     });
   assert.deepEqual(plan(false, false, false), ['put', 'verify', 'restart', 'confirm_support']);

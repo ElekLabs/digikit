@@ -316,6 +316,7 @@ test('core-only activation verifies before restarting and waits for module suppo
     device: info.port,
     core: info.runtime,
     name: '',
+    built: '',
     facts: '',
   });
   expect(session.modules).toHaveBeenCalledTimes(3);

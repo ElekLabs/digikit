@@ -1,5 +1,5 @@
 //! The flashed set: the modules whose objects the Firmware page flashes, for each device digikit builds for (the `device` patch set of its
-//! device file and what it requires). The one list: the size budget measures it and the flash floor hashes it.
+//! device file and what it requires). The one list: the size budget measures it and the core list checks it.
 
 use patchkit::resident::closure;
 use patchkit::devdata::DeviceInfo;

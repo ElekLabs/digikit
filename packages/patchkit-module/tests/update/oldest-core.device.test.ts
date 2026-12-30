@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parse } from 'smol-toml';
 import { expect, test } from 'vitest';
+import { fmtVersion } from '@digi/dk-session';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { serviceEntries } from '@digi/regression/runtime/card-builder.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -11,9 +13,16 @@ import { readSystemPackage } from '../../../workbench-core/src/runtime/system-pa
 import { PatchKit } from '../../../workbench-core/src/patch/patchkit-core.ts';
 
 /**
- * An update without a flash: the oldest core that the package lists (the `oldest` commit of `[cores.DEVICE]`, sdk/decl/runtime.toml) with today's
- * package and services on the card. A core of that age reports no name, so the lists know it by its release.
+ * An update without a flash: the oldest core that the package lists (the `oldest` commit of its record in
+ * syspkg/cores.toml) with today's package and services on the card.
  */
+
+/** The oldest core of the device's list: the first entry. */
+function oldestListed(device: string): string {
+  const file = path.join(repoRoot(), 'packages/patchkit-module/src/syspkg/cores.toml');
+  const lists = parse(fs.readFileSync(file, 'utf8')) as Record<string, { cores: string[] }>;
+  return lists[device]!.cores[0]!;
+}
 
 /** The service ABI that a `.dks` was built against (header word 0x3c). */
 const builtAbi = (file: string): number => fs.readFileSync(file).readUInt32BE(0x3c);
@@ -42,7 +51,10 @@ cardRigs("the oldest listed core with today's package", options, (h) => {
 
     await h.usb(rt, async (dk) => {
       const info = await dk.info();
-      expect(info.core_name, 'the core has no identity record: it is the old one').toBeNull();
+      // a release without the record is listed by its version, a later core by its name
+      expect(info.core_name ?? fmtVersion(info.runtime), 'the core is the oldest of the list').toBe(
+        oldestListed(h.device),
+      );
       expect(info.safe_mode, 'not safe mode').toBe(false);
       expect(info.package?.runtime, "the package's identity is today's").toBe(pkg.runtime);
       const [service] = serviceEntries(h.device, [shape.file]);

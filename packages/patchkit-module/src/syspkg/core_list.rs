@@ -20,8 +20,7 @@ pub struct CoreList {
     /// The cores, oldest first: the name that a core reports (`patchkit_apply::core_name`), or the version of a release whose core
     /// reports none.
     pub cores: Vec<String>,
-    /// The hash of the flashed part's inputs without the core's identity record. It decides nothing on a host: it lets a machine with no
-    /// stock firmware see that the flashed part changed.
+    /// The `BuiltFrom` of the flashed part when it was declared: it lets a machine with no stock firmware (CI) see that the part changed.
     pub hash: String,
     /// Why the newest `still-runs` change needs no flash, for developers.
     #[serde(default)]

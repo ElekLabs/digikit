@@ -4,6 +4,7 @@
 #[macro_use]
 extern crate patchkit_firmware;
 
+pub mod built_from;
 pub mod dkm;
 pub mod dkm_identity;
 pub mod dkmdsp;
@@ -28,6 +29,7 @@ pub mod platform_needs;
 pub mod prim;
 pub mod register;
 pub mod relocator;
+pub mod resident;
 mod sample_client;
 pub mod service_takes;
 #[cfg(not(target_arch = "wasm32"))]

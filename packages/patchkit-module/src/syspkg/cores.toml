@@ -1,16 +1,16 @@
 # The cores that the system package runs on (docs/DEVELOPMENT.md "When the flashed part changes"). Written by `mise run cores:declare`; do not edit by hand.
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0.21.7", "1ec70f61420e3224"]
-hash = "5d6516faa79f19681f01e99f0a2148e73a0bd09c641b9f6b0253bd12f66b4963"
+cores = ["0.21.7", "0df8ae96a527f45a"]
+hash = "53217e85e4cb4743"
 reason = "the core gains its identity record; today's package still runs on 0.21.7"
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0.21.7", "46d4161f672793d5"]
-hash = "91ad95145fa72b3741584d368fb02761deac4b5b7fc79928c13274779dfff79b"
+cores = ["0.21.7", "80984dcd0368b5ce"]
+hash = "a1b2950a49324e23"
 reason = "the core gains its identity record; today's package still runs on 0.21.7"
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0.21.7", "678f9e11e3396640"]
-hash = "f85bc3f620deb82d92f356a70ad080b604347f88063202c4d54920c704ac1d43"
+cores = ["0.21.7", "0b48bab3e1277d1d"]
+hash = "abc35c3466725853"
 reason = "the core gains its identity record; today's package still runs on 0.21.7"

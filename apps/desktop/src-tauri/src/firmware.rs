@@ -146,6 +146,7 @@ pub struct PlanInput {
     device: String,
     core: u32,
     name: String,
+    built: String,
     facts: String,
 }
 
@@ -155,6 +156,7 @@ pub fn system_package_plan(input: PlanInput) -> Result<&'static [InstallAction],
     let core = syspkg::Core {
         version: input.core,
         name: Some(input.name.as_str()).filter(|n| !n.is_empty()),
+        built: Some(input.built.as_str()).filter(|b| !b.is_empty()),
     };
     let facts = Some(input.facts.as_str()).filter(|f| !f.is_empty());
     let flash = syspkg::flash_advice(core, facts, &input.device).map_err(|e| e.to_string())?;

@@ -5,7 +5,6 @@
 //! firmware cannot name a core: it compares the hash of the flashed part's inputs.
 
 mod change;
-mod part_hash;
 mod run;
 
 pub use run::run;

@@ -215,7 +215,7 @@ pub unsafe extern "C" fn pk_free(p: *mut u8, n: usize) {
 /// Apply. 0 on success (read `pk_out_*` and `pk_plan_*`), 1 on failure (read `pk_err_*`).
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_apply(
     fw: *const u8,
@@ -236,15 +236,16 @@ pub unsafe extern "C" fn pk_apply(
     set(apply_bundle(fw, bundle, &ids))
 }
 
-/// The flash advice of a system package for a core, from three ranges: the device's short name, the package's flash facts and the name of
-/// the core (each of the last two empty: none).
+/// The flash advice of a system package for a core, from four ranges: the device's short name, the package's flash facts, the name of the
+/// core and what it was built from (each of the last three empty: none).
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 unsafe fn advice(
     device: (*const u8, usize),
     facts: (*const u8, usize),
     name: (*const u8, usize),
+    built: (*const u8, usize),
     version: u32,
 ) -> Result<crate::syspkg::FlashAdvice> {
     let text = |(ptr, len): (*const u8, usize)| {
@@ -254,6 +255,7 @@ unsafe fn advice(
     let core = crate::syspkg::Core {
         version,
         name: Some(text(name)?).filter(|n| !n.is_empty()),
+        built: Some(text(built)?).filter(|b| !b.is_empty()),
     };
     let facts = Some(text(facts)?).filter(|f| !f.is_empty());
     crate::syspkg::flash_advice(core, facts, text(device)?)
@@ -263,7 +265,7 @@ unsafe fn advice(
 /// the name of its identity record.
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_system_package_plan(
     repair: i32,
@@ -275,6 +277,8 @@ pub unsafe extern "C" fn pk_system_package_plan(
     facts_len: usize,
     name: *const u8,
     name_len: usize,
+    built: *const u8,
+    built_len: usize,
     core: u32,
 ) -> i32 {
     set(unsafe {
@@ -282,6 +286,7 @@ pub unsafe extern "C" fn pk_system_package_plan(
             (device, device_len),
             (facts, facts_len),
             (name, name_len),
+            (built, built_len),
             core,
         )
     }
@@ -469,7 +474,7 @@ pub unsafe extern "C" fn pk_verify(
 /// `device`); `restore` is 0 or 1.
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_prepare(
     stock: *const u8,
@@ -552,7 +557,7 @@ pub unsafe extern "C" fn pk_cf_object(
 /// Pack a module of the bundle as a `.dkm`: the file is in `pk_out_*`, its address map (JSON) in `pk_plan_*`.
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_pack(
     bundle: *const u8,

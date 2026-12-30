@@ -1,9 +1,9 @@
 //! The command: `core-list check` and `core-list declare needs-this-core | still-runs REASON`.
 
 use super::change::{Built, Declaration, declare, mismatch};
-use super::part_hash;
 use crate::flashed;
 use patchkit::apply;
+use patchkit::built_from;
 use patchkit::core_name;
 use patchkit::error::*;
 use patchkit::port::Registry;
@@ -61,15 +61,14 @@ fn built(root: &Path) -> Result<Vec<(String, Built)>> {
                 let id = port.id();
                 match stocks.iter().find(|(_, p, _)| *p == id) {
                     Some((_, _, stock)) => {
-                        let name = core_name::of(stock, &reg, &lib)
-                            .map_err(|e| err!("{id}: the core's name: {e}"))?;
-                        names.extend(name.map(core_name::text));
+                        let name = core_name::of(stock, &reg, &lib).map_err(|e| err!("{id}: {e}"))?;
+                        names.push(core_name::text(name));
                     }
                     None => unnamed.push(id),
                 }
             }
             let built = Built {
-                hash: part_hash::of(root, &lib, info, roots)?,
+                hash: built_from::text(built_from::of(&lib, &reg, info)?),
                 names,
                 unnamed,
             };

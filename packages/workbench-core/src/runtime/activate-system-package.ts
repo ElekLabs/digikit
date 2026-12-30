@@ -19,8 +19,9 @@ export interface SystemPackagePlanInput {
   /** INFO's short device name and the flashed core's version: whether the package runs on that core is part of the plan. */
   device: string;
   core: number;
-  /** What the flashed core is, as its identity record says it; empty for a core without one. */
+  /** What the flashed core is and what it was built from, as its identity record says them; empty for a core without one. */
   name: string;
+  built: string;
   /** The package's flash facts from its envelope; empty when it has none. */
   facts: string;
 }
@@ -140,6 +141,7 @@ export async function activateSystemPackage(
       device: initial.port,
       core: initial.runtime,
       name: initial.core_name ?? '',
+      built: initial.core_built ?? '',
       facts: pkg.facts ?? '',
     });
     checkTarget();

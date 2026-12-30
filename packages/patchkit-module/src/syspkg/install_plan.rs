@@ -54,12 +54,16 @@ pub fn install_plan(
     verified_package_on_card: bool,
 ) -> Result<&'static [InstallAction], InstallRefusal> {
     use InstallAction::*;
+    // a package that is installed, verified and running needs nothing: there is no question to ask
+    if !repair && module_support && verified_package_on_card {
+        return Ok(&[]);
+    }
     if flash == FlashAdvice::Needed {
         return Err(InstallRefusal::FlashNeeded);
     }
     match (repair, module_support, verified_package_on_card) {
         (true, true, _) => Err(InstallRefusal::AlreadyHealthy),
-        (false, true, true) => Ok(&[]),
+        (false, true, true) => unreachable!("answered above"),
         (false, true, false) => Ok(&[Put, Verify, Restart, WaitForBoot, ConfirmSupport]),
         (false, false, true) => Err(InstallRefusal::RecoveryRequired),
         (true, false, true) => Ok(&[Retry, Restart, ConfirmSupport]),
@@ -80,12 +84,13 @@ pub enum FlashAdvice {
     Needed,
 }
 
-/// A flashed core as INFO reports it: the packed version (`major << 16 | minor << 8 | patch`) and the name of its identity record, 16 hex
-/// digits. A core without the record reports no name.
+/// A flashed core as INFO reports it: the packed version (`major << 16 | minor << 8 | patch`) and, from its identity record, its name and
+/// what it was built from, 16 hex digits each. A core without the record reports neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Core<'a> {
     pub version: u32,
     pub name: Option<&'a str>,
+    pub built: Option<&'a str>,
 }
 
 impl Core<'_> {
@@ -99,23 +104,28 @@ impl Core<'_> {
     }
 }
 
-/// The rule: is the device's core in the list of the package that is to be installed? `device` is the name INFO reports, `facts` the JSON
-/// of the package's envelope (none for a package without them).
+/// The rule: the core and the package were built from the same source, or the package lists the core. `device` is the name INFO reports,
+/// `facts` the JSON of the package's envelope (none for a package without them).
 pub fn flash_advice(
     core: Core,
     facts: Option<&str>,
     device: &str,
 ) -> crate::error::Result<FlashAdvice> {
-    let facts: Option<PackageFacts> = facts
+    let facts: PackageFacts = facts
         .map(serde_json::from_str)
         .transpose()
-        .map_err(|e| crate::error::Error(format!("the system package's flash facts: {e}")))?;
+        .map_err(|e| crate::error::Error(format!("the system package's flash facts: {e}")))?
+        .unwrap_or_default();
     // INFO's name may carry a suffix (`dt2-...`)
     let short = device.split('-').next().unwrap_or_default().to_ascii_lowercase();
+    let together = core
+        .built
+        .is_some_and(|built| facts.built.get(&short).is_some_and(|b| b == built));
     let listed = facts
-        .and_then(|f| f.cores.get(&short).map(|c| c.contains(&core.listed_as())))
-        .unwrap_or(false);
-    Ok(if listed {
+        .cores
+        .get(&short)
+        .is_some_and(|c| c.contains(&core.listed_as()));
+    Ok(if together || listed {
         FlashAdvice::Install
     } else {
         FlashAdvice::Needed
@@ -127,27 +137,46 @@ mod tests {
     use super::{Core, FlashAdvice, flash_advice};
     use super::{InstallAction::*, InstallRefusal::*, install_plan};
 
-    const FACTS: &str = r#"{"cores":{"dt2":["0.21.7","00112233aabbccdd"]}}"#;
+    const FACTS: &str =
+        r#"{"built":{"dt2":"b1"},"cores":{"dt2":["0.21.7","00112233aabbccdd"]}}"#;
 
     #[test]
-    fn a_core_that_the_package_lists_installs_and_any_other_needs_a_flash() {
-        let advice = |version, name, facts, device| {
-            flash_advice(Core { version, name }, facts, device).unwrap()
-        };
+    fn a_core_built_with_the_package_or_listed_by_it_installs_and_any_other_needs_a_flash() {
         use FlashAdvice::{Install, Needed};
-        let listed = Some("00112233aabbccdd");
-        assert_eq!(advice(0x1507, None, Some(FACTS), "dt2"), Install);
-        assert_eq!(advice(0x1508, listed, Some(FACTS), "DT2-1.17"), Install);
-        // another release without a record, another core, also an older one, and a core that was never named
-        assert_eq!(advice(0x1508, None, Some(FACTS), "dt2"), Needed);
-        assert_eq!(advice(0x1507, Some("ffff000000000000"), Some(FACTS), "dt2"), Needed);
-        assert_eq!(advice(0x1507, Some("0000000000000000"), Some(FACTS), "dt2"), Needed);
-        assert_eq!(advice(0x1508, listed, Some(FACTS), "dn2"), Needed);
-        assert_eq!(advice(0x1508, listed, None, "dt2"), Needed);
-        assert_eq!(
-            install_plan(Needed, false, true, false),
-            Err(FlashNeeded)
-        );
+        let declared = Some("00112233aabbccdd");
+        let only_built = Some(r#"{"built":{"dt2":"b1"}}"#);
+        let both = Some(FACTS);
+        for (why, name, built, facts, device, want) in [
+            ("built together, not declared", Some("ff"), Some("b1"), both, "dt2", Install),
+            ("declared, built apart", declared, Some("b0"), both, "DT2-1.17", Install),
+            ("neither", Some("ff"), Some("b0"), both, "dt2", Needed),
+            ("built together for another device", Some("ff"), Some("b1"), both, "dn2", Needed),
+            ("no record, listed release", None, None, both, "dt2", Install),
+            ("no list, built together", Some("ff"), Some("b1"), only_built, "dt2", Install),
+            ("no list, no record", None, None, only_built, "dt2", Needed),
+            ("no facts", declared, Some("b1"), None, "dt2", Needed),
+        ] {
+            let core = Core {
+                version: 0x1507,
+                name,
+                built,
+            };
+            assert_eq!(flash_advice(core, facts, device).unwrap(), want, "{why}");
+        }
+        let other_release = Core {
+            version: 0x1508,
+            name: None,
+            built: None,
+        };
+        assert_eq!(flash_advice(other_release, both, "dt2").unwrap(), Needed);
+    }
+
+    #[test]
+    fn a_package_that_runs_is_never_refused_and_anything_else_is_when_a_flash_is_needed() {
+        use FlashAdvice::Needed;
+        assert_eq!(install_plan(Needed, false, true, true), Ok([].as_slice()));
+        assert_eq!(install_plan(Needed, false, true, false), Err(FlashNeeded));
+        assert_eq!(install_plan(Needed, false, false, true), Err(FlashNeeded));
     }
 
     #[test]

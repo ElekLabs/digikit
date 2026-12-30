@@ -1,7 +1,7 @@
 //! `ObjectDigest`: a hash of one object's content that no name, section order or version word changes. A Rust object names its sections by
 //! their content, so a change of one renames it: the digest follows the relocations instead of the names.
 
-use patchkit_object::dko::{Dko, DkoSection};
+use crate::dko::{Dko, DkoSection};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 

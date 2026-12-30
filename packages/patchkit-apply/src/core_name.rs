@@ -7,47 +7,43 @@
 //! The name is the release's, not the image's: a user's modules and options, or the emulator's patch set, do not change it.
 
 use crate::apply::{self, Options, PlanWrite};
-use crate::resident::closure;
 use patchkit_firmware::error::*;
 use patchkit_firmware::firmware::Firmware;
 use patchkit_firmware::port::Registry;
 use patchkit_module::module::Library;
+use patchkit_module::resident::closure;
+use patchkit_object::object_digest::digest;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-mod object_digest;
-pub use object_digest::{IDENTITY, Print, digest};
+pub use patchkit_object::object_digest::IDENTITY;
 
 pub type CoreName = [u8; 8];
 
 /// Where the name lies in the identity record (`BuildIdentity`): after the version and the service ABI.
 pub const NAME_AT: usize = 8;
+/// Where `BuiltFrom` lies in it, after the name.
+pub const BUILT_AT: usize = 16;
 
 /// The name as the lists and messages write it.
 pub fn text(name: CoreName) -> String {
     name.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The name of the core that the release in `lib` flashes on the stock firmware `stock`. None when there is no such core: no `device`
-/// set with the runtime, or a library without its modules.
-pub fn of(stock: &[u8], reg: &Registry, lib: &Library) -> Result<Option<CoreName>> {
+/// The name of the core that the release in `lib` flashes on the stock firmware `stock`. A library that does not hold the release's
+/// `device` set with the runtime has no name: an error.
+pub fn of(stock: &[u8], reg: &Registry, lib: &Library) -> Result<CoreName> {
     let fw = Firmware::parse(stock)?;
     let port = reg
         .find(&fw.syx_sha256)
         .ok_or_else(|| err!("no port for firmware {}", fw.syx_sha256))?;
     let dev = port.port.device.clone();
-    let Some(info) = patchkit_firmware::devdata::by_short(&dev) else {
-        return Ok(None);
-    };
-    let Ok(roots) = info.patch_set("device") else {
-        return Ok(None);
-    };
-    if roots.iter().any(|id| lib.get(id).is_none()) {
-        return Ok(None);
-    }
-    let ids = closure(lib, info, roots)?;
+    let info = patchkit_firmware::devdata::by_short(&dev)
+        .ok_or_else(|| err!("the core's name: {dev} has no device file"))?;
+    let ids = closure(lib, info, info.patch_set("device")?)
+        .map_err(|e| err!("the core's name: {dev}'s `device` patch set: {e}"))?;
     if !ids.iter().any(|id| id == "core/runtime") {
-        return Ok(None);
+        return Err(err!("the core's name: {dev}'s `device` patch set holds no core/runtime"));
     }
     let options = Options {
         record: false,
@@ -82,7 +78,9 @@ pub fn of(stock: &[u8], reg: &Registry, lib: &Library) -> Result<Option<CoreName
     }
     objects.sort();
     part(&objects.concat());
-    Ok(hash.finalize()[..8].try_into().ok())
+    Ok(hash.finalize()[..8]
+        .try_into()
+        .expect("a sha256 has eight bytes"))
 }
 
 /// One line for each write outside the objects: its kind, place, owner and bytes.
