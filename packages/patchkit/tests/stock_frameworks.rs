@@ -9,11 +9,11 @@ use std::path::PathBuf;
 
 mod common;
 
-#[path = "frameworks/peer_machine_rows.rs"]
+#[path = "stock_frameworks/peer_machine_rows.rs"]
 mod peer_machine_rows;
-#[path = "frameworks/peer_param_rows.rs"]
+#[path = "stock_frameworks/peer_param_rows.rs"]
 mod peer_param_rows;
-#[path = "frameworks/peer_rows.rs"]
+#[path = "stock_frameworks/peer_rows.rs"]
 mod peer_rows;
 
 fn root() -> PathBuf {
