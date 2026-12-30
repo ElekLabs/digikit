@@ -65,6 +65,8 @@ pub(crate) unsafe fn view_track(track_ref: usize) -> u32 {
 
 /// Vtable slots of the page (`view`) and of its parameter object.
 const VT_PAGE_VALUE: usize = 0x54;
+/// The value getter of a parameter object (the vtable slot the runtime's `dk_param_get` reads by).
+const VT_OBJECT_VALUE: usize = 0x28;
 const VT_PAGE_OBJECT: usize = 0xc4;
 /// The page's `encoder -> parameter code` function: vtable slot 47 (offset 0xbc), `i32 (view, encoder)`.
 const VT_PARAM_CODE: usize = 4 * 47;
@@ -100,6 +102,13 @@ impl Fw for DkFw {
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
         unsafe { native::set_value(obj as *const u8, code, raw, track) }
+    }
+    fn sound_value(&self, obj: usize, code: u32) -> i32 {
+        unsafe {
+            let f: unsafe extern "C" fn(usize, u32) -> i32 =
+                dkrt_abi::dev_fn!(vcall(obj, VT_OBJECT_VALUE) as u32);
+            f(obj, code)
+        }
     }
     fn store_base(&self, obj: usize, code: u32, raw: i32, track: u32) {
         unsafe { native::set_base(obj as *const u8, code, raw, track) }
@@ -280,7 +289,12 @@ pub unsafe fn row_turn<F: Fw>(
 
 /// `KnobTurns::wake` on the sound of `track`, for the list row of code `list`.
 fn wake<F: Fw>(fw: &F, view: usize, list: u32, track: u32) {
-    let listed = fw.page_value(view, list) as i16 as i32;
+    // the sound's own value decides: a lock of the list on the held step is the user's and stays in the step
+    let obj = fw.object(view, list, track);
+    if obj == 0 {
+        return;
+    }
+    let listed = fw.sound_value(obj, list) as i16 as i32;
     // collected inside the owner and written outside it, as every firmware call is: a list and its dependents, at most a page of knobs
     let mut writes = [(0, 0); 8];
     let mut n = 0;

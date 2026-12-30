@@ -269,6 +269,9 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
             self.stored.set(Some((obj, code, raw, track)));
         }
     }
+    fn sound_value(&self, _: usize, code: u32) -> i32 {
+        self.page_value(0, code)
+    }
     fn store_base(&self, obj: usize, code: u32, raw: i32, track: u32) {
         self.store(obj, code, raw, track);
     }

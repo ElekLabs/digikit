@@ -34,6 +34,21 @@
         ]
       },
       {
+        "files": ["tests/loop-play.device.test.ts"],
+        "dsp": "link",
+        "devices": ["dt2", "dn2"],
+        "firmwareOnly": "a project load keeps the old values, the firmware's own setter takes the switch of an old loop while a held trig records a p-lock, the sound's value of PLAY decides beside a lock of the held step, and live recording",
+        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      },
+      {
         "files": ["tests/shot-pool-geometry.device.test.ts"],
         "firmwareOnly": "the DSP slot table the stock loader writes and the DSP voice reading it are firmware state",
         "devices": ["dt2"],
