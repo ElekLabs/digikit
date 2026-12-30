@@ -1108,6 +1108,9 @@ paths. Without the built page it writes the json only and says how to build the 
 
 The limits are data: `packages/dsp-quality/expectations.json`, with exceptions and their reasons.
 A level with a check that could not be judged and nothing else is `Not judged`, never `Pass`.
+Sample position knobs (START, END, LOOP) have no Elektron reference: the provisional limit still
+judges them and the result says so. The Elektron worst value on a plot is `worst` of
+`reference/stock-motion.json`.
 
 In the Workbench: DSP tab, choose a module, **Run baseline (quick)** or **(full)**. The run can be
 cancelled between renders. A failure opens in the dock (**Test result**). The last result of each
@@ -1149,7 +1152,8 @@ nice node tools/devtools/stock-reference/record.ts --out out/runs/stock-referenc
 `record.ts` prints one line per knob with the range that the value covered on each path, for
 example `record: dt2 sample start: knob 0.00..1.00, midi 0.00..1.00 (231 s)`. `--device dt2,dn2`
 and `--knob NAME,...` narrow a run (names: `tools/devtools/stock-reference/knobs.ts`). Each knob
-starts a fresh emulator; under a loaded host it takes 1 to 4 minutes.
+starts a fresh emulator; under a loaded host it takes 1 to 4 minutes. A new run into the same
+folder replaces the captures of the knobs it records.
 
 `--judge` writes `reference.json` (numbers only) and, with the report page built, `captured.html`
 (each capture judged, with plot and players). The captures and `captured.html` hold sound of the stock firmware:
@@ -1161,12 +1165,30 @@ keep them under `out/` and never commit them. The stored numbers are
 - `knob`: encoder events at the panel. `midi`: control changes on MIDI DIN, at most one each
   millisecond; only where the control change moves the value. A value written straight to the DSP
   is not possible on stock: the ColdFire writes the DSP words itself.
-- The knob position is read from the sound object in each 32 samples. The values of the send and
-  master effects are not read: their rests are placed by the course.
+- The knob position is read in each 32 samples from the sound object or, for send and master
+  effects, from the kit after it. `reached` holds the lowest and highest position read.
 - A knob whose start is silent (filter closed, volume 0) is struck every 0.25 s: a voice that is
   silent for long ends.
-- No still take is recorded, so a knob without effect on the sound is not marked.
-- The looped DT2 sample has one small step where it first wraps, 1 s after the note. It is not judged.
+- A row is `unjudged` when the knob was not read over 90 % of its range, or when the note ended.
+  A held note ends when it falls silent. A struck note ends when it is silent at a rest and sounds
+  at another rest with the knob at the same position: silence that the knob makes is judged.
+- Struck notes: 50 ms before and after each start is not judged.
+- A recording that ends early is judged up to its end. It is not filled with silence.
+
+A limit is taken from these rows with one rule, applied by `--judge`:
+
+- `excluded` says, for click and for zipper, why a row does not count: unjudged, a pitch knob,
+  a resting sound that hides the fault, or a knob declared in `knobs.ts` with `addsSound` or with
+  `nextNote` (the firmware applies it only to a new note).
+- `worst` is the highest level that a movement adds (6 dB or more over rest) among the rows
+  that count.
+
+The comparison with modules is not like for like. Stock is measured at the master output, after
+filter, amp and master, with its own test sounds: a sine sample on DT2, an FM note on DN2.
+Modules are measured on the rig before those stages, with other sounds. A filter after the knob
+can lower a stock click, and a noisy module sound raises the residual. Both make a module look
+worse against stock than it is; how much is not measured. Use a failed module as an indication
+and listen to it.
 
 ### Listen to a send return
 

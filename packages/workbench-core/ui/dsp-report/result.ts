@@ -25,6 +25,8 @@ export interface Outcome {
   over: number;
   detail: string;
   plot: string | null;
+  provisional: boolean;
+  noReference: boolean;
 }
 
 export interface Plot {
@@ -75,6 +77,16 @@ export const statusMark: Record<Status, { symbol: string; word: string }> = {
 
 /** The outcomes that failed, in the order of the result: lowest level first, then furthest past the limit. */
 export const failures = (report: Report) => report.outcomes.filter((outcome) => outcome.status === 'fail');
+
+/** "limit -30 dB, provisional, no Elektron reference": what a failure is judged against. */
+export const limitText = (outcome: Outcome) =>
+  [
+    `limit ${outcome.limit}`,
+    outcome.provisional ? 'provisional' : '',
+    outcome.noReference ? 'no Elektron reference' : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 /** The knobs and checks of the outcomes that are of a knob, and the outcome of each pair. */
 export function matrix(report: Report) {

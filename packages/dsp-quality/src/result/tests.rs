@@ -16,7 +16,7 @@ fn expectations() -> Expectations {
         {"id": "safe", "test": "conformance", "level": "Safe", "atMost": 0, "limit": "0"},
         {"id": "dip", "test": "knob-movement", "check": "Dropout", "level": "Clean", "atLeast": -20, "limit": "-20"},
         {"id": "click", "test": "knob-movement", "check": "Click", "level": "Smooth", "atMost": -30, "limit": "-30",
-         "provisional": true, "exempt": [{"module": "m", "knob": "crush", "reason": "wanted"}]},
+         "provisional": true, "noReference": ["start"], "exempt": [{"module": "m", "knob": "crush", "reason": "wanted"}]},
     ]}))
     .unwrap()
 }
@@ -31,6 +31,32 @@ fn measurement(check: &str, knob: &str, state: State, value: f64) -> Measurement
         text: String::new(),
         detail: String::new(),
     }
+}
+
+#[test]
+fn a_sample_position_knob_is_judged_without_an_elektron_reference() {
+    let found = judge(
+        "m",
+        &[
+            measurement("Click", "START", State::Measured, 0.0),
+            measurement("Click", "MIX", State::Measured, 0.0),
+        ],
+        &expectations(),
+    );
+    let got: Vec<(Status, bool, bool)> = found
+        .iter()
+        .map(|c| {
+            (
+                c.outcome.status,
+                c.outcome.provisional,
+                c.outcome.no_reference,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [(Status::Fail, true, true), (Status::Fail, true, false)]
+    );
 }
 
 #[test]
@@ -75,6 +101,8 @@ fn outcome(level: Level, knob: &str, status: Status, over: f64) -> Outcome {
         over,
         detail: String::new(),
         plot: None,
+        provisional: false,
+        no_reference: false,
     }
 }
 
@@ -207,17 +235,8 @@ fn conformance_counts_failed_cases_and_a_run_that_did_not_start_is_not_measured(
 }
 
 #[test]
-fn the_stock_reference_leaves_out_new_sound_and_what_could_not_be_judged() {
-    let row = |knob: &str, moving: f64, blind: bool| {
-        json!({"knob": knob, "pitch": false, "unjudged": null, "click_blind": blind,
-               "click": {"moving_db": moving, "rest_db": -100.0}})
-    };
-    let found = Reference::of(&json!({"rows": [
-        row("volume", -40.0, false),
-        row("volume", -5.0, true),
-        row("sample start", -10.0, false),
-        json!({"knob": "pan", "excluded": "new sound", "click": {"moving_db": -8.0, "rest_db": -100.0}}),
-    ]}));
+fn the_stock_reference_is_the_stated_worst_value() {
+    let found = Reference::of(&json!({"worst": {"click": {"db": -40.0}, "zipper": null}}));
     assert_eq!((found.click, found.zipper), (Some(-40.0), None));
 }
 

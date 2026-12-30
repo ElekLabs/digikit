@@ -24,7 +24,6 @@ import { FAN_OUT_LIMIT, leavesOf, SHARED_GLOBS } from './device-owners.mjs';
 import { selectDeviceTests } from './device-selection.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
-import { runShadow } from './tia/shadow.ts';
 
 // The fixed cross-service basic device check of the gate (tools/gate/device-check-basic, docs/TESTING.md "Basic device check").
 export const DEVICE_CHECK_BASIC = { project: 'gate-device-check-basic', target: 'device' };
@@ -353,21 +352,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   else selection = { ...namedSelection(names, projects), changed: [] };
   const { tests, unknown } = selection;
   const problem = baseProblem({ base, changed: selection.changed, gate });
-  // Test impact analysis in shadow mode (docs/plans/test-impact-analysis.md): computed beside the selection, printed and recorded, never acted on; a failure
-  // never fails the gate but is printed on the tia line and kept in the record. Also for a selection of no device run (the map may name runs it misses).
-  const shadowOf = (record, worktree = false, basic = []) =>
-    runShadow({
-      root,
-      record,
-      basic,
-      worktree,
-      log: (line) => (line.startsWith('tia (shadow) FAILED') ? out : console.log)(line),
-      universe: projects.flatMap((p) =>
-        p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
-      ),
-    });
   if (gate && base && !selection.changed.length) {
-    if (!guardOnly && !prebuild) shadowOf({ deviceRuns: [] }, !run);
     out(`test:subset: no file changed since ${base}: no device tests to run.`);
     process.exit(0);
   }
@@ -442,9 +427,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const recordTo = run && !prebuild && base ? recordDir({ env: process.env, gate, root }) : undefined;
   if (recordTo)
     try {
-      const written = record();
-      written.tia = shadowOf(written, false, picked.basicDeviceRuns);
-      writeSelection(recordTo, written);
+      writeSelection(recordTo, record());
     } catch (e) {
       out(`selection record not written: ${e.message}`);
     }
@@ -455,8 +438,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       `test:subset: selected ${count} device runs and conformance tasks (${picked.basicDeviceRuns.length} basic device check)${list}`,
     );
   }
-  // The plan (no --run) shows the same line for the working tree against the last map's commit.
-  if (gate && base && !run && !prebuild) shadowOf(record(), true, picked.basicDeviceRuns);
   const m = modeSummary(tests);
   console.log(
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +

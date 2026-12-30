@@ -3,8 +3,12 @@
 
 mod capture;
 mod judge;
+mod limit;
+mod notes;
+mod proof;
 
 pub(crate) use judge::Captured;
+pub(crate) use limit::{Noise, excluded, worst};
 
 #[cfg(test)]
 mod tests;

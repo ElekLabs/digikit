@@ -142,17 +142,14 @@ pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Ve
         .map(|kind| {
             let ranges: Vec<Range<usize>> = recording.motion(kind);
             let (faults, channel) = of_channels(&recording.faults(kind, &take.residuals));
-            // without a still take nothing says that the knob has no effect
-            let change_db = if take.still.is_empty() {
-                0.0
-            } else {
+            let change_db = (!take.still.is_empty()).then(|| {
                 recording
                     .channels
                     .iter()
                     .zip(&take.still)
                     .map(|(moving, still)| difference(moving, still, &ranges).change_db)
                     .fold(FLOOR_DB, f64::max)
-            };
+            });
             Row {
                 module: source.module.into(),
                 device: device.into(),
@@ -167,6 +164,7 @@ pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Ve
                 kind,
                 faults,
                 change_db,
+                refused: None,
                 channel,
             }
         })
@@ -192,7 +190,11 @@ pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String
         let rows = rows_of(subject, plan, knob, (index, stimulus, again))?;
         steps.finished_one();
         // a knob that does nothing to a held note may be read when a note starts
-        if !again && rows.iter().all(|row| row.change_db < NO_EFFECT_DB) {
+        if !again
+            && rows
+                .iter()
+                .all(|row| row.change_db.is_some_and(|db| db < NO_EFFECT_DB))
+        {
             return rows_of(subject, plan, knob, (index, stimulus, true));
         }
         Ok(rows)

@@ -27,6 +27,8 @@ function madeUp(): Report {
     over: 0,
     detail: 'dn2, sine 220 Hz -12 dBFS, slow sweep',
     plot: null,
+    provisional: check === 'Click' || check === 'Zipper',
+    noReference: false,
     ...extra,
   });
   return {
@@ -72,7 +74,7 @@ function madeUp(): Report {
       ],
       reached: 'Clean',
     },
-    reference: { click: -35, zipper: -72 },
+    reference: { click: -40, zipper: -75 },
     plots: {
       'plot-0': {
         seconds: 6,

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::assemble;
 use crate::{
     Format,
-    motion::{Captured, Row},
+    motion::{Captured, Noise, Row, excluded, worst},
     output::publish,
     result::{Look, ReportSet, emit, fault_plot, of_row},
 };
@@ -34,10 +34,13 @@ fn manifests(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
+fn rounded(db: f64) -> f64 {
+    (db * 10.0).round() / 10.0
+}
+
 fn numbers(captured: &Captured, row: &Row) -> Value {
     let capture = &captured.capture;
     let (click_blind, zipper_blind) = row.blind();
-    let rounded = |db: f64| (db * 10.0).round() / 10.0;
     let fault =
         |moving: f64, rest: f64| json!({"moving_db": rounded(moving), "rest_db": rounded(rest)});
     json!({
@@ -47,17 +50,42 @@ fn numbers(captured: &Captured, row: &Row) -> Value {
         "motion": row.motion,
         "pitch": capture.pitch,
         "struck": capture.struck,
-        // false: the rests are placed by the course, not by the value read back
-        "value_read": !capture.positions.is_empty(),
+        // null: no value read back, the rests are placed by the course
+        "reached": captured.reached.map(|(lo, hi)| [rounded(lo), rounded(hi)]),
         "signal_dbfs": rounded(captured.signal_dbfs),
-        "change_db": capture.still.as_ref().map(|_| rounded(row.change_db)),
         "unjudged": row.unjudged(),
         "click_blind": click_blind,
         "zipper_blind": zipper_blind,
         "click": row.faults.map(|f| fault(f.click.moving_db, f.click.rest_db)),
         "zipper": row.faults.map(|f| fault(f.zipper.moving_db, f.zipper.rest_db)),
         "dip_db": row.faults.and_then(|f| f.dip_db).map(rounded),
+        "excluded": {
+            "click": excluded(row, capture.declared(), Noise::Click),
+            "zipper": excluded(row, capture.declared(), Noise::Zipper),
+        },
     })
+}
+
+/// The worst row that counts towards a limit, for each noise.
+fn worst_of(all: &[Captured]) -> Value {
+    let rows: Vec<(&Captured, &Row)> = all
+        .iter()
+        .flat_map(|c| c.rows.iter().map(move |row| (c, row)))
+        .collect();
+    let of = |noise| {
+        let listed = rows.iter().map(|&(c, row)| (row, c.capture.declared()));
+        worst(listed, noise).map(|(index, db)| {
+            let (captured, row) = rows[index];
+            json!({
+                "db": rounded(db),
+                "device": captured.capture.device,
+                "knob": captured.capture.knob,
+                "how": captured.capture.how,
+                "motion": row.motion,
+            })
+        })
+    };
+    json!({"click": of(Noise::Click), "zipper": of(Noise::Zipper)})
 }
 
 /// The report of one capture: its rows judged like those of a module.
@@ -93,22 +121,28 @@ pub fn write_captured(dir: &Path, out: &Path, template: Option<&str>) -> Result<
     let write = |path: &Path, bytes: &[u8]| {
         publish(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     };
-    let (mut rows, mut reports) = (Vec::new(), Vec::new());
+    let (mut all, mut reports) = (Vec::new(), Vec::new());
     for manifest in manifests(dir)? {
         let captured = Captured::read(&manifest)?;
-        rows.extend(captured.rows.iter().map(|row| numbers(&captured, row)));
         if template.is_some() {
             reports.push(report(&captured)?);
         }
+        all.push(captured);
     }
     if let Some(template) = template {
         let set = ReportSet::new(reports);
         let page = emit(&set, Format::Html, Some(template), Look::default())?;
         write(&out.join("captured.html"), page.as_bytes())?;
     }
+    let rows: Vec<Value> = all
+        .iter()
+        .flat_map(|c| c.rows.iter().map(move |row| numbers(c, row)))
+        .collect();
     let data = json!({
         "method": METHOD,
         "repeat": "docs/INSTRUMENTATION.md, \"Stock reference for knob movements\"",
+        "limit_rule": "worst: the highest click or zipper level that a movement adds (6 dB over rest) among the rows with no entry in excluded",
+        "worst": worst_of(&all),
         "rows": rows,
     });
     let data = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;

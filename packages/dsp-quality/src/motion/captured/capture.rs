@@ -19,16 +19,29 @@ pub(crate) struct Capture {
     pub(crate) struck: bool,
     /// A stereo WAV file beside the manifest, with the knob moving.
     pub(crate) wav: String,
-    /// The same with the knob left at its start, when recorded: without it nothing says that a knob has no effect.
-    #[serde(default)]
-    pub(crate) still: Option<String>,
     /// The knob position (0 to 1) read back in each 32 samples; empty when it cannot be read.
     pub(crate) positions: Vec<f64>,
     /// The blocks in which a note starts.
     pub(crate) triggers: Vec<usize>,
+    /// Why moving the knob makes new sound by design, so that it does not count towards a limit.
+    #[serde(default)]
+    adds_sound: Option<String>,
+    /// The firmware applies the knob only to a new note.
+    #[serde(default)]
+    next_note: bool,
 }
 
-/// The channels of a WAV beside the manifest, cut or filled with silence to `blocks`.
+impl Capture {
+    /// Why the knob was declared not to count towards a limit, when it was.
+    pub(crate) fn declared(&self) -> Option<&str> {
+        self.next_note
+            .then_some("takes effect at the next note")
+            .or(self.adds_sound.as_deref())
+    }
+}
+
+/// The channels of a WAV beside the manifest, cut to `blocks`. A recording may end a little early; it is not filled with silence,
+/// which would be heard as a click.
 pub(super) fn channels(dir: &Path, file: &str, blocks: usize) -> Result<Vec<Vec<f32>>, String> {
     let path = dir.join(file);
     let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -50,7 +63,7 @@ pub(super) fn channels(dir: &Path, file: &str, blocks: usize) -> Result<Vec<Vec<
                 ));
             }
             let mut out: Vec<f32> = channel.into_iter().map(|v| v as f32).collect();
-            out.resize(samples, 0.0);
+            out.truncate(samples);
             Ok(out)
         })
         .collect()

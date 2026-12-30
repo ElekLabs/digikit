@@ -4,9 +4,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const EXECUTED = ['success', 'failure'];
-export const CACHE_HITS = ['local-cache', 'local-cache-kept-existing', 'remote-cache'];
 
-/** The task runs of one workspace since `sinceMs`; `statuses` picks the Nx statuses (the executed ones by default, CACHE_HITS for replays). */
+/** The task runs of one workspace since `sinceMs`; `statuses` picks the Nx statuses (the executed ones by default). */
 export function readRunsFrom(dir, sinceMs = 0, statuses = EXECUTED) {
   if (!existsSync(dir)) return [];
   const version = (name) => Number(/-v(\d+)\.db$/.exec(name)?.[1] ?? -1);

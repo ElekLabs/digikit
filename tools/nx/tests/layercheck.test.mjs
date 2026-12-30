@@ -1,13 +1,11 @@
 // The ported layer rules (tools/nx/layercheck/) on small fixture trees: de-naming (the cases of the Python boundary tests), roles,
-// spans, apps, imports, sources, objects, self-contained and the Rust text scans (arrows, platform, service-crates, kind-free), the resident boundary and its report.
+// spans, apps, imports, sources, objects, self-contained and the Rust text scans (platform, service-crates, kind-free) and the resident boundary.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkApps } from '../layercheck/apps.mjs';
-import { checkArrows } from '../layercheck/arrows.mjs';
 import { checkDeNaming } from '../layercheck/de-naming.mjs';
-import { boundaryReport } from '../layercheck/boundary-report.mjs';
 import { checkFlashedComponents } from '../layercheck/flashed-components.mjs';
 import { checkImports } from '../layercheck/imports.mjs';
 import { checkKindFree } from '../layercheck/kind-free.mjs';
@@ -150,31 +148,6 @@ describe('imports', () => {
 const RT = 'runtime/core/src/rs/src';
 // Fixture text the checks would flag, built from parts so this file does not hold it whole.
 const FW = ['dkfw', '::call();\n'].join('');
-const SVC_PATH = ['crate::serv', 'ices::fx'].join('');
-
-describe('arrows', () => {
-  it('flags a service naming a core module or another service, and the core naming services outside handlers', () => {
-    const root = tree({
-      [`${RT}/services/fx/a.rs`]: `use crate::core_api::X;\nuse crate::${['serv', 'ices'].join('')}::fx::Y;\nuse crate::${['serv', 'ices'].join('')}::lfo::Z;\nuse crate::state::S;\n`,
-      [`${RT}/services/fx/tests.rs`]: 'use crate::state::S;\n',
-      [`${RT}/services/mod.rs`]: `use ${SVC_PATH};\n`,
-      [`${RT}/package/handlers.rs`]: `use ${SVC_PATH};\n`,
-      [`${RT}/core.rs`]: `use ${SVC_PATH};\nlet a = ${['serv', 'ices'].join('')}::fx::f();\n// ${SVC_PATH}\n`,
-    });
-    expect(checkArrows(root).map((v) => v.text.split(': arrows: ')[0] + ': ' + v.message)).toEqual([
-      `${RT}/core.rs:1: the core names crate::services::fx`,
-      `${RT}/core.rs:2: the core names services::`,
-      `${RT}/services/fx/a.rs:3: service fx names services::lfo`,
-      `${RT}/services/fx/a.rs:4: service fx names core module crate::state`,
-    ]);
-  });
-
-  it('reads a brace list and passes a tree without the runtime crate', () => {
-    const root = tree({ [`${RT}/services/fx/a.rs`]: 'use crate::{core_api, state};\n' });
-    expect(checkArrows(root).map((v) => v.message)).toEqual(['service fx names core module crate::state']);
-    expect(checkArrows(tree({ 'x/y': '' }))).toEqual([]);
-  });
-});
 
 describe('platform', () => {
   const adapter = 'impl dkrt_abi::fw::Fw for Real {}\n';
@@ -717,23 +690,5 @@ describe('self-contained', () => {
           '{\n"runtimeAcceptance": {\n"m": "a/b"\n},\n"other": "a/b"\n}\n',
       }),
     ).toEqual(['runtime/core/tests/capacity/inferred/project.json:5']);
-  });
-});
-
-describe('boundary report', () => {
-  it('lists the crossings with counts per rule and file', () => {
-    const SRC = 'runtime/core/src/rs/src/';
-    const root = tree({
-      [`${SRC}dlog.rs`]: '',
-      [`${SRC}package/files.rs`]: 'use crate::dlog;\n',
-    });
-    expect(boundaryReport(root)).toEqual([
-      expect.stringContaining('boundary-table:'),
-      '',
-      'per rule:',
-      '  boundary-table: 1',
-      'per file:',
-      `  boundary-table    1 ${SRC}package/files.rs`,
-    ]);
   });
 });

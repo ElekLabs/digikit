@@ -38,6 +38,9 @@ pub(crate) struct Expectation {
     pub(crate) provisional: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) exempt: Vec<Exempt>,
+    /// Knobs (by name, any case) with no stock measurement to set the bound against: sample positions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) no_reference: Vec<String>,
 }
 
 impl Expectation {
@@ -51,6 +54,14 @@ impl Expectation {
     /// The bound as a number, for a limit line.
     pub(crate) fn bound(&self) -> f64 {
         self.at_most.or(self.at_least).unwrap_or(0.0)
+    }
+
+    pub(crate) fn unreferenced(&self, knob: Option<&str>) -> bool {
+        knob.is_some_and(|knob| {
+            self.no_reference
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(knob))
+        })
     }
 
     pub(crate) fn exception(&self, module: &str, knob: Option<&str>) -> Option<&Exempt> {

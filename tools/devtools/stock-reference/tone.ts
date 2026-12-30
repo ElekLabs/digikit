@@ -1,5 +1,5 @@
-// The source of a device that plays samples: a one-second sine of 375 Hz (375 whole cycles, so that it loops without a step),
-// put on the +Drive, loaded into sample slot 1 and looped by track 1.
+// The source of a device that plays samples: a sine of 375 Hz that lasts longer than a take, so that it needs no loop, put on
+// the +Drive and loaded into sample slot 1 for track 1.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '../../../packages/dk-session/src/dksample.ts';
@@ -11,18 +11,12 @@ import { highlightReplaceSlotOne } from '../../../tests/regression/runtime/flows
 import { pollEmulated } from '../../../tests/regression/runtime/waits.ts';
 import type { Bench } from './bench.ts';
 
-const FRAMES = 48_000;
+const FRAMES = 10 * 48_000;
 const HZ = 375;
 /** The DSP's record of project sample slot 1 on DT2 1.17 (finding 81): its third word is the sample's length in bytes. */
 const SLOT_ONE_BYTES = 0x257810 + 0x14 + 8;
 
 export const TONE = 'sine sample 375 Hz';
-/**
- * A held note has one small step where the sample first wraps, measured on DT2 1.17 in every held capture, whatever knob moves. It
- * is the source's own, so it is marked like a note start and not judged.
- */
-export const FIRST_WRAP_MS = 1000;
-
 function wav(): Uint8Array {
   const out = Buffer.alloc(44 + FRAMES * 2);
   out.write('RIFF');
@@ -68,9 +62,4 @@ export async function loadTone(bench: Bench): Promise<void> {
     { emulatedMs: 60_000, intervalMs: 50, message: 'the tone is loaded into sample slot 1' },
   );
   for (let i = 0; i < 4; i++) await ui.tap('NO');
-  // LOOP on the source page
-  for (let i = 0; i < 4; i++) {
-    await session.turn('ENC G', 16);
-    await bench.run(50);
-  }
 }

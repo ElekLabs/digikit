@@ -11,7 +11,7 @@ import { deviceProfile } from '../../../tests/regression/runtime/device-data.ts'
 import { Bench, type How, type Recorded } from './bench.ts';
 import { rigCourse, type Course } from './course.ts';
 import { SAMPLE_KNOBS, SYNTH_KNOBS, type Knob } from './knobs.ts';
-import { FIRST_WRAP_MS, loadTone, TONE } from './tone.ts';
+import { loadTone, TONE } from './tone.ts';
 
 const slug = (text: string) => text.replaceAll(/[^A-Za-z0-9]+/g, '-');
 
@@ -32,8 +32,7 @@ async function recordKnob(device: Device, knob: Knob, course: Course, out: strin
       fs.mkdirSync(dir, { recursive: true });
       await bench.rewind(knob);
       if (how === 'midi') await bench.control(knob.cc!, 0);
-      const wraps = samples(device) ? [1 + FIRST_WRAP_MS] : [];
-      const moved: Recorded = await bench.take(knob, how, course, path.join(dir, 'moving.wav'), wraps);
+      const moved: Recorded = await bench.take(knob, how, course, path.join(dir, 'moving.wav'));
       const capture = {
         device: `${device} ${FIRMWARE[device]}`,
         knob: knob.name,
@@ -41,6 +40,8 @@ async function recordKnob(device: Device, knob: Knob, course: Course, out: strin
         stimulus: samples(device) ? TONE : 'FM machine, initial sound, note',
         pitch: knob.pitch ?? false,
         struck: knob.struck ?? false,
+        next_note: knob.nextNote ?? false,
+        adds_sound: knob.addsSound,
         ...moved,
       };
       fs.writeFileSync(path.join(dir, 'capture.json'), JSON.stringify(capture));

@@ -35,6 +35,10 @@ pub(crate) struct Outcome {
     pub(crate) detail: String,
     /// The plot of this failure in the report.
     pub(crate) plot: Option<String>,
+    /// The bound of the limit waits for a decision.
+    pub(crate) provisional: bool,
+    /// No stock measurement stands behind the bound for this knob.
+    pub(crate) no_reference: bool,
 }
 
 /// An outcome with the index of the measurement that it judges.

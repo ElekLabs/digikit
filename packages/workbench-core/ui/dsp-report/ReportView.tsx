@@ -5,7 +5,7 @@ import FailureDetail from './FailureDetail.tsx';
 import Matrix from './Matrix.tsx';
 import StatusBadge from './StatusBadge.tsx';
 import VerdictPanel from './VerdictPanel.tsx';
-import { failures, type Outcome, type Report } from './result.ts';
+import { failures, limitText, type Outcome, type Report } from './result.ts';
 import './report.css';
 
 export default function ReportView(props: {
@@ -74,7 +74,7 @@ export default function ReportView(props: {
                   <button type="button" aria-expanded={shown() === outcome} onClick={() => show(outcome)}>
                     <StatusBadge status="fail" text={outcome.level ?? 'Fail'} />
                     <span class="dr-what">
-                      {outcome.check}: {outcome.value}, limit {outcome.limit}
+                      {outcome.check}: {outcome.value}, {limitText(outcome)}
                     </span>
                     <span>{outcome.knob ?? ''}</span>
                     <small>{outcome.detail}</small>

@@ -40,6 +40,12 @@ pub fn text(report: &Report) -> String {
         let _ = write!(out, "  FAIL {}: {}", failed.check, failed.value);
         if let Some(limit) = &failed.limit {
             let _ = write!(out, ", limit {limit}");
+            if failed.provisional {
+                out.push_str(" (provisional)");
+            }
+            if failed.no_reference {
+                out.push_str(", no Elektron reference");
+            }
         }
         if let Some(knob) = &failed.knob {
             let _ = write!(out, "  [{knob}]");

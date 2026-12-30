@@ -24,11 +24,10 @@ const FULL_TEST = re(`${B}test:full${E}`);
 // A quoted text. Inside double quotes a backslash matches only in pairs (`\\x`), as the Python pattern did.
 const QUOTED = /'[^']*'|"[^"\\]*(?:\\\\[^\n][^"\\]*)*"/gu;
 const SEGMENT_SPLIT = re(String.raw`${S}*(?:&&|\|\||[;|\n])${S}*`);
-const ALL_AFFECTED = re(`--all-affected${E}`);
 // `run-many` and `affected` with a test-device target (`-t test-device`, `--targets=test-device--x--DEV`) select by the flag, not by the change.
 const DEVICE_TARGET = re(String.raw`(?:-t|--targets?)[ =]${NS}*test-device`);
 const PROJECTS_FLAG = re(String.raw`(?:^|${S})(?:-p|--projects?)(?:[ =]|${S})`);
-const MERGE_GATE = re(String.raw`${B}test:all${E}|${B}gate\.mjs${E}[^|;&\n]*--level[ =]all${E}`);
+const MERGE_GATE = re(String.raw`${B}(?:test:all|tia:record)${E}|${B}gate\.mjs${E}[^|;&\n]*--level[ =]all${E}`);
 // Nx started without tools/nx/nx.mjs (`pnpm nx:pilot`), which checks a big device run; `show` and `graph` only list.
 const DIRECT_NX = re(
   String.raw`(?:^| )(?:(?:pnpm(?: exec)?|npx) nx|${NS}*node_modules\/\.bin\/nx) (?!(?:show|graph) )`,
@@ -177,8 +176,8 @@ export function needsEm(command, cwd) {
       return "a device run through Nx itself, past the launcher's ready-branch check: use pnpm nx:pilot";
     }
     // `check` blocks these; DIGI_GUARD=off would let them run
-    if (guardOff && (TIER_FULL.test(line) || FULL_TEST.test(line) || ALL_AFFECTED.test(line))) {
-      return 'every device test (test:full, --tier full or --all-affected)';
+    if (guardOff && (TIER_FULL.test(line) || FULL_TEST.test(line))) {
+      return 'every device test (test:full or --tier full)';
     }
     const count = namedDeviceTargets(words);
     if (count > fanOutLimit(cwd) && (guardOff || count < 1e6)) {
@@ -241,12 +240,6 @@ export function check(command, cwd) {
   }
   if (FULL_TEST.test(bare)) {
     return 'test:full runs only when Em asks for it; lanes run scoped checks, the coordinator runs mise run test';
-  }
-  if (ALL_AFFECTED.test(bare)) {
-    return (
-      '--all-affected runs every affected device test, not the ones the change selects: ' +
-      'run mise run test:changed and the device command it prints'
-    );
   }
   if (MERGE_GATE.test(bare)) {
     const marker = deviceWindow(cwd);

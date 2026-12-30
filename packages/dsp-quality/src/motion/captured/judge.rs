@@ -10,6 +10,8 @@ use super::{
         run::{Source, Take, rows},
     },
     capture::{Capture, channels},
+    notes::Notes,
+    proof::{reached, refusal},
 };
 use crate::measure::{db, rms, without};
 
@@ -17,6 +19,8 @@ pub(crate) struct Captured {
     pub(crate) capture: Capture,
     pub(crate) take: Take,
     pub(crate) rows: Vec<Row>,
+    /// The knob positions read back, lowest and highest.
+    pub(crate) reached: Option<(f64, f64)>,
     /// The loudest resting signal, in dBFS: the level that the dB of the rows are relative to.
     pub(crate) signal_dbfs: f64,
 }
@@ -39,19 +43,36 @@ impl Captured {
                 ));
             }
         };
+        let moving = channels(dir, &capture.wav, blocks)?;
+        // only what was recorded is judged
+        let recorded = moving
+            .iter()
+            .map(Vec::len)
+            .min()
+            .ok_or_else(|| format!("{}: no channel", manifest.display()))?;
+        let cut = |range: Range<usize>| range.start.min(recorded)..range.end.min(recorded);
+        let rests: Vec<Range<usize>> = course.rest.into_iter().map(cut).collect();
+        let notes = Notes::of(
+            &moving,
+            &capture.triggers,
+            capture.struck,
+            &positions,
+            &rests,
+        );
         let recording = Recording {
-            channels: channels(dir, &capture.wav, blocks)?,
+            channels: moving,
             positions,
-            rests: course.rest,
-            motions: course.motions,
-            onsets: Course::onsets(&capture.triggers),
+            rests,
+            motions: course
+                .motions
+                .into_iter()
+                .map(|(kind, range)| (kind, cut(range)))
+                .collect(),
+            onsets: notes.edges,
         };
         let take = Take {
             residuals: recording.residuals(),
-            still: match &capture.still {
-                Some(file) => channels(dir, file, blocks)?,
-                None => Vec::new(),
-            },
+            still: Vec::new(),
             recording,
         };
         let rests: Vec<Range<usize>> = without(&take.recording.rests, &take.recording.onsets);
@@ -67,8 +88,13 @@ impl Captured {
             pitch: capture.pitch,
             struck: capture.struck,
         };
-        let rows = rows(&take, &capture.device, &capture.knob, &source);
+        let mut rows = rows(&take, &capture.device, &capture.knob, &source);
+        let reached = reached(&capture.positions);
+        for row in &mut rows {
+            row.refused = refusal(reached, notes.ended);
+        }
         Ok(Self {
+            reached,
             signal_dbfs: db(loudest),
             capture,
             take,

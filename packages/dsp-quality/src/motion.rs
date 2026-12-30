@@ -10,7 +10,7 @@ mod row;
 mod run;
 mod wire;
 
-pub(crate) use captured::Captured;
+pub(crate) use captured::{Captured, Noise, excluded, worst};
 pub(crate) use course::Course;
 pub use path::ParameterPath;
 pub(crate) use row::Row;

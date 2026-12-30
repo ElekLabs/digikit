@@ -44,6 +44,8 @@ pub(crate) fn judge(
                     over,
                     detail: m.detail.clone(),
                     plot: None,
+                    provisional: expected.is_some_and(|e| e.provisional),
+                    no_reference: expected.is_some_and(|e| e.unreferenced(m.knob.as_deref())),
                 },
                 source,
             }
