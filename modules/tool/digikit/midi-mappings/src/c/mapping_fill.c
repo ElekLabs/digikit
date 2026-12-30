@@ -1,7 +1,9 @@
 /* mapping_fill: see mapping_fill.h. */
 #include "mapping_fill.h"
 
-#include "learn_icons.h"
+#include <dk/design/screen_icons.h>
+
+#include "empty_picture.h"
 #include "mapping_screen.h"
 
 /* The list with the cursor, a note in place of the heading, and the hint. */
@@ -11,7 +13,7 @@ static dk_detail_list_view list_view(mapping_page *p, const dk_scroll_text *scro
     view.scroll = scroll;
     if (p->note) {
         view.group = mapping_refusal_text(p->note);
-        view.icon = &learn_icon_warn;
+        view.icon = &dk_screen_icon_warn;
         view.narrowed = 0;
     }
     if (mapping_page_hints(p))
@@ -26,6 +28,7 @@ void mapping_fill_draw(const dk_canvas *c, mapping_page *p, dk_scroll_text *scro
     dk_side_panel_view panel = {0};
     mapping_rows preview;
     screen.scroll = scroll;
+    screen.empty_picture = &empty_picture;
     screen.empty_words = p->note ? mapping_refusal_text(p->note) : "NO MAPPINGS";
     panel.open = 1;
     if (p->filter.open) {

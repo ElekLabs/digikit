@@ -151,7 +151,7 @@ static void mm_learn(const dk_canvas *c, int32_t touched, uint8_t stage, int32_t
         .reason = reason,
         .mapping = {.number = 74, .source = dk_midi_source(DK_MIDI_CC, 0)}};
     learn_steps steps;
-    learn_header header;
+    learn_screen header;
     learn_steps_reset(&steps);
     learn_steps_show(&steps, &state, 0, lights, &header);
     learn_steps_show(&steps, &state, age, lights, &header);

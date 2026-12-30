@@ -5,7 +5,7 @@
 #include <dk/ui/ui.h>
 #include "../stories.h"
 #include "stock_page.h"
-#include "../../../modules/tool/digikit/midi-mappings/src/c/learn_icons.h"
+#include <dk/design/screen_icons.h>
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -140,11 +140,11 @@ static void map_learn_action_1(const dk_canvas *c)
 }
 static void map_learn_action_2(const dk_canvas *c)
 {
-    map_learn(c, -1, &learn_icon_move, "MOVE A CONTROL", 2);
+    map_learn(c, -1, &dk_screen_icon_move, "MOVE A CONTROL", 2);
 }
 static void map_learn_action_3(const dk_canvas *c)
 {
-    map_learn(c, -1, &learn_icon_tick, "CC 80 SAVED", 3);
+    map_learn(c, -1, &dk_screen_icon_tick, "CC 80 SAVED", 3);
 }
 
 static const dk_story mappings_stories[] = {

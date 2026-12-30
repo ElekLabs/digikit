@@ -15,7 +15,7 @@ static struct {
     uint32_t device;
     dk_ui_view *view; /* the header, or 0 */
     learn_steps steps;
-    learn_header header;
+    learn_screen screen;
     int shows;
 } g;
 
@@ -25,14 +25,14 @@ static void read_state(void)
     dk_midi_learn state;
     if (dk_midi_learn_state(&state) == 0)
         g.shows = learn_steps_show(&g.steps, &state, dk_time_blocks(),
-                                   dk_key_has_light(g.device, DK_KEY_NO), &g.header);
+                                   dk_key_has_light(g.device, DK_KEY_NO), &g.screen);
 }
 
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
     if (g.shows)
-        learn_screen_draw(canvas, &g.header);
+        learn_screen_draw(canvas, &g.screen);
 }
 
 static void tick(void *arg)
