@@ -14,6 +14,7 @@ pub mod exportgen;
 pub mod hookgen;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod interruptgen;
+mod led_table;
 pub mod modgen;
 mod peer_wire;
 #[cfg(not(target_arch = "wasm32"))]

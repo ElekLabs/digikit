@@ -130,9 +130,6 @@ struct InputDoc {
     /// <dk/shared/key_labels.h>.
     #[serde(default)]
     key_labels: BTreeMap<String, String>,
-    /// `[input.leds]`: LED name = the id the firmware's LED calls take for it (the panel LED's index + 1; finding 250).
-    #[serde(default)]
-    leds: BTreeMap<String, u64>,
     /// `[input.key_flags]`: the bits of the key event's flags word (+0x10), named by meaning.
     #[serde(default)]
     key_flags: Option<KeyFlagsDoc>,
@@ -589,7 +586,7 @@ struct Entry {
     key_labels: BTreeMap<String, String>,
     /// The key id of encoder A's push (`[input.click] first_encoder`); 0: the device names none.
     click_first: u64,
-    /// `[input.leds] NO`; 0: the device names none.
+    /// The id the firmware's LED calls take for NO, from the LED table of the device (`<device>-leds.toml`); 0: it has none.
     no_led: u64,
     fx: FxF,
     rows: RowsF,
@@ -1020,12 +1017,6 @@ impl Facts {
             let keys = key_facts(&short, d.input.as_ref().map(|i| &i.keys))?;
             let click_first = click_facts(&short, d.input.as_ref())?;
             let key_labels = key_label_facts(&short, d.input.as_ref())?;
-            let no_led = d
-                .input
-                .as_ref()
-                .and_then(|i| i.leds.get("NO"))
-                .copied()
-                .unwrap_or(0);
             swallowed_release_facts(&short, d.input.as_ref())?;
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.get("fx_slots")?, l.get("send_slots")?)?;
@@ -1100,7 +1091,7 @@ impl Facts {
                         input,
                         keys,
                         click_first,
-                        no_led,
+                        no_led: 0,
                         key_labels,
                         fx,
                         rows,
@@ -1152,18 +1143,35 @@ impl Facts {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn from_dir(dir: &std::path::Path) -> Result<Facts> {
         let mut texts = vec![];
+        let mut paths = vec![];
         if let Ok(rd) = std::fs::read_dir(dir) {
-            let mut paths: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+            paths = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
             paths.sort();
-            for p in paths {
-                if p.extension().is_some_and(|e| e == "toml") {
-                    texts.push(
-                        std::fs::read_to_string(&p).map_err(|e| err!("{}: {e}", p.display()))?,
-                    );
-                }
+        }
+        paths.retain(|p| p.extension().is_some_and(|e| e == "toml"));
+        for p in &paths {
+            texts.push(std::fs::read_to_string(p).map_err(|e| err!("{}: {e}", p.display()))?);
+        }
+        let mut facts = Facts::from_texts(texts.iter().map(|s| s.as_str()))?;
+        // a device file's LED table is its sidecar `<name>-leds.toml`, which names no device itself
+        for (path, text) in paths.iter().zip(&texts) {
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            let Some(at) = paths.iter().position(|p| {
+                p.file_stem()
+                    .is_some_and(|s| *s.to_string_lossy() == format!("{stem}-leds"))
+            }) else {
+                continue;
+            };
+            let table: toml::Table = toml::from_str(text)?;
+            let short = table
+                .get("device")
+                .and_then(|d| d.get("short"))
+                .and_then(|s| s.as_str());
+            if let Some(device) = short.and_then(|short| facts.docs.get_mut(short)) {
+                device.no_led = crate::led_table::led_id(&texts[at], "NO")?;
             }
         }
-        Facts::from_texts(texts.iter().map(|s| s.as_str()))
+        Ok(facts)
     }
 }
 
@@ -3216,8 +3224,8 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     )
 }
 
-/// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (`[input.leds]`;
-/// 0: none) and the cached DDR window that the view stack is read in. A device without the two keys has no entry.
+/// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (the LED table of the
+/// device; 0: none) and the cached DDR window that the view stack is read in. A device without the two keys has no entry.
 fn rust_midi_panel(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
     let mut n = 0;
