@@ -38,26 +38,26 @@ int32_t dk_midi_list(uint32_t first, void *out, uint32_t max)
 }
 
 /* The fake has no rule of its own: a test says with `refuse` what the service answers. It keeps what a write named. */
-int32_t dk_midi_delete(const void *seen)
+int32_t dk_midi_delete(const dk_midi_row *seen)
 {
     midi_fake.deletes++;
-    memcpy(&midi_fake.seen, seen, sizeof midi_fake.seen);
+    midi_fake.seen = *seen;
     if (midi_fake.refuse)
         return midi_fake.refuse;
     midi_fake_remove(midi_fake.seen.slot);
     return 0;
 }
 
-int32_t dk_midi_save(const void *mapping, const void *seen)
+int32_t dk_midi_change(const dk_midi_row *seen, const dk_midi_mapping *mapping)
 {
     midi_fake.saves++;
-    memcpy(&midi_fake.saved, mapping, sizeof midi_fake.saved);
-    memcpy(&midi_fake.seen, seen, sizeof midi_fake.seen);
+    midi_fake.saved = *mapping;
+    midi_fake.seen = *seen;
     if (midi_fake.refuse)
         return midi_fake.refuse;
-    midi_fake.row[midi_fake.seen.slot].mapping = midi_fake.saved;
+    midi_fake.row[seen->slot].mapping = midi_fake.saved;
     midi_fake.revision++;
-    return midi_fake.seen.slot;
+    return seen->slot;
 }
 
 int32_t dk_midi_learn_start(void)

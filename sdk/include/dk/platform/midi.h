@@ -3,11 +3,12 @@
 
 /**
  * @file
- * The MIDI mappings of the `midi` service: a control change sets a knob. The calls are `dk_midi_list`, `dk_midi_save`, `dk_midi_delete` and `dk_midi_revision`.
+ * The MIDI mappings of the `midi` service: a control change sets a knob. The calls are `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision`.
  * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_stop` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob of the firmware.
  */
 
 #include <dk/platform/parameters.h>
+#include <dk/shared/handles.h>
 #include <stdint.h>
 
 /** The kind of a source: a control change. The values 2 (NRPN) and 3 (note) are reserved. */
@@ -32,7 +33,7 @@
 #define DK_MIDI_NO_SLOT 0xffu
 
 /** One mapping. */
-typedef struct dk_midi_mapping {
+struct dk_midi_mapping {
     uint16_t number;   /**< control change number, 0 to 127 */
     uint8_t source;    /**< the value of `dk_midi_source` */
     uint8_t target;    /**< the value of `dk_midi_target` */
@@ -40,16 +41,16 @@ typedef struct dk_midi_mapping {
     uint8_t to;        /**< the knob's value at CC value 127; it may be below `from` */
     uint16_t code;     /**< the firmware's code of a stock knob; 0 for a knob of a module */
     dk_param_id param; /**< the knob of a module; for a stock knob 0, or the value from the list */
-} dk_midi_mapping;
+};
 
 /** One used slot, as `dk_midi_list` gives it. */
-typedef struct dk_midi_row {
+struct dk_midi_row {
     dk_midi_mapping
-        mapping; /**< the row is what you give `dk_midi_save` and `dk_midi_delete` to name this mapping */
+        mapping; /**< the row is what you give `dk_midi_change` and `dk_midi_delete` to name this mapping */
     uint8_t slot;      /**< 0 to 63 */
     uint8_t state;     /**< DK_MIDI_WORKS, DK_MIDI_ABSENT or DK_MIDI_UNKNOWN */
     uint16_t reserved; /**< 0 */
-} dk_midi_row;
+};
 
 /** The state of LEARN, as `dk_midi_learn_state` gives it. */
 typedef struct dk_midi_learn {
@@ -57,7 +58,7 @@ typedef struct dk_midi_learn {
     uint8_t slot;    /**< the slot of the last save, or DK_MIDI_NO_SLOT */
     uint16_t serial; /**< changes at each start, stop, press and control */
     /** 0, or why the last press or control was refused. A press: DK_E_STATE (no parameter page is open), DK_E_RANGE (the track cannot be set), DK_E_NOT_FOUND
-     * (no parameter on this knob) or DK_E_UNMAPPABLE (the knob cannot be mapped). A control: an error of `dk_midi_save`. */
+     * (no parameter on this knob) or DK_E_UNMAPPABLE (the knob cannot be mapped). A control: an error of `dk_midi_add`. */
     int32_t reason;
     dk_midi_mapping
         mapping; /**< the selected knob, or the mapping of the last control. Its `source` is 0 when there is no knob. */

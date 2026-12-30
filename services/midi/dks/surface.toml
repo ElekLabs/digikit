@@ -3,8 +3,16 @@ service = "midi"
 version = "0.2.0"
 
 [[import]]
+name = "dk_midi_add"
+sig = "i32 (const dk_midi_mapping *)"
+
+[[import]]
+name = "dk_midi_change"
+sig = "i32 (const dk_midi_row *, const dk_midi_mapping *)"
+
+[[import]]
 name = "dk_midi_delete"
-sig = "i32 (const void *)"
+sig = "i32 (const dk_midi_row *)"
 
 [[import]]
 name = "dk_midi_learn_start"
@@ -29,7 +37,3 @@ sig = "i32 (const void *, void *)"
 [[import]]
 name = "dk_midi_revision"
 sig = "u32 ()"
-
-[[import]]
-name = "dk_midi_save"
-sig = "i32 (const void *, const void *)"

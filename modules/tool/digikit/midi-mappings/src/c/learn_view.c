@@ -16,7 +16,9 @@
 static struct {
     dk_ui *ui;
     uint32_t device;
-    dk_ui_view *view; /* the header, or 0 */
+    /* the header: closed, open, or closing (asked to close, the firmware has not removed it yet) */
+    enum { HEADER_CLOSED, HEADER_OPEN, HEADER_CLOSING } header;
+    dk_ui_view *view; /* the header, while it is open or closing */
     learn_steps steps;
     learn_screen screen;
     learn_shows shows;
@@ -42,29 +44,32 @@ static void tick(void *arg)
 {
     (void)arg;
     read_state();
-    if (g.shows == LEARN_SHOWS_NOTHING)
+    if (g.shows == LEARN_SHOWS_NOTHING && g.header == HEADER_OPEN) {
+        g.header = HEADER_CLOSING;
         dk_ui_view_close(g.view);
+    }
 }
 
 static void closed(void *arg)
 {
     (void)arg;
-    g.view = 0;
-    /* a header that the firmware took away leaves LEARN unseen: it ends. After the header's own close this changes nothing */
-    dk_midi_learn_stop();
+    g.header = HEADER_CLOSED;
 }
 
 void learn_view_init(dk_ui *ui, uint32_t device)
 {
     g.ui = ui;
     g.device = device;
-    g.view = 0;
+    g.header = HEADER_CLOSED;
 }
 
 int32_t learn_view_start(void)
 {
+    /* a header on its way out cannot show this LEARN, and a new one must wait until it is gone */
+    if (g.header == HEADER_CLOSING)
+        return DK_E_BUSY;
     const int32_t status = dk_midi_learn_start();
-    if (status != 0 || g.view)
+    if (status != 0 || g.header == HEADER_OPEN)
         return status;
     learn_steps_reset(&g.steps);
     g.shows = LEARN_SHOWS_NOTHING;
@@ -77,8 +82,10 @@ int32_t learn_view_start(void)
                                   .tick = tick,
                                   .tick_ms = TICK_MS};
     g.view = dk_ui_view_open(g.ui, &desc);
-    if (g.view)
+    if (g.view) {
+        g.header = HEADER_OPEN;
         return 0;
+    }
     /* LEARN that the user cannot see would take the presses of knobs */
     dk_midi_learn_stop();
     return DK_E_BUSY;
@@ -87,7 +94,8 @@ int32_t learn_view_start(void)
 int learn_view_is_on(void)
 {
     dk_midi_learn state;
-    return g.view && dk_midi_learn_state(&state) == 0 && state.stage != DK_MIDI_LEARN_OFF;
+    return g.header == HEADER_OPEN && dk_midi_learn_state(&state) == 0 &&
+           state.stage != DK_MIDI_LEARN_OFF;
 }
 
 int32_t learn_view_stop(void)

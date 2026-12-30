@@ -62,6 +62,8 @@ export class SampleDevice {
       const mapping = this.mapping(slot);
       if (!mapping || !isSeen(mapping, seen)) return { refusal: Refusal.CHANGED };
       if (this.refuse !== Refusal.NONE) return { refusal: this.refuse };
+      const holds = (other: SampleMapping) => other !== mapping && other.number === number && other.channel === channel && other.track === mapping.track && other.name === mapping.name;
+      if (this.#mappings.some(holds)) return { refusal: Refusal.EXISTS };
       Object.assign(mapping, { number, channel, from, to });
       this.#revision++;
       return { refusal: Refusal.NONE };

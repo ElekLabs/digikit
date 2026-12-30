@@ -86,6 +86,8 @@ static void a_write_names_what_the_page_saw(void)
     assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED);
     assert(remove_mapping(m).refusal == MAPPINGS_Refusal_REFUSAL_CHANGED);
     assert(midi_fake.seen.slot == 1 && midi_fake.seen.mapping.code == FAKE_DECAY);
+    midi_fake.refuse = DK_E_EXISTS;
+    assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_EXISTS);
 }
 
 static void learn_is_the_services(void)

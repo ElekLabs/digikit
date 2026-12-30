@@ -71,13 +71,25 @@ describe('the MIDI mappings page', () => {
     device.narrow(0, 60);
     await vi.waitFor(() => expect(row(host, 'FREQUENCY')?.textContent).toContain('0 to 60'), { timeout: 5000 });
     row(host, 'FREQUENCY')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    await vi.waitFor(() => expect(form(host)?.textContent).toContain('Nothing was saved.'));
+    await vi.waitFor(() => expect(form(host)?.textContent).toContain('Cancel, then edit again.'));
     expect(device.mapping(0)).toMatchObject({ to: 60 });
     // the instrument changes it again, and the page has not read that yet
     device.narrow(0, 50);
     button(row(host, 'FREQUENCY'), 'Delete')!.click();
     await vi.waitFor(() => expect(row(host, 'FREQUENCY')?.textContent).toContain('Not deleted. The mapping changed.'));
     expect(device.mapping(0)).toBeDefined();
+  });
+
+  it('says that the control sets the knob already', async () => {
+    const device = new SampleDevice([...sampleMappings, { ...sampleMappings[0]!, slot: 8, number: 20 }]);
+    const host = open(device);
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(9));
+    const edited = () => rows(host).find((li) => li.textContent.includes('CC 20,'));
+    button(edited(), 'Edit')!.click();
+    type(edited(), 'number', 74);
+    edited()!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await vi.waitFor(() => expect(form(host)?.textContent).toContain('This control already sets this knob.'));
+    expect(device.mapping(8)).toMatchObject({ number: 20 });
   });
 
   it('drops the form when the slot is used again', async () => {

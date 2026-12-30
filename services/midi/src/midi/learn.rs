@@ -10,6 +10,8 @@ impl<H: Host> Midi<H> {
     /// Turn LEARN on; while it is on this changes nothing.
     pub fn learn_start<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
         self.open(core)?;
+        // a caller that asks again has a full second to show it
+        self.learn.heard();
         if self.learn.start(self.host.now()) {
             // a NO that is down began before LEARN
             self.keys.drop_tap();
@@ -25,8 +27,10 @@ impl<H: Host> Midi<H> {
         Ok(())
     }
 
-    pub fn learn_state<C: CoreApi>(&self, core: &C) -> Result<&LearnState, Status> {
+    /// The state for a screen that shows it. The asking is what keeps LEARN on ([`UNHEARD`](crate::learn::UNHEARD)).
+    pub fn learn_state<C: CoreApi>(&mut self, core: &C) -> Result<&LearnState, Status> {
         on_ui_task(core)?;
+        self.learn.heard();
         Ok(self.learn.state())
     }
 
@@ -73,7 +77,7 @@ impl<H: Host> Midi<H> {
         if let Some((channel, number)) = self.host.word().take() {
             if self.learn.take(channel, number, now) {
                 let mapping = self.learn.state().mapping;
-                let slot = self.save(core, &mapping, None);
+                let slot = self.add(core, &mapping);
                 self.learn.saved(slot);
             }
         }

@@ -1,4 +1,4 @@
-//! The saved value and the verbs that change it: `load`, `save` and `delete`. The value is the records as they lie in the table, one for the device. A record that is
+//! The saved value and the verbs that change it: `load`, `add`, `change` and `delete`. No write changes or removes a mapping that its caller did not see. The value is the records as they lie in the table, one for the device. A record that is
 //! not [valid](Mapping::valid) stays in its slot and in the store byte for byte. A value of another length stays in the store and is not used; nothing is saved over it.
 use super::{Mapping, Mappings, SLOTS};
 use dkrt_abi::core_api::CoreApi;
@@ -7,7 +7,7 @@ use dkrt_abi::provider::Status;
 use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_VALUE};
-use dkrt_sdk::{E_CHANGED, E_RANGE, E_RUNTIME, E_TABLE_FULL};
+use dkrt_sdk::{E_CHANGED, E_EXISTS, E_RANGE, E_RUNTIME, E_TABLE_FULL};
 
 const OWNER: Owner<'static> = Owner::service(b"midi");
 /// The value fills the 1,024 bytes of a setting, so it has no version byte: a different layout takes another key.
@@ -49,21 +49,21 @@ impl Mappings {
         }
     }
 
-    /// Put `record` in `slot`, empty the slot `gone` (`slot` for none), and save once; a store that refuses leaves both as they were.
+    /// Put `record` in `slot` and save once; a store that refuses leaves the slot as it was.
+    ///
+    /// Each caller compares and then calls this, all in one call of the UI task, the only writer. No other work comes between: on the device scope `settings_put`
+    /// only copies the value into the record in memory and marks it for a later write to the card (`settings::put` of the runtime core); it calls no module and no
+    /// service.
     ///
     /// # Safety
     /// UI task only.
-    unsafe fn change<C: CoreApi>(
+    unsafe fn put<C: CoreApi>(
         &self,
         core: &C,
         slot: usize,
         record: &Mapping,
-        gone: usize,
     ) -> Result<(), Status> {
-        // with no slot to empty, `gone` is `slot`: emptied, then written; and put back twice, which does no harm
         let (old, live) = (*self.record(slot), self.live(slot));
-        let (other, other_live) = (*self.record(gone), self.live(gone));
-        self.write(gone, &Mapping::NONE);
         self.write(slot, record);
         // SAFETY: the bytes are the table's own; only the UI task, which is here, writes them
         let bytes = unsafe { core::slice::from_raw_parts(self.bytes(), SAVED_LEN) };
@@ -72,76 +72,82 @@ impl Mappings {
         if reply.is_ok() {
             return Ok(());
         }
-        self.write(gone, &other);
-        self.set_live(gone, other_live);
         self.write(slot, &old);
         self.set_live(slot, live);
         Err(reply.status())
     }
 
-    /// Save `record`, which is [valid](Mapping::valid), and give its slot. `seen` is the slot and the record that the caller saw there, `None` for a new mapping.
-    ///
-    /// With `seen` the record takes the place of the one seen: a slot that holds `record` already is left as it is, and a slot that holds anything else is not
-    /// written (`E_CHANGED`). Without it the record takes the slot of the mapping with its source, track and knob, else the first empty one. A different slot with
-    /// the same source, track and knob is emptied in the same write. A slot that holds a record this version cannot use is never written (`E_RUNTIME`). The slot is
-    /// dead until the tick finds its knob. The same record again writes nothing.
-    ///
-    /// The compare and the write are one call of the UI task, the only writer, and nothing between them runs other UI work (the settings store takes the value in
-    /// memory), so no other change can come between.
+    /// The first slot but `but` with a mapping of the source, track and knob of `record`.
+    fn holder(&self, record: &Mapping, limits: &TrackLimits, but: usize) -> Option<usize> {
+        let mut slot = 0;
+        while slot < SLOTS {
+            let there = self.record(slot);
+            if slot != but && there.valid(limits) && there.same(record) {
+                return Some(slot);
+            }
+            slot += 1;
+        }
+        None
+    }
+
+    /// Add `record`, which is [valid](Mapping::valid), in the first empty slot, and give that slot. When a mapping has its source, track and knob already, that
+    /// one stays as it is, with its range, and its slot is the answer. The slot of a new mapping is dead until the tick finds its knob.
     ///
     /// # Safety
     /// UI task only, after `load`.
-    pub unsafe fn save<C: CoreApi>(
+    pub unsafe fn add<C: CoreApi>(
         &self,
         core: &C,
-        seen: Option<(usize, &Mapping)>,
         record: &Mapping,
         limits: &TrackLimits,
     ) -> Result<usize, Status> {
-        // `SLOTS`: none
-        let at = match seen {
-            None => SLOTS,
-            Some((slot, _)) if slot >= SLOTS => return Err(E_RANGE),
-            Some((slot, was)) => {
-                let there = self.record(slot);
-                if there == record {
-                    return Ok(slot);
-                }
-                if there != was {
-                    return Err(E_CHANGED);
-                }
-                if !there.is_empty() && !there.valid(limits) {
-                    return Err(E_RUNTIME);
-                }
-                slot
-            }
-        };
-        // `SLOTS`: none
-        let (mut same, mut free) = (SLOTS, SLOTS);
-        let mut slot = SLOTS;
-        while slot > 0 {
-            slot -= 1;
-            let there = self.record(slot);
-            if there.is_empty() {
-                free = slot;
-            } else if at != slot && there.valid(limits) && there.same(record) {
-                same = slot;
-            }
+        if let Some(slot) = self.holder(record, limits, SLOTS) {
+            return Ok(slot);
         }
-        let slot = if at < SLOTS {
-            at
-        } else if same < SLOTS {
-            same
-        } else if free < SLOTS {
-            free
-        } else {
+        let mut free = 0;
+        while free < SLOTS && !self.record(free).is_empty() {
+            free += 1;
+        }
+        if free == SLOTS {
             return Err(E_TABLE_FULL);
-        };
-        let gone = if same < SLOTS { same } else { slot };
-        if gone != slot || self.record(slot) != record {
-            // SAFETY: as above
-            unsafe { self.change(core, slot, record, gone) }?;
         }
+        // SAFETY: as above
+        unsafe { self.put(core, free, record) }?;
+        Ok(free)
+    }
+
+    /// Put `record`, which is [valid](Mapping::valid), in the place of the record `was` that the caller saw in `slot`. A slot that holds `record` already is left
+    /// as it is. A slot that holds anything else is not written (`E_CHANGED`), and neither is one with a record this version cannot use (`E_RUNTIME`). `E_EXISTS`:
+    /// another slot has the source, track and knob of `record`.
+    ///
+    /// # Safety
+    /// UI task only, after `load`.
+    pub unsafe fn change<C: CoreApi>(
+        &self,
+        core: &C,
+        slot: usize,
+        was: &Mapping,
+        record: &Mapping,
+        limits: &TrackLimits,
+    ) -> Result<usize, Status> {
+        if slot >= SLOTS {
+            return Err(E_RANGE);
+        }
+        let there = self.record(slot);
+        if there == record {
+            return Ok(slot);
+        }
+        if there.is_empty() || there != was {
+            return Err(E_CHANGED);
+        }
+        if !there.valid(limits) {
+            return Err(E_RUNTIME);
+        }
+        if self.holder(record, limits, slot).is_some() {
+            return Err(E_EXISTS);
+        }
+        // SAFETY: as above
+        unsafe { self.put(core, slot, record) }?;
         Ok(slot)
     }
 
@@ -168,6 +174,6 @@ impl Mappings {
             return Err(E_CHANGED);
         }
         // SAFETY: as above
-        unsafe { self.change(core, slot, &Mapping::NONE, slot) }
+        unsafe { self.put(core, slot, &Mapping::NONE) }
     }
 }

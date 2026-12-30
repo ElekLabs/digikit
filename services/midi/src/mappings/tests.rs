@@ -39,7 +39,7 @@ fn loaded(core: &FakeCore) -> &'static Mappings {
 
 fn save(mappings: &Mappings, core: &FakeCore, m: &Mapping) -> Result<usize, i32> {
     // SAFETY: one thread
-    unsafe { mappings.save(core, None, m, limits()) }
+    unsafe { mappings.add(core, m, limits()) }
 }
 
 /// Delete the record that `slot` holds, as a caller that saw it now.
@@ -63,7 +63,7 @@ fn a_saved_record_reads_back_after_a_restart_and_is_dead() {
 }
 
 #[test]
-fn the_same_source_track_and_knob_takes_its_slot_again_and_delete_frees_it() {
+fn the_same_source_track_and_knob_is_one_mapping_and_delete_frees_it() {
     let core = FakeCore::new();
     let mappings = loaded(&core);
     let wider = Mapping {
@@ -81,7 +81,11 @@ fn the_same_source_track_and_knob_takes_its_slot_again_and_delete_frees_it() {
     ] {
         assert_eq!(save(mappings, &core, &m), Ok(slot), "{m:?}");
     }
-    assert_eq!(*mappings.record(0), wider);
+    assert_eq!(
+        *mappings.record(0),
+        stock(20, 0, 36),
+        "added again: as it was"
+    );
     for slot in [0, 0, 1, 2, 3] {
         assert_eq!(delete(mappings, &core, slot), Ok(()));
     }
@@ -114,10 +118,8 @@ fn a_store_that_refuses_leaves_the_table_as_it_was() {
     // SAFETY: one thread
     unsafe {
         assert!(save(mappings, &core, &stock(22, 0, 36)).is_err());
-        // slot 0 takes what slot 1 holds: both stay
-        assert!(mappings
-            .save(&core, Some((0, &first)), &second, limits())
-            .is_err());
+        let new = stock(23, 0, 36);
+        assert!(mappings.change(&core, 0, &first, &new, limits()).is_err());
     }
     assert_eq!((*mappings.record(0), *mappings.record(1)), (first, second));
     assert_eq!((mappings.live(0), mappings.live(1)), (live, live));

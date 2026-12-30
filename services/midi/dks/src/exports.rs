@@ -23,20 +23,36 @@ pub unsafe extern "C" fn dk_midi_list(first: u32, out: *mut u8, max: u32) -> i32
         .map_or_else(|status| status, |n| n as i32)
 }
 
-/// `dk_midi_save`.
+/// `dk_midi_add`.
 ///
 /// # Safety
-/// `mapping` is NULL or a `dk_midi_mapping`; `seen` is NULL (a new mapping) or a `dk_midi_row`.
+/// `mapping` is NULL or a `dk_midi_mapping`.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_midi_save(mapping: *const u8, seen: *const u8) -> i32 {
-    // SAFETY: the caller's structs
-    let (mapping, seen) =
-        unsafe { (mapping.cast::<Mapping>().as_ref(), seen.cast::<Row>().as_ref()) };
-    let Some(mapping) = mapping else {
+pub unsafe extern "C" fn dk_midi_add(mapping: *const u8) -> i32 {
+    // SAFETY: the caller's struct
+    let Some(mapping) = (unsafe { mapping.cast::<Mapping>().as_ref() }) else {
         return E_RANGE;
     };
     DK_SVC_OWNER
-        .with(|s| s.save(&ImportCore, mapping, seen))
+        .with(|s| s.add(&ImportCore, mapping))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(|status| status, |slot| slot as i32)
+}
+
+/// `dk_midi_change`.
+///
+/// # Safety
+/// `seen` is NULL or a `dk_midi_row`; `mapping` is NULL or a `dk_midi_mapping`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_midi_change(seen: *const u8, mapping: *const u8) -> i32 {
+    // SAFETY: the caller's structs
+    let (seen, mapping) =
+        unsafe { (seen.cast::<Row>().as_ref(), mapping.cast::<Mapping>().as_ref()) };
+    let (Some(seen), Some(mapping)) = (seen, mapping) else {
+        return E_RANGE;
+    };
+    DK_SVC_OWNER
+        .with(|s| s.change(&ImportCore, seen, mapping))
         .unwrap_or(Err(E_BUSY))
         .map_or_else(|status| status, |slot| slot as i32)
 }

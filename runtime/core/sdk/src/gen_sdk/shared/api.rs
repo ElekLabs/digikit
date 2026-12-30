@@ -53,7 +53,7 @@ pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i3
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 256] = [
+pub const IMPORT_NAMES: [&str; 257] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -302,6 +302,8 @@ pub const IMPORT_NAMES: [&str; 256] = [
     "dk_focus_list_top",
     "dk_shortcuts_check",
     "dk_param_receive",
+    "dk_midi_add",
+    "dk_midi_change",
     "dk_midi_delete",
     "dk_midi_learn_start",
     "dk_midi_learn_state",
@@ -309,7 +311,6 @@ pub const IMPORT_NAMES: [&str; 256] = [
     "dk_midi_list",
     "dk_midi_names",
     "dk_midi_revision",
-    "dk_midi_save",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -476,7 +477,7 @@ pub const BUILTIN_NAMES: [&str; 159] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 49] = [
+pub const PROVIDED: [(&str, &str); 50] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -518,6 +519,8 @@ pub const PROVIDED: [(&str, &str); 49] = [
     ("shortcuts", "dk_shortcuts_capture_result"),
     ("shortcuts", "dk_shortcuts_capture_cancel"),
     ("shortcuts", "dk_shortcuts_check"),
+    ("midi", "dk_midi_add"),
+    ("midi", "dk_midi_change"),
     ("midi", "dk_midi_delete"),
     ("midi", "dk_midi_learn_start"),
     ("midi", "dk_midi_learn_state"),
@@ -525,5 +528,4 @@ pub const PROVIDED: [(&str, &str); 49] = [
     ("midi", "dk_midi_list"),
     ("midi", "dk_midi_names"),
     ("midi", "dk_midi_revision"),
-    ("midi", "dk_midi_save"),
 ];

@@ -6,6 +6,11 @@ use dkrt_abi::provider::Status;
 
 /// The time without a knob or a control after which LEARN ends: 30 s of the block clock (1500 a second).
 pub const TIMEOUT: u32 = 30 * 1500;
+/// LEARN ends when nobody has asked for its state for 1 s: what shows it is gone, and it must not take knobs unseen. Whether a screen is closed, taken away or
+/// unloaded does not matter.
+pub const UNHEARD: u32 = 1500;
+/// The most that one pass counts towards [`UNHEARD`]: while the UI task is held, nobody can ask either.
+const MOST_A_PASS: u32 = 150;
 /// The time between two pulses of the light of NO, and the ticks (about 8 ms each) of one pulse.
 pub const BLINK_PERIOD: u32 = 750;
 pub const BLINK_TICKS: u32 = 30;
@@ -44,6 +49,9 @@ pub struct Learn {
     /// The time of the last knob or control, and of the last pulse of the light.
     seen: u32,
     pulsed: u32,
+    /// The time of the last pass, and how long nobody has asked.
+    passed: u32,
+    unheard: u32,
 }
 
 impl Default for Learn {
@@ -64,6 +72,8 @@ impl Learn {
             },
             seen: 0,
             pulsed: 0,
+            passed: 0,
+            unheard: 0,
         }
     }
 
@@ -85,9 +95,16 @@ impl Learn {
         self.state.reason = 0;
         self.state.mapping = Mapping::NONE;
         self.seen = now;
+        self.passed = now;
+        self.unheard = 0;
         // the first pulse comes with the next tick
         self.pulsed = now.wrapping_sub(BLINK_PERIOD);
         true
+    }
+
+    /// Somebody asked for the state.
+    pub fn heard(&mut self) {
+        self.unheard = 0;
     }
 
     pub fn stop(&mut self) {
@@ -144,12 +161,14 @@ impl Learn {
         }
     }
 
-    /// Once per UI pass: the time-out. True when the light of NO is to be pulsed.
+    /// Once per UI pass: the two time-outs. True when the light of NO is to be pulsed.
     pub fn tick(&mut self, now: u32) -> bool {
         if self.state.stage == Stage::Off {
             return false;
         }
-        if now.wrapping_sub(self.seen) >= TIMEOUT {
+        self.unheard += now.wrapping_sub(self.passed).min(MOST_A_PASS);
+        self.passed = now;
+        if now.wrapping_sub(self.seen) >= TIMEOUT || self.unheard >= UNHEARD {
             self.stop();
             return false;
         }

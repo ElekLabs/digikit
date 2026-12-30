@@ -16,7 +16,8 @@ mapping_refusal mapping_refusal_of(int32_t status)
                    {DK_E_SET_NO_PROJECT, MAPPING_REFUSAL_NO_PROJECT},
                    {DK_E_BUSY, MAPPING_REFUSAL_BUSY},
                    {DK_E_RUNTIME, MAPPING_REFUSAL_UPDATE_DIGIKIT},
-                   {DK_E_CHANGED, MAPPING_REFUSAL_CHANGED}};
+                   {DK_E_CHANGED, MAPPING_REFUSAL_CHANGED},
+                   {DK_E_EXISTS, MAPPING_REFUSAL_EXISTS}};
     if (status >= 0)
         return MAPPING_REFUSAL_NONE;
     for (uint32_t i = 0; i < sizeof reasons / sizeof reasons[0]; i++)
@@ -39,6 +40,7 @@ const char *mapping_refusal_text(mapping_refusal refusal)
         [MAPPING_REFUSAL_UPDATE_DIGIKIT] = "UPDATE DIGIKIT",
         [MAPPING_REFUSAL_NOT_SAVED] = "NOT SAVED",
         [MAPPING_REFUSAL_CHANGED] = "MAPPING CHANGED",
+        [MAPPING_REFUSAL_EXISTS] = "ALREADY MAPPED",
     };
     return words[refusal];
 }

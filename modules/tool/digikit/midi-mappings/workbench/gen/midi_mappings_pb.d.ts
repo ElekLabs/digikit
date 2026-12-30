@@ -409,6 +409,13 @@ export enum Refusal {
    * @generated from enum value: REFUSAL_CHANGED = 10;
    */
   CHANGED = 10,
+
+  /**
+   * Another mapping has this control and knob.
+   *
+   * @generated from enum value: REFUSAL_EXISTS = 11;
+   */
+  EXISTS = 11,
 }
 
 /**
@@ -467,7 +474,8 @@ export declare const Mappings: GenService<{
   /**
    * Gives the mapping in a slot a new range, channel and CC number. The request holds the record that the page
    * saw: when the slot holds a different record now, the answer is REFUSAL_CHANGED and nothing is written. A
-   * slot that holds the new values already answers as success.
+   * slot that holds the new values already answers as success. REFUSAL_EXISTS: another mapping has the new
+   * control and this knob; nothing is written.
    *
    * @generated from rpc mappings.Mappings.Change
    */

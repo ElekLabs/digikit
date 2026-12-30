@@ -46,7 +46,7 @@ fn each_live_mapping_of_the_channel_and_number_answers() {
             entry(0, 20, 2, 40),
         ] {
             let limits = TrackLimits::of(profiles::DT2.id).unwrap();
-            mappings.save(&core, None, &e, limits).unwrap();
+            mappings.add(&core, &e, limits).unwrap();
         }
     }
     let live = |code| Mappings::word(code, ANY_MACHINE);

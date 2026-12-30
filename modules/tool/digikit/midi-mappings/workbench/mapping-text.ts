@@ -54,7 +54,8 @@ const refusals: Record<Refusal, string> = {
   [Refusal.BUSY]: 'The instrument is busy. Try again in a moment.',
   [Refusal.UPDATE_DIGIKIT]: 'Update digikit on the instrument.',
   [Refusal.NOT_SAVED]: 'Not saved',
-  [Refusal.CHANGED]: 'This mapping changed on the instrument. Nothing was saved.',
+  [Refusal.CHANGED]: 'The mapping changed. Cancel, then edit again.',
+  [Refusal.EXISTS]: 'This control already sets this knob.',
 };
 
 // a newer device can send a value that this page does not know

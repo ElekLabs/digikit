@@ -174,14 +174,20 @@ static void learn_again_changes_nothing(void)
     sweep(&views[0]);
 }
 
-static void a_header_that_the_firmware_takes_away_ends_learn(void)
+static void a_start_while_the_header_closes_is_refused(void)
 {
     open_page();
     assert(mappings_view_learn() == 0);
     sweep(&views[0]);
-    views[1].open = 0;
+    midi_fake.learn.stage = DK_MIDI_LEARN_OFF;
+    views[1].desc.tick(views[1].desc.arg);
+    /* closing, and the firmware has not removed it: nothing is started that its going would leave unseen */
+    assert(mappings_view_learn() == DK_E_BUSY && midi_fake.starts == 1);
     sweep(&views[1]);
-    assert(midi_fake.learn.stage == DK_MIDI_LEARN_OFF);
+    assert(mappings_view_learn() == 0 && midi_fake.starts == 2 && views[1].open);
+    midi_fake.learn.stage = DK_MIDI_LEARN_OFF;
+    views[1].desc.tick(views[1].desc.arg);
+    sweep(&views[1]);
 }
 
 static void func_keeps_the_menus(void)
@@ -221,7 +227,7 @@ int main(void)
     the_workbench_takes_the_same_path();
     a_header_that_cannot_open_ends_learn();
     learn_again_changes_nothing();
-    a_header_that_the_firmware_takes_away_ends_learn();
+    a_start_while_the_header_closes_is_refused();
     func_keeps_the_menus();
     the_header_goes_when_learn_ends();
     return 0;

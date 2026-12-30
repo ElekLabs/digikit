@@ -12,16 +12,28 @@ params = { first = "the first slot, from 0 to 63", out = "receives an array of `
 returns = "the number of rows written (0 when no used slot is left), or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so call again. DK_E_RUNTIME: the card has mappings of a newer digikit."
 
 [[import]]
-name = "dk_midi_save"
+name = "dk_midi_add"
 service = "midi"
 provided = true
 wrapper = "exports"
 since = "0.2.0"
 context = "ui"
-sig = "i32 (const void *mapping, const void *seen)"
-doc = "Saves a MIDI mapping for all projects. With `seen` it replaces the mapping that the caller saw: give the row of `dk_midi_list`. Without it (NULL) it replaces the mapping with the same channel, CC number, track and knob, or takes an empty slot. Another slot with the same channel, CC number, track and knob becomes empty. The same mapping again does nothing."
-params = { mapping = "a `dk_midi_mapping` (<dk/platform/midi.h>)", seen = "NULL for a new mapping, or the `dk_midi_row` that the caller saw; only its `slot` and `mapping` count" }
-returns = "the slot of the mapping, or a negative error. DK_E_CHANGED: the slot holds neither the mapping of `seen` nor `mapping`; read the list again. DK_E_RANGE: a number or the slot is out of range, or the track may not be set on this device. DK_E_UNMAPPABLE: the knob cannot be mapped, or `param` of a stock knob names another knob. DK_E_TABLE_FULL: all slots are in use. DK_E_RUNTIME: the card has mappings of a newer digikit, or the slot holds one. DK_E_CONTRACT: the kind of the source or of the target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy. An error changes nothing."
+sig = "i32 (const dk_midi_mapping *mapping)"
+doc = "Adds a MIDI mapping for all projects. When a mapping with the same channel, CC number, track and knob is there already, it stays as it is, with its range. No other mapping is changed."
+params = { mapping = "the new mapping" }
+returns = "the slot of the mapping, or a negative error. DK_E_TABLE_FULL: all slots are in use. DK_E_RUNTIME: the card has mappings of a newer digikit. DK_E_RANGE: a pointer is NULL, a number or a slot is out of range, or the track may not be set on this device. DK_E_UNMAPPABLE: the knob cannot be mapped, or `param` of a stock knob names another knob. DK_E_CONTRACT: the kind of the source or of the target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy. An error changes nothing."
+
+[[import]]
+name = "dk_midi_change"
+service = "midi"
+provided = true
+wrapper = "exports"
+since = "0.2.0"
+context = "ui"
+sig = "i32 (const dk_midi_row *seen, const dk_midi_mapping *mapping)"
+doc = "Puts `mapping` in the place of the MIDI mapping that the caller saw: give its row of `dk_midi_list`. No other mapping is changed."
+params = { seen = "the row that the caller saw; only its `slot` and `mapping` count", mapping = "the new mapping" }
+returns = "the slot of the mapping, or a negative error. DK_E_CHANGED: the slot holds neither the mapping of `seen` nor `mapping`; read the list again. DK_E_EXISTS: another mapping has the channel, CC number, track and knob of `mapping`. DK_E_RUNTIME: the card has mappings of a newer digikit, or the slot holds one. DK_E_RANGE: a pointer is NULL, a number or a slot is out of range, or the track may not be set on this device. DK_E_UNMAPPABLE: the knob cannot be mapped, or `param` of a stock knob names another knob. DK_E_CONTRACT: the kind of the source or of the target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy. An error changes nothing."
 
 [[import]]
 name = "dk_midi_delete"
@@ -30,10 +42,10 @@ provided = true
 wrapper = "exports"
 since = "0.2.0"
 context = "ui"
-sig = "i32 (const void *seen)"
+sig = "i32 (const dk_midi_row *seen)"
 doc = "Deletes the MIDI mapping that the caller saw. An empty slot stays as it is."
-params = { seen = "the `dk_midi_row` that the caller saw; only its `slot` and `mapping` count" }
-returns = "0, or a negative error. DK_E_CHANGED: the slot holds another mapping now; nothing is written. DK_E_RANGE: `seen` is NULL, or there is no such slot. DK_E_RUNTIME, DK_E_CONTEXT and DK_E_BUSY as `dk_midi_save`."
+params = { seen = "the row that the caller saw; only its `slot` and `mapping` count" }
+returns = "0, or a negative error. DK_E_CHANGED: the slot holds another mapping now; nothing is written. DK_E_RANGE: `seen` is NULL, or there is no such slot. DK_E_RUNTIME, DK_E_CONTEXT and DK_E_BUSY as `dk_midi_change`."
 
 [[import]]
 name = "dk_midi_revision"
@@ -54,7 +66,7 @@ wrapper = "exports"
 since = "0.2.0"
 context = "ui"
 sig = "i32 ()"
-doc = "Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control. While LEARN is on, this call changes nothing."
+doc = "Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control. LEARN also ends when nobody calls `dk_midi_learn_state` for a second, so call it while you show LEARN. While LEARN is on, this call changes nothing."
 returns = "0, or a negative error. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so call again. DK_E_RUNTIME: the card has mappings of a newer digikit."
 
 [[import]]
@@ -76,7 +88,7 @@ wrapper = "exports"
 since = "0.2.0"
 context = "ui"
 sig = "i32 (void *out)"
-doc = "Gives the state of LEARN and the result of the last press or control."
+doc = "Gives the state of LEARN and the result of the last press or control. A screen that shows LEARN calls it in each pass: LEARN ends when nobody does for a second."
 params = { out = "receives a `dk_midi_learn` (<dk/platform/midi.h>)" }
 returns = "0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT and DK_E_BUSY: as `dk_midi_learn_start`."
 

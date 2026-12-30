@@ -26,16 +26,19 @@ version) stays in its slot, does nothing, and can be deleted.
 
 ## Offers
 
-The calls `dk_midi_list`, `dk_midi_save`, `dk_midi_delete` and `dk_midi_revision` (`<dk/platform/midi.h>`). The mappings are saved for all projects.
+The calls `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision` (`<dk/platform/midi.h>`). The mappings are saved for all projects.
 
 - A mapping sets a stock knob (its code) or the knob of a module (its `dk_param_id`). The range `from` to `to` can be inverted.
 - More than one mapping can answer one message.
 - A message that sets a knob does not go to the firmware. All other messages go to the firmware with no change.
 - A mapping stays saved while its module is not loaded, or while the track has a different machine. Then it does nothing, and the message goes to the firmware.
-- The list gives each used slot with its state: works now, not there now, or unknown. You can give a mapping from the list to `dk_midi_save`.
-- A slot is used again after a delete, so no call writes by slot number. A delete and a change name the row that the caller saw, and the service compares it with the
-  slot before it writes (`DK_E_CHANGED`; only the slot and the record count). The compare and the write are one call of the UI task, which is the only writer and runs
-  no other work in between.
+- The list gives each used slot with its state: works now, not there now, or unknown. 
+- No write changes or removes a mapping that its caller did not see. A slot is used again after a delete, so no call writes by slot number:
+  - `dk_midi_add` takes an empty slot. A mapping with the same channel, CC number, track and knob that is there already stays as it is, with its range, and its
+    slot is the answer.
+  - `dk_midi_change` and `dk_midi_delete` name the row that the caller saw, and the service compares it with the slot before it writes (`DK_E_CHANGED`; only the slot
+    and the record count). A change to the channel, CC number and knob of another mapping is refused (`DK_E_EXISTS`).
+  - The compare and the write are one call of the UI task, which is the only writer; the settings store takes the value in memory, so no other work comes between.
 - In live recording, the step gets a lock. A mapping also works while FUNC is held. The service sends no MIDI.
 - **RECEIVE CC/NRPN** of the firmware has no effect on the mappings. A mapping is a function of digikit, not of the firmware.
 
@@ -43,7 +46,7 @@ The calls `dk_midi_list`, `dk_midi_save`, `dk_midi_delete` and `dk_midi_revision
 
 `dk_midi_learn_start`, `dk_midi_learn_stop`, `dk_midi_learn_state` and `dk_midi_names`. While LEARN is on, the light of NO blinks (the Syntakt has no known light of
 NO). The user pushes a data knob, and the firmware does not get the push. A push with FUNC, a TRIG key or any other key held stays the firmware's. Then the next control change of a controller saves the mapping, and LEARN waits for the next
-knob. LEARN does not take CC 6, 38, 96 to 101 and 120 to 127: they carry data entry, NRPN, RPN and the mode messages. A module can still save a mapping with them. A tap of NO stops LEARN, and so do 30 seconds without a push or a control change. A push is refused with a reason when no parameter page is open (a menu, a list or
+knob. LEARN does not take CC 6, 38, 96 to 101 and 120 to 127: they carry data entry, NRPN, RPN and the mode messages. A module can still save a mapping with them. A tap of NO stops LEARN, and so do 30 seconds without a push or a control change. LEARN also ends when nobody has asked for its state (`dk_midi_learn_state`) for one second: what shows it is gone then, however it went, and LEARN must not take knobs unseen. A push is refused with a reason when no parameter page is open (a menu, a list or
 a popup is over it), when the track cannot be set, and when the knob cannot be mapped.
 
 ## Limits

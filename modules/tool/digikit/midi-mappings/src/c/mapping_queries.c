@@ -30,7 +30,8 @@ _Static_assert((int)MAPPING_REFUSAL_NONE == MAPPINGS_Refusal_REFUSAL_NONE &&
                    (int)MAPPING_REFUSAL_BUSY == MAPPINGS_Refusal_REFUSAL_BUSY &&
                    (int)MAPPING_REFUSAL_UPDATE_DIGIKIT == MAPPINGS_Refusal_REFUSAL_UPDATE_DIGIKIT &&
                    (int)MAPPING_REFUSAL_NOT_SAVED == MAPPINGS_Refusal_REFUSAL_NOT_SAVED &&
-                   (int)MAPPING_REFUSAL_CHANGED == MAPPINGS_Refusal_REFUSAL_CHANGED,
+                   (int)MAPPING_REFUSAL_CHANGED == MAPPINGS_Refusal_REFUSAL_CHANGED &&
+                   (int)MAPPING_REFUSAL_EXISTS == MAPPINGS_Refusal_REFUSAL_EXISTS,
                "mapping_refusal follows the enum Refusal");
 _Static_assert(DK_MIDI_LEARN_OFF == MAPPINGS_Stage_STAGE_OFF &&
                    DK_MIDI_LEARN_KNOB == MAPPINGS_Stage_STAGE_KNOB &&
@@ -112,7 +113,7 @@ int32_t mappings_change(dk_module_ctx *ctx, const mappings_ChangeRequest *reques
     wanted.source = dk_midi_source(DK_MIDI_CC, request->channel);
     wanted.from = (uint8_t)request->from;
     wanted.to = (uint8_t)request->to;
-    reply->refusal = (int32_t)mapping_refusal_of(dk_midi_save(&wanted, &seen));
+    reply->refusal = (int32_t)mapping_refusal_of(dk_midi_change(&seen, &wanted));
     return 0;
 }
 

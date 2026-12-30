@@ -113,20 +113,30 @@ impl<H: Host> Midi<H> {
         Ok(count as u32)
     }
 
-    /// Save a mapping in the place of the row `seen`, or with `None` where it belongs; its slot. Only `slot` and `mapping` of the row count
-    /// ([`Mappings::save`](crate::mappings::Mappings::save)).
-    pub fn save<C: CoreApi>(
+    /// Add a mapping; its slot, or the slot of the one with its source, track and knob ([`Mappings::add`](crate::mappings::Mappings::add)).
+    pub fn add<C: CoreApi>(&mut self, core: &C, mapping: &Mapping) -> Result<u32, Status> {
+        let (limits, mappings) = (self.open(core)?, self.host.mappings());
+        let mut m = *mapping;
+        self.bind(core, &mut m, limits)?;
+        // SAFETY: the UI task, after `load`
+        let slot = unsafe { mappings.add(core, &m, limits) }?;
+        self.changed();
+        Ok(slot as u32)
+    }
+
+    /// Put `mapping` in the place of the row `seen`; only its `slot` and `mapping` count ([`Mappings::change`](crate::mappings::Mappings::change)).
+    pub fn change<C: CoreApi>(
         &mut self,
         core: &C,
+        seen: &Row,
         mapping: &Mapping,
-        seen: Option<&Row>,
     ) -> Result<u32, Status> {
         let (limits, mappings) = (self.open(core)?, self.host.mappings());
         let mut m = *mapping;
-        let seen = seen.map(|row| (usize::from(row.slot), &row.mapping));
         self.bind(core, &mut m, limits)?;
+        let slot = usize::from(seen.slot);
         // SAFETY: the UI task, after `load`
-        let slot = unsafe { mappings.save(core, seen, &m, limits) }?;
+        let slot = unsafe { mappings.change(core, slot, &seen.mapping, &m, limits) }?;
         self.changed();
         Ok(slot as u32)
     }
