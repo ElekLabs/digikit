@@ -477,7 +477,7 @@ fn a_run_goes_as_one_transfer_with_the_newest_words() {
 }
 
 #[test]
-fn a_run_changed_in_flight_goes_out_again_and_confirms_what_was_sent() {
+fn a_run_changed_in_flight_goes_out_again_and_counts_as_taken_after_that() {
     let mut l = link();
     let first = Slot::new(2, 28);
     l.set_run(first, &[1, 1]);
@@ -486,7 +486,11 @@ fn a_run_changed_in_flight_goes_out_again_and_confirms_what_was_sent() {
     for _ in 0..3 {
         unsafe { l.pump() };
     }
-    assert_eq!(l.confirmed(first), Some(1));
+    assert_eq!(
+        l.confirmed(first),
+        None,
+        "the newest words are not the DSP's yet"
+    );
     assert!(l.dirty(first));
     unsafe { settle_all(&mut l) };
     assert_eq!(l.t.transfer(1), vec![2, 2]);

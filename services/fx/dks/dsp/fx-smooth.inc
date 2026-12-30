@@ -19,8 +19,8 @@
 #define FXSM_NEAR 10
 #define FXSM_MIX_WAS 20
 
-.SECTION/DM seg_dmda;
-.VAR _fxsm[96];                           // 4 rows (DK_FX_MAX) of 24 words, as the rows of the table
+// 4 rows (DK_FX_MAX) of 24 words, as the rows of the table. Not cleared: a row jumps in its first block, which writes all of its state.
+.PKBSS _fxsm, 384;
 .SECTION/PM seg_pmco;
 
 // In: I4 = the row. Out: I1 = the row's state. Clobbers R0, R1.

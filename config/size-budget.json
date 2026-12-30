@@ -30,12 +30,12 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 531456,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 534528,
+      "reason": "2026-12-30: smooth effect knobs, a run of live words in one link transfer (+1.6 KB)"
     },
     "service/fx": {
-      "limit": 96256,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 98304,
+      "reason": "2026-12-30: smooth effect knobs, the DSP smoother and the row transfer (+2 KB)"
     },
     "service/lfo": {
       "limit": 23552,

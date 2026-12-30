@@ -7,32 +7,25 @@ use crate::*;
 #[derive(Clone, Copy)]
 pub(crate) struct Run {
     used: bool,
+    /// The words are not the DSP's: a send is due, or one is on the wire.
     dirty: bool,
-    has_conf: bool,
-    failed: bool,
     win: u8,
     hold: u8,
-    tries: u8,
     len: u8,
     word: u32,
     ver: u16,
     words: [u32; RUN_WORDS],
-    conf: [u32; RUN_WORDS],
 }
 
 pub(crate) const RUN0: Run = Run {
     used: false,
     dirty: false,
-    has_conf: false,
-    failed: false,
     win: 0,
     hold: 0,
-    tries: 0,
     len: 0,
     word: 0,
     ver: 0,
     words: [0; RUN_WORDS],
-    conf: [0; RUN_WORDS],
 };
 
 impl Run {
@@ -104,12 +97,13 @@ impl<T: Transport> Link<T> {
         })
     }
 
+    /// The word of `slot` when the DSP has taken its run as it is now.
     pub(crate) fn run_confirmed(&self, slot: Slot) -> Option<u32> {
         let mut i = 0;
         while i < RUN_MAX {
             let r = &self.runs[i];
             if let Some(at) = r.place(slot) {
-                return r.has_conf.then(|| r.conf[at]);
+                return (!r.dirty).then(|| r.words[at]);
             }
             i += 1;
         }
@@ -144,7 +138,6 @@ impl<T: Transport> Link<T> {
             let r = &mut self.runs[i];
             if r.used {
                 r.dirty = true;
-                r.has_conf = false;
                 r.hold = 0;
             }
             i += 1;
@@ -180,13 +173,6 @@ impl<T: Transport> Link<T> {
             .t
             .send(r.win as u32, r.word, self.buf.as_ptr(), 4 * n as u32);
         if ok == Sent::Accepted {
-            if r.failed {
-                self.t.event(
-                    EV_RESEND,
-                    [(SLOT_MAX + i) as u32, r.ver as u32, r.tries as u32 + 1, 0],
-                );
-                self.runs[i].tries = r.tries.saturating_add(1);
-            }
             self.flight = Flight {
                 kind: F_RUN,
                 idx: i as u8,
@@ -204,36 +190,24 @@ impl<T: Transport> Link<T> {
         false
     }
 
-    /// The transfer of a run ended. `flight` is taken by the caller, so it is read from `f`.
+    /// The transfer `f` of a run ended.
     pub(crate) fn settle_run(&mut self, f: Flight, ok: bool, code: u32) {
         let i = f.idx as usize;
         let r = &mut self.runs[i];
         if !r.used || r.win != f.win || r.word != f.word {
             return; // the run was forgotten while its write was on the wire
         }
+        let id = (SLOT_MAX + i) as u32;
         if ok {
-            let mut w = 0;
-            while w < f.value as usize {
-                let b = &self.buf[4 * w..4 * w + 4];
-                r.conf[w] = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-                w += 1;
-            }
-            r.has_conf = true;
             if r.ver == f.ver {
                 r.dirty = false;
             }
-            r.failed = false;
-            r.tries = 0;
             self.stats.live_sent += 1;
-            self.t.event(
-                EV_LIVE,
-                [(SLOT_MAX + i) as u32, f.ver as u32, f.win as u32, f.word],
-            );
+            self.t
+                .event(EV_LIVE, [id, f.ver as u32, f.win as u32, f.word]);
         } else {
             r.hold = HOLD;
-            r.failed = true;
             self.stats.live_errors += 1;
-            let id = (SLOT_MAX + i) as u32;
             self.t.event(EV_ERROR, [0xff, 0x8000 | id, code, id]);
         }
     }
