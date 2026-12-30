@@ -4,13 +4,13 @@
 //
 // THE FADE'S DESIGN
 //   piece   <dk/sample/loop_piece.h> turns START, END, LOOP, amount and direction into frames: first, end, fade.
-//   reader  takes them beside its cursor (all zero: no fade and no loop start of its own, which is today) and owns which
-//           frames are mixed: the last `fade` of the loop forwards, the first `fade` backwards, on every pass, the first too.
+//   reader  takes them beside its cursor (all zero: today) and owns the fade: a loop longer than its window is read twice
+//           and mixed with one weight a read ahead of the half-band; a shorter one has its frames mixed by this file.
+//   model   tests/support/loop_fade_ref.py: the positions, the second read, the weights and the frames each read may see.
 //   start   the pass from START to the loop is played once; START cannot lie in the fade (fade <= half of the loop).
-//   mixer   this file: frames and weights in, frames out, no state. The fine way mixes in the window; at the original pitch
-//           the same window gives the frames, so frames outside the fade stay exact.
-//   state   the fade in force: a new amount is taken up while the reads are outside the old and the new fade, so no weight
-//           jumps under a sounding frame.
+//   mixer   this file: frames and weights in, frames out, no state.
+//   state   the fade in force: a new amount is taken up outside the old and the new fade, so no weight jumps under a sounding
+//           frame. Turned during a fade, the fade ends as it began and the next one is new: at most one pass of the loop.
 //   curve   one pair of weights per frame, from the caller's quadratics; no table.
 //
 // _dk_loop_mix_gain, _dk_loop_mix_power (private entries: CALL, return with RTS), two frames of both planes a round, by SIMD:
