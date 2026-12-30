@@ -17,6 +17,17 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
+# The click sites of the effect knobs: only the Digitakt II port declares them (the Digitone II has
+# no measured address for these sites yet). The hooks that take them are `optional`, so on the
+# other devices the click flow simply does not bind and the effect pages behave as before.
+[[firmware]]
+name = "cf.page.site.param_key"
+devices = ["dt2"]
+
+[[firmware]]
+name = "cf.page.site.param_turn"
+devices = ["dt2"]
+
 # What the service owns (docs/plans/extensibility.md section 6): its record kinds and its pools. `patchkit gen` writes the kind tables of the SDK and the catalogue
 # from these lines; the packer writes the pools into the file's header table and derives the claims of a module from its records.
 [[service.record]]

@@ -13,9 +13,9 @@ const _: api::DkSamplePoolSetFn = crate::exports::dk_sample_pool_set;
 const _: api::DkSamplePoolFreeFn = crate::exports::dk_sample_pool_free;
 const _: api::DkSamplePoolPeaksFn = crate::exports::dk_sample_pool_peaks;
 const _: api::DkSamplePoolPeaksWindowFn = crate::exports::dk_sample_pool_peaks_window;
-const _: api::DkSampleStockInfoFn = crate::glue::dk_sample_stock_info;
-const _: api::DkSampleStockOpenFn = crate::glue::dk_sample_stock_open;
-const _: api::DkSampleStockPeaksWindowFn = crate::glue::dk_sample_stock_peaks_window;
+const _: api::DkSampleStockInfoFn = crate::exports::dk_sample_stock_info;
+const _: api::DkSampleStockOpenFn = crate::exports::dk_sample_stock_open;
+const _: api::DkSampleStockPeaksWindowFn = crate::exports::dk_sample_stock_peaks_window;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
 pub fn exports() -> [(u32, *const u8); 13] {
     [
@@ -61,15 +61,15 @@ pub fn exports() -> [(u32, *const u8); 13] {
         ),
         (
             const { dkrt_svc_rt::name_hash("dk_sample_stock_info") },
-            crate::glue::dk_sample_stock_info as *const u8,
+            crate::exports::dk_sample_stock_info as *const u8,
         ),
         (
             const { dkrt_svc_rt::name_hash("dk_sample_stock_open") },
-            crate::glue::dk_sample_stock_open as *const u8,
+            crate::exports::dk_sample_stock_open as *const u8,
         ),
         (
             const { dkrt_svc_rt::name_hash("dk_sample_stock_peaks_window") },
-            crate::glue::dk_sample_stock_peaks_window as *const u8,
+            crate::exports::dk_sample_stock_peaks_window as *const u8,
         ),
     ]
 }

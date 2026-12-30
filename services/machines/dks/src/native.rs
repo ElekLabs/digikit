@@ -56,6 +56,20 @@ pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
 /// neutral answer.
 #[cfg(target_arch = "m68k")]
 mod fwcall {
+    /// `call_if_bound(address, argument, f)`: the `[[firmware]]` declaration resolves a name a device lacks to 0 — call `f` only when the firmware
+    /// address is bound, else answer `None` without touching the firmware. `argument` is the optional word the call would receive.
+    fn call_if_bound<T>(
+        address: usize,
+        _argument: Option<u32>,
+        f: impl FnOnce() -> Option<T>,
+    ) -> Option<T> {
+        if address == 0 {
+            None
+        } else {
+            f()
+        }
+    }
+
     pub unsafe fn machine_type_slotmap(view: *const u8) -> i32 {
         dkfw::machine::current_track_type(view as *mut u8)
     }
