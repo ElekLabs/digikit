@@ -55,25 +55,24 @@ export const selectDeviceTests = ({ projects, changed, areas, shared, parts = {}
   };
   for (const file of changed) {
     if (file.startsWith('docs/') || file.endsWith('.md')) continue;
-    const owned = Object.keys(parts).filter((o) => parts[o].some((glob) => matchesGlob(file, glob)));
-    const paths = [file, ...owned.map((o) => `${o}/${file}`)]; // where the file lies and where `parts` counts it
-    suite('folder', file, (p) => paths.some((path) => path.startsWith(`${p.root}/`)));
+    const part = Object.keys(parts).find((o) => parts[o].some((glob) => matchesGlob(file, glob)));
+    const at = part ? `${part}/${file}` : file; // where the file counts: a part is product code of its folder
+    suite('folder', file, (p) => at.startsWith(`${p.root}/`));
     if (file.endsWith('.device.test.ts')) {
       pick('test', file, (t) => t.path === file);
       continue;
     }
     const area = classify(file, areas);
     if (area?.kind === 'host-proven') continue;
-    if (paths.some((path) => !isTestCode(path) && shared.some((glob) => matchesGlob(path, glob))))
+    if ((part || !isTestCode(file)) && shared.some((glob) => matchesGlob(at, glob)))
       basic.push({ rule: 'basic-check', file });
     const module = ownerOf(file, projects);
     if (module?.targets.includes('test-conformance') && isProduct(file, module.root)) {
       const id = `${module.name}:test-conformance`;
       conformance.set(id, [...(conformance.get(id) ?? []), { rule: 'conformance', file }]);
     }
-    const at = paths.findLast((path) => !isTestCode(path)) ?? file; // a product part counts as a file of its owner
     const owner = owners.find((o) => at.startsWith(`${o}/`));
-    if ((owner ? at.slice(owner.length + 1) : at).startsWith('tests/')) {
+    if (!(part && owner) && (owner ? at.slice(owner.length + 1) : at).startsWith('tests/')) {
       // a file directly in a `tests` folder picks none
       if (!/(^|\/)tests$/.test(dirname(file))) pick('folder', file, (t) => dirname(t.path) === dirname(file));
     } else if (area) {
@@ -81,7 +80,7 @@ export const selectDeviceTests = ({ projects, changed, areas, shared, parts = {}
       const entries = (area.areas ?? []).flatMap((name) => areas.areas[name].tests);
       const named = new Set(entries.flatMap((e) => recordsOf(e, projects)).map((r) => `${r.project}:${r.file}`));
       pick('area', file, (t) => named.has(`${t.project}:${t.file}`));
-    } else if (owner && owner !== 'runtime/core' && isProduct(at, owner)) {
+    } else if (owner && owner !== 'runtime/core' && (part || isProduct(at, owner))) {
       pick('owner', file, (t) => ownerOfTest(t.path) === owner);
       suite('owner', file, (p) => p.root.startsWith(`${owner}/tests/`));
     }

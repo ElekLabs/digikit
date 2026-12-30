@@ -54,63 +54,18 @@
       "tools/sharc_dev/sharc_rsgen.py",
       "config/emulator.json",
       "tools/emulator/**",
-      "tools/devtools/verify_build.py",
-      "tools/devtools/core_store.py",
+      "tools/devtools/{verify_build,core_store,fx_tier,render_cache}.py",
       "tools/devtools/pgo/**",
       "Cargo.toml",
-      "rust-toolchain*"
-    ],
-    "packages/emulator/tests/firmware/card": [
-      "tools/firmware/plusdrive_check.py",
-      "tools/control/{digi_client,emu_session}.py",
-      "tests/scenarios/dn2.json",
-      "tools/devtools/render_cache.py"
-    ],
-    "packages/emulator/tests/firmware/dt2-tone": [
-      "tests/scenarios/dn2.json",
-      "tests/scenarios/dt2.json",
-      "tools/devtools/render_cache.py"
-    ],
-    "packages/emulator/tests/firmware/fx-dn2": [
-      "tests/regression/scenarios/{fx-track,fx-send}-oracles.test.ts",
-      "tests/regression/scenarios/dn2-sendfx.ts",
-      "tests/regression/scenarios/fx-support.ts",
-      "tests/regression/scenarios/dn2-trackfx.ts",
-      "tools/devtools/fx_tier.py",
-      "tests/regression/{vitest.config,vitest.include,setup-temp,file-temp}.ts",
-      "tests/scenarios/dn2.json",
-      "tests/scenarios/dn2-fx.json",
-      "tools/devtools/render_cache.py"
-    ],
-    "packages/emulator/tests/firmware/fx-dt2": [
-      "tests/regression/scenarios/fx-send-track-oracles.test.ts",
-      "tests/regression/scenarios/{dt2-trackfx,dt2-sendfx}.ts",
-      "tests/scenarios/dt2.json",
-      "tests/regression/scenarios/fx-support.ts",
-      "tests/regression/scenarios/dn2-trackfx.ts",
-      "tools/devtools/fx_tier.py",
-      "tests/regression/{vitest.config,vitest.include,setup-temp,file-temp}.ts",
-      "tests/scenarios/dn2.json",
-      "tests/scenarios/dn2-fx.json",
-      "tools/devtools/render_cache.py"
-    ],
-    "packages/emulator/tests/firmware/pins": [
-      "tests/scenarios/dn2.json",
-      "tools/devtools/render_cache.py"
-    ],
-    "packages/emulator/tests/firmware/stock": [
-      "tests/regression/dt2/**",
+      "tests/scenarios/**",
+      "tests/regression/{scenarios,dt2}/**",
       "tests/regression/goldens/dt2*",
-      "tests/regression/{device/session-handle,free-region-guard,runtime/device-data,runtime/devices}.ts",
-      "tests/scenarios/dt2.json",
-      "tests/regression/{vitest.config,vitest.include,setup-temp,file-temp}.ts"
+      "tools/firmware/plusdrive_check.py"
     ],
     "tests/patchkit/smoke": [
       "tools/patchkit/**",
       "tools/control/{digi_client,emu_session}.py",
-      "{runtime,tests/fixtures/modules}/**/tests/smoke.toml",
-      "tests/scenarios/dn2.json",
-      "tools/devtools/render_cache.py"
+      "{modules,runtime,tests/fixtures/modules}/**/tests/smoke.toml"
     ]
   },
   "shared": [
