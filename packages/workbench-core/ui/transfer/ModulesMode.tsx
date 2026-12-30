@@ -7,6 +7,8 @@ import { Show, createSignal, type JSX } from 'solid-js';
 import { type PageCtx } from './TransferParts.tsx';
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package.ts';
+import { cardUpdateLines } from '../../src/firmware/card-update.ts';
+import { CardFilesError } from '../../src/firmware/provisioner.ts';
 import { noteActivity } from '../../src/transfer/activity.ts';
 import ModuleFilesArea from './ModuleFilesArea.tsx';
 import type { ModuleFileClient } from '@digi/module-ui';
@@ -43,6 +45,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
       setLog([]);
       setProgress(undefined);
       const binding = app.target.bindSession();
+      let lines: string[] = [];
       const install = async () => {
         const pkg = await systemPackage();
         const controller = new AbortController();
@@ -50,6 +53,17 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
         try {
           await activateSystemPackage(await binding.session(), pkg, {
             repair: true,
+            beforeWrite: async () => {
+              const where = binding.target.kind === 'emulator' ? 'emulator' : 'device';
+              const note = (text: string) => jobProgress(undefined, text);
+              const onEvent = (e: TransferEvent) => note(eventText(e));
+              try {
+                const done = await app.backend.updateCardFiles(pkg, onEvent, where, note, controller.signal);
+                lines = cardUpdateLines(done);
+              } catch (e) {
+                throw new CardFilesError(e);
+              }
+            },
             check: binding.check,
             signal: controller.signal,
             progress: jobProgress,
@@ -61,7 +75,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
       if (binding.target.kind === 'emulator')
         await app.jobs.runJob('Installing system package', { group: 'emulator' }, install);
       else await install();
-      setLog(['System package verified and active.']);
+      setLog([...lines, 'System package verified and active.']);
     });
 
   const onEvent = (e: TransferEvent) => {

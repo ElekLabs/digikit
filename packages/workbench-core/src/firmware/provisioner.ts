@@ -1,15 +1,26 @@
 // The Provisioner: the one post-boot step after a runtime is up, whichever route got it there (a flash of the device or of the emulator, or
-// the workbench's direct boot): activate the system package, refresh the services on the card, then install the default modules (ModuleInstaller).
-// Where the card may be changed without a click and the package needs a restart, the stale modules and the services go on the card before that restart.
-// The callers keep their routes and their wording; this owns the order and the skips. A system package or target failure throws (nothing after it
-// runs); a service or module failure is logged and reflected in the result, never thrown: the boot or flash before it stays done.
+// the workbench's direct boot). The order: the card files go to the version of the system package (card-update.ts), then the package is written, then
+// the default modules are installed (ModuleInstaller). Where the package needs no restart, the services on the card are refreshed instead.
+// The callers keep their routes and their wording; this owns the order and the skips. A card file, system package or target failure throws (nothing
+// after it runs, and the package stays as it was); a service refresh or module failure is logged and reflected in the result, never thrown.
 import { bootProgress, type EmuStatus } from '@digi/dk-session';
 import { activateSystemPackage, type SystemPackage } from '../runtime/activate-system-package.ts';
 import type { FirmwareRun } from './env.ts';
 import type { InstallOutcome, InstallOptions, ModuleInstaller } from './module-installer.ts';
 import { errorText } from '@digi/error-text';
 
-/** What the Provisioner needs of the runtime that is up: its session, the card's service refresh, the log and the progress line. */
+/** The card files are not at the package's version, so the package was not written. The message says how to go on. */
+export class CardFilesError extends Error {
+  constructor(cause: unknown) {
+    super(
+      `Card files not updated: ${errorText(cause).replace(/\.$/, '')}. Open Transfer and press Install System Package.`,
+      { cause },
+    );
+    this.name = 'CardFilesError';
+  }
+}
+
+/** What the Provisioner needs of the runtime that is up: its session, the card's files, the log and the progress line. */
 export interface ProvisionTarget {
   /** Throws when the target is not the one the run began on. */
   check(): void;
@@ -18,10 +29,10 @@ export interface ProvisionTarget {
   /** The session the system package is written over. */
   session(): Promise<Parameters<typeof activateSystemPackage>[0]>;
   /**
-   * Given only where the card may be changed without a click (the emulator's own boot): put builds of the card's modules that a runtime of version
-   * `runtime` would refuse as stale on the card. It runs, with the services refresh, only when a package restart is due, before that restart.
+   * The card files to the version of `pkg`, before it is written (`updateCardFiles`). Runs only when the package restart is due. Answers the lines
+   * of the result.
    */
-  updateCardModules?: (runtime: number, progress: ProvisionTarget['progress']) => Promise<void>;
+  updateCardFiles(pkg: SystemPackage, progress: ProvisionTarget['progress']): Promise<string[]>;
   /** Capture independent restart evidence before the guest RESTART of the package. */
   beforeRestart?: () => Promise<() => Promise<void>>;
   /** The emulator controller's `status`: the package restart waits on while it shows a boot moving (`bootProgress`) instead of timing out. */
@@ -56,6 +67,8 @@ export interface ProvisionPlan {
 export interface ProvisionResult {
   /** Whether the package step wrote or restarted anything; undefined when the step did not run. */
   packageChanged?: boolean;
+  /** What the card file step did (`cardUpdateLines`); empty when it did not run. */
+  cardLines: string[];
   defaults: InstallOutcome;
 }
 
@@ -68,27 +81,19 @@ export async function provision(
   // the one reading of "the emulated CPU still advances": the package wait and the module install restart share it
   const stillBooting = target.controllerStatus && bootProgress(target.controllerStatus);
   let packageChanged: boolean | undefined;
-  /** `services`: they were refreshed before the package restart, so that boot loaded them and nothing is left to do after it. */
-  const before = { services: false, tried: false };
-  /** `restartDue`: the restart that loads what this writes is still to come. */
-  const refresh = async (restartDue = false): Promise<boolean> => {
+  let cardLines: string[] | undefined;
+  const refresh = async (): Promise<void> => {
     progress(undefined, 'Refreshing services');
     try {
       const replaced = await target.refreshServices(target.signal);
-      // the try before the restart failed: that boot loaded the old files
-      const late = before.tried ? '. Reload the emulator to load them' : '';
-      if (replaced.length) log({ level: 'info', text: `services replaced: ${replaced.join(', ')}${late}` });
-      return true;
+      if (replaced.length) log({ level: 'info', text: `services replaced: ${replaced.join(', ')}` });
     } catch (e) {
       // a cancel stops the run; any other failure is logged and the defaults still run
       target.signal?.throwIfAborted();
       log({
         level: 'error',
-        text: restartDue
-          ? `Services: ${errorText(e)}. They are tried again after the restart.`
-          : `Services: ${errorText(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
+        text: `Services: ${errorText(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
       });
-      return false;
     }
   };
   if (plan.systemPackage) {
@@ -99,25 +104,17 @@ export async function provision(
       target.signal?.throwIfAborted();
       check();
       report(undefined, 'Checking system package');
-      const update = target.updateCardModules;
-      // modules, then services, then the package: the services' clean-up sees the new modules, and the package stays out of date until both are done
-      const beforeWrite =
-        update &&
-        (async () => {
-          try {
-            await update(pkg.runtime, report);
-          } catch (e) {
-            target.signal?.throwIfAborted();
-            log({
-              level: 'error',
-              text: `Card modules: ${errorText(e)}. Update Card Modules tries again after the boot.`,
-            });
-          }
-          check();
-          before.services = await refresh(true);
-          before.tried = true;
-          check();
-        });
+      // the card files first: a run that stops here leaves the package out of date, so the next run does the rest
+      const beforeWrite = async () => {
+        try {
+          cardLines = await target.updateCardFiles(pkg, report);
+        } catch (e) {
+          target.signal?.throwIfAborted();
+          throw new CardFilesError(e);
+        }
+        for (const line of cardLines) log({ level: 'info', text: line });
+        check();
+      };
       return activateSystemPackage(await target.session(), pkg, {
         identity: sp.identity,
         check,
@@ -131,14 +128,15 @@ export async function provision(
     sp.done?.(packageChanged);
   }
   check();
-  if (!before.services && (plan.services !== 'if-needed' || packageChanged || plan.defaults)) await refresh();
+  if (!cardLines && (plan.services !== 'if-needed' || packageChanged || plan.defaults)) await refresh();
   check();
-  if (!plan.defaults) return { packageChanged, defaults: { kind: 'skipped' } };
+  const ran = { packageChanged, cardLines: cardLines ?? [] };
+  if (!plan.defaults) return { ...ran, defaults: { kind: 'skipped' } };
   const defaults = await installer.run(plan.device, {
     where: plan.where,
     stillBooting,
     ...plan.install,
     progress: ({ done, total, text }) => progress(done / total, text),
   });
-  return { packageChanged, defaults };
+  return { ...ran, defaults };
 }

@@ -22,6 +22,7 @@ function setup(over: Partial<ProvisionTarget> = {}) {
     check: vi.fn(),
     progress: vi.fn(),
     session: async () => ({}) as never,
+    updateCardFiles: vi.fn(async () => (order.push('card files'), ['Card files updated: 2.'])),
     refreshServices: vi.fn(async () => (order.push('services'), ['a.dks'])),
     log: vi.fn(),
     ...over,
@@ -134,49 +135,27 @@ const bootPlan = {
   systemPackage: { read: async () => pkg, identity },
 } as const;
 
-test('with a restart due, the card modules and then the services go on the card before it', async () => {
+test('with a restart due, the card files go up before the package, and the services are not refreshed again', async () => {
   activate.mockImplementation(restartDue);
-  const update = vi.fn(async () => void order.push('modules'));
-  const { target, installer } = setup({ updateCardModules: update });
-  await provision(target, installer, { ...bootPlan, defaults: false, services: 'if-needed' });
-  assert.deepEqual(order, ['modules', 'services', 'package']);
-  expect(update).toHaveBeenCalledExactlyOnceWith(pkg.runtime, expect.anything());
-  // the flash routes give no update: package first, services after it, as before
-  order.length = 0;
-  const flash = setup();
-  await provision(flash.target, flash.installer, { ...bootPlan, defaults: false });
-  assert.deepEqual(order, ['package', 'services']);
+  const { target, installer } = setup();
+  const out = await provision(target, installer, { ...bootPlan, defaults: true });
+  assert.deepEqual(order, ['card files', 'package', 'defaults']);
+  expect(target.updateCardFiles).toHaveBeenCalledExactlyOnceWith(pkg, expect.anything());
+  assert.deepEqual(out.cardLines, ['Card files updated: 2.']);
 });
 
-test('a failed card update is logged and the package is still written', async () => {
+test('card files that cannot be updated stop the run before the package, with what to do next', async () => {
   activate.mockImplementation(restartDue);
   const { target, installer } = setup({
-    updateCardModules: async () => {
+    updateCardFiles: async () => {
       throw new Error('card busy');
     },
   });
-  await provision(target, installer, { ...bootPlan, defaults: false });
-  assert.deepEqual(order, ['services', 'package']);
-  expect(target.log).toHaveBeenCalledWith(
-    expect.objectContaining({
-      level: 'error',
-      text: expect.stringContaining('card busy') as string,
-    }),
+  await assert.rejects(
+    provision(target, installer, { ...bootPlan, defaults: true }),
+    /^CardFilesError: Card files not updated: card busy\. Open Transfer and press Install System Package\./,
   );
-});
-
-test('services that fail before the restart are tried again after it', async () => {
-  activate.mockImplementation(restartDue);
-  const refreshServices = vi
-    .fn(async () => (order.push('services'), ['a.dks']))
-    .mockRejectedValueOnce(new Error('busy'));
-  const { target, installer } = setup({
-    updateCardModules: async () => void order.push('modules'),
-    refreshServices,
-  });
-  await provision(target, installer, { ...bootPlan, defaults: false, services: 'if-needed' });
-  assert.deepEqual(order, ['modules', 'package', 'services']);
-  expect(refreshServices).toHaveBeenCalledTimes(2);
+  assert.deepEqual(order, []);
 });
 
 test("'if-needed' refreshes the services only when the package changed or modules are to be installed", async () => {
