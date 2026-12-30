@@ -12,6 +12,8 @@ These rules apply to every list, browser and menu that a module or the runtime o
 4. When a list opens, the current choice is marked and the cursor starts on it.
 5. No confirm dialogs in a flow. An error shows where the user looks next (the row, or the page), not in a dialog (one-button flows).
 6. Use the firmware font and stock views (core/ui `DK_UI_LIST`, `DK_UI_TEXT_PAGE`).
+7. Texts are Simplified Technical English and as short as they can be while they are still clear: say what is, or what to do. One word for one thing on every screen, the stock word where there is one. No jargon, slang or comments. Example: REPLACES FILTER FREQ, not ALSO ON FILTER FREQ, THIS ONE WINS.
+8. In a list, LEFT opens the side panel that narrows the list (sort, filter, one module, one track); RIGHT opens the side panel with the actions (rule 3). A list too short to narrow has no panel on the left. In a list, FUNC + UP or DOWN moves a screen and nothing else (text entry uses these keys for its characters, as stock does).
 
 Stock reference: the Digitakt II pool list (manual 9.7). YES selects the sample and closes. Loading a file from the SAMPLES browser assigns it to the track.
 
