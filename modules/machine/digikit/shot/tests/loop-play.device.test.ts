@@ -25,7 +25,7 @@ const SHOT_TRACK = 2;
 const STEP = 4;
 const PAGE_KEY = 'SRC';
 /** PLAY as it is stored: the loops of older sounds, and those that use LOOP and XFD. */
-const [REV_OLD, FWD_OLD, FWD_ONLY, REV_NEW, FWD_NEW] = [1, 2, 3, 4, 5].map((mode) => mode << 8) as [number, number, number, number, number];
+const [REV_OLD, FWD_OLD, FWD_ONLY, REV_NEW, FWD_NEW] = [1, 2, 3, 6, 7].map((mode) => mode << 8) as [number, number, number, number, number];
 // The sound words of PLAY (knob 5), LOOP and XFD: the Digitakt II keeps LOOP and XFD on words 29 and 30, the Digitone II on its knobs A and D (finding 253).
 const words = (device: 'dt2' | 'dn2') => ({
   play: knobIndex(device, 5),

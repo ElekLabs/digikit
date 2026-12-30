@@ -185,9 +185,11 @@ impl KnobTurns {
         }
     }
 
-    /// The row of the list row `k` depends on.
-    pub fn list_of(&self, k: usize) -> Option<usize> {
-        usize::from(self.limits.get(k)?.list).checked_sub(1)
+    /// The list a turn of row `k` wakes: the one it depends on, or itself when it is a list.
+    pub fn woken_list(&self, k: usize) -> Option<usize> {
+        usize::from(self.limits.get(k)?.list)
+            .checked_sub(1)
+            .or_else(|| self.options(k).map(|_| k))
     }
 
     fn options(&self, k: usize) -> Option<Options> {
@@ -197,7 +199,7 @@ impl KnobTurns {
             .map(|l| l.1)
     }
 
-    /// Before the first turn of a parameter of the list of row `list`, which holds `listed`: when that value is retired, `write(row, word)` gives the list its
+    /// Before the first turn of the list of row `list` or of one of its dependents, when the list holds `listed`: when that value is retired, `write(row, word)` gives the list its
     /// successor and each of its dependents the default, and the turn then goes on as if they had always held them. Nothing is written otherwise.
     pub fn wake(&self, list: usize, listed: i32, mut write: impl FnMut(usize, i32)) {
         let Some(successor) = self.options(list).and_then(|o| o.successor(listed)) else {

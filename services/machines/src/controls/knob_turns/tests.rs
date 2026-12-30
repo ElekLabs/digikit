@@ -368,6 +368,48 @@ fn a_retired_value_wakes_once_and_an_offered_one_never() {
 }
 
 #[test]
+fn a_turn_of_the_list_or_of_a_dependent_wakes_the_list() {
+    let s = listed();
+    assert_eq!(s.woken_list(0), Some(0));
+    assert_eq!(s.woken_list(1), Some(0));
+    assert_eq!(s.woken_list(3), None);
+}
+
+#[test]
+fn a_walk_from_each_retired_value_reaches_every_offered_one_and_comes_back() {
+    // offered 0, 6, 7, 3; 1 retired for 6, 2 for 7, 4 and 5 for 3
+    let options = Options::new(0x4871, 0x0044_0870);
+    for (retired, successor) in [(1, 6), (2, 7), (4, 3), (5, 3)] {
+        for directions in [[-1, -1, -1, 1, 1, 1, 1], [1, 1, 1, -1, -1, -1, -1]] {
+            let mut s = KnobTurns::new();
+            s.set(0, 0, 7 << 8, 1, PLAY).unwrap();
+            assert!(s.set_list(0, options));
+            let mut value = retired << 8;
+            s.wake(0, value, |_, raw| value = raw);
+            assert_eq!(value >> 8, successor);
+            let offered = [0, 6, 7, 3];
+            let mut at = offered.iter().position(|&v| v == successor).unwrap() as i32;
+            for direction in directions {
+                // each step from a knob at rest: the dead zone, then the counts of one step
+                s.motions[0] = KnobMotion::new();
+                value = s
+                    .turn(0, 0, 0, (8 * direction, false), value, None)
+                    .unwrap();
+                value = s
+                    .turn(0, 0, 0, (6 * direction, false), value, None)
+                    .unwrap();
+                at = (at + direction).clamp(0, 3);
+                assert_eq!(
+                    value >> 8,
+                    offered[at as usize],
+                    "from {retired}: {directions:?} at {direction}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_row_given_back_is_no_list_and_frees_its_room() {
     let mut s = listed();
     assert_eq!(s.free_lists(), 3);

@@ -92,8 +92,10 @@ const dk_parameter_def dk_module_parameters[] = {
      .def = SHOT_D_PLAY << 8,
      .offered =
          DK_OFFERED(SHOT_PLAY_REV, SHOT_PLAY_REV_LOOP_PLUS, SHOT_PLAY_FWD_LOOP_PLUS, SHOT_PLAY_FWD),
+     /* 4 and 5 play as FWD (src/shot_play.h), so a turn goes on from there */
      .retired = DK_RETIRED(SHOT_PLAY_REV_LOOP, SHOT_PLAY_REV_LOOP_PLUS) |
-                DK_RETIRED(SHOT_PLAY_FWD_LOOP, SHOT_PLAY_FWD_LOOP_PLUS),
+                DK_RETIRED(SHOT_PLAY_FWD_LOOP, SHOT_PLAY_FWD_LOOP_PLUS) |
+                DK_RETIRED(4, SHOT_PLAY_FWD) | DK_RETIRED(5, SHOT_PLAY_FWD),
      .feel = DK_ROW_PLAY},
     /* A device with a stock TUNE knob shows this param on it, once; the voice then reads PITCH neutral and the stock TUNE is folded into the note. */
     {.size = sizeof(dk_parameter_def),

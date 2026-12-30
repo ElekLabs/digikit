@@ -237,12 +237,12 @@ impl Machines {
         )
     }
 
-    /// Before a turn of the module parameter row with code `code`: the row of the list it depends on, as a code. None for any other row.
+    /// Before a turn of the module parameter row with code `code`: the row of the list the turn wakes, as a code (`KnobTurns::woken_list`). None for any other row.
     ///
     /// # Safety
     /// Reads the core's parameter rows.
     pub unsafe fn row_list<C: CoreApi>(&self, core: &C, code: u32) -> Option<u32> {
-        let k = self.steps.list_of(self.row_of(core, code)?)?;
+        let k = self.steps.woken_list(self.row_of(core, code)?)?;
         Some(crate::registry::param_first(core).wrapping_add(k as u32))
     }
 

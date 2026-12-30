@@ -182,7 +182,7 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     }
     clear_cell(&grid.canvas, &cell[CELL_PLAY], PLAY_CLEAR_X, PLAY_CLEAR_W);
     dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y,
-                              shot_play_shown(unit(f->word_values[SHOT_P_PLAY])));
+                              shot_play_shown(shot_play_of(unit(f->word_values[SHOT_P_PLAY]))));
     clear_cell(&grid.canvas, &cell[CELL_SLOT], SLOT_CLEAR_X, SLOT_CLEAR_W);
     {
         dk_sub_canvas slot_box =
@@ -230,7 +230,7 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
     int crossed = end_frame < start_frame;
     shot_piece(&start_frame, &end_frame, frames);
-    unsigned play = unit(f->word_values[SHOT_P_PLAY]);
+    unsigned play = shot_play_of(unit(f->word_values[SHOT_P_PLAY]));
     int loop = shot_play_uses_loop_points(play);
     unsigned xfd = unit(f->word_values[SHOT_P_XFD]);
     shot_loop_words words = shot_loop_words_of(play, word_of(f->word_values[SHOT_P_LOOP]),

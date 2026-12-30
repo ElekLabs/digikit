@@ -17,7 +17,7 @@ const slots = deviceProfile('st').modules!.knobs!.param_slots!;
 const at = { play: knobIndex('st', slots[3]!), loop: knobIndex('st', slots[5]!), xfd: knobIndex('st', slots[6]!) };
 const FWD_OLD = 2 << 8;
 const FWD_ONLY = 3 << 8;
-const FWD_NEW = 5 << 8;
+const FWD_NEW = 7 << 8;
 
 describeOn('st', 'SHOT loops of older sounds on the Syntakt', () => {
   const { withShot } = secondPageRig('SHOT old loops');

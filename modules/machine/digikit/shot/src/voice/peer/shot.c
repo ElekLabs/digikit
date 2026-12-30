@@ -139,8 +139,7 @@ INLINE uint32_t shot_select(const shot_state *s, int32_t word)
 /* The mode of the PLAY word. */
 INLINE uint32_t play_of(int32_t word)
 {
-    uint32_t mode = (uint32_t)word >> 8;
-    return mode > SHOT_PLAY_FWD_LOOP_PLUS ? SHOT_PLAY_FWD_LOOP_PLUS : mode;
+    return shot_play_of((uint32_t)word >> 8);
 }
 
 /* The loop and the fade of this block, from the rule of <dk/sample/loop_piece.h>: a mode that ignores LOOP and XFD gives the loop START to END with no fade. */

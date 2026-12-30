@@ -8,7 +8,7 @@ import { expect } from 'vitest';
 import { AUDIBLE, RATE, allFinite, captureNote, until } from './shot-support.ts';
 
 /** PLAY FWD.L with LOOP, then the raw PLAY, LOOP (the middle) and XFD (all of it): after the first pass every block of a note is in the fade. */
-export const LOOP_WORDS = { play: 0x0500, loop: 0x4000, xfd: 0x7f00 } as const;
+export const LOOP_WORDS = { play: 0x0700, loop: 0x4000, xfd: 0x7f00 } as const;
 
 /** Writes a loop in the fade into the sound of `track`, at the given sound words. */
 export async function writeLoop(rt: TestRuntime, device: Parameters<typeof knobIndex>[0], track: number, at: { play: number; loop: number; xfd: number }) {

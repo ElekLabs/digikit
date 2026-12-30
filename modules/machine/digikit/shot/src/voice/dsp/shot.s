@@ -20,12 +20,12 @@
 //                (the rule of src/shot_piece.h). An END one frame after START counts as that close too.
 //                FWD reads [0, END) from the cursor, so START only sets the first frame; REV reads [START, END).
 //                In a one-shot a cursor outside the range (END moved behind it, or START above it in REV) ends the voice in that block with the end ramp.
-//   PLAY         mode = word >> 8, 0 .. 5: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock order), 4 and 5 REV.L and FWD.L with loop points. REV and REV.L play
+//   PLAY         mode = word >> 8, 0 .. 7: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock order), 4 and 5 as FWD, 6 and 7 REV.L and FWD.L with loop points. REV and REV.L play
 //                backwards from END - 1 down to START. A change flips the direction at the current cursor. The .L modes loop in their direction (the kernel
-//                wraps the cursor by the loop's length) and never end by themselves. Modes 1 and 2 loop [START, END); modes 4 and 5 loop [LOOP, END) with a
+//                wraps the cursor by the loop's length) and never end by themselves. Modes 1 and 2 loop [START, END); modes 6 and 7 loop [LOOP, END) with a
 //                fade of XFD. A cursor behind the region (below it forwards, above it backwards) plays on into it; one past the far end goes to the loop's
 //                first frame (forwards) or END - 1 (backwards).
-//   LOOP, XFD    words 5 and 6, read every block by modes 4 and 5 only. LOOP: the frame where the loop begins, mapped as START is; at or before START, and at or
+//   LOOP, XFD    words 5 and 6, read every block by modes 6 and 7 only. LOOP: the frame where the loop begins, mapped as START is; at or before START, and at or
 //                after END, it means START. XFD: the length of the fade, 127 (0x7f00) is half of the loop. The rule is <dk/sample/loop_piece.h>
 //                (dsp/sample/loop_piece.inc is its SHARC form).
 //   PITCH        UI 64 (0x4000) is the played note unchanged, each UI unit is 3/8 semitone: -24 .. +23.625 semitones.
@@ -194,16 +194,20 @@ _shot_render:
     F0 = MAX(F0, F1);
     R0 = FIX F0;
     R3 = DM(SHOT_P_PLAY, I4);             // PLAY, read every block: a change of direction flips at the current cursor
-    R3 = LSHIFT R3 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 and 5 the loops with loop points
-    R9 = 5;
+    R3 = LSHIFT R3 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 and 5 play as FWD, 6 and 7 the loops with loop points
+    R9 = 7;
     R3 = MIN(R3, R9);
     R1 = 0;
-    R9 = 4;
+    R9 = 6;
     COMP(R3, R9);
-    IF LT JUMP _shot_render_mode;
+    IF LT JUMP _shot_render_no_points;
     R1 = 1;                               // REV.L and FWD.L that begin at LOOP and fade by XFD: modes 1 and 2 from here on
-    R9 = 3;
+    R9 = 5;
     R3 = R3 - R9;
+    JUMP _shot_render_mode;
+_shot_render_no_points:
+    R9 = 3;
+    R3 = MIN(R3, R9);                     // 4 and 5: FWD
 _shot_render_mode:
     DM(SHOT_ST_POINTS, I3) = R1;
     DM(SHOT_ST_MODE, I3) = R3;
@@ -529,8 +533,8 @@ _shot_note_frames:
     IF GE JUMP _shot_note_release;       // no frames: stay done
     DM(SHOT_ST_INDEX, I3) = R2;           // forward: the first frame is START
     R0 = DM(SHOT_P_PLAY, I4);             // PLAY word
-    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 REV.L and 5 FWD.L with loop points
-    R1 = 4;
+    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 4 and 5 FWD, 6 REV.L and 7 FWD.L with loop points
+    R1 = 6;
     COMP(R0, R1);
     IF EQ JUMP _shot_note_reverse;
     R1 = 1;

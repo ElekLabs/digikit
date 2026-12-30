@@ -245,7 +245,7 @@ pub unsafe fn row_turn<F: Fw>(
                     return true;
                 }
                 let fw = make(out);
-                // a parameter of a list wakes it before the turn: a retired value gets its successor and its dependents their defaults, in the sound
+                // a list, or a parameter that depends on one, wakes the list before the turn: a retired value gets its successor and its dependents their defaults, in the sound
                 if let Some(list) = list {
                     wake(&fw, view as usize, list, track);
                 }

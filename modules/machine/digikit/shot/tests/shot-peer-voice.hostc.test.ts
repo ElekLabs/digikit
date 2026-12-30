@@ -65,7 +65,7 @@ function play(c: RigCase): Trace {
     lines.push(`pcm ${p.index} ${p.frames} ${p.rate} ${p.token ?? 7} ${path.join(rigDir, p.planes)}`);
   }
   const params: Record<string, number> = {};
-  const order = ['smp', 'start', 'end', 'play', 'pitch'];
+  const order = ['smp', 'start', 'end', 'play', 'pitch', 'loop', 'xfd'];
   const shape: { lead: boolean; blocks: number }[] = [];
   let first = true;
   for (const step of c.step ?? [{}]) {

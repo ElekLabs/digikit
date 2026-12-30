@@ -359,7 +359,7 @@ static void check_loop_points(const dk_canvas *canvas)
     shot_range_draw(canvas, &f);
     assert(memcmp(plain, bitmap, sizeof(plain)) == 0);
     /* the same words with the new FWD loop: the loop start stands in the middle, and its name and XFD's are on the label row */
-    f.word_values[SHOT_P_PLAY] = 5 << 8;
+    f.word_values[SHOT_P_PLAY] = 7 << 8;
     rect_count = 0;
     record = 1;
     shot_range_draw(canvas, &f);
