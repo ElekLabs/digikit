@@ -33,6 +33,7 @@ mod bindings;
 mod block_clock;
 mod declarations;
 mod inferred_needs;
+mod let_go;
 mod lfo_closure_reload;
 mod lfo_shape_capacity;
 mod lifecycle_events;

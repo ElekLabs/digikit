@@ -1,6 +1,9 @@
-# The built-in names of the language: the one table. The checker, the emitter and (later) the editor read the TypeScript that `scripts/generate.ts`
-# writes from it (src/gen/builtins.ts). `owner` is the type the name belongs to ("" is a free function). `layout` lists what the instruction's
-# operands a, b, c hold, in order: d = the result register, r = the receiver, 1 and 2 = the arguments. `field` means it is read without "()".
+# The built-in names of the language. `scripts/generate.ts` writes src/gen/builtins.ts from them.
+# The checker and emitter read it, and later the editor.
+# `owner` is the type of the name ("" for a free function).
+# `layout` lists the instruction operands a, b, c: d = result register, r = receiver,
+# 1 and 2 = arguments, u = the last argument, in a register that the result overwrites.
+# `field`: read without "()".
 
 [[builtin]]
 name = "length"
@@ -131,6 +134,16 @@ op = "PUSH"
 layout = "r1"
 field = false
 help = "Appends a value."
+
+[[builtin]]
+name = "highest"
+owner = ""
+args = ["ints", "bools", "int"]
+result = "bools"
+op = "HIGHEST"
+layout = "u12"
+field = false
+help = "A new list: the count best-scoring items of those set in among, ties to the lower step."
 
 [[builtin]]
 name = "ints"

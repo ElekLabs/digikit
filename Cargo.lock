@@ -1509,6 +1509,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-midi"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-service-suite",
+ "dkrt-svc-rows",
+ "dkrt-svc-rt",
+ "dkrt-test-support",
+]
+
+[[package]]
 name = "dkrt-svc-project"
 version = "0.1.0"
 dependencies = [
@@ -3958,6 +3970,7 @@ dependencies = [
  "patchkit-contract",
  "patchkit-firmware",
  "patchkit-module",
+ "patchkit-object",
  "prettyplease",
  "proc-macro2",
  "quote",

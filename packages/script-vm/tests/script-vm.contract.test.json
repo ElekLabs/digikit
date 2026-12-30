@@ -100,6 +100,15 @@
     { "script": "write-trigs", "length": 8, "error": "read-only" },
     { "script": "write-previous", "length": 8, "error": "read-only" },
     { "script": "write-inside-previous", "length": 8, "previous": "xx......", "error": "read-only" },
-    { "script": "random-in-previous", "length": 8, "previous": "xx......", "error": "read-only" }
+    { "script": "random-in-previous", "length": 8, "previous": "xx......", "error": "read-only" },
+    { "script": "highest", "length": 16, "trigs": "xxxxxxxxxxxxxxxx", "passes": ["...x...x...x...."] },
+    { "script": "highest", "length": 16, "trigs": "x..x..x...x.....", "params": [2], "passes": ["...x..x........."] },
+    { "script": "highest", "length": 16, "trigs": "xxxxxxxxxxxxxxxx", "params": [0], "passes": ["................"] },
+    { "script": "highest", "length": 4, "trigs": "x.x.", "params": [100], "passes": ["x.x."] },
+    { "script": "last", "length": 4, "passes": ["...x"] },
+    { "script": "last", "length": 16, "params": [100], "passes": ["...............x"] },
+    { "script": "last", "length": 16, "params": [0], "passes": ["x..............."] },
+    { "script": "short", "length": 16, "trigs": "xxxxxxxxxxxxxxxx", "error": "index" },
+    { "script": "order", "length": 4, "trigs": "xxxx", "passes": ["xxxx"] }
   ]
 }

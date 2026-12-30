@@ -34,8 +34,7 @@ export const foundationFiles = (workspaceRoot, importInputs, limit = FAN_OUT_LIM
 };
 
 /** The foundations of the checkout at `workspaceRoot`, from a fresh walk (the read audit and the key check have no plugin walk to share). */
-export const foundationsOf = (workspaceRoot) =>
-  foundationFiles(workspaceRoot, testImportInputs(workspaceRoot, { whole: true }));
+export const foundationsOf = (workspaceRoot) => foundationFiles(workspaceRoot, testImportInputs(workspaceRoot));
 
 /** The inputs of the device check targets of `gate-device-check-basic`: what a change of a foundation reaches.
  * `device` (the basic device check) holds the product foundations; the check of each harness group holds the files of the group, and the canary

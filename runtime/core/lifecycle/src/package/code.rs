@@ -74,7 +74,8 @@ pub trait PackageCode {
     #[must_use]
     fn stop(&mut self, package: PackageId) -> dkrt_abi::provider::Step;
 
-    /// Before `stop`: whether the rows `package` wrote are idle (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`. For a service `Wait` keeps it
+    /// Before `stop`: whether the rows `package` wrote are idle (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`, or `Wait` while a service has
+    /// another task inside its rows (`Provider::let_go`). For a service `Wait` keeps it
     /// leaving (it is asked again after the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)) after the stop. On
     /// `Stuck` the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
     fn quiet(&mut self, _package: PackageId) -> Quiet {

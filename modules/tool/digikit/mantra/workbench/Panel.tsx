@@ -9,7 +9,7 @@ const TABS: readonly Tab<'tracks' | 'script'>[] = [
   { id: 'script', label: 'Script', panel: 'mt-script' },
 ];
 
-/** Mantra's page, with the Tracks tab and the Script tab. The Script tab needs no device. */
+/** The Mantra page: the Tracks tab and the Script tab. The Script tab needs no device. */
 export default function Panel(props: ModulePageProps) {
   // the editor and the compiler are large, so they load when the tab first opens
   const ScriptTab = lazy(() => import('./script-editor/ScriptTab'));

@@ -1,4 +1,4 @@
-//! What a pass is made from.
+//! The inputs of one pass.
 
 use crate::isa::{MASK_BYTES, MAX_LIST, MAX_PARAMS};
 
@@ -18,10 +18,10 @@ pub struct Inputs {
 impl Inputs {
     /// Pass `pass` of a track of `length` steps (capped at `MAX_LIST`), on track 0, with every param at its default, no trigs and an
     /// empty previous pass.
-    pub fn new(pass: u32, length: usize) -> Inputs {
+    pub const fn new(pass: u32, length: usize) -> Inputs {
         Inputs {
             pass,
-            length: length.min(MAX_LIST),
+            length: if length < MAX_LIST { length } else { MAX_LIST },
             track: 0,
             params: [None; MAX_PARAMS],
             trigs: [0; MASK_BYTES],
@@ -34,8 +34,7 @@ impl Inputs {
         self
     }
 
-    /// The values of the params in the order the script declares them; a value is held to the param's range. Values past `MAX_PARAMS`
-    /// are ignored.
+    /// The param values in declared order. A run keeps each in its range. Extra values are ignored.
     pub fn params(mut self, values: &[i32]) -> Inputs {
         for (slot, value) in self.params.iter_mut().zip(values) {
             *slot = Some(*value);
@@ -55,7 +54,7 @@ impl Inputs {
         self
     }
 
-    /// Never negative, as the compiler bounds loops by it: it starts again at 0 after 2^31 passes.
+    /// Never negative, as loops can use it as a bound. It restarts at 0 after 2^31 passes.
     pub(crate) fn number(&self) -> i32 {
         (self.pass & i32::MAX as u32) as i32
     }
@@ -69,7 +68,7 @@ impl Inputs {
     }
 
     pub(crate) fn param(&self, i: usize) -> Option<i32> {
-        self.params[i]
+        self.params.get(i).copied().flatten()
     }
 
     pub(crate) fn trig_mask(&self) -> &Mask {

@@ -18,6 +18,9 @@
       "@digi/sharc-rig-kit": [
         "../../../packages/sharc-rig-kit/src/index.ts"
       ],
+      "@digi/test-support/c-harness": [
+        "../../../packages/test-support/src/c-harness.ts"
+      ],
       "@digi/signal": [
         "../../../packages/signal/src/index.ts"
       ]

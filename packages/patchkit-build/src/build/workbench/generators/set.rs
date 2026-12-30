@@ -25,7 +25,7 @@ impl Generators {
     /// The generated C files, name and text: the limits header, for each generator its parameters header and its wrapper, then the table.
     pub(in crate::build) fn c_files(&self) -> Vec<(String, String)> {
         let mut files = vec![(c_limits::FILE.to_string(), c_limits::render())];
-        for g in &self.list {
+        for g in self.list.iter().filter(|g| g.script().is_none()) {
             files.push((c_params::file_name(g), c_params::render(g)));
             files.push((c_wrapper::file_name(g), c_wrapper::render(g)));
         }

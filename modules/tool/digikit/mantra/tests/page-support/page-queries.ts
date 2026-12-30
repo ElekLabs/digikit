@@ -1,4 +1,4 @@
-// Finds what a user finds on the page: by role and by the name a screen reader says (the aria-label, else the text).
+// Finds elements as a user does: by role and the name a screen reader says.
 const ROLES: Record<string, string> = {
   switch: 'input[role=switch]',
   combobox: 'select',

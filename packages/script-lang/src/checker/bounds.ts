@@ -1,8 +1,9 @@
 /**
- * The most turns each `for` can make and the most items each new list can hold, from the ranges of the numbers involved. A range comes
- * from a number, a param, `ctx.length`, a list's `len()`, `rng.int`, a `let` that is never assigned again, a loop counter, `min`,
- * `max`, `abs` and arithmetic on these. An argument of a function has the range of all the values its callers pass, so the functions are
- * taken callers first. A loop whose bounds have no known range is an error.
+ * The most turns of each `for` and the most items of each new list, from number ranges.
+ * A range comes from a number, a param, `ctx.length`, `len()`, `rng.int`, a constant `let`,
+ * a loop counter, `min`, `max`, `abs` and arithmetic on these.
+ * An argument has the range of all values that callers pass, so callers are checked first.
+ * A loop with no known bound is an error.
  */
 import { ScriptError } from '../diagnostic.ts';
 import type { Builtin } from '../gen/builtins.ts';
@@ -36,7 +37,7 @@ export class Bounds {
     }
   }
 
-  /** The turns of every `for` and the capacity of every expression that makes a list; `callersFirst` is the order of CallGraph. */
+  /** The turns of every `for` and the capacity of every list. `callersFirst` comes from the call graph. */
   of(callersFirst: FnInfo[]): { loopMax: Map<Stmt, number>; capacity: Map<Expr, number> } {
     for (const fn of callersFirst) fn.decl.body.forEach((s) => this.#statement(s));
     return { loopMax: this.#turns, capacity: this.#capacity };
@@ -65,9 +66,15 @@ export class Bounds {
     this.#ranges.set(counter, { lo: from.lo, hi: to.hi! - 1 });
   }
 
-  /** Records the list `e` and what is in it makes, and passes the ranges of the arguments of every call to the called function. */
+  /** Handles the parts of `e`, then `e`. */
   #visit(e: Expr): void {
     childExprs(e).forEach((c) => this.#visit(c));
+    this.#recordCapacity(e);
+    this.#passRanges(e);
+  }
+
+  /** The most items of the list that `e` makes. */
+  #recordCapacity(e: Expr): void {
     if (e.kind === 'list') this.#capacity.set(e, e.items.length);
     const ref = this.#info.get(e)?.ref;
     if (e.kind !== 'call') return;
@@ -75,15 +82,23 @@ export class Bounds {
       // a run refuses a list of more than MAX_LIST
       const n = this.#eval(e.args[0]!).hi ?? MAX_LIST;
       this.#capacity.set(e, Math.max(0, Math.min(n, MAX_LIST)));
+    } else if (ref?.k === 'builtin' && ref.b.op === 'HIGHEST') {
+      // as long as the list it picks from
+      this.#capacity.set(e, this.#bools);
     } else if (ref?.k === 'builtin' && ref.b.op === 'COPY') {
       this.#capacity.set(e, ref.b.owner === 'bools' ? this.#bools : MAX_LIST);
-    } else if (ref?.k === 'fn') {
-      ref.fn.args.forEach((arg, i) => {
-        const passed = this.#eval(e.args[i]!);
-        const before = this.#ranges.get(arg);
-        this.#ranges.set(arg, before ? range.hull(before, passed) : passed);
-      });
     }
+  }
+
+  /** Adds the ranges of the arguments to those of the called function's arguments. */
+  #passRanges(e: Expr): void {
+    const ref = this.#info.get(e)?.ref;
+    if (e.kind !== 'call' || ref?.k !== 'fn') return;
+    ref.fn.args.forEach((arg, i) => {
+      const passed = this.#eval(e.args[i]!);
+      const before = this.#ranges.get(arg);
+      this.#ranges.set(arg, before ? range.hull(before, passed) : passed);
+    });
   }
 
   #eval(e: Expr): range.Interval {
@@ -124,7 +139,7 @@ export class Bounds {
     if (ref?.k === 'local') return ref.local.assigned ? range.UNKNOWN : (this.#ranges.get(ref.local) ?? range.UNKNOWN);
     if (ref?.k === 'param') {
       const p = this.#params[ref.index]!;
-      return range.interval(p.min, p.max);
+      return range.interval(p.min, p.max === 'length' ? this.#longest : p.max);
     }
     if (ref?.k !== 'builtin') return range.UNKNOWN;
     return this.#builtin(ref.b, e.kind === 'call' ? e.args : []);
@@ -134,7 +149,7 @@ export class Bounds {
     const arg = (i: number) => this.#eval(args[i]!);
     const rules: Partial<Record<OpName, () => range.Interval>> = {
       CTXLEN: () => range.interval(1, this.#longest),
-      // any pass and track number can come: no upper bound
+      // any pass or track number: no upper bound
       CTXPASS: () => ({ lo: 0, hi: null }),
       CTXTRACK: () => ({ lo: 0, hi: null }),
       LEN: () => range.interval(0, b.owner === 'bools' ? this.#bools : MAX_LIST),

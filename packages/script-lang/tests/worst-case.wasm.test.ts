@@ -1,5 +1,5 @@
-// The compiler's worst case against the limits the interpreter enforces: what it lets pass without a word runs, and what it warns about
-// fails from where it says.
+// The compiler's worst case against the interpreter's limits.
+// What passes without a warning runs, and what it warns about fails from the stated length.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';

@@ -4,7 +4,9 @@ Script {
   Item = Param | Fn
 
   Param = k_param ident ParamRange "=" Number ";"
-  ParamRange = Number ".." Number
+  ParamRange = Number ".." ParamMax
+  // the word `length` is the length of the track the script plays on
+  ParamMax = k_length | Number
   Fn = k_fn ident Args Result? Block
   Args = "(" ListOf<Arg, ","> ")"
   Result = "->" Type
@@ -52,6 +54,7 @@ Script {
   assignOp = "+=" | "-=" | "*=" | "=" ~"="
   boolean = ("true" | "false") ~identPart
   k_param = "param" ~identPart
+  k_length = "length" ~identPart
   k_fn = "fn" ~identPart
   k_let = "let" ~identPart
   k_if = "if" ~identPart

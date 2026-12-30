@@ -2,8 +2,9 @@ import { For, type JSX } from 'solid-js';
 import { STEPS_PER_BEAT, plays } from './steps';
 
 /**
- * The cells of the given steps of one pass, with a gap after each beat. With a `label` they are an image of that name, else the row that holds them has the text.
- * With `cell`, the caller draws each step and the mask has no effect.
+ * The cells of some steps of one pass, with a gap after each beat.
+ * With `label` it is an image of that name. Without, the row gives the text.
+ * With `cell`, the caller draws each step, and `mask` has no effect.
  */
 export default function StepCells(props: {
   steps: readonly number[];

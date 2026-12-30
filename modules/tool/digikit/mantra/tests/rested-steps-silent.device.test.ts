@@ -14,30 +14,36 @@ import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack, setPatternLength, setStepList } from '@digi/regression/runtime/sequencer-song.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { generatorSteps } from './generator-mask.ts';
-import { answer, asking as askingOf, driveTrack, gravityVariant, TRACK } from './mantra-device.ts';
+import { generatorSteps } from './generator/generator-mask.ts';
+import { answer, asking as askingOf, driveTrack, gravityVariant, stepsOf, TRACK } from './mantra-device.ts';
 
 /**
- * What only the firmware shows: a step mask the module publishes decides which programmed trigs of a track sound, and unloading the module gives them back. Track 1 has a trig on every
- * one of its 12 steps (the track length, set as the pattern length the firmware's wrap rule reads, not the default 16; note C, `test/sine-blip`); the test turns track 1 on with gravity at density 1 through the module's own `SetTrack` query, over the USB session with the client code the Workbench page uses, and reads what the module reports with `GetState`. The premise: a hit sounds for less than one step. A step is 125 ms (a pass is 1.5 s of 12 steps) and `test/sine-blip` rings 80 ms (3840 samples at 48 kHz), so every step's hit is separable and a rested step is a silent window. (`test/sine` itself rings 2.0 s on the SHARC, the whole pass, so one hit would fill every window of a pass and no rest could show.) The capture is read as windows of one step, 125 ms (`windowRms`): a window sounds when its level is `soundsOver` the level
- * of a silent capture (the same test as the sequencer's audio test), and an onset is a sounding window after a silent one. Three captures, each from a stop: the silent reference (nothing
- * plays), the gated play, and the play after mantra unloads. The CONTROL comes first: with mantra not driving, every window of every step sounds. Then the gated play: the steps the
- * generator's mask names sound, one onset each in each pass, and a silent stretch in every pass (the mask is the generator's own, `generatorSteps`, for the settings written to the card).
- * The first mask is published in the first pass and takes effect in the second, so the capture starts after two passes. The generators are host tests of the module, and the claim and the
- * pass event over fake services are its lifecycle host test; what only the audio shows is that a rested step makes no sound.
+ * The steps that mantra sends decide which trigs sound. Unload restores all trigs.
+ * Only audio can show that a step is silent.
+ * Track 1 has a trig on each of 12 steps. The pattern length is 12, not the default 16.
+ * `test/sine-blip` rings for 80 ms (3840 samples at 48 kHz), so each 125 ms step has its own hit.
+ * (`test/sine` rings for 2.0 s on the SHARC, longer than a pass.)
+ * The test turns the track on with gravity at density 1 and reads `GetState`.
+ * The capture is read in windows of one step (`windowRms`). A window sounds when its level is
+ * `soundsOver` the level of a silent capture. An onset is a sounding window after a silent one.
+ * Three captures, each from a stop: silence, mantra loaded, mantra unloaded.
+ * The control first: with no mantra, every window sounds.
+ * The pass 0 steps take effect in the second pass, so the capture starts after two passes.
+ * Host tests cover the generators and the pass events.
  */
 const SINE = 'test/sine-blip';
 const MANTRA = 'digikit/mantra';
 const SITE = 'cf.sequencer.site.isr_build_trig_call';
 const NOTE = 60;
-// the track length: not the default 16, so the pass the module sees (the service's `TrackLength`, which applies the firmware's wrap rule) is 12 steps
+// 12 steps, not the default 16: the service's `TrackLength` follows the firmware's wrap rule.
 const LENGTH = 12;
-// a step list of 6 on that track: the pass is 6 steps (the pass counter wraps at the list count) while the step the builder gets still runs to 12
+// A step list of 6 on that track: the pass is 6 steps, but the step counter still runs to 12.
 const LIST = 6;
 const PASSES = 4;
-// one window is one step: 125 ms per step = 6000 frames at 48 kHz; the capture starts on the step clock's wrap (`playBars`, polled every ALIGN_MS), so the windows are the steps and an 80 ms blip fills one
+// One window is one step: 125 ms, 6000 frames at 48 kHz. The capture starts on the step clock's
+// wrap (`playBars`, polled every ALIGN_MS), so an 80 ms blip fills one window.
 const ALIGN_MS = 5;
-// a window sounds when it is within 40 dB of the capture's hit peak: well below the 0.016-0.031 hits, well above the 1e-5 release tail
+// A window sounds within 40 dB of the hit peak: below the 0.016-0.031 hits, above the 1e-5 tail.
 const AUDIBLE_DB = 40;
 const WINDOW_FRAMES = 6000;
 const SILENT_MS = 1000;
@@ -46,7 +52,7 @@ const GENERATOR = 'gravity';
 const DENSITY = 1;
 /** The gravity parameter after density, at its declared default (the map: four on the floor). */
 const VARIANT = gravityVariant();
-/** The steps gravity plays at these settings in every pass played of a pass `length` steps long (the mask of a pass is the same for all of them, else the expectation below is wrong). */
+/** The steps gravity plays in each pass of `length` steps. All passes must give the same steps. */
 const maskAt = (length: number): number[] => {
   const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, length);
   for (let pass = 2; pass <= PASSES + 3; pass++) {
@@ -58,7 +64,10 @@ const maskAt = (length: number): number[] => {
 };
 const MASK_STEPS = maskAt(LENGTH);
 
-/** The windows of a capture (stereo, interleaved): which of them sound (within `AUDIBLE_DB` of the capture's loudest window), and the onsets (a sounding window after a silent one). */
+/**
+ * Reads the windows of a stereo interleaved capture. A window sounds within `AUDIBLE_DB` of the
+ * loudest one. An onset is a sounding window after a silent one.
+ */
 function shape(pcm: Float32Array): { windows: number; quiet: number; loud: number; onsets: number; sounding: number; levels: number[]; pattern: string } {
   const mono = new Float32Array(pcm.length / 2);
   for (let n = 0; n < mono.length; n++) mono[n] = (pcm[2 * n]! + pcm[2 * n + 1]!) / 2;
@@ -89,14 +98,14 @@ const silentLevel = (pcm: Float32Array): number => {
 cardRigs('mantra: a published step mask decides which trigs sound', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   const asking = <T>(rt: TestRuntime, use: Parameters<typeof askingOf<T>>[2]): Promise<T> => askingOf(h, rt, use);
 
-  /** Loads the machine and mantra, turns `TRACK` on with gravity at `density` through the module's queries and waits until GetState lists it as driven. */
+  /** Loads the machine and mantra, turns `TRACK` on with gravity and waits until it is active. */
   const startMantra = async (density: number): Promise<TestRuntime> => {
     const rt: TestRuntime = await h.load('mantra', { modules: [SINE, MANTRA], selection: [SINE, MANTRA].map((id) => moduleStorePath(h.device, id)) });
     const loaded = await bootInfoLoaded(rt.session, h.plan, 2);
     expect(loaded.results.slice(0, 2), 'the machine and mantra load').toEqual([0, 0]);
 
-    // the Workbench's way in: the module's queries over the USB session, each call stepping emulated time until the answer is there
-    await driveTrack(h, rt, density);
+    // Queries go over the USB session. Each call runs emulated time until the answer comes.
+    await driveTrack(h, rt, GENERATOR, [density]);
 
     return rt;
   };
@@ -118,7 +127,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     await rpc(rt.session, 'pcm.tap', { action: 'capture_stop' });
     const silent = silentLevel(readPcm(silentFile));
 
-    // the runtime refuses an unload while the transport plays (E_RELOAD_PLAYING): each phase plays from a stop and stops again
+    // The runtime refuses an unload during play (E_RELOAD_PLAYING), so each phase starts from a stop.
     const play = async (tag: string) => {
       await rt.ui.tap('PLAY', { until: DRAINED });
       await playBars(rt, 2, `${tag}: the transport did not play two passes`, ALIGN_MS);
@@ -132,10 +141,9 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     };
 
     const gated = await play('gated');
-    // what the module reports of the pass last heard: the mask in force names the generator's own steps (it is the same in every pass) and every step from the track's length
+    // The current steps are the generator's steps, and every step from the track's length on.
     const state = answer(await asking(rt, (client) => client.getState({})));
     const heard = state.driven.find((d) => d.track === TRACK);
-    const stepsOf = (mask: Uint8Array, length: number) => Array.from({ length }, (_, step) => step).filter((step) => ((mask[step >> 3]! >> (step & 7)) & 1) === 1);
     expect(heard?.heard, 'GetState: a pass was heard').toBe(true);
     expect(stepsOf(heard!.mask, list > 0 ? LIST : LENGTH), 'GetState: the mask in force is the generator\'s').toEqual(maskAt(list > 0 ? LIST : LENGTH));
     expect(await h.usb(rt, (dk) => dk.unloadAndWait(mantra)), 'mantra unloads while the transport is stopped').toEqual({ result: 0, unloaded: true });
@@ -149,29 +157,31 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     const { silent, gated, control } = await scenario(0);
     const report = JSON.stringify({ silent, gated, control, passes: PASSES, maskSteps: MASK_STEPS, steps: LENGTH, audibleRatio: AUDIBLE_RATIO });
     console.info(`rested-steps ${report}`);
-    // the CONTROL: with mantra not driving, every window sounds over the silent level (all 12 trigs of every pass play)
+    // The control: with no mantra, all 12 trigs sound in every pass.
     expect(control.quiet, `control, mantra unloaded: no window is silent; ${report}`).toBe(0);
     expect(soundsOver(control.sounding, silent), `control sounds over the silent reference; ${report}`).toBe(true);
-    // the pass is the track length: the capture holds PASSES passes of LENGTH steps (a pass more or less at the ends), not of 16
+    // The pass has LENGTH steps: the capture holds PASSES passes, one more or less at the ends.
     expect(gated.windows, `the windows are PASSES passes of ${LENGTH} steps; ${report}`).toBeGreaterThanOrEqual((PASSES - 1) * LENGTH);
     expect(gated.windows, report).toBeLessThanOrEqual((PASSES + 1) * LENGTH);
-    // the gated play: the mask's hits are the onsets, the other steps a silent stretch of each pass
-    // the capture starts and ends inside a pass (a poll of emulated time decides where): a pass more or less at either end
+    // The hits of the steps are the onsets; the other steps are silent.
+    // The capture can start and end inside a pass.
     const hits = MASK_STEPS.length * PASSES;
     expect(gated.onsets, `one onset for each hit of the mask in each pass played (${hits}, a pass more or less at the ends); ${report}`).toBeGreaterThanOrEqual(hits - MASK_STEPS.length);
     expect(gated.onsets, report).toBeLessThanOrEqual(hits + MASK_STEPS.length);
-    // each hit sounds in one step window (blip < one step, windows aligned to the steps), the rest of the steps are silent windows
+    // Each hit sounds in one window: the blip is shorter than a step.
     expect(gated.loud, `a hit fills one step window; ${report}`).toBeLessThanOrEqual(hits + MASK_STEPS.length);
     expect(gated.quiet, `the rested steps are silent: a silent stretch in each pass; ${report}`).toBeGreaterThanOrEqual(PASSES - 1);
   });
 
-  // What only the firmware shows: the step the builder gets is the position of the step counter (to the track length, 12), the list is not consulted by it, so the second half of each 12 steps names steps 6 to 11 while the pass is 6 long. The mask is the module's for a pass of 6 (the service's `TrackLength`), and each step plays by its position in the pass: the capture repeats the 6-step mask twice in each 12 steps.
+  // Only the firmware shows this: the step counter runs to the track length, 12, and ignores the list.
+  // So each 12 steps use steps 6 to 11 while the pass is 6 long.
+  // The steps are those for a pass of 6, so the capture has that pattern twice in each 12 steps.
   test('with a step list of 6 on a track of 12, a step past the list follows its position in the pass: the mask of 6 plays in both halves of the 12 steps', async () => {
     const { gated } = await scenario(LIST);
     const mask = maskAt(LIST);
     const report = JSON.stringify({ gated, listMask: mask, list: LIST, steps: LENGTH });
     console.info(`rested-steps-list ${report}`);
-    // every window repeats the one LIST windows before it, and a pass of LIST windows holds the hits of the list mask: the steps past the list do not play every step or none
+    // Each window repeats the window LIST before it, with the hits of the list's steps.
     const windows = gated.pattern.split('').map((c) => c === '#');
     for (let i = LIST; i < windows.length; i++) expect(windows[i], `window ${i} repeats window ${i - LIST}; ${report}`).toBe(windows[i - LIST]);
     const cycles = windows.length / LIST;
@@ -179,9 +189,10 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     expect(gated.loud, report).toBeLessThanOrEqual(Math.ceil(cycles) * mask.length);
   });
 
-  // What only the firmware shows: the pass counter starts over at PLAY and at CONTINUE, so the first pass of every start plays the mask published for pass 0, and the trig keys of a stopped transport show it
-  // (docs/findings/196 section 16, 205). The mask of pass 0 is published when mantra claims the track and again when its settings change, with the transport stopped. The captures start before PLAY, and the windows
-  // are counted from the first onset: window i is step i of the first pass.
+  // Only the firmware shows this: the pass count restarts at PLAY and CONTINUE, so each first pass
+  // plays the pass 0 steps (docs/findings/196 section 16, 205).
+  // Mantra sends them at the claim and after a settings change, also while stopped.
+  // The capture starts before PLAY. Window i is step i of the first pass.
   const TRIG_KEYS = Array.from({ length: LENGTH }, (_, i) => i + 1);
   const PLAYS_LED = 0x11;
   const REST_LED = 0x1a;
@@ -197,7 +208,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     await programTrack(rt, h.device, 1, TRIG_KEYS, NOTE);
     await setPatternLength(rt, h.device, LENGTH);
 
-    // grid recording: the keys of a stopped transport show the mask of pass 0, and follow an edit made while stopped
+    // In grid recording, a stopped transport shows the pass 0 steps, also after an edit.
     const hex = async () => (await rt.session.leds()).leds;
     const keyLook = async (): Promise<number[]> => {
       const all = await hex();
@@ -227,7 +238,10 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
       const t0 = await rt.clock.now();
       await pollUntil(rt.clock, async () => (await rt.clock.now()) - t0, (elapsed) => elapsed >= ms, { withinMs: 30_000, intervalMs: 20, message: 'emulated time did not pass' });
     };
-    /** Captures from before PLAY to the end of the second pass and stops (twice: STOP, STOP); the steps whose windows sound in the first pass, counted from the first onset. */
+    /**
+     * Captures from before PLAY to the end of pass 2, and stops.
+     * Returns the steps that sound in the first pass, counted from the first onset.
+     */
     const firstPass = async (tag: string): Promise<number[]> => {
       const file = path.join(rt.session.runDir, `${tag}.wav`);
       await rpc(rt.session, 'pcm.tap', { action: 'capture', path: file });
@@ -248,7 +262,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
       record(h.artifacts, `first-pass-${tag}`, { onset, sounding, levels: levels.map((l) => Number(l.toFixed(5))) });
       return sounding;
     };
-    // the first step of the first pass is a hit of the mask (the onset is the window grid's origin)
+    // The first step is a hit, so the onset starts the window grid.
     expect(first[0], 'gravity plays step 0 in pass 0').toBe(0);
     expect(await firstPass('play'), 'the first pass after PLAY plays the mask of pass 0').toEqual(first);
     expect(await firstPass('stop-play'), 'the first pass after STOP, STOP and PLAY').toEqual(first);

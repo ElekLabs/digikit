@@ -1,8 +1,9 @@
 /**
- * The lists a script cannot change: `ctx.previous` and `ctx.trigs`, the inputs of a run. Every list expression has origins, the inputs
- * and arguments it may be. A variable has the origins of everything it is ever given, wherever that is in the function. Functions are
- * taken callees first, so a caller knows which arguments the called function writes to and which lists it may return. Writing where an
- * origin is an input is an error.
+ * A script cannot change `ctx.previous` and `ctx.trigs`, the run inputs.
+ * The origins of a list are the inputs and arguments that it can be.
+ * A variable has the origins of every value it gets in the function.
+ * Callees are checked first, so callers know what each function writes and returns.
+ * A write to a list with an input origin is an error.
  */
 import { ScriptError } from '../diagnostic.ts';
 import type { Expr, Stmt } from '../syntax-tree.ts';
@@ -24,7 +25,7 @@ export class ReadOnly {
   readonly #info: Map<Expr, ExprInfo>;
   readonly #declared: Map<Stmt, Local>;
   readonly #summaries = new Map<FnInfo, Summary>();
-  /** of the function being checked */
+  /** for the function under check */
   #locals = new Map<Local, Set<Origin>>();
 
   constructor(info: Map<Expr, ExprInfo>, declared: Map<Stmt, Local>) {
@@ -40,12 +41,12 @@ export class ReadOnly {
     const summary: Summary = { writes: new Set(), returns: new Set() };
     this.#summaries.set(fn, summary);
     this.#locals = new Map(fn.args.map((a, i) => [a, new Set<Origin>([i])]));
-    // a variable may be given a list later in the source than where it is read: repeat until nothing is added
+    // an assignment can come after a read in the source, so repeat until nothing changes
     while (this.#gather(fn.decl.body, summary));
     this.#writes(fn.decl.body, summary);
   }
 
-  /** Adds what the variables and the result may be; whether anything was new. */
+  /** Adds origins of variables and the result. Returns whether anything changed. */
   #gather(stmts: Stmt[], summary: Summary): boolean {
     let grew = false;
     const add = (to: Set<Origin>, from: Set<Origin>) => {

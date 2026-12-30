@@ -1,5 +1,6 @@
-//! One run of a verified program: a register machine over fixed memory. The budget is one unit per loop turn and call, so a runaway
-//! needs no per-instruction counter.
+//! Runs one verified program on a register machine with fixed memory.
+//! The budget is one unit per loop turn and call, so a runaway loop needs no instruction counter.
+//! A run can be split into steps with the same result.
 
 use crate::error::Error;
 use crate::inputs::{Inputs, Mask};
@@ -7,11 +8,36 @@ use crate::isa::*;
 use crate::memory::Memory;
 use crate::program::Program;
 
+/// The state of a run between two steps.
+#[derive(Clone, Copy)]
+struct Cursor {
+    inputs: Inputs,
+    pc: usize,
+    bp: usize,
+    depth: usize,
+    /// Units left of the run's budget.
+    budget: usize,
+}
+
+impl Cursor {
+    const IDLE: Cursor = Cursor {
+        inputs: Inputs::new(0, 0),
+        pc: 0,
+        bp: 0,
+        depth: 0,
+        budget: 0,
+    };
+}
+
 pub(crate) struct Interpreter {
     memory: Memory,
     stack: [i32; STACK_WORDS],
     calls: [(u16, u16); CALL_DEPTH],
     params: [i32; MAX_PARAMS],
+    /// The state of the current run. Valid only while `running` is true.
+    cursor: Cursor,
+    /// A separate flag, not `Option<Cursor>`: a new interpreter is then all zeros, in bss.
+    running: bool,
 }
 
 impl Interpreter {
@@ -21,40 +47,89 @@ impl Interpreter {
             stack: [0; STACK_WORDS],
             calls: [(0, 0); CALL_DEPTH],
             params: [0; MAX_PARAMS],
+            cursor: Cursor::IDLE,
+            running: false,
         }
     }
 
-    /// The result's steps below the track's length; the bits above it are clear.
-    pub(crate) fn run(&mut self, program: &Program, inputs: &Inputs) -> Result<Mask, Error> {
-        // a hand-made file may read a register it never wrote: a run depends only on the script and its inputs
+    /// Drops the current run.
+    pub(crate) fn stop(&mut self) {
+        self.running = false;
+    }
+
+    /// Starts a run of `program`. An unfinished run is dropped.
+    pub(crate) fn start(&mut self, program: &Program, inputs: &Inputs) -> Result<(), Error> {
+        self.running = false;
+        // a hand-made file can read an unwritten register; clear the stack so results depend only
+        // on inputs
         self.stack.fill(0);
-        for i in 0..program.nparams() {
+        for (i, value) in self.params.iter_mut().enumerate().take(program.nparams()) {
             let (min, max, def) = program.param(i);
-            self.params[i] = inputs.param(i).unwrap_or(def).clamp(min, max);
+            let top = if max == LENGTH_BOUND {
+                inputs.length() as i32
+            } else {
+                max
+            };
+            // not `clamp`: a track with no steps has a maximum below the minimum
+            *value = inputs.param(i).unwrap_or(def).min(top).max(min);
         }
         self.memory
             .start(inputs.length(), inputs.previous_mask(), inputs.trig_mask())?;
-        let result = self.execute(program, inputs)?;
-        self.memory.mask(result, inputs.length())
+        self.cursor = Cursor {
+            inputs: *inputs,
+            pc: program.function(program.entry()).start,
+            bp: 0,
+            depth: 0,
+            budget: BUDGET,
+        };
+        self.running = true;
+        Ok(())
     }
 
-    /// Runs the entry function; the value is the handle it returned.
-    fn execute(&mut self, program: &Program, inputs: &Inputs) -> Result<i32, Error> {
-        let entry = program.function(program.entry());
-        let mut pc = entry.start;
-        let mut bp = 0usize;
-        let mut depth = 0usize;
-        let mut budget = BUDGET;
-        let mut charge = || {
-            budget = budget.checked_sub(1).ok_or(Error::Budget)?;
-            Ok(())
+    /// Runs until the entry function returns or `units` more budget units are used.
+    /// The last instruction can use more than the remaining units.
+    /// `Some`: the steps below the track's length. `None`: call again. An error ends the run.
+    pub(crate) fn step(&mut self, program: &Program, units: usize) -> Result<Option<Mask>, Error> {
+        if !self.running {
+            return Err(Error::Empty);
+        }
+        // every end of a run clears `running`
+        self.running = false;
+        let mut cursor = self.cursor;
+        let Some(result) = self.execute(program, &mut cursor, units)? else {
+            self.cursor = cursor;
+            self.running = true;
+            return Ok(None);
         };
-        self.stack[0] = 0; // the ctx argument: a value that nothing reads
+        self.memory.mask(result, cursor.inputs.length()).map(Some)
+    }
+
+    /// Runs from `cursor`. Returns the entry function's list handle, or `None` when `units` are
+    /// used.
+    fn execute(
+        &mut self,
+        program: &Program,
+        cursor: &mut Cursor,
+        units: usize,
+    ) -> Result<Option<i32>, Error> {
+        let inputs = &cursor.inputs;
+        let mut pc = cursor.pc;
+        let mut bp = cursor.bp;
+        let mut depth = cursor.depth;
+        let mut budget = cursor.budget;
+        let floor = budget.saturating_sub(units.max(1));
+        let mut used_up = false;
         loop {
+            if used_up {
+                (cursor.pc, cursor.bp, cursor.depth) = (pc, bp, depth);
+                cursor.budget = budget;
+                return Ok(None);
+            }
             let w = program.instruction(pc);
             pc += 1;
-            // the verifier keeps every register operand below the function's registers, and CALL keeps those inside the stack
-            let (a, b, c) = (bp + w.a(), bp + w.b(), bp + w.c());
+            // the verifier keeps register operands in the function, and CALL keeps functions in the
+            // stack
+            let (a, b, c) = (reg(bp + w.a()), reg(bp + w.b()), reg(bp + w.c()));
             let s = &mut self.stack;
             match w.op() {
                 MOV => s[a] = s[b],
@@ -97,37 +172,37 @@ impl Interpreter {
                     }
                 }
                 FORCHK => {
-                    if s[a] >= s[a + 1] {
+                    if s[a] >= s[reg(a + 1)] {
                         pc = pc.wrapping_add_signed(w.sbx());
                     }
                 }
                 FORNEXT => {
                     s[a] = s[a].wrapping_add(1);
-                    if s[a] < s[a + 1] {
-                        charge()?;
+                    if s[a] < s[reg(a + 1)] {
+                        used_up = charge(&mut budget, floor, 1)?;
                         pc = pc.wrapping_add_signed(w.sbx());
                     }
                 }
                 CALL => {
-                    charge()?;
+                    used_up = charge(&mut budget, floor, 1)?;
                     let callee = program.function(w.b());
                     if depth == CALL_DEPTH || a + callee.nregs > STACK_WORDS {
                         return Err(Error::Memory);
                     }
-                    self.calls[depth] = (pc as u16, bp as u16);
+                    *self.calls.get_mut(depth).ok_or(Error::Memory)? = (pc as u16, bp as u16);
                     depth += 1;
                     bp = a;
                     pc = callee.start;
                 }
                 RET | RETV => {
                     if w.op() == RET {
-                        s[bp] = s[a];
+                        s[reg(bp)] = s[a];
                     }
                     if depth == 0 {
-                        return Ok(s[0]);
+                        return Ok(Some(s[0]));
                     }
                     depth -= 1;
-                    let (back, frame) = self.calls[depth];
+                    let &(back, frame) = self.calls.get(depth).ok_or(Error::Memory)?;
                     pc = back as usize;
                     bp = frame as usize;
                 }
@@ -137,12 +212,16 @@ impl Interpreter {
                 PUSH => self.memory.push(s[a], s[b])?,
                 PUSHI => self.memory.push(s[a], w.sbx() as i32)?,
                 COPY => s[a] = self.memory.copy(s[b])?,
+                HIGHEST => {
+                    used_up = charge(&mut budget, floor, self.memory.len(s[c])? as usize)?;
+                    s[a] = self.memory.highest(s[b], s[c], s[a])?;
+                }
                 NONE => {
                     let length = inputs.length() as i32;
                     s[a] = self.memory.new_list(length, length)?;
                 }
                 NEWI => s[a] = self.memory.new_list(0, s[b])?,
-                PARAM => s[a] = self.params[w.b()],
+                PARAM => s[a] = self.params[w.b() % MAX_PARAMS],
                 CTXLEN => s[a] = inputs.length() as i32,
                 CTXPASS => s[a] = inputs.number(),
                 CTXTRACK => s[a] = inputs.track_number(),
@@ -150,10 +229,21 @@ impl Interpreter {
                 TRIGS => s[a] = self.memory.trigs(),
                 RNG => s[a] = self.memory.new_random(s[b])?,
                 RNGINT => s[a] = self.memory.random(s[b], s[c])?,
-                _ => return Err(Error::Verify), // HALT: a function that ran off its statements
+                _ => return Err(Error::Verify), // HALT: the function ran past its end
             }
         }
     }
+}
+
+/// Register `r` of the stack. The caller keeps it in range; the remainder avoids panic code.
+fn reg(r: usize) -> usize {
+    r % STACK_WORDS
+}
+
+/// Takes `units` from the budget. Returns true at `floor`, the end of this step.
+fn charge(budget: &mut usize, floor: usize, units: usize) -> Result<bool, Error> {
+    *budget = budget.checked_sub(units).ok_or(Error::Budget)?;
+    Ok(*budget <= floor)
 }
 
 #[cfg(test)]

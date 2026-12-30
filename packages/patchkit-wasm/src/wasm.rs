@@ -459,7 +459,11 @@ struct CfMeta {
 pub fn cf_object_json(elf: &[u8], meta: &[u8]) -> Result<String> {
     let m: CfMeta = serde_json::from_slice(meta)?;
     let proto = crate::build::elf::proto_from_elf(elf)?;
-    crate::build::to_text(&crate::build::cf::dko_from_proto(&proto, m.toolchain)?)
+    crate::build::to_text(&crate::build::cf::dko_from_proto(
+        &proto,
+        m.toolchain,
+        None,
+    )?)
 }
 
 /// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects, and the text of its address

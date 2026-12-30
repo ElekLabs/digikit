@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { C_SANITIZE_FLAGS } from '@digi/test-support/c-harness';
 import { evaluate, loadRigFile, readF32, type Check, type RigCase, type Trace } from '@digi/sharc-rig-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -29,6 +30,7 @@ beforeAll(() => {
       '-Wall',
       '-Wextra',
       '-Werror',
+      ...C_SANITIZE_FLAGS,
       '-I',
       path.join(module, '../../../../sdk/include'),
       '-I',

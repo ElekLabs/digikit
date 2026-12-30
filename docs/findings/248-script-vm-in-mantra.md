@@ -35,7 +35,7 @@ Owners: `ScriptVm` (Rust: the loaded script and its run memory), `script_inbox.c
 ## 5. What chaining masks showed [D]
 
 - mantra republished the next pass on a settings change, not on a length change. With pure generators that only left one stale mask; chained masks built three wrong passes on it. It now compares the length too.
-- While pass 0 is in force (stopped), a changed script's next pass must build on the new first mask, not on the mask heard before (host test in `lifecycle-driver.c`).
+- While pass 0 is in force (stopped), a changed script's next pass must build on the new first mask, not on the mask heard before (host tests in `tests/track/mantra_track-driver.c`).
 - A sequencer mask has every step past the length set. As `previous` after the track gets longer, those bits read as trigs [O]: a product's `PreviousPass` must keep the list, not the mask.
 
 ## 6. What a product needs [O]

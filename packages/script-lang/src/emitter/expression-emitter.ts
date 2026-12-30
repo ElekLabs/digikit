@@ -1,4 +1,4 @@
-/** Code for an expression into a register, and for a test that jumps. */
+/** Emits code that puts an expression in a register, and code that jumps on a test. */
 import type { Checked, Local } from '../checker/checked.ts';
 import { childExprs } from '../checker/walk.ts';
 import type { Builtin } from '../gen/builtins.ts';
@@ -9,7 +9,7 @@ import { fits16, fits8, type FunctionCode } from './function-code.ts';
 type Arithmetic = '+' | '-' | '*' | '/' | '%';
 type Comparison = '==' | '!=' | '<' | '<=' | '>' | '>=';
 
-/** The register form of each arithmetic operator and its form with an immediate right side. */
+/** The register and immediate forms of each arithmetic operator. */
 const ARITHMETIC: Record<Arithmetic, [OpName, OpName]> = {
   '+': ['ADD', 'ADDI'],
   '-': ['SUB', 'ADDI'],
@@ -18,7 +18,7 @@ const ARITHMETIC: Record<Arithmetic, [OpName, OpName]> = {
   '%': ['MOD', 'MODI'],
 };
 
-// the register form (operands swapped when `swap`), the immediate form of `reg OP n` and that of `n OP reg`
+// The register form (operands swapped when `swap`), then `reg OP n` and `n OP reg` immediate forms.
 const COMPARISON: Record<Comparison, { reg: OpName; swap: boolean; imm: OpName; flipped: OpName }> = {
   '==': { reg: 'EQ', swap: false, imm: 'EQI', flipped: 'EQI' },
   '!=': { reg: 'NE', swap: false, imm: 'NEI', flipped: 'NEI' },
@@ -30,7 +30,7 @@ const COMPARISON: Record<Comparison, { reg: OpName; swap: boolean; imm: OpName; 
 
 const isComparison = (op: BinaryOp): op is Comparison => op in COMPARISON;
 
-/** The number of `e` when it is one that fits a signed byte. */
+/** The number of `e` when it fits a signed byte. */
 const byte = (e: Expr): number | null => (e.kind === 'num' && fits8(e.value) ? e.value : null);
 
 export class ExpressionEmitter {
@@ -42,7 +42,7 @@ export class ExpressionEmitter {
     this.#code = code;
   }
 
-  /** The register that holds the value of `e`: a local's own, else a temporary that the caller frees. */
+  /** The register with the value of `e`: a local's own, else a temporary that the caller frees. */
   register(e: Expr): number {
     if (e.kind === 'name') {
       const ref = this.#checked.info.get(e)?.ref;
@@ -53,10 +53,7 @@ export class ExpressionEmitter {
     return temporary;
   }
 
-  /**
-   * Compiles `e` into `dst`. `fresh` says that `e` does not read what `dst` holds (a new local or a temporary), which lets a call build
-   * its arguments in place.
-   */
+  /** Compiles `e` into `dst`. `fresh`: `e` does not read `dst`, so a call can build arguments there. */
   into(e: Expr, dst: number, fresh: boolean): void {
     this.#code.temps(() => {
       switch (e.kind) {
@@ -100,13 +97,13 @@ export class ExpressionEmitter {
     });
   }
 
-  /** Code that jumps when `e` equals `when` and falls through otherwise; returns the jumps to land. */
+  /** Emits code that jumps when `e` equals `when`. Returns the jumps to land. */
   test(e: Expr, when: boolean): number[] {
     return this.#code.temps(() => {
       if (e.kind === 'un' && e.op === '!') return this.test(e.arg, !when);
       if (e.kind === 'bin' && (e.op === '&&' || e.op === '||')) {
         const either = (e.op === '&&') !== when;
-        // `&&` jumping when false, `||` jumping when true: either side takes the jump
+        // `&&` jumps when false and `||` when true: either side takes the jump
         if (either) return [...this.test(e.lhs, when), ...this.test(e.rhs, when)];
         const skip = this.test(e.lhs, !when);
         const taken = this.test(e.rhs, when);
@@ -118,7 +115,7 @@ export class ExpressionEmitter {
     });
   }
 
-  /** Whether writing `e` straight into `local` could overwrite it before `e` has read it. */
+  /** Whether writing `e` straight into `local` could overwrite it before `e` reads it. */
   overwrites(e: Expr, local: Local): boolean {
     return writesEarly(e) && this.#reads(e, local);
   }
@@ -162,21 +159,21 @@ export class ExpressionEmitter {
     } else this.arithmetic(e.op, dst, this.register(e.lhs), e.rhs);
   }
 
-  /** `dst = left OP value`, with the immediate form when `value` is a small number that allows it. */
+  /** `dst = left OP value`, with the immediate form for a suitable small number. */
   arithmetic(op: Arithmetic, dst: number, left: number, value: Expr): void {
     const [register, immediate] = ARITHMETIC[op];
     const n = value.kind === 'num' ? (op === '-' ? -value.value : value.value) : null;
-    // the immediate forms of `/` and `%` cannot divide by 0: that stays a run error of the register form
+    // immediate `/` and `%` cannot divide by 0, so 0 uses the register form, which fails at run time
     const usable = n !== null && fits8(n) && !((op === '/' || op === '%') && n === 0);
     if (usable) this.#code.op(immediate, dst, left, n);
     else this.#code.op(register, dst, left, this.register(value));
   }
 
-  /** A new list in `dst`, then one append per element: a small number is in the instruction, anything else in a register. */
+  /** A new list in `dst`, then one append per item. A small number is in the instruction. */
   #list(e: Expr & { kind: 'list' }, dst: number): void {
     const capacity = this.#code.alloc();
     this.#code.load(capacity, e.items.length);
-    this.#code.list(this.#checked.capacity.get(e)!);
+    this.#code.recordList(this.#checked.capacity.get(e)!);
     this.#code.op('NEWI', dst, capacity);
     for (const item of e.items) {
       const n = item.kind === 'num' ? item.value : item.kind === 'bool' ? Number(item.value) : null;
@@ -193,7 +190,7 @@ export class ExpressionEmitter {
       return;
     }
     if (ref.k !== 'fn') throw new Error('a call that resolves to no function');
-    // the callee's frame starts at its first argument, so whatever was evaluated above it is dead
+    // the callee's frame starts at its first argument, so registers above it are free
     const inPlace = fresh && dst === this.#code.top() - 1;
     const base = inPlace ? dst : this.#code.alloc(Math.max(1, args.length));
     if (inPlace && args.length > 1) this.#code.alloc(args.length - 1);
@@ -203,17 +200,28 @@ export class ExpressionEmitter {
   }
 
   #builtin(e: Expr, b: Builtin, recv: Expr | null, args: Expr[], dst: number): void {
+    // `layout` names the operands: d result, r receiver, 1 and 2 arguments, u last argument and result
+    const updated = b.layout.includes('u') ? this.#code.alloc() : null;
+    const values = [...(recv ? [recv] : []), ...args];
+    // evaluate in source order: an argument can draw from a random generator
+    const registers = values.map((value, i) => {
+      if (updated === null || i < values.length - 1) return this.register(value);
+      this.into(value, updated, true);
+      return updated;
+    });
     const operands = [...b.layout].map((place) => {
       if (place === 'd') return dst;
-      return this.register(place === 'r' ? recv! : args[Number(place) - 1]!);
+      if (place === 'u') return updated!;
+      return registers[place === 'r' ? 0 : Number(place) - (recv ? 0 : 1)]!;
     });
     const items = this.#checked.capacity.get(e);
-    if (items !== undefined) this.#code.list(items);
+    if (items !== undefined) this.#code.recordList(items);
     this.#code.op(b.op, operands[0] ?? 0, operands[1] ?? 0, operands[2] ?? 0);
+    if (updated !== null) this.#code.op('MOV', dst, updated);
   }
 }
 
-/** Whether the code of `e` writes its result register before it has read every operand: a branch, or a list being filled. */
+/** Whether `e` writes its result register before it reads all operands (branch or list). */
 function writesEarly(e: Expr): boolean {
   if (e.kind === 'cond' || e.kind === 'list' || (e.kind === 'bin' && (e.op === '&&' || e.op === '||'))) return true;
   return childExprs(e).some(writesEarly);

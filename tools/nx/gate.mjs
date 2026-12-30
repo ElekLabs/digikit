@@ -57,7 +57,7 @@ export const TIERS = {
     cachedRustTests: true,
   },
   // The merge tier selects device tests by ownership (tools/nx/test-subset.mjs `--gate`, docs/TESTING.md "Nx gate"):
-  // `affected` runs every target below except `test-device` and `test-conformance`; `--all-affected` puts them back (the old selection).
+  // `affected` runs every target below except `test-device` and `test-conformance`.
   merge: { targets: MERGE_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
   full: {
     targets: [
@@ -108,8 +108,8 @@ LEVELS['e2e-all'] = { ...LEVELS.e2e, ownedDevice: false, runMany: true };
 // The extra Nx flags of a tier that always runs for real (the full tier).
 export const fullTierFlags = (tier) => ({ flags: tier?.skipCache ? ['--skip-nx-cache'] : [], env: tier?.env ?? {} });
 
-// Whether the tier's device tests are selected by ownership and not by `affected` (the tier says so and `--all-affected` is not given).
-export const deviceByOwnership = (tier, allAffected) => Boolean(tier?.ownedDevice) && !allAffected;
+// Whether the tier's device tests are selected by ownership and not by `affected`.
+export const deviceByOwnership = (tier) => Boolean(tier?.ownedDevice);
 
 // The gate's emulators (daemons and coupled-run) use the per-device PGO profile of DN2 and DT2. The read is informational: any failure (a stale
 // Cargo.lock, a missing generated core, a read past PGO_READ_TIMEOUT_MS, which bounds all of it) is the state `unknown` with its reason, never an error of the gate.
@@ -274,7 +274,6 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTick
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let args = process.argv.slice(2);
-  let allAffected = false;
   let wide = false;
   let allDevices = false;
   // The last --level wins, so `mise run test:plan -- --level test` overrides the task's own.
@@ -328,14 +327,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       console.error(`gate: unknown ${tierIndex >= 0 ? 'tier' : 'level'} ${name}`);
       process.exit(2);
     }
-    allAffected = args.includes('--all-affected');
-    args = args.filter((arg) => arg !== '--all-affected');
     wide = args.includes('--wide');
     args = args.filter((arg) => arg !== '--wide');
     allDevices = args.includes('--all-devices');
     args = args.filter((arg) => arg !== '--all-devices');
     process.env.DIGI_GATE_BASE ||= 'origin/main'; // the local main branch is stale in lanes; origin/main is what a PR merges into
-    const targets = deviceByOwnership(tier, allAffected)
+    const targets = deviceByOwnership(tier)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
       : tier.targets.join(',');
     tierCommand = {
@@ -431,8 +428,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
   if (process.env.CI && tier?.targets?.includes('rust-clippy')) specs[0].flags.push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
-  // The full gate (`test:all`) records guest coverage in every device test it runs: the per-test map below (docs/TESTING.md "Coverage map").
-  if (tierName === 'all' && !explain) process.env.DIGI_GATE_COVERAGE ??= '1';
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
     specs.push({
@@ -488,13 +483,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const commands = (explain ? explainOnly(specs) : specs).map(renderCommand);
   // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
   // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
-  // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.
+  // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint`.
   if (tier && !tier.runMany && tier.targets?.includes('lint') && (!shard || shard.index === 1))
     if (explain) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
     else commands.unshift(WORKSPACE_LINT); // first: it is the quickest and fails before the long tasks
   // The device tests the changed files select by ownership and the basic device check: test-subset.mjs plans the run (it runs it itself, with the
   // remote cache and the compact output); the plan alone with --explain. Each command has its own trace dir and summary.
-  const ownedCommand = deviceByOwnership(tier, allAffected)
+  const ownedCommand = deviceByOwnership(tier)
     ? [
         'node',
         [
@@ -563,14 +558,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       env.NX_PROFILE = relative(process.cwd(), `${traceDir}/nx-profile.json`);
       env.DIGI_TRACE_DIR = traceDir;
       say(`gate: trace dir ${traceDir}`);
-      // A run with no ownership selection (the full tier, or Nx affected over every device target) records only its scope; the report reads its device runs from Nx.
-      if (!isArea && !deviceByOwnership(tier, allAffected) && tier.targets.some((t) => t.startsWith('test-device')))
+      // A run with no ownership selection (the full tier, `e2e --all`) records only its scope.
+      if (!isArea && !deviceByOwnership(tier) && tier.targets.some((t) => t.startsWith('test-device')))
         try {
           writeSelection(
             traceDir,
             wholeRecord({
               meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName, wide, allDevices }),
-              scope: tier.runMany ? 'all' : 'affected',
+              scope: 'all',
             }),
           );
         } catch (e) {
@@ -663,7 +658,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       console.log(`gate: no report of the unused real DSP (${error.message})`);
     }
   }
-  // The coverage map of the device runs of this gate: a step after the run, never a failure of it.
+  // The coverage map of the device runs of a recording gate (`mise run tia:record`): a step after the run, never a failure of it.
   if (tierName === 'all' && !explain && process.env.DIGI_GATE_COVERAGE === '1' && results.length) {
     const map = spawnSync('node', ['tools/devtools/coverage_map.ts'], { stdio: 'inherit' });
     if (map.status !== 0) console.log(`gate: coverage map exited ${map.status} (not a gate failure)`);

@@ -1,4 +1,4 @@
-/** The range a number can have, as far as the source says. `null` is a side with no known bound. */
+/** The range of a number as far as the source shows. `null`: no known bound. */
 export interface Interval {
   lo: number | null;
   hi: number | null;
@@ -10,7 +10,7 @@ const MAX_INT = 2147483647;
 export const UNKNOWN: Interval = { lo: null, hi: null };
 export const interval = (lo: number, hi: number): Interval => ({ lo, hi });
 
-/** Both sides known, and no value wraps around 32 bits. */
+/** Both ranges known, and no value wraps around 32 bits. */
 function exact(a: Interval, b: Interval, corner: (x: number, y: number) => number): Interval {
   if (a.lo === null || a.hi === null || b.lo === null || b.hi === null) return UNKNOWN;
   const values = [corner(a.lo, b.lo), corner(a.lo, b.hi), corner(a.hi, b.lo), corner(a.hi, b.hi)];

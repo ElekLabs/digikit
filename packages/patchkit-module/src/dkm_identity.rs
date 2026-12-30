@@ -86,6 +86,7 @@ mod tests {
             payloads: vec![],
             identity: None,
             display_name: None,
+            interrupt: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,

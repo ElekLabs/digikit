@@ -85,7 +85,8 @@ pub struct RowCode(pub u32);
 
 /// The tracks of one device that a caller may name for a parameter. The firmware's own functions check no track, so this is the only bound: a track that is not here (the
 /// analog tracks of a device that has them) never reaches the firmware. The facts are the device profile's (`DeviceProfile::sound_tracks`, `fx_track`), taken here at
-/// compile time, so that they come with the file that reads them and are right on any image.
+/// compile time, so that they come with the file that reads them and are right on any image. With them the one other fact of a device's tracks that such a file needs: how
+/// many machine types the firmware itself has.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TrackLimits {
     /// `[digikit] id`.
@@ -94,6 +95,8 @@ pub struct TrackLimits {
     pub sound_tracks: u32,
     /// The track that holds the effects; `None`: no effect value of the device may be read or written.
     pub fx_track: Option<u32>,
+    /// The stock machine types are `0 .. stock_machine_types` (`DeviceProfile::stock_machine_types`).
+    pub stock_machine_types: u32,
 }
 
 impl TrackLimits {
@@ -109,6 +112,12 @@ impl TrackLimits {
         }
         None
     }
+
+    /// Whether `track` may be written at all: a track with a sound, or the FX track.
+    #[inline(always)]
+    pub fn writable(&self, track: u32) -> bool {
+        track < self.sound_tracks || self.fx_track == Some(track)
+    }
 }
 
 static TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {
@@ -116,6 +125,7 @@ static TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {
         device: 0,
         sound_tracks: 0,
         fx_track: None,
+        stock_machine_types: 0,
     }; profiles::ALL.len()];
     let mut i = 0;
     while i < all.len() {
@@ -124,6 +134,7 @@ static TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {
             device: p.id,
             sound_tracks: p.sound_tracks,
             fx_track: p.fx_track,
+            stock_machine_types: p.stock_machine_types,
         };
         i += 1;
     }

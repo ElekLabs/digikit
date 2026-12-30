@@ -16,9 +16,9 @@ interface Job {
 }
 
 /**
- * The one line of requests to the device: one at a time, never overlapping. A waiting request with the same `key` is replaced by the newer
- * (its waiters all get the answer of the newer one), so a drag queues one write and not fifty. A `busy` answer is asked again after
- * `retryMs`, up to `maxTries` times, with the queue held meanwhile.
+ * Sends one request at a time to the device.
+ * A newer request with the same `key` replaces a waiting one, so a drag makes one write.
+ * It retries a `busy` answer after `retryMs`, up to `maxTries` times, and holds the queue.
  */
 export class RequestQueue {
   readonly #clock: Clock;
@@ -52,7 +52,7 @@ export class RequestQueue {
     });
   }
 
-  /** Drops what waits and answers it `unavailable`; the request in flight finishes and is answered as the device did. */
+  /** Answers waiting requests `unavailable`. The request in flight ends normally. */
   close() {
     this.#closed = true;
     this.#cancelRetry?.();
@@ -85,7 +85,7 @@ export class RequestQueue {
     }
     this.#running = false;
     if (!outcome.ok && outcome.error.kind === 'busy' && ++job.tries < this.#maxTries && !this.#closed) {
-      // back in the line (a newer request with its key replaces it), after a pause in which nothing else is asked
+      // Put it back and pause; a newer request with its key replaces it.
       this.#waiting.push(job);
       this.#cancelRetry = this.#clock.after(this.#retryMs, () => {
         this.#cancelRetry = undefined;

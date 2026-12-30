@@ -11,6 +11,7 @@
     "./gen_module_words": "./src/gen_module_words.ts",
     "./host-directory": "./src/host-directory.ts",
     "./dksample": "./src/dksample.ts",
+    "./sampler": "./src/sampler.ts",
     "./dkprof": "./src/dkprof.ts",
     "./log-names": "./src/log-names.ts",
     "./code-address": "./src/code-address.ts",

@@ -1,21 +1,21 @@
-//! The arena of one run: the lists and random number generators a script makes. A list is `[len, cap, items...]` and its handle is
-//! the index of `len`; a generator is one word and its handle is its index. The previous pass is the list at handle 0 and the
-//! programmed trigs follow it; a script cannot change either.
+//! The memory of one run: its lists and random generators.
+//! A list is `[len, cap, items...]`; its handle is the index of `len`. A generator is one word.
+//! The previous pass is the list at handle 0, then the trigs. A script cannot change them.
 
 use crate::error::Error;
 use crate::inputs::Mask;
-use crate::isa::{ARENA_WORDS, MAX_LIST};
+use crate::isa::{ARENA_WORDS, MASK_BYTES, MAX_LIST};
 
 pub(crate) struct Memory {
     words: [i32; ARENA_WORDS],
     top: usize,
     trigs: usize,
-    /// Where the input lists end: nothing below may be written.
+    /// The end of the input lists. No write goes below it.
     inputs_end: usize,
 }
 
 fn step(mask: &Mask, s: usize) -> i32 {
-    i32::from(mask[s >> 3] >> (s & 7) & 1)
+    i32::from(mask[(s >> 3) % MASK_BYTES] >> (s & 7) & 1)
 }
 
 impl Memory {
@@ -28,32 +28,56 @@ impl Memory {
         }
     }
 
-    /// Empties the arena and puts the two input lists in it.
+    /// Word `i`. Callers check indices; the remainder avoids panic code.
+    fn word(&self, i: usize) -> i32 {
+        self.words[i % ARENA_WORDS]
+    }
+
+    fn set_word(&mut self, i: usize, value: i32) {
+        self.words[i % ARENA_WORDS] = value;
+    }
+
+    /// Sets `len` words from `from` to zero.
+    fn clear(&mut self, from: usize, len: usize) {
+        for word in self.words.iter_mut().skip(from).take(len) {
+            *word = 0;
+        }
+    }
+
+    /// Empties the memory and adds the two input lists.
     pub(crate) fn start(
         &mut self,
         length: usize,
         previous: &Mask,
         trigs: &Mask,
     ) -> Result<(), Error> {
-        // a forged handle can read a list's spare room: nothing of the run before may be left in what it used
-        self.words[..self.top].fill(0);
+        // a forged handle can read spare list space, so clear all words of the last run
+        self.clear(0, self.top);
         self.top = 0;
-        for mask in [previous, trigs] {
-            let h = self.new_list(length as i32, length as i32)? as usize;
-            for s in 0..length {
-                self.words[h + 2 + s] = step(mask, s);
-            }
-            self.trigs = h;
-        }
+        // `previous` is first: its handle is 0
+        self.input_list(length, previous)?;
+        self.trigs = self.input_list(length, trigs)?;
         self.inputs_end = self.top;
         Ok(())
+    }
+
+    /// A new list of the `length` steps of `mask`.
+    fn input_list(&mut self, length: usize, mask: &Mask) -> Result<usize, Error> {
+        let h = self.new_list(length as i32, length as i32)? as usize;
+        for s in 0..length {
+            self.set_word(h + 2 + s, step(mask, s));
+        }
+        Ok(h)
     }
 
     /// A new list with the items and the capacity of list `h`.
     pub(crate) fn copy(&mut self, h: i32) -> Result<i32, Error> {
         let (base, len) = self.list(h)?;
-        let new = self.new_list(len as i32, self.words[base - 1])?;
-        self.words.copy_within(base..base + len, new as usize + 2);
+        let new = self.new_list(len as i32, self.word(base - 1))?;
+        // the new list is above the old one
+        for i in 0..len {
+            self.set_word(new as usize + 2 + i, self.word(base + i));
+        }
         Ok(new)
     }
 
@@ -75,9 +99,9 @@ impl Memory {
         if h + need > ARENA_WORDS {
             return Err(Error::Memory);
         }
-        self.words[h] = len;
-        self.words[h + 1] = cap;
-        self.words[h + 2..h + 2 + len as usize].fill(0);
+        self.set_word(h, len);
+        self.set_word(h + 1, cap);
+        self.clear(h + 2, len as usize);
         self.top = h + need;
         Ok(h as i32)
     }
@@ -88,16 +112,16 @@ impl Memory {
         if h + 2 > self.top {
             return Err(Error::Index);
         }
-        let len = self.words[h] as usize;
-        let cap = self.words[h + 1] as usize;
-        // `cap` first: an arbitrary word as a capacity would otherwise overflow the sum
+        let len = self.word(h) as usize;
+        let cap = self.word(h + 1) as usize;
+        // check `cap` first: a random large value would overflow the sum
         if cap > MAX_LIST || len > cap || h + 2 + cap > self.top {
             return Err(Error::Index);
         }
         Ok((h + 2, len))
     }
 
-    /// Refuses a handle in the input lists. A forged one can point between their items, so the whole range counts, not the two lists.
+    /// Refuses a handle inside the input lists. A forged handle can point between items.
     fn not_an_input(&self, h: i32) -> Result<(), Error> {
         if h >= 0 && (h as usize) < self.inputs_end {
             return Err(Error::ReadOnly);
@@ -105,7 +129,7 @@ impl Memory {
         Ok(())
     }
 
-    /// The list `h` if it may be changed.
+    /// The list `h`, when a script can change it.
     fn writable(&self, h: i32) -> Result<(usize, usize), Error> {
         self.not_an_input(h)?;
         self.list(h)
@@ -120,7 +144,7 @@ impl Memory {
         if i as usize >= len {
             return Err(Error::Index);
         }
-        Ok(self.words[base + i as usize])
+        Ok(self.word(base + i as usize))
     }
 
     pub(crate) fn set(&mut self, h: i32, i: i32, value: i32) -> Result<(), Error> {
@@ -128,17 +152,17 @@ impl Memory {
         if i as usize >= len {
             return Err(Error::Index);
         }
-        self.words[base + i as usize] = value;
+        self.set_word(base + i as usize, value);
         Ok(())
     }
 
     pub(crate) fn push(&mut self, h: i32, value: i32) -> Result<(), Error> {
         let (base, len) = self.writable(h)?;
-        if len as i32 >= self.words[base - 1] {
+        if len as i32 >= self.word(base - 1) {
             return Err(Error::Index);
         }
-        self.words[base + len] = value;
-        self.words[base - 2] = len as i32 + 1;
+        self.set_word(base + len, value);
+        self.set_word(base - 2, len as i32 + 1);
         Ok(())
     }
 
@@ -147,18 +171,53 @@ impl Memory {
         let (base, len) = self.list(h)?;
         let mut mask = Mask::default();
         for s in 0..len.min(length) {
-            if self.words[base + s] != 0 {
-                mask[s >> 3] |= 1 << (s & 7);
+            if self.word(base + s) != 0 {
+                mask[(s >> 3) % MASK_BYTES] |= 1 << (s & 7);
             }
         }
         Ok(mask)
+    }
+
+    /// A new list as long as `among`. Sets the `count` items of `among` with the highest scores.
+    /// Equal scores: the lower index wins. `scores` is at least as long as `among`.
+    pub(crate) fn highest(&mut self, scores: i32, among: i32, count: i32) -> Result<i32, Error> {
+        let (score_at, scored) = self.list(scores)?;
+        let (among_at, length) = self.list(among)?;
+        if scored < length {
+            return Err(Error::Index);
+        }
+        let out = self.new_list(length as i32, length as i32)?;
+        let keep = usize::try_from(count).unwrap_or(0).min(length);
+        // the best indices so far, best first; a later item goes after equal or higher scores
+        let mut best = [0u8; MAX_LIST];
+        let mut kept = 0;
+        for i in 0..length {
+            if self.word(among_at + i) == 0 {
+                continue;
+            }
+            let score = self.word(score_at + i);
+            let so_far = best.get(..kept).unwrap_or_default();
+            let at = so_far.partition_point(|&b| self.word(score_at + usize::from(b)) >= score);
+            if at == keep {
+                continue;
+            }
+            kept = (kept + 1).min(keep);
+            for p in (at + 1..kept).rev() {
+                best[p % MAX_LIST] = best[(p - 1) % MAX_LIST];
+            }
+            best[at % MAX_LIST] = i as u8;
+        }
+        for &b in best.iter().take(kept) {
+            self.set_word(out as usize + 2 + usize::from(b), 1);
+        }
+        Ok(out)
     }
 
     pub(crate) fn new_random(&mut self, seed: i32) -> Result<i32, Error> {
         if self.top >= ARENA_WORDS {
             return Err(Error::Memory);
         }
-        self.words[self.top] = lcg((seed as u32).wrapping_add(12345)) as i32;
+        self.set_word(self.top, lcg((seed as u32).wrapping_add(12345)) as i32);
         self.top += 1;
         Ok(self.top as i32 - 1)
     }
@@ -173,8 +232,8 @@ impl Memory {
         if n <= 0 {
             return Err(Error::DivideByZero);
         }
-        let state = lcg(self.words[h] as u32);
-        self.words[h] = state as i32;
+        let state = lcg(self.word(h) as u32);
+        self.set_word(h, state as i32);
         Ok(((state >> 8) % n as u32) as i32)
     }
 }

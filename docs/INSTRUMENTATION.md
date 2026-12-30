@@ -296,15 +296,17 @@ still fire from the page, and the report shows which probes had no hit.
 
 ## Running now (live measurement)
 
-Which functions of the running emulator's main processor run, how often and called by whom. The Workbench's Explore page shows it with
-its **Running now** and **Cost** (`normal`) switches. One owner,
+Which functions of the running target's main processor run, how often and called by whom. The Workbench's Explore page shows it with
+its **Running now** and **Cost** (`normal`) switches. Every target, device or emulator, is measured by the sampler of its debug module
+([modules/tool/digikit/debug](../modules/tool/digikit/debug/README.md) "Sampler"); an emulator is also seen from outside (what ran and the
+calls below), and its `cf.profile` measures the cost only where the sampler cannot. One owner,
 `LiveRun` (`packages/workbench-core/src/live/live-run.ts`): idle, starting, measuring, stopping, failed. It reads a window about every second
 from a `LiveSource` and ends by itself when the target stops, reloads or restores, or another one is selected. Nothing is on until it starts.
 
 | measure | turned on by | instrument | how |
 |---|---|---|---|
 | a function ran in the window, or did not | `start` | `coverage.start/dump` | counted: every executed instruction |
-| its share of the window's instructions (not of what it calls) | `showCost(setting)` | `cf.profile {interval, timing: false}` | sampled |
+| its share of the window's instructions (not of what it calls) | `showCost(setting)` | the sampler (250, 1000 or 4000 a second); without it `cf.profile {interval, timing: false}` | sampled |
 | calls of one chosen function, callers of the first 256 of a window | `watch(entry)` | `pc.probe.set/report` | counted |
 
 The second ColdFire of a two-CPU board has `cf.profile` only, so its samples are also what says which code runs. An instrument that another tool
@@ -1068,6 +1070,47 @@ more. The report copies available validated media alongside the automatic compar
 `--progress` prints stages and case verdicts to stderr. A terminal also shows block progress
 for long cases. With `--format json`, stdout contains the final outcome and output paths.
 A failed report exits nonzero and preserves the requested report files.
+
+### DSP baseline of a module
+
+`dsp-motion` moves every declared knob of a machine or effect while it sounds on the rig, and
+checks what needs no knob movement. It sets no limit and fails nothing. From a checkout prepared as
+above (core libraries exported):
+
+```sh
+node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+nice "${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion" \
+  --out out/runs/dsp-baseline [--quick] [--raw] [--modules 3] [--jobs 3] [MODULE ...]
+```
+
+Without module ids it takes every machine and effect under `modules/` and in `PATCHKIT_MODULES`.
+It prints the seconds of each module and then the path of `out/runs/dsp-baseline/baseline.html`:
+an overview of module by check, each likely fault with a picture and players, and all values.
+`baseline.json` holds every take and reading, `wav/` the full recordings of the knob faults shown.
+
+| Option | Meaning |
+| --- | --- |
+| `--quick` | First device, one sound, no fast wiggle, shorter checks |
+| `--raw` | Write knob values to the DSP in the same block, without the device path |
+| `--modules N`, `--jobs N` | Modules at a time, and renders of one module at a time |
+
+Checks: click, zipper noise and dropout while a knob moves; loudness, true peak, clipping, DC, tail,
+idle noise, stability, stereo, THD+N, inharmonic energy; for machines retrigger and voice stealing.
+
+By default a knob takes the device path: a machine word passes the ColdFire's one-pole filter
+([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are not
+filtered and are updated at an assumed 30 Hz. Each result says `device path` or `rig only`.
+
+The measures (`packages/dsp-quality/src/measure.rs`) work on sample arrays. For knob faults the
+output is predicted sample by sample from the samples before it, so that tones and their slow
+change vanish and steps stay; each 20 ms window is compared with the rest at the neighbouring knob
+positions. They cannot tell whether a fault is heard, or whether a change the knob asks for (a new
+pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
+
+A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
+and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only, listed
+apart) when its word is latched at note-on or its range holds 16 positions or fewer: no
+declaration says so yet.
 
 ### Listen to a send return
 

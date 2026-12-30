@@ -29,6 +29,11 @@ export default function RunningLine(props: {
           </span>
         )}
       </Show>
+      <Show when={props.exploration.running.needsDebug()}>
+        <button type="button" class="explore-chip" onClick={() => props.exploration.running.installDebug()}>
+          Install Debug
+        </button>
+      </Show>
       <Show when={runs()}>
         {(release) => (
           <button type="button" class="explore-chip" onClick={() => props.exploration.chooseRelease(release().sha256)}>

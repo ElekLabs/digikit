@@ -92,7 +92,7 @@ Four steps, no judging which tests to run:
 
 1. **Iterating:** `mise run test:changed`. It runs the affected lint, type and format tasks and the changed projects' own quick tests and contract suites, leaving the other affected ones to CI (`mise run test` runs them all; a one-line pass, or the failures), and prints the merge gate's primary-device command (only under 10 runs; preflighted, not run). Fix what it reports. Its `rig preflight` line must show 0 problems. Its `integration` line names the affected integration tests it did not run (information); run its command at a milestone.
 2. **Named device runs:** while the code changes, run at most 9 named device tests. A by-eye `dk:dev` check is no proof.
-3. **Device gate:** finish the code, merge main, push, green CI; then `mise run test:all` once ([testing](docs/TESTING.md) "A big device run"). After a failure rerun the failed tests, fix, then one last gate. Quote its selected and skipped lines in the PR. `test:plan` runs nothing; `test:full` only when Em asks.
+3. **Device gate:** finish the code, merge main, push, green CI; then `mise run test:all` once ([testing](docs/TESTING.md) "A big device run"). After a failure rerun the failed tests, fix, then one last gate. Quote its selected line in the PR. `test:plan` runs nothing; `test:full` only when Em asks.
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
@@ -111,11 +111,11 @@ The per-work targets for a single project are in [testing](docs/TESTING.md) "Whi
 
 Rules:
 
-- Name at most 9 device tests; no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/hooks/agent-guard.mjs` blocks the common mistakes. A run of more device test files than `fanOutLimit` (25) needs Em: `--wide` asks Em for a click in every session. Before you ask, narrow the shared input that the gate names; a selection wider than the change can reach is a bug.
+- Name at most 9 device tests; no `test:all` while iterating, no test directories, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/hooks/agent-guard.mjs` blocks the common mistakes. A run of more device test files than `fanOutLimit` (25) needs Em: `--wide` asks Em for a click in every session. Before you ask, narrow the shared input that the gate names; a selection wider than the change can reach is a bug.
 - While another session or an audit has the machine (`out/device-window` exists), run only `node tools/nx/gate.mjs --level test`.
 - Do not repeat passed checks without a new change or an unresolved concern.
 - An "undeclared artifact" error means fix the test's record (modules, aliases, sources), never the test.
-- Code moves and renames merge on static proof: the moved-lines check (`node tools/nx/moved-lines.mjs --strict`) plus the ledger (`mise run test:ledger` before and after, then `--diff`). A change to targets or gate rules also replays `mise run test:plans` and diffs ([testing](docs/TESTING.md) "Test ledger").
+- Code moves and renames merge on static proof: the moved-lines check (`node tools/nx/moved-lines.mjs --strict`) plus the ledger (`mise run test:ledger` before and after, then `--diff`). ([testing](docs/TESTING.md) "Test ledger").
 - Before/after device proof of a refactor records `DIGI_TRACE=<dir>/` on both sides and compares with `node tools/devtools/trace_compare.mjs BEFORE_DIR AFTER_DIR`.
 - Each assertion sits at the lowest level that can see it. A device test asserts only what the firmware or hardware shows, and its record names that reason.
 - A device-test wait ends on a firmware event or an authoritative readback of the exact state; never on a settle, a proxy or a duration ([testing](docs/TESTING.md) "Rules for tests and the gate"). A flaky test is fixed to wait on an event, never given a longer timeout or a retry.
