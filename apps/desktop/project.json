@@ -23,7 +23,14 @@
         "source",
         {
           "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
+          "projects": [
+            "@digi/workbench-core",
+            "@digi/module-ui",
+            "@digi/dk-session",
+            "@digi/dkbs",
+            "@digi/signal",
+            "control-client"
+          ]
         },
         "jsToolchain",
         "desktopPackages",
@@ -43,7 +50,7 @@
       "description": "The DSP baseline report page as one HTML file, for dsp-motion.",
       "inputs": [
         "source",
-        { "input": "production", "projects": ["@digi/workbench-core"] },
+        { "input": "production", "projects": ["@digi/workbench-core", "@digi/module-ui"] },
         "jsToolchain",
         "desktopPackages"
       ],
@@ -181,7 +188,14 @@
         "source",
         {
           "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
+          "projects": [
+            "@digi/workbench-core",
+            "@digi/module-ui",
+            "@digi/dk-session",
+            "@digi/dkbs",
+            "@digi/signal",
+            "control-client"
+          ]
         },
         "jsToolchain",
         "desktopPackages",
