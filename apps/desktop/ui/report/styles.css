@@ -55,8 +55,3 @@ body {
   margin: 0;
   font-size: 20px;
 }
-.page-bar select {
-  background: var(--panel-2);
-  color: var(--ink);
-  border: 1px solid var(--line-2);
-}

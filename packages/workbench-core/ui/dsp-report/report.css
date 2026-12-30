@@ -189,7 +189,7 @@
 }
 .dr-lane svg {
   width: 100%;
-  height: 64px;
+  height: 56px;
   background: var(--panel-2);
 }
 .dr-lane svg * {
@@ -244,6 +244,12 @@
   flex-wrap: wrap;
   gap: 8px 16px;
 }
+.dr-players figure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .dr-players audio {
+  width: 220px;
   height: 32px;
 }

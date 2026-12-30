@@ -52,8 +52,8 @@ export interface DspBaselineHost {
   /** Rejects with `cancelled` after `cancel`. */
   run(module: string, quick: boolean, onProgress: (progress: DspBaselineProgress) => void): Promise<string>;
   cancel(): Promise<void>;
-  /** A result file the user chooses; null when the dialog is cancelled. */
-  open(): Promise<string | null>;
+  /** A result file the user chooses, with its file name; null when the dialog is cancelled. */
+  open(): Promise<{ name: string; json: string } | null>;
   /** Saves a result as a file; the path, or null when the dialog is cancelled. */
   export(
     json: string,

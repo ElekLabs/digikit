@@ -17,8 +17,8 @@ export interface ShownResult {
   /** The file it came as, which an export writes out again. */
   json: string;
   outdated: boolean;
-  /** A file the user opened: the stored result does not replace it. */
-  file?: boolean;
+  /** The name of a file the user opened: the stored result does not replace it. */
+  file?: string;
 }
 
 export type ExportFormat = 'html' | 'json';
@@ -59,6 +59,34 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
 
   const failed = (what: string, cause: unknown) => setNotice(`${what}: ${errorText(cause)}`);
 
+  const forget = (module: string) =>
+    batch(() => {
+      setResults((held) => {
+        const rest = new Map(held);
+        rest.delete(module);
+        return rest;
+      });
+      setOpen((held) => (held?.module === module ? undefined : held));
+    });
+
+  /** Reads the stored result of a module, and whether the module changed since it. */
+  async function load(module: string) {
+    setNotice('');
+    if (results().get(module)?.file) return;
+    try {
+      const stored = await port.load(module);
+      if (!stored) return;
+      const shown = results().get(module);
+      if (shown?.json !== stored.json)
+        keep(module, { report: parseResult(stored.json, module), json: stored.json, outdated: stored.outdated });
+      // the same result keeps its report, and with it the open failure
+      else if (shown.outdated !== stored.outdated)
+        setResults((held) => new Map(held).set(module, { ...shown, outdated: stored.outdated }));
+    } catch (cause) {
+      failed('The stored result did not open', cause);
+    }
+  }
+
   return {
     run,
     notice,
@@ -71,22 +99,13 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
     },
     select: (module: string, outcome: Outcome) => setOpen({ module, outcome }),
 
-    /** Reads the stored result of a module, and whether the module changed since it. */
-    async load(module: string) {
-      setNotice('');
-      if (results().get(module)?.file) return;
-      try {
-        const stored = await port.load(module);
-        if (!stored) return;
-        const shown = results().get(module);
-        if (shown?.json !== stored.json)
-          keep(module, { report: parseResult(stored.json, module), json: stored.json, outdated: stored.outdated });
-        // the same result keeps its report, and with it the open failure
-        else if (shown.outdated !== stored.outdated)
-          setResults((held) => new Map(held).set(module, { ...shown, outdated: stored.outdated }));
-      } catch (cause) {
-        failed('The stored result did not open', cause);
-      }
+    load,
+
+    /** Puts an opened file away and shows the module's stored result. */
+    closeFile(module: string) {
+      if (!results().get(module)?.file) return;
+      forget(module);
+      return load(module);
     },
 
     async start(module: string, quick: boolean) {
@@ -116,11 +135,11 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
     async openFile() {
       let module: string | undefined;
       await attempt('The result did not open', async () => {
-        const json = await port.open();
-        if (json === null) return;
-        const report = parseResult(json);
+        const opened = await port.open();
+        if (opened === null) return;
+        const report = parseResult(opened.json);
         module = report.module;
-        keep(module, { report, json, outdated: false, file: true });
+        keep(module, { report, json: opened.json, outdated: false, file: opened.name });
       });
       return module;
     },

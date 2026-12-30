@@ -1,4 +1,5 @@
 import { Show, createEffect, createSignal, on } from 'solid-js';
+import { Select } from '@digi/module-ui/ui';
 import ReportView from '@digi/workbench-core/ui/dsp-report/ReportView.tsx';
 import type { Outcome } from '@digi/workbench-core/ui/dsp-report/result.ts';
 import type { BaselineRuns, ExportFormat } from './baseline-runs';
@@ -63,14 +64,14 @@ export default function BaselineSection(props: {
             Open result…
           </button>
           <Show when={result()}>
-            <select
+            <Select
               aria-label="Export format"
               value={format()}
               onChange={(event) => setFormat(event.currentTarget.value as ExportFormat)}
             >
               <option value="html">HTML</option>
               <option value="json">JSON</option>
-            </select>
+            </Select>
             <button type="button" class="btn sm" onClick={() => void props.runs.export(props.module, format())}>
               Export…
             </button>
@@ -127,6 +128,14 @@ export default function BaselineSection(props: {
       <Show when={result()} keyed fallback={<p>No result. Run the baseline.</p>}>
         {(shown) => (
           <>
+            <Show when={shown.file}>
+              <p class="dsp-baseline-file" role="status">
+                <span>File: {shown.file}</span>
+                <button type="button" class="btn sm" onClick={() => void props.runs.closeFile(props.module)}>
+                  Close file
+                </button>
+              </p>
+            </Show>
             <Show when={shown.outdated}>
               <p class="dsp-outdated" role="alert">
                 ! Outdated: the module changed after this run.

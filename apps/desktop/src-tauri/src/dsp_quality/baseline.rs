@@ -148,9 +148,15 @@ pub async fn dsp_baseline_load(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+pub struct OpenedResult {
+    name: String,
+    json: String,
+}
+
 /// A result file of the user's choice, checked; `None` when the dialog is cancelled.
 #[tauri::command]
-pub async fn dsp_baseline_open(app: tauri::AppHandle) -> Result<Option<String>, String> {
+pub async fn dsp_baseline_open(app: tauri::AppHandle) -> Result<Option<OpenedResult>, String> {
     let dialog = app
         .dialog()
         .file()
@@ -162,7 +168,11 @@ pub async fn dsp_baseline_open(app: tauri::AppHandle) -> Result<Option<String>, 
         };
         let data = read_limited(&path)?;
         dsp_quality::read_set(&data)?;
-        String::from_utf8(data).map(Some).map_err(|e| e.to_string())
+        let json = String::from_utf8(data).map_err(|e| e.to_string())?;
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        Ok(Some(OpenedResult { name, json }))
     })
     .await
     .map_err(|e| e.to_string())?

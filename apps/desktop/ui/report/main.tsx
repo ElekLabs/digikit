@@ -1,6 +1,7 @@
 // The exported report page: the shared report view over the data that `dsp-quality` put into the file. It opens from disk
 // and asks for nothing over the network.
 import { For, createSignal } from 'solid-js';
+import { Select } from '@digi/module-ui/ui';
 import { render } from 'solid-js/web';
 import ReportView from '@digi/workbench-core/ui/dsp-report/ReportView.tsx';
 import type { ReportSet } from '@digi/workbench-core/ui/dsp-report/result.ts';
@@ -19,7 +20,7 @@ function Look(props: { label: string; name: 'theme' | 'palette'; choices: Record
   return (
     <label>
       {props.label}{' '}
-      <select
+      <Select
         value={chosen()}
         onChange={(event) => {
           root.dataset[props.name] = event.currentTarget.value;
@@ -33,7 +34,7 @@ function Look(props: { label: string; name: 'theme' | 'palette'; choices: Record
             </option>
           )}
         </For>
-      </select>
+      </Select>
     </label>
   );
 }

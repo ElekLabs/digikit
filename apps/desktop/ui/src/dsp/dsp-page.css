@@ -193,6 +193,11 @@
   margin-top: 8px;
 }
 
+.dsp-baseline-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .dsp-outdated {
   color: var(--warn);
   font-weight: 700;
