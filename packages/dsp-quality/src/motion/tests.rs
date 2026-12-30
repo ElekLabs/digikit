@@ -2,15 +2,18 @@ use std::f64::consts::TAU;
 
 use super::{
     course::{BLOCK, Course, Motion},
-    order::{examples, grouped},
     path::ParameterPath,
-    row::{Row, Verdict, of_channels},
+    row::{Row, of_channels},
     run::{Plan, run},
 };
 use crate::{
+    control::Control,
     measure::{Fault, MotionFaults},
+    result::{State, of_row},
     subject::{Drive, Kind, Knob, Stimulus, Subject},
 };
+
+static CONTROL: Control = Control::new();
 
 fn knob(name: &str) -> Knob {
     Knob {
@@ -93,53 +96,10 @@ fn row(module: &str, knob: &str, click: f64, rest: f64) -> Row {
 }
 
 #[test]
-fn severity_is_the_level_of_what_the_movement_adds() {
-    assert_eq!(row("m", "a", -20.0, -60.0).severity(), -20.0);
-    assert!(row("m", "a", -20.0, -21.0).severity() < -80.0);
+fn a_knob_with_no_effect_on_a_sound_is_not_judged() {
     let mut silent = row("m", "a", -20.0, -60.0);
     silent.change_db = Some(-100.0);
-    assert!(!silent.likely() && silent.unjudged().is_some());
-    let mut dropout = row("m", "a", -90.0, -90.0);
-    dropout.faults = dropout.faults.map(|f| MotionFaults {
-        dip_db: Some(-40.0),
-        ..f
-    });
-    assert!(dropout.likely() && dropout.severity() == -20.0);
-    // a struck sound ends on its own, and a pitch knob asks for what the measures see
-    dropout.struck = true;
-    assert!(!dropout.likely());
-    assert!(!row("m", "noise", -2.0, -16.0).likely());
-    let mut pitch = row("m", "tune", -20.0, -60.0);
-    pitch.pitch = true;
-    assert!(!pitch.likely());
-}
-
-#[test]
-fn grouped_keeps_the_worst_row_of_each_knob_and_motion() {
-    let rows = [
-        row("m", "a", -40.0, -60.0),
-        row("m", "a", -10.0, -60.0),
-        row("m", "b", -5.0, -60.0),
-        row("m", "c", -30.0, -31.0),
-    ];
-    let found: Vec<(&str, f64)> = grouped(rows.iter())
-        .iter()
-        .map(|r| (r.knob.as_str(), r.faults.unwrap().click.moving_db))
-        .collect();
-    assert_eq!(found, [("b", -5.0), ("a", -10.0), ("c", -30.0)]);
-}
-
-#[test]
-fn the_examples_are_the_likely_faults_of_different_knobs() {
-    let rows = [
-        row("m", "a", -40.0, -60.0),
-        row("m", "a", -10.0, -60.0),
-        row("m", "b", -45.0, -60.0),
-        row("m", "c", -30.0, -31.0),
-    ];
-    let found: Vec<&str> = examples(&rows, 5).iter().map(|r| r.knob.as_str()).collect();
-    assert_eq!(found, ["a", "b"]);
-    assert_eq!(examples(&rows, 1).len(), 1);
+    assert!(silent.measured().is_none() && silent.unjudged().is_some());
 }
 
 /// A stereo sine whose right channel follows the "gain" knob in steps of a block; the other knob does nothing.
@@ -184,6 +144,7 @@ fn rows_judge_every_knob_on_every_channel() {
         path: ParameterPath::Raw,
         quick: false,
         threads: 2,
+        control: &CONTROL,
     };
     let rows = run(&fake, &plan).unwrap();
     let of = |name: &str, kind: Motion| {
@@ -193,7 +154,7 @@ fn rows_judge_every_knob_on_every_channel() {
     };
     // the jump is on the right channel only
     let jump = of("gain", Motion::Jump);
-    assert!(jump.click(), "{:?}", jump.faults);
+    assert!(jump.faults.unwrap().click.added(), "{:?}", jump.faults);
     assert_eq!(jump.channel, 1);
     assert_eq!(
         of("nothing", Motion::Jump).unjudged(),
@@ -202,18 +163,17 @@ fn rows_judge_every_knob_on_every_channel() {
 }
 
 #[test]
-fn a_measure_that_could_not_judge_a_row_does_not_call_it_clean() {
+fn a_value_that_the_sound_hides_is_not_measured_and_a_pitch_knob_has_none() {
+    let states = |row: &Row| of_row(row).map(|m| m.state);
+    use State::{Measured, NotMeasured, Pitch, Unchanged};
     let mut pitch = row("m", "tune", -20.0, -60.0);
     pitch.pitch = true;
-    assert_eq!(pitch.click_verdict(), Verdict::Unjudged);
+    assert_eq!(states(&pitch), [Measured, Pitch, Pitch]);
     let noisy = row("m", "noise", -2.0, -16.0);
-    assert_eq!(noisy.click_verdict(), Verdict::Unjudged);
-    assert_eq!(noisy.zipper_verdict(), Verdict::Clean);
+    assert_eq!(states(&noisy), [Measured, NotMeasured, Unchanged]);
     let mut struck = row("m", "a", -90.0, -90.0);
     struck.struck = true;
-    assert_eq!(struck.dropout_verdict(), Verdict::Unjudged);
-    struck.struck = false;
-    assert_eq!(struck.dropout_verdict(), Verdict::Clean);
+    assert_eq!(states(&struck), [NotMeasured, Unchanged, Unchanged]);
 }
 
 #[test]

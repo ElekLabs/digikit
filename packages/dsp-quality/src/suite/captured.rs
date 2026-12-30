@@ -1,5 +1,5 @@
-//! The report of captures (`crate::motion::Captured`): the numbers of every row, which are the reference that may be stored, and for
-//! each capture a section with picture and sound of its roughest motion, which holds the captured sound and stays local.
+//! The report of captures (`crate::motion::Captured`): the numbers of every row, which are the reference that may be stored, and,
+//! with a report page, `captured.html` with the failures of each capture, which holds the captured sound and stays local.
 
 use std::{
     fs,
@@ -8,10 +8,12 @@ use std::{
 
 use serde_json::{Value, json};
 
-use super::example;
+use super::assemble;
 use crate::{
+    Format,
     motion::{Captured, Noise, Row, excluded, worst},
     output::publish,
+    result::{Look, ReportSet, emit, fault_plot, of_row},
 };
 
 const METHOD: &str = "A knob of a stock sound is moved on the course of the module baseline (rest, slow sweep 2 s, jump down, jump up, rest at \
@@ -86,35 +88,51 @@ fn worst_of(all: &[Captured]) -> Value {
     json!({"click": of(Noise::Click), "zipper": of(Noise::Zipper)})
 }
 
-/// Judge every capture under `dir` and write `reference.json` and `sections/` into `out`.
-pub fn write_captured(dir: &Path, out: &Path) -> Result<PathBuf, String> {
-    let sections = out.join("sections");
-    for folder in [out.join("wav"), sections.clone()] {
-        fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+/// The report of one capture: its rows judged like those of a module.
+fn report(captured: &Captured) -> Result<crate::result::Report, String> {
+    let capture = &captured.capture;
+    let mut rows = Vec::new();
+    let mut measurements = Vec::new();
+    for row in &captured.rows {
+        for measurement in of_row(row) {
+            measurements.push(measurement);
+            rows.push(row);
+        }
     }
+    let header = assemble::Header {
+        module: format!("stock {} {}", capture.device, capture.knob),
+        name: capture.how.clone(),
+        version: String::new(),
+        digest: String::new(),
+        quick: false,
+        path: capture.how.clone(),
+        devices: vec![capture.device.clone()],
+        seconds: 0.0,
+        not_run: Vec::new(),
+    };
+    assemble::report(header, measurements, |index, expected| {
+        Some(fault_plot(rows[index], expected, &captured.take))
+    })
+}
+
+/// Judge every capture under `dir` and write `reference.json` into `out`, and with `template` also `captured.html`.
+pub fn write_captured(dir: &Path, out: &Path, template: Option<&str>) -> Result<PathBuf, String> {
+    fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let write = |path: &Path, bytes: &[u8]| {
         publish(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     };
-    let mut all = Vec::new();
+    let (mut all, mut reports) = (Vec::new(), Vec::new());
     for manifest in manifests(dir)? {
         let captured = Captured::read(&manifest)?;
-        let roughest = captured
-            .rows
-            .iter()
-            .filter(|row| row.faults.is_some())
-            .max_by(|a, b| a.severity().total_cmp(&b.severity()));
-        if let Some(row) = roughest {
-            let section = example::knob(out, 0, row, &captured.capture.how, &captured.take)?;
-            let name = manifest
-                .parent()
-                .and_then(Path::file_name)
-                .unwrap_or_default();
-            write(
-                &sections.join(name).with_extension("html"),
-                section.as_bytes(),
-            )?;
+        if template.is_some() {
+            reports.push(report(&captured)?);
         }
         all.push(captured);
+    }
+    if let Some(template) = template {
+        let set = ReportSet::new(reports);
+        let page = emit(&set, Format::Html, Some(template), Look::default())?;
+        write(&out.join("captured.html"), page.as_bytes())?;
     }
     let rows: Vec<Value> = all
         .iter()

@@ -13,7 +13,10 @@ export interface WorkbenchEnvironment {
 
 /** Async: the edition is asked of the host before the apps exist, so nothing boots before the lists are known. */
 export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment> {
-  const host = createTauriHost();
+  const host = createTauriHost({
+    // built into the app (report/build.ts); loaded when an export asks for it
+    reportPage: async () => (await import('virtual:dsp-report-page')).default,
+  });
   const { edition, failure } = await resolveEdition(host, supportsDevice);
   return { host, apps: createDesktopApps(host, edition), options: { editionFailure: failure } };
 }

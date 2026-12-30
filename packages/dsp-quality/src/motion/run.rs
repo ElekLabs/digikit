@@ -9,6 +9,7 @@ use super::{
     row::{NO_EFFECT_DB, Row, of_channels},
 };
 use crate::{
+    control::Control,
     measure::{FLOOR_DB, difference, rms},
     parallel::in_order,
     subject::{Drive, Stimulus, Subject},
@@ -22,12 +23,12 @@ pub(crate) struct Plan<'a> {
     /// One sound and no fast wiggle.
     pub(crate) quick: bool,
     pub(crate) threads: usize,
+    pub(crate) control: &'a Control,
 }
 
 /// A take rendered once more in full, for a picture and for listening.
 pub(crate) struct Take {
     pub(crate) recording: Recording,
-    pub(crate) values: Vec<f64>,
     pub(crate) still: Vec<Vec<f32>>,
     pub(crate) residuals: Vec<Vec<f32>>,
 }
@@ -91,7 +92,6 @@ fn render(
     Ok(Take {
         residuals: recording.residuals(),
         recording,
-        values,
         still,
     })
 }
@@ -178,11 +178,17 @@ pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String
     // the quick run takes the last sound: the chord of an effect, the higher note or sample of a machine
     let first = if plan.quick { sounds.len() - 1 } else { 0 };
     for (index, &stimulus) in sounds.iter().enumerate().skip(first) {
+        plan.control.check()?;
         let again = dies(subject, stimulus)?;
         jobs.extend((0..subject.knobs().len()).map(|knob| (knob, (index, stimulus, again))));
     }
+    let steps = plan
+        .control
+        .stage(plan.module, plan.device, "Knobs", jobs.len());
     let rows = in_order(plan.threads, &jobs, |&(knob, (index, stimulus, again))| {
+        steps.check()?;
         let rows = rows_of(subject, plan, knob, (index, stimulus, again))?;
+        steps.finished_one();
         // a knob that does nothing to a held note may be read when a note starts
         if !again
             && rows

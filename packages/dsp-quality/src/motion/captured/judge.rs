@@ -72,7 +72,6 @@ impl Captured {
         };
         let take = Take {
             residuals: recording.residuals(),
-            values: recording.positions.clone(),
             still: Vec::new(),
             recording,
         };

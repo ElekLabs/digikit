@@ -36,13 +36,11 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
             };
             Ok(Reading::new(
                 plan,
-                kind,
                 Check::Idle,
                 format!("silence, {setting}"),
                 value,
                 level,
-            )
-            .likely_when(level > -80.0, &y, y[0].len() / 2))
+            ))
         })
         .collect()
 }
