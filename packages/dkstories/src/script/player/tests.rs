@@ -1,6 +1,9 @@
 use super::*;
+use dkcontrols::FEEL_STEPPED;
 
-const DETENT: u32 = 0x100;
+/// The counts that wake a resting knob, and the counts of one step after that (README.md, "Key-script stories").
+const WAKE: i32 = 8;
+const ONE_STEP: i32 = 6;
 
 fn cell(value: i32) -> CCell {
     CCell {
@@ -8,7 +11,7 @@ fn cell(value: i32) -> CCell {
         min: 0,
         max: 127,
         value,
-        feel: DETENT,
+        feel: FEEL_STEPPED,
     }
 }
 
@@ -61,21 +64,23 @@ fn cells_script(cells: &[CCell]) -> CScript {
 fn a_turn_writes_the_value_back_and_peeks_until_the_clock_passes_the_settle_periods() {
     let cells = [cell(100), cell(40)];
     let mut player = Player::new(&cells_script(&cells));
-    player.step(&turn(1, 5));
+    player.step(&turn(1, WAKE));
+    player.step(&turn(1, ONE_STEP));
     let shown = player.state();
-    assert_eq!((shown.value[1], shown.peeked, shown.handled), (45, 1, 1));
+    assert_eq!((shown.value[1], shown.peeked, shown.handled), (41, 1, 1));
     player.step(&advance(2 * 1500));
     assert_eq!(player.state().peeked, 1, "still turning after 2 s");
     player.step(&advance(3 * 1500));
     let ended = player.state();
-    assert_eq!((ended.peeked, ended.value[1], ended.now), (-1, 45, 7500));
+    assert_eq!((ended.peeked, ended.value[1], ended.now), (-1, 41, 7500));
 }
 
 #[test]
 fn an_encoder_with_no_cell_is_consumed_and_changes_nothing() {
     let cells = [cell(100)];
     let mut player = Player::new(&cells_script(&cells));
-    player.step(&turn(3, 5));
+    player.step(&turn(3, WAKE));
+    player.step(&turn(3, ONE_STEP));
     let state = player.state();
     assert_eq!((state.value[0], state.peeked, state.handled), (100, -1, 1));
 }
