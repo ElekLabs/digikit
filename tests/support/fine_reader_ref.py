@@ -146,6 +146,19 @@ def _prime(planes, cursor, rate, wrap, state):
     )
 
 
+def _begin(planes, cursor, rate, state, held):
+    """The history of a note that starts fine: the 11 reads behind its first frame, where nothing is looped, and the
+    11 from it on."""
+    state.last_rate = rate
+    runs = []
+    for lead, wrap in ((-LEAD * rate, 0), (0, loop_length(cursor, rate))):
+        position, step = _path(cursor, lead, 64 * rate, wrap)
+        runs.append(
+            reads(planes, position, step, LEAD, cursor.start, cursor.end, wrap, held)
+        )
+    state.history = np.concatenate(runs)
+
+
 def block(planes, cursor: Cursor, state: State):
     """One call of the reader: (outputs (2, 32), cursor after, state after). `state` is not changed."""
     state = replace(state, history=state.history.copy())
@@ -168,10 +181,7 @@ def block(planes, cursor: Cursor, state: State):
     # In a note's first block nothing lies behind it: the frames behind are held, not looped.
     held = (1 if rate >= 0 else -1) if state.mode == FRESH else 0
     if state.mode == FRESH:
-        # A note that starts fine holds the frame it starts on.
-        state.last_rate = rate
-        frame = [int(plane[cursor.index]) << 15 for plane in planes]
-        state.history = np.tile(np.array(frame, np.int64), (HISTORY, 1))
+        _begin(planes, cursor, rate, state, held)
     last = state.last_rate
     wrap = loop_length(cursor, last)
     position, step = _path(cursor, LEAD * last, 64 * rate + LEAD * (rate - last), wrap)

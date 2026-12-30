@@ -365,10 +365,10 @@ def generate(check: bool) -> None:
     for device in ALL:
         limits = (
             # the first block is the note-on block
-            [("first", 5813), ("steady", '"claim"')]
+            [("first", 6281), ("steady", '"claim"')]
             if device in PAIRED
             # the first block is the silent trig block, the note-on runs in the second; "idle" is the last block
-            else [("steady", 6442), ("idle", '"claim"')]
+            else [("steady", 6910), ("idle", '"claim"')]
         )
         case(
             f"instruction count is inside the ceiling ({device_label(device)})",

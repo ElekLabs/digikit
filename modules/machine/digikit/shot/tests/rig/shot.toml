@@ -1329,7 +1329,7 @@ blocks = 4
 [[case.check]]
 kind = "instructions"
 of = "first"
-max = 5813
+max = 6281
 
 [[case.check]]
 # the voice cost that module.toml claims for the device
@@ -1365,7 +1365,7 @@ blocks = 4
 [[case.check]]
 kind = "instructions"
 of = "steady"
-max = 6442
+max = 6910
 
 [[case.check]]
 # the last block: the voice cost that module.toml claims for the device
