@@ -6,6 +6,7 @@
 #include <dk/shared/keys.h>
 
 #include "learn_screen.h"
+#include "learn_steps.h"
 
 #define VIEW_ID "learn"
 #define TICK_MS 50
