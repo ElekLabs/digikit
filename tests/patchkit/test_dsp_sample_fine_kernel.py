@@ -30,8 +30,17 @@ SIZES = {
     "_dk_fine_copy": 6,
     "_dk_fine_local": 14,
     "_dk_sinc6_left": 1,
+    "_dk_sinc6_size": 1,
+    "_dk_sinc6_window_l": 64,
+    "_dk_sinc6_window_r": 64,
+    "_dk_sinc6_base_l": 1,
+    "_dk_sinc6_base_r": 1,
+    "_dk_sinc6_window_first": 1,
+    "_dk_sinc6_window_from": 1,
 }
 EXTERNS = {name: DATA + sum(list(SIZES.values())[:i]) for i, name in enumerate(SIZES)}
+# a module's data symbols are byte addresses (the readers take short words through them)
+SYMBOLS = {name: 4 * address for name, address in EXTERNS.items()}
 FRAMES = 2401  # odd: the high half of the last word is no frame
 GAP = 0x10000
 SAVED = {f"R{n}": 0x7000 + n for n in (3, 5, 6, 7, 9, 10, 11, 13, 14, 15)}
@@ -69,7 +78,7 @@ def build():
     if pk_toolchains.selache_dir() is None:
         pytest.fail("assembled kernel checks require selache")
     text = pk_sharc.expand_includes(SOURCE, [REPO_ROOT / "sdk"])
-    return pk_sharc.build(text, BASE, EXTERNS)[1]
+    return pk_sharc.build(text, BASE, SYMBOLS)[1]
 
 
 @pytest.fixture(scope="module")
@@ -164,11 +173,29 @@ def test_inside_the_piece(linked, rate, mono):
     "rate", [ONE // 16, 87480, -87480, 3 * ONE, -3 * ONE, 16 * ONE]
 )
 @pytest.mark.parametrize("loop", [0, LOOP], ids=["once", "loop"])
-@pytest.mark.parametrize("length", [1, 2, 3, 7, 40, 101])
+@pytest.mark.parametrize("length", [1, 2, 3, 4, 5, 6, 7, 8, 40, 101])
 def test_edges_short_pieces_and_loops(linked, rate, loop, length):
     index = 100 + (length - 1 if rate < 0 else 0)
     cursor = Cursor(100, 100 + length, index, 0, 0, loop)
     run(linked, cursor, [rate] * 3)
+
+
+# The window (sample/sinc6_window.inc) holds 128 frames: a loop of 123 is copied out once, one of 124 or more is not.
+@pytest.mark.parametrize("rate", [3 * ONE, 16 * ONE, -16 * ONE])
+@pytest.mark.parametrize("length", [123, 124, 300])
+def test_loops_around_the_window(linked, rate, length):
+    index = 100 + (length - 9 if rate > 0 else 8)
+    cursor = Cursor(100, 100 + length, index, 0, 0, LOOP)
+    run(linked, cursor, [rate] * 3)
+
+
+# The reads behind a voice's last output run on far past the end of a one-shot, where they stand still (sinc6_stream.inc).
+@pytest.mark.parametrize("rate", [16 * ONE, 48 * ONE + 12345, 64 * ONE])
+@pytest.mark.parametrize("direction", [1, -1], ids=["forward", "reverse"])
+def test_a_one_shot_far_past_its_end(linked, rate, direction):
+    index = 1500 if direction < 0 else 40
+    cursor = Cursor(16, 1532, index, 33333, 0)
+    run(linked, cursor, [direction * rate] * 2)
 
 
 @pytest.mark.parametrize(
@@ -226,6 +253,10 @@ EDGES = {
     "rate-16": (Cursor(100, 130, 100, 0, 0, LOOP), [16 * ONE] * 3),
     "rate-16-reverse": (Cursor(100, 700, 120, 0, 0, LOOP), [-16 * ONE] * 3),
     "leaving-the-pitch": (Cursor(100, 140, 100, 0, 0, LOOP), [ONE, 66000, 66000]),
+    "long-loop-far-up": (Cursor(100, 400, 380, 0, 0, LOOP), [16 * ONE] * 3),
+    "five-frames-reverse": (Cursor(10, 15, 10, 0, 0, LOOP), [-87480] * 3),
+    "far-past-the-end": (Cursor(40, 1500, 800, 0, 0), [48 * ONE] * 2),
+    "far-below-the-start": (Cursor(40, 1500, 800, 0, 0), [-48 * ONE] * 2),
 }
 
 
@@ -276,9 +307,12 @@ def test_the_pair_decimator_over_full_scale(linked):
     work = EXTERNS["_dk_fine_work"]
     for i, word in enumerate(frames.ravel()):
         voice.session.poke(work + i, int(word) & 0xFFFFFFFF)
-    registers = {**REGS, "I1": work, "I2": OUT, "I3": RIGHT}
-    result = voice.session.call("_dk_halfband_pair", registers, max_steps=3000)
+    registers = {**REGS, "I1": 4 * work, "I2": OUT, "I3": RIGHT}
+    result = voice.session.call(
+        "_dk_halfband_pair", registers, max_steps=3000, read_regs=("MODE1",)
+    )
     assert result["halt"]["reason"] == "breakpoint", result["halt"]
+    assert result["regs"]["MODE1"] == CONSTS["MODE1"]  # SIMD off again
     want = ref.decimate(frames[:86].astype(np.int64))
     got = [[voice.session.peek(a + i) for i in range(32)] for a in (OUT, RIGHT)]
     assert got == [w.view(np.uint32).tolist() for w in want]

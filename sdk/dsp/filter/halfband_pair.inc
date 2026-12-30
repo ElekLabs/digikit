@@ -19,9 +19,10 @@
 #include "dsp/filter/halfband_pair_table.inc"
 #include "dsp/util/simd.inc"
 
+// Word N of the table at I4, into both elements' register.
 #define DK_HALFBAND_PAIR_WEIGHT(N, REG, PEY_REG) \
-    REG = DM(_dk_halfband_pair_table + N); \
-    PEY_REG = DM(_dk_halfband_pair_table + N)
+    REG = DM(N, I4); \
+    PEY_REG = DM(N, I4)
 
 // The products of one output of each plane, to the outputs' values in F2 and S2. I0 = the first tap's frame.
 #define DK_HALFBAND_PAIR_OUTPUT \
@@ -45,6 +46,7 @@
 .SECTION/PM seg_pmco;
 .GLOBAL _dk_halfband_pair;
 _dk_halfband_pair:
+    I4 = _dk_halfband_pair_table;         // through I4: the offsets count words in either address space
     DK_HALFBAND_PAIR_WEIGHT(0, R8, S8);
     DK_HALFBAND_PAIR_WEIGHT(1, R9, S9);
     DK_HALFBAND_PAIR_WEIGHT(2, R10, S10);
