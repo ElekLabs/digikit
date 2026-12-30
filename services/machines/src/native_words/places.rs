@@ -23,15 +23,24 @@ impl Places<'_> {
     /// A machine that fits the knob positions keeps them all in order. A machine with more takes the words before the level's position, so that the level stays the
     /// last thing a machine gives away.
     pub fn of(&self, count: usize, n: usize) -> Option<Place> {
-        let knob = |k: &u32| Place::Knob(*k as u8);
         if count <= self.knobs.len() || self.words.is_empty() {
-            return self.knobs.get(n).map(knob);
+            return self.knobs.get(n).map(|&k| Place::Knob(k as u8));
         }
-        let level = |k: &&u32| **k == self.level_knob;
-        let plain = self.knobs.iter().filter(|k| !level(k)).map(knob);
-        let words = self.words.iter().map(|&w| Place::Word(w));
-        let last = self.knobs.iter().filter(level).map(knob);
-        plain.chain(words).chain(last).nth(n)
+        // the knobs but the level's, then the words, then the level's
+        let (mut left, mut level) = (n, None);
+        for &k in self.knobs {
+            if k == self.level_knob {
+                level = Some(Place::Knob(k as u8));
+            } else if left == 0 {
+                return Some(Place::Knob(k as u8));
+            } else {
+                left -= 1;
+            }
+        }
+        match self.words.get(left) {
+            Some(&w) => Some(Place::Word(w)),
+            None => level.filter(|_| left == self.words.len()),
+        }
     }
 }
 

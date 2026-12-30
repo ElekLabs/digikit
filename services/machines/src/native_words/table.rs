@@ -52,24 +52,19 @@ impl<'a> NativeWords<'a> {
         NativeWords(table)
     }
 
-    /// Run-time type `k`, from the first one (`first`), has the parameters `codes`, each with its word. A type with none leaves the words to the sample number.
-    pub fn take(&self, first: u32, k: usize, codes: impl Iterator<Item = (u8, u32)>) {
+    /// Run-time type `k`, from the first one (`first`), has the parameter codes `codes`: on `FIRST_WORD` and on the word after it, 0 for none. A type with none leaves the
+    /// words to the sample number.
+    pub fn take(&self, first: u32, k: usize, codes: [u32; WORDS]) {
         self.0.first.store(first, Relaxed);
-        self.put(k, codes);
+        if let Some(of_type) = self.0.codes.get(k) {
+            of_type.store(codes[0] << 16 | codes[1] & 0xffff, Relaxed);
+        }
     }
 
     /// Type `k` is no machine of a module any more.
     pub fn give_back(&self, k: usize) {
-        self.put(k, core::iter::empty());
-    }
-
-    fn put(&self, k: usize, codes: impl Iterator<Item = (u8, u32)>) {
-        let entry = codes.fold(0, |entry, (word, code)| {
-            let shift = if word == FIRST_WORD { 16 } else { 0 };
-            entry | (code & 0xffff) << shift
-        });
         if let Some(of_type) = self.0.codes.get(k) {
-            of_type.store(entry, Relaxed);
+            of_type.store(0, Relaxed);
         }
     }
 }

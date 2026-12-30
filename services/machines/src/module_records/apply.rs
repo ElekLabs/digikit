@@ -8,7 +8,7 @@ use crate::module_records::parking::Parking;
 use crate::module_records::row_lowering;
 use crate::native_page::record;
 use crate::native_page::PageTable;
-use crate::native_words::{NativeSlot, NativeWords};
+use crate::native_words::{NativeSlot, NativeWords, FIRST_WORD, WORDS};
 use crate::registry::Glyphs;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
@@ -281,7 +281,7 @@ impl Applied {
             NativeWords::bound().take(
                 iw(inf, w::M_DYN0),
                 k,
-                native_of(consumer, unit as u8, &codes),
+                native_of(consumer, unit as u32, &codes),
             );
             voices.publish(core, &s.types);
             parking.row_filled(k);
@@ -315,6 +315,7 @@ impl Applied {
         let unit = consumer
             .records(SERVICE_MACHINE, KIND_MACHINE)
             .position(|body| rd32(body.as_ptr()) == machine);
+        let native = native_of(consumer, unit.map_or(u32::MAX, |u| u as u32), codes);
         let mut words = [0u32; 8];
         let mut count = 0;
         for (index, code) in codes[..np].iter().enumerate() {
@@ -334,8 +335,7 @@ impl Applied {
                     }
                 }
             }
-            owned |= native_of(consumer, unit.map_or(u8::MAX, |u| u as u8), &codes[..np])
-                .any(|(_, c)| c == *code);
+            owned |= native.contains(code);
             if owned {
                 if count == words.len() {
                     rc = E_FORMAT;
@@ -375,20 +375,21 @@ impl Applied {
     }
 }
 
-/// The parameters of the machine at `unit` that sit on a word of the sound: (the word, the code of the parameter's row). `codes`: the rows of the file's parameters in
-/// record order.
-fn native_of<'a>(
-    consumer: &'a Consumer<'_>,
-    unit: u8,
-    codes: &'a [u32],
-) -> impl Iterator<Item = (u8, u32)> + 'a {
-    consumer
+/// The codes of the parameter rows of the machine at `unit` that sit on the words of the sound, by word (0: none). `codes`: the rows of the file's parameters in record
+/// order.
+fn native_of(consumer: &Consumer<'_>, unit: u32, codes: &[u32]) -> [u32; WORDS] {
+    let mut native = [0; WORDS];
+    let records = consumer
         .records(SERVICE_PARAM, KIND_PARAM)
-        .chain(consumer.records(SERVICE_PARAM, KIND_PARAM_V2))
-        .zip(codes)
-        .filter_map(move |(body, &code)| {
-            // SAFETY: a checked parameter record holds its slot word at byte 8
-            let slot = NativeSlot::decode(unsafe { rd32(body.as_ptr().add(8)) })?;
-            (slot.unit == unit).then_some((slot.word, code))
-        })
+        .chain(consumer.records(SERVICE_PARAM, KIND_PARAM_V2));
+    for (body, &code) in records.zip(codes) {
+        // SAFETY: a checked parameter record holds its slot word at byte 8
+        let slot = NativeSlot::decode(unsafe { rd32(body.as_ptr().add(8)) });
+        if let Some(slot) = slot.filter(|s| u32::from(s.unit) == unit) {
+            if let Some(of_word) = native.get_mut(usize::from(slot.word.wrapping_sub(FIRST_WORD))) {
+                *of_word = code;
+            }
+        }
+    }
+    native
 }
