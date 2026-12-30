@@ -17,7 +17,7 @@ use crate::{
     placement::FxBuild,
     progress::{CasePlan, Observer, Progress, Stage, case_id},
     py_random::PyRandom,
-    rule::{ANY_START, Finding, START_SEED},
+    rule::{ANY_START, BLOCKS_BEFORE, Finding, START_SEED},
     source::read,
 };
 use matrix::{Case, Matrix, parameter_word};
@@ -158,6 +158,9 @@ fn case_result(
         "checks": [],
     });
     let played = rig.and_then(|mut rig| {
+        if case.any_start {
+            rig.set_blocks_before(BLOCKS_BEFORE)?;
+        }
         let mut trace = run_case(case, &mut rig, knobs, budget, blocks)?;
         let mut difference = None;
         if case.any_start && trace.passed() {

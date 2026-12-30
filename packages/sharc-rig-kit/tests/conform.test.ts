@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { machineCases, type Case, fxCases } from '../src/cases.ts';
+import { machineCases, type Case, fxCases, BLOCKS_BEFORE } from '../src/cases.ts';
 import { descriptionProblems, runFxCase, runMachineCase, runPoly } from '../src/conform.ts';
-import { BLOCKS_BEFORE } from '../src/fx.ts';
 import { DEVICES } from '../src/spec.ts';
 import { STOCK_BP, nw, f2w } from '../src/context.ts';
 import type { CallSpec, Op } from '../src/rig.ts';
@@ -250,7 +249,7 @@ describe('runFxCase, the case with any start state', () => {
     expect(pokes.filter(([a]) => a === nw(0x2009a000) + 3).map(([, w]) => w)).toEqual([0, 1]);
   });
 
-  it('starts each rig at a block count that is not 0, and lets it count on over off and on', async () => {
+  it('starts each rig of the case at a block count that is not 0, and lets it count on over off and on', async () => {
     const { fake } = await run(() => ({}));
     const at = nw(fxBuilt().data._fx_blk!);
     const counts = [...fake.setups.map((s) => s.ops ?? []), ...fake.batches]

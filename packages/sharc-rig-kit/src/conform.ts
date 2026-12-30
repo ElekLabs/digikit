@@ -11,7 +11,16 @@ import {
   machineBudgetFailure,
   signalBlock,
 } from './checks.ts';
-import { START_SEED, fxCases, fxWordsAt, machineCases, wordsAt, type Case, type FxCase } from './cases.ts';
+import {
+  BLOCKS_BEFORE,
+  START_SEED,
+  fxCases,
+  fxWordsAt,
+  machineCases,
+  wordsAt,
+  type Case,
+  type FxCase,
+} from './cases.ts';
 import { laterStarts, firstDifference, type FxPlay } from './any-start.ts';
 import { P0, FxRig, type FxBlock, type FxRigOptions } from './fx.ts';
 import { MACHINE_BASELINE } from './machine-baseline.ts';
@@ -257,6 +266,7 @@ export async function runFxCase(
       sources: sp.sources,
       seed,
       recordStores: true,
+      ...(c.anyStart ? { blocksBefore: BLOCKS_BEFORE } : {}),
       ...options,
     });
   const stack = desc[5]!;

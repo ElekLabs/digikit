@@ -4,7 +4,11 @@
 //! earlier module, and the three outputs must be equal. `packages/sharc-rig-kit/src/any-start.ts` has the same rule.
 
 use super::{Case, SEED as CASE_SEED, Trace, run_case};
-use crate::{fx::FxRig, py_random::PyRandom, rule::START_SEED};
+use crate::{
+    fx::FxRig,
+    py_random::PyRandom,
+    rule::{BLOCKS_BEFORE, START_SEED},
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Start {
@@ -40,6 +44,7 @@ pub(super) fn play(
         off
     };
     let mut other = open()?;
+    other.set_blocks_before(BLOCKS_BEFORE)?;
     other.fill_reserved(START_SEED)?;
     let over = run_case(case, &mut other, knobs, budget, |_| {})?;
     Ok(vec![(Start::OffAndOn, again), (Start::OverLeftovers, over)])

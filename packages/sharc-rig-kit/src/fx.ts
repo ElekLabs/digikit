@@ -68,11 +68,6 @@ export const ROUTE_SEND = 1;
 const ONE = 0x3f800000; // 1.0f: the default mix of a row
 export const FX_ENTRY_SLOT = 2; // words of core/dsp-link's slot block (DK_SLOT_FX_ENTRY / 4, sdk/dsp/contract/dk_stub.inc)
 export const FX_SEND_SLOT = 3;
-/**
- * The blocks that the chain counted before the first block of a rig. On a device a load, or off and on, almost never comes at
- * block 0, and `dk_fx_in.block` only counts up: an effect cannot use it to see a start.
- */
-export const BLOCKS_BEFORE = 100_000;
 
 /** Registers the stock function expects back (callee-saved, its arguments) and the markers they carry into the hook. */
 const MARKS: Record<string, number> = {};
@@ -160,6 +155,8 @@ export interface FxRigOptions {
   recordStores?: boolean | 'all';
   device?: 'dt2' | 'dn2';
   profile?: boolean;
+  /** the blocks that the chain counted before the first block (`dk_fx_in.block` goes on from there); default 0, as at boot */
+  blocksBefore?: number;
   open?: RigOpener;
   /** the placed and linked code: built from `sources` by default (a host test passes a made-up one) */
   built?: FxBuilt;
@@ -178,6 +175,7 @@ export class FxRig {
   private port!: RigPort;
   private readonly recordStores: boolean | 'all';
   private readonly profile: boolean;
+  private readonly blocksBefore: number;
 
   private constructor(rows: Row[], o: FxRigOptions) {
     if (rows.length > MAX_ROWS) throw new Error(`a chain has at most ${MAX_ROWS} effects`);
@@ -187,6 +185,7 @@ export class FxRig {
     this.stepLimit = o.stepLimit ?? 200_000;
     this.recordStores = o.recordStores ?? false;
     this.profile = o.profile ?? false;
+    this.blocksBefore = o.blocksBefore ?? 0;
   }
 
   static async open(rows: Row[], o: FxRigOptions): Promise<FxRig> {
@@ -215,7 +214,7 @@ export class FxRig {
       for (let k = 0; k < Math.floor(init.bytes.length / 4); k++)
         q.poke(nw(init.address) + k, init.bss ? POISON : view.getUint32(4 * k, true));
     }
-    q.poke(nw(b.data._fx_blk!), BLOCKS_BEFORE);
+    if (this.blocksBefore) q.poke(nw(b.data._fx_blk!), this.blocksBefore);
     this.reserveLargeStates(q);
     // what the fx service installs (R12-8): the stubs of core/fx jump to the dispatch entries through these slots (DK_SLOT_FX_ENTRY, DK_SLOT_FX_SEND)
     for (let k = 0; k < SLOT_WORDS; k++) q.poke(nw(SLOTS) + k, 0);
@@ -361,7 +360,9 @@ export class FxRig {
 
   /** The DM words at byte address ADDRESS now (null: nothing wrote the word). Pending pokes are sent first. */
   async peek(address: number, count = 1): Promise<(number | null)[]> {
-    this.q.push({ call: { pc: RETURN_SW, regs: {}, max_steps: 0, reads: [[nw(address), count]], read_regs: [] } });
+    this.q.push({
+      call: { pc: RETURN_SW, regs: {}, max_steps: 0, reads: [[nw(address), count]], read_regs: [] },
+    });
     const res = (await this.port.run(this.q.take())).at(-1)!;
     return res.reads[0] ?? [];
   }

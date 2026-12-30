@@ -20,10 +20,6 @@ const SLOT_WORDS: u32 = 16;
 const GUARD_WORDS: u32 = 16;
 const POISON: u32 = 0x7fc0_0001;
 const FX_MAGIC: u32 = 0x444b_4658;
-/// The blocks that the chain counted before the first block of a rig. On a device a load, or off and on, almost never
-/// comes at block 0, and `dk_fx_in.block` only counts up: an effect cannot use it to see a start. The TypeScript rig
-/// (`packages/sharc-rig-kit/src/fx.ts`) has the same count.
-const BLOCKS_BEFORE: u32 = 100_000;
 
 const PC: u32 = 0;
 const DESC: u32 = 1;
@@ -72,6 +68,8 @@ pub(crate) struct FxRig {
     allowed: Vec<(u32, u32)>,
     /// The reserved memory (`.PKBSS`) of the module, which `fill_reserved` writes.
     reserved: Vec<(u32, u32)>,
+    /// The adapter's count of blocks, which an effect reads as `dk_fx_in.block`.
+    block_count: u32,
     nearby: [(u32, u32, &'static str); 4],
     faults: u32,
 }
@@ -148,7 +146,6 @@ impl FxRig {
             (nw(TABLE) + STATE, state),
             (nw(TABLE) + ENABLED, 1),
             (nw(TABLE) + MIX, mix),
-            (nw(built.data("_fx_blk")?), BLOCKS_BEFORE),
         ]);
 
         let scratch = built.data("_fx_scratch")?;
@@ -183,6 +180,7 @@ impl FxRig {
             })
             .map(|init| (init.address, init.bytes.len() as u32))
             .collect();
+        let block_count = built.data("_fx_blk")?;
         let request = Request {
             return_sw: RETURN_SW,
             breaks: vec![STOCK_BP],
@@ -208,6 +206,7 @@ impl FxRig {
             registers,
             allowed,
             reserved,
+            block_count,
             nearby,
             faults: 0,
         };
@@ -306,6 +305,13 @@ impl FxRig {
             .map(|word| (word, rng.rand_below(1 << 31)))
             .collect();
         self.session.ops(&[Op::Poke(pokes)])?;
+        Ok(())
+    }
+
+    /// Set the blocks that the chain counted before the next block. The count goes on from there.
+    pub(crate) fn set_blocks_before(&mut self, blocks: u32) -> Result<(), String> {
+        self.session
+            .ops(&[Op::Poke(vec![(nw(self.block_count), blocks)])])?;
         Ok(())
     }
 

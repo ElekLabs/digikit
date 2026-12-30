@@ -39,6 +39,11 @@ export interface Case {
 
 /** The seed of the second start of a case that runs from two. */
 export const START_SEED = 0x5eed1234;
+/**
+ * The blocks that the effect chain counted before each start of the any-start case. On a device a load, or off and on, almost
+ * never comes at block 0, and `dk_fx_in.block` only counts up: an effect cannot use it to see a start.
+ */
+export const BLOCKS_BEFORE = 100_000;
 
 export const wordsAt = (c: Case, k: number): Words => (c.words.length > 1 ? c.words[k]! : c.words[0]!);
 

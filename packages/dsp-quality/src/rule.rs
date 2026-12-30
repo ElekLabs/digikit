@@ -7,6 +7,10 @@ use serde_json::{Value, json};
 pub(crate) const ANY_START: &str = "same from any start";
 /// The seed of the words that such a case plays over.
 pub(crate) const START_SEED: u64 = 0x5eed_1234;
+/// The blocks that the effect chain counted before each start of such a case. On a device a load, or off and on, almost
+/// never comes at block 0, and `dk_fx_in.block` only counts up: an effect cannot use it to see a start. The TypeScript
+/// cases (`packages/sharc-rig-kit/src/cases.ts`) have the same count.
+pub(crate) const BLOCKS_BEFORE: u32 = 100_000;
 
 pub(crate) enum Finding<'a> {
     Held,
