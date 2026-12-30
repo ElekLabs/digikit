@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "control-client",
+  "tags": ["integration-local"],
   "targets": {
     "test-host": {
       "executor": "nx:run-commands",

@@ -428,13 +428,98 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The required check `test`: green only when every shard is. Runs also when a shard failed or was skipped, to say so (a skipped required check passes).
+  # The integration tests that need no firmware (docs/TESTING.md "Integration tests in CI"), in the toolchain image (the module
+  # builds need the ColdFire compilers). Affected against the same base as the shards. A test that needs the stock image says so in its
+  # name (vitest.host.config.ts leaves `*.stock.test.ts` out when CI is set); a project whose integration tests cannot run on a runner for
+  # another reason has the tag `integration-local`. Also on a push to main, which saves the caches the pull requests restore.
+  integration:
+    needs: [objects, objects-build, objects-publish, objects-index]
+    if: always() && needs.objects.result == 'success' && needs.objects.outputs.present == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.objects.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      DIGI_NX_REMOTE: '0'
+      BENCHLOCK: '0'
+      # a test that lacks an input fails: there are no stock images here, so a misnamed test cannot pass by skipping
+      DIGI_REQUIRE_INPUTS: '1'
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: ci-objects
+          path: out/ci-objects
+      - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.plan == 'build'
+        run: tar -xf out/ci-objects/objects.tar
+      - name: Caches
+        id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: &integration-cache |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            /opt/cargo/git/db
+            dist/cargo
+            dist/cargo-tests
+            out/native/target
+            .nx/cache
+          key: integration-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-${{ github.sha }}
+          restore-keys: |
+            integration-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
+            integration-${{ runner.os }}-
+      - name: Tools
+        run: |
+          mise trust -q mise.toml
+          mise install rust node pnpm "github:nextest-rs/nextest" "pipx:clang-format"
+          echo "$MISE_DATA_DIR/shims" >> "$GITHUB_PATH"
+          mkdir -p out && ln -sfn /opt/digikit/out/tools out/tools
+          toolchain="$(mise exec rust -- rustc --version | cut -d' ' -f2)"
+          mise exec rust -- rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
+      - run: pnpm install --frozen-lockfile
+      - run: cargo fetch --locked
+      - name: Integration tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: >-
+          pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local --output-style=static
+          -t workbench-ts-check repo-check catalog-check test-host-integration
+      - name: Save caches
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: *integration-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The required check `test`: green only when every shard and the integration job are. Runs also when one failed or was skipped, to say so
+  # (a skipped required check passes). `integration` is skipped on the weekly and dispatched runs, and while the toolchain image of a new recipe
+  # is not built.
   test:
-    needs: [test-shard]
+    needs: [objects, test-shard, integration]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - env:
           RESULT: ${{ needs.test-shard.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+          IMAGE_PRESENT: ${{ needs.objects.outputs.present }}
+          EVENT: ${{ github.event_name }}
         run: |
           [ "$RESULT" = success ] || { echo "::error::the test shards: $RESULT"; exit 1; }
+          case "$INTEGRATION:$EVENT:$IMAGE_PRESENT" in
+            success:*) ;;
+            skipped:schedule:* | skipped:workflow_dispatch:*) ;;
+            skipped:*:false) echo "::warning::the integration tests did not run: the toolchain image is not built yet" ;;
+            *) echo "::error::job integration: $INTEGRATION"; exit 1 ;;
+          esac

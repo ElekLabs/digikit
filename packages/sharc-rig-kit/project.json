@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "@digi/sharc-rig-kit",
+  "tags": ["integration-local"],
   "implicitDependencies": ["sharc-rig", "@digi/signal"],
   "targets": {
     "test-host": {
