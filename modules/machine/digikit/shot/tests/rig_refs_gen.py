@@ -367,10 +367,10 @@ def generate(check: bool) -> None:
         claim = claims[device]["machines.voice_cost"]
         limits = (
             # the first block is the note-on block
-            [("first", 8018), ("steady", claim)]
+            [("first", 8050), ("steady", claim)]
             if device in PAIRED
             # the first block is the silent trig block, the note-on runs in the second; "idle" is the last block
-            else [("steady", 8647), ("idle", claim)]
+            else [("steady", 8679), ("idle", claim)]
         )
         case(
             f"instruction count is inside the ceiling ({device_label(device)})",

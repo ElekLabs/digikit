@@ -12,7 +12,7 @@
 //   I1, I3   the byte addresses of frame 0 of the planes
 //   I2       the output, 2 R8 words
 // Reads whose six-frame windows all lie inside the piece run without any test (35 instructions); the others test each
-// frame (68). Both give the same numbers, and no read is outside [lo, hi). A path that does not lie inside as a whole is
+// frame (62; 68 in a note's first block of a loop). All give the same numbers, and no read is outside [lo, hi). A path that does not lie inside as a whole is
 // taken 8 reads at a time, so that only the reads at a crossing pay for it. A loop of 8 frames or less crosses all the
 // time and is read frame by frame as a whole.
 // Returns R7, R9 advanced. Clobbers R0-R2, R4, R8, R14, R15, I0, I1, I3, I4, I5, M2, M4, MRF, MRB.
@@ -33,6 +33,34 @@
     R4 = R4 + 1, M4 = R0; \
     R1 = DM(M4, I1) (SWSE); \
     R2 = DM(M4, I3) (SWSE)
+
+// The two common cases of a held frame, one instruction shorter each. In a piece that does not loop: hi - 1 and lo hold.
+#define DK_SINC6_CLAMP_FRAME \
+    R0 = MAX(R4, R12); \
+    R0 = MIN(R0, R11); \
+    R4 = R4 + 1, M4 = R0; \
+    R1 = DM(M4, I1) (SWSE); \
+    R2 = DM(M4, I3) (SWSE)
+
+// In a loop that has been played into: the frame was taken back into the loop before the first tap, so it only wraps at hi.
+#define DK_SINC6_WRAP_FRAME \
+    COMP(R4, R6); \
+    IF GE R4 = PASS R11; \
+    R4 = R4 + 1, M4 = R4; \
+    R1 = DM(M4, I1) (SWSE); \
+    R2 = DM(M4, I3) (SWSE)
+
+#define DK_SINC6_PRODUCTS \
+    MRB = MRB + R2 * R8 (SSI); \
+    MRF = MRF + R1 * R8 (SSI), R8 = DM(I0, M6)
+
+#define DK_SINC6_CLAMP_TAP \
+    DK_SINC6_CLAMP_FRAME; \
+    DK_SINC6_PRODUCTS
+
+#define DK_SINC6_WRAP_TAP \
+    DK_SINC6_WRAP_FRAME; \
+    DK_SINC6_PRODUCTS
 
 #define DK_SINC6_HELD_TAP \
     DK_SINC6_HELD_FRAME; \
@@ -139,6 +167,62 @@ _dk_sinc6_stream_inside_end: DM(I2, M6) = R2;
     I3 = R0;
     RTS;
 _dk_sinc6_held:
+    R3 = PASS R3;
+    IF EQ JUMP _dk_sinc6_clamped;
+    COMP(R13, R3);
+    IF NE JUMP _dk_sinc6_mixed;           // a note's first block: held behind, looped ahead (or the other way)
+    COMP(R11, R12);
+    IF NE JUMP _dk_sinc6_mixed;
+    LCNTR = R8, DO _dk_sinc6_stream_loop_end UNTIL LCE;
+        R0 = LSHIFT R9 BY -24;
+        R0 = R0 * R14 (UUI), I0 = R15;
+        M2 = R0;
+        R4 = R7 - 1;
+        R4 = R4 - 1;                      // frame i-2
+        COMP(R4, R12);
+        IF LT R4 = R4 + R3;               // before the loop: from its end
+        MODIFY(I0, M2) (NW);
+        R8 = DM(I0, M6);
+        DK_SINC6_WRAP_FRAME;
+        MRB = R2 * R8 (SSI);
+        MRF = R1 * R8 (SSI), R8 = DM(I0, M6);
+        DK_SINC6_WRAP_TAP;
+        DK_SINC6_WRAP_TAP;
+        DK_SINC6_WRAP_TAP;
+        DK_SINC6_WRAP_TAP;
+        DK_SINC6_WRAP_TAP;
+        R9 = R9 + R5;
+        R7 = R7 + R10 + CI;
+        COMP(R7, R6);
+        IF GE R7 = R7 - R3;
+        COMP(R7, R12);
+        IF LT R7 = R7 + R3;
+        DK_SINC6_STORE;
+_dk_sinc6_stream_loop_end: DM(I2, M6) = R2;
+    RTS;
+_dk_sinc6_clamped:
+    LCNTR = R8, DO _dk_sinc6_stream_clamp_end UNTIL LCE;
+        R0 = LSHIFT R9 BY -24;
+        R0 = R0 * R14 (UUI), I0 = R15;
+        M2 = R0;
+        R4 = R7 - 1;
+        R4 = R4 - 1;
+        MODIFY(I0, M2) (NW);
+        R8 = DM(I0, M6);
+        DK_SINC6_CLAMP_FRAME;
+        MRB = R2 * R8 (SSI);
+        MRF = R1 * R8 (SSI), R8 = DM(I0, M6);
+        DK_SINC6_CLAMP_TAP;
+        DK_SINC6_CLAMP_TAP;
+        DK_SINC6_CLAMP_TAP;
+        DK_SINC6_CLAMP_TAP;
+        DK_SINC6_CLAMP_TAP;
+        R9 = R9 + R5;
+        R7 = R7 + R10 + CI;
+        DK_SINC6_STORE;
+_dk_sinc6_stream_clamp_end: DM(I2, M6) = R2;
+    RTS;
+_dk_sinc6_mixed:
     LCNTR = R8, DO _dk_sinc6_stream_held_end UNTIL LCE;
         R0 = LSHIFT R9 BY -24;            // phase
         R0 = R0 * R14 (UUI), I0 = R15;    // 6 words a row
