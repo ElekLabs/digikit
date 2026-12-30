@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from patchkit import test_dsp_sample_fine_kernel as fine
 from support import fine_reader_ref as ref
+from support import loop_fade_ref as ideal
 
 from tools.patchkit.dsp_sample_ref import Cursor
 
@@ -121,6 +122,32 @@ def test_random_notes(linked, seed):
         rate = (ONE if exact else rate) * (-1 if reverse else 1)
         index = end - 1 if reverse else int(rng.integers(start, end))
         run(linked, start, end, index, [(rate, first, fade)] * 3, mono=seed % 4 == 0)
+
+
+@pytest.mark.parametrize("fade", [1, 2, 50, 100, 101])
+@pytest.mark.parametrize("length", [202, 600])
+@pytest.mark.parametrize("rate", [ONE, 98193])
+@pytest.mark.parametrize("direction", [1, -1], ids=["forward", "reverse"])
+def test_a_fade_stays_near_the_whole_note_model(linked, direction, rate, length, fade):
+    """A weight that wrapped would be a step of the whole signal, which the block model above would share."""
+    k = np.arange(FRAMES)
+    tone = np.rint(16000 * np.sin(2 * np.pi * k / 97.3)).astype(np.int16)
+    end = FIRST + length
+    index = end - 1 if direction < 0 else FIRST
+    cursor = Cursor(FIRST, end, index, 0, direction * rate, LOOP)
+    voice = fine.Voice(linked, [tone, tone], cursor)
+    out = []
+    for _ in range((length * ONE // rate) // 32 + 3):
+        voice.seek_rate(direction * rate, LOOP)
+        voice.session.poke(ASKED, FIRST)
+        voice.session.poke(ASKED + 1, fade)
+        out.append(np.array(voice.block()[0], np.uint32).view(np.float32)[0])
+    got = np.concatenate(out) * 32768.0
+    args = (tone.astype(np.int64), FIRST, FIRST, end, fade, rate / ONE, len(got))
+    want = ideal.play(*args, direction < 0)
+    # a fade of a frame or two is a step in both; behind the note's first outputs, whose history is held
+    if fade > 2:
+        assert np.max(np.abs(got - want)[16:]) < 600
 
 
 def reads_of(linked, start, end, index, blocks, plane, words):

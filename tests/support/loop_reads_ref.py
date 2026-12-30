@@ -31,6 +31,12 @@ def mixed(a, weight_a, b, weight_b):
     return signed((total + (1 << 31)) >> 32)
 
 
+def fade_step(fade):
+    """What a frame of a fade adds to t (Q31): a little short, so that the rounding of the curve cannot reach 1."""
+    q = ONE_Q31 // fade if fade else ONE_Q31
+    return q - (q >> 15)
+
+
 def weights(t, h, step):
     """The weights (out, in) of step `step` from the place t in the fade, t going on by h: two quadratics."""
     t, h = signed(t), signed(h)
@@ -49,7 +55,7 @@ class Loop:
     first: int = 0
     end: int = 0
     fade: int = 0
-    step: int = 0  # (2^31 - 1) // fade
+    step: int = 0  # fade_step(fade)
 
 
 def take(cursor, asked_first, asked_fade, held: Loop, fresh: bool):
@@ -70,7 +76,7 @@ def take(cursor, asked_first, asked_fade, held: Loop, fresh: bool):
         else:
             new = cursor.index - travel >= first + widest
     if new:
-        held = Loop(first, cursor.end, fade, ONE_Q31 // fade if fade else ONE_Q31)
+        held = Loop(first, cursor.end, fade, fade_step(fade))
     return first, held, held
 
 

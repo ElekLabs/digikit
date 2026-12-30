@@ -8,7 +8,8 @@
 //   R12, R6  its start and end;  R14 its rate;  R2 its done word (bit 1: loop);  R15 0 in a note's first block
 //   R0, R1   the asked first frame of the loop and length of the fade, as <dk/sample/loop_piece.h> gives them (0, 0: the
 //            loop begins at start, no fade)
-// Returns R0 = the loop's first frame, R1 = the fade in frames, R2 = its step: (2^31 - 1) / fade, rounded down.
+// Returns R0 = the loop's first frame, R1 = the fade in frames, R2 = its step: q - q / 2^15 with q = (2^31 - 1) / fade, both
+// rounded down.
 // Clobbers R3, R4, R14.
 
 #ifndef DK_SAMPLE_LOOP_FADE_INC
@@ -68,6 +69,8 @@ _dk_loop_fade_new:
         COMP(R3, R1);
         IF GE R3 = R3 - R1;
 _dk_loop_fade_divide_end: IF GE R2 = R2 + 1;
+    R3 = LSHIFT R2 BY -15;                // short of 1 at the far end, so that the rounding of the curve cannot reach it
+    R2 = R2 - R3;
     DM(5, I4) = R2;
 _dk_loop_fade_held:
     R1 = DM(4, I4);
