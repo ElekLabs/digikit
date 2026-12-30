@@ -215,3 +215,13 @@ test('a copy of another core is not offered', async () => {
   await backup.keep({ port: 'dt2', core_name: 'one', runtime: 1 }, OLD.package, []);
   expect(await backup.read({ port: 'dt2', core_name: 'two', runtime: 1 })).toBeUndefined();
 });
+
+test('an empty file is never written, and no other file of that write either', async () => {
+  const dev = fakeDevice();
+  const writes = [
+    { id: 'service', path: SERVICE, bytes: NEW.service },
+    { id: 'module', path: MODULE, bytes: new Uint8Array() },
+  ];
+  await expect(writeCardFiles({ session: dev.session, writes })).rejects.toThrow(/has no content/);
+  expect(dev.steps).toEqual([]);
+});

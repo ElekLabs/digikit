@@ -73,7 +73,7 @@ export async function updateCardFiles(input: {
   return { written, updated: plan.updated, notUpdated: plan.notUpdated };
 }
 
-/** Write each file that does not have the bytes yet, in order, and verify it. Returns the paths written. */
+/** Write each file that does not have the bytes yet, in order, and verify it. Returns the paths written. An empty file is never written. */
 export async function writeCardFiles(input: {
   session: DkSession;
   writes: readonly { id: string; path: string; bytes: Uint8Array }[];
@@ -81,6 +81,8 @@ export async function writeCardFiles(input: {
   emit?: Emit;
 }): Promise<string[]> {
   const { session: s, writes, check = () => {}, emit = () => {} } = input;
+  const empty = writes.find((w) => w.bytes.length === 0);
+  if (empty) throw new Error(`${empty.path} has no content. No file was written.`);
   const info = await s.info();
   const written: string[] = [];
   for (const w of writes) {
