@@ -319,7 +319,7 @@ overwrites the adapter's context. This does not define a general module-call API
 | `sample/float.inc` | `_dk_sample_linear` | path-dependent | ceiling 1,380 including three argument loads | bounded mono float32 view; split cursor, clamped linear interpolation, zero tail and completion |
 | `sample/pcm16.inc` | `_dk_sample_pcm16_linear` | path-dependent | ceiling 2,148 including three argument loads | packed signed PCM16 view; same cursor, interpolation and completion |
 | `sample/pcm16_stereo.inc` | `_dk_sample_pcm16_stereo_linear` | path-dependent | 1,625 in range, worst measured 5,152, bound 5,428 including three argument loads | two packed PCM16 planes, one shared cursor, separate 32-float outputs; one pass for both planes, hardware loop, block cut at the end or wrap frame |
-| `sample/pcm16_stereo_fine.inc` | `_dk_sample_pcm16_stereo_fine` | about 83 in range | 2,670 in range, worst measured about 4,000, including three argument loads (it keeps S0 to S4 and S7 to S13 for the caller) | as the linear reader, with six frames at twice the rate and a half-band behind them; a note at its own pitch is read by the linear reader, bit for bit; R12 = the six-word cursor and 46 words of state; not re-entrant |
+| `sample/pcm16_stereo_fine.inc` | `_dk_sample_pcm16_stereo_fine` | about 83 in range | 2,670 in range, worst measured about 4,000 (a note's first block 3,430, about 5,000 worst; a loop with a fade about 6,230, first block 10,280), including three argument loads (it keeps S0 to S14 for the caller) | as the linear reader, with six frames at twice the rate and a half-band behind them; a note at its own pitch is read by the linear reader, bit for bit; R12 = the six-word cursor and 53 words of state; a loop may have its own first frame and an equal power fade; not re-entrant |
 
 For the older block kernels, consult their headers and `tests/patchkit/test_dsp_kernels.py` for the distinction
 between static instruction counts and measured counts. The sample reader's measured evidence is described below.
@@ -333,6 +333,8 @@ Its two stages are `sample/sinc6_stream.inc` (6-point reads) and `filter/halfban
 float out); their tables come from `node tools/patchkit/reader-table.mjs` (`--report` prints the response). Both use SIMD
 (`util/simd.inc`); `sample/sinc6_window.inc` copies out the frames that lie past a piece's ends, hold and loop applied, so that
 the reads have one loop and the edge rules one place (512 bytes of data).
+A loop's own first frame and fade are in `sample/loop_fade.inc` (which are in force), `loop_reads.inc` with `loop_reads_short.inc`
+and `loop_reads_long.inc` (the reads), `loop_mix.inc` and `loop_curve.inc`.
 
 `sample/float.inc` provides numerical playback only: it does not load files, allocate sample memory or define a sample
 resource ABI. Include `dsp/contract/call.inc` first. Pass normal-word DM addresses in R4 (source), R8 (32-float output) and

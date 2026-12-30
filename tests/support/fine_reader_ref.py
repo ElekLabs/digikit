@@ -44,16 +44,31 @@ class State:
         default_factory=lambda: np.zeros((HISTORY, 2), np.int64)
     )
     held: looped.Loop = looped.Loop()
+    # the cursor has been round the loop
+    gone: bool = False
 
 
 @dataclass(frozen=True)
 class Play:
-    """What a block plays: the loop's first frame, the loop and fade, and whether loop_reads.inc reads it."""
+    """What a block plays: the loop's first frame, the loop and fade, whether loop_reads.inc reads it, and whether the
+    cursor has been round the loop and is in it."""
 
     first: int
     loop: looped.Loop
     own: bool
-    opening: bool
+    gone: bool
+
+
+def round_the_loop(cursor: Cursor, first: int, gone: bool):
+    """(gone round for this block, the state's word for the next): _dk_fine_round."""
+    if not cursor.done & 2:
+        return False, gone
+    forward = cursor.rate >= 0
+    gone = gone and not (
+        cursor.index < first if forward else cursor.index >= cursor.end
+    )
+    after = cursor.index + ((cursor.fraction + 32 * cursor.rate) >> 16)
+    return gone, gone or (after >= cursor.end if forward else after < first)
 
 
 def loop_length(cursor: Cursor, last_rate: int, first: int) -> int:
@@ -63,17 +78,16 @@ def loop_length(cursor: Cursor, last_rate: int, first: int) -> int:
     return length if cursor.done & 2 and length >= 2 and fast < length else 0
 
 
-def reads(planes, position, step, count, lo, hi, wrap, held=0):
+def reads(planes, position, step, count, lo, hi, wrap):
     """`count` 6-point reads of both int16 planes as int Q30, from `position` by `step`; `wrap` is the loop length or 0."""
     out = np.zeros((count, 2), np.int64)
     index, fraction = divmod(position, FRAME)
-    # `held` 1: the frames below lo are held even in a loop; -1: those at and above hi.
-    after_end = lo if wrap and held != -1 else hi - 1
+    after_end = lo if wrap else hi - 1
     for n in range(count):
         weights = TABLE[fraction >> 24]
         frame = index - 2
         if frame < lo:
-            frame += 0 if held == 1 else wrap
+            frame += wrap
         for tap in range(TAPS):
             if frame >= hi:
                 frame = after_end
@@ -142,42 +156,47 @@ def _fades(cursor: Cursor, last_rate: int) -> bool:
 
 
 def _path(cursor, lead, step, wrap, play):
-    """(position, step) of the reads: `lead` in 1/2^17 frames ahead of the cursor, `step` in 1/2^23 frames."""
+    """(position, step, entered) of the reads: `lead` in 1/2^17 frames ahead of the cursor, `step` in 1/2^23 frames. What
+    lies ahead of the loop wraps into it, what lies behind only when the cursor has gone round. `entered`: it has, or the
+    run starts round the loop."""
     position = cursor.index * FRAME + (cursor.fraction << 16) + (lead << 15)
+    entered = play.gone
     if wrap:
         index, fraction = divmod(position, FRAME)
-        if cursor.rate < 0 or (play.first == cursor.start and not play.opening):
-            while index < play.first:
-                index += wrap
-        if not (play.opening and cursor.rate < 0):
-            while index >= cursor.end:
-                index -= wrap
+        forward = cursor.rate >= 0
+        while index < play.first and (play.gone or not forward):
+            entered = entered or not forward
+            index += wrap
+        while index >= cursor.end and (play.gone or forward):
+            entered = entered or forward
+            index -= wrap
         position = index * FRAME + fraction
-    return position, step << 9
+    return position, step << 9, entered
 
 
-def _reads(planes, position, step, count, cursor, wrap, play, held=0):
-    if not play.own:
-        return reads(
-            planes, position, step, count, cursor.start, cursor.end, wrap, held
-        )
+def _reads(planes, position, step, entered, count, cursor, wrap, play):
+    start = cursor.start
+    frame = position // FRAME
+    behind = frame < start + 2 if step >= 0 else frame >= cursor.end - 3
+    if not play.own and (entered or not wrap or not behind):
+        return reads(planes, position, step, count, start, cursor.end, wrap)
     return looped.reads(
         TABLE,
         planes,
         position,
         step,
         count,
-        cursor.start,
+        start,
         cursor.end,
         wrap,
         play.loop,
-        play.opening,
+        entered,
     )
 
 
 def _prime(planes, cursor, rate, wrap, state, play):
-    position, step = _path(cursor, -LEAD * rate, 64 * rate, wrap, play)
-    state.history = _reads(planes, position, step, HISTORY, cursor, wrap, play)
+    path = _path(cursor, -LEAD * rate, 64 * rate, wrap, play)
+    state.history = _reads(planes, *path, HISTORY, cursor, wrap, play)
 
 
 def direct(planes, cursor: Cursor, play: Play):
@@ -189,22 +208,10 @@ def direct(planes, cursor: Cursor, play: Play):
         return out, replace(cursor, done=1)
     after, count = advance(cursor, play.first)
     wrap = loop_length(cursor, cursor.rate, play.first)
-    position, step = _path(cursor, 0, cursor.rate << 7, wrap, play)
-    got = _reads(planes, position, step, count + (count & 1), cursor, wrap, play)
+    path = _path(cursor, 0, cursor.rate << 7, wrap, play)
+    got = _reads(planes, *path, count + (count & 1), cursor, wrap, play)
     out[:, :count] = (got[:count].T.astype(np.float32)) / np.float32(1 << 30)
     return out, after
-
-
-def _begin(planes, cursor, rate, state, play, held):
-    """The history of a note that starts fine: the 11 reads behind its first frame, where nothing is looped, and the
-    11 from it on (12 are read: loop_reads.inc takes an even count)."""
-    state.last_rate = rate
-    position, step = _path(cursor, -LEAD * rate, 64 * rate, 0, play)
-    behind = reads(planes, position, step, LEAD, cursor.start, cursor.end, 0, held)
-    wrap = loop_length(cursor, rate, play.first)
-    position, step = _path(cursor, 0, 64 * rate, wrap, play)
-    ahead = _reads(planes, position, step, LEAD + 1, cursor, wrap, play, held)
-    state.history = np.concatenate([behind, ahead[:LEAD]])
 
 
 def block(planes, cursor: Cursor, state: State, loop=(0, 0)):
@@ -215,7 +222,8 @@ def block(planes, cursor: Cursor, state: State, loop=(0, 0)):
     fresh = state.mode == FRESH
     first, state.held, now = looped.take(cursor, *loop, state.held, fresh)
     own = first != cursor.start or bool(now.fade)
-    play = Play(first, replace(now, first=first), own, own and fresh)
+    gone, state.gone = round_the_loop(cursor, first, state.gone)
+    play = Play(first, replace(now, first=first), own, gone)
     exact = abs(rate) == 65536 and cursor.fraction == 0
     if exact and state.mode <= DIRECT:
         out, after = direct(planes, cursor, play)
@@ -226,26 +234,25 @@ def block(planes, cursor: Cursor, state: State, loop=(0, 0)):
         # The loop bit is the caller's: the stored done word has lost it.
         again = replace(after, done=after.done | (cursor.done & 2))
         if _plays(again):
+            play = replace(play, gone=state.gone)
             _prime(planes, again, rate, loop_length(again, rate, first), state, play)
             state.mode, state.last_rate = WARMED, rate
         return out, after, state
     if not _plays(cursor):
         return np.zeros((2, 32), np.float32), replace(cursor, done=1), state
-    # In a note's first block nothing lies behind it: the frames behind are held, not looped.
-    held = (1 if rate >= 0 else -1) if state.mode == FRESH else 0
-    if state.mode == FRESH:
-        _begin(planes, cursor, rate, state, play, held)
+    if fresh:
+        # a note that starts pitched is primed like any other
+        state.last_rate = rate
+        _prime(planes, cursor, rate, loop_length(cursor, rate, first), state, play)
     last = state.last_rate
     wrap = loop_length(cursor, last, first)
     lead = 64 * rate + LEAD * (rate - last)
-    position, step = _path(cursor, LEAD * last, lead, wrap, play)
+    path = _path(cursor, LEAD * last, lead, wrap, play)
     after, count = advance(cursor, first)
     # a voice that ends in this block needs only the reads under its last outputs
     number = 2 * count if after.done else 64
     fresh_reads = np.zeros((64, 2), np.int64)
-    fresh_reads[:number] = _reads(
-        planes, position, step, number, cursor, wrap, play, held
-    )
+    fresh_reads[:number] = _reads(planes, *path, number, cursor, wrap, play)
     frames = np.concatenate([state.history, fresh_reads])
     out = decimate(frames)
     state.history = frames[64:].copy()

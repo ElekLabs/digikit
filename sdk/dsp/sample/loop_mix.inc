@@ -17,9 +17,10 @@
 //   I4, I5   byte addresses of the mixed frames
 //   M4       2: up through the frames; -2: down
 //   R15      rounds (frame pairs, at least 1); an odd count of frames writes one more frame
-//   R8, R9, R10 = the weight out, its step and the step of the step (Q31), R11, R12, R13 = the same of the weight in;
-//   R14, S14 = 32767. PEy (S registers) takes the second frame of a pair, at the higher address.
-//   mixed = out x R8 + in x R11, rounded and clipped to 16 bits
+//   R8, R9, R10 = the weight out, its step and the step of the step (Q31), R11, R12, R13 = the same of the weight in.
+//   PEy (S registers) takes the second frame of a pair, at the higher address.
+//   mixed = (out x R8 + in x R11, rounded) / 2: two loud frames at equal power reach 1.41 of full scale, so the frames
+//   are written at half scale and the caller doubles what it reads. Nothing clips.
 // Clobbers R1-R6, R8-R12, S1-S6, S8-S12, MRF, MRB, MSF, MSB, I0-I5. M5 = 0, M6 = 1.
 // _dk_loop_mix_reads: R15 outputs (2 reads each, int32 [left, right]), mixed in place; the two reads of an output share a
 // weight, and the weights move from output to output. R8-R13 as above.
@@ -46,8 +47,8 @@ _dk_loop_mix_frames:
         MRB = R3 * R8 (SSF);
         MRB = MRB + R5 * R11 (SSFR);
         R6 = MR1B;
-        R4 = CLIP R4 BY R14;
-        R6 = CLIP R6 BY R14;
+        R4 = ASHIFT R4 BY -1;
+        R6 = ASHIFT R6 BY -1;
         R8 = R8 + R9;
         R9 = R9 + R10;
         R11 = R11 + R12;

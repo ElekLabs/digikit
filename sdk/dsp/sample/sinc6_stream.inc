@@ -7,8 +7,7 @@
 //   R12, R6  the piece [lo, hi), frames
 //   R3       0: a frame outside the piece is read as the nearest frame of the piece. Else the piece loops and R3 = hi - lo:
 //            the frame after hi - 1 is lo, the frame before lo is hi - 1, and the position wraps.
-//   R11      what a frame at or above hi is read as: hi - 1 (held), or lo where it has looped
-//   R13      R3, or 0 to read the frames before lo as lo even in a loop (nothing has been played there yet)
+//   R13, R11 what frames below lo and at or above hi are read as: R3 and lo for a loop, else 0 and hi - 1
 //   I1, I3   the byte addresses of frame 0 of the planes
 //   I2       the output, 2 R8 words and one word of room behind them (written, never to be read)
 // R7, R9 and R10 are left changed.
@@ -17,11 +16,10 @@
 //   window   they do not, and their frames fit a window (DK_SINC6_WINDOW_FRAMES): those frames, with the edge rules applied, are
 //            copied out once (sample/sinc6_window.inc; 25 a read)
 //   loop     a loop of DK_SINC6_WINDOW_FRAMES - 5 frames or less: the loop is copied out once and the position wraps after
-//            each read (29 a read; 34 in a note's first block in reverse)
+//            each read (29 a read)
 //   checked  anything else, a longer piece crossed by a path that goes far: each read is tested, and only one at an end
 //            copies its own six frames (32 a read)
-// All give the same numbers, and no frame outside [lo, hi) is read. In a note's first block of a loop the two ends differ
-// (held behind, looped ahead), so there a window of a run serves only reads that do not go round.
+// All give the same numbers, and no frame outside [lo, hi) is read.
 // SIMD on inside, off on return (dsp/util/simd.inc); the caller keeps the S registers.
 // Clobbers R0-R2, R4, R7, R9-R11, R13-R15, S0-S4, S7-S9, I0, I1, I3, I4, I5, M1, M2, M4, MRF, MRB, MSF, MSB. M5 = 0, M6 = 1.
 
@@ -63,19 +61,10 @@
     COMP(R7, R12); \
     IF LT R7 = R7 + R3;
 #define DK_SINC6_STRAIGHT
-// A loop with the frames at and past hi held, not looped (a note's first block in reverse): a read within two frames of lo
-// takes its frames a loop further on, as if it had started there. R2 = the frame the read takes.
-#define DK_SINC6_FROM_AHEAD \
-    R2 = PASS R7; \
-    R1 = R7 - R12; \
-    R1 = R1 - 1; \
-    R1 = R1 - 1; \
-    IF LT R2 = R7 + R3;
-
-// R8 reads from the planes at I1, I3 (frame 0), with I0 = the table, under R14 = 6. BEFORE and FROM: DK_SINC6_STRAIGHT and
-// R7, or DK_SINC6_FROM_AHEAD and R2. AROUND: DK_SINC6_AROUND or DK_SINC6_STRAIGHT.
+// R8 reads from the planes at I1, I3 (frame 0), with I0 = the table, under R14 = 6. AROUND: DK_SINC6_AROUND or
+// DK_SINC6_STRAIGHT.
 // The pointers are made two frames early, so the frame index alone picks frame i-2; they stay so.
-#define DK_SINC6_READS(END_LABEL, BEFORE, FROM, AROUND) \
+#define DK_SINC6_READS(END_LABEL, AROUND) \
     M4 = 2; \
     DK_SIMD_ON; \
     R0 = I1; \
@@ -88,9 +77,8 @@
     LCNTR = R8, DO END_LABEL UNTIL LCE; \
         R0 = LSHIFT R9 BY -24; \
         R0 = R0 * R14 (UUI), I0 = R15; \
-        BEFORE \
         R9 = R9 + R5, M1 = R0; \
-        R7 = R7 + R10 + CI, M2 = FROM; \
+        R7 = R7 + R10 + CI, M2 = R7; \
         AROUND \
         MODIFY(I0, M1) (NW); \
         I4 = MODIFY(I1, M2) (SW); \
@@ -159,36 +147,13 @@ _dk_sinc6_fit:
     R0 = DK_SINC6_WINDOW_FRAMES;
     COMP(R2, R0);
     IF GT JUMP _dk_sinc6_long;
-    // A window stands for frames counted on past the ends, so it serves reads that wrap too, but for a loop whose two
-    // ends differ (held on one side): there the reads may not go round.
-    R3 = PASS R3;
-    IF EQ JUMP _dk_sinc6_window_run_reads;
-    COMP(R13, R3);
-    IF NE JUMP _dk_sinc6_one_sided;
-    COMP(R11, R12);
-    IF EQ JUMP _dk_sinc6_window_run_reads;
-_dk_sinc6_one_sided:
-    // and no window that starts below lo when the loop lies behind: each such read counts from its own first frame
-    R0 = R4;
-    R1 = 2;
-    R13 = PASS R13;
-    IF EQ R0 = R4 + R1;                   // held behind: the lowest position in the piece is enough
-    COMP(R0, R12);
-    IF LT JUMP _dk_sinc6_long;
-    R0 = R4 + R2;
-    R1 = 4;
-    R0 = R0 - R1;
-    COMP(R0, R6);
-    IF GE JUMP _dk_sinc6_long;
+    // A window stands for frames counted on past the ends, so it serves reads that wrap too.
 _dk_sinc6_window_run_reads:
     CALL _dk_sinc6_window;
     CALL _dk_sinc6_reads;
     RTS;
 _dk_sinc6_long:
-    // A short loop that the reads go round: its frames once, and the position wraps after each read. With the frames below
-    // lo held (R13 = 0) the window holds them too, and a wrapped position takes them as a read of its own would. With the
-    // frames past hi held (a note's first block in reverse) the window starts at lo and the reads near lo take their frames
-    // a loop further on.
+    // A short loop that the reads go round: its frames once, and the position wraps after each read.
     R3 = PASS R3;
     IF EQ JUMP _dk_sinc6_checked;
     R0 = 5;
@@ -198,15 +163,8 @@ _dk_sinc6_long:
     IF GT JUMP _dk_sinc6_checked;
     R4 = R12 - 1;
     R4 = R4 - 1;
-    COMP(R11, R12);
-    IF NE JUMP _dk_sinc6_held_ahead;
     CALL _dk_sinc6_window;
     CALL _dk_sinc6_around;
-    RTS;
-_dk_sinc6_held_ahead:
-    R4 = PASS R12;
-    CALL _dk_sinc6_window;
-    CALL _dk_sinc6_ahead;
     RTS;
 
 // Reads from the planes, each one tested: a read whose six frames do not all lie in the piece takes them from a window of
@@ -321,11 +279,9 @@ _dk_sinc6_gathered_frames:
     RTS;
 
 _dk_sinc6_reads:
-    DK_SINC6_READS(_dk_sinc6_reads_end, DK_SINC6_STRAIGHT, R7, DK_SINC6_STRAIGHT);
+    DK_SINC6_READS(_dk_sinc6_reads_end, DK_SINC6_STRAIGHT);
 _dk_sinc6_around:
-    DK_SINC6_READS(_dk_sinc6_around_end, DK_SINC6_STRAIGHT, R7, DK_SINC6_AROUND);
-_dk_sinc6_ahead:
-    DK_SINC6_READS(_dk_sinc6_ahead_end, DK_SINC6_FROM_AHEAD, R2, DK_SINC6_AROUND);
+    DK_SINC6_READS(_dk_sinc6_around_end, DK_SINC6_AROUND);
 
 .SECTION/DM seg_dmda;
 .VAR _dk_sinc6_first_in;

@@ -65,6 +65,10 @@ def take(cursor, asked_first, asked_fade, held: Loop, fresh: bool):
     looping = cursor.done & 2
     first = max(asked_first if looping else cursor.start, cursor.start)
     fade = asked_fade if looping else 0
+    # no more than the loop, and forwards no more than the frames before it
+    fade = max(0, min(fade, cursor.end - first))
+    if cursor.rate >= 0:
+        fade = min(fade, first)
     new = fresh or (first, cursor.end) != (held.first, held.end)
     if not new and fade != held.fade:
         travel = (abs(cursor.rate) >> 11) + 8
@@ -104,41 +108,47 @@ def count_before(at, step, left, bound):
     return count
 
 
-def faded_planes(planes, first, end, loop: Loop, reverse):
-    """The frames of a short loop [first, end) with its fade mixed in, as loop_mix.inc writes them."""
+def window(planes, first, end, loop: Loop, reverse, lo, hi):
+    """The window of a short loop with a fade, from first - 2 to end + 2, at half scale: the loop with the fade mixed in
+    (loop_mix.inc), ahead of it the loop again, behind it the sample's own frames (held into [lo, hi))."""
     length = end - first
-    out = [p[first:end].astype(np.int64).copy() for p in planes]
     if reverse:
         frames = range(first, first + loop.fade)
         lowest = first + loop.fade - 2  # PEx's first frame; PEy is one above
     else:
         frames = range(end - loop.fade, end)
         lowest = end - loop.fade
-    for k in frames:
-        if reverse:
+    out = []
+    for channel in range(2):
+        x = planes[channel].astype(np.int64)
+        body = x[first:end] >> 1
+        for k in frames:
             upper = (k - lowest) % 2
-            step = (lowest + upper - k) // 2
-            t = loop.step if upper else signed(2 * loop.step)
-        else:
-            upper = (k - lowest) % 2
-            step = (k - lowest) // 2
-            t = loop.step if upper else 0
-        a, b = weights(t, signed(2 * loop.step), step)
-        for channel in range(2):
-            x = planes[channel]
+            if reverse:
+                step = (lowest + upper - k) // 2
+                t = loop.step if upper else signed(2 * loop.step)
+            else:
+                step = (k - lowest) // 2
+                t = loop.step if upper else 0
+            a, b = weights(t, signed(2 * loop.step), step)
             other = x[k + length] if reverse else x[k - length]
-            value = mixed(x[k], a, other, b)
-            out[channel][k - first] = max(-32767, min(32767, value))
+            body[k - first] = mixed(x[k], a, other, b) >> 1
+        if reverse:
+            before = body[np.arange(-2, 0) % length]
+            after = x[np.clip(np.arange(end, end + 3), lo, hi - 1)] >> 1
+        else:
+            before = x[np.clip(np.arange(first - 2, first), lo, hi - 1)] >> 1
+            after = body[np.arange(3) % length]
+        out.append(np.concatenate([before, body, after]))
     return out
 
 
-def around(table, frames, at, step, count, first):
-    """`count` reads that go round the loop whose frames are `frames` and whose first is `first`."""
-    length = len(frames[0])
+def around(table, frames, at, step, count, first, length):
+    """`count` reads that go round the loop [first, first + length); `frames` are its window, from first - 2 on."""
     out = np.zeros((count, 2), np.int64)
     for n in range(count):
         frame, fraction = divmod(at, FRAME)
-        taps = (np.arange(frame - 2, frame + 4) - first) % length
+        taps = frame - first + np.arange(6)
         for channel in range(2):
             out[n, channel] = int((table[fraction >> 24] * frames[channel][taps]).sum())
         at += step
@@ -149,7 +159,7 @@ def around(table, frames, at, step, count, first):
     return out
 
 
-def reads(table, planes, at, step, count, start, end, wrap, loop: Loop, opening):
+def reads(table, planes, at, step, count, start, end, wrap, loop: Loop, entered):
     """`count` reads (int Q30) of a loop that loop_reads.inc reads; `wrap` is the loop's length, or 0."""
     reverse = step < 0
     first, fade = loop.first, loop.fade
@@ -164,10 +174,8 @@ def reads(table, planes, at, step, count, start, end, wrap, loop: Loop, opening)
     if fade and wrap > SHORT:
         return _long(plain, at, step, count, end, loop, wrap)
     lead = 0
-    if reverse and opening:
-        lead = count_before(at, step, count, end - 3)
-    elif not reverse and (first != start or opening):
-        lead = count_before(at, step, count, first + 2)
+    if not entered:
+        lead = count_before(at, step, count, end - 3 if reverse else first + 2)
     out = plain(at, lead)
     at += lead * step
     left = count - lead
@@ -178,10 +186,12 @@ def reads(table, planes, at, step, count, start, end, wrap, loop: Loop, opening)
     while at // FRAME >= end:
         at -= wrap * FRAME
     if fade:
-        frames = faded_planes(planes, first, end, loop, reverse)
+        frames = window(planes, first, end, loop, reverse, lo, hi)
     else:
-        frames = [p[first:end].astype(np.int64) for p in planes]
-    return np.concatenate([out, around(table, frames, at, step, left, first)])
+        taps = first + np.mod(np.arange(-2, wrap + 3), wrap)
+        frames = [p[taps].astype(np.int64) for p in planes]
+    rest = around(table, frames, at, step, left, first, wrap)
+    return np.concatenate([out, rest * 2 if fade else rest])
 
 
 def _long(plain, at, step, count, end, loop: Loop, wrap):

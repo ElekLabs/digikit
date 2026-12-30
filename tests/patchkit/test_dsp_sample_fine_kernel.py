@@ -16,7 +16,7 @@ BASE = 0xB90000
 SRC = 0x10001000
 OUT = 0x08020000
 RIGHT = OUT + 0x100
-STATE = OUT + 0x200  # the six cursor words, then the reader's 52
+STATE = OUT + 0x200  # the six cursor words, then the reader's 53
 SOURCES = OUT + 0x300
 OUTPUTS = OUT + 0x310
 STACK = OUT + 0x500
@@ -48,7 +48,7 @@ SIZES = {
     "_dk_loop_reads_first": 1,
     "_dk_loop_reads_fade": 1,
     "_dk_loop_reads_inv": 1,
-    "_dk_loop_reads_opening": 1,
+    "_dk_loop_reads_entered": 1,
     "_dk_loop_reads_at": 1,
     "_dk_loop_reads_frac": 1,
     "_dk_loop_reads_step": 1,
@@ -156,7 +156,7 @@ class Voice:
         addresses = [SOURCES, SOURCES + 1, OUTPUTS, OUTPUTS + 1]
         for address, word in zip(addresses, fixed, strict=True):
             self.session.poke(address, word)
-        for i in range(58):
+        for i in range(59):
             self.session.poke(STATE + i, 0)
         self.seek(cursor)
 

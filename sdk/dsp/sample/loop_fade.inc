@@ -7,7 +7,7 @@
 //   I1       the cursor
 //   R12, R6  its start and end;  R14 its rate;  R2 its done word (bit 1: loop);  R15 0 in a note's first block
 //   R0, R1   the asked first frame of the loop and length of the fade, as <dk/sample/loop_piece.h> gives them (0, 0: the
-//            loop begins at start, no fade)
+//            loop begins at start, no fade). The fade is cut to the loop's length and, forwards, to its first frame.
 // Returns R0 = the loop's first frame, R1 = the fade in frames, R2 = its step: q - q / 2^15 with q = (2^31 - 1) / fade, both
 // rounded down.
 // Clobbers R3, R4, R14.
@@ -24,6 +24,13 @@ _dk_loop_fade_take:
     IF EQ R0 = PASS R12;
     IF EQ R1 = R1 - R1;
     R0 = MAX(R0, R12);
+    // no more than the loop, and forwards no more than the frames before it: the mixers write and read by these
+    R3 = R6 - R0;
+    R1 = MIN(R1, R3);
+    R3 = R1 - R1;
+    R1 = MAX(R1, R3);
+    R14 = PASS R14;
+    IF GE R1 = MIN(R1, R0);
     R15 = PASS R15;
     IF EQ JUMP _dk_loop_fade_new;
     R2 = DM(2, I4);

@@ -44,7 +44,7 @@ def mix(linked, routine, planes, weights):
     for plane, base in zip(planes, (OUT_L, IN_L, OUT_R, IN_R), strict=True):
         for i, word in enumerate(np.frombuffer(plane.astype("<i2"), "<u4")):
             session.poke(base + i, int(word))
-    regs = dict(CONSTS, R15=frames // 2, R14=32767)
+    regs = dict(CONSTS, R15=frames // 2)
     for n, base in enumerate((OUT_L, IN_L, OUT_R, IN_R, MIX_L, MIX_R)):
         regs[f"I{n}"] = 4 * base
     for name, value in weights.items():
@@ -60,18 +60,17 @@ def mix(linked, routine, planes, weights):
 
 
 @pytest.mark.parametrize("frames", [2, 128])
-def test_frames_clip_at_full_scale(linked, frames):
+def test_frames_are_mixed_at_half_scale_and_never_clip(linked, frames):
     planes = [noise(frames, seed) for seed in range(4)]
     planes[0][:2] = planes[1][:2] = 32767
     a, b = int(0.707 * Q31), int(0.707 * Q31)
     weights = {name: 0 for name in ("R9", "R10", "R12", "R13")}
     weights |= {"S" + name[1:]: 0 for name in list(weights)}
-    weights |= {"R8": a, "S8": a, "R11": b, "S11": b, "S14": 32767}
+    weights |= {"R8": a, "S8": a, "R11": b, "S11": b}
     left, right, _ = mix(linked, "_dk_loop_mix_frames", planes, weights)
     for got, out, in_ in ((left, *planes[0:2]), (right, *planes[2:4])):
         want = [
-            max(-32767, min(32767, rounded(2 * (int(out[i]) * a + int(in_[i]) * b))))
-            for i in range(frames)
+            rounded(2 * (int(out[i]) * a + int(in_[i]) * b)) >> 1 for i in range(frames)
         ]
         assert got.tolist() == want
 

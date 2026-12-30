@@ -3,8 +3,7 @@
 // they take the planes, so the edge rules live here alone.
 //
 // The signal at frame k (k counts on from the positions, past the ends):
-//   k < lo     lo (R13 = 0: held), or the loop periodically (R13 = R3); with the loop behind and hi - 1 held ahead (a
-//              note's first block, in reverse) the frames count on from R4 one loop further on, as one read takes them
+//   k < lo     lo (R13 = 0: held), or the loop periodically (R13 = R3)
 //   k >= hi    hi - 1 (R11 != lo: held), or the loop periodically (R11 = lo)
 //
 // _dk_sinc6_window (private entry: CALL, returns with RTS): R4 = first frame, R2 = frames (1 to DK_SINC6_WINDOW_FRAMES: 512 bytes of static data),
