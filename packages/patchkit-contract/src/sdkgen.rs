@@ -124,9 +124,6 @@ const TS_WIDTH: usize = 120;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sdk {
-    /// `[cores.DEVICE]` (`crate::core_list`): nothing is generated from it.
-    #[serde(default, rename = "cores")]
-    _cores: serde::de::IgnoredAny,
     runtime: Runtime,
     declaration_tables: DeclarationTables,
     keys: KeysToml,

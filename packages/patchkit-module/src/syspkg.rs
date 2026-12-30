@@ -18,6 +18,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 mod envelope;
+pub mod core_list;
 mod install_plan;
 pub use envelope::{PackageFacts, package_of};
 pub use install_plan::{
@@ -318,8 +319,7 @@ pub const PACKAGE_PARTS: [&str; 3] = [
 pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact> {
     let parts: Vec<PathBuf> = PACKAGE_PARTS.iter().map(|p| root.join(p)).collect();
     let (bytes, _, _) = build_files(object, parts.iter().map(PathBuf::as_path))?;
-    let decl = dkdecl::Decl::read(root).map_err(|e| err!("sdk/decl: {e}"))?;
-    let cores = patchkit_contract::core_list::read(&decl).map_err(|e| err!("{e}"))?;
+    let cores = core_list::read(root)?;
     let mut artifact = Artifact::from_bytes(bytes)?;
     artifact.facts = envelope::facts(&cores);
     Ok(artifact)

@@ -553,8 +553,8 @@ pnpm dev                                # the gallery at /patch: patch in the br
 
 An update of digikit needs a flash only when the flashed core on the device is not in the list of the new system
 package ([design](design/update-without-flash.md)). A core is named by its content, so a change of anything that is
-flashed (patchkit's own site writers too) gives it a new name. Each device has a record, `[cores.DEVICE]` in
-`sdk/decl/runtime.toml`: the listed `cores`, the commit of the `oldest` one, and a `hash` of the flashed part's inputs
+flashed (patchkit's own site writers too) gives it a new name. Each device has a record in
+`packages/patchkit-module/src/syspkg/cores.toml`: the listed `cores`, the commit of the `oldest` one, and a `hash` of the flashed part's inputs
 for a machine with no stock firmware (CI).
 
 ```sh
@@ -569,8 +569,8 @@ mise run cores:declare still-runs "REASON"   # the package runs on the listed co
 mise run cores:declare needs-this-core       # older cores need a flash: the list starts anew (commit the change first)
 ```
 
-Declare `still-runs` only when today's package and services behave correctly on the older cores; after a declaration run
-`pnpm nx:pilot run patchkit-module-update-tests:test-device`, which proves it for the oldest. A merge of two branches builds a third core: declare the merged state again.
+Declare `still-runs` only when today's package and services behave correctly on the older cores; the test
+`patchkit-module-update-tests:test-device`, which a change of the list picks, proves it for the oldest. A merge of two branches builds a third core: declare the merged state again.
 
 The resident code must read the version, the service ABI and the core's name from the identity record only. This proof
 builds the runtime as another release and checks the records again (CI runs it in the object build of a pull request):

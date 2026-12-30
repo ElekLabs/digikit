@@ -1,5 +1,5 @@
 // The oldest core image (docs/DEVELOPMENT.md "The oldest core image"): the stock firmware with the core that the commit `oldest` of the record
-// `[cores.DEVICE]` in sdk/decl/runtime.toml flashed, the oldest core that today's system package is declared to run on. This file is its one
+// `[DEVICE]` in packages/patchkit-module/src/syspkg/cores.toml flashed, the oldest core that today's system package is declared to run on. This file is its one
 // owner and recipe.
 //   node tools/nx/oldest-core-image.mjs    each image: from the store out/oldest-core/, built there first when missing, copied to
 //                                          dist/bytes/oldest-core/
@@ -31,7 +31,7 @@ const FILES = ['syx', 'plan.json', 'addrmap.json'];
 
 /** The images of the record: one per device that has a record and a stock firmware at hand. */
 const wanted = () => {
-  const records = parse(readFileSync(join(root, 'sdk/decl/runtime.toml'), 'utf8')).cores;
+  const records = parse(readFileSync(join(root, 'packages/patchkit-module/src/syspkg/cores.toml'), 'utf8'));
   return CELLS.filter((cell) => records[cell.dev] && existsSync(syxPath(cell))).map((cell) => {
     const commit = records[cell.dev].oldest;
     const stock = syxPath(cell);

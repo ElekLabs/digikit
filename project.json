@@ -365,7 +365,7 @@
         "parallel": false,
         "cwd": "."
       },
-      "description": "The core list (docs/DEVELOPMENT.md \"When the flashed part changes\"): each device's flashed part against its record in sdk/decl/runtime.toml; a change fails until `mise run cores:declare` says whether an update needs a flash. Reads the built objects and no toolchain; without the stock files (CI) it compares the hash of the inputs only."
+      "description": "The core list (docs/DEVELOPMENT.md \"When the flashed part changes\"): each device's flashed part against its record in packages/patchkit-module/src/syspkg/cores.toml; a change fails until `mise run cores:declare` says whether an update needs a flash. Reads the built objects and no toolchain; without the stock files (CI) it compares the hash of the inputs only."
     },
     "core-list-proof": {
       "executor": "nx:run-commands",
@@ -379,7 +379,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "inputs": [
-        "{workspaceRoot}/sdk/decl/runtime.toml",
+        "{workspaceRoot}/packages/patchkit-module/src/syspkg/cores.toml",
         "{workspaceRoot}/tools/nx/oldest-core-image.mjs"
       ],
       "outputs": ["{workspaceRoot}/dist/bytes/oldest-core/*"],

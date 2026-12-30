@@ -10,7 +10,7 @@ Status: agreed with Em 2026-12-30; the rule was changed 2026-12-31 after review.
 
 **The name does not cover** a user's content modules, the Firmware page's options (custom boot screen) or the emulator's patch set: all of them report the release's name. So none of these devices is asked for a flash without need. The other side: a package cannot ask for an option.
 
-**The list** is `[cores.DEVICE]` of `sdk/decl/runtime.toml` and travels in the package's envelope. The build fails when today's core is not in it, until it is declared: `still-runs` (the core is added) or `needs-this-core` (the list starts anew). Two branches that merge build a third core, which must be declared again. An older package does not list a newer core, so a downgrade asks for a flash too. A machine with no stock firmware (CI) cannot name a core: it compares a hash of the flashed part's inputs, which fails the build and decides nothing on a host.
+**The list** is `packages/patchkit-module/src/syspkg/cores.toml`, beside the install rule, and travels in the package's envelope. The build fails when today's core is not in it, until it is declared: `still-runs` (the core is added) or `needs-this-core` (the list starts anew). Two branches that merge build a third core, which must be declared again. An older package does not list a newer core, so a downgrade asks for a flash too. A machine with no stock firmware (CI) cannot name a core: it compares a hash of the flashed part's inputs, which fails the build and decides nothing on a host.
 
 **Parts**
 
@@ -22,7 +22,7 @@ Status: agreed with Em 2026-12-30; the rule was changed 2026-12-31 after review.
 
 **Proof.** The rule over listed and unlisted cores (unit). On the emulator (`packages/patchkit-module/tests/update`): the image of the oldest listed core (`tools/nx/oldest-core-image.mjs`) with today's package and services.
 
-**The limit of that proof.** The gate picks the test by folder, so when the install rule changes. It does NOT pick it for a change of the list alone, which is in `sdk/decl` (open: move the list beside the rule, or give the folder a part in `config/gate.json`); until then run it by name with each declaration. A change of the package alone does not run it either: what protects there is the table check at boot (the minor version and the size of each group, so also a package that uses an entry newer than its stated minimum is refused: `runtime/core` resident tests).
+**The limit of that proof.** The gate picks the test by folder, so when the install rule or the list changes, which every change of the flashed part does, because the build demands a declaration. A change of the package alone does not run it: what protects there is the table check at boot (the minor version and the size of each group, so also a package that uses an entry newer than its stated minimum is refused: `runtime/core` resident tests).
 
 **Releases without the record.** The lists hold 0.21.7 only. The branch feat/fx-smooth may ship 0.21.8 without the record: whoever merges second adds `0.21.8` to the lists.
 

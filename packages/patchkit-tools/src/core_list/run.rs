@@ -7,7 +7,7 @@ use patchkit::apply;
 use patchkit::core_name;
 use patchkit::error::*;
 use patchkit::port::Registry;
-use patchkit_contract::core_list::{FILE, read, rewrite};
+use patchkit::syspkg::core_list;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -85,8 +85,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["declare", "still-runs", reason] => Some(Declaration::StillRuns(reason.to_string())),
         _ => return Err(err!("{USAGE}")),
     };
-    let decl = dkdecl::Decl::read(root).map_err(|e| err!("sdk/decl: {e}"))?;
-    let mut records = read(&decl).map_err(|e| err!("{e}"))?;
+    let mut records = core_list::read(root)?;
     let all = built(root)?;
     let unnamed: Vec<&str> = all
         .iter()
@@ -132,9 +131,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         println!("{dev}: {}", record.cores.join(" "));
         records.insert(dev.clone(), record);
     }
-    let path = root.join(dkdecl::DIR).join(FILE);
-    let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
-    std::fs::write(&path, rewrite(&text, &records)).map_err(|e| err!("{}: {e}", path.display()))?;
+    core_list::write(root, &records)?;
     println!("core-list: {} record(s) written", changed.len());
     if matches!(declaration, Declaration::NeedsThisCore) && !changed.is_empty() {
         // built now, while its commit is at hand (docs/DEVELOPMENT.md "The oldest core image")

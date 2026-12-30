@@ -4,11 +4,11 @@
 //! u32be package version  "DKFL"  u32be length  the package's flash facts (JSON)  the package file
 //! ```
 //!
-//! The facts are the cores that the package runs on, per device (`[cores.DEVICE]` of sdk/decl/runtime.toml of the same tree). A host older
+//! The facts are the cores that the package runs on, per device (`core_list` of the same tree). A host older
 //! than the package so decides by the package. An envelope without them (the older form) has the package right after the version: a flash is
 //! needed.
 
-use patchkit_contract::core_list::CoreLists;
+use super::core_list::CoreLists;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

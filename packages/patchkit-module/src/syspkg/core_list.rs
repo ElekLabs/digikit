@@ -1,15 +1,14 @@
-//! `CoreList`: the record `[cores.DEVICE]` of `sdk/decl/runtime.toml`, the flashed cores that today's system package runs on. The one owner of
-//! its form: the package's envelope carries the list, and `patchkit-tools core-list` checks and writes it.
+//! `CoreList`: the flashed cores that today's system package runs on, per device (`cores.toml` beside this file). The one owner of its form:
+//! the package's envelope carries the list, the install rule asks it, and `patchkit-tools core-list` checks and writes it.
 
 use crate::error::*;
-use dkdecl::Decl;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
 
-/// The file of `sdk/decl/` that holds the records, at its end.
-pub const FILE: &str = "runtime.toml";
+/// The records, from the repository root.
+pub const FILE: &str = "packages/patchkit-module/src/syspkg/cores.toml";
 
-/// The first line of the records in [`FILE`]: everything from it on is written by [`rewrite`].
 const HEADER: &str = "# The cores that the system package runs on (docs/DEVELOPMENT.md \"When the flashed part changes\"). Written by `mise run cores:declare`; do not edit by hand.\n";
 
 /// One device's record.
@@ -32,30 +31,28 @@ pub struct CoreList {
 /// The records by device short name (`dt2`, `dn2`, `st`).
 pub type CoreLists = BTreeMap<String, CoreList>;
 
-#[derive(Deserialize)]
-struct File {
-    #[serde(default)]
-    cores: CoreLists,
+/// The records of the repository at `root`.
+pub fn read(root: &Path) -> Result<CoreLists> {
+    let text = std::fs::read_to_string(root.join(FILE)).map_err(|e| err!("{FILE}: {e}"))?;
+    parse(&text)
 }
 
-/// The records of the contract `decl`.
-pub fn read(decl: &Decl) -> Result<CoreLists> {
-    let text = decl
-        .file(FILE)
-        .ok_or_else(|| err!("sdk/decl/{FILE} is missing"))?;
-    let file: File = toml::from_str(text).map_err(|e| err!("sdk/decl/{FILE}: {e}"))?;
-    Ok(file.cores)
+fn parse(text: &str) -> Result<CoreLists> {
+    toml::from_str(text).map_err(|e| err!("{FILE}: {e}"))
 }
 
-/// The text of [`FILE`] with `lists` as its records.
-pub fn rewrite(text: &str, lists: &CoreLists) -> String {
-    let kept = text.find(HEADER).map_or(text, |at| &text[..at]);
-    let mut out = format!("{}\n\n{HEADER}", kept.trim_end());
+/// Writes `lists` as the records of the repository at `root`.
+pub fn write(root: &Path, lists: &CoreLists) -> Result<()> {
+    std::fs::write(root.join(FILE), text(lists)).map_err(|e| err!("{FILE}: {e}"))
+}
+
+fn text(lists: &CoreLists) -> String {
+    let mut out = HEADER.to_string();
     let quoted = |s: &str| toml::Value::from(s).to_string();
     for (device, list) in lists {
         let cores: Vec<String> = list.cores.iter().map(|c| quoted(c)).collect();
         out.push_str(&format!(
-            "[cores.{device}]\noldest = {}\ncores = [{}]\nhash = {}\n",
+            "[{device}]\noldest = {}\ncores = [{}]\nhash = {}\n",
             quoted(&list.oldest),
             cores.join(", "),
             quoted(&list.hash)

@@ -1,5 +1,5 @@
 use super::*;
-use patchkit_contract::core_list::{CoreList, CoreLists};
+use crate::syspkg::core_list::{CoreList, CoreLists};
 
 #[test]
 fn the_package_is_found_with_and_without_facts() {

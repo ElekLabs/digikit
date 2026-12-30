@@ -18,7 +18,7 @@ const USAGE: &str = "usage: patchkit-tools [--root DIR] COMMAND ...
   size-budget [--write] [--json]         the size gate: the flashed part per device, the system package and each service file against
                                          config/size-budget.json; growth fails (docs/ENGINEERING.md \"Size budget\")
   core-list check | declare needs-this-core | declare still-runs REASON
-                                         the cores that the system package runs on, sdk/decl/runtime.toml (docs/DEVELOPMENT.md)
+                                         the cores that the system package runs on, patchkit-module syspkg/cores.toml (docs/DEVELOPMENT.md)
   uses    set --id MODULE --device SHORT [--dsp-cost-voice N] [--dsp-cost-fx N]   write the measured DSP cost (instructions per block) into
                                          [uses.<device>] of the module's module.toml (only those lines change; comments stay); prints wrote/unchanged PATH
   records --problems FILE|-              the block's records against the rule of the service that owns each kind (Records::validate): prints the problems as a

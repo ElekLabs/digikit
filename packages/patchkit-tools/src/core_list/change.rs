@@ -1,6 +1,6 @@
 //! The decisions of the core list: whether a built flashed part matches its record, and the record that a declaration writes.
 
-use patchkit_contract::core_list::CoreList;
+use patchkit::syspkg::core_list::CoreList;
 
 /// A built flashed part: what a record is compared with.
 pub(super) struct Built {
