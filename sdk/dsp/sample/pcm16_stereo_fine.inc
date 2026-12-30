@@ -18,7 +18,8 @@
 //   change of the lead, so the path of the reads stays one line.
 // EDGES  A frame outside [start, end) is read as the nearest frame inside, or, in a loop, as the frame the loop plays
 //        there. So the end holds the last frame under the filter and a seam reads the looped signal; in a note's first
-//        block the frames before start are read as start. No frame outside is read. A caller that moves a loop's start
+//        block the frames behind the one it starts on (start forward, end - 1 in reverse) are read as that frame, also in
+//        a loop, and the note's history comes from the same reads. No frame outside is read. A caller that moves a loop's start
 //        onto the cursor leaves two frames of room below it (three above in reverse), else the window behind the cursor
 //        reads the loop's far end. A loop shorter than one output step is not wrapped for the reads; it ends the voice,
 //        as in the linear reader.
@@ -34,11 +35,13 @@
 //   `fade` frames of the loop (backwards the first) into the frames one loop length before (after) them, at equal power
 //   (sample/loop_fade.inc: when a new one holds; sample/loop_reads.inc: what is read). Frames from first - fade forward and
 //   up to end + fade backwards are read, so they must be frames of the sample. At the original pitch the frames outside the
-//   fade are exact.
+//   fade are exact. In a note's first block a read of a loop with a fade may take the sample's own frames behind the
+//   start (within first - fade forward, end + fade backwards), not the held one.
+//   Accepted limits: 2,743 instructions added in the worst block, 3.5 KB of code and data.
 // SIMD (dsp/util/simd.inc) in both stages; the reader keeps the S registers for its caller.
 // Cost in instructions with the DK_CALL, stereo (mono is the same): 2,670 a block in range; about 4,000 worst measured (a
 // block at a seam, or a loop as long as one output step); 3,930 for the block that fades. The linear reader: 747 in range,
-// 4,336 worst.
+// 4,336 worst. A note's first pitched block also reads its history, 22 reads: 3,430 in range, about 5,400 worst.
 
 #include "dsp/filter/halfband_pair.inc"
 #include "dsp/sample/sinc6_stream.inc"
@@ -230,12 +233,7 @@ _dk_fine_playing:
     R0 = DM(DK_FINE_L_MODE, I5);
     R0 = PASS R0;
     IF NE JUMP _dk_fine_has_history;
-    // The note starts pitched: the history is the frame it starts on, held.
-    R0 = 0;
-    DM(DK_FINE_L_LOOPS, I5) = R0;
-    CALL _dk_fine_hold;
-    R0 = DM(DK_FINE_L_RATE, I5);
-    DM(DK_FINE_L_LAST_RATE, I5) = R0;
+    CALL _dk_fine_begin;                  // the note starts pitched
 _dk_fine_has_history:
     R0 = DM(DK_FINE_L_MODE, I5);
     R1 = DK_FINE_WARMED;
@@ -295,18 +293,6 @@ _dk_fine_block:
     NOP; NOP; NOP;
     MODIFY(I2, M2) (NW);
     CALL _dk_fine_seam;
-    R0 = DM(DK_FINE_L_MODE, I5);
-    R0 = PASS R0;
-    IF NE JUMP _dk_fine_block_read;
-    // A note's first block: nothing lies behind it yet, so the frames behind are held, not looped.
-    R0 = DM(DK_FINE_L_RATE, I5);
-    R0 = PASS R0;
-    IF LT JUMP _dk_fine_block_back;
-    R13 = 0;
-    JUMP _dk_fine_block_read;
-_dk_fine_block_back:
-    R11 = R6 - 1;
-_dk_fine_block_read:
     // 64 reads; 2 n when the voice ends after n outputs (the filter's later inputs only reach outputs that are zeroed).
     R8 = 64;
     R0 = DM(DK_FINE_L_NEXT_DONE, I5);
@@ -597,23 +583,6 @@ _dk_fine_fades:
     R0 = 1;
     RTS;
 
-// The history of a note that starts fine: the cursor's frame in all 22 places.
-_dk_fine_hold:
-    R0 = 0;
-    R1 = 0;
-    CALL _dk_fine_path;
-    M4 = R7;
-    I2 = DM(DK_FINE_L_STATE, I5);
-    NOP; NOP;
-    R1 = DM(M4, I1) (SWSE);
-    R2 = DM(M4, I3) (SWSE);
-    R1 = LSHIFT R1 BY 15;
-    R2 = LSHIFT R2 BY 15;
-    LCNTR = 22, DO _dk_fine_hold_end UNTIL LCE;
-        DM(I2, M6) = R1;
-_dk_fine_hold_end: DM(I2, M6) = R2;
-    RTS;
-
 // The path of reads for _dk_sinc6_stream: from the cursor + R0 x 2^-17 frames, R1 x 2^-23 frames per read.
 // Also the planes' byte addresses (see "Sample reads" in pcm16_stereo.inc) and the piece.
 _dk_fine_path:
@@ -673,12 +642,57 @@ _dk_fine_placed:
     I3 = R0;
     RTS;
 
-// The stream's seam from the path: R13 = the loop length behind lo, R11 = what follows hi - 1.
+// The stream's seam from the path: R13 = the loop length behind lo, R11 = what follows hi - 1. In a note's first block
+// nothing has been played behind the frame it starts on, so there the frames behind are held, not looped.
 _dk_fine_seam:
     R13 = PASS R3;
     R11 = R6 - 1;
     R3 = PASS R3;
     IF NE R11 = PASS R12;
+    R0 = DM(DK_FINE_L_MODE, I5);
+    R0 = PASS R0;
+    IF NE RTS;                            // DK_FINE_FRESH is 0
+    R0 = DM(DK_FINE_L_RATE, I5);
+    R0 = PASS R0;
+    IF LT JUMP _dk_fine_seam_back;
+    R13 = 0;
+    RTS;
+_dk_fine_seam_back:
+    R11 = R6 - 1;
+    RTS;
+
+// The history of a note that starts fine: the 22 reads before the first of its first block, in two runs.
+_dk_fine_begin:
+    R13 = DM(DK_FINE_L_RATE, I5);
+    DM(DK_FINE_L_LAST_RATE, I5) = R13;
+    // the 11 behind the frame the note starts on: nothing is looped there
+    R0 = 0;
+    DM(DK_FINE_L_LOOPS, I5) = R0;
+    R1 = -11;
+    R0 = R1 * R13 (SSI);
+    R1 = LSHIFT R13 BY 6;
+    CALL _dk_fine_path;
+    I2 = DM(DK_FINE_L_STATE, I5);
+    R8 = 11;
+    CALL _dk_fine_seam;
+    CALL _dk_sinc6_stream;
+    I5 = _dk_fine_local;
+    // the 11 from that frame on: a loop applies ahead
+    CALL _dk_fine_loops;
+    R13 = DM(DK_FINE_L_RATE, I5);
+    R0 = 0;
+    R1 = LSHIFT R13 BY 6;
+    CALL _dk_fine_path;
+    I2 = _dk_fine_work;
+    R8 = 12;                              // sample/loop_reads.inc takes an even count: one read more than is kept
+    CALL _dk_fine_seam;
+    CALL _dk_fine_reads;
+    I5 = _dk_fine_local;
+    I0 = _dk_fine_work;
+    DK_FINE_WORD(R0, DM(DK_FINE_L_STATE, I5), 22);
+    I8 = R0;
+    NOP; NOP; NOP;
+    DK_FINE_COPY(22, _dk_fine_begin_end);
     RTS;
 
 // The history from nothing: the 22 reads before the first of the next block, at the rate R13.

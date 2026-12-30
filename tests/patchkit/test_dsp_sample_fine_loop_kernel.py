@@ -145,9 +145,9 @@ def test_a_fade_stays_near_the_whole_note_model(linked, direction, rate, length,
     got = np.concatenate(out) * 32768.0
     args = (tone.astype(np.int64), FIRST, FIRST, end, fade, rate / ONE, len(got))
     want = ideal.play(*args, direction < 0)
-    # a fade of a frame or two is a step in both; behind the note's first outputs, whose history is held
+    # a fade of a frame or two is a step in both
     if fade > 2:
-        assert np.max(np.abs(got - want)[16:]) < 600
+        assert np.max(np.abs(got - want)) < 600
 
 
 def reads_of(linked, start, end, index, blocks, plane, words):

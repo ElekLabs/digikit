@@ -107,6 +107,14 @@ SOURCE = "\n".join(
         f"R12 = {STATE};",
         "DK_CALL(_dk_sample_pcm16_stereo_fine, _fine_after);",
         "RTS;",
+        # the linear reader on the same voice
+        ".GLOBAL _linear_h;",
+        "_linear_h:",
+        f"R4 = {SOURCES};",
+        f"R8 = {OUTPUTS};",
+        f"R12 = {STATE};",
+        "DK_CALL(_dk_sample_pcm16_stereo_linear, _linear_after);",
+        "RTS;",
     ]
 )
 
@@ -161,10 +169,8 @@ class Voice:
         self.session.poke(STATE + 4, rate & 0xFFFFFFFF)
         self.session.poke(STATE + 5, done)
 
-    def block(self):
-        result = self.session.call(
-            "_fine_h", REGS, max_steps=40000, read_regs=tuple(REGS)
-        )
+    def block(self, entry="_fine_h"):
+        result = self.session.call(entry, REGS, max_steps=40000, read_regs=tuple(REGS))
         assert result["halt"]["reason"] == "breakpoint", result["halt"]
         assert {name: result["regs"][name] for name in REGS} == REGS
         out = [[self.session.peek(a + i) for i in range(32)] for a in (OUT, RIGHT)]
