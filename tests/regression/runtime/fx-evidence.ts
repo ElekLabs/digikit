@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
 import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
-import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
+import { dspBytes, FREE_PC, rows, FXR } from './dsp-state.ts';
 import { claimedUnits, type FxExpectations } from './dkm-parse.ts';
 import { drainInputs } from './input-drain.ts';
 import { bootInfo } from './guest-mailbox.ts';
@@ -20,15 +20,15 @@ import { pollEmulated } from './waits.ts';
 
 /** The words the ColdFire writes into the gain row. */
 export function expectGainFields(row: number[], oracle: FxExpectations): void {
-  expect(row.slice(0, 12), 'exact process/descriptor/state/default words').toEqual(oracle.row);
+  expect(row.slice(0, FXR.CONTROL), 'exact process/descriptor/state/default words').toEqual(oracle.row);
 }
 
 /** The fields and the adapter's words, which only the SHARC answers (NaN on `dsp:'link'`, so this fails there). */
 export function expectGainRow(row: number[], oracle: FxExpectations): void {
   expectGainFields(row, oracle);
-  expect(row[12], 'adapter ran the effect').toBe(1);
-  expect(row[14], 'effect is not disabled').toBe(0);
-  expect(row[17], 'no effect fault').toBe(0);
+  expect(row[FXR.WAS], 'adapter ran the effect').toBe(1);
+  expect(row[FXR.DIS], 'effect is not disabled').toBe(0);
+  expect(row[FXR.NFAULT], 'no effect fault').toBe(0);
 }
 
 /** Gain-fixture assertions only: fixed sine/gain module and default-emulator assumptions. */
@@ -93,7 +93,7 @@ export async function inspect(
   expect(await word(session, assigned + 4)).toBe(1);
   expect(modules[0]!.types).toHaveLength(1);
   const chain = await rows(session, plan, slots);
-  expect(chain.slice(wet ? 1 : 0).map((row) => row[0])).toEqual(Array(slots - (wet ? 1 : 0)).fill(FREE_PC));
+  expect(chain.slice(wet ? 1 : 0).map((row) => row[FXR.PC])).toEqual(Array(slots - (wet ? 1 : 0)).fill(FREE_PC));
   let oracle: FxExpectations | undefined;
   if (wet) {
     const effect = modules[1]!;
@@ -128,7 +128,7 @@ export async function inspect(
       dsp_len,
     })),
     capacity: poolOf(capacity, 'fx.slots') ?? null,
-    freeRows: chain.filter((row) => row[0] === FREE_PC).length,
+    freeRows: chain.filter((row) => row[FXR.PC] === FREE_PC).length,
     settings: settings === null ? null : Buffer.from(settings).toString('hex'),
     input: { pending: status.cf.input_pending, scheduled: status.scheduled_inputs },
     dsp: status.dsp,

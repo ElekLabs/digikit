@@ -8,7 +8,7 @@ import { readFloatWav, compare } from '@digi/regression/runtime/pcm-files.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { word } from '@digi/test-support';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
-import { dspWords, FREE_PC, frames, rows, runFrames } from '@digi/regression/runtime/dsp-state.ts';
+import { dspWords, FREE_PC, frames, rows, runFrames, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { expectGainRow, inspect } from '@digi/regression/runtime/fx-evidence.ts';
 import { slotsFor } from '@digi/regression/runtime/device-data.ts';
 import { GAIN, RT, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
@@ -167,7 +167,7 @@ for (const device of DEVICES) {
           const base = planSymbol(plan, '_dl_area') + effect.dsp_off;
           const oracle = await fxExpectations(effectFiles[index]!, base);
           record(artifacts, `full-row-${index}-oracle`, oracle);
-          expect(chain[index]!.slice(0, 12), `row ${index}: exact pc/descriptor/state/enabled/defaults`).toEqual(
+          expect(chain[index]!.slice(0, FXR.CONTROL), `row ${index}: exact pc/descriptor/state/enabled/defaults`).toEqual(
             oracle.row,
           );
         }
@@ -202,7 +202,7 @@ for (const device of DEVICES) {
           noServices: ['fx'],
         });
         expect(poolOf(state.capacity, 'fx.slots')?.used ?? 0, 'no effect row is in use').toBe(0);
-        expect((await rows(nofx.session, plan, slots)).map((row) => row[0]), 'every free row stays free').toEqual(
+        expect((await rows(nofx.session, plan, slots)).map((row) => row[FXR.PC]), 'every free row stays free').toEqual(
           Array(slots).fill(FREE_PC),
         );
         // No hook is installed, so the sine is as audible as on the plain image.

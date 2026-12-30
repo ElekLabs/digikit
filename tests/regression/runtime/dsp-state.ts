@@ -1,11 +1,12 @@
+import * as FXR from '@digi/sharc-rig-kit/fx-row';
 import { runUntilFramesWithProgress, type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { rpc } from './guest-access.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
-// core/fx's published registry row: runtime/platform/fx/module.toml.
-export const ROW_WORDS = 24;
 export const FREE_PC = 0xffffffff;
+/** The words of an effect row by name (`FXR.MIX`): the one place the tests get them from. */
+export { FXR };
 
 export async function dspBytes(session: Session, address: number, length: number): Promise<Buffer> {
   session.requireDspMemory('dspBytes');
@@ -37,16 +38,16 @@ async function knownWords(session: Session, address: number, count: number): Pro
 }
 
 /**
- * The first `slots` rows of core/fx's registry, `ROW_WORDS` each. On `dsp:'link'` the words the DSP writes (the adapter's, which only
+ * The first `slots` rows of core/fx's registry, `FXR.ROW_WORDS` each. On `dsp:'link'` the words the DSP writes (the adapter's, which only
  * the SHARC can answer) are NaN; a test that asserts on one stays on `dsp:'sharc'`.
  */
 export async function rows(session: Session, plan: RuntimePlan, slots: number): Promise<number[][]> {
   const address = planSymbol(plan, 'fx.rows');
   const words =
     session.dsp === 'link'
-      ? await knownWords(session, address, ROW_WORDS * slots)
-      : await dspWords(session, address, ROW_WORDS * slots);
-  return Array.from({ length: slots }, (_, i) => words.slice(i * ROW_WORDS, (i + 1) * ROW_WORDS));
+      ? await knownWords(session, address, FXR.ROW_WORDS * slots)
+      : await dspWords(session, address, FXR.ROW_WORDS * slots);
+  return Array.from({ length: slots }, (_, i) => words.slice(i * FXR.ROW_WORDS, (i + 1) * FXR.ROW_WORDS));
 }
 
 export async function frames(session: Session): Promise<number> {

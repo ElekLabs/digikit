@@ -27,6 +27,7 @@ import {
   w2f,
   type Context,
 } from './context.ts';
+import { AMT0, CONTROL, DESC, ENABLED, MIX, NFAULT, P0, PC, ROUTE, ROW_WORDS, STATE } from './fx-row.ts';
 import { OpQueue, hex, realRig, type RigOpener } from './ops.ts';
 import {
   CODE_BASE,
@@ -45,25 +46,12 @@ import { PyRandom } from './prng.ts';
 import type { CallResult, RigPort } from './rig.ts';
 import { SW_ALIAS_BASE } from './toolchain.ts';
 
-export const ROW_WORDS = 24;
 const FREE_PC = 0xffffffff; // the pc of a free row (core/dynfx): the adapter skips it
 const POISON = 0x7fc00001; // the initial word of every .PKBSS
+export * from './fx-row.ts';
 export const TRACKS = 16;
 export const MAX_ROWS = 4;
 export const FX_STATE_GUARD_WORDS = 16;
-// the row words (core/fx module.toml)
-export const PC = 0;
-export const DESC = 1;
-export const STATE = 2;
-export const ENABLED = 3;
-export const P0 = 4;
-export const CONTROL = 12;
-export const WAS = 23;
-export const MIX = 13;
-export const DIS = 14;
-export const NFAULT = 17;
-export const ROUTE = 18;
-export const AMT0 = 19;
 const ROUTE_MASTER = 0;
 export const ROUTE_SEND = 1;
 const ONE = 0x3f800000; // 1.0f: the default mix of a row

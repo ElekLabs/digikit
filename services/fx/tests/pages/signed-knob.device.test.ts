@@ -1,6 +1,6 @@
 import { encoder } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
-import { rows } from '@digi/regression/runtime/dsp-state.ts';
+import { rows, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { bits, mainPage, masterEffectPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
@@ -48,7 +48,7 @@ for (const device of DEVICES) {
       const row = async () => (await rows(runtime.session, plan, slots))[0]!;
       const words = async () => {
         const r = await row();
-        return [r[4], r[13]];
+        return [r[FXR.P0], r[FXR.MIX]];
       };
       const boot = async (tag: string, names: string[], reload = true) => {
         if (reload) {
@@ -96,7 +96,7 @@ for (const device of DEVICES) {
           what: 'the MIX knob is at its end',
         });
         expect(await kit.raw(7)).toBe(target);
-        await rowIs('the MIX word at target', (r) => r[13] === (target ? bits(1) : 0));
+        await rowIs('the MIX word at target', (r) => r[FXR.MIX] === (target ? bits(1) : 0));
         expect((await words())[1]).toBe(target ? bits(1) : 0);
         await shot(runtime.session, artifacts, tag);
       };
@@ -105,7 +105,7 @@ for (const device of DEVICES) {
         await ui.fxPage(0);
         const got = await kit.setRaw('ENC A', 0, raw);
         const value = biasFloat(got);
-        await rowIs('the SHIFT word follows the knob', (r) => r[4] === bits(value));
+        await rowIs('the SHIFT word follows the knob', (r) => r[FXR.P0] === bits(value));
         await shot(runtime.session, artifacts, `gbp-page-bias-${tag}`);
         expect(await words()).toEqual([bits(value), bits(1)]);
         bias[tag] = value;
@@ -119,8 +119,8 @@ for (const device of DEVICES) {
       await mainPage(runtime);
       await ui.fxPage(0);
       const halfRaw = await kit.setRaw('LEVEL', 7, 0x4000);
-      await rowIs('the MIX word follows the knob', (r) => Math.abs(floatWord(r[13]!) - halfRaw / 0x7f00) < 1e-4);
-      expect(Math.abs(floatWord((await row())[13]!) - halfRaw / 0x7f00)).toBeLessThan(1e-4);
+      await rowIs('the MIX word follows the knob', (r) => Math.abs(floatWord(r[FXR.MIX]!) - halfRaw / 0x7f00) < 1e-4);
+      expect(Math.abs(floatWord((await row())[FXR.MIX]!) - halfRaw / 0x7f00)).toBeLessThan(1e-4);
       await mainPage(runtime);
       await endpoint(0x7000, 1, 0x7f00, 'gbp-page-mix-top-again');
       await mainPage(runtime);

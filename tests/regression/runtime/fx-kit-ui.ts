@@ -1,5 +1,5 @@
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
-import { rows } from './dsp-state.ts';
+import { rows, FXR } from './dsp-state.ts';
 import { leaveMasterPages, masterEffectPage } from './fx-pages-ui.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { kitMenu, kitSlotOne } from './fx-track-ui.ts';
@@ -19,7 +19,7 @@ export async function watchFxKitRows(
 ): Promise<FxKitObservation[]> {
   const { session } = runtime;
   const count = profile.fx.value_indices.length / 8;
-  const read = async () => (await rows(session, plan, count)).map((row) => [row[4]!, row[13]!] as const);
+  const read = async () => (await rows(session, plan, count)).map((row) => [row[FXR.P0]!, row[FXR.MIX]!] as const);
   let last = await read();
   const seen: FxKitObservation[] = [];
   try {

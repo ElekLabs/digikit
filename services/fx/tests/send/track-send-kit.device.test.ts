@@ -1,3 +1,4 @@
+import { FXR } from '@digi/regression/runtime/dsp-state.ts';
 import path from 'node:path';
 import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { encoder, word } from '@digi/test-support';
@@ -68,7 +69,7 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 
         await session.client.inputButton(session.key('YES'), true);
         for (let ms = 0; ms < 700; ms += 2) {
           await runtime.ui.wait({ ms: 2, why: SETTLE });
-          const value = (await chain(runtime))[0]![19]!;
+          const value = (await chain(runtime))[0]![FXR.AMT0]!;
           if (!seen.length || seen.at(-1)![1] !== value) seen.push([ms, value]);
           if (ms === 60) await session.client.inputButton(session.key('YES'), false);
         }

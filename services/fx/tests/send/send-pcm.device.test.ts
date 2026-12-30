@@ -4,7 +4,7 @@ import { encoder, pollUntil } from '@digi/test-support';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { hasSlotBus, slotBusAddress } from '@digi/regression/runtime/device-data.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { dspWords, runFrames } from '@digi/regression/runtime/dsp-state.ts';
+import { dspWords, runFrames, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { FX, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
 import { selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, selectTrack } from '@digi/regression/runtime/fx-track-ui.ts';
@@ -79,10 +79,10 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     expect(Math.abs(factor / 0.5 - 1), 'a full send adds half the input').toBeLessThan(0.001);
 
     const row = (await chain(runtime))[0]!;
-    expect(row[18], 'the effect is routed to the send bus').toBe(1);
-    expect(row[23], 'send effect ran').toBe(1);
-    expect(row[14], 'send effect remains active').toBe(0);
-    expect(row[17], 'send effect has no fault').toBe(0);
+    expect(row[FXR.ROUTE], 'the effect is routed to the send bus').toBe(1);
+    expect(row[FXR.WAS], 'send effect ran').toBe(1);
+    expect(row[FXR.DIS], 'send effect remains active').toBe(0);
+    expect(row[FXR.NFAULT], 'send effect has no fault').toBe(0);
     const calls = async () => (await dspWords(session, row[2]!, 1))[0]!;
     // paused: the only frames between the two reads are the 100 run here
     await rpc(session, 'run.mode', { mode: 'paused' });

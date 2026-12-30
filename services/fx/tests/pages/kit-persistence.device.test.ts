@@ -5,7 +5,7 @@ import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { rows } from '@digi/regression/runtime/dsp-state.ts';
+import { rows, FXR } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { GAIN } from '@digi/regression/runtime/fixtures.ts';
 import { createFxKitUi, type FxKitObservation } from '@digi/regression/runtime/fx-kit-ui.ts';
@@ -73,7 +73,7 @@ for (const device of DEVICES) {
       };
       const stock = async () => halfword(session, (await kitBase()) + 64);
       const rowWords = async () => {
-        const words = (await rows(session, plan, count)).slice(0, 1).map((row) => [row[4], row[13]]);
+        const words = (await rows(session, plan, count)).slice(0, 1).map((row) => [row[FXR.P0], row[FXR.MIX]]);
         // on the link responder a word the ColdFire did not write reads NaN, which `toEqual` accepts against NaN: the words must be known
         expect(words.flat().every(Number.isFinite), 'the row words are ColdFire-written').toBe(true);
         return words;
