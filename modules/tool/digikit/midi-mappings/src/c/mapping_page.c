@@ -28,6 +28,9 @@ static void note_slot(mapping_page *p)
 /* After the list changed: a kept group that is gone shows all again, and the cursor stays on its mapping, or on the nearest row when that is gone. */
 static void follow(mapping_page *p)
 {
+    /* DELETE of a mapping that went would do nothing without a word: its menu goes with it */
+    if (p->menu.open && p->has_target && !mapping_list_find(&p->list, &p->target))
+        mapping_menu_close(&p->menu);
     mapping_rows_of(&p->rows, &p->list, p->rows.only);
     if (p->rows.only != MAPPING_ALL_GROUPS && !mapping_rows_count(&p->rows))
         mapping_rows_of(&p->rows, &p->list, MAPPING_ALL_GROUPS);
@@ -136,6 +139,9 @@ static mapping_page_answer list_key(mapping_page *p, const dk_input_event *e)
     const int tap = key && !down && (e->flags & DK_INPUT_FLAG_TAP);
     /* FUNC + NO deletes; the list would take it as NO. It acts on the release and takes the press with it */
     if (key && e->control == DK_KEY_NO && (e->flags & DK_INPUT_FLAG_FUNC) && (down || tap)) {
+        /* the mapping of the press: a repeat of the held key does not choose again */
+        if (e->flags & DK_INPUT_FLAG_REPEAT)
+            return MAPPING_PAGE_TAKEN;
         if (down)
             take_target(p);
         else
@@ -173,8 +179,10 @@ mapping_page_answer mapping_page_key(mapping_page *p, const dk_input_event *e)
     /* the note stays until the next key or turn, not until the release of the key that asked */
     if (e->kind != DK_INPUT_KEY || (e->flags & DK_INPUT_FLAG_DOWN))
         p->note = MAPPING_REFUSAL_NONE;
-    if (p->menu.open)
-        return act(p, mapping_menu_key(&p->menu, e));
+    if (p->menu.open) {
+        mapping_page_poll(p); /* a change that no tick saw yet */
+        return p->menu.open ? act(p, mapping_menu_key(&p->menu, e)) : MAPPING_PAGE_TAKEN;
+    }
     if (p->filter.open) {
         if (group_filter_key(&p->filter, e))
             keep_group(p, group_filter_group(&p->filter));

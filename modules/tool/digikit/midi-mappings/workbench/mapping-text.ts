@@ -10,6 +10,15 @@ export const trackName = (track: number) => (track === FX_TRACK ? 'FX' : `Track 
 export const trackOf = (record: Pick<SavedRecord, 'target'> | undefined) => (record?.target ?? 0) & 0x1f;
 export const channelOf = (record: Pick<SavedRecord, 'source'> | undefined) => (record?.source ?? 0) & 0xf;
 
+/**
+ * Which mapping a slot holds: its knob and its source. A row lasts as long as this does, so its open form and its error do not move to a different mapping.
+ * A new range is the same mapping.
+ */
+export const identityOf = (mapping: Pick<Mapping, 'slot' | 'record'>) => {
+  const record = mapping.record;
+  return [mapping.slot, record?.source, record?.number, record?.target, record?.code, record?.module, record?.item].join(' ');
+};
+
 /** The mappings by group, in the order of the device's screen: by track, FX after the tracks, unusable records last. */
 export function trackGroups(mappings: readonly Mapping[]): { title: string; slots: number[] }[] {
   const order = (m: Mapping) => (m.state === State.UNUSABLE ? FX_TRACK + 1 : trackOf(m.record));
@@ -56,6 +65,13 @@ export const errorText = (error: QueryError) => queryErrorText(error, 'MIDI mapp
 /** What went wrong with a request that changes something; empty when it was done. */
 export function writeFailure(out: QueryOutcome<WriteReply>): string {
   return out.ok ? refusalText(out.value.refusal) : errorText(out.error);
+}
+
+/** The same for a delete, where "nothing was saved" would be the wrong words. */
+export function deleteFailure(out: QueryOutcome<WriteReply>): string {
+  if (out.ok && out.value.refusal === Refusal.CHANGED) return 'Not deleted. The mapping changed.';
+  if (out.ok && out.value.refusal === Refusal.NOT_SAVED) return 'Not deleted';
+  return writeFailure(out);
 }
 
 /** The step of LEARN and the result of the last press or control, one sentence each; none while it is off. */

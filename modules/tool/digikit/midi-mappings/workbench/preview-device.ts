@@ -37,6 +37,13 @@ export class SampleDevice {
     this.#revision++;
   }
 
+  /** The mapping in a slot gets a new end of its range: the same knob and source. */
+  narrow(slot: number, to: number): void {
+    const mapping = this.mapping(slot)!;
+    Object.assign(mapping, { to });
+    this.#revision++;
+  }
+
   remove(slot: number): void {
     this.#mappings.splice(this.#mappings.indexOf(this.mapping(slot)!), 1);
     this.#revision++;

@@ -62,17 +62,32 @@ describe('the MIDI mappings page', () => {
     expect(device.mapping(1)).toBeUndefined();
   });
 
-  it('writes nothing when the slot was used again while its form was open', async () => {
+  it('writes nothing when the range changed while its form was open, and says that a delete was refused', async () => {
     const device = sample();
     const host = open(device);
     await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
     button(row(host, 'FREQUENCY'), 'Edit')!.click();
     type(row(host, 'FREQUENCY'), 'to', 90);
+    device.narrow(0, 60);
+    await vi.waitFor(() => expect(row(host, 'FREQUENCY')?.textContent).toContain('0 to 60'), { timeout: 5000 });
+    row(host, 'FREQUENCY')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await vi.waitFor(() => expect(form(host)?.textContent).toContain('Nothing was saved.'));
+    expect(device.mapping(0)).toMatchObject({ to: 60 });
+    // the instrument changes it again, and the page has not read that yet
+    device.narrow(0, 50);
+    button(row(host, 'FREQUENCY'), 'Delete')!.click();
+    await vi.waitFor(() => expect(row(host, 'FREQUENCY')?.textContent).toContain('Not deleted. The mapping changed.'));
+    expect(device.mapping(0)).toBeDefined();
+  });
+
+  it('drops the form when the slot is used again', async () => {
+    const device = sample();
+    const host = open(device);
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
+    button(row(host, 'FREQUENCY'), 'Edit')!.click();
     device.replace(0, 'AMP PAN', 9);
     await vi.waitFor(() => expect(row(host, 'AMP PAN')).toBeDefined(), { timeout: 5000 });
-    row(host, 'AMP PAN')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    await vi.waitFor(() => expect(form(host)?.textContent).toContain('Nothing was saved.'));
-    expect(device.mapping(0)).toMatchObject({ number: 9, to: 127 });
+    expect(form(host)).toBeNull();
   });
 
   it('drops the form of a mapping that the instrument deleted', async () => {

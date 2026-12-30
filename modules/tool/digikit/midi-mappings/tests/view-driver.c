@@ -21,7 +21,7 @@ static struct view {
     int open;
 } views[2]; /* 0: the page, 1: the overlay of LEARN */
 
-static int settings_presses, other_keys;
+static int settings_presses, other_keys, no_overlay;
 static int32_t track;
 
 static struct view *view_of(const dk_ui_view_desc *desc)
@@ -32,6 +32,8 @@ static struct view *view_of(const dk_ui_view_desc *desc)
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc)
 {
     (void)ui;
+    if (no_overlay && (desc->flags & DK_UI_VIEW_OVERLAY))
+        return 0;
     struct view *v = view_of(desc);
     v->desc = *desc;
     v->open = 1;
@@ -148,6 +150,30 @@ static void the_workbench_takes_the_same_path(void)
     assert(mappings_view_learn() == DK_E_BUSY && views[0].open && !settings_presses);
 }
 
+static void a_header_that_cannot_open_ends_learn(void)
+{
+    open_page();
+    no_overlay = 1;
+    assert(mappings_view_learn() == DK_E_BUSY && views[0].open && !settings_presses);
+    assert(midi_fake.stops == 1 && midi_fake.learn.stage == DK_MIDI_LEARN_OFF);
+    no_overlay = 0;
+}
+
+static void learn_again_changes_nothing(void)
+{
+    open_page();
+    assert(mappings_view_learn() == 0);
+    sweep(&views[0]);
+    /* the user opens the page again while LEARN is on */
+    mappings_view_open(0);
+    assert(mappings_view_learn() == 0 && views[0].open && settings_presses == 1);
+    assert(midi_fake.starts == 1);
+    midi_fake.learn.stage = DK_MIDI_LEARN_OFF;
+    views[1].desc.tick(views[1].desc.arg);
+    sweep(&views[1]);
+    sweep(&views[0]);
+}
+
 static void func_keeps_the_menus(void)
 {
     /* FUNC + SETTINGS saves the project: nothing is tapped. The view takes the press of FUNC to learn of its release */
@@ -183,6 +209,8 @@ int main(void)
 {
     learn_leaves_the_page_and_the_menus();
     the_workbench_takes_the_same_path();
+    a_header_that_cannot_open_ends_learn();
+    learn_again_changes_nothing();
     func_keeps_the_menus();
     the_header_goes_when_learn_ends();
     return 0;

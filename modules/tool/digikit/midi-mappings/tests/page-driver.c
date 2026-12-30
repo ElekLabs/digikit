@@ -187,12 +187,13 @@ static void the_filter(void)
 
 static void delete_takes_what_the_user_chose(void)
 {
-    /* the menu is open on a mapping that goes: DELETE closes the menu and deletes nothing */
+    /* the menu is open on a mapping that goes: it closes at once */
     sample();
     tap(DK_KEY_RIGHT);
     tap(DK_KEY_DOWN);
     dk_midi_delete(0);
     mapping_page_poll(&page);
+    assert(!page.menu.open);
     const int deletes = midi_fake.deletes;
     tap(DK_KEY_YES);
     assert(!page.menu.open && midi_fake.deletes == deletes && midi_fake.used[1]);
@@ -207,6 +208,14 @@ static void delete_takes_what_the_user_chose(void)
     sample();
     event(DK_KEY_NO, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_FUNC);
     midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
+    event(DK_KEY_NO, DK_INPUT_FLAG_TAP | DK_INPUT_FLAG_FUNC);
+    assert(midi_fake.deletes == 0 && midi_fake.used[0]);
+    /* a repeat of the held keys does not choose again */
+    sample();
+    event(DK_KEY_NO, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_FUNC);
+    midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
+    mapping_page_poll(&page);
+    event(DK_KEY_NO, DK_INPUT_FLAG_DOWN | DK_INPUT_FLAG_REPEAT | DK_INPUT_FLAG_FUNC);
     event(DK_KEY_NO, DK_INPUT_FLAG_TAP | DK_INPUT_FLAG_FUNC);
     assert(midi_fake.deletes == 0 && midi_fake.used[0]);
 }

@@ -4,7 +4,7 @@ import { Button, ErrorLine, SettingsGroup, SettingsList } from '@digi/module-ui/
 import { Mappings, type Mapping } from './gen/midi_mappings_pb.js';
 import LearnCard from './LearnCard';
 import MappingRow from './MappingRow';
-import { errorText, trackGroups } from './mapping-text';
+import { errorText, identityOf, trackGroups } from './mapping-text';
 import { readMappings } from './read-mappings';
 import './midi-mappings.css';
 
@@ -50,9 +50,13 @@ export default function Panel(props: ModulePageProps) {
                 <SettingsList aria-label={title}>
                   <For each={groups().find((group) => group.title === title)?.slots}>
                     {(slot) => (
-                      // the row stays while its slot does: an open form keeps what the user typed
+                      // the row stays while its slot holds the same mapping: an open form keeps what the user typed
                       <Show when={bySlot().get(slot)}>
-                        {(mapping) => <MappingRow service={service} mapping={mapping()} lost={list.lost()} />}
+                        {(mapping) => (
+                          <Show when={identityOf(mapping())} keyed>
+                            {(_identity) => <MappingRow service={service} mapping={mapping()} lost={list.lost()} />}
+                          </Show>
+                        )}
                       </Show>
                     )}
                   </For>

@@ -2,6 +2,7 @@
 #include "learn_view.h"
 
 #include <dk/core/module.h>
+#include <dk/core/status.h>
 #include <dk/core/time.h>
 #include <dk/platform/midi.h>
 #include <dk/shared/keys.h>
@@ -74,7 +75,17 @@ int32_t learn_view_start(void)
                                   .tick = tick,
                                   .tick_ms = TICK_MS};
     g.view = dk_ui_view_open(g.ui, &desc);
-    return 0;
+    if (g.view)
+        return 0;
+    /* LEARN that the user cannot see would take the presses of knobs */
+    dk_midi_learn_stop();
+    return DK_E_BUSY;
+}
+
+int learn_view_is_on(void)
+{
+    dk_midi_learn state;
+    return g.view && dk_midi_learn_state(&state) == 0 && state.stage != DK_MIDI_LEARN_OFF;
 }
 
 int32_t learn_view_stop(void)

@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import { Button, ErrorLine, Select, SettingRow, StatusChip, TextInput } from '@digi/module-ui/ui';
 import { State, type Mapping, type Record as SavedRecord } from './gen/midi_mappings_pb.js';
-import { channelOf, sourceText, stateText, writeFailure } from './mapping-text';
+import { channelOf, deleteFailure, sourceText, stateText, writeFailure } from './mapping-text';
 import type { MappingsService } from './midi-mappings-service';
 
 export interface MappingRowProps {
@@ -43,17 +43,17 @@ export default function MappingRow(props: MappingRowProps) {
   /** The values of the form, for the slot that holds the record it was opened on: the device refuses any other. */
   function save() {
     const { seen, from, to, number, channel } = draft()!;
-    void send(props.service.change({ slot: props.mapping.slot, seen, from, to, number, channel }));
+    void send(props.service.change({ slot: props.mapping.slot, seen, from, to, number, channel }), writeFailure);
   }
 
-  async function send(request: ReturnType<MappingsService['delete']>) {
+  async function send(request: ReturnType<MappingsService['delete']>, words: typeof writeFailure) {
     setFailure('');
     setBusy(true);
     const out = await request;
     if (!open) return;
     setBusy(false);
-    setFailure(writeFailure(out));
-    if (!writeFailure(out)) setDraft(undefined);
+    setFailure(words(out));
+    if (!words(out)) setDraft(undefined);
   }
 
   return (
@@ -84,7 +84,7 @@ export default function MappingRow(props: MappingRowProps) {
             variant="danger"
             aria-label={`Delete ${name()}`}
             disabled={busy() || props.lost}
-            onClick={() => void send(props.service.delete({ slot: props.mapping.slot, seen: props.mapping.record }))}
+            onClick={() => void send(props.service.delete({ slot: props.mapping.slot, seen: props.mapping.record }), deleteFailure)}
           >
             Delete
           </Button>

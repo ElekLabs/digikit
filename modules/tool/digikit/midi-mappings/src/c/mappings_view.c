@@ -97,6 +97,9 @@ void mappings_view_open(void *arg)
 
 int32_t mappings_view_learn(void)
 {
+    /* asked again while the header shows LEARN: nothing changes, also not a page that the user opened since */
+    if (learn_view_is_on())
+        return 0;
     const int32_t status = learn_view_start();
     if (status == 0)
         leave_for_learn();
