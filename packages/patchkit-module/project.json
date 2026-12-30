@@ -1,0 +1,19 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "patchkit-module",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "metadata": {
+        "lib": true
+      },
+      "options": {
+        "env": {
+          "DIGI_REQUIRE_TOOLCHAINS": "1"
+        }
+      }
+    }
+  }
+}
