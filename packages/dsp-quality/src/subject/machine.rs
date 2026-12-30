@@ -19,11 +19,21 @@ pub(crate) struct MachineSubject {
     knobs: Vec<Knob>,
 }
 
+/// The module on `device`, as the rig assembles it.
+fn build(module: &QualityModule, device: &str) -> Result<(MachineSpec, MachineBuild), String> {
+    let spec = MachineSpec::load(module.root(), module.dir(), module.id(), device)?
+        .ok_or_else(|| format!("{} has no render entry for {device}.", module.id()))?;
+    let built = MachineBuild::load(module.root(), &spec)?;
+    Ok((spec, built))
+}
+
 impl MachineSubject {
+    pub(super) fn build_hash(module: &QualityModule, device: &str) -> Result<String, String> {
+        Ok(build(module, device)?.1.hash().into())
+    }
+
     pub(crate) fn load(module: &QualityModule, device: &str) -> Result<Self, String> {
-        let spec = MachineSpec::load(module.root(), module.dir(), module.id(), device)?
-            .ok_or_else(|| format!("{} has no render entry for {device}.", module.id()))?;
-        let built = MachineBuild::load(module.root(), &spec)?;
+        let (spec, built) = build(module, device)?;
         let knobs = spec
             .params
             .iter()

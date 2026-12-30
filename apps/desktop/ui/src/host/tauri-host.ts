@@ -15,7 +15,7 @@ import type {
   FirmwareMatches,
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
-import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import type { DspQualityProgress, DspBaselineProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import { mountFailure } from './mount-failure';
 import {
@@ -37,7 +37,8 @@ const read = async (pending: Promise<SavedWorkspace>) => checked(await pending);
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
 
-export function createTauriHost(): Host {
+/** `reportPage`: the HTML page that exports are made from, built with the app. */
+export function createTauriHost(build: { reportPage?: () => Promise<string> } = {}): Host {
   const rpc: EmuRpc = {
     call: <T>(method: string, params: Record<string, unknown> = {}, session?: number) =>
       invoke<T>('emu_call', { method, params, session: session ?? null }),
@@ -220,6 +221,18 @@ export function createTauriHost(): Host {
       },
       run: (module, onProgress) =>
         invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
+      baseline: {
+        load: (module) => invoke('dsp_baseline_load', { module }),
+        run: (module, quick, onProgress) =>
+          invoke('dsp_baseline_run', { module, quick, progress: new Channel<DspBaselineProgress>(onProgress) }),
+        cancel: () => invoke('dsp_baseline_cancel'),
+        open: () => invoke('dsp_baseline_open'),
+        export: async (json, format, look, name) => {
+          if (format === 'html' && !build.reportPage) throw new Error('This app has no report page.');
+          const template = format === 'html' ? await build.reportPage!() : null;
+          return invoke('dsp_baseline_export', { json, format, template, ...look, name });
+        },
+      },
     },
     fs: {
       pickFolder: ({ start, title }) => invoke('local_pick_folder', { start, title }),

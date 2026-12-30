@@ -1773,6 +1773,7 @@ dependencies = [
  "patchkit-firmware",
  "patchkit-gen",
  "patchkit-module",
+ "patchkit-src-id",
  "serde",
  "serde_json",
  "sha2",

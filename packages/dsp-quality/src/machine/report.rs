@@ -167,6 +167,21 @@ pub(crate) fn run(
         .collect())
 }
 
+/// The conformance cases of one device, without the authored cases.
+pub(crate) fn conformance(
+    module: &QualityModule,
+    device: &str,
+    progress: &mut Observer<'_>,
+) -> Result<Value, String> {
+    let profile = Profile::load(module, device)?;
+    let suite = Baseline::load(module.root())?.cases(&profile.spec)?;
+    progress.emit(|| Progress::CaseList {
+        section: Stage::Baseline,
+        cases: suite.plans(&profile.spec.device).collect(),
+    });
+    suite.run(&profile.spec, &profile.built, profile.core, progress)
+}
+
 fn baseline(
     module: &QualityModule,
     profiles: &BTreeMap<&str, Result<Profile, String>>,

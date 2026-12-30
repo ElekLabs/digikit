@@ -1,5 +1,6 @@
 //! `patchkit dkmod export|import|read` (`mise run module:export`, `mise run module:import`, docs/MODULE-AUTHORING.md).
 
+use super::folder::replace_module;
 use super::{Dkmod, module_files, pack, write_module};
 use crate::error::*;
 use crate::module_summary::ManifestSummary;
@@ -172,7 +173,9 @@ fn import(root: &Path, rest: &[String]) -> Result<()> {
                     known.parent().unwrap_or(known).display()
                 ));
             }
-            std::fs::remove_dir_all(&target).map_err(|e| err!("{}: {e}", target.display()))?;
+            replace_module(&pkg, &target)?;
+            println!("imported {}", target.display());
+            return Ok(());
         }
         None if target.exists() => {
             return Err(err!("{} exists and is not module {id}", target.display()));

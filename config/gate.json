@@ -46,6 +46,28 @@
       "deviceCheck": "transfer-cli-device-check"
     }
   ],
+  "parts": {
+    "packages/emulator": [
+      "tools/sharc_dev/sharc_core/**",
+      "tools/sharc_dev/sharc_transpile/**",
+      "tools/sharc_dev/sharc_transpile_infer.py",
+      "tools/sharc_dev/sharc_rsgen.py",
+      "config/emulator.json",
+      "tools/emulator/**",
+      "tools/devtools/{verify_build,core_store,fx_tier,render_cache}.py",
+      "tools/devtools/pgo/**",
+      "Cargo.toml",
+      "tests/scenarios/**",
+      "tests/regression/{scenarios,dt2}/**",
+      "tests/regression/goldens/dt2*",
+      "tools/firmware/plusdrive_check.py"
+    ],
+    "tests/patchkit/smoke": [
+      "tools/patchkit/**",
+      "tools/control/{digi_client,emu_session}.py",
+      "{modules,runtime,tests/fixtures/modules}/**/tests/smoke.toml"
+    ]
+  },
   "shared": [
     "runtime/**",
     "devices/**",

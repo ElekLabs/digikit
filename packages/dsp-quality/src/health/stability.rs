@@ -50,12 +50,11 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
     Ok(vec![
         Reading::new(
             plan,
-            kind,
             Check::Stability,
             format!("{}, all knobs max", stimulus.name()),
             value,
-            if finite { growth } else { f64::MAX },
+            if finite { growth } else { 1e9 },
         )
-        .likely_when(!finite || growth > 6.0, &y, y[0].len() - 1),
+        .heard_at(&y, y[0].len() - 1),
     ])
 }
