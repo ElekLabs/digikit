@@ -70,6 +70,10 @@ it('wraps a text page so that its rows give back every character, measured with 
   }).run({ timeoutMs: 10_000 });
 }, 40_000);
 
+it('gives the loop and the fade of each case of the table', () => {
+  runHostC('sdk/tests/sample/loop_piece.c', 'sdk/src/sample/loop_piece.c');
+}, 40_000);
+
 it('makes the INFO lines of a pool slot and of a file, cut to the buffer', () => {
   const dir = 'runtime/apps/ui-components/src';
   runHostC('sdk/tests/sample/info_lines.c', `${dir}/sample_text.c`, `${dir}/text.c`, `${dir}/path.c`);
