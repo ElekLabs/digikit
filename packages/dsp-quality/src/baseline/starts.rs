@@ -45,10 +45,7 @@ pub(super) fn play(
     let mut other = open()?;
     other.fill_reserved(SEED)?;
     let over = run_case(case, &mut other, knobs, budget, |_| {})?;
-    Ok(vec![
-        (Start::OffAndOn, again),
-        (Start::OverLeftovers, over),
-    ])
+    Ok(vec![(Start::OffAndOn, again), (Start::OverLeftovers, over)])
 }
 
 /// Add to `first` what the later starts broke and their worst block; where the output of one differs from it, if it does.
@@ -58,13 +55,13 @@ pub(super) fn judge(first: &mut Trace, later: Vec<(Start, Trace)>) -> Option<Str
         let passed = trace.passed();
         let named = |why: String| format!("{}: {why}", start.name());
         first.steady = first.steady.max(trace.steady);
+        first.health_blocks = first.health_blocks.min(trace.health_blocks);
+        first.master_blocks = first.master_blocks.min(trace.master_blocks);
+        first.budget_blocks = first.budget_blocks.min(trace.budget_blocks);
         if passed && difference.is_none() {
             difference = differs(&first.masters, &trace.masters, start);
         }
-        first.hook_failure = first
-            .hook_failure
-            .take()
-            .or(trace.hook_failure.map(named));
+        first.hook_failure = first.hook_failure.take().or(trace.hook_failure.map(named));
         first.master_failure = first
             .master_failure
             .take()

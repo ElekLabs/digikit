@@ -48,7 +48,10 @@ impl TestPlan {
                 Input::Recording { file } => Some(file.as_str()),
                 _ => None,
             };
-            let tables = case.checks.iter().filter_map(|check| check["file"].as_str());
+            let tables = case
+                .checks
+                .iter()
+                .filter_map(|check| check["file"].as_str());
             input.into_iter().chain(tables).collect()
         })
     }

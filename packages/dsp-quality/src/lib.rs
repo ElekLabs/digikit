@@ -23,6 +23,7 @@ mod progress;
 mod py_random;
 mod report;
 mod result;
+mod rule;
 mod source;
 mod spectrum;
 mod subject;

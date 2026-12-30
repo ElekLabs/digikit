@@ -17,6 +17,7 @@ use crate::{
     placement::FxBuild,
     progress::{CasePlan, Observer, Progress, Stage, case_id},
     py_random::PyRandom,
+    rule::Finding,
     source::read,
 };
 use matrix::{Case, Matrix, parameter_word};
@@ -173,17 +174,7 @@ fn case_result(
             return result;
         }
     };
-    let mut checks = report_checks(case, device, &trace, effect_budget);
-    if case.any_start {
-        checks.push(evidence(
-            case,
-            device,
-            ANY_START,
-            difference.as_deref(),
-            json!({"checkedBlocks": trace.masters.len()}),
-            json!({"outputEqual": true, "seed": starts::SEED}),
-        ));
-    }
+    let checks = report_checks(case, device, &trace, difference.as_deref(), effect_budget);
     result["status"] = json!(if checks.iter().all(|check| check["ok"] == true) {
         "pass"
     } else {
@@ -202,33 +193,55 @@ fn case_result(
     result
 }
 
-fn report_checks(case: &Case, device: &str, trace: &Trace, effect_budget: u64) -> Vec<Value> {
-    let mut checks = vec![evidence(
-        case,
-        device,
-        HOOK_HEALTH,
-        trace.hook_failure.as_deref(),
-        json!({"checkedBlocks": trace.blocks}),
-        json!({"returned": true, "registersRestored": true, "guardFaults": 0, "foreignStores": 0}),
-    )];
-    if trace.master_blocks == case.blocks || trace.master_failure.is_some() {
-        checks.push(evidence(
-            case,
-            device,
+fn report_checks(
+    case: &Case,
+    device: &str,
+    trace: &Trace,
+    difference: Option<&str>,
+    effect_budget: u64,
+) -> Vec<Value> {
+    let rule = |kind, failure, judged, observed, expected| {
+        Finding::of_blocks(failure, judged, case.blocks)
+            .entry(&case.name, device, kind, observed, expected)
+    };
+    let mut checks = vec![
+        rule(
+            HOOK_HEALTH,
+            trace.hook_failure.as_deref(),
+            trace.health_blocks,
+            json!({"checkedBlocks": trace.health_blocks}),
+            json!({"returned": true, "registersRestored": true, "guardFaults": 0, "foreignStores": 0}),
+        ),
+        rule(
             MASTER_PEAK,
             trace.master_failure.as_deref(),
+            trace.master_blocks,
             json!({"checkedBlocks": trace.master_blocks, "peak": trace.master_peak}),
             json!({"bound": MASTER_BOUND, "finite": true}),
-        ));
-    }
-    if trace.budget_blocks == case.blocks || trace.budget_failure.is_some() {
-        checks.push(evidence(
-            case,
-            device,
+        ),
+        rule(
             INSTRUCTION_BUDGET,
             trace.budget_failure.as_deref(),
+            trace.budget_blocks,
             json!({"checkedBlocks": trace.budget_blocks, "worstInstructions": trace.steady}),
             json!({"limit": effect_budget + ADAPTER_BUDGET, "effect": effect_budget, "adapter": ADAPTER_BUDGET}),
+        ),
+    ];
+    if case.any_start {
+        // a play that broke a rule was not compared
+        let finding = match difference {
+            Some(why) => Finding::Broke(why),
+            None if !trace.passed() => Finding::NotJudged(
+                "Not judged: a rule broke on a start, so not every output was compared.".into(),
+            ),
+            None => Finding::Held,
+        };
+        checks.push(finding.entry(
+            &case.name,
+            device,
+            ANY_START,
+            json!({"checkedBlocks": trace.masters.len()}),
+            json!({"outputEqual": true, "seed": starts::SEED}),
         ));
     }
     checks
@@ -244,6 +257,8 @@ struct Trace {
     master_blocks: usize,
     master_peak: Option<f32>,
     budget_blocks: usize,
+    /// The blocks that the hook health rule saw. Like the two counts above, the least of all starts of the case.
+    health_blocks: usize,
     hook_failure: Option<String>,
     master_failure: Option<String>,
     budget_failure: Option<String>,
@@ -254,6 +269,7 @@ impl Trace {
     /// Count block `k` and hold it to the rules of a case; false when it broke one.
     fn judge(&mut self, k: usize, block: &FxBlock, budget: u64) -> bool {
         self.blocks += 1;
+        self.health_blocks += 1;
         self.total += block.instructions;
         self.first.get_or_insert(block.instructions);
         self.worst = self.worst.max(Some(block.instructions));
@@ -329,23 +345,4 @@ fn run_case(
         }
     }
     Ok(trace)
-}
-
-fn evidence(
-    case: &Case,
-    device: &str,
-    kind: &str,
-    failure: Option<&str>,
-    observed: Value,
-    expected: Value,
-) -> Value {
-    json!({
-        "case": case.name,
-        "device": device,
-        "kind": kind,
-        "ok": failure.is_none(),
-        "message": failure.unwrap_or_default(),
-        "observed": observed,
-        "expected": expected,
-    })
 }

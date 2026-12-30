@@ -1106,7 +1106,8 @@ paths. Without the built page it writes the json only and says how to build the 
 | Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
 | Specified | Not declared: modules cannot declare values yet |
 
-The conformance cases hold every block to these rules of **Safe**:
+The conformance cases hold every block to these rules of **Safe**. A play stops at the first block that breaks a rule. A rule that
+did not see every block of a case, and broke none, is `Not judged` in that case, with the reason:
 
 - The call returns, and the registers come back.
 - The guard does not act: the output is finite and at most 8.0 in magnitude.

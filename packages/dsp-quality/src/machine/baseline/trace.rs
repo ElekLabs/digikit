@@ -2,7 +2,10 @@
 
 use serde_json::{Value, json};
 
-use crate::machine::{MachineBlock, placement::MachineBuild, spec::MachineSpec};
+use crate::{
+    machine::{MachineBlock, placement::MachineBuild, spec::MachineSpec},
+    rule::Finding,
+};
 
 use super::{
     SEED, TAP,
@@ -233,44 +236,43 @@ pub(super) fn result(
             return result;
         }
     };
-    let check = |kind, failure: Option<&str>, observed, expected| {
-        json!({
-            "case": case.name,
-            "device": spec.device,
-            "kind": kind,
-            "ok": failure.is_none(),
-            "message": failure.unwrap_or_default(),
-            "observed": observed,
-            "expected": expected,
-        })
+    let rule = |kind, failure, judged, observed, expected| {
+        Finding::of_blocks(failure, judged, case.blocks).entry(
+            &case.name,
+            &spec.device,
+            kind,
+            observed,
+            expected,
+        )
     };
     let checks = match case.kind {
-        Kind::Voice(_) => {
-            let mut checks = vec![check(
+        Kind::Voice(_) => vec![
+            rule(
                 HEALTH,
                 trace.health_failure.as_deref(),
+                trace.blocks,
                 json!({"checkedBlocks": trace.blocks}),
                 json!({"returned": true, "registersRestored": true, "guardFaults": 0, "foreignStores": 0}),
-            )];
-            if trace.peak_blocks == case.blocks || trace.peak_failure.is_some() {
-                checks.push(check(
-                    OUTPUT,
-                    trace.peak_failure.as_deref(),
-                    json!({"checkedBlocks": trace.peak_blocks, "peak": trace.peak}),
-                    json!({"bound": LEVEL_BOUND, "finite": true}),
-                ));
-            }
-            if trace.budget_blocks == case.blocks || trace.budget_failure.is_some() {
-                checks.push(check(BUDGET, trace.budget_failure.as_deref(),
-                    json!({"checkedBlocks": trace.budget_blocks, "worstSteadyInstructions": trace.steady, "worstNoteOnInstructions": trace.noteon}),
-                    json!({"voiceBlock": budget.voice_block, "noteOnBlock": budget.note_on_block}),
-                ));
-            }
-            checks
-        }
-        Kind::Poly { .. } => vec![check(
+            ),
+            rule(
+                OUTPUT,
+                trace.peak_failure.as_deref(),
+                trace.peak_blocks,
+                json!({"checkedBlocks": trace.peak_blocks, "peak": trace.peak}),
+                json!({"bound": LEVEL_BOUND, "finite": true}),
+            ),
+            rule(
+                BUDGET,
+                trace.budget_failure.as_deref(),
+                trace.budget_blocks,
+                json!({"checkedBlocks": trace.budget_blocks, "worstSteadyInstructions": trace.steady, "worstNoteOnInstructions": trace.noteon}),
+                json!({"voiceBlock": budget.voice_block, "noteOnBlock": budget.note_on_block}),
+            ),
+        ],
+        Kind::Poly { .. } => vec![rule(
             OWNERSHIP,
             trace.health_failure.as_deref(),
+            trace.blocks,
             json!({"checkedBlocks": trace.blocks, "voiceCalls": trace.calls}),
             json!({"foreignStores": 0, "returned": true}),
         )],
