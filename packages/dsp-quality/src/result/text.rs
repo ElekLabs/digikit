@@ -2,7 +2,11 @@
 
 use std::fmt::Write;
 
-use super::{level::Level, outcome::Status, report::Report};
+use super::{
+    level::Level,
+    outcome::{Outcome, Status},
+    report::Report,
+};
 
 fn word(status: Status) -> &'static str {
     match status {
@@ -15,6 +19,25 @@ fn word(status: Status) -> &'static str {
         Status::NotDeclared => "Not declared",
         Status::Info => "",
     }
+}
+
+/// One failed or unjudged check on a line.
+pub(super) fn finding(outcome: &Outcome) -> String {
+    let mut out = format!("{}: {}", outcome.check, outcome.value);
+    if let (Status::Fail, Some(limit)) = (outcome.status, &outcome.limit) {
+        let _ = write!(out, ", limit {limit}");
+        if outcome.provisional {
+            out.push_str(" (provisional)");
+        }
+        if outcome.no_reference {
+            out.push_str(", no Elektron reference");
+        }
+    }
+    if let Some(knob) = &outcome.knob {
+        let _ = write!(out, "  [{knob}]");
+    }
+    let _ = write!(out, "  ({})", outcome.detail);
+    out
 }
 
 pub fn text(report: &Report) -> String {
@@ -38,30 +61,19 @@ pub fn text(report: &Report) -> String {
         out.push('\n');
     }
     for failed in report.outcomes.iter().filter(|o| o.status == Status::Fail) {
-        let _ = write!(out, "  FAIL {}: {}", failed.check, failed.value);
-        if let Some(limit) = &failed.limit {
-            let _ = write!(out, ", limit {limit}");
-            if failed.provisional {
-                out.push_str(" (provisional)");
-            }
-            if failed.no_reference {
-                out.push_str(", no Elektron reference");
-            }
-        }
-        if let Some(knob) = &failed.knob {
-            let _ = write!(out, "  [{knob}]");
-        }
-        let _ = writeln!(out, "  ({})", failed.detail);
+        let _ = writeln!(out, "  FAIL {}", finding(failed));
     }
     for test in &report.tests {
-        let status = if test.passed { "Pass" } else { "FAIL" };
         let _ = writeln!(
             out,
-            "  {status} test {}: {}  ({})",
-            test.test, test.name, test.device
+            "  {} test {}: {}  ({})",
+            word(test.status),
+            test.test,
+            test.name,
+            test.device
         );
-        for failure in &test.failures {
-            let _ = writeln!(out, "    {failure}");
+        for note in &test.notes {
+            let _ = writeln!(out, "    {note}");
         }
     }
     for line in &report.not_run {

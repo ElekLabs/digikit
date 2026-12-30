@@ -61,6 +61,10 @@ export default dspTest('All', ({ module }) => [
         zipper().below('-60 dB').except('test/all', 'on purpose'),
       ),
     ),
+  play(chord())
+    .set(module.parameter('MODE'), 2)
+    .move(module.parameter('tone'), jump('min', 'max'))
+    .expect(...smooth(click().below('-30 dB'))),
   play(sine('440 Hz', 0.5))
     .set(module.parameter('MODE'), 2)
     .for('1 s')

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    expectation::Expectations, measurement::Measurement, module_play::TestResult, outcome::Outcome,
+    expectation::Expectations, measurement::Measurement, module_test::TestResult, outcome::Outcome,
     plot::Plot, reference::Reference, verdict::Verdict,
 };
 
@@ -33,7 +33,7 @@ pub struct Report {
     pub(crate) plots: BTreeMap<String, Plot>,
     /// Devices that did not run, with the reason.
     pub(crate) not_run: Vec<String>,
-    /// The plays of the module's own test files.
+    /// The cases of the module's own test files.
     #[serde(default)]
     pub(crate) tests: Vec<TestResult>,
 }

@@ -74,19 +74,32 @@ export function createBaselineRuns(
       setOpen((held) => (held?.module === module ? undefined : held));
     });
 
-  /** Reads the stored result of a module, and whether the module changed since it. */
+  /** Whether a run now would play or measure something else than the run of this report did. */
+  async function changed(module: string, report: Report) {
+    try {
+      const plans = plan(await port.declare(module, report.quick), report.quick);
+      return (await port.digest(module, plans)) !== report.digest;
+    } catch (cause) {
+      failed('The stored result could not be compared', cause);
+      return true;
+    }
+  }
+
+  /** Reads the stored result of a module, and whether it is outdated. */
   async function load(module: string) {
     setNotice('');
-    if (results().get(module)?.file) return;
+    const before = results().get(module);
+    if (before?.file) return;
     try {
-      const stored = await port.load(module);
-      if (!stored) return;
-      const shown = results().get(module);
-      if (shown?.json !== stored.json)
-        keep(module, { report: parseResult(stored.json, module), json: stored.json, outdated: stored.outdated });
+      const json = await port.load(module);
+      if (!json) return;
       // the same result keeps its report, and with it the open failure
-      else if (shown.outdated !== stored.outdated)
-        setResults((held) => new Map(held).set(module, { ...shown, outdated: stored.outdated }));
+      const report = before?.json === json ? before.report : parseResult(json, module);
+      const outdated = await changed(module, report);
+      // a run or an opened file came while this one was read
+      if (results().get(module) !== before) return;
+      if (before?.json !== json) keep(module, { report, json, outdated });
+      else if (before.outdated !== outdated) setResults((held) => new Map(held).set(module, { ...before, outdated }));
     } catch (cause) {
       failed('The stored result did not open', cause);
     }

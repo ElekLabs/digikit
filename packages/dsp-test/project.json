@@ -3,6 +3,16 @@
   "name": "@digi/dsp-test",
   "implicitDependencies": ["dsp-quality"],
   "targets": {
+    "typecheck": {
+      "inputs": [
+        "source",
+        "^production",
+        "jsToolchain",
+        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/sdk/templates/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/modules/*/tests/dsp/*.dsp.ts"
+      ]
+    },
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -22,6 +32,8 @@
         "hostTests",
         "{workspaceRoot}/vitest.host/dsp-test.json",
         "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/sdk/templates/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/modules/*/tests/dsp/*.dsp.ts",
         "{workspaceRoot}/tests/fixtures/dsp-plan/all.plan.json"
       ],
       "outputs": [],

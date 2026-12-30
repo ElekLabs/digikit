@@ -19,7 +19,7 @@ pub(crate) use run::{Plan, Take, run, take};
 use crate::plan::{Case, MoveCase, TestPlan};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What a recorder needs to move a knob as the rig does, as JSON: the number of 32-sample blocks of the course, the encoder events
 /// of a turning hand and the value to send over MIDI in each millisecond.

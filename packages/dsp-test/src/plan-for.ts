@@ -1,9 +1,10 @@
-// The plan of a test for one module on one device: a pure function of the test and the declaration.
+// The plans of a run: a pure function of the tests and the declarations. The command line and the app both make them here.
 import { moduleOf, type Declaration } from './module.ts';
 import { PLAN_SCHEMA, type TestPlan } from './plan.ts';
 import type { DspTest } from './test.ts';
 
-export function planFor(test: DspTest, declared: Declaration, quick: boolean): TestPlan {
+/** The plan of a test for one module on one device. */
+export function planFor(test: DspTest, declared: Declaration, quick: boolean, baseline = false): TestPlan {
   const module = moduleOf(declared);
   return {
     schema: PLAN_SCHEMA,
@@ -11,15 +12,28 @@ export function planFor(test: DspTest, declared: Declaration, quick: boolean): T
     module: declared.module,
     device: declared.device,
     quick,
-    cases: test.cases({ module, quick }).map((listed) => listed.toCase(module)),
+    baseline,
+    cases: test.cases({ module, quick }).map((listed) => {
+      // a play() or move() with no expect() would check nothing
+      if (typeof listed.toCase !== 'function') throw new Error(`A case of ${test.name} has no expect().`);
+      return listed.toCase(module);
+    }),
   };
 }
 
-/** The plans of a run: for each module and device, each of its tests. */
+/** The module folder of a test file, both as paths from the repository's root. */
+export const moduleFolderOf = (file: string): string => file.slice(0, file.lastIndexOf('/tests/dsp/'));
+
+/** The plans of a run: for each module and device the baseline, then the module's own tests in the order of their files. */
 export function plansFor(
   declared: Declaration[],
   quick: boolean,
-  testsOf: (declared: Declaration) => DspTest[],
+  baseline: DspTest,
+  files: Readonly<Record<string, DspTest>>,
 ): TestPlan[] {
-  return declared.flatMap((one) => testsOf(one).map((test) => planFor(test, one, quick)));
+  const names = Object.keys(files).toSorted();
+  return declared.flatMap((one) => [
+    planFor(baseline, one, quick, true),
+    ...names.filter((file) => moduleFolderOf(file) === one.folder).map((file) => planFor(files[file]!, one, quick)),
+  ]);
 }

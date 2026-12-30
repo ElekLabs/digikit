@@ -867,6 +867,7 @@ fn main() {
             dsp_quality::baseline::dsp_baseline_run,
             dsp_quality::baseline::dsp_baseline_cancel,
             dsp_quality::baseline::dsp_baseline_load,
+            dsp_quality::baseline::dsp_baseline_digest,
             dsp_quality::baseline::dsp_baseline_open,
             dsp_quality::baseline::dsp_baseline_export,
             pgo_training::dev_pgo_train,

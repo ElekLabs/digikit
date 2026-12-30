@@ -135,18 +135,12 @@ pub fn dsp_baseline_cancel(job: tauri::State<'_, BaselineJob>) {
     }
 }
 
-#[derive(Serialize)]
-pub struct StoredResult {
-    json: String,
-    /// The module's sources changed since the run.
-    outdated: bool,
-}
-
+/// The stored result of a module, checked.
 #[tauri::command]
 pub async fn dsp_baseline_load(
     dirs: tauri::State<'_, StateDirs>,
     module: String,
-) -> Result<Option<StoredResult>, String> {
+) -> Result<Option<String>, String> {
     if !valid_module_id(&module) {
         return Ok(None);
     }
@@ -158,16 +152,25 @@ pub async fn dsp_baseline_load(
         }
         let data = read_limited(&path)?;
         let set = dsp_quality::read_set(&data)?;
-        let report = set
-            .reports
-            .iter()
-            .find(|report| report.module() == module)
-            .ok_or_else(|| format!("{}: no result of {module}.", path.display()))?;
+        if !set.reports.iter().any(|report| report.module() == module) {
+            return Err(format!("{}: no result of {module}.", path.display()));
+        }
+        String::from_utf8(data).map(Some).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The digest that a run of `plans` would store now; a result with another one is outdated.
+#[tauri::command]
+pub async fn dsp_baseline_digest(module: String, plans: String) -> Result<Option<String>, String> {
+    if !valid_module_id(&module) {
+        return Ok(None);
+    }
+    let plans = dsp_quality::read_plans(plans.as_bytes())?;
+    tauri::async_runtime::spawn_blocking(move || {
         let root = digi_control::runtime_patch::find_root(None)?;
-        let outdated =
-            dsp_quality::source_digest(&root, &module)?.as_deref() != Some(report.digest());
-        let json = String::from_utf8(data).map_err(|e| e.to_string())?;
-        Ok(Some(StoredResult { json, outdated }))
+        dsp_quality::source_digest(&root, &module, &plans)
     })
     .await
     .map_err(|e| e.to_string())?

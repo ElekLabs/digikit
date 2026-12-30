@@ -223,6 +223,7 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
         invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
       baseline: {
         load: (module) => invoke('dsp_baseline_load', { module }),
+        digest: (module, plans) => invoke('dsp_baseline_digest', { module, plans: JSON.stringify(plans) }),
         declare: (module, quick) => invoke('dsp_baseline_declare', { module, quick }),
         run: (module, quick, plans, onProgress) =>
           invoke('dsp_baseline_run', {

@@ -1,29 +1,20 @@
-// The test files of a run, found by their place and name: the baseline, and `tests/dsp/*.dsp.ts` of a module of this
-// repository. Test files from anywhere else are not run.
-import { readdirSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+// The DSP test files of the modules of this repository, found by their place and name. Test files from anywhere else are
+// not run. The command line loads them with `loadTest`; the app's build puts them into the UI.
+import { globSync } from 'node:fs';
+import { sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { DspTest } from './test.ts';
 
-// `tests` holds the fixture modules
-const OWN = ['modules', 'sdk', 'tests'];
+/** Where a module of this repository can be. `tests` holds the fixture modules. */
+const MODULES = ['modules/*/*/*', 'sdk/templates/*', 'tests/fixtures/modules/*'];
 
-/** The test files of the module in `dir`, in name order. */
-export function testFiles(root: string, dir: string): string[] {
-  const [top] = relative(root, dir).split(sep);
-  if (!OWN.includes(top ?? '')) return [];
-  const folder = join(dir, 'tests', 'dsp');
-  let names: string[];
-  try {
-    names = readdirSync(folder);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
-  return names
-    .filter((name) => name.endsWith('.dsp.ts'))
-    .toSorted()
-    .map((name) => join(folder, name));
+/** The test files under `root`, as paths from it with `/`, in name order. */
+export function testFiles(root: string): string[] {
+  const found = globSync(
+    MODULES.map((module) => `${module}/tests/dsp/*.dsp.ts`),
+    { cwd: root },
+  );
+  return found.map((file) => file.split(sep).join('/')).toSorted();
 }
 
 export async function loadTest(file: string): Promise<DspTest> {

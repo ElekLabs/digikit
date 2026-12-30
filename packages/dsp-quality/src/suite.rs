@@ -5,8 +5,9 @@ mod captured;
 mod conformance;
 mod declare;
 mod find;
-mod module_plays;
+mod fixed_play;
 mod module_run;
+mod module_tests;
 mod page;
 mod stamp;
 

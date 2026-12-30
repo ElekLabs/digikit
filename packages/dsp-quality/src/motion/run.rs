@@ -39,12 +39,13 @@ const HELD_BLOCKS: usize = 8625;
 
 /// Whether the sound must be struck again to keep sounding: a held note lasts a whole take when its level at the end of one is
 /// within 20 dB of its level early.
-fn dies(subject: &dyn Subject, stimulus: Stimulus) -> Result<bool, String> {
+fn dies(subject: &dyn Subject, stimulus: Stimulus, settings: &[f64]) -> Result<bool, String> {
     let blocks = HELD_BLOCKS;
     let out = subject.render(
         stimulus,
         &Drive {
             blocks,
+            settings,
             triggers: &[0],
             ..Drive::default()
         },
@@ -67,6 +68,7 @@ fn knob_of(subject: &dyn Subject, case: &MoveCase) -> Result<usize, String> {
 pub(crate) struct Job<'a> {
     knob: usize,
     case: &'a MoveCase,
+    case_index: usize,
     sound: usize,
     again: bool,
 }
@@ -85,6 +87,7 @@ fn render(subject: &dyn Subject, path: ParameterPath, job: Job) -> Result<Take, 
             stimulus,
             &Drive {
                 blocks: course.blocks(),
+                settings: &job.case.values,
                 moved: Some((job.knob, values)),
                 triggers: &triggers,
                 gate: true,
@@ -124,6 +127,7 @@ fn rows_of(subject: &dyn Subject, plan: &Plan, job: Job) -> Result<Vec<Row>, Str
     );
     for row in &mut rows {
         row.knob_index = job.knob;
+        row.case_index = job.case_index;
         row.stepped = knob_declared.stepped;
         row.stimulus_index = job.sound;
     }
@@ -162,6 +166,7 @@ pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Ve
                 device: device.into(),
                 knob: knob.into(),
                 knob_index: 0,
+                case_index: 0,
                 stepped: false,
                 pitch: source.pitch,
                 stimulus: source.stimulus.clone(),
@@ -182,26 +187,31 @@ pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Ve
 pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String> {
     let mut jobs = Vec::new();
     let sounds = plan.moves.iter().map(|case| case.play.len()).max();
-    let mut dying: Vec<(String, bool)> = Vec::new();
+    // by sound and fixed values
+    let mut dying: Vec<(String, &[f64], bool)> = Vec::new();
     for sound in 0..sounds.unwrap_or(0) {
         plan.control.check()?;
-        for case in plan.moves {
+        for (case_index, case) in plan.moves.iter().enumerate() {
             let Some(&played) = case.play.get(sound) else {
                 continue;
             };
             let stimulus = Stimulus::from(played);
             let name = stimulus.name();
-            let again = match dying.iter().find(|(known, _)| *known == name) {
-                Some(&(_, again)) => again,
+            let known = dying
+                .iter()
+                .find(|(known, values, _)| *known == name && *values == case.values);
+            let again = match known {
+                Some(&(_, _, again)) => again,
                 None => {
-                    let again = dies(subject, stimulus)?;
-                    dying.push((name, again));
+                    let again = dies(subject, stimulus, &case.values)?;
+                    dying.push((name, &case.values, again));
                     again
                 }
             };
             jobs.push(Job {
                 knob: knob_of(subject, case)?,
                 case,
+                case_index,
                 sound,
                 again,
             });
@@ -231,8 +241,7 @@ pub(crate) fn run(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Row>, String
 pub(crate) fn take(subject: &dyn Subject, plan: &Plan, row: &Row) -> Result<Take, String> {
     let case = plan
         .moves
-        .iter()
-        .find(|case| case.parameter == row.knob)
+        .get(row.case_index)
         .ok_or("the row has no case")?;
     render(
         subject,
@@ -240,6 +249,7 @@ pub(crate) fn take(subject: &dyn Subject, plan: &Plan, row: &Row) -> Result<Take
         Job {
             knob: row.knob_index,
             case,
+            case_index: row.case_index,
             sound: row.stimulus_index,
             again: row.struck,
         },

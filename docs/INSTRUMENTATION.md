@@ -1122,8 +1122,10 @@ judges them and the result says so. The Elektron worst value on a plot is `worst
 In the Workbench: DSP tab, choose a module, **Run baseline (quick)** or **(full)**. The run can be
 cancelled between renders. A failure opens in the dock (**Test result**). The last result of each
 module is kept in the runs folder (`dsp-baseline/`). It is marked outdated when what was measured
-changed: the module's folder, the SHARC code the rig runs for it (SDK and effect or machine service
-included), the baseline and its builders, or the measuring tool (the runtime version included). A new SHARC core
+changed: the module's folder, the test plans that a run would play now, the SHARC code the rig runs for
+it (SDK and effect or machine service included), or the measuring tool (the runtime version
+included). The app makes its plans from the test files it was built with: build it again after a pull.
+A new SHARC core
 library does not mark it. **Export…** writes it as HTML or JSON; **Open result…** shows a result file
 under its name, and **Close file** returns to the module's own result.
 
@@ -1155,6 +1157,7 @@ and measures the plan. The builders are [`@digi/dsp-test`](../packages/dsp-test/
 | --- | --- |
 | `packages/dsp-test/baseline.dsp.ts` | Every machine and effect |
 | `modules/KIND/AUTHOR/NAME/tests/dsp/*.dsp.ts` | That module |
+| `sdk/templates/NAME/tests/dsp/*.dsp.ts`, `tests/fixtures/modules/NAME/tests/dsp/*.dsp.ts` | That template or fixture module |
 
 ```ts
 export default dspTest('Shift', ({ module }) => [
@@ -1168,12 +1171,17 @@ export default dspTest('Shift', ({ module }) => [
 
 `play(...).move(parameter, ...movements)` moves a knob while each sound plays. The movements are
 `sweep`, `jump` and `wiggle`; the rests and settle times around them are the same for every test
-(`src/movement.ts`, `TIMING`). `play(...).set(...)` plays one sine with fixed values and checks the
-output: `tone`, `noClip`, `peak`. `check(module)` names the bounds of checks that move no knob. A
-module's own plays pass or fail; they have no level. The result lists them under **Module tests**.
+(`src/movement.ts`, `TIMING`). `play(...).set(parameter, value)` holds a knob at a value, also while
+another moves. `play(...).set(...).for('1 s').expect(...)` plays one sine with fixed values and
+checks the output: `tone`, `noClip`, `peak`. `check(module).expect(...)` bounds the checks that move
+no knob. A wrong or incomplete case stops the run with a message.
 
-Limits of this version: a module's own play runs on effects, once, on the first device. Only test
-files under `modules/` and `sdk/` are run. The app has the test files of the modules in this
+Each case of a module's own test is **Pass**, **FAIL** or **Not judged** by its own bounds. It never
+changes a level: the levels come from the baseline alone. The result lists the cases under
+**Module tests**.
+
+Limits of this version: a module's own tests run once, on the first device. A play with fixed values
+runs on effects only. Test files from other folders are not run. The app has the test files of this
 repository built in, so a run needs no Node; `dsp-motion` reads them from disk with `node`.
 The TOML cases in `tests/rig` still run as before.
 

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
+import { dspTestsModule } from '../test-files/build';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const ROOT = here('../../../..');
@@ -127,7 +128,7 @@ function controller(socketPath: string): Plugin {
 export default defineConfig({
   root: here('.'),
   base: './',
-  plugins: [solid(), controller(process.env.DIGI_LIVE_SOCKET ?? '')],
+  plugins: [solid(), dspTestsModule(), controller(process.env.DIGI_LIVE_SOCKET ?? '')],
   resolve: {
     alias: [
       { find: '@tauri-apps/api/core', replacement: here('./live-tauri.ts') },

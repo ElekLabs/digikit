@@ -8,6 +8,7 @@ fn row(moving_db: f64, rest_db: f64) -> Row {
         device: "d".into(),
         knob: "k".into(),
         knob_index: 0,
+        case_index: 0,
         stepped: false,
         pitch: false,
         stimulus: "s".into(),

@@ -29,6 +29,7 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/signal",
+            "@digi/dsp-test",
             "control-client"
           ]
         },
@@ -41,7 +42,9 @@
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/devices/calibration/**/*",
         "{workspaceRoot}/modules/*/*/*/calibration.toml",
-        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts"
+        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/sdk/templates/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/modules/*/tests/dsp/*.dsp.ts"
       ],
       "outputs": ["{projectRoot}/ui/dist"]
     },
@@ -195,6 +198,7 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/signal",
+            "@digi/dsp-test",
             "control-client"
           ]
         },

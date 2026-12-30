@@ -21,20 +21,46 @@ export class Bound {
 
   /** Parameters that no stock measurement stands behind the bound for. They are still judged. */
   noReference(...parameters: string[]): Bound {
+    if (!movesKnob(this.data.check))
+      throw new Error(`noReference() applies to ${MOVING.join(', ')}, not to ${this.data.check}.`);
     return this.with({ noReference: [...(this.data.noReference ?? []), ...parameters] });
   }
 
   /** A module, or one of its parameters, that the bound does not apply to, and why. */
   except(module: string, reason: string, parameter?: string): Bound {
     if (!reason.trim()) throw new Error(`An exception of ${this.data.check} needs a reason.`);
+    if (parameter && !movesKnob(this.data.check))
+      throw new Error(`${this.data.check} is of the whole module: leave the parameter out of except().`);
     const exception: Exception = { module, ...(parameter ? { parameter } : {}), reason };
     return this.with({ exempt: [...(this.data.exempt ?? []), exception] });
   }
 
   /** Passes also when the value is this share of the signal or less, such as '10 %'. */
   orShareUnder(value: string): Bound {
+    if (this.data.check !== 'dc') throw new Error(`orShareUnder() applies to dc, not to ${this.data.check}.`);
     return this.with({ minShare: share(value) });
   }
+}
+
+/** The measures of a knob while it moves; the others are of the module. */
+const MOVING: readonly Measure[] = ['dropout', 'click', 'zipper'];
+const movesKnob = (check: Measure) => MOVING.includes(check);
+
+/** The bounds of one case: at least one, each measure once, and only those that the case measures. */
+export function bounds(of: 'check' | 'move', expect: Expect[]): Expect[] {
+  if (!expect.length) throw new Error('expect() needs at least one bound.');
+  const seen = new Set<Measure>();
+  for (const { check } of expect) {
+    if (movesKnob(check) !== (of === 'move'))
+      throw new Error(
+        of === 'move'
+          ? `${check} is of the whole module: put it in check(module).expect().`
+          : `${check} needs a knob that moves: put it in play(...).move(...).expect().`,
+      );
+    if (seen.has(check)) throw new Error(`expect() has two bounds for ${check}.`);
+    seen.add(check);
+  }
+  return expect;
 }
 
 function count(value: number, what: string): number {
@@ -85,8 +111,8 @@ export const zipper = () => ({
 
 const atLevel =
   (level: Level) =>
-  (...bounds: Bound[]): Expect[] =>
-    bounds.map((b) => ({ ...b.data, level }));
+  (...listed: Bound[]): Expect[] =>
+    listed.map((b) => ({ ...b.data, level }));
 
 export const safe = atLevel('Safe');
 export const clean = atLevel('Clean');

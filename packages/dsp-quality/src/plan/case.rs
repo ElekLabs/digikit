@@ -22,6 +22,9 @@ pub(crate) enum Case {
 pub(crate) struct MoveCase {
     pub(crate) parameter: String,
     pub(crate) play: Vec<Sound>,
+    /// The fixed values of the first parameters, in declared order; empty when all keep their default.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) values: Vec<f64>,
     pub(crate) course: Vec<Segment>,
     /// Seconds between the notes of a sound that dies away.
     pub(crate) retrigger: f64,

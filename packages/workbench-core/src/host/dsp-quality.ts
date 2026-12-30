@@ -49,8 +49,10 @@ export interface DspBaselineProgress {
 
 /** The DSP baseline of modules. A result is the JSON of `dk.dsp-baseline/1`. */
 export interface DspBaselineHost {
-  /** The last stored result of the module; `outdated` when the module's sources changed since. */
-  load(module: string): Promise<{ json: string; outdated: boolean } | null>;
+  /** The last stored result of the module. */
+  load(module: string): Promise<string | null>;
+  /** The digest that a run of these plans would store now; a result with another one is outdated. */
+  digest(module: string, plans: TestPlan[]): Promise<string | null>;
   /** What the test files may ask about the module, for each device of a run. */
   declare(module: string, quick: boolean): Promise<Declaration[]>;
   /** Plays and measures the plans. Rejects with `cancelled` after `cancel`. */

@@ -20,11 +20,11 @@ export interface Declaration {
   kind: 'effect' | 'machine';
   playsSamples: boolean;
   parameters: Parameter[];
-  /** The module's folder, where its test files are. */
-  dir?: string;
+  /** The module's folder in this repository, where its test files are; absent for a module from elsewhere. */
+  folder?: string;
 }
 
-export interface Module extends Omit<Declaration, 'module' | 'dir' | 'parameters'> {
+export interface Module extends Omit<Declaration, 'module' | 'folder' | 'parameters'> {
   id: string;
   parameters: Parameter[];
   /** The parameter with this name, as declared or as on the screen; any case. */
@@ -32,7 +32,7 @@ export interface Module extends Omit<Declaration, 'module' | 'dir' | 'parameters
 }
 
 export function moduleOf(declared: Declaration): Module {
-  const { module, dir: _dir, ...rest } = declared;
+  const { module, folder: _folder, ...rest } = declared;
   return {
     ...rest,
     id: module,

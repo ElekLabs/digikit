@@ -9,6 +9,7 @@
     "tests",
     "baseline.dsp.ts",
     "../../modules/*/*/*/tests/dsp/*.dsp.ts",
+    "../../sdk/templates/*/tests/dsp/*.dsp.ts",
     "../../tests/fixtures/modules/*/tests/dsp/*.dsp.ts"
   ]
 }

@@ -28,6 +28,8 @@ pub struct TestPlan {
     pub(crate) module: String,
     pub(crate) device: String,
     pub(crate) quick: bool,
+    /// The plan of the baseline: it alone gives the levels. Another test passes or fails by itself.
+    pub(crate) baseline: bool,
     pub(crate) cases: Vec<Case>,
 }
 

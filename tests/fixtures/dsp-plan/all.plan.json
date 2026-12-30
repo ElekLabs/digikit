@@ -5,6 +5,7 @@
     "module": "test/all",
     "device": "dn2",
     "quick": false,
+    "baseline": false,
     "cases": [
       {
         "kind": "check",
@@ -149,7 +150,9 @@
             "atMost": -30,
             "limit": "-30 dB",
             "provisional": true,
-            "noReference": ["START"],
+            "noReference": [
+              "START"
+            ],
             "exempt": [
               {
                 "module": "test/all",
@@ -174,6 +177,68 @@
         ]
       },
       {
+        "kind": "move",
+        "parameter": "Tone",
+        "play": [
+          {
+            "kind": "chord"
+          }
+        ],
+        "values": [
+          1,
+          2
+        ],
+        "course": [
+          {
+            "kind": "hold",
+            "at": 0,
+            "seconds": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.5
+          },
+          {
+            "kind": "hold",
+            "at": 0,
+            "seconds": 0.062
+          },
+          {
+            "kind": "jump",
+            "from": 0,
+            "to": 1,
+            "settle": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.438
+          },
+          {
+            "kind": "hold",
+            "at": 1,
+            "seconds": 0.062
+          },
+          {
+            "kind": "hold",
+            "at": 0.5,
+            "seconds": 0.25
+          },
+          {
+            "kind": "rest",
+            "seconds": 0.438
+          }
+        ],
+        "retrigger": 0.25,
+        "expect": [
+          {
+            "check": "click",
+            "atMost": -30,
+            "limit": "-30 dB",
+            "level": "Smooth"
+          }
+        ]
+      },
+      {
         "kind": "play",
         "name": "a fixed value",
         "play": {
@@ -181,7 +246,10 @@
           "hz": 440,
           "amp": 0.5
         },
-        "values": [1, 2],
+        "values": [
+          1,
+          2
+        ],
         "seconds": 1,
         "checks": [
           {
@@ -201,7 +269,10 @@
             "kind": "peak",
             "min": 0.45,
             "max": 0.55,
-            "blocks": [300, 1500]
+            "blocks": [
+              300,
+              1500
+            ]
           }
         ]
       }

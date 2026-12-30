@@ -3,11 +3,12 @@ import type { DspBaselineHost } from '@digi/workbench-core/host/dsp-quality.ts';
 import { createBaselineRuns } from '../../src/dsp/baseline-runs';
 
 const result = (version: string) =>
-  JSON.stringify({ schema: 'dk.dsp-baseline/1', reports: [{ module: 'a/b', version }] });
+  JSON.stringify({ schema: 'dk.dsp-baseline/1', reports: [{ module: 'a/b', version, digest: 'then', quick: true }] });
 
 test('a file is shown under its name until it is closed, then the stored result returns', async () => {
   const port: DspBaselineHost = {
-    load: async () => ({ json: result('stored'), outdated: true }),
+    load: async () => result('stored'),
+    digest: async () => 'now',
     declare: async () => [],
     run: async () => result('run'),
     cancel: async () => {},
@@ -29,4 +30,29 @@ test('a file is shown under its name until it is closed, then the stored result 
   expect(shown()).toEqual(['file', 'old.json', false]);
   await runs.closeFile('a/b');
   expect(shown()).toEqual(['stored', undefined, true]);
+});
+
+test('a stored result is outdated when the plans of its kind of run give another digest', async () => {
+  let stamp = 'then';
+  const asked: boolean[] = [];
+  const port: DspBaselineHost = {
+    load: async () => result('stored'),
+    digest: async () => stamp,
+    declare: async (_, quick) => (asked.push(quick), []),
+    run: async () => result('run'),
+    cancel: async () => {},
+    open: async () => null,
+    export: async () => null,
+  };
+  const runs = createBaselineRuns(
+    port,
+    () => ({ theme: 'digikit', palette: 'lavender' }),
+    () => [],
+  );
+  await runs.load('a/b');
+  expect(runs.result('a/b')?.outdated).toBe(false);
+  stamp = 'now';
+  await runs.load('a/b');
+  expect(runs.result('a/b')?.outdated).toBe(true);
+  expect(asked).toEqual([true, true]);
 });

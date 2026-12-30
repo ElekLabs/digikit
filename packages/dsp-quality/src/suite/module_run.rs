@@ -2,7 +2,9 @@
 
 use std::time::Instant;
 
-use super::{BaselineOptions, assemble, conformance, declare, module_plays, stamp};
+use super::{
+    BaselineOptions, assemble, conformance, declare, fixed_play, module_tests::ModuleTests, stamp,
+};
 use crate::{
     QualityModule,
     control::Control,
@@ -40,23 +42,25 @@ fn motion_plan<'a>(
     }
 }
 
-/// The movements that the plans ask of `module` on `device`: an error without a plan for it.
+/// The movements that the baseline asks of `module` on `device`: an error without its plan.
 fn moves(plans: &[TestPlan], module: &str, device: &str) -> Result<Vec<MoveCase>, String> {
-    let mine: Vec<_> = plans
+    let plan = plans
         .iter()
-        .filter(|plan| plan.module == module && plan.device == device)
-        .collect();
-    if mine.is_empty() {
-        return Err(format!("No test plan for {module} on {device}."));
+        .find(|plan| plan.baseline && plan.module == module && plan.device == device)
+        .ok_or_else(|| format!("No baseline plan for {module} on {device}."))?;
+    let mut moves = Vec::new();
+    for case in &plan.cases {
+        match case {
+            Case::Move(case) => moves.push(case.clone()),
+            Case::Check { .. } => {}
+            Case::Play(_) => {
+                return Err(
+                    "The baseline has a play with fixed values, which gives no level.".into(),
+                );
+            }
+        }
     }
-    Ok(mine
-        .iter()
-        .flat_map(|plan| &plan.cases)
-        .filter_map(|case| match case {
-            Case::Move(case) => Some(case.clone()),
-            _ => None,
-        })
-        .collect())
+    Ok(moves)
 }
 
 pub(super) fn run(
@@ -68,10 +72,10 @@ pub(super) fn run(
     let started = Instant::now();
     let id = module.id().to_string();
     // before the run: a change while it goes on makes the result outdated
-    let digest = stamp::of(module)?;
+    let digest = stamp::of(module, plans)?;
     let devices = declare::devices(module, options.quick);
     let mine = || plans.iter().filter(|plan| plan.module == id);
-    let expectations = Expectations::of_plans(mine())?;
+    let expectations = Expectations::of_plans(mine().filter(|plan| plan.baseline))?;
     let moved: Vec<Vec<MoveCase>> = devices
         .iter()
         .map(|device| moves(plans, &id, device))
@@ -79,6 +83,8 @@ pub(super) fn run(
     let (mut measurements, mut sources): (Vec<Measurement>, Vec<Source>) = Default::default();
     let mut subjects: Vec<(String, &[MoveCase], Box<dyn Subject>)> = Vec::new();
     let mut not_run = Vec::new();
+    // why the first device did not run
+    let mut first_failed = String::new();
     if devices.is_empty() {
         not_run.push(format!("{id} supports no device that the rig has."));
     }
@@ -119,13 +125,37 @@ pub(super) fn run(
                 }
                 subjects.push((device.clone(), moved, subject));
             }
-            Err(error) => not_run.push(format!("{id} on {device}: {error}")),
+            Err(error) => {
+                let why = format!("{id} on {device}: {error}");
+                if Some(device) == devices.first() {
+                    first_failed.clone_from(&why);
+                }
+                not_run.push(why);
+            }
         }
     }
-    let tests = devices
-        .first()
-        .map(|device| module_plays::run(module, device, mine()))
-        .unwrap_or_default();
+    let mut tests = Vec::new();
+    if let Some(device) = devices.first() {
+        let measured: Vec<Measurement> = measurements
+            .iter()
+            .filter(|m| &m.device == device)
+            .cloned()
+            .collect();
+        let subject = subjects.iter().find(|(loaded, ..)| loaded == device);
+        tests = ModuleTests {
+            module: &id,
+            device,
+            subject: subject
+                .map(|(_, _, subject)| subject.as_ref())
+                .ok_or(first_failed.as_str()),
+            measured: &measured,
+            play: &|case| fixed_play::run(module, device, case),
+            path: options.path,
+            threads: options.jobs,
+            control,
+        }
+        .run(mine())?;
+    }
     control.check()?;
     let header = assemble::Header {
         module: id.clone(),
@@ -158,4 +188,30 @@ pub(super) fn run(
             }
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::moves;
+    use crate::plan::read_plans;
+
+    fn plan(baseline: bool, parameter: &str) -> String {
+        format!(
+            r#"{{"schema":"dk.dsp-plan/1","name":"T","module":"a/b","device":"dn2","quick":true,"baseline":{baseline},
+                "cases":[{{"kind":"move","parameter":"{parameter}","play":[],"course":[],"retrigger":0.25,"expect":[]}}]}}"#
+        )
+    }
+
+    #[test]
+    fn the_levels_come_from_the_movements_of_the_baseline_alone() {
+        let plans =
+            read_plans(format!("[{},{}]", plan(false, "own"), plan(true, "base")).as_bytes());
+        let found = moves(&plans.unwrap(), "a/b", "dn2").unwrap();
+        assert_eq!(
+            found.iter().map(|m| &m.parameter).collect::<Vec<_>>(),
+            ["base"]
+        );
+        let own = read_plans(format!("[{}]", plan(false, "own")).as_bytes()).unwrap();
+        assert!(moves(&own, "a/b", "dn2").is_err());
+    }
 }

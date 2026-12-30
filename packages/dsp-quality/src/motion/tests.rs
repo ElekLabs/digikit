@@ -4,7 +4,7 @@ use super::{
     course::{BLOCK, Course, Motion},
     path::ParameterPath,
     row::{Row, of_channels},
-    run::{Plan, run},
+    run::{Plan, run, take},
 };
 use crate::{
     control::Control,
@@ -17,7 +17,7 @@ use crate::{
 static CONTROL: Control = Control::new();
 
 /// A course with each kind of movement, on the times of the baseline.
-pub(super) fn segments(wiggle: bool) -> Vec<Segment> {
+pub(crate) fn segments(wiggle: bool) -> Vec<Segment> {
     use Segment::{Hold, Jump, Rest, Sweep, Wiggle};
     let hold = |at, seconds| Hold { at, seconds };
     let rest = |seconds| Rest { seconds };
@@ -58,7 +58,7 @@ pub(super) fn continuous(wiggle: bool) -> Course {
     Course::of(&segments(wiggle)).unwrap()
 }
 
-fn knob(name: &str) -> Knob {
+pub(crate) fn knob(name: &str) -> Knob {
     Knob {
         name: name.into(),
         short: None,
@@ -121,6 +121,7 @@ fn row(module: &str, knob: &str, click: f64, rest: f64) -> Row {
         device: "d".into(),
         knob: knob.into(),
         knob_index: 0,
+        case_index: 0,
         stepped: false,
         pitch: false,
         stimulus: "s".into(),
@@ -147,7 +148,7 @@ fn a_knob_with_no_effect_on_a_sound_is_not_judged() {
 }
 
 /// A stereo sine whose right channel follows the "gain" knob in steps of a block; the other knob does nothing.
-struct Fake(Vec<Knob>);
+pub(crate) struct Fake(pub(crate) Vec<Knob>);
 
 impl Subject for Fake {
     fn kind(&self) -> Kind {
@@ -187,6 +188,7 @@ fn rows_judge_every_knob_on_every_channel() {
         .map(|parameter| MoveCase {
             parameter: parameter.into(),
             play: vec![Sound::Chord],
+            values: Vec::new(),
             course: segments(true),
             retrigger: 0.25,
             expect: Vec::new(),
@@ -213,6 +215,36 @@ fn rows_judge_every_knob_on_every_channel() {
     assert_eq!(
         of("nothing", Motion::Jump).unjudged(),
         Some("no effect on this sound")
+    );
+}
+
+#[test]
+fn a_take_is_rendered_again_from_its_own_case() {
+    let fake = Fake(vec![knob("gain"), knob("nothing")]);
+    // two cases of one knob: the second moves it back and forth
+    let case = |wiggle| MoveCase {
+        parameter: "gain".into(),
+        play: vec![Sound::Chord],
+        values: vec![0.0, 256.0],
+        course: segments(wiggle),
+        retrigger: 0.25,
+        expect: Vec::new(),
+    };
+    let moves = [case(false), case(true)];
+    let plan = Plan {
+        module: "m",
+        device: "d",
+        path: ParameterPath::Raw,
+        moves: &moves,
+        threads: 1,
+        control: &CONTROL,
+    };
+    let rows = run(&fake, &plan).unwrap();
+    let wiggle = rows.iter().find(|r| r.kind == Motion::Wiggle).unwrap();
+    let again = take(&fake, &plan, wiggle).unwrap();
+    assert_eq!(
+        again.recording.channels[0].len(),
+        Course::of(&moves[1].course).unwrap().blocks() * BLOCK
     );
 }
 

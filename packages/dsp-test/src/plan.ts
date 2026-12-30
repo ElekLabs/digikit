@@ -10,6 +10,8 @@ export interface TestPlan {
   module: string;
   device: string;
   quick: boolean;
+  /** The plan of the baseline: it alone gives the levels. Another test passes or fails by itself. */
+  baseline: boolean;
   cases: Case[];
 }
 
@@ -26,6 +28,8 @@ export interface MoveCase {
   kind: 'move';
   parameter: string;
   play: Sound[];
+  /** The fixed values of the first parameters, in declared order; absent when all keep their default. */
+  values?: number[];
   course: Segment[];
   /** Seconds between the notes of a sound that dies away. */
   retrigger: number;

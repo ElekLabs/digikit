@@ -1,8 +1,8 @@
 // What a test file is: a name and a list of checks and plays, made for one module.
-import { BLOCKS_PER_SECOND, type OutputCheck } from './check.ts';
+import { BLOCKS_PER_SECOND, bounds, type OutputCheck } from './check.ts';
 import type { Module, Parameter } from './module.ts';
 import { courseOf, TIMING, type Movement } from './movement.ts';
-import type { Case, Expect, Sound } from './plan.ts';
+import type { Case, Expect, SignalCheck, Sound } from './plan.ts';
 import { seconds } from './units.ts';
 
 export interface TestContext {
@@ -29,66 +29,80 @@ const listed = (toCase: Listed['toCase']): Listed => ({ toCase });
 
 /** Checks that move no knob. */
 export const check = (_module: Module) => ({
-  expect: (...expect: Expect[]): Listed => listed(() => ({ kind: 'check', expect })),
+  expect(...expect: Expect[]): Listed {
+    const checked = bounds('check', expect);
+    return listed(() => ({ kind: 'check', expect: checked }));
+  },
 });
 
 interface Moving {
   expect(...expect: Expect[]): Listed;
 }
 
-interface Playing {
-  expect(...checks: OutputCheck[]): Playing & Listed;
-  named(name: string): Playing & Listed;
+interface Playing extends Listed {
+  expect(...checks: OutputCheck[]): Playing;
+  named(name: string): Playing;
 }
 
+/** The sounds of a case and what is set for them. Each step makes a new one, so that two cases can start from one. */
 class Play {
   private readonly sounds: Sound[];
-  private readonly values = new Map<string, number>();
-  private length: number | undefined;
+  private readonly values: ReadonlyMap<string, number>;
+  private readonly length: number | undefined;
 
-  constructor(sounds: Sound[]) {
+  constructor(sounds: Sound[], values: ReadonlyMap<string, number> = new Map(), length?: number) {
     this.sounds = sounds;
+    this.values = values;
+    this.length = length;
   }
 
-  /** The parameter moves while each sound plays. */
+  /** The parameter moves while each sound plays; the parameters that are set keep their values. */
   move(parameter: Parameter, ...movements: Movement[]): Moving {
+    if (this.length !== undefined) throw new Error('Leave for() out of a move(): the movements give the length.');
+    if (this.values.has(parameter.name)) throw new Error(`${parameter.name} moves: do not set() it too.`);
     const course = courseOf(movements, parameter.stepped);
     return {
-      expect: (...expect) =>
-        listed(() => ({
-          kind: 'move',
-          parameter: parameter.name,
-          play: this.sounds,
-          course,
-          retrigger: TIMING.retrigger,
-          expect,
-        })),
+      expect: (...expect) => {
+        const checked = bounds('move', expect);
+        return listed((module) => {
+          const values = this.fixed(module);
+          return {
+            kind: 'move',
+            parameter: parameter.name,
+            play: this.sounds,
+            ...(values.length ? { values } : {}),
+            course,
+            retrigger: TIMING.retrigger,
+            expect: checked,
+          };
+        });
+      },
     };
   }
 
   /** A fixed value. */
-  set(parameter: Parameter, value: number): this {
+  set(parameter: Parameter, value: number): Play {
     if (!(value >= parameter.min && value <= parameter.max))
       throw new Error(`${value} is outside ${parameter.name}: ${parameter.min} to ${parameter.max}.`);
-    this.values.set(parameter.name, value);
-    return this;
+    if (this.values.has(parameter.name)) throw new Error(`${parameter.name} is set() twice.`);
+    return new Play(this.sounds, new Map(this.values).set(parameter.name, value), this.length);
   }
 
-  /** The length of the play, such as '1 s'. */
-  for(time: string): this {
-    this.length = Math.round(seconds(time) * BLOCKS_PER_SECOND);
-    return this;
+  /** The length of a play with fixed values, such as '1 s'. */
+  for(time: string): Play {
+    if (this.length !== undefined) throw new Error('for() is given twice.');
+    return new Play(this.sounds, this.values, Math.round(seconds(time) * BLOCKS_PER_SECOND));
   }
 
-  expect(...checks: OutputCheck[]): Playing & Listed {
+  expect(...checks: OutputCheck[]): Playing {
     const [sound, ...more] = this.sounds;
     if (!sound || more.length) throw new Error('A play with fixed values takes one sound.');
+    if (sound.kind !== 'sine') throw new Error('A play with fixed values takes a sine.');
     const blocks = this.length;
     if (!blocks) throw new Error("A play with fixed values needs a length: for('1 s').");
-    const built = checks.map((c) => c.build(blocks));
-    const made = (name: string): Playing & Listed => ({
-      expect: (...next) => this.expect(...checks, ...next),
-      named: made,
+    const playing = (name: string, built: SignalCheck[]): Playing => ({
+      expect: (...next) => playing(name, [...built, ...build(next)]),
+      named: (next) => playing(next, built),
       toCase: (module) => ({
         kind: 'play',
         name,
@@ -98,7 +112,11 @@ class Play {
         checks: built,
       }),
     });
-    return made('play');
+    const build = (added: OutputCheck[]) => {
+      if (!added.length) throw new Error('expect() needs at least one check.');
+      return added.map((c) => c.build(blocks));
+    };
+    return playing('play', build(checks));
   }
 
   /** The values of the parameters up to the last one set; those before it that are not set keep their default. */
@@ -108,7 +126,7 @@ class Play {
   }
 }
 
-/** Play sounds: with `move` a parameter moves during each, with `set` one sound plays with fixed values. */
+/** Play sounds: with `move` a parameter moves during each, with `set` and `for` one sound plays with fixed values. */
 export const play = (...sounds: Sound[]): Play => {
   if (!sounds.length) throw new Error('play() needs a sound.');
   return new Play(sounds);

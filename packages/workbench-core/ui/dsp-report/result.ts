@@ -39,13 +39,14 @@ export interface Plot {
   players: { label: string; src: string }[];
 }
 
-/** One play of a module's own test file. */
+/** One case of a module's own test file. It belongs to no level. */
 export interface TestResult {
   test: string;
   name: string;
   device: string;
-  passed: boolean;
-  failures: string[];
+  status: 'pass' | 'fail' | 'notJudged';
+  /** Why it failed or was not judged. */
+  notes: string[];
 }
 
 export interface Report {

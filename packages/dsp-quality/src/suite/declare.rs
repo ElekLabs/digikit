@@ -1,6 +1,6 @@
 //! What a test file may ask about a module: for each device of a run, its knobs as the rig reads them.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -15,8 +15,10 @@ pub struct Declaration {
     kind: &'static str,
     plays_samples: bool,
     parameters: Vec<Parameter>,
-    /// The module's folder, where its test files are.
-    dir: PathBuf,
+    /// The module's folder in the repository at `root`, with `/`: where its test files are. A module from elsewhere has
+    /// none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -37,7 +39,7 @@ pub(super) fn devices(module: &QualityModule, quick: bool) -> &[String] {
     &all[..if quick { all.len().min(1) } else { all.len() }]
 }
 
-fn declaration(module: &QualityModule, device: &str) -> Declaration {
+fn declaration(root: &Path, module: &QualityModule, device: &str) -> Declaration {
     // a module that does not load has no knobs here; the run says why
     let loaded = subject::load(module, device).ok();
     Declaration {
@@ -64,7 +66,10 @@ fn declaration(module: &QualityModule, device: &str) -> Declaration {
                 pitch: knob.pitch(),
             })
             .collect(),
-        dir: module.dir().into(),
+        folder: module.dir().strip_prefix(root).ok().map(|folder| {
+            let parts: Vec<_> = folder.iter().map(|part| part.to_string_lossy()).collect();
+            parts.join("/")
+        }),
     }
 }
 
@@ -76,7 +81,7 @@ pub fn declare(root: &Path, ids: &[String], quick: bool) -> Result<Vec<Declarati
         .flat_map(|module| {
             devices(module, quick)
                 .iter()
-                .map(|device| declaration(module, device))
+                .map(|device| declaration(root, module, device))
         })
         .collect())
 }
@@ -98,6 +103,6 @@ pub fn stock() -> Declaration {
             stepped: false,
             pitch: false,
         }],
-        dir: PathBuf::new(),
+        folder: None,
     }
 }

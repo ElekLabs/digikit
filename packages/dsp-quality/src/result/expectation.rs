@@ -124,35 +124,39 @@ pub(crate) struct Expectations {
 }
 
 impl Expectations {
-    /// The bounds of the plans of one module, one for each measure: an error when two cases state different ones.
+    /// The bounds of the cases of `plans`: an error when two cases state different ones for a measure.
     pub(crate) fn of_plans<'a>(
         plans: impl IntoIterator<Item = &'a TestPlan>,
     ) -> Result<Self, String> {
-        let mut held: Vec<Expect> = Vec::new();
         let cases = plans.into_iter().flat_map(|plan| &plan.cases);
-        for case in cases {
-            let expect = match case {
-                Case::Check { expect } => expect,
-                Case::Move(case) => &case.expect,
-                Case::Play(_) => continue,
-            };
-            for next in expect {
-                match held.iter().find(|e| e.check == next.check) {
-                    None => held.push(next.clone()),
-                    Some(first) if first == next => {}
-                    Some(first) => {
-                        return Err(format!(
-                            "Two bounds for {}: {} and {}.",
-                            of_measure(next.check).0,
-                            first.limit,
-                            next.limit
-                        ));
-                    }
+        Self::of_bounds(cases.flat_map(|case| match case {
+            Case::Check { expect } => expect.as_slice(),
+            Case::Move(case) => &case.expect,
+            Case::Play(_) => &[],
+        }))
+    }
+
+    /// One bound for each measure of `bounds`.
+    pub(crate) fn of_bounds<'a>(
+        bounds: impl IntoIterator<Item = &'a Expect>,
+    ) -> Result<Self, String> {
+        let mut held: Vec<&Expect> = Vec::new();
+        for next in bounds {
+            match held.iter().find(|e| e.check == next.check) {
+                None => held.push(next),
+                Some(&first) if first == next => {}
+                Some(first) => {
+                    return Err(format!(
+                        "Two bounds for {}: {} and {}.",
+                        of_measure(next.check).0,
+                        first.limit,
+                        next.limit
+                    ));
                 }
             }
         }
         Ok(Self {
-            expectations: held.iter().map(Expectation::of).collect(),
+            expectations: held.into_iter().map(Expectation::of).collect(),
         })
     }
 

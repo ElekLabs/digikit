@@ -96,9 +96,11 @@ export default function ReportView(props: {
             <For each={tests()}>
               {(test) => (
                 <li>
-                  <StatusBadge status={test.passed ? 'pass' : 'fail'} />
+                  <StatusBadge status={test.status} />
                   <span>{test.name}</span>
-                  <span>{test.failures.join('; ')}</span>
+                  <span>
+                    <For each={test.notes}>{(note) => <div>{note}</div>}</For>
+                  </span>
                   <small>
                     {test.test}, {test.device}
                   </small>
