@@ -79,10 +79,6 @@
   overflow-wrap: anywhere;
   color: var(--ink-2);
 }
-.mt-cell.rests {
-  border-color: var(--action);
-  background: transparent;
-}
 .mt-old {
   opacity: 0.45;
 }

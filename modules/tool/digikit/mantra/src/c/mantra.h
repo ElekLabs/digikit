@@ -55,6 +55,9 @@ int32_t mantra_freeze(uint32_t track);
 /* The length in steps of a voice track; 0 for a bad track or when unknown. */
 uint32_t mantra_voice_track_length(uint32_t track);
 
+/* 1 and the trigs of a voice track that are not muted; 0 for a bad track or when unknown. */
+int mantra_voice_track_trigs(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES]);
+
 /* The device's voice tracks, at most 16. */
 uint32_t mantra_voice_track_count(void);
 

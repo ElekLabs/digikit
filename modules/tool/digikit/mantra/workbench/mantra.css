@@ -107,7 +107,7 @@
   flex: none;
 }
 
-/* steps: a cell is lit when the step plays */
+/* steps: a cell is filled when the step plays, an outline when its trig rests, and dark with no trig */
 .mt-cells {
   flex: none;
   display: inline-flex;
@@ -128,6 +128,10 @@
 .mt-cell.on {
   border-color: var(--action);
   background: var(--action);
+}
+.mt-cell.rests {
+  border-color: var(--action);
+  background: transparent;
 }
 /* as wide as the strip of 16 steps (four beats of 23px and three gaps), so that a shorter track starts at the same place as the others */
 .mt-cells.small {

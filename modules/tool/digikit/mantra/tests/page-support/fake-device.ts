@@ -1,7 +1,7 @@
 // A fake Mantra device for the store tests: the service, a test clock and the record of calls.
 import type { QueryError } from '@digi/module-ui';
 import type { Clock } from '../../workbench/clock';
-import type { GetGeneratorReply, GetParamReply, GetStateReply, GetTracksReply, Param, PreviewReply, SetTrackReply, Track } from '../../workbench/gen/mantra_pb.js';
+import type { GetGeneratorReply, GetParamReply, GetStateReply, GetTracksReply, GetTrigsReply, Param, PreviewReply, SetTrackReply, Track } from '../../workbench/gen/mantra_pb.js';
 import type { MantraService } from '../../workbench/mantra-store';
 
 export const generators = [
@@ -31,6 +31,13 @@ export const generators = [
 
 /** A reply or message as the store reads it: the fields it uses, without the protobuf wrapper. */
 const msg = <T>(fields: object) => fields as unknown as T;
+
+/** A 16-byte mask with the bits of `steps` (counted from 1) set. */
+export function maskOf(...steps: number[]): Uint8Array {
+  const mask = new Uint8Array(16);
+  for (const step of steps) mask[(step - 1) >> 3]! |= 1 << ((step - 1) & 7);
+  return mask;
+}
 
 export function track(n: number, over: Partial<Track> = {}): Track {
   return msg<Track>({ track: n, on: false, generator: 'alpha', gone: false, values: [4, 0], revision: 1, ...over });
@@ -97,6 +104,10 @@ export class FakeDevice {
   pass = 3;
   heard = true;
   blocked = 0;
+  /** The trigs of each track. A track without an entry has a trig on every step; an empty array is unknown. */
+  trigs = new Map<number, Uint8Array>();
+  /** The picked steps of each active track in the state. */
+  stateMask = new Uint8Array(16).fill(0x55);
   /** A pending answer: `busy` the next n calls of a method, or a failure for the next call. */
   busy = new Map<string, number>();
   fail = new Map<string, QueryError>();
@@ -217,8 +228,12 @@ export class FakeDevice {
           blocked: this.blocked,
           driven: this.tracks
             .filter((t) => t.on && !t.gone && !((this.blocked >>> t.track) & 1))
-            .map((t) => ({ track: t.track, heard: this.heard, pass: this.pass, mask: new Uint8Array(16).fill(0x55), length: this.stateLength })),
+            .map((t) => ({ track: t.track, heard: this.heard, pass: this.pass, mask: this.stateMask, length: this.stateLength })),
         }),
+      ),
+    getTrigs: () =>
+      this.#call('getTrigs', {}, () =>
+        msg<GetTrigsReply>({ tracks: this.tracks.map((t) => ({ steps: this.trigs.get(t.track) ?? new Uint8Array(16).fill(0xff) })) }),
       ),
     preview: ({ track: n, passes }) =>
       this.#call('preview', { track: n, passes }, () =>

@@ -15,6 +15,8 @@ int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *reque
                          mantra_GetStateReply *reply);
 int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request,
                        mantra_PreviewReply *reply);
+int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *request,
+                         mantra_GetTrigsReply *reply);
 
 static dk_module_ctx *const ctx = (dk_module_ctx *)1;
 
@@ -324,6 +326,28 @@ static void get_state_lists_the_active_tracks_and_preview_gives_a_length_for_an_
     assert(mantra_preview(ctx, &request, &preview) == DK_E_RANGE);
 }
 
+static void get_trigs_gives_the_trigs_that_are_not_muted_of_every_track(void)
+{
+    begin();
+    trigs_state.trig[0] = 0x0f;
+    trigs_state.trig[15] = 0x80;
+    trigs_state.muted[0] = 0x02;
+    mantra_GetTrigsRequest request;
+    memset(&request, 0, sizeof request);
+    mantra_GetTrigsReply reply;
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_get_trigs(ctx, &request, &reply) == DK_OK && reply.tracks_count == TRACKS);
+    for (uint32_t t = 0; t < TRACKS; ++t)
+        assert(reply.tracks[t].steps_len == 16 && reply.tracks[t].steps[0] == 0x0d &&
+               reply.tracks[t].steps[15] == 0x80 && "also for a track that is off");
+    /* unknown now: no steps, not an empty pattern */
+    trigs_result = DK_E_BUSY;
+    memset(&reply, 0, sizeof reply);
+    assert(mantra_get_trigs(ctx, &request, &reply) == DK_OK && reply.tracks_count == TRACKS);
+    for (uint32_t t = 0; t < TRACKS; ++t)
+        assert(reply.tracks[t].steps_len == 0);
+}
+
 int main(void)
 {
     get_tracks_pages_by_eight_with_the_revision_and_the_first_track_of_the_next_page();
@@ -336,5 +360,6 @@ int main(void)
     a_short_value_list_keeps_the_values_the_track_stored_for_that_generator();
     a_request_with_no_generator_only_turns_the_track_on_or_off();
     get_state_lists_the_active_tracks_and_preview_gives_a_length_for_an_off_track();
+    get_trigs_gives_the_trigs_that_are_not_muted_of_every_track();
     return 0;
 }
