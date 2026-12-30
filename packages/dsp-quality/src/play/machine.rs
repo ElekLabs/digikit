@@ -62,7 +62,8 @@ impl Machine<'_> {
             let lead = if starts { delay } else { 0 };
             for n in 0..step.blocks + lead {
                 if let Some(each) = &step.each {
-                    set_each(&mut rig, spec, step, n.min(each.values.len() - 1))?;
+                    // a value acts on what comes out in its call, also after the blocks before a note
+                    set_each(&mut rig, spec, step, n.saturating_sub(lead).min(each.values.len() - 1))?;
                 }
                 let block = rig.block(false, &extra)?;
                 let odd = right.then(|| rig.odd_block()).transpose()?;

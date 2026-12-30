@@ -22,6 +22,7 @@ export {
   instructions,
   level,
   matches,
+  type OutputCheck,
   peak,
   pitch,
   playhead,

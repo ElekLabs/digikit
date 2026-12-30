@@ -80,6 +80,9 @@ pub(crate) struct Param {
     pub(crate) hi: u32,
     pub(crate) default: u32,
     pub(crate) stock: bool,
+    /// Of a parameter on the stock TUNE knob: the voice reads this knob, which holds the neutral word, and the stock
+    /// tune is folded into the note.
+    pub(crate) voice_knob: Option<u32>,
     pub(crate) latched_word: Option<u32>,
 }
 
@@ -173,6 +176,7 @@ struct GalleryParam {
     max: u32,
     default: u32,
     latched_word: Option<u32>,
+    template: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -195,6 +199,10 @@ struct Adapter {
 #[derive(Deserialize)]
 struct MachineAdapter {
     voice_unit: Layout,
+    tune_slot: Option<u32>,
+    /// The knob position of parameter n of a machine.
+    #[serde(default)]
+    param_slots: Vec<u32>,
 }
 
 #[derive(Deserialize)]
@@ -272,9 +280,10 @@ impl MachineSpec {
             return Ok(None);
         }
 
-        let (layout, frame) = device_layout(root, device)?;
+        let (adapter, frame) = device_layout(root, device)?;
+        let layout = adapter.voice_unit;
         let machine_type = machine_type(root, base, device, &manifest, machine_id, literal)?;
-        let params = machine_params(&dir, module, device, &manifest, machine_index)?;
+        let params = machine_params(&dir, module, device, &manifest, machine_index, &adapter)?;
         Ok(Some(Self {
             module: module.into(),
             device: device.into(),
@@ -293,6 +302,9 @@ impl MachineSpec {
         }))
     }
 }
+
+/// The row template of the stock TUNE knob (`DK_ROW_TUNE`).
+const TUNE_ROW: u32 = 202;
 
 fn machine_type(
     root: &Path,
@@ -345,6 +357,7 @@ fn machine_params(
     device: &str,
     manifest: &Manifest,
     index: usize,
+    adapter: &MachineAdapter,
 ) -> Result<Vec<Param>, String> {
     let path = dir.join("build/gen/gallery.json");
     let gallery: Gallery = serde_json::from_str(&read(&path)?)
@@ -397,7 +410,14 @@ fn machine_params(
                 params.iter().rev().find(|p| p.id == *id)
             });
             if let Some(p) = declared {
+                let on_tune = adapter.tune_slot == Some(knob) && p.template == Some(TUNE_ROW);
                 Some(Param {
+                    voice_knob: on_tune
+                        .then(|| {
+                            let nth = params.iter().position(|other| other.id == p.id)?;
+                            adapter.param_slots.get(nth).copied()
+                        })
+                        .flatten(),
                     id: p.id.clone(),
                     knob,
                     lo: p.min,
@@ -415,6 +435,7 @@ fn machine_params(
                     hi: 0x7f00,
                     default: 0x4000,
                     stock: true,
+                    voice_knob: None,
                     latched_word: None,
                 })
             } else {
@@ -424,7 +445,7 @@ fn machine_params(
         .collect())
 }
 
-fn device_layout(root: &Path, device: &str) -> Result<(Layout, Frame), String> {
+fn device_layout(root: &Path, device: &str) -> Result<(MachineAdapter, Frame), String> {
     let dir = root.join("devices");
     let paths = fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     for path in paths {
@@ -440,7 +461,7 @@ fn device_layout(root: &Path, device: &str) -> Result<(Layout, Frame), String> {
         let layout = doc.adapter.and_then(|adapter| adapter.machine);
         let frame = doc.modules.and_then(|modules| modules.frame);
         return match (layout, frame) {
-            (Some(layout), Some(frame)) => Ok((layout.voice_unit, frame)),
+            (Some(adapter), Some(frame)) => Ok((adapter, frame)),
             _ => Err(format!("{}: missing SHARC machine layout", path.display())),
         };
     }
