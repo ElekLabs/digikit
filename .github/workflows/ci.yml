@@ -499,12 +499,14 @@ jobs:
         if: matrix.part == 'rust'
         env:
           DIGI_REQUIRE_TOOLCHAINS: '1'
+          # the compile is most of this part: at the release opt-level it is longer than the longest shard
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
         run: |
           affected="$(pnpm --silent nx:pilot show projects --affected --base="$BASE" --json)"
           crates() { for c in "$@"; do if grep -qF "\"$c\"" <<< "$affected"; then printf -- '-p %s ' "$c"; fi; done; }
           tests="$(crates patchkit patchkit-tools)"
           whole="$(crates dkrt-input-keys dkrt-view-stack dkcontrols dkrt-focus)"
-          cargo_test() { node tools/nx/rust-env.mjs -- cargo nextest run "$@" --release --locked --offline --target-dir dist/cargo-tests; }
+          cargo_test() { node tools/nx/rust-env.mjs -- cargo nextest run "$@" --release --locked --offline --target-dir dist/cargo; }
           {
             if grep -q -- '-p patchkit ' <<< "$tests"; then
               pnpm nx:pilot run-many -t build-objects -p 'core/*,core/services/*' --output-style=static
