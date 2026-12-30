@@ -30,6 +30,12 @@ Status: agreed with Em 2026-12-30; the rule was changed 2026-12-31 after review.
 
 **Mac and Linux** build the same name (checked 2026-12-31): the objects built in the CI toolchain image (`tools/ci/local-objects.sh`), laid over a Mac checkout, pass `core-list check` with the names that the Mac's own objects gave. A change of the toolchain must be checked again.
 
-**Not built yet.** The Workbench keeps no copy of the old package, does not install services and package as one update with one restart, and does not offer to put the old ones back. A break between the services and the package leaves services that the old package refuses; installing again completes it.
+## The update step and the way back
+
+One step (`workbench-core` firmware/package-update.ts) for the Transfer page on the desktop and the site and for `wb transfer update`: ask the install rule (the package's planner); keep the old package and the card files that will be replaced; bring the card files (CardUpdate); write and verify the package; one restart. The boot selection is not written. A stop anywhere is completed by the same step: while the copy is there, a package that is on the card but not seen to start gets its restart. "Flash needed" changes nothing and leads to the firmware page with its reason.
+
+**The copy** is owned by `PackageBackup` (firmware/package-backup.ts), one value per device model in a BlobStore: the browser's IndexedDB `digikit-package-backup`, the desktop app's webview IndexedDB `digikit-desktop-package-backup`, for `wb` the folder `out/package-backup/` (`--backup-dir`). It is kept until the new package has started once. The first package that is kept stays. It is offered only on the same core. Two units of one model with the same core share it: the device gives no unit number.
+
+**The way back** (Put Old Package Back; `wb transfer update --back`) is offered when there is a copy and the device has no module support: the copied files, then the old package, one restart. The install rule is not asked, because that package ran on this core.
 
 **Not covered.** A package that needs a new function of the core still needs a flash.
