@@ -13,9 +13,9 @@ const CHECK_PROJECT = 'tools/gate/device-check-basic/project.json';
 export const guardRuns = (workspaceRoot) => {
   const project = JSON.parse(readFileSync(join(workspaceRoot, CHECK_PROJECT), 'utf8'));
   return new Set(
-    (project.targets.device.dependsOn ?? []).flatMap(({ projects, target }) =>
-      projects.map((name) => `${name}:${target}`),
-    ),
+    (project.targets.device.dependsOn ?? [])
+      .filter(({ target }) => target.startsWith('test-device')) // the smoke matrix is no device run
+      .flatMap(({ projects, target }) => projects.map((name) => `${name}:${target}`)),
   );
 };
 

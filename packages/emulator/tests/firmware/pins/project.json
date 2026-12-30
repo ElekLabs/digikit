@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-pins",
   "description": "DN2 PCM pins: every scenario in tests/scenarios/dn2.json.",
   "implicitDependencies": ["digi-coupled"],
@@ -49,7 +49,7 @@
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/sdk/proto/**/*.proto",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools/gate/pins" },
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/emulator/tests/firmware/pins" },
         "{workspaceRoot}/tools/control/digi_client.py",
         "{workspaceRoot}/tools/devtools/stablebin.py",
         "{workspaceRoot}/tools/emulator/dt2_sample_check.py",

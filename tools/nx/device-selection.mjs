@@ -4,6 +4,7 @@ import { dirname, matchesGlob } from 'node:path';
 import { leavesOf, ownerOf } from './device-owners.mjs';
 import { deviceOfLeaf } from './primary-device.mjs';
 import { classify, recordsOf } from './runtime-areas.mjs';
+import { gateTestTargets, levelNameOf } from './test-levels.mjs';
 import { isTestCode } from './test-source.mjs';
 
 const ownerOfTest = (path) => /^(.*)\/tests\//.exec(path)?.[1];
@@ -25,14 +26,16 @@ const deviceTests = (projects) =>
     ),
   );
 
-/** `{ tests: [{ project, file, dsp, targets, why }], basic: [why], conformance: [{ id, why }] }`, each why `{ rule, file }`. */
-export const selectDeviceTests = ({ projects, changed, areas, shared, primary, allDevices = false }) => {
+const E2E = gateTestTargets().filter((target) => levelNameOf('', target) === 'e2e'); // suites run whole
+/** `{ tests: [{ project, file, dsp, targets, why }], basic: [why], conformance, suites: [{ id, why }] }`, each why `{ rule, file }`. */
+export const selectDeviceTests = ({ projects, changed, areas, shared, parts = {}, primary, allDevices = false }) => {
   const tests = deviceTests(projects);
   const owners = [...new Set(tests.map((t) => ownerOfTest(t.path)).filter(Boolean))];
   owners.sort((a, b) => b.length - a.length); // the deepest owner first
   const picks = new Map(); // test -> { targets, why }
   const basic = [];
   const conformance = new Map();
+  const suites = new Map();
   const onPrimary = (target) => deviceOfLeaf(target) === primary;
   const pick = (rule, file, match) => {
     for (const test of tests.filter(match)) {
@@ -58,8 +61,10 @@ export const selectDeviceTests = ({ projects, changed, areas, shared, primary, a
       const id = `${module.name}:test-conformance`;
       conformance.set(id, [...(conformance.get(id) ?? []), { rule: 'conformance', file }]);
     }
-    const owner = owners.find((o) => file.startsWith(`${o}/`));
-    if ((owner ? file.slice(owner.length + 1) : file).startsWith('tests/')) {
+    const part = Object.keys(parts).find((o) => parts[o].some((glob) => matchesGlob(file, glob)));
+    const at = part ? `${part}/${file}` : file; // a part counts as a file of its owner
+    const owner = owners.find((o) => at.startsWith(`${o}/`));
+    if ((owner ? at.slice(owner.length + 1) : at).startsWith('tests/')) {
       // a file directly in a `tests` folder picks none
       if (!/(^|\/)tests$/.test(dirname(file))) pick('folder', file, (t) => dirname(t.path) === dirname(file));
     } else if (area) {
@@ -67,12 +72,17 @@ export const selectDeviceTests = ({ projects, changed, areas, shared, primary, a
       const entries = (area.areas ?? []).flatMap((name) => areas.areas[name].tests);
       const named = new Set(entries.flatMap((e) => recordsOf(e, projects)).map((r) => `${r.project}:${r.file}`));
       pick('area', file, (t) => named.has(`${t.project}:${t.file}`));
-    } else if (owner && owner !== 'runtime/core' && isProduct(file, owner))
+    } else if (owner && owner !== 'runtime/core' && isProduct(at, owner)) {
       pick('owner', file, (t) => ownerOfTest(t.path) === owner);
+      for (const p of projects.filter((q) => q.root.startsWith(`${owner}/tests/`) && !q.metadata?.runtimeAcceptance))
+        for (const id of p.targets.filter((t) => E2E.includes(t)).map((t) => `${p.name}:${t}`))
+          suites.set(id, [...(suites.get(id) ?? []), { rule: 'owner', file }]);
+    }
   }
   return {
     tests: [...picks].map(([test, { targets, why }]) => ({ ...test, targets: [...targets], why })),
     basic,
     conformance: [...conformance].map(([id, why]) => ({ id, why })),
+    suites: [...suites].map(([id, why]) => ({ id, why })),
   };
 };

@@ -298,6 +298,7 @@
                   "!./device-owners.mjs",
                   "!./primary-device.mjs",
                   "!./runtime-areas.mjs",
+                  "!./test-levels.mjs",
                   "!./test-source.mjs"
                 ],
                 "message": "The selection is a pure function of file names (docs/TESTING.md): no Nx, git, process or file read here. If the wrong tests run, move the code or the test."

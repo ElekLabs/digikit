@@ -1,4 +1,4 @@
-// Nx plugin: the device-specific inputs of the stock-firmware suite (tools/gate/stock). The suite is the oracle of the device that has
+// Nx plugin: the device-specific inputs of the stock-firmware suite (packages/emulator/tests/firmware/stock). The suite is the oracle of the device that has
 // a folder tests/regression/<short>; its files come from the device data (device-files.mjs), so the project file names no device.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,7 +6,7 @@ import { DRIVER_SUBJECT_DIRS, DRIVER_SUBJECT_FILES, HARNESS_DIRS, driverSubjects
 import { deviceShorts, filesOf } from './device-files.mjs';
 import { graphNodes } from './graph-build.mjs';
 
-export const createNodesV2 = graphNodes('tools/gate/stock/project.json', (files, _opts, ctx) =>
+export const createNodesV2 = graphNodes('packages/emulator/tests/firmware/stock/project.json', (files, _opts, ctx) =>
   files.map((f) => {
     const short = deviceShorts(ctx.workspaceRoot).find((s) =>
       existsSync(join(ctx.workspaceRoot, 'tests/regression', s)),
@@ -17,7 +17,7 @@ export const createNodesV2 = graphNodes('tools/gate/stock/project.json', (files,
       f,
       {
         projects: {
-          'tools/gate/stock': {
+          'packages/emulator/tests/firmware/stock': {
             namedInputs: {
               stockDevice: [
                 ...filesOf(short, ctx.workspaceRoot).map((glob) => `{workspaceRoot}/${glob}`),

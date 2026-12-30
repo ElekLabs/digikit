@@ -1,5 +1,5 @@
 // The test files each Vitest project of vitest.config.ts runs. Not an input of the device test keys (tools/nx/device-test-keys.mjs): a device test names its file.
-// The gate projects that run a project whole (tools/gate/stock, fx-dn2, fx-dt2) key on their own list (`node tools/nx/include-list.mjs NAME`, a runtime input of
+// The gate projects that run a project whole (packages/emulator/tests/firmware: stock, fx-dn2, fx-dt2) key on their own list (`node tools/nx/include-list.mjs NAME`, a runtime input of
 // their project.json): an edit of one list re-keys that project and no other.
 export const include = {
   stock: ['dt2/**/*.test.ts'],

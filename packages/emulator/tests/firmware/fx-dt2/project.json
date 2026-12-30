@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-fx-dt2",
   "description": "DT2 FX oracles with the sample card: the Vitest fx-dt2 suite and the DT2 tier runs.",
   "implicitDependencies": ["digi-coupled"],
@@ -40,7 +40,7 @@
       "sampleCardProfiles",
       "{workspaceRoot}/sdk/decl/**/*.toml",
       "{workspaceRoot}/sdk/proto/**/*.proto",
-      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools/gate/fx-dt2" },
+      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/emulator/tests/firmware/fx-dt2" },
       "{workspaceRoot}/tests/regression/scenarios/fx-support.ts",
       "{workspaceRoot}/tests/regression/vitest.config.ts",
       { "runtime": "node tools/nx/include-list.mjs fxDt2" },

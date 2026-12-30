@@ -4,7 +4,7 @@
 // `tools.a.b` when that is a module), `import tools.a`, and any string literal that holds a `tools.x.y` name (`-m tools.x`
 // spawns, importlib with a literal name).
 // Lock-only modules (NO_RESULT_MODULES) are skipped: `tools.devtools.benchlock` only serialises runs and changes no result,
-// so an edit of it must not reselect the device suite. The gate roots (tools/gate/*/project.json) list their Python by hand
+// so an edit of it must not reselect the device suite. The gate roots (tools/gate/*/project.json, packages/emulator/tests/firmware/*/project.json) list their Python by hand
 // and leave it out too.
 // Limits: relative imports (`from .`, used only in tools/sharc_dev) are not followed; computed module names are not seen;
 // only files that exist are returned; data files and non-Python tools a script runs are not inputs.

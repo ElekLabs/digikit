@@ -46,6 +46,14 @@
       "deviceCheck": "transfer-cli-device-check"
     }
   ],
+  "parts": {
+    "packages/emulator": [
+      "tools/sharc_dev/sharc_core/**",
+      "tools/sharc_dev/sharc_transpile/**",
+      "tools/sharc_dev/sharc_transpile_infer.py",
+      "tools/sharc_dev/sharc_rsgen.py"
+    ]
+  },
   "shared": [
     "runtime/**",
     "devices/**",

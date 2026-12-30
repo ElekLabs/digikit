@@ -24,7 +24,7 @@ export const deviceRunsOf = ({ tests, picked, ran }) => {
   const reasons = new Map();
   const add = (id, list) => reasons.set(id, [...(reasons.get(id) ?? []), ...list]);
   for (const t of tests) for (const target of t.targets) add(`${t.project}:${target}`, t.why ?? []);
-  for (const { id, why } of picked.conformance) add(id, why);
+  for (const { id, why } of [...picked.conformance, ...(picked.suites ?? [])]) add(id, why);
   for (const id of picked.basicDeviceRuns) add(id, picked.basicWhy);
   return [...reasons].filter(([id]) => ran.has(id)).map(([id, why]) => ({ id, rule: ruleOf(why), why }));
 };

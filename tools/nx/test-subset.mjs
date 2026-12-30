@@ -20,7 +20,7 @@ import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
 import { builderMoved, isBuilderFile, provenLines, splitReprove } from './reprove.mjs';
 import { objectsIndex } from './objects-index.mjs';
-import { FAN_OUT_LIMIT, leavesOf, SHARED_GLOBS } from './device-owners.mjs';
+import { FAN_OUT_LIMIT, leavesOf, OWNER_PARTS, SHARED_GLOBS } from './device-owners.mjs';
 import { selectDeviceTests } from './device-selection.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
@@ -245,20 +245,20 @@ export const loadProjects = (root) => {
   return projectsOfNodes(nodes);
 };
 
-// The `{ project, target }` pairs a selection runs: its tests, the basic device check and the conformance tasks.
-export const selectedPairs = (projects, { tests, basic = [], conformance = [] }) => {
+// The `{ project, target }` pairs a selection runs: its tests, the basic device check, the conformance tasks and the suites.
+export const selectedPairs = (projects, { tests, basic = [], conformance = [], suites = [] }) => {
   const basicCheck = basic.length ? [DEVICE_CHECK_BASIC] : [];
   const chosen = [
     ...selectionPairs(tests),
     ...basicCheck,
-    ...conformance.map(({ id }) => ({
+    ...[...conformance, ...suites].map(({ id }) => ({
       project: id.slice(0, id.lastIndexOf(':')),
       target: id.slice(id.lastIndexOf(':') + 1),
     })),
   ];
   const pairs = [...new Map(chosen.map((p) => [`${p.project}:${p.target}`, p])).values()];
   const runs = basic.length ? basicDeviceRuns(projects) : [];
-  return { pairs, basicCheck, basicDeviceRuns: runs, basicWhy: basic, conformance };
+  return { pairs, basicCheck, basicDeviceRuns: runs, basicWhy: basic, conformance, suites };
 };
 
 // The selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
@@ -276,6 +276,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     changed,
     areas: loadAreas(),
     shared: SHARED_GLOBS,
+    parts: OWNER_PARTS,
     ...policy,
   });
   const named = namedSelection(names, projects);
@@ -377,7 +378,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (run || guardOnly) process.exit(2);
   }
   const picked = selectedPairs(projects, selection);
-  const { basicCheck, conformance } = picked;
+  const { basicCheck, conformance, suites } = picked;
   const pairs = limit
     ? picked.pairs.filter((p) => p.project !== DEVICE_CHECK_BASIC.project).slice(0, limit)
     : picked.pairs;
@@ -405,6 +406,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       `  conformance: ${conformance.length ? conformance.map((c) => c.id.split(':')[0]).join(' ') : 'none selected'}`,
     );
   if (why) for (const c of conformance) console.log(`    why: ${whyText(c.why)}`);
+  for (const s of suites) console.log(`  suite ${s.id}${why ? `: ${whyText(s.why)}` : ''}`);
   for (const t of tests) {
     console.log(`  ${t.project} ${t.file}: ${t.targets.join(' ')}`);
     if (why) console.log(`    why: ${whyText(t.why)}`);
