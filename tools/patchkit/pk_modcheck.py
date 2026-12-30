@@ -547,7 +547,7 @@ def device_pools(dev: str) -> list[dict[str, Any]]:
             "core.dsp_cost",
             pk_conform.budget(dev).headroom,
             device=dev,
-            voiceRule=pk_conform.voice_rule(),
+            voiceOffset=pk_conform.voice_offset(dev),
         ),
         dkneeds.pool("machines.types", lim.machine_rows, largest=lim.machine_rows),
         dkneeds.pool("machines.voice_rows", lim.machine_rows, largest=lim.machine_rows),

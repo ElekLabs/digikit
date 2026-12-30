@@ -45,7 +45,19 @@ fn the_ceiling_is_the_dearest_machine_that_still_fits() {
 
 #[test]
 fn the_terms_are_read_from_the_profile_values() {
-    let limits = [(ADAPTER_KEY, 7), (REPLACED_KEY, 9)];
-    assert_eq!(VoiceTerms::of_profile(&limits), VoiceTerms::new(7, 9));
+    let limits = [(OFFSET_KEY, -7184i32 as u32)];
+    assert_eq!(VoiceTerms::of_profile(&limits), VoiceTerms::new(0, 7184));
     assert_eq!(VoiceTerms::of_profile(&[]), VoiceTerms::NONE);
+}
+
+#[test]
+fn the_offset_says_all_the_claim_uses() {
+    for (_, _, terms) in [DN2, DT2] {
+        for cost in [0, 1, 2646, 8471 - 1287, 20_000] {
+            assert_eq!(
+                VoiceTerms::of_offset(terms.offset()).claim(cost),
+                terms.claim(cost)
+            );
+        }
+    }
 }

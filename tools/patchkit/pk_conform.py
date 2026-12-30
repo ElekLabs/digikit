@@ -323,9 +323,10 @@ def _device_budgets() -> dict:
     return json.loads(r.stdout)
 
 
-def voice_rule() -> int:
-    """The voice rule of the runtime of this checkout (`patchkit budget`): what its system package says on `core.dsp_cost`."""
-    return _device_budgets()["voice_rule"]
+def voice_offset(device: str) -> int:
+    """What the system package of this checkout adds to a machine's claim per voice (`patchkit budget`): what it says on `core.dsp_cost`."""
+    d = _device_budgets()["devices"][device]
+    return d["voice_adapter"] - d["replaced_voice"]
 
 
 def budget(device: str) -> Budget:

@@ -6,7 +6,7 @@
 //! DSP_ALIGN?, claims?: [{owner, pool, units}]}], empty?: bool}`. A pool is a CAPACITY entry (hashes as numbers) with its shape from the generated catalogue: `scale` is the
 //! factor of a pool that counts its largest claim for every unit (the DSP voices; none: a sum) and `parentOwner`, `parentName` the pool it draws from. `title` is what a person
 //! calls it. A pool with `notOffered` stands for a resource that its loaded service does not have: no claim on it fits. A claim names a pool by owner and name hashes (the `USES` of a header, as `pk_needs` reports them). With `empty` the pools first become those of a runtime that has
-//! loaded nothing (the next boot). A pool the request lacks is not judged. A device report is judged by the voice rule of the package that answered it
+//! loaded nothing (the next boot). A pool the request lacks is not judged. A device report is judged by the voice terms of the package that answered it
 //! ([`device_rule`]), which also gives the scale of the voices' pool (`machines.voice_cost`).
 //!
 //! Response: `{each, set, line}`.
@@ -23,7 +23,7 @@
 use crate::Result;
 use device_rule::DeviceRule;
 use dkrt_fit::{
-    LINE_MAX, Needs, Pool, Shape, Short, claimed, empty, empty_claimed, fits_now, fits_set,
+    LINE_MAX, Needs, Pool, Shape, Short, VoiceTerms, empty, empty_claimed, fits_now, fits_set,
     load_line, short_text, take,
 };
 use dkrt_sdk::DkrtPool;
@@ -87,7 +87,7 @@ fn pools_of(v: &Value) -> Result<Vec<Titled>> {
     Ok(out)
 }
 
-fn needs_of(v: &Value, limits: &[(u32, u32)]) -> Result<Needs> {
+fn needs_of(v: &Value, terms: VoiceTerms) -> Result<Needs> {
     let g = |k: &str| u32_of(&v[k], k);
     let mut n = Needs::default();
     n.file_size = g("file_size")?;
@@ -98,7 +98,10 @@ fn needs_of(v: &Value, limits: &[(u32, u32)]) -> Result<Needs> {
     if let Some(claims) = v["claims"].as_array() {
         for c in claims {
             let (owner, pool) = (u32_of(&c["owner"], "owner")?, u32_of(&c["pool"], "pool")?);
-            let units = claimed(limits, owner, pool, u32_of(&c["units"], "units")?);
+            let mut units = u32_of(&c["units"], "units")?;
+            if (owner, pool) == dkheader::POOL_DSP_COST_VOICE {
+                units = terms.claim(units);
+            }
             n.claim(owner, pool, units)
                 .map_err(|_| err!("fit: a need lists more claims than a header can"))?;
         }
@@ -282,10 +285,7 @@ pub fn fit_json(req: &[u8]) -> Result<Value> {
         return Err(err!("fit: needs is not an array"));
     };
     let needs = |rule: &DeviceRule| -> Result<Vec<Needs>> {
-        asked
-            .iter()
-            .map(|n| needs_of(n, rule.claim_limits()))
-            .collect()
+        asked.iter().map(|n| needs_of(n, rule.terms())).collect()
     };
     let set = needs(&rule)?;
     let empty_first = req["empty"].as_bool().unwrap_or(false);

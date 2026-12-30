@@ -14,7 +14,7 @@ export type FitPool = {
   parentOwner?: number;
   parentName?: number;
   /** As the CAPACITY entry says them (`PoolEntry`): the fit rule judges machines by them. */
-  voiceRule?: number;
+  voiceOffset?: number;
   fwId?: string | null;
   title?: string;
   label?: string;
@@ -36,7 +36,7 @@ export function fitPools(entries: readonly PoolEntry[], catalogue: readonly Pool
       limit: e.limit,
       used: e.used,
       largest: e.largest,
-      ...(e.voiceRule === undefined ? {} : { voiceRule: e.voiceRule, fwId: e.fwId }),
+      ...(e.voiceOffset === undefined ? {} : { voiceOffset: e.voiceOffset, fwId: e.fwId }),
     };
     const info = find(e.owner, e.name);
     if (!info) return out;

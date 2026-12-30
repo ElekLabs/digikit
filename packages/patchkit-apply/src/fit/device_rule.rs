@@ -1,8 +1,9 @@
-//! Which voice rule a request is judged by. A device report says it itself, on its `core.dsp_cost` entry: `voiceRule`, the rule the system package
-//! that answered runs (`dkrt_fit::VOICE_RULE`; 0 for a package before it, which counts `voices x cost`), and `fwId`, the identity of the firmware
-//! (a hand-made request may name the `device` instead). A request without `voiceRule` is not a report: its pools and claims stand as given.
+//! Which voice terms a request is judged by. A device report says them itself, on its `core.dsp_cost` entry: `voiceOffset`, what the system package
+//! that answered adds to a machine's claim per voice (`VoiceTerms::offset`; 0 for a package before it had terms), and `fwId`, the identity of the
+//! firmware (a hand-made request may name the `device` instead), which gives the device's voices. A request without `voiceOffset` is not a report:
+//! its pools and claims stand as given.
 
-use dkrt_fit::{Pool, VOICE_RULE, claimed};
+use dkrt_fit::{Pool, VoiceTerms};
 use dkrt_sdk::proto::*;
 use patchkit_firmware::devdata;
 use serde_json::Value;
@@ -17,11 +18,11 @@ pub(super) enum DeviceRule {
     AsGiven,
     /// A report of a device this build does not know: what a machine takes cannot be said.
     Unknown,
-    /// The device's voices and profile values; `current`: its package runs [`VOICE_RULE`].
+    /// The device's voices and the terms its package counts with; `update`: the terms this digikit's package would bring, when that package has none.
     Device {
         voices: u32,
-        limits: &'static [(u32, u32)],
-        current: bool,
+        terms: VoiceTerms,
+        update: Option<VoiceTerms>,
     },
 }
 
@@ -34,7 +35,7 @@ impl DeviceRule {
     pub(super) fn of(pools: &Value) -> DeviceRule {
         let Some(report) = pools.as_array().and_then(|a| {
             a.iter()
-                .find(|p| is_dsp_cost(&p["owner"], &p["name"]) && p["voiceRule"].is_u64())
+                .find(|p| is_dsp_cost(&p["owner"], &p["name"]) && p["voiceOffset"].is_i64())
         }) else {
             return DeviceRule::AsGiven;
         };
@@ -49,24 +50,24 @@ impl DeviceRule {
             Some((value("dsp_voices")?, value("id")?))
         });
         match device {
-            Some((voices, id)) if voices != 0 => DeviceRule::Device {
-                voices,
-                limits: dkrt_abi::profiles::limits(id),
-                current: report["voiceRule"].as_u64() >= Some(u64::from(VOICE_RULE)),
-            },
+            Some((voices, id)) if voices != 0 => {
+                let offset = report["voiceOffset"].as_i64().unwrap_or(0) as i32;
+                let shipped = VoiceTerms::of_profile(dkrt_abi::profiles::limits(id));
+                DeviceRule::Device {
+                    voices,
+                    terms: VoiceTerms::of_offset(offset),
+                    update: (offset == 0).then_some(shipped),
+                }
+            }
             _ => DeviceRule::Unknown,
         }
     }
 
-    /// The profile values a claim read from a file is passed through: none for a package that takes it as stated.
-    pub(super) fn claim_limits(&self) -> &'static [(u32, u32)] {
+    /// The terms a claim read from a file takes.
+    pub(super) fn terms(&self) -> VoiceTerms {
         match *self {
-            DeviceRule::Device {
-                limits,
-                current: true,
-                ..
-            } => limits,
-            _ => &[],
+            DeviceRule::Device { terms, .. } => terms,
+            _ => VoiceTerms::NONE,
         }
     }
 
@@ -87,17 +88,17 @@ impl DeviceRule {
         matches!(self, DeviceRule::Unknown)
     }
 
-    /// The rule an update of the device's package would bring; `None` when its package runs it already or the device is not known.
+    /// The rule an update of the device's package would bring; `None` when its package has terms already or the device is not known.
     pub(super) fn updated(&self) -> Option<DeviceRule> {
         match *self {
             DeviceRule::Device {
                 voices,
-                limits,
-                current: false,
+                update: Some(terms),
+                ..
             } => Some(DeviceRule::Device {
                 voices,
-                limits,
-                current: true,
+                terms,
+                update: None,
             }),
             _ => None,
         }
@@ -105,9 +106,7 @@ impl DeviceRule {
 
     /// Restates the loaded machines of a report of an older package as the updated package would count them.
     pub(super) fn restate(&self, pools: &mut [Pool]) {
-        let DeviceRule::Device { limits, .. } = *self else {
-            return;
-        };
+        let terms = self.terms();
         let Some(i) = pools
             .iter()
             .position(|p| (p.row.owner, p.row.name) == dkheader::POOL_DSP_COST_VOICE)
@@ -116,7 +115,7 @@ impl DeviceRule {
         };
         let row = &mut pools[i].row;
         let was = row.used;
-        row.largest = claimed(limits, row.owner, row.name, row.largest);
+        row.largest = terms.claim(row.largest);
         row.used = row.largest.saturating_mul(pools[i].shape.scale);
         let now = pools[i].row.used;
         if let Some(load) = pools

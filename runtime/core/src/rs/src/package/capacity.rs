@@ -4,7 +4,7 @@
 
 use crate::package::dsp;
 use crate::package::lifecycle::{pool_row_at, pool_shape_at, service_up};
-use crate::package::resident::platform::PLATFORM;
+use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::{init_once, st};
 use crate::package::resident::{arena, boot, store};
 use crate::package::settings::settings;
@@ -307,7 +307,13 @@ unsafe fn put16(p: *mut u8, v: usize) {
 }
 
 /// The reply body at `rb`: `total`, `start`, the count and the entries; the bytes written.
-unsafe fn encode(rb: *mut u8, total: usize, start: usize, entries: &[DkrtPool]) -> usize {
+unsafe fn encode(
+    rb: *mut u8,
+    total: usize,
+    start: usize,
+    entries: &[DkrtPool],
+    voice_offset: i32,
+) -> usize {
     put16(rb, total);
     put16(rb.add(2), start);
     put16(rb.add(4), entries.len());
@@ -318,22 +324,20 @@ unsafe fn encode(rb: *mut u8, total: usize, start: usize, entries: &[DkrtPool]) 
         dkrt_abi::mem::wr32(rb.add(at + 8), e.limit);
         dkrt_abi::mem::wr32(rb.add(at + 12), e.used);
         dkrt_abi::mem::wr32(rb.add(at + 16), e.largest);
-        *rb.add(at + 20) = e.limit_kind as u8;
-        // the voice rule this package runs, on the DSP load: a host judges a selection by the rule of the package that will boot
-        *rb.add(at + 21) = if e.owner == CORE && e.name == POOL_DSP_COST {
-            dkrt_fit::VOICE_RULE
+        // beside the limit kind, on the DSP load: this package's voice terms, so that a host judges a selection by the package that will boot
+        let offset = if e.owner == CORE && e.name == POOL_DSP_COST {
+            voice_offset as u32 & 0x00ff_ffff
         } else {
             0
         };
-        *rb.add(at + 22) = 0;
-        *rb.add(at + 23) = 0;
+        dkrt_abi::mem::wr32(rb.add(at + 20), e.limit_kind << 24 | offset);
         at += POOL_ENTRY_BYTES;
     }
     at
 }
 
 /// CAPACITY (v2, capability `POOLS`): every pool, paged by start index. Body: `u16 start` (none: 0). Reply: `u16 total`, `u16 start`, `u16 n`, then `n` entries of
-/// `POOL_ENTRY_BYTES`: `u32 owner hash`, `u32 name hash`, `u32 limit`, `u32 used`, `u32 largest` (0 where a largest piece has no meaning), `u8 limit kind`, `u8 voice rule` (`dkrt_fit::VOICE_RULE` on `core.dsp_cost`, else 0), 2 zero bytes.
+/// `POOL_ENTRY_BYTES`: `u32 owner hash`, `u32 name hash`, `u32 limit`, `u32 used`, `u32 largest` (0 where a largest piece has no meaning), `u8 limit kind`, `i24 voice offset` (on `core.dsp_cost`: `VoiceTerms::offset` of this package, else 0).
 /// A host asks again from `start + n` until `start + n` reaches `total`.
 pub(crate) unsafe fn cmd_capacity(seq: u32, body: *const u8, blen: usize) -> i32 {
     // a host reads this to look at it: the HEAP row shows a current sample (the report itself never walks)
@@ -351,6 +355,7 @@ pub(crate) unsafe fn cmd_capacity(seq: u32, body: *const u8, blen: usize) -> i32
         total,
         start,
         &entries[..n],
+        dkrt_fit::VoiceTerms::of_profile(dkrt_abi::profiles::limits(device())).offset(),
     );
     crate::package::resident::transport::reply(CMD_CAPACITY, seq, dkrt_sdk::OK, at)
 }

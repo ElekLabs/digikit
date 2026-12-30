@@ -1558,7 +1558,7 @@ export class DkSession {
       if (page.entries.length === 0 || out.length >= page.total) break;
     }
     // the DSP load is judged per device, so its entry names the firmware it came from
-    const cost = out.find((p) => p.voiceRule !== undefined);
+    const cost = out.find((p) => p.voiceOffset !== undefined);
     if (cost) cost.fwId = (await this.info()).fw_id;
     return out;
   }

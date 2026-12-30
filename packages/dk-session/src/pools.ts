@@ -13,8 +13,8 @@ export type PoolEntry = {
   largest: number;
   /** Why the limit is what it is: a `LIMIT_KIND` number. */
   limitKind: number;
-  /** On `core.dsp_cost`: the rule the device's system package counts machines by (0: a package before it had one). */
-  voiceRule?: number;
+  /** On `core.dsp_cost`: what the device's system package adds to a machine's claim per voice (0: a package before it had terms). */
+  voiceOffset?: number;
   /** On `core.dsp_cost`: the identity of the running firmware (INFO `fw_id`), null when the runtime does not say it. */
   fwId?: string | null;
 };
@@ -58,7 +58,7 @@ export function decodePoolPage(b: Uint8Array): { total: number; start: number; e
       used: v.getUint32(at + 12),
       largest: v.getUint32(at + 16),
       limitKind: b[at + 20]!,
-      ...(owner === DSP_COST[0] && name === DSP_COST[1] ? { voiceRule: b[at + 21]! } : {}),
+      ...(owner === DSP_COST[0] && name === DSP_COST[1] ? { voiceOffset: (v.getInt32(at + 20) << 8) >> 8 } : {}),
     });
   }
   return { total, start, entries };

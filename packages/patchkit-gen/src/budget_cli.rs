@@ -109,7 +109,7 @@ pub fn budget_json(only: &[&str], fx_max: Option<u64>, pct: f64) -> Result<Value
             }),
         );
     }
-    let mut v = json!({"unit": "instructions", "budget_pct": pct, "voice_rule": dkrt_fit::VOICE_RULE, "devices": devs});
+    let mut v = json!({"unit": "instructions", "budget_pct": pct, "devices": devs});
     if let Some(fx) = fx {
         v["fx_budget"] = json!(fx);
         v["fx_max"] = json!(fx_max);

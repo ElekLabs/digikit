@@ -479,9 +479,10 @@ These come from the profiling work and land after the steps in section 12 that t
   0 stays 0): by the resource ledger's sheet (`pool_sheet.rs`), the DIGIKIT menu's scan (`scan.rs`) and `patchkit fit` (so `patchkit.wasm` and the Transfer
   tab); `module:check` takes the matching ceiling from `patchkit budget`. The pools themselves add as before, and CAPACITY reports the claimed units. A
   module that takes the load over the headroom is refused with `E_PLAN_FIT`; the menu shows `DSP LOAD need > free FREE` (instructions per block).
-  A host judges a selection by the rule of the package that answered it: the CAPACITY entry `core.dsp_cost` says `VOICE_RULE` in byte 21 (0 before it
-  had one), and INFO's firmware identity says the device (`patchkit-apply/src/fit/device_rule.rs`). Transfer installs no system package beside
-  modules, so that package is the one that will boot. With an older package the old `voices x cost` applies, and a refusal that an update would lift
+  A host judges a selection by the terms of the package that answered it: the CAPACITY entry `core.dsp_cost` says `adapter - replaced` in bytes 21 to
+  23 (signed; 0 before the package had terms), which is all the claim uses, and INFO's firmware identity says the device and so its voices
+  (`patchkit-apply/src/fit/device_rule.rs`). A later change of the formula itself would need a new field. Transfer installs no system package beside
+  modules, so that package is the one that will boot. With an older package (offset 0) the plain `voices x cost` applies, and a refusal that an update would lift
   says so. A machine on a device the Workbench does not know is never said to fit.
   The rule runs only in the system package on the card: the flashed core gives the headroom and the voices. A device with an older flashed core gets
   the rule with a new system package; an older package keeps `max * voices` and no adapter. Module files do not change: they claim the machine alone.
@@ -489,7 +490,7 @@ These come from the profiling work and land after the steps in section 12 that t
   ([finding 252](../findings/252-dsp-load-mixed-machines.md)): 1,287 (Digitone II), 1,139 (Digitakt II). `stock_voice`: what the stock firmware no longer runs
   for one voice of ours: 11,122 on the Digitone II (FM TONE), 0 on the Digitakt II (313 measured, none credited). The credit is
   `replaced = stock_voice x low / high`, the saving at the low cycle factor over the headroom's high one (8,471 on the Digitone II). Both need the check on
-  a real Digitone II. The profile carries them as `dsp_voice_adapter` and `dsp_replaced_voice` in `LIMITS_<DEV>`.
+  a real Digitone II. The claim uses only their difference, which the profile carries as `dsp_voice_offset` in `LIMITS_<DEV>`.
 - **Headroom, voices and the margin come from the generated device profile.** `patchkit gen` writes `DSP_HEADROOM` and `DSP_VOICES` for each device
   (`runtime/core/build/gen/device-<dev>.inc`, and `DeviceProfile.dsp_headroom` and `dsp_voices`); the runtime reads two words, no float, no table
   on the device. The headroom is what `dkprof::budget` computes from `[board]`, `[adapter.machine] voices` and `devices/cycle-factors.json`: the block at 85

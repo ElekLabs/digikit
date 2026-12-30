@@ -3124,19 +3124,17 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             .iter()
             .map(|(k, v)| (dkheader::name_hash(k), *v))
             .collect();
-        // the voice terms of the DSP rule: computed, not a key of the device file
-        items.extend(
-            [dkrt_fit::ADAPTER_KEY, dkrt_fit::REPLACED_KEY]
-                .iter()
-                .zip(e.voice_terms)
-                .filter(|&(_, v)| v != 0)
-                .map(|(k, v)| (*k, v)),
-        );
+        // the voice terms of the DSP rule, as the one number the claim uses: computed, not a key of the device file
+        let [adapter, replaced] = e.voice_terms;
+        let offset = adapter as i64 - replaced as i64;
+        if offset != 0 {
+            items.push((dkrt_fit::OFFSET_KEY, u64::from(offset as i32 as u32)));
+        }
         items.sort();
         let up = dev.to_uppercase();
         let _ = writeln!(
             s,
-            "\n/// `{dev}`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice terms of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.\npub const LIMITS_{up}: [(u32, u32); {}] = [",
+            "\n/// `{dev}`: every integer of `[limits]` and `[digikit]`, `dsp_voices` and the voice offset of the DSP rule, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.\npub const LIMITS_{up}: [(u32, u32); {}] = [",
             items.len()
         );
         for (h, v) in items {

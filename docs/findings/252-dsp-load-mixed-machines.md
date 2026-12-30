@@ -131,7 +131,8 @@ to 2.69 cycles an instruction. By hand, 16 voices at the DN2 ceiling of 12,983 a
 
 Where the factor would enter, in one place: a value `own` of our machine code per device beside `high` in `devices/cycle-factors.json`, taken by
 `DeviceCost::voice_terms` into `VoiceTerms`, whose `claim` becomes `max(0, (cost + adapter) x own / high - replaced)` and whose `ceiling` is its inverse.
-The ledger, the menu, `patchkit fit` and `module:check` follow. It changes the rule, so `VOICE_RULE` takes the next number. A lower ceiling alone would
+The ledger, the menu, `patchkit fit` and `module:check` follow. A factor on our cost changes the formula, so the report needs the factor too: the
+offset on `core.dsp_cost` cannot say it. A lower ceiling alone would
 refuse only what `module:check` measures and leave the device's count as it is.
 
 What a voice would claim (the dearest claim counts for all 16 voices; `tb303` is a DT2 module):

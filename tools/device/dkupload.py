@@ -539,12 +539,13 @@ class Uploader:
                     "limit_kind": kind,
                 }
                 if (owner, name) == dsp_cost:
-                    pool["voiceRule"] = b[6 + POOL_ENTRY_BYTES * i + 21]
+                    at = 6 + POOL_ENTRY_BYTES * i + 21
+                    pool["voiceOffset"] = int.from_bytes(b[at : at + 3], signed=True)
                 out.append(pool)
             if n == 0 or len(out) >= total:
                 break
         for pool in out:
-            if "voiceRule" in pool:
+            if "voiceOffset" in pool:
                 pool["fwId"] = self.info()["fw_id"]
         return out
 
