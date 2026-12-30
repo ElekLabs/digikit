@@ -3,6 +3,11 @@
 
 use serde_json::{Value, json};
 
+/// The rule that a case gives the same output whatever the memory held that the device does not clear.
+pub(crate) const ANY_START: &str = "same from any start";
+/// The seed of the words that such a case plays over.
+pub(crate) const START_SEED: u64 = 0x5eed_1234;
+
 pub(crate) enum Finding<'a> {
     Held,
     Broke(&'a str),
@@ -18,6 +23,17 @@ impl<'a> Finding<'a> {
                 "Not judged: a play stopped where another rule broke, after {judged} of {blocks} blocks."
             )),
             None => Self::Held,
+        }
+    }
+
+    /// The any-start rule. `difference`: where two plays differ. `passed`: no play broke another rule.
+    pub(crate) fn of_starts(difference: Option<&'a str>, passed: bool) -> Self {
+        match difference {
+            Some(why) => Self::Broke(why),
+            None if passed => Self::Held,
+            None => Self::NotJudged(
+                "Not judged: a rule broke in a play, so not every output was compared.".into(),
+            ),
         }
     }
 

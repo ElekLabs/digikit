@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::{
     machine::{MachineBlock, placement::MachineBuild, spec::MachineSpec},
-    rule::Finding,
+    rule::{ANY_START, Finding, START_SEED},
 };
 
 use super::{
@@ -70,6 +70,9 @@ pub(super) struct Trace {
     steady: u64,
     noteon: u64,
     peak: Option<f32>,
+    outputs: Vec<[f32; 32]>,
+    /// Where a play over other words differs from this one.
+    difference: Option<String>,
 }
 
 impl Trace {
@@ -132,6 +135,7 @@ impl Trace {
             }
         }
 
+        self.outputs.push(block.samples);
         self.budget_blocks += 1;
         let (worst, limit, kind) = if note_on {
             (&mut self.noteon, budget.note_on_block, "note-on block")
@@ -148,6 +152,44 @@ impl Trace {
             return false;
         }
         true
+    }
+
+    pub(super) fn passed(&self) -> bool {
+        self.health_failure.is_none()
+            && self.peak_failure.is_none()
+            && self.budget_failure.is_none()
+    }
+
+    /// Add the play of the same case over other words: what it broke, and where its output differs.
+    pub(super) fn compare(&mut self, over: Trace) {
+        let passed = over.passed();
+        let named = |why: String| format!("over other words in .PKBSS: {why}");
+        self.steady = self.steady.max(over.steady);
+        self.noteon = self.noteon.max(over.noteon);
+        // each rule saw the blocks that both plays held to it
+        self.blocks = self.blocks.min(over.blocks);
+        self.peak_blocks = self.peak_blocks.min(over.peak_blocks);
+        self.budget_blocks = self.budget_blocks.min(over.budget_blocks);
+        if passed && self.difference.is_none() {
+            self.difference = self.outputs.iter().zip(&over.outputs).enumerate().find_map(
+                |(block, (a, b))| {
+                    let sample = (0..a.len()).find(|&i| a[i].to_bits() != b[i].to_bits())?;
+                    Some(format!(
+                        "the output depends on what .PKBSS held: block {block} sample {sample} is {} on the first play and {} over other words; the device does not clear that memory (keep what must start at zero in the voice state)",
+                        a[sample], b[sample]
+                    ))
+                },
+            );
+        }
+        self.health_failure = self
+            .health_failure
+            .take()
+            .or(over.health_failure.map(named));
+        self.peak_failure = self.peak_failure.take().or(over.peak_failure.map(named));
+        self.budget_failure = self
+            .budget_failure
+            .take()
+            .or(over.budget_failure.map(named));
     }
 
     pub(super) fn poly(&mut self, k: usize, track: u32, block: &MachineBlock) -> bool {
@@ -245,7 +287,7 @@ pub(super) fn result(
             expected,
         )
     };
-    let checks = match case.kind {
+    let mut checks = match case.kind {
         Kind::Voice(_) => vec![
             rule(
                 HEALTH,
@@ -277,6 +319,17 @@ pub(super) fn result(
             json!({"foreignStores": 0, "returned": true}),
         )],
     };
+    if case.any_start {
+        checks.push(
+            Finding::of_starts(trace.difference.as_deref(), trace.passed()).entry(
+                &case.name,
+                &spec.device,
+                ANY_START,
+                json!({"checkedBlocks": trace.outputs.len()}),
+                json!({"outputEqual": true, "seed": START_SEED}),
+            ),
+        );
+    }
     result["status"] = json!(if checks.iter().all(|check| check["ok"] == true) {
         "pass"
     } else {
@@ -295,3 +348,6 @@ pub(super) fn result(
     });
     result
 }
+
+#[cfg(test)]
+mod tests;

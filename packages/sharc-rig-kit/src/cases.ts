@@ -33,6 +33,8 @@ export interface Case {
   setup?: string;
   /** (frames, source rate in Hz, channels) of the sample the "sample-pool" setup publishes */
   sample?: [number, number, number];
+  /** play it again over other words in `.PKBSS`: the output must be the same */
+  anyStart?: true;
 }
 
 /** The seed of the second start of a case that runs from two. */
@@ -151,6 +153,9 @@ export function machineCases(sp: MachineSpec): Case[] {
       );
     out.push(...sampleCases(sp, dflt));
   }
+  // one case plays a second time over other words in .PKBSS, which the device does not clear: the one that plays the sound
+  const sound = sp.fixtures.includes('sample-pool') ? 'sample' : 'long';
+  out.find((c) => c.group === sound)!.anyStart = true;
   return out;
 }
 

@@ -11,7 +11,10 @@ const bud = { voiceBlock: 1000, noteOnBlock: 5000, headroom: 5000 };
 const calls = (batches: Op[][]) =>
   batches.flat().filter((o): o is { call: CallSpec } => 'call' in o && o.call.pc !== BLOCK_HOOK_PC);
 const reads = (n: number, word: number) => Array<number>(n).fill(word);
-const ok = (instructions: number) => ({ instructions, reads: [reads(32, f2w(0.5)), reads(32, 0), [0]] });
+const ok = (instructions: number, level = 0.5) => ({
+  instructions,
+  reads: [reads(32, f2w(level)), reads(32, 0), [0]],
+});
 const oneCase = (over: Partial<Case>): Case => ({
   group: 'g',
   name: 'n',
@@ -64,6 +67,21 @@ describe('runMachineCase', () => {
       ops.some((o) => 'poke' in o && o.poke.some(([a, w]) => a === nw(0x20093000 + 0x1b8) && w === 1)),
     );
     expect(trigWrites).toEqual([true, false, false, true, false, false]);
+  });
+
+  it('plays a case marked for it again over other words in the reserved memory, and fails on another output', async () => {
+    const run = async (over: number) => {
+      const fake = fakeRig('dt2', () => ok(100, fake.setups.length === 2 ? over : 0.5));
+      const c = oneCase({ anyStart: true });
+      const r = await runMachineCase(spec('dt2'), c, bud, 1, { open: fake.open, built: built() });
+      return { r, fake };
+    };
+    const same = await run(0.5);
+    expect(same.r.failure).toBeNull();
+    expect(same.fake.setups).toHaveLength(2);
+    expect((await run(0.25)).r.failure).toContain(
+      'the output depends on what .PKBSS held: block 0 sample 0 is 0.5 on the first play and 0.25 over other words',
+    );
   });
 
   it('publishes the sample for the "sample-pool" setup before the first block, the ready word last', async () => {

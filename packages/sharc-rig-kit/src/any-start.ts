@@ -7,6 +7,18 @@
 import { START_SEED } from './cases.ts';
 import type { FxRig } from './fx.ts';
 
+/** The first block and sample at which two plays of a case differ. */
+export function firstDifference(
+  first: readonly (readonly number[])[],
+  later: readonly (readonly number[])[],
+): { block: number; sample: number; first: number; later: number } | null {
+  for (const [block, a] of first.entries()) {
+    const sample = a.findIndex((x, at) => !Object.is(x, later[block]![at]));
+    if (sample >= 0) return { block, sample, first: a[sample]!, later: later[block]![sample]! };
+  }
+  return null;
+}
+
 /** One play of an effect case from its first block. */
 export interface FxPlay {
   masters: number[][];
@@ -26,16 +38,13 @@ export interface Starts {
 
 const sameOutput = (where: string, first: FxPlay, later: FxPlay, start: string): string | null => {
   if (later.failure) return `${start}: ${later.failure}`;
-  for (const [k, master] of first.masters.entries()) {
-    const i = master.findIndex((x, at) => !Object.is(x, later.masters[k]![at]));
-    if (i >= 0)
-      return (
-        `${where}: the output depends on what the memory held: block ${k} sample ${i} is ${master[i]} on the first start ` +
-        `and ${later.masters[k]![i]} ${start}; the device clears only the declared state at a start (keep what must start ` +
-        'at zero there, and do not play what an earlier start or module left in .PKBSS or data)'
-      );
-  }
-  return null;
+  const d = firstDifference(first.masters, later.masters);
+  return (
+    d &&
+    `${where}: the output depends on what the memory held: block ${d.block} sample ${d.sample} is ${d.first} on the first start ` +
+      `and ${d.later} ${start}; the device clears only the declared state at a start (keep what must start ` +
+      'at zero there, and do not play what an earlier start or module left in .PKBSS or data)'
+  );
 };
 
 /** The later starts of a case that played without a failure on `rig`: what differs from `first`, and the worst block. */

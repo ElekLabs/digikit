@@ -1114,7 +1114,8 @@ did not see every block of a case, and broke none, is `Not judged` in that case,
 - The module writes only its own memory: its output, the state it declares, its stack and its own data and `.PKBSS`.
 - The call costs at most the instruction budget.
 - The output does not depend on memory that the device does not clear: an effect gives the same output after a load, after off and
-  on, and over the words of an earlier module; a machine gives the same output from two contents of its memory.
+  on, and over the words of an earlier module; a machine gives the same output over two contents of its `.PKBSS` memory, in one case
+  (the long note, or the first sample case).
 
 [Memory of an effect](MODULE-AUTHORING.md#memory-of-an-effect) says what a device clears, and why.
 

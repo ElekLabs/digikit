@@ -17,7 +17,7 @@ use crate::{
     placement::FxBuild,
     progress::{CasePlan, Observer, Progress, Stage, case_id},
     py_random::PyRandom,
-    rule::Finding,
+    rule::{ANY_START, Finding, START_SEED},
     source::read,
 };
 use matrix::{Case, Matrix, parameter_word};
@@ -29,7 +29,6 @@ const MASTER_BOUND: f32 = 8.0;
 const HOOK_HEALTH: &str = "hook health";
 const MASTER_PEAK: &str = "master peak";
 const INSTRUCTION_BUDGET: &str = "instruction budget";
-const ANY_START: &str = "same from any start";
 
 pub(crate) fn run(
     built: &FxBuild,
@@ -228,20 +227,12 @@ fn report_checks(
         ),
     ];
     if case.any_start {
-        // a play that broke a rule was not compared
-        let finding = match difference {
-            Some(why) => Finding::Broke(why),
-            None if !trace.passed() => Finding::NotJudged(
-                "Not judged: a rule broke on a start, so not every output was compared.".into(),
-            ),
-            None => Finding::Held,
-        };
-        checks.push(finding.entry(
+        checks.push(Finding::of_starts(difference, trace.passed()).entry(
             &case.name,
             device,
             ANY_START,
             json!({"checkedBlocks": trace.masters.len()}),
-            json!({"outputEqual": true, "seed": starts::SEED}),
+            json!({"outputEqual": true, "seed": START_SEED}),
         ));
     }
     checks

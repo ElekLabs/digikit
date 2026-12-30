@@ -1061,7 +1061,9 @@ Memory: your code may write `in->out`, its own voice's state, its data stack (`s
 are shared by all voices. State that differs per voice goes in `state`. The conformance suite records every store and fails on any other.
 
 `.PKBSS` memory holds no known words when your module loads: the runtime does not clear it (see "Memory of an effect" in 7.2; the rule is
-the same). The conformance suite runs every machine case from two different contents of that memory and the outputs must be equal.
+the same). The conformance suite plays one case of each machine a second time over other words in that memory (the long note; for a
+machine that plays pool samples, the first sample case), and the two outputs must be equal. The other cases run once, over NaN words. So
+a flag or an index there can pass the other cases.
 
 The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
 
