@@ -48,7 +48,7 @@ export function shot(module: Module) {
         knobs?: Partly;
       } = {},
     ) {
-      const all = { SMP: slot, START: 0, END: 127, PLAY: 3, PITCH: 64, ...knobs };
+      const all: Record<string, number | undefined> = { SMP: slot, START: 0, END: 127, PLAY: 3, PITCH: 64, ...knobs };
       const { SMP, ...rest } = Object.fromEntries(
         Object.entries(all).filter((entry): entry is [string, number] => entry[1] !== undefined),
       );
