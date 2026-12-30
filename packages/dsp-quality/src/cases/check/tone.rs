@@ -50,6 +50,11 @@ impl Check {
         let len = self.window_blocks.unwrap_or(400);
         let samples: Vec<_> = self.samples(&trace.output, None).collect();
         let total = (samples.len() / 32) as f64;
+        if total < len as f64 {
+            return Ok(Some(format!(
+                "the run has {total} blocks, fewer than one window of {len}"
+            )));
+        }
         let mut first_amp = f64::NAN;
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         let mut phases = Vec::new();

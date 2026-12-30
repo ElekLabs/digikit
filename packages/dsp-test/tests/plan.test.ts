@@ -13,6 +13,7 @@ import {
   clipping,
   dc,
   dspTest,
+  instructions,
   jump,
   note,
   peak,
@@ -23,6 +24,7 @@ import {
   unrepeating,
   smooth,
   sweep,
+  tone as toneAt,
   type Declaration,
   type Listed,
   type Module,
@@ -159,6 +161,7 @@ describe('planFor', () => {
 });
 
 describe('a wrong test', () => {
+  const steady = () => toneAt('1 kHz', { level: 0.5, tolerance: 0.01 }).steady({ level: 1, phase: 1 });
   const tone = (m: Module) => m.parameter('TONE');
   const short = () => play(sine('1 kHz', 0.5)).for('1 s');
   const cases: [string, (module: Module) => unknown, RegExp][] = [
@@ -198,6 +201,25 @@ describe('a wrong test', () => {
       /takes a sine or a stored input/,
     ],
     ['after the end', () => short().expect(peak({ max: 1 }).from('2 s')), /after the end of the play/],
+    [
+      'short steady',
+      () => play(sine('1 kHz', 0.5)).for('799 blocks').expect(steady()),
+      /steady\(\) needs a play of at least 800 blocks, not 799\./,
+    ],
+    ['narrowed steady', () => short().expect(steady().from('1 s')), /steady\(\) is of the whole play/],
+    [
+      'cost of no block',
+      () =>
+        play(sine('1 kHz', 0.5))
+          .for('1 blocks')
+          .expect(instructions({ atMost: 1, of: 'steady' })),
+      /instructions\(\) needs a play of at least 2 blocks, not 1\./,
+    ],
+    [
+      'narrowed cost',
+      () => short().expect(instructions({ atMost: 1, of: 'idle' }).from('2 blocks')),
+      /instructions\(\) is of the whole play/,
+    ],
     ['no bound', (m) => check(m).expect(), /at least one bound/],
     ['no check', () => short().expect(), /at least one check/],
     ['moving bound in check', (m) => check(m).expect(...smooth(click().below('-30 dB'))), /click needs a knob/],

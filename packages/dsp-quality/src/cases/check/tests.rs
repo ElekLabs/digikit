@@ -92,3 +92,18 @@ fn an_output_is_its_input_times_a_gain_within_a_part_of_the_peak() {
     assert!(!heard(&trace, gain(1.4)).0);
     assert!(!heard(&trace, gain(1.5 + 1e-5)).0);
 }
+
+#[test]
+fn a_check_of_a_play_that_is_too_short_fails() {
+    let output = blocks(4, sine(100.0, 0.5), sine(100.0, 0.5));
+    let short = Trace {
+        output,
+        instructions: vec![10],
+        ..Trace::default()
+    };
+    let steady = json!({"kind": "tone-stable", "freq": 100, "amp": 0.5, "tol": 1,
+        "amp_spread": 1, "phase_drift": 10});
+    assert!(!heard(&short, steady).0);
+    let cost = json!({"kind": "instructions", "of": "steady", "max": 100});
+    assert!(!heard(&short, cost).0);
+}

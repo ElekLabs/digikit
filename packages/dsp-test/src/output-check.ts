@@ -11,19 +11,35 @@ interface Window {
 
 type Build = (window: { blocks?: [number, number]; channel?: Channel }) => SignalCheck;
 
+/** What a check cannot be asked: a shorter play, or a narrower look. */
+interface Limits {
+  name: string;
+  /** the fewest blocks of a play that the rig can measure it on */
+  shortest: number;
+  /** it takes no from() and until() */
+  wholePlay?: boolean;
+  /** it takes no on() */
+  bothChannels?: boolean;
+}
+
+/** steady() compares windows of 400 blocks over the play: two of them must not overlap. */
+const STEADY_BLOCKS = 800;
+
 /** A check on the output of a play, before its length is known. */
 export class OutputCheck {
   private readonly make: Build;
   private readonly window: Window;
+  private readonly limits: Limits | undefined;
 
-  constructor(make: Build, window: Window = {}) {
+  constructor(make: Build, window: Window = {}, limits?: Limits) {
     this.make = make;
     this.window = window;
+    this.limits = limits;
   }
 
   protected with(window: Window): this {
-    const Kind = this.constructor as new (make: Build, window: Window) => this;
-    return new Kind(this.make, { ...this.window, ...window });
+    const Kind = this.constructor as new (make: Build, window: Window, limits?: Limits) => this;
+    return new Kind(this.make, { ...this.window, ...window }, this.limits);
   }
 
   /** The check starts here, such as '200 ms' or '300 blocks'. */
@@ -44,6 +60,13 @@ export class OutputCheck {
   /** The check as the rig reads it, for a play of this many blocks. */
   build(length: number): SignalCheck {
     const { from, until, channel } = this.window;
+    if (this.limits) {
+      const { name, shortest, wholePlay, bothChannels } = this.limits;
+      if (wholePlay && (from !== undefined || until !== undefined))
+        throw new Error(`${name} is of the whole play: leave from() and until() out.`);
+      if (bothChannels && channel) throw new Error(`${name} is of both channels: leave on() out.`);
+      if (length < shortest) throw new Error(`${name} needs a play of at least ${shortest} blocks, not ${length}.`);
+    }
     const first = from === undefined ? 0 : blocks(from);
     const end = until === undefined ? length : blocks(until);
     if (first >= length) throw new Error(`from('${from}') is after the end of the play.`);
@@ -117,6 +140,7 @@ class Tone extends OutputCheck {
         ...window,
       }),
       this.looks,
+      { name: 'steady()', shortest: STEADY_BLOCKS, wholePlay: true },
     );
   }
 }
@@ -144,4 +168,9 @@ export const sameChannels = (): OutputCheck => new OutputCheck((window) => ({ ki
 
 /** The most instructions a block takes: the first block, the last (`idle`) or every block after the first. */
 export const instructions = (is: { atMost: number; of: 'first' | 'idle' | 'steady' }): OutputCheck =>
-  new OutputCheck(() => ({ kind: 'instructions', of: is.of, max: is.atMost }));
+  new OutputCheck(
+    () => ({ kind: 'instructions', of: is.of, max: is.atMost }),
+    {},
+    // the steady blocks are those after the first
+    { name: 'instructions()', shortest: is.of === 'steady' ? 2 : 1, wholePlay: true, bothChannels: true },
+  );

@@ -292,16 +292,13 @@ impl Check {
                     _ => &instructions[instructions.len().min(1)..],
                 };
                 let worst_block = blocks.iter().max();
-                let worst = worst_block.map_or(f64::NEG_INFINITY, |&n| n as f64);
                 *observed = json!({ "worstBlock": worst_block, "blocks": blocks.len() });
                 expected["of"] = json!(of);
                 let max = number(self.max, "max")?;
-                if worst <= max {
-                    None
-                } else {
-                    Some(format!(
-                        "{worst} instructions in a block ({of}), limit {max}"
-                    ))
+                match worst_block {
+                    None => Some(format!("the run has no {of} block")),
+                    Some(&worst) => (worst as f64 > max)
+                        .then(|| format!("{worst} instructions in a block ({of}), limit {max}")),
                 }
             }
             CheckKind::SameChannels => {

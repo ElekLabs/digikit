@@ -280,6 +280,14 @@
               300,
               1500
             ]
+          },
+          {
+            "kind": "tone-stable",
+            "freq": 100,
+            "amp": 0.5,
+            "tol": 0.01,
+            "amp_spread": 0.001,
+            "phase_drift": 0.01
           }
         ]
       },
@@ -343,14 +351,6 @@
             "kind": "instructions",
             "of": "idle",
             "max": 100
-          },
-          {
-            "kind": "tone-stable",
-            "freq": 100,
-            "amp": 0.5,
-            "tol": 0.01,
-            "amp_spread": 0.001,
-            "phase_drift": 0.01
           }
         ]
       },

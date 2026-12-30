@@ -78,6 +78,7 @@ export default dspTest('All', ({ module }) => [
       tone('536 Hz', { level: 0.5, tolerance: 0.01 }).imageBelow('343 Hz', '-40 dB').from('200 ms'),
       peak({ max: 1 }),
       peak({ min: 0.45, max: 0.55 }).from('200 ms'),
+      tone('100 Hz', { level: 0.5, tolerance: 0.01 }).steady({ level: 0.001, phase: 0.01 }),
     )
     .named('a fixed value'),
   play(recording('ref/in.f32'))
@@ -95,7 +96,6 @@ export default dspTest('All', ({ module }) => [
       inputTimes(1, { within: 0 }),
       sameChannels(),
       instructions({ atMost: 100, of: 'idle' }),
-      tone('100 Hz', { level: 0.5, tolerance: 0.01 }).steady({ level: 0.001, phase: 0.01 }),
     )
     .named('steps'),
   play(squareAndNoise(8))
