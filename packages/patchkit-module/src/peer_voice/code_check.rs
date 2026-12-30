@@ -95,7 +95,7 @@ pub(super) fn stack_bytes(id: &str, bytes: &[u8], from: usize, to: usize) -> Res
             Form::Lea | Form::Adda | Form::Addq if to_sp => amount.map(|v| (-v).max(0)),
             Form::Suba | Form::Subq if to_sp => amount.map(|v| v.max(0)),
             Form::Movea if to_sp => None,
-            _ if operands.iter().any(|o| *o == Operand::Ea(Ea::Pre(7))) => Some(4),
+            _ if operands.contains(&Operand::Ea(Ea::Pre(7))) => Some(4),
             _ => Some(0),
         };
         let down = down.ok_or_else(|| {
