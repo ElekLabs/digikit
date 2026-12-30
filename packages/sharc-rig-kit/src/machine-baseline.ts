@@ -10,6 +10,9 @@ interface SampleRun {
   start?: number;
   end?: number;
   play?: number;
+  /** where the loop begins and the length of its fade, for a machine that has them; a run that names them is left out for one that has not */
+  loop?: number;
+  xfd?: number;
   pitch_bound?: 'min' | 'max';
   /** the block from which the pitch word is `bend_to` */
   bend_at?: number;

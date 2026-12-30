@@ -199,7 +199,10 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
   const fwd = { start: 0, end, play: sample.play_fwd, pitch: sample.pitch };
   const pitch = byId.get('pitch')!;
   for (const run of sample.runs) {
+    const faded = run.loop !== undefined;
+    if (faded && !byId.has('loop')) continue;
     const words = one({
+      ...(faded ? { loop: run.loop!, xfd: run.xfd ?? 0 } : {}),
       start: run.start ?? fwd.start,
       end: run.end ?? fwd.end,
       play: run.play ?? fwd.play,

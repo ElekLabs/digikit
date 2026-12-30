@@ -13,7 +13,7 @@ export const param = (id: string, knob: number, lo = 0, hi = 0x7f00, dflt = 0x40
   latchedWord: null,
 });
 
-export const FRAME_LAYOUT: Frame = { base: 0x6d, stride: 48, group: 4, gap: 2 };
+export const FRAME_LAYOUT: Frame = { base: 0x6d, stride: 48, group: 4, gap: 2, mirrorBase: 25 };
 
 export function spec(device: 'dt2' | 'dn2', params: Param[] = [param('a', 1), param('b', 2)]): MachineSpec {
   return {
