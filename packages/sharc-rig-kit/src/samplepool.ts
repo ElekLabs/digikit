@@ -3,12 +3,32 @@
  * `ready` last (port of tests/support/sample_pool.py). Used by machines that play a sample from the pool: their conformance setup
  * and their playback tests.
  */
-import { nw } from './context.ts';
+import { DIAG, TYPE_CACHE, nw } from './context.ts';
 import { PyRandom } from './prng.ts';
 
 export const PLANE_L = nw(0x200f0000); // normal-word addresses of the test PCM planes (free L2)
 export const PLANE_R = nw(0x200f8000);
 export const TOKEN = 7;
+/** Planes for samples too long for L2: external memory, where a device keeps its pool; each may hold 8 million frames. */
+export const LONG_PLANE_L = 0x10000000;
+export const LONG_PLANE_R = 0x10400000;
+
+/** The normal-word windows a plane may lie in: L2 (1 MB) and external memory. Past a window a normal-word address is taken as a byte address, so words land
+ * elsewhere than where the reader reads them. */
+const WINDOWS: readonly [number, number][] = [
+  [nw(0x20000000), nw(0x20100000)],
+  [0x10000000, 0x18000000],
+];
+
+/** Throws unless the plane of `words` words at normal-word address `at` lies in one window and clear of the kit's own buffers. */
+export function checkPlane(at: number, words: number): void {
+  const end = at + words;
+  const where = `a sample plane of ${words} words at normal-word address 0x${at.toString(16)}`;
+  const long = 'put a long sample at LONG_PLANE_L and LONG_PLANE_R';
+  if (!WINDOWS.some(([lo, hi]) => at >= lo && end <= hi))
+    throw new Error(`${where} leaves its memory window (L2 or external); ${long}`);
+  if (at < nw(DIAG + 0x1000) && end > nw(TYPE_CACHE)) throw new Error(`${where} overlaps the rig's buffers; ${long}`);
+}
 
 type Poke = (address: number, word: number) => void;
 
@@ -35,8 +55,12 @@ export function writePlanes(
   planeL = PLANE_L,
   planeR = PLANE_R,
 ): void {
-  pack(left).forEach((w, k) => poke(planeL + k, w));
-  pack(right).forEach((w, k) => poke(planeR + k, w));
+  const planes = [
+    [planeL, pack(left)],
+    [planeR, pack(right)],
+  ] as const;
+  for (const [at, words] of planes) checkPlane(at, words.length);
+  for (const [at, words] of planes) words.forEach((w, k) => poke(at + k, w));
 }
 
 /** Publish record `index` of the table at word address `base` (8 words per record). */
