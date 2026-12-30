@@ -585,13 +585,15 @@ package without it needs a flash.
 ### The oldest core image
 
 `tools/nx/oldest-core-image.mjs` makes the stock firmware with the core of the `oldest` commit, in a throwaway
-worktree, and keeps it in `out/oldest-core/` (inputs: the commit, the stock image's hash).
+worktree, and keeps it in `out/oldest-core/` (inputs: the commit, the stock image's hash). With the Digitakt II and Digitone II images goes the card of
+that release, built at the same commit (`<device>.card.<name>`: system package, five modules, their services, the port file). For the card the throwaway
+worktree runs `pnpm install --offline` and the release's own pack targets.
 
 ```sh
 pnpm nx:pilot run workspace:oldest-core-image    # "oldest core image: dn2, dt2 in dist/bytes/oldest-core/"
 ```
 
-A first build takes about a minute (52 s with the compiled crates cached); a stored one is a copy. `needs-this-core` stores the image of its commit at once.
+A first build of the images takes about a minute (52 s with the compiled crates cached), of the cards about 17 minutes; a stored one is a copy. `needs-this-core` stores the image of its commit at once.
 The commit must stay reachable: a rebase of it after the declaration loses the image; the recipe then fails and says
 to copy the stored image or to declare a newer oldest core. The device tests that boot it
 set `"oldestCoreImage": true` in their record.

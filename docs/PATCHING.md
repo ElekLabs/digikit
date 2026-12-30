@@ -976,6 +976,20 @@ identity, then verifies and activates the package. If the flash completes but pa
 [package-only repair](#repair-module-support-from-the-command-line) on the core-only target. A stock restore skips
 package setup. The package activation flow still needs physical hardware validation.
 
+#### Update without a flash from the command line (`wb transfer update`)
+
+The step of the Transfer page ([update without a flash](design/update-without-flash.md)), over a device or the emulator. The package is this checkout's, the card files are the packed modules in `dist/modules/`.
+
+```sh
+pnpm nx:pilot run patchkit-tools:cli
+pnpm nx:pilot run-many -t pack
+pnpm nx:pilot run patchkit:ports
+node tools/devtools/wb.mjs --port Digitakt transfer update          # "update: System package verified and active."
+node tools/devtools/wb.mjs --port Digitakt transfer update --back   # only after "The new system package did not start."
+```
+
+The copy of the old package lies in `out/package-backup/` (`--backup-dir DIR`) until the new package has started once. When the answer is `Flash needed`, nothing was changed: use `wb flash`.
+
 #### Flash and set up from the command line (`wb flash`)
 
 `patchkit flash` alone leaves the card as it was. A flash changes the runtime version, so the old `digikit/debug` on the card is refused (E_CONTRACT, -48) and the
