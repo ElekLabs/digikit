@@ -281,7 +281,7 @@ overwrites the adapter's context. This does not define a general module-call API
 | `sample/float.inc` | `_dk_sample_linear` | path-dependent | ceiling 1,380 including three argument loads | bounded mono float32 view; split cursor, clamped linear interpolation, zero tail and completion |
 | `sample/pcm16.inc` | `_dk_sample_pcm16_linear` | path-dependent | ceiling 2,148 including three argument loads | packed signed PCM16 view; same cursor, interpolation and completion |
 | `sample/pcm16_stereo.inc` | `_dk_sample_pcm16_stereo_linear` | path-dependent | 1,625 in range, worst measured 5,152, bound 5,428 including three argument loads | two packed PCM16 planes, one shared cursor, separate 32-float outputs; one pass for both planes, hardware loop, block cut at the end or wrap frame |
-| `sample/pcm16_stereo_fine.inc` | `_dk_sample_pcm16_stereo_fine` | about 115 in range | 3,760 in range, worst measured 5,960, including three argument loads (16 more save slots than the linear reader) | as the linear reader, with six frames at twice the rate and a half-band behind them; a note at its own pitch is read by the linear reader, bit for bit; R12 = the six-word cursor and 46 words of state; not re-entrant |
+| `sample/pcm16_stereo_fine.inc` | `_dk_sample_pcm16_stereo_fine` | about 84 in range | 2,680 in range, worst measured 5,620, including three argument loads (it keeps S0 to S4 and S7 to S13 for the caller) | as the linear reader, with six frames at twice the rate and a half-band behind them; a note at its own pitch is read by the linear reader, bit for bit; R12 = the six-word cursor and 46 words of state; not re-entrant |
 
 For the older block kernels, consult their headers and `tests/patchkit/test_dsp_kernels.py` for the distinction
 between static instruction counts and measured counts. The sample reader's measured evidence is described below.
@@ -292,7 +292,36 @@ between static instruction counts and measured counts. The sample reader's measu
 `sample/pcm16_stereo.inc`, then it. Call it where you call the linear reader, with `DK_SAMPLE_FINE_STATE_WORDS` zeroed words behind the
 cursor (zero them at note-on). Its header gives the rule between the two ways, what it reads at the edges and what aliasing remains.
 Its two stages are `sample/sinc6_stream.inc` (6-point reads) and `filter/halfband_pair.inc` (a 2x decimator for two planes, int32 in,
-float out); their tables come from `node tools/patchkit/reader-table.mjs` (`--report` prints the response).
+float out); their tables come from `node tools/patchkit/reader-table.mjs` (`--report` prints the response). Both use SIMD
+(`util/simd.inc`); `sample/sinc6_window.inc` copies out the frames that lie past a piece's ends, hold and loop applied, so that
+the reads have one loop and the edge rules one place (512 bytes of data).
+
+## SIMD in a kernel
+
+What the reader's kernels taught (`filter/halfband_pair.inc` and `sample/sinc6_stream.inc` are the examples; PRM =
+SHARC+ Core Programming Reference, see [SHARC sources](../../docs/sharc/SOURCES.md)):
+
+- **Two channels or two neighbours.** PEx and PEy take consecutive words of one load (PRM, Memory, "Byte Address Space
+  Overview of Data Accesses"): interleaved [left, right] data gives one element a channel, so one instruction is one tap of
+  both; a plane gives each element every other frame, with the weights of a row in the same order, and the two sums are added
+  once at the end.
+- **Short words.** In byte space a SIMD (SWSE) load takes a frame and the next one, at any frame address; in short-word space
+  it takes every other short word. A short-word access has no parallel compute and only M4 to M7 as modifiers: give the
+  multiplies to the normal-word loads (the weights).
+- **Cross elements.** A compute cannot read the other element. `R0 = S1` moves both ways in SIMD (R0 = S1 and S0 = R1) and
+  may ride on a compute. A store of one register writes two words, the next element's behind it: leave a word of room behind
+  the output, or store the last one with SIMD off.
+- **Mode switch.** It takes effect one instruction late and costs no stall (PRM, "Pipeline Flushes and Stalls"): keep
+  SIMD on over the whole loop, not per sample. The stock firmware sets it, puts a DAG modify behind it and runs its loops with
+  interrupts on; the stock interrupt wrapper saves S0 to S15 and the PEy accumulators (finding 130).
+- **S registers are kept registers** (REGISTERS.md): the routine that turns SIMD on, or its caller, saves what PEy writes.
+  A compare or an index computation writes the S registers too, though nothing reads them.
+- **Jumps** in SIMD need both elements' conditions; a conditional compute runs in each on its own. Keep the branches outside.
+- **Weights in registers** (six for a symmetric 23-tap half-band) cost one instruction a tap and no second data access;
+  adding the two mirrored samples first would cost three instructions for two taps.
+- Module data symbols are byte addresses: reach a table's words through an I register with an offset, never by `symbol + n`.
+- **Not modelled, so not used:** the register swap `Rn <-> Sm` (the emulator leaves Rn unknown), and a PM load in SIMD outside
+  the dual data move.
 
 `sample/float.inc` provides numerical playback only: it does not load files, allocate sample memory or define a sample
 resource ABI. Include `dsp/contract/call.inc` first. Pass normal-word DM addresses in R4 (source), R8 (32-float output) and

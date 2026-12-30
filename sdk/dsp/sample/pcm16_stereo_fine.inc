@@ -27,8 +27,10 @@
 //
 // Needs "dsp/contract/call.inc", "dsp/sample/pcm16.inc" and "dsp/sample/pcm16_stereo.inc" before it (the last brings
 // "dsp/sample/plane_address.inc" and "dsp/sample/cursor_wrap.inc", the two rules that the readers share).
-// Cost in instructions with the DK_CALL, stereo (mono is the same): 3,760 a block in range; 5,960 worst measured (a block at an
-// end or a seam); 5,020 for the block that fades. The linear reader: 747 in range, 4,336 worst.
+// SIMD (dsp/util/simd.inc) in both stages; the reader keeps the S registers for its caller.
+// Cost in instructions with the DK_CALL, stereo (mono is the same): 2,680 a block in range; 5,620 worst measured (a loop of
+// a little over 251 frames far above the sample's pitch); 3,940 for the block that fades. The linear reader: 747 in range,
+// 4,336 worst.
 
 #include "dsp/filter/halfband_pair.inc"
 #include "dsp/sample/sinc6_stream.inc"

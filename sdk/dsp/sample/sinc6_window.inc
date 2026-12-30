@@ -7,7 +7,7 @@
 //              note's first block, in reverse) the frames count on from R4 one loop further on, as one read takes them
 //   k >= hi    hi - 1 (R11 != lo: held), or the loop periodically (R11 = lo)
 //
-// _dk_sinc6_window (private entry: CALL, returns with RTS): R4 = first frame, R2 = frames (1 to DK_SINC6_WINDOW_FRAMES),
+// _dk_sinc6_window (private entry: CALL, returns with RTS): R4 = first frame, R2 = frames (1 to DK_SINC6_WINDOW_FRAMES: 512 bytes of static data),
 //   R12, R6 the piece [lo, hi); R11, R13, R3 as above; _dk_sinc6_base_l, _r = the byte addresses of frame 0 of the planes.
 //   Returns I1, I3 = the addresses at which frame k of the signal would lie, so that the reads take them as planes.
 // Clobbers R0-R2, R4, I0, I4, I5, M4. Reads no frame outside [lo, hi). M5 = 0, M6 = 1.
@@ -16,7 +16,9 @@
 #ifndef DK_SAMPLE_SINC6_WINDOW_INC
 #define DK_SAMPLE_SINC6_WINDOW_INC
 
-#define DK_SINC6_WINDOW_FRAMES 128
+// A run of reads takes a window of up to DK_SINC6_RUN_FRAMES; a whole loop may fill all of it.
+#define DK_SINC6_RUN_FRAMES 128
+#define DK_SINC6_WINDOW_FRAMES 256
 
 // R0 frames (at least 1) from the two source planes at I0, I3 (M4 = the step: 1, or 0 to repeat a frame) to I4, I5.
 #define DK_SINC6_WINDOW_COPY(END_LABEL) \

@@ -31,8 +31,8 @@ SIZES = {
     "_dk_fine_local": 14,
     "_dk_sinc6_left": 1,
     "_dk_sinc6_size": 1,
-    "_dk_sinc6_window_l": 64,
-    "_dk_sinc6_window_r": 64,
+    "_dk_sinc6_window_l": 128,
+    "_dk_sinc6_window_r": 128,
     "_dk_sinc6_base_l": 1,
     "_dk_sinc6_base_r": 1,
     "_dk_sinc6_window_first": 1,
@@ -180,9 +180,9 @@ def test_edges_short_pieces_and_loops(linked, rate, loop, length):
     run(linked, cursor, [rate] * 3)
 
 
-# The window (sample/sinc6_window.inc) holds 128 frames: a loop of 123 is copied out once, one of 124 or more is not.
+# The window (sample/sinc6_window.inc) holds 256 frames: a loop of 251 is copied out once, one of 252 or more is not.
 @pytest.mark.parametrize("rate", [3 * ONE, 16 * ONE, -16 * ONE])
-@pytest.mark.parametrize("length", [123, 124, 300])
+@pytest.mark.parametrize("length", [123, 251, 252, 600])
 def test_loops_around_the_window(linked, rate, length):
     index = 100 + (length - 9 if rate > 0 else 8)
     cursor = Cursor(100, 100 + length, index, 0, 0, LOOP)

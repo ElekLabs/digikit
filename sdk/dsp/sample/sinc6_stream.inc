@@ -214,7 +214,7 @@ _dk_sinc6_still:
     R2 = R8 + R0;                         // at most 70 frames
     JUMP _dk_sinc6_window_part;
 _dk_sinc6_fit:
-    R0 = DK_SINC6_WINDOW_FRAMES;
+    R0 = DK_SINC6_RUN_FRAMES;
     COMP(R2, R0);
     IF GT JUMP _dk_sinc6_long;
     // A window stands for frames counted on past the ends, so it serves reads that wrap too, but for a loop whose two
