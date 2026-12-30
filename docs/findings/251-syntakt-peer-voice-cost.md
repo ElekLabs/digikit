@@ -28,8 +28,8 @@ The flashed host adds 2,320 instructions a block for one voice, before and after
 
 - **[D]** The stock sample reader (`FUN_40006764`) loads PCM16 sign-extended (`mvs.w`), interpolates linearly with a 12-bit fraction as two `mac.l` into one accumulator, takes it with `movclr`, and clears the rest of the block at the end of a sample.
 - **[D]** The stages of the audio interrupt set `MACSR` to what they need (`0xa0`: fractions with saturation) and put `0x20` back; one stage saves and restores it. No stage saves an accumulator: each takes its results with `movclr`, so the next one finds them empty. The gain stage `FUN_4000112c` starts with a `mac.l` and relies on that.
-- **[D]** The interrupt saves data and address registers only; no other interrupt of the peer uses the unit (all other vectors are an `rte`, [finding 136](136-syntakt-peer-cpu.md)).
-- Rule for our voice: set the mode, empty accumulator 0 first, restore the mode, and take every result with `movclr`. `<dk/fixed/q31.h>` does this. The flashed voice host does none of it (`runtime/platform/peer-audio/src/peer/entry.s` saves `d0`, `d1`, `a0`, `a1`).
+- **[D]** No other code of the peer can run between the instructions of the audio interrupt. Its start (`FUN_40000db4`) writes the address of an `rte` (`0x40000404`) into all 256 vectors, then vector 96 (first `0x40000442`, which clears a flag and returns, at the end `0x40000934`, the audio interrupt); the only unmasked source of its interrupt controller is 32, that vector (`INTC0_CIMR` at `0x40000e3a`, level 3 at `0x40000e30`); after the start the program branches to itself (`0x4000106e`). The audio interrupt saves data and address registers only.
+- Rule for our voice: set the mode, empty accumulator 0 first, restore the mode, and take every result with `movclr`. The verb of `<dk/fixed/q31.h>` does this inside its one asm statement. The flashed voice host does none of it (`runtime/platform/peer-audio/src/peer/entry.s` saves `d0`, `d1`, `a0`, `a1`).
 
 ## Open
 
