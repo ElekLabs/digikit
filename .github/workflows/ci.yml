@@ -527,7 +527,7 @@ jobs:
             END { print n + 0 }')"
           stock="$(git ls-files '*/tests/stock_*.rs' '*.stock.test.ts' | xargs grep -hE '^\s*#\[test\]|^\s*(test|it)(\.each\(.*)?\(' | wc -l)"
           {
-            echo "Integration tests run by this part (${{ matrix.part }}): ${ran}."
+            echo "Integration tests run by this part (${{ matrix.part }}): ${ran}.${{ matrix.part == 'rust' && ' Those of core/runtime are its unit tests again, in one process.' || '' }}"
             echo "Not run in CI, about 2,900 of the level (counted 2026-12-30; \`mise run test:ledger\` lists them): ${stock} that need a stock image (counted now), and the DSP, assembly, wasm, Python and integration-local ones. They run with \`mise run test:integration\` on a developer machine."
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
