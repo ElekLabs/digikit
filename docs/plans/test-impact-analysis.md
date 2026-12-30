@@ -1,13 +1,13 @@
 # Test impact analysis for device rechecks
 
-Status: step 2 (shadow mode) built on `feat/tia-shadow-select`, 2026-12-17; steps 3 to 5 not started. Decisions below are agreed with Em; his answers to the open questions are at the end.
+Status (2026-12-30, Em): kept, but it runs only by a mise command, never by itself: `mise run tia:record` records the map and `mise run tia:explain` judges a change; no gate records coverage or computes the shadow. Step 2 (shadow decision) built 2026-12-17; steps 3 to 5 not started. Decisions below are agreed with Em; his answers to the open questions are at the end.
 
 ## Background
 
 - A full gate (`mise run test:all`) runs every selected device test. After main moves, [the overlap rule](../TESTING.md) says whether a
   PR must re-prove, and it names projects, not tests. A re-proof then reruns all device tasks of the overlapping projects, though most
   of them cannot reach the lines that main changed.
-- Since the coverage map ([TESTING](../TESTING.md) "Coverage map") every full gate writes `out/coverage-map/<device>/<test id>.json`:
+- Since the coverage map ([TESTING](../TESTING.md) "Coverage map") a recording gate (`mise run tia:record`) writes `out/coverage-map/<device>/<test id>.json`:
   `{test, device, commit, files: {path: {sha256, lines}}}`. It records which source files and lines each device test ran. That is
   the input test impact analysis (TIA) needs. Nothing reads it yet except the coverage report.
 - Related plans: [merge workflow](merge-workflow.md) (overlap rule, queue), [CI integration](ci-integration.md).
@@ -92,7 +92,7 @@ matches, and no changed path is in the always-wide classes. One failed condition
 | Step | What | Size |
 | --- | --- | --- |
 | 1 | Map reader and the decision (`tools/nx/tia/`: `map-files.ts`, `select.ts`, `diff-parse.ts`, `type-strip.ts`, `wide-class.ts`) | built |
-| 2 | Shadow mode: the decision computed beside every recheck by `test-subset --gate --run`, printed, recorded under `tia` in `selection.json`, not acted on; `mise run tia:explain` | built; see [TESTING](../TESTING.md) "Test impact analysis" |
+| 2 | Shadow mode: the decision, not acted on, computed only by `mise run tia:explain`; the gate neither computes nor records it (2026-12-30) | built; see [TESTING](../TESTING.md) "Test impact analysis" |
 | 3 | Recheck mode of the gate acts on file level, basic check always, always-wide classes | 1 to 2 days |
 | 4 | HTML per-line "which tests run this line" view on the reader | 1 day |
 | 5 | Line-level selection, enabled by a flag, after the shadow comparison clears it | 1 day plus data |

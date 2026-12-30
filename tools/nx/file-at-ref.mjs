@@ -1,4 +1,4 @@
-// A committed file's text at a git ref, for the gate's comparisons with the base (gate-context.mjs, test-subset.mjs).
+// A committed file's text at a git ref, for comparisons with a base ref.
 import { spawnSync } from 'node:child_process';
 
 // No committed object comes near this; the default (1 MiB) fails on the larger core objects.

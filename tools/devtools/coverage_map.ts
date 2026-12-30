@@ -1,5 +1,5 @@
 // The per-test coverage map (docs/TESTING.md "Coverage map"): which source files and lines each device test ran in our guest code, from the raw
-// files of a `DIGI_COVERAGE=1` run (the full gate sets it). One file per test and device, `<out>/<device>/<test id>.json`:
+// files of a `DIGI_COVERAGE=1` run (`mise run tia:record` sets it). One file per test and device, `<out>/<device>/<test id>.json`:
 //   { test, device, commit, incomplete?: [module], files: { path: { sha256, lines: [...] } } }
 // keyed by the content hash of each covered file, so a later change can tell a test whose files are unchanged from one to rerun. Never committed.
 //
@@ -26,9 +26,15 @@ const out = path.resolve(root, args.option('--out', mapDir(root)));
 const dirs = (args.rest.length ? args.rest : ['dist/coverage']).map((d) => path.resolve(root, d));
 const maps = path.resolve(root, 'dist/modules');
 
+const missing = dirs.filter((d) => !fs.existsSync(d));
+if (missing.length) {
+  console.error(`coverage map: no ${missing.join(', ')}: nothing was recorded (mise run tia:record records)`);
+  process.exit(1);
+}
+
 const { cases, ships } = readProfiles(dirs, reportTools(root, maps));
 if (cases.length === 0)
-  throw new Error(`no raw coverage files under ${dirs.join(', ')} (the full gate sets DIGI_COVERAGE=1)`);
+  throw new Error(`no raw coverage files under ${dirs.join(', ')} (mise run tia:record sets DIGI_COVERAGE=1)`);
 const linesDir = path.join(out, '.lines');
 ensureLineTables(
   root,

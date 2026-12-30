@@ -20,9 +20,8 @@
 // times, which stops the overtaking until it fits. The first emulator is always admitted. The admitted waiter writes its
 // cores file before it releases the lock, so the next decision already counts it.
 // A waiter that fails to get the lock keeps its last real decision in its ticket (status shows why it waits).
-// The lane that holds the merge slot (`<git common dir>/merge-slot.json`, its `branch`) goes first among the waiters: a
-// ticket whose lane branch matches ranks above every priority and age. A run (DIGI_RUN_DIR, one Nx launcher run) with no
-// emulator yet ranks above the other waiters that have not aged; an aged waiter ranks above it.
+// A run (DIGI_RUN_DIR, one Nx launcher run) with no emulator yet ranks above the other waiters that have not aged; an aged
+// waiter ranks above it.
 // DIGI_EMU_SLOTS=N is a fixed count with no core or order check (for an A/B).
 //
 // Lock rules are those of tests/regression/runtime/run-claim.ts: the lock file appears with the pid in it
@@ -40,7 +39,7 @@ import { MODE_CORES, budget, emulatorBudget, workCores } from '../nx/resources.m
 
 // Version of the ticket and holder files and of the admission rules. Bump it with any change a second copy of this file
 // would misread, and with any change to the admission rules. Every ticket and holder file carries it.
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 // From this wait on (since the ticket's `at`), newer and longer runs no longer go first.
 export const AGED_MS = 20 * 60_000;
@@ -158,26 +157,6 @@ const laneRoot = () => {
   return done.status === 0 ? done.stdout.trim() : process.cwd();
 };
 
-// The branch names of a lane: its local branch and its upstream without the remote prefix (a `lane/NAME` branch may push elsewhere).
-export const laneBranches = (lane) => {
-  const git = (ref) => {
-    const done = spawnSync('git', ['-C', lane, 'rev-parse', '--abbrev-ref', ref], { encoding: 'utf8' });
-    return done.status === 0 ? done.stdout.trim() : '';
-  };
-  const upstream = git('HEAD@{upstream}').replace(/^[^/]+\//, '');
-  return [git('HEAD'), upstream].filter((name) => name !== '');
-};
-
-// The branch of the merge-slot holder (`merge-slot.json` beside the slot directory), or undefined when the slot is free or unknown.
-export const mergeHolderBranch = (dir) => {
-  try {
-    const slot = JSON.parse(fs.readFileSync(path.join(path.dirname(dir), 'merge-slot.json'), 'utf8'));
-    return slot.holder !== null && typeof slot.branch === 'string' && slot.branch !== '' ? slot.branch : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const slotsInUse = (dir, slots) => {
@@ -263,7 +242,7 @@ const runHasEmulator = (dir, slots, run) => {
   return false;
 };
 
-// The live waiters in the order they are served: the merge-slot holder's lane, then the aged (oldest first), then a run
+// The live waiters in the order they are served: the aged (oldest first), then a run
 // with no emulator, then the highest priority, then the oldest. Dead waiters are removed.
 let tickets = 0;
 
@@ -280,7 +259,6 @@ export const bumpOvertaken = (dir, ticketName) => {
 
 export const orderedWaiters = (dir, slots, now = Date.now()) => {
   const found = [];
-  const mergeBranch = mergeHolderBranch(dir);
   for (const name of fs.readdirSync(dir)) {
     if (name.startsWith('cores-') && !name.endsWith('.tmp') && !alive(Number.parseInt(name.slice(6), 10))) {
       fs.rmSync(path.join(dir, name), { force: true }); // litter of a dead run; sumCores already ignores it
@@ -301,14 +279,7 @@ export const orderedWaiters = (dir, slots, now = Date.now()) => {
     }
     if (!ticket || typeof ticket !== 'object') continue;
     const runEmpty = Boolean(ticket.run) && !runHasEmulator(dir, slots, ticket.run);
-    const rank =
-      mergeBranch !== undefined && Array.isArray(ticket.branches) && ticket.branches.includes(mergeBranch)
-        ? 3
-        : now - ticket.at >= AGED_MS
-          ? 2
-          : runEmpty
-            ? 1
-            : 0;
+    const rank = now - ticket.at >= AGED_MS ? 2 : runEmpty ? 1 : 0;
     const overtaken = Number(lockText(overFile(dir, name))) || 0;
     found.push({ ...ticket, overtaken, pid, name, rank });
   }
@@ -369,7 +340,6 @@ export const acquire = async (
     target: task.target,
     lane: task.lane,
     mode: task.mode,
-    branches: task.branches,
     run: task.run,
   };
   if (live)
@@ -530,7 +500,7 @@ const recordRetry = (event) => {
 
 // The ticket of a task: its mode is the declared one (DIGI_EMU_DSP), never inferred from the cores (DIGI_EMU_RUNS multiplies them
 // and a small DIGI_BUDGET caps them).
-export const taskOf = (env, dir, target, lane, branches = []) => {
+export const taskOf = (env, dir, target, lane) => {
   const mode = taskMode(env);
   return {
     cores: taskCores(env),
@@ -539,7 +509,6 @@ export const taskOf = (env, dir, target, lane, branches = []) => {
     target,
     lane,
     mode,
-    branches,
     run: env.DIGI_RUN_DIR || undefined,
   };
 };
@@ -648,7 +617,7 @@ export const main = async () => {
     : cmd.join(' ').slice(0, 80);
   const dir = slotDir();
   const lane = laneRoot();
-  const task = taskOf(process.env, dir, target, lane, laneBranches(lane));
+  const task = taskOf(process.env, dir, target, lane);
   process.on('exit', () => releaseOwn(dir));
   const { lock } = await acquire(dir, slotCount(), liveCheck(), undefined, task);
   const takenAt = Date.now();

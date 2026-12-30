@@ -1,3 +1,4 @@
+import { C_SANITIZE_FLAGS } from "@digi/test-support/c-harness";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ test("a store sample published into SHOT's pool is audible through the real peer
         "-Wall",
         "-Wextra",
         "-Werror",
+        ...C_SANITIZE_FLAGS,
         "-DPEER_AUDIO_HOST_TEST",
         "-I",
         join(root, "sdk/include"),

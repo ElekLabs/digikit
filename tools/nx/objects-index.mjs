@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha1OfBlob } from './git-blob.mjs';
 
-/** An Error that names its own remedy, for the callers that can tell people what to do (the gate, gate-context.mjs `GateStop`). */
+/** An Error that names its own remedy, for a caller that can tell people what to do. */
 const withRemedy = (message, remedy) => Object.assign(new Error(message), { remedy });
 const BUILD_PATCHKIT = 'build patchkit: pnpm nx run patchkit:cli';
 

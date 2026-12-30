@@ -40,7 +40,7 @@ export const SYSTEM_PACKAGE = 'core/runtime:package';
 // Shared device dependencies before splitting by device. A no-SHARC device run substitutes its own daemon.
 const DAEMONS = 'digi-control:daemons';
 export const SHARED_TASKS = ['patchkit:cli', DAEMONS];
-// The daemon of the devices without a SHARC DSP (cargo.mjs `daemon-nodsp`, dist/bin/digi-emud-nodsp).
+// The daemon of the devices without a SHARC DSP (digi-control `daemon-nodsp`, dist/bin/digi-emud-nodsp).
 export const DAEMON_NODSP = 'digi-control:daemon-nodsp';
 const NO_DSP = noDspShorts();
 // Device and conformance tasks run behind this wrapper: it takes one machine-wide emulator slot. It only schedules and is
@@ -165,7 +165,7 @@ const packableOn = (device, declared, recs, opts) => {
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
 const coverageDir = (root, deviceRun) => `dist/coverage/${root}/${deviceRun}`;
 // A run starts with its coverage directory empty: the raw files of a test that was removed or renamed since the last run of the task never stay in it.
-// Recording is a property of device runs only: the gate sets DIGI_GATE_COVERAGE, and only the command of a device task turns it into DIGI_COVERAGE (host tasks never see it).
+// Recording is a property of device runs only: `mise run tia:record` sets DIGI_GATE_COVERAGE, and only the command of a device task turns it into DIGI_COVERAGE (host tasks never see it).
 const COVERAGE_PREFIX = 'export DIGI_COVERAGE="${DIGI_GATE_COVERAGE:-$DIGI_COVERAGE}" && ';
 const cleanCoverage = (dir, command) => `rm -rf ${dir} && ${COVERAGE_PREFIX}${command}`;
 

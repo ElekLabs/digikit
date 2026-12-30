@@ -144,6 +144,8 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | No branch on a device name | ast-grep `no-device-branch` (`tools/lint/rules`) | in its rule |
 | The level in a test file name is a known one | ast-grep `test-name-level` | 0 |
 | No device id or name in a test file name | ast-grep `test-name-no-device` | 0 |
+| No new test of the scripts in `tools/nx`; the older ones are listed in the rule | ast-grep `no-new-tooling-test` | 0 |
+| The device test selection stays a pure function of file names | oxlint `no-restricted-imports` for `device-selection.mjs` | 0 |
 | Layers and import loops | `check:layers`, oxlint `import/no-cycle` | none allowed |
 | The flashed part, the system package and each service file stay within limits that rise only with a dated reason | `size-budget`, a CI step ([Size budget](#size-budget)) | the limits of `config/size-budget.json` |
 | State is private; a part of a service is its own module | the compiler | none |

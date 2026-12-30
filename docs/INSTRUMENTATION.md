@@ -1071,6 +1071,102 @@ more. The report copies available validated media alongside the automatic compar
 for long cases. With `--format json`, stdout contains the final outcome and output paths.
 A failed report exits nonzero and preserves the requested report files.
 
+### DSP baseline of a module
+
+`dsp-motion` moves every declared knob of a machine or effect while it sounds on the rig, and
+checks what needs no knob movement. It sets no limit and fails nothing. From a checkout prepared as
+above (core libraries exported):
+
+```sh
+node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+nice "${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion" \
+  --out out/runs/dsp-baseline [--quick] [--raw] [--modules 3] [--jobs 3] [MODULE ...]
+```
+
+Without module ids it takes every machine and effect under `modules/` and in `PATCHKIT_MODULES`.
+It prints the seconds of each module and then the path of `out/runs/dsp-baseline/baseline.html`:
+an overview of module by check, each likely fault with a picture and players, and all values.
+`baseline.json` holds every take and reading, `wav/` the full recordings of the knob faults shown.
+
+| Option | Meaning |
+| --- | --- |
+| `--quick` | First device, one sound, no fast wiggle, shorter checks |
+| `--raw` | Write knob values to the DSP in the same block, without the device path |
+| `--modules N`, `--jobs N` | Modules at a time, and renders of one module at a time |
+
+Checks: click, zipper noise and dropout while a knob moves; loudness, true peak, clipping, DC, tail,
+idle noise, stability, stereo, THD+N, inharmonic energy; for machines retrigger and voice stealing.
+
+By default a knob takes the device path: a machine word passes the ColdFire's one-pole filter
+([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are not
+filtered and are updated at an assumed 30 Hz. Each result says `device path` or `rig only`.
+
+The measures (`packages/dsp-quality/src/measure.rs`) work on sample arrays. For knob faults the
+output is predicted sample by sample from the samples before it, so that tones and their slow
+change vanish and steps stay; each 20 ms window is compared with the rest at the neighbouring knob
+positions. They cannot tell whether a fault is heard, or whether a change the knob asks for (a new
+pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
+
+A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
+and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only, listed
+apart) when its word is latched at note-on or its range holds 16 positions or fewer: no
+declaration says so yet.
+
+### Stock reference for knob movements
+
+The same knob measures run on Elektron's own machines and effects, recorded on the emulator with
+the SHARC DSP (DT2 OS 1.17, DN2 OS 1.12). From a checkout with the ready snapshots:
+
+```sh
+pnpm nx:pilot run digi-control:daemons
+pnpm nx:pilot run patchkit:wasm
+node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+bin="${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion"
+nice node tools/devtools/stock-reference/record.ts --out out/runs/stock-reference/cap --dsp-motion "$bin"
+"$bin" --judge out/runs/stock-reference/cap --out out/runs/stock-reference/judged
+```
+
+`record.ts` prints one line per knob with the range that the value covered on each path, for
+example `record: dt2 sample start: knob 0.00..1.00, midi 0.00..1.00 (231 s)`. `--device dt2,dn2`
+and `--knob NAME,...` narrow a run (names: `tools/devtools/stock-reference/knobs.ts`). Each knob
+starts a fresh emulator; under a loaded host it takes 1 to 4 minutes. A new run into the same
+folder replaces the captures of the knobs it records.
+
+`--judge` writes `reference.json` (numbers only) and `sections/` (a picture and players for the
+roughest motion of each capture). The captures and `sections/` hold sound of the stock firmware:
+keep them under `out/` and never commit them. The stored numbers are
+`packages/dsp-quality/reference/stock-motion.json`.
+
+- The course and the measures are those of the module baseline. `dsp-motion --course` prints the
+  course, the encoder events of a turning hand and the MIDI values.
+- `knob`: encoder events at the panel. `midi`: control changes on MIDI DIN, at most one each
+  millisecond; only where the control change moves the value. A value written straight to the DSP
+  is not possible on stock: the ColdFire writes the DSP words itself.
+- The knob position is read in each 32 samples from the sound object or, for send and master
+  effects, from the kit after it. `reached` holds the lowest and highest position read.
+- A knob whose start is silent (filter closed, volume 0) is struck every 0.25 s: a voice that is
+  silent for long ends.
+- A row is `unjudged` when the knob was not read over 90 % of its range, or when the note ended.
+  A held note ends when it falls silent. A struck note ends when it is silent at a rest and sounds
+  at another rest with the knob at the same position: silence that the knob makes is judged.
+- Struck notes: 50 ms before and after each start is not judged.
+- A recording that ends early is judged up to its end. It is not filled with silence.
+
+A limit is taken from these rows with one rule, applied by `--judge`:
+
+- `excluded` says, for click and for zipper, why a row does not count: unjudged, a pitch knob,
+  a resting sound that hides the fault, or a knob declared in `knobs.ts` with `addsSound` or with
+  `nextNote` (the firmware applies it only to a new note).
+- `worst` is the highest level that a movement adds (6 dB or more over rest) among the rows
+  that count.
+
+The comparison with modules is not like for like. Stock is measured at the master output, after
+filter, amp and master, with its own test sounds: a sine sample on DT2, an FM note on DN2.
+Modules are measured on the rig before those stages, with other sounds. A filter after the knob
+can lower a stock click, and a noisy module sound raises the residual. Both make a module look
+worse against stock than it is; how much is not measured. Use a failed module as an indication
+and listen to it.
+
 ### Listen to a send return
 
 The rig can generate two repeatable scenes for an effect. `send/percussion` sends a syncopated hat and

@@ -7,19 +7,32 @@
       "cache": false,
       "parallelism": false,
       "description": "Tests of the desktop app crate. Its inputs are the crate and its Rust dependencies (default, ^production), not the app's TypeScript; tauri embeds ui/dist at compile time, so the UI build runs first.",
-      "dependsOn": [{ "projects": ["@digi/desktop"], "target": "build:ui" }],
+      "dependsOn": [
+        {
+          "projects": ["@digi/desktop"],
+          "target": "build:ui"
+        }
+      ],
       "inputs": [
         "source",
         "^production",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project apps/desktop/src-tauri" },
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --project apps/desktop/src-tauri"
+        },
         "{workspaceRoot}/rust-toolchain*",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        { "externalDependencies": ["smol-toml"] }
+        {
+          "externalDependencies": ["smol-toml"]
+        }
       ],
       "options": {
         "command": "node tools/nx/rust-env.mjs --gen -- cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
         "cwd": "."
       }
+    },
+    "rust-clippy": {
+      "cache": false
     }
-  }
+  },
+  "tags": ["rust-local"]
 }
