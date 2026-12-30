@@ -21,7 +21,7 @@ fn registry() -> Registry {
     Registry::from_dir(&root().join("ports")).unwrap()
 }
 
-/// The modules of one named patch set of a device and what they require, loaded from the repository, with the device.
+/// The ids of one named patch set of a device and what they require, with the library that holds them and the release's `device` set.
 /// `None` without the m68k toolchain (the objects of content modules are built).
 fn patch_set(
     short: &str,
@@ -31,7 +31,13 @@ fn patch_set(
         .iter()
         .find(|d| d.short == short)
         .unwrap();
-    let lib = Library::scan_repo_selected_or_skip(&root(), &dev.patch_sets[set])?;
+    // the release's `device` set is loaded too: the image names its core after it
+    let loaded = [
+        dev.patch_sets[set].clone(),
+        dev.patch_sets["device"].clone(),
+    ]
+    .concat();
+    let lib = Library::scan_repo_selected_or_skip(&root(), &loaded)?;
     let (ids, _) = lib.with_requires(&dev.patch_sets[set]).unwrap();
     Some((dev, lib, ids))
 }
