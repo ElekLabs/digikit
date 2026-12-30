@@ -9,7 +9,7 @@
 //
 // The rule of the `test` level (`mise run test`): it runs on a clean runner with no firmware/, out/ data, dist/ artifact,
 // emulator daemon or generated SHARC core. A test that needs one of them never sits in `test` behind a skip: it is in an
-// `integration` target (a Rust crate: `tests/artifact_*.rs`, and crates whose project.json sets `cache: false`; Python:
+// `integration` target (a Rust crate: tools/nx/cargo.mjs `ARTIFACT_TESTS` and the crates left out of `HERMETIC`; Python:
 // the pytest marker `integration`).
 
 /** @typedef {'test'|'integration'|'e2e'|'unknown'} Level */
@@ -170,7 +170,7 @@ export const PROJECT_TARGET_LEVELS = {
 export const TEST_LIKE = /test|stock|smoke|pins|^card$|fast-roots|dt2-tone|^fx|conform|tier-|^device$/;
 
 /**
- * Rust crates whose `rust-tests` the cargo plugin caches carry the tag `rust-cached`: their `rust-tests` read no firmware,
+ * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached`: their `rust-tests` read no firmware,
  * generated core, out/ or dist/ data. core/runtime carries the tag by hand (runtime/core/project.json). The other crates' `rust-tests`
  * are `integration`.
  */
@@ -180,7 +180,7 @@ export const levelOfRust = (tags = [], target = 'rust-tests') => {
     ? { level: 'test' }
     : {
         level: 'integration',
-        note: 'crate sets cache false in its project.json: its tests read firmware, the generated core or out/ data',
+        note: 'crate is not hermetic in tools/nx/cargo.mjs: its tests read firmware, the generated core or out/ data',
       };
 };
 

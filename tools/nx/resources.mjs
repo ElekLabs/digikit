@@ -207,7 +207,7 @@ export function jobShare(work, holders, nested = false) {
 
 // Compile jobs of one cargo build: the cores divided by the benchlock slots, because a build holds one slot and up to that many
 // builds run at once (tools/devtools/benchlock.py `slots()` reads the same DIGI_BENCH_SLOTS, default 4). Without a cap each build
-// started one rustc per core and a cold lane thrashed. The owner of the cap: rust-env.mjs sets it, and the daemon and coupled targets ask `cargo-jobs.mjs`.
+// started one rustc per core and a cold lane thrashed. The owner of the cap: rust-env.mjs sets it, and cargo.mjs asks `cargo-jobs.mjs`.
 export const DEFAULT_BENCH_SLOTS = 4;
 export const benchSlots = (env = process.env) => {
   const n = Number.parseInt(env.DIGI_BENCH_SLOTS ?? '', 10);
