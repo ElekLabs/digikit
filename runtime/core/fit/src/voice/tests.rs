@@ -1,14 +1,17 @@
 use super::*;
 use crate::check_selection;
 
-/// The two devices: (voices, headroom, terms), with the terms of `devices/cycle-factors.json`.
-const DN2: (u32, u32, VoiceTerms) = (16, 92_796, VoiceTerms::new(1287, 8471));
-const DT2: (u32, u32, VoiceTerms) = (16, 194_244, VoiceTerms::new(1139, 0));
+/// A device as the rule sees it: (voices, headroom, terms).
+type Dev = (u32, u32, VoiceTerms);
+
+/// The two devices, with the terms of `devices/cycle-factors.json`.
+const DN2: Dev = (16, 92_796, VoiceTerms::new(1287, 8471));
+const DT2: Dev = (16, 194_244, VoiceTerms::new(1139, 0));
 
 #[test]
 fn the_selection_rule_over_a_table() {
     // (device, machines, effects, the load)
-    let table: &[((u32, u32, VoiceTerms), &[u32], &[u32], u32)] = &[
+    let table: &[(Dev, &[u32], &[u32], u32)] = &[
         // no machine: the effects only, whatever the terms
         (DN2, &[], &[], 0),
         (DN2, &[], &[6958, 12506], 19464),
