@@ -164,12 +164,6 @@ object.
   byte-identical on every host: `rustc_wrapper.rs` replaces cargo's `-C metadata` (which folds in the host triple), and the source hash of a
   Rust object includes `rustc_wrapper::GENERATION`, so a change of the wrapper re-keys every Rust object. Developers never publish, and
   have nothing to commit: the objects, sidecars and notes stay ignored in the tree.
-- Built objects: every core object a build really compiles is also copied to `out/cache/built-objects/<source_sha256>/<name>.dko.json`
-  (`build/built_objects.rs`, `BuiltObjects`, the only writer; the newest 20 per name are kept, none used within a day is removed). Nothing is
-  recorded for an object found unchanged or adopted from the store, for a content module, for a build with defines or `--out`, or when the hash taken before the compile differs from the one the build wrote (the sources changed during it). A different
-  build of the same hash replaces the copy with a warning. The merge gate reads it by hash (published object first, else this copy) to tell
-  whether the object of the changed sources is the same bytes as the base's. It is a separate folder from `out/cache/objects/` because the store prefers
-  that folder over the published object, and a local build must never shadow what CI published.
 - Publish: CI is the only publisher (`ci.yml`, `tools/ci/`). The one command is `patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...]`:
   a dry run by default, over every built object of the tree; with `--index` it adds the index of COMMIT; with `--push` it adds one commit holding
   only new files on top of the branch and pushes without force (a lost race is repeated whole). A file already
