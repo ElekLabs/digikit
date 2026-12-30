@@ -56,6 +56,9 @@ fn own(obj: &Dko, s: &DkoSection) -> Print {
     ])
 }
 
+/// A relocation of a section: offset, type, addend and the target, a section of the same object or a name outside it.
+type Link<'a> = (u64, &'a str, i64, Result<usize, &'a str>);
+
 /// The digest of `obj`.
 pub(super) fn digest(obj: &Dko) -> Print {
     let index: HashMap<&str, usize> = obj
@@ -72,9 +75,7 @@ pub(super) fn digest(obj: &Dko) -> Print {
             Some((y.name.as_str(), (at, y.value)))
         })
         .collect();
-    // per section: offset, type, addend, and the target: a section of this object, or a name outside it
-    let mut links: Vec<Vec<(u64, &str, i64, Result<usize, &str>)>> =
-        vec![vec![]; obj.sections.len()];
+    let mut links: Vec<Vec<Link>> = vec![vec![]; obj.sections.len()];
     for r in &obj.relocs {
         let Some(&from) = index.get(r.section.as_str()) else {
             continue;
