@@ -118,17 +118,22 @@ pub(crate) unsafe fn ck_native<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
             bad_native = E_FORMAT;
             return;
         }
-        let mut machine = false;
+        // the machine's place in the machine records
+        let mut machine = None;
+        let mut machines = 0;
         let mut ordinary_pages = 0;
         each(reg, |k, row| {
-            if k == KIND_MACHINE && rd32(row) == owner {
-                machine = true;
+            if k == KIND_MACHINE {
+                if rd32(row) == owner {
+                    machine = Some(machines);
+                }
+                machines += 1;
             }
             if k == KIND_PAGE && rd32(row) == owner {
                 ordinary_pages += 1;
             }
         });
-        if !machine || (iw(inf, w::PG_ROWS) != 0 && ordinary_pages != 1) {
+        if machine.is_none() || (iw(inf, w::PG_ROWS) != 0 && ordinary_pages != 1) {
             bad_native = E_FORMAT;
             return;
         }
@@ -156,9 +161,13 @@ pub(crate) unsafe fn ck_native<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
             let binding = b.add(record::binding_offset(kind) + 12 * i);
             if rd32(binding) == 1 {
                 let param = KNOB_PARAM | rd32(binding.add(4));
-                // a parameter on a word of the sound is in no knob list: its record names its machine
-                let mut owned = native_unit(reg, rd32(binding.add(4))) == machine_unit(reg, owner);
+                let mut owned = false;
                 each(reg, |k, row| {
+                    // a parameter on a word of the sound is in no knob list: its record names its machine
+                    if is_param(k) && rd32(row) == rd32(binding.add(4)) {
+                        owned |= NativeSlot::decode(rd32(row.add(8)))
+                            .is_some_and(|n| Some(u32::from(n.unit)) == machine);
+                    }
                     if (k == KIND_MACHINE || k == KIND_PAGE) && rd32(row) == owner {
                         let offset = if k == KIND_MACHINE { 20 } else { 4 };
                         let mut j = 0;
@@ -184,31 +193,6 @@ pub(crate) unsafe fn ck_native<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
         return E_FORMAT;
     }
     OK
-}
-
-/// The place in the machine records of the machine `key`.
-unsafe fn machine_unit(reg: *const u8, key: u32) -> Option<u32> {
-    let (mut n, mut unit) = (0, None);
-    each(reg, |kind, b| {
-        if kind == KIND_MACHINE {
-            if rd32(b) == key {
-                unit = Some(n);
-            }
-            n += 1;
-        }
-    });
-    unit
-}
-
-/// The machine of parameter `index`, when its record puts it on a word of the sound.
-unsafe fn native_unit(reg: *const u8, index: u32) -> Option<u32> {
-    let mut unit = None;
-    each(reg, |kind, b| {
-        if is_param(kind) && rd32(b) == index {
-            unit = NativeSlot::decode(rd32(b.add(8))).map(|n| u32::from(n.unit));
-        }
-    });
-    unit
 }
 
 /// Pages need a device that has page rows.
@@ -248,8 +232,12 @@ pub(crate) unsafe fn ck_records<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
             let (template, slot) = (rd32(b.add(4)), rd32(b.add(8)));
             // the index is its position, the names and the range: the rule of `ck_counts`; the template and the slot depend on the device
             // a knob position, or a word of the sound that the device offers
+            // no `contains`: on bytes it links `memchr`, 300 B for a list of two
+            #[allow(clippy::manual_contains)]
             let placed = match NativeSlot::decode(slot) {
-                Some(n) => ServiceDevice::native_words(iw(inf, w::DEVICE)).contains(&n.word),
+                Some(n) => ServiceDevice::native_words(iw(inf, w::DEVICE))
+                    .iter()
+                    .any(|&word| word == n.word),
                 None => slot >= slot_base && slot < slot_base + knobs,
             };
             if template >= p_first || !placed {

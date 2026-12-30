@@ -452,7 +452,7 @@ const STOCK_TEST: u32 = W + 0x100;
 
 /// `DKRT_NATIVE_WORDS` with the entry of type `first + 1`: codes 0x118 and 0x119 on words 29 and 30.
 fn native_table(first: u32) -> (u32, Vec<u8>) {
-    let words = [first, 8, 0, 0x0118_0119];
+    let words = [first, 8, 29, 0, 0x0118_0119];
     (NATIVE, words.iter().flat_map(|x| be(*x)).collect())
 }
 

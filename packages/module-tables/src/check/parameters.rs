@@ -97,6 +97,10 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
             u32::from(p.flags()) & layout::PARAMETER_FLAG_LATCHED != 0,
             "DK_PARAM_LATCHED",
         )?;
+        unused(
+            u32::from(p.flags()) & layout::PARAMETER_FLAG_OPTIONAL != 0,
+            "DK_PARAM_OPTIONAL",
+        )?;
     }
     if kind != Kind::Setting {
         unused(p.scope() != 0, "scope")?;
@@ -109,7 +113,9 @@ fn fields<M: Memory>(p: &ParameterDef<M>, kind: Kind) -> Result<(), Rule> {
         unused(p.feel() != 0, "feel")?;
     }
     let known = |ok: bool, name| ok.then_some(()).ok_or(Rule::BadValue(name));
-    let flags = layout::PARAMETER_FLAG_LATCHED | layout::PARAMETER_FLAG_NO_LFO;
+    let flags = layout::PARAMETER_FLAG_LATCHED
+        | layout::PARAMETER_FLAG_NO_LFO
+        | layout::PARAMETER_FLAG_OPTIONAL;
     known(u32::from(p.flags()) & !flags == 0, "flags")?;
     match kind {
         Kind::Machine => {

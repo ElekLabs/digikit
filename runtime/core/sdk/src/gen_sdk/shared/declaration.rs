@@ -63,6 +63,7 @@ pub const PARAMETER_DEF_UNIT: u32 = 8;
 pub const PARAMETER_DEF_V1_BYTES: u32 = 72;
 pub const PARAMETER_FLAG_LATCHED: u32 = 1;
 pub const PARAMETER_FLAG_NO_LFO: u32 = 2;
+pub const PARAMETER_FLAG_OPTIONAL: u32 = 4;
 pub const SCOPE_KIT: u32 = 2;
 pub const SCOPE_TRACK: u32 = 1;
 pub const ROW_ENCODER: u32 = 0;

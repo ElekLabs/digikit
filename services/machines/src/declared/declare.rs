@@ -124,6 +124,7 @@ impl Collection {
         let flags = u32::from(parameter.flags);
         q.latched = flags & layout::PARAMETER_FLAG_LATCHED != 0;
         q.no_lfo = flags & layout::PARAMETER_FLAG_NO_LFO != 0;
+        q.optional = flags & layout::PARAMETER_FLAG_OPTIONAL != 0;
         q.glyph = parameter.glyph;
         q.click = parameter.on_click;
         q.click_arg = parameter.arg;

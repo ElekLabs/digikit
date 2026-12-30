@@ -103,7 +103,9 @@ static void region_values(const dk_canvas *c, const dk_page_state *f, int loop, 
     if (loop) {
         value(c, VALUE_LOOP, "LOOP", unit(f->word_values[SHOT_P_LOOP]),
               !fade_turned && active == DK_RANGE_LOOP);
-        value(c, VALUE_XFD, "XFD", unit(f->word_values[SHOT_P_XFD]), fade_turned);
+        /* a device with no place for XFD leaves it out: its word is past the count and reads 0 */
+        if (f->word_count > SHOT_P_XFD)
+            value(c, VALUE_XFD, "XFD", unit(f->word_values[SHOT_P_XFD]), fade_turned);
     }
     value(c, VALUE_END, "END", unit(f->word_values[SHOT_P_END]),
           !fade_turned && active == DK_RANGE_END);
@@ -156,7 +158,7 @@ static void clear_cell(const dk_canvas *grid, const dk_sub_canvas *cell, int x, 
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
 {
-    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_XFD)
+    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_LOOP)
         return;
     tracks[f->track].left = 1;
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
@@ -206,7 +208,7 @@ void shot_range_init(void)
 
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
 {
-    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_XFD)
+    if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count <= SHOT_P_LOOP)
         return;
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;

@@ -21,6 +21,8 @@ pub struct Profile {
     pub tune_slot: u32,
     pub level_code: u32,
     pub level_knob: u32,
+    /// The knob position that is the track's level, None: no knob is.
+    pub level_place: Option<u32>,
     pub nslots: u32,
     pub slots: [u32; 8],
     /// The words with no knob position that the device offers a machine (finding 253), 0 past the last.
@@ -43,11 +45,14 @@ impl Profile {
             tune_slot: iw(inf, w::P_TUNE_SLOT),
             level_code: iw(inf, w::P_LEVEL_CODE),
             level_knob: iw(inf, w::P_LEVEL_KNOB),
+            level_place: None,
             nslots: iw(inf, w::P_NSLOTS).min(8),
             slots: [0; 8],
             words: ServiceDevice::native_words(iw(inf, w::DEVICE)),
             tpl: [0; TPLS],
         };
+        p.level_place =
+            ServiceDevice::level_knob(p.device).or((p.level_code != 0).then_some(p.level_knob));
         let mut i = 0;
         while i < 8 {
             p.slots[i] = iw(inf, w::P_SLOTS + i);

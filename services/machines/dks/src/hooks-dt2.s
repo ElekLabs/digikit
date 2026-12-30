@@ -85,10 +85,11 @@ mf_clone5:
     jmp     \done
     .endm
 
-| mfn_codes: d0 = a machine type -> d1 = its entry of `DKRT_NATIVE_WORDS` (the codes on words 29 and 30, 0 for none; the flags say which). Preserves every other register.
-    .equ    N_FIRST, 0              | the table: the type of the first entry, the number of entries, the entries
+| mfn_codes: d0 = a machine type -> d1 = its entry of `DKRT_NATIVE_WORDS` (the codes on the two words, 0 for none; the flags say which). Preserves every other register.
+    .equ    N_FIRST, 0              | the table: the type of the first entry, the number of entries, the first word, the entries
     .equ    N_COUNT, 4
-    .equ    N_CODES, 8
+    .equ    N_WORD, 8               | the first of the two words
+    .equ    N_CODES, 12
 mfn_codes:
     move.l  %a1,-(%sp)
     lea     DKRT_NATIVE_WORDS,%a1
@@ -154,13 +155,13 @@ mf_typearg:
     lea     16(%sp),%sp
 9:  jmp     dk_tail_09514a38            | the stock instructions of the site, copied by the runtime from the port file, and on
 
-| mfn_word_code: d0 = index k (< count), a0 = the mirror index (29 or 30) -> d1 = the parameter code on that word of type k, 0 for none. Preserves every other register.
+| mfn_word_code: d0 = index k (< count), a0 = the mirror index (one of the two words) -> d1 = the parameter code on that word of type k, 0 for none. Preserves every other register.
 mfn_word_code:
     move.l  %d0,-(%sp)
     add.l   DKRT_MF_TAB+T_FIRST,%d0
-    bsr.w   mfn_codes               | the code of word 29 in the high half, of word 30 in the low half
+    bsr.w   mfn_codes               | the code of the first word in the high half, of the second in the low half
     move.l  (%sp)+,%d0
-    cmpa.l  #29,%a0
+    cmpa.l  DKRT_NATIVE_WORDS+N_WORD,%a0
     bne.s   1f
     swap    %d1
 1:  andi.l  #0xffff,%d1

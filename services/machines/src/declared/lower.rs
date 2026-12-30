@@ -115,22 +115,35 @@ pub fn lower(
         // a machine whose own voice plays leaves the words of the sample number free; any other plays the stock sample they hold
         let places = Places {
             knobs: &p.slots[..p.nslots as usize],
-            level_knob: p.level_knob,
+            level_knob: p.level_place,
             words: if voice[m] { p.words } else { &[] },
         };
-        let count = (0..b.nparam)
-            .filter(|&i| b.pages[b.params[i].page as usize].owner as usize == m)
-            .count();
+        let mut count = 0;
+        for q in &b.params[..b.nparam] {
+            count += usize::from(b.pages[q.page as usize].owner as usize == m);
+        }
         let mut word = 0usize;
+        // the words a voice and a page read are numbered by parameter, so those a device may leave out come last
+        let mut optional = false;
         let mut i = 0;
         while i < b.nparam {
             let q = &b.params[i];
             if b.pages[q.page as usize].owner as usize == m {
+                if optional && !q.optional {
+                    return Err(E_FORMAT);
+                }
+                optional = q.optional;
                 // more words than the device has places (`param_slots` and `native_words` of its device file)
-                let place = places.of(count, word).ok_or(E_PARAM_FULL)?;
-                if word >= KNOBS {
+                let place = places.of(count, word, q.optional);
+                if word >= KNOBS || (place.is_none() && !q.optional) {
                     return Err(E_PARAM_FULL);
                 }
+                let Some(place) = place else {
+                    // left out on this device: no row, no knob, no bind
+                    word += 1;
+                    i += 1;
+                    continue;
+                };
                 plan.file[i] = plan.nfile as u8;
                 plan.of_file[plan.nfile] = i as u8;
                 plan.nfile += 1;
@@ -329,14 +342,16 @@ pub fn lower(
             while bi < 8 {
                 if bi < g.nbind as usize {
                     let [kind, value, slot] = g.binds[bi];
-                    let v = if kind == 1 {
+                    let (kind, v, slot) = if kind == 1 {
                         let i = value as usize;
-                        if i >= b.nparam || plan.file[i] == u8::MAX {
-                            return Err(E_FORMAT);
+                        match b.params[..b.nparam].get(i) {
+                            Some(_) if plan.file[i] != u8::MAX => (kind, plan.file[i] as u32, slot),
+                            // the bind of a parameter the device leaves out: an empty place
+                            Some(q) if q.optional => (0, 0, 0),
+                            _ => return Err(E_FORMAT),
                         }
-                        plan.file[i] as u32
                     } else {
-                        value
+                        (kind, value, slot)
                     };
                     o.p32(kind);
                     o.p32(v);

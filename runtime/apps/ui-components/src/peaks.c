@@ -52,23 +52,11 @@ static int column_peak(const dk_peaks_view *v, int use_exact, uint32_t bin_width
     return 1;
 }
 
-/* The column of `frame`, also left or right of the window; the window has at least 2 columns. */
-static int32_t place(const dk_frame_window *w, uint32_t frame)
-{
-    dk_frame_window span = {0, w->span ? w->span : 1, w->columns - 1};
-    uint32_t away = frame < w->first ? w->first - frame : frame - w->first;
-    /* the columns of `away`, past the window too: whole spans, then the rest */
-    int32_t columns = (int32_t)(away / span.span * (w->columns - 1));
-    dk_frame_window part = {w->first, span.span, w->columns};
-    columns += dk_frame_window_column(&part, w->first + away % span.span);
-    return frame < w->first ? -columns : columns;
-}
-
 /* Darkens every other pixel of column x, between `top` and `bottom`, inside the triangle over the part `h`: the right angle is on the last row of the box at its full side. */
 static void hatch(const dk_canvas *c, const dk_frame_window *w, const dk_peaks_hatch *h, int32_t x,
                   int32_t top, int32_t bottom)
 {
-    int32_t a = place(w, h->first), b = place(w, h->end);
+    int32_t a = dk_frame_window_place(w, h->first), b = dk_frame_window_place(w, h->end);
     int32_t last = (int32_t)c->height - 1;
     if (b <= a || x < a || x > b)
         return;

@@ -6,4 +6,4 @@ mod table;
 
 pub use places::{Place, Places};
 pub use record_slot::NativeSlot;
-pub use table::{NativeTable, NativeWords, DKRT_NATIVE_WORDS, FIRST_WORD, WORDS};
+pub use table::{NativeTable, NativeWords, DKRT_NATIVE_WORDS, WORDS};

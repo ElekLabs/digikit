@@ -3,17 +3,16 @@
 use crate::registry::MAX_MACH;
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-/// The first of the two words; the assembler hooks name both.
-pub const FIRST_WORD: u8 = 29;
-/// How many words there are.
+/// How many words there are: a table entry holds one code for each.
 pub const WORDS: usize = 2;
 
-/// The table the hooks read (`hooks-dt2.s` knows this layout): the type of the first entry, the number of entries, then one entry for each type from the first: the
-/// code on `FIRST_WORD` in the high half, the code on the word after it in the low half, 0 for none.
+/// The table the hooks read (`hooks-dt2.s` knows this layout): the type of the first entry, the number of entries, the first of the two words (`native_words` of the
+/// device file), then one entry for each type from the first: the code on that word in the high half, the code on the word after it in the low half, 0 for none.
 #[repr(C)]
 pub struct NativeTable {
     first: AtomicU32,
     count: u32,
+    word: AtomicU32,
     codes: [AtomicU32; MAX_MACH],
 }
 
@@ -22,6 +21,7 @@ impl NativeTable {
         NativeTable {
             first: AtomicU32::new(0),
             count: MAX_MACH as u32,
+            word: AtomicU32::new(0),
             codes: [const { AtomicU32::new(0) }; MAX_MACH],
         }
     }
@@ -52,10 +52,11 @@ impl<'a> NativeWords<'a> {
         NativeWords(table)
     }
 
-    /// Run-time type `k`, from the first one (`first`), has the parameter codes `codes`: on `FIRST_WORD` and on the word after it, 0 for none. A type with none leaves the
-    /// words to the sample number.
-    pub fn take(&self, first: u32, k: usize, codes: [u32; WORDS]) {
+    /// Run-time type `k`, from the first one (`first`), has the parameter codes `codes`: on `word` and on the word after it, 0 for none. A type with none leaves the words
+    /// to the sample number.
+    pub fn take(&self, first: u32, k: usize, word: u32, codes: [u32; WORDS]) {
         self.0.first.store(first, Relaxed);
+        self.0.word.store(word, Relaxed);
         if let Some(of_type) = self.0.codes.get(k) {
             of_type.store(codes[0] << 16 | codes[1] & 0xffff, Relaxed);
         }

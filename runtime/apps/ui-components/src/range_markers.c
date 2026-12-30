@@ -24,14 +24,10 @@ static void triangle(const dk_canvas *c, const dk_range_markers_style *s, int32_
 {
     int32_t half = s->arrow_h / 2, pad = clear ? s->halo : 0;
     for (int32_t i = -pad; i < s->arrow_h + pad; i++) {
-        /* the reach of row i: 1 at the ends, arrow_w at the middle; a cleared row takes the longest of its neighbours */
-        int32_t reach = 0;
-        for (int32_t j = i - pad; j <= i + pad; j++) {
-            int32_t d = j < half ? half - j : j - half, len = s->arrow_w - d;
-            if (j >= 0 && j < s->arrow_h && len > reach)
-                reach = len;
-        }
-        reach += pad;
+        /* the reach of row i: 1 at the ends, arrow_w at the middle; a cleared row takes the longest of the rows `pad` away */
+        int32_t d = (i < half ? half - i : i - half) - pad;
+        int32_t reach = s->arrow_w - (d > 0 ? d : 0);
+        reach = (reach > 0 ? reach : 0) + pad;
         if (reach < 1)
             continue;
         if (right)

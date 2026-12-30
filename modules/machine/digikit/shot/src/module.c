@@ -115,7 +115,9 @@ const dk_parameter_def dk_module_parameters[] = {
      .short_label = "XFD",
      .glyph = &dk_glyph_play_crossfade,
      .max = 127 << 8,
-     .def = SHOT_D_XFD << 8},
+     .def = SHOT_D_XFD << 8,
+     /* the Syntakt has no place for it yet */
+     .flags = DK_PARAM_OPTIONAL},
 };
 const uint32_t dk_module_parameters_count =
     sizeof dk_module_parameters / sizeof dk_module_parameters[0];

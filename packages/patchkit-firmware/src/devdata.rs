@@ -218,6 +218,7 @@ fn one() -> u64 {
 /// `[machines]`: what only the machines service reads of a device.
 #[derive(Deserialize)]
 struct MachinesDoc {
+    #[serde(default)]
     native_words: Vec<u64>,
 }
 
@@ -593,7 +594,9 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                         .and_then(|a| a.machine.as_ref())
                         .and_then(|m| m.param_slots.as_ref())
                 })
-                .map(|slots| (slots.len() + f.machines.as_ref().map_or(0, |m| m.native_words.len())) as u64),
+                .map(|slots| {
+                    (slots.len() + f.machines.as_ref().map_or(0, |m| m.native_words.len())) as u64
+                }),
             peer_pool_entries: f
                 .adapter
                 .as_ref()
@@ -606,7 +609,6 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
     }
     Ok((ids, out))
 }
-
 
 /// The file of `devices/` that describes the device `short` (`digitakt-ii.toml`).
 pub fn device_file(short: &str) -> Option<String> {
