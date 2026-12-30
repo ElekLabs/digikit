@@ -42,15 +42,15 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/machines": {
-      "limit": 115712,
+      "limit": 113664,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/midi": {
-      "limit": 11008,
-      "reason": "2026-12-29: the midi service, step 1 (own code about 4.8 KB, the rest is the service glue)"
+      "limit": 18432,
+      "reason": "2026-12-30: LEARN by the push of a knob, and writes that name the mapping the caller saw, add about 4.7 KB"
     },
     "service/project": {
-      "limit": 100352,
+      "limit": 97280,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/samples": {
@@ -58,11 +58,11 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/sequencer": {
-      "limit": 32768,
+      "limit": 30720,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/shortcuts": {
-      "limit": 32768,
+      "limit": 31744,
       "reason": "2026-12-29: first limits, main of that day"
     }
   }

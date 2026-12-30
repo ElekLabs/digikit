@@ -13,6 +13,7 @@ import { stepLocks } from '@digi/regression/runtime/pattern-locks.ts';
 import { servicePath } from '@digi/regression/runtime/service-files.ts';
 import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { ask, live, WITHIN } from './midi-user.ts';
 
 // The midi service over the firmware: a control change sets a knob by way of the firmware's per-knob function, in its MIDI task. test/midi-user makes the calls.
 
@@ -28,19 +29,8 @@ const TO = 20;
 /** The kinds of `dk_midi_mapping::source` and `::target`, and `dk_midi_row::state`. */
 const SOURCE_CC = 1;
 const TARGET = { stock: 1, module: 2 } as const;
-const WORKS = 1;
-const ANY_SLOT = 255;
 /** A CC number the firmware gives no meaning, for the knob of the module. */
 const MODULE_CC = 20;
-const WITHIN = { withinMs: 4000, intervalMs: 20 } as const;
-
-interface Listed {
-  done: boolean;
-  result: number;
-  slot: number;
-  state: number;
-}
-
 cardRigs(
   'a control change sets a knob',
   { devices: ['dt2', 'dn2', 'st'], dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
@@ -51,38 +41,17 @@ cardRigs(
       return { modules, selection: modules.map((id) => run.mod(id).name), stableBlocks: 300 };
     };
 
-    /** One request of the fixture, served in the UI task; the answer it then holds. */
-    const ask = (rt: TestRuntime, body: Buffer): Promise<Listed> =>
-      run.usb(rt, async (dk) => {
-        const read = async (): Promise<Listed> => {
-          const b = Buffer.from((await dk.request(0x0e, Buffer.from('q'))).body);
-          return { done: b[0] === 1, result: b.readInt32BE(1), slot: b[25]!, state: b[26]! };
-        };
-        expect((await dk.request(0x0e, body)).status, 'the request is stored').toBe(0);
-        return pollUntil(rt.clock, read, (r) => r.done, { ...WITHIN, message: 'the fixture did not serve the request in the UI task' });
-      });
-
     const save = async (rt: TestRuntime, m: { cc: number; target: 'stock' | 'module'; from: number; to: number; code?: number }) => {
-      const body = Buffer.alloc(18);
+      const body = Buffer.alloc(17);
       body.write('s');
       body.writeUInt16BE(m.cc, 1);
       // channel 1, track 1
       body.set([SOURCE_CC << 4, TARGET[m.target] << 5, m.from, m.to], 3);
       body.writeUInt16BE(m.code ?? 0, 7);
-      body[17] = ANY_SLOT;
-      const saved = await ask(rt, body);
+      const saved = await ask(run, rt, body);
       expect(saved.result, 'the slot of the saved mapping').toBeGreaterThanOrEqual(0);
       return saved.result;
     };
-
-    /** Wait until the mapping in `slot` has its knob (or has it no more): the service's own word for it. */
-    const live = (rt: TestRuntime, slot: number, want = true) =>
-      pollUntil(
-        rt.clock,
-        () => ask(rt, Buffer.from(['l'.charCodeAt(0), slot])),
-        (m) => m.result === 1 && m.slot === slot && (m.state === WORKS) === want,
-        { ...WITHIN, message: () => `the knob of mapping ${slot} ${want ? 'is there' : 'is gone'}` },
-      );
 
     const knob = (rt: TestRuntime) => soundWord(rt, device(), 1, STOCK[device()].place);
     const becomes = (rt: TestRuntime, read: () => Promise<number>, value: number, what: string) =>
@@ -101,7 +70,7 @@ cardRigs(
       let rt: TestRuntime = await run.load('midi-stock', spec());
       const { cc, code, place } = STOCK[device()];
       const slot = await save(rt, { cc, target: 'stock', from: FROM, to: TO, code });
-      await live(rt, slot);
+      await live(run, rt, slot);
       // without the mapping the firmware would set 127: the message does not reach its handler
       await sendCc(rt, 1, cc, 127);
       await becomes(rt, () => knob(rt), TO << 8, 'the top of the range');
@@ -135,16 +104,16 @@ cardRigs(
           expect(done, 'reload of the service').toEqual(expect.objectContaining({ result: 0, unloaded: true }));
         }
       });
-      await live(rt, slot);
+      await live(run, rt, slot);
       await sendCc(rt, 1, cc, 0);
       await becomes(rt, () => knob(rt), FROM << 8, 'the mapping works after the reloads');
       await rt.session.expectNoFault('reload');
 
       rt = await run.restart(rt);
-      await live(rt, slot);
+      await live(run, rt, slot);
       await sendCc(rt, 1, cc, 127);
       await becomes(rt, () => knob(rt), TO << 8, 'the mapping is there after the restart');
-      expect((await ask(rt, Buffer.from(['d'.charCodeAt(0), slot]))).result, 'deleted').toBe(0);
+      expect((await ask(run, rt, Buffer.from('d'))).result, 'the row that `live` listed is deleted').toBe(0);
       await sendCc(rt, 1, cc, 127);
       await becomes(rt, () => knob(rt), 127 << 8, 'without the mapping the firmware takes the message');
       await rt.session.expectNoFault('stock knob');
@@ -155,7 +124,7 @@ cardRigs(
       const rt = await run.load('midi-module', spec(['test/sine']));
       await selectDynamicMachine(rt, liveArtifacts(rt.session, 'midi-module'));
       const slot = await save(rt, { cc: MODULE_CC, target: 'module', from: FROM, to: 100 });
-      await live(rt, slot);
+      await live(run, rt, slot);
       const position = deviceProfile(device()).adapter!.machine!.param_slots![0]!;
       const level = () => storedKnobWord(rt, device(), 1, position);
       await sendCc(rt, 1, MODULE_CC, 127);
@@ -168,11 +137,11 @@ cardRigs(
           await pollUntil(rt.clock, () => dk.reloadState(), (s) => s.phase === 2, { withinMs: 60_000, intervalMs: 20, message: 'the job did not end' });
         });
       await job((dk) => dk.unload(path));
-      await live(rt, slot, false);
+      await live(run, rt, slot, false);
       // its row is gone: the message goes to the firmware, and nothing faults
       await sendCc(rt, 1, MODULE_CC, 0);
       await job((dk) => dk.load(path));
-      await live(rt, slot);
+      await live(run, rt, slot);
       await rt.session.expectNoFault('module knob');
     });
   },

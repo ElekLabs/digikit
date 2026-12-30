@@ -1,5 +1,5 @@
 // The page's words: names of keys, notes on an action, and why something was not done.
-import type { QueryError } from '@digi/module-ui';
+import { queryErrorText as describeQueryError, type QueryError } from '@digi/module-ui';
 import { keyOf } from './actions';
 import { Refusal, type Action, type Key } from './gen/shortcuts_pb.js';
 
@@ -50,20 +50,4 @@ export function refusalText(refusal: Refusal): string {
 export const SAVE_PROJECT_TEXT = 'Save the project to keep it.';
 
 /** A failed request in a short sentence. */
-export function queryErrorText(error: QueryError): string {
-  switch (error.kind) {
-    case 'busy':
-      return 'The instrument is busy. Try again in a moment.';
-    case 'timeout':
-      return 'The instrument did not answer.';
-    case 'unavailable':
-      return 'The instrument is not reachable.';
-    case 'refused':
-      return 'The instrument did not accept that.';
-    case 'unknown-method':
-      return 'The shortcut manager on the instrument is another version than this page. Install it again.';
-    case 'too-big':
-    case 'format':
-      return 'The instrument sent a reply that the page could not read.';
-  }
-}
+export const queryErrorText = (error: QueryError): string => describeQueryError(error, 'shortcut manager');

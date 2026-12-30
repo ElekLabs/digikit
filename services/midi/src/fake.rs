@@ -1,7 +1,11 @@
 //! A made firmware for the unit tests: the parameter rows, the parameter sets of the codes and what was called.
+use crate::control_word::ControlWord;
+use crate::held_keys::KeyIds;
 use crate::mappings::Mappings;
+use crate::panel::Panel;
 use crate::stock_call::{Firmware, Set, StockCall};
 use crate::{Host, StockRow};
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 use std::boxed::Box;
@@ -26,6 +30,16 @@ pub struct FakeFirmware {
     pub objects: RefCell<Vec<(u32, u32)>>,
     /// Whether the count was up during each `receive`.
     pub busy_in_call: RefCell<Vec<bool>>,
+    pub word: &'static ControlWord,
+    pub now: Cell<u32>,
+    /// Whether a parameter page is open, its track and the code of each knob.
+    pub page_open: Cell<bool>,
+    pub track: Cell<u32>,
+    pub codes: RefCell<[u32; 8]>,
+    /// The module parameters in their order.
+    pub parameters: RefCell<Vec<TargetId>>,
+    /// The ticks of each pulse of the light.
+    pub pulses: RefCell<Vec<u32>>,
 }
 
 impl Default for FakeFirmware {
@@ -40,6 +54,13 @@ impl Default for FakeFirmware {
             received: Default::default(),
             objects: Default::default(),
             busy_in_call: Default::default(),
+            word: Box::leak(Box::new(ControlWord::new())),
+            now: Cell::new(1000),
+            page_open: Cell::new(true),
+            track: Cell::new(0),
+            codes: Default::default(),
+            parameters: Default::default(),
+            pulses: Default::default(),
         }
     }
 }
@@ -47,7 +68,9 @@ impl Default for FakeFirmware {
 impl FakeFirmware {
     /// A stock knob at `code` with its row, set by the Sound set.
     pub fn knob(&self, code: u32, owner: u32) {
-        let row: &'static StockRow = Box::leak(Box::new([owner, code, 0, 0, 0, 0, 0x4a_ffff, 1]));
+        let mut row: StockRow = [0; 13];
+        (row[0], row[1], row[6], row[7]) = (owner, code, 0x4a_ffff, 1);
+        let row: &'static StockRow = Box::leak(Box::new(row));
         self.rows.borrow_mut().insert(code, row);
         self.sets.borrow_mut().insert(code, Set::Sound);
     }
@@ -76,6 +99,27 @@ impl Firmware for FakeFirmware {
 }
 
 impl Host for FakeFirmware {
+    fn word(&self) -> &'static ControlWord {
+        self.word
+    }
+
+    fn key_routine(&self) -> u32 {
+        0x4000_1000
+    }
+
+    fn next_parameter(&self, p: &mut TargetId) -> bool {
+        let all = self.parameters.borrow();
+        let next = match all.iter().position(|id| id == p) {
+            Some(at) => at + 1,
+            None => 0,
+        };
+        let Some(id) = all.get(next) else {
+            return false;
+        };
+        *p = *id;
+        true
+    }
+
     fn mappings(&self) -> &'static Mappings {
         self.mappings
     }
@@ -86,5 +130,37 @@ impl Host for FakeFirmware {
 
     fn stock_row<C: CoreApi>(&self, _: &C, code: u32) -> Option<&StockRow> {
         self.rows.borrow().get(&code).copied()
+    }
+}
+
+/// The keys of the made device, as the Digitakt II has them.
+pub const KEYS: KeyIds = KeyIds {
+    first_push: 41,
+    no: 12,
+};
+
+impl Panel for FakeFirmware {
+    fn now(&self) -> u32 {
+        self.now.get()
+    }
+
+    fn keys<C: CoreApi>(&self, _: &C) -> Option<KeyIds> {
+        Some(KEYS)
+    }
+
+    fn open_page<C: CoreApi>(&self, _: &C) -> Option<usize> {
+        self.page_open.get().then_some(1)
+    }
+
+    fn page_track(&self, _: usize) -> u32 {
+        self.track.get()
+    }
+
+    fn page_code(&self, _: usize, knob: u32) -> u32 {
+        self.codes.borrow()[knob as usize]
+    }
+
+    fn light<C: CoreApi>(&self, _: &C, ticks: u32) {
+        self.pulses.borrow_mut().push(ticks);
     }
 }

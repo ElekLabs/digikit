@@ -116,7 +116,8 @@ static uint32_t fwv_push(void *fw, uint32_t slot, int overlay)
     if (!blk)
         return 0;
     uint8_t *obj = blk + 0x10;
-    dk_fw_view_view_ctor(obj, "dkview"); /* the name is kept by pointer: static */
+    /* the name is kept by pointer: static. runtime/core/view-stack (is_module_overlay) knows a view of a module by this name */
+    dk_fw_view_view_ctor(obj, "dkview");
     own_view_vtable(obj);
     own_encoder_vtable(obj);
     *(uint32_t *)(obj + VIEW_SLOT_AT) = slot;

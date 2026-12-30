@@ -11,7 +11,7 @@ rule.dt2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset 
 rule.dn2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset = 0x46, len = 4 }
 rule.st = { kind = "cf_ptr", hash = "6160202d919e6585ec40c9aed1372118", offset = 0x62, len = 4 }
 mark = "D"
-users = ["core/digikit-menu"]
+users = ["core/digikit-menu", "core/services/midi"]
 doc = "The Brain singleton."
 
 [[value]]
@@ -221,11 +221,10 @@ doc = "The `MainScreenView *` variable in RAM (0 until the main screen is built)
 name = "cf.view.site.parameter_page_view.vptr"
 cpu = "cf"
 rule = { kind = "cf_vtable_word", class = "ParameterPageView", slot = 0 }
-devices = ["dt2", "dn2"]
 mark = "D"
-users = ["core/services/fx"]
+users = ["core/services/fx", "core/services/midi"]
 codegen = false
-doc = "Slot 0 of the `ParameterPageView` vtable: the vptr of the track FX key's page view."
+doc = "Slot 0 of the `ParameterPageView` vtable: the vptr of the track FX key's page view. The typeinfo before it is the base class of every parameter page (LEARN of the midi service knows a page by it; finding 250)."
 
 [[site]]
 name = "cf.view.site.fx_page_view.vptr"
@@ -261,14 +260,15 @@ name = "cf.view.struct.ParameterPageView"
 size = 0x94
 fields = [
   { name = "vptr", off = 0x0, type = "ptr" },
+  { name = "track_ref", off = 0x74, type = "u32" },
   { name = "pages_begin", off = 0x7c, type = "ptr" },
   { name = "pages_end", off = 0x80, type = "ptr" },
   { name = "pages_cap", off = 0x84, type = "ptr" },
   { name = "page_index", off = 0x90, type = "u32" },
 ]
 mark = "D"
-users = ["core/services/fx", "core/services/machines"]
-doc = "`ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220)."
+users = ["core/services/fx", "core/services/machines", "core/services/midi"]
+doc = "`ParameterPageView` prefix: the track reference of the page (the argument of `cf.page.fn.view_track`), the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220)."
 
 [[struct]]
 name = "cf.view.struct.MainScreenViewPages"
@@ -282,3 +282,24 @@ mark = "D"
 users = ["core/services/fx"]
 doc = "`MainScreenView` prefix up to the three page views of the effects: the track FX key's (`ParameterPageView`), the send effects' (`FxPageView`) and the master's (`MasterPageView`). DT2 and DN2."
 
+
+# ---- the LED pulse (finding 250): LEARN of the midi service blinks NO ----
+[[fn]]
+name = "cf.view.fn.led_pulse"
+cpu = "cf"
+sig = "void (u32 id, u32 ticks, u32 value)"
+rule.dt2 = { kind = "cf_func", hash = "93648bbf90e4010fe0c4f27fab5cacba", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "93648bbf90e4010fe0c4f27fab5cacba", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "ccc08b3eb9b20a68ff51331a197b691d", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/midi"]
+doc = "Show `value` on the panel LED `id` - 1 for `ticks` of about 8 ms, then the firmware's own state shows again (DT2 0x40133e58, DN2 0x40132240, ST 0x40113c58; finding 250). Called from the UI task. On ST it sends to the panel MCU's UART only; nothing of the analog side or the FPGA."
+
+[[site]]
+name = "cf.view.site.help_bubble_view.vptr"
+cpu = "cf"
+rule = { kind = "cf_vtable_word", class = "HelpBubbleView", slot = 0 }
+mark = "D"
+users = ["core/services/midi"]
+codegen = false
+doc = "Slot 0 of the `HelpBubbleView` vtable. The view is the top of the view stack while no menu, popup, list, prompt or module view is over the screen (finding 250)."

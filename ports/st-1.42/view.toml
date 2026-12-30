@@ -43,6 +43,16 @@ mark = "V"
 rule = "fw/view:cf_func"
 
 [[anchor]]
+name = "cf.view.fn.led_pulse"
+cpu = "cf"
+kind = "code"
+addr = 0x40113c58
+len = 4
+sha256 = "6240ed2cbe7b6b6b8b2f0e7fd4de1ee3c458134434d8e29ef7acf254b42fcf12"
+mark = "D"
+rule = "fw/view:cf_func"
+
+[[anchor]]
 name = "cf.view.fn.view_controller_push"
 cpu = "cf"
 kind = "data"
@@ -72,6 +82,26 @@ len = 4
 sha256 = "7b530b25939fbe347fbdca9bc607e4240a2f48c532375707069ec848ec2b38ca"
 mark = "D"
 rule = "fw/view:cf_func"
+
+[[anchor]]
+name = "cf.view.site.help_bubble_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x402374f0
+len = 4
+sha256 = "e3dbba7ad90a90928da32535b15e3b883353ec92b347ebf406441c1659e09920"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
+name = "cf.view.site.parameter_page_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x401c9034
+len = 4
+sha256 = "4aebe37d829b0e90c41e45ee279526cdf0654bdddff166bbfe0e0a51a02b990c"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
 
 [[anchor]]
 name = "cf.view.site.ui_loop"

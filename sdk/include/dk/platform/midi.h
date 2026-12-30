@@ -3,10 +3,12 @@
 
 /**
  * @file
- * The MIDI mappings of the `midi` service: a control change sets a knob. The calls are `dk_midi_list`, `dk_midi_save`, `dk_midi_delete` and `dk_midi_revision`.
+ * The MIDI mappings of the `midi` service: a control change sets a knob. The calls are `dk_midi_list`, `dk_midi_add`, `dk_midi_change`, `dk_midi_delete` and `dk_midi_revision`.
+ * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_stop` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob of the firmware.
  */
 
 #include <dk/platform/parameters.h>
+#include <dk/shared/handles.h>
 #include <stdint.h>
 
 /** The kind of a source: a control change. The values 2 (NRPN) and 3 (note) are reserved. */
@@ -21,11 +23,17 @@
 #define DK_MIDI_ABSENT 2
 /** `dk_midi_row::state`: this version cannot use the mapping. You can delete it. */
 #define DK_MIDI_UNKNOWN 3
-/** The slot of `dk_midi_save` for no specified slot. */
-#define DK_MIDI_ANY 0xffffffffu
+/** `dk_midi_learn::stage`: LEARN is off. */
+#define DK_MIDI_LEARN_OFF 0
+/** `dk_midi_learn::stage`: LEARN waits for the press of a data knob. */
+#define DK_MIDI_LEARN_KNOB 1
+/** `dk_midi_learn::stage`: LEARN waits for a control of the MIDI controller. */
+#define DK_MIDI_LEARN_CONTROL 2
+/** `dk_midi_learn::slot` when the last control did not save a mapping. */
+#define DK_MIDI_NO_SLOT 0xffu
 
 /** One mapping. */
-typedef struct dk_midi_mapping {
+struct dk_midi_mapping {
     uint16_t number;   /**< control change number, 0 to 127 */
     uint8_t source;    /**< the value of `dk_midi_source` */
     uint8_t target;    /**< the value of `dk_midi_target` */
@@ -33,16 +41,38 @@ typedef struct dk_midi_mapping {
     uint8_t to;        /**< the knob's value at CC value 127; it may be below `from` */
     uint16_t code;     /**< the firmware's code of a stock knob; 0 for a knob of a module */
     dk_param_id param; /**< the knob of a module; for a stock knob 0, or the value from the list */
-} dk_midi_mapping;
+};
 
 /** One used slot, as `dk_midi_list` gives it. */
-typedef struct dk_midi_row {
-    dk_midi_mapping mapping; /**< you can give it to `dk_midi_save` */
-    uint8_t slot;            /**< 0 to 63 */
-    uint8_t state;           /**< DK_MIDI_WORKS, DK_MIDI_ABSENT or DK_MIDI_UNKNOWN */
-    uint16_t reserved;       /**< 0 */
-} dk_midi_row;
+struct dk_midi_row {
+    dk_midi_mapping
+        mapping; /**< the row is what you give `dk_midi_change` and `dk_midi_delete` to name this mapping */
+    uint8_t slot;      /**< 0 to 63 */
+    uint8_t state;     /**< DK_MIDI_WORKS, DK_MIDI_ABSENT or DK_MIDI_UNKNOWN */
+    uint16_t reserved; /**< 0 */
+};
 
+/** The state of LEARN, as `dk_midi_learn_state` gives it. */
+typedef struct dk_midi_learn {
+    uint8_t stage;   /**< DK_MIDI_LEARN_OFF, DK_MIDI_LEARN_KNOB or DK_MIDI_LEARN_CONTROL */
+    uint8_t slot;    /**< the slot of the last save, or DK_MIDI_NO_SLOT */
+    uint16_t serial; /**< changes at each start, stop, press and control */
+    /** 0, or why the last press or control was refused. A press: DK_E_STATE (no parameter page is open), DK_E_RANGE (the track cannot be set), DK_E_NOT_FOUND
+     * (no parameter on this knob) or DK_E_UNMAPPABLE (the knob cannot be mapped). A control: an error of `dk_midi_add`. */
+    int32_t reason;
+    dk_midi_mapping
+        mapping; /**< the selected knob, or the mapping of the last control. Its `source` is 0 when there is no knob. */
+} dk_midi_learn;
+
+/** The names of one knob of the firmware, as `dk_midi_names` gives them: the firmware's own texts, which stay in memory. Each ends with NUL. */
+typedef struct dk_midi_knob_names {
+    const char *name;       /**< the name of the knob */
+    const char *owner;      /**< what the knob is part of */
+    const char *short_name; /**< the short name of the knob */
+} dk_midi_knob_names;
+
+_Static_assert(sizeof(dk_midi_learn) == 24, "dk_midi_learn layout");
+_Static_assert(sizeof(dk_midi_knob_names) == 3 * sizeof(char *), "dk_midi_knob_names layout");
 _Static_assert(sizeof(dk_midi_mapping) == 16, "dk_midi_mapping layout");
 _Static_assert(sizeof(dk_midi_row) == 20, "dk_midi_row layout");
 

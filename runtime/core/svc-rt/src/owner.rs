@@ -113,12 +113,15 @@ impl<T, A: Events<T>, const N: usize> Owner<T, A, N> {
     }
 
     /// The instance for the duration of `f`; `None` before `start`, after `stop` and inside another call into the same owner (counted in `refused`).
+    // into its caller, as `run`: a copy for each call site's closure costs every export of every service a call layer
+    #[inline(always)]
     pub fn with<R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
         self.run(None, |t| Some(f(t)))
     }
 
     /// `f` on the instance as one call: the owner is busy until it returns, then the events that arrived meanwhile run, in order. `refused` is the answer, and `f` is
     /// not called, before `start`, after `stop` and inside another call into the same owner (the latter counted in `refused()`).
+    #[inline(always)]
     pub fn run<R>(&self, refused: R, f: impl FnOnce(&mut T) -> R) -> R {
         let at = self.enter();
         if at.is_null() {

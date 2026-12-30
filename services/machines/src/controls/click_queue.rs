@@ -26,9 +26,6 @@ mod tests;
 pub use action::{find, resolve};
 pub use detector::*;
 
-/// The page's track reference (`view + 0x74`, the argument of `cf.page.fn.view_track`).
-const VIEW_TRACK_REF: usize = 0x74;
-
 /// A click waiting for the next UI pass: the callback (0: none), the track, the clicked view and the clicked parameter code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pending {
@@ -172,13 +169,8 @@ impl ClickQueue {
         self.det.key(view as usize, word(ev, 0xc), word(ev, 0x10))
     }
 
-    /// The page's track reference of `view`: the argument of the firmware's `view_track`, which the caller calls outside the owner (it is a firmware call).
-    pub unsafe fn track_ref(view: *const u8) -> usize {
-        word(view, VIEW_TRACK_REF) as usize
-    }
-
     /// Second half: queue the action of parameter `code`, the code `view` maps the clicked encoder to, if it has one. `track` is the page's track (`view_track` of
-    /// [`ClickQueue::track_ref`], asked of the firmware outside the owner).
+    /// its track reference, asked of the firmware outside the owner).
     pub unsafe fn queue_click<C: CoreApi>(
         &mut self,
         core: &C,

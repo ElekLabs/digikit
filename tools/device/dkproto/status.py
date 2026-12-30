@@ -90,7 +90,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -17: ("E_CHANGED", "the data changed since it was read"),
     -18: (
         "E_EXISTS",
-        "the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table",
+        "it exists already: the file (dk_files_create does not overwrite), the key of a platform table row, or a MIDI mapping of the control and knob",
     ),
     -19: (
         "E_CONTEXT",

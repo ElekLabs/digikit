@@ -11020,7 +11020,8 @@
       "subsystem": "page",
       "users": [
         "core/runtime",
-        "core/services/machines"
+        "core/services/machines",
+        "core/services/midi"
       ],
       "was": []
     },
@@ -24218,7 +24219,8 @@
       "sig": "u8 *()",
       "subsystem": "view",
       "users": [
-        "core/digikit-menu"
+        "core/digikit-menu",
+        "core/services/midi"
       ],
       "was": [
         "cf.menu.fn.brain",
@@ -24420,6 +24422,67 @@
       "was": [
         "cf.menu.fn.invalidate"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40131f60",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40132240",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40133e58",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40113c58",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_view_led_pulse",
+        "rust": "dkfw::view::led_pulse"
+      },
+      "cpu": "cf",
+      "doc": "Show `value` on the panel LED `id` - 1 for `ticks` of about 8 ms, then the firmware's own state shows again (DT2 0x40133e58, DN2 0x40132240, ST 0x40113c58; finding 250). Called from the UI task. On ST it sends to the panel MCU's UART only; nothing of the analog side or the FPGA.",
+      "file": "devices/fw/view.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.view.fn.led_pulse",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u32 id, u32 ticks, u32 value)",
+      "subsystem": "view",
+      "users": [
+        "core/services/midi"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -24981,12 +25044,17 @@
         "rust": "ParameterPageView"
       },
       "cpu": "cf",
-      "doc": "`ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).",
+      "doc": "`ParameterPageView` prefix: the track reference of the page (the argument of `cf.page.fn.view_track`), the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).",
       "fields": [
         {
           "name": "vptr",
           "off": 0,
           "type": "ptr"
+        },
+        {
+          "name": "track_ref",
+          "off": 116,
+          "type": "u32"
         },
         {
           "name": "pages_begin",
@@ -25017,7 +25085,8 @@
       "subsystem": "view",
       "users": [
         "core/services/fx",
-        "core/services/machines"
+        "core/services/machines",
+        "core/services/midi"
       ],
       "was": []
     },
@@ -32248,7 +32317,7 @@
       "name": "usb"
     },
     {
-      "count": 21,
+      "count": 22,
       "cpu": "cf",
       "file": "devices/fw/view.toml",
       "meaning": "Brain, ViewController, View, redraw, the UI loop",
