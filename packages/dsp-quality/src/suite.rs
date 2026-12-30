@@ -7,7 +7,7 @@ mod declare;
 mod find;
 mod fixed_play;
 mod module_run;
-mod module_tests;
+mod own_cases;
 mod page;
 mod stamp;
 

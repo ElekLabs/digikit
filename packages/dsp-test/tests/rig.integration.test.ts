@@ -35,7 +35,7 @@ it('moves every parameter by the baseline and runs each case of the module test 
 
   expect(report.notRun).toEqual([]);
   expect(report.tests).toEqual(
-    ['gain 1 keeps the level', 'move Gain', 'check'].map((name) =>
+    ['gain 1 keeps the level', 'move Gain', 'check'].map((name): unknown =>
       expect.objectContaining({ test: 'Gain', name, status: 'pass', notes: [] }),
     ),
   );

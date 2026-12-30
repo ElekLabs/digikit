@@ -1,4 +1,4 @@
-//! The tests of a module's own test files. Each case passes, fails or is not judged by itself, and nothing of it changes a
+//! The cases of a module's own test files. Each passes, fails or is not judged by itself, and nothing of it changes a
 //! level. They run once, on the first device of the run.
 
 use std::slice;
@@ -15,7 +15,7 @@ use crate::{
 mod tests;
 
 /// The device that the tests of a module run on.
-pub(super) struct ModuleTests<'a> {
+pub(super) struct OwnCases<'a> {
     pub(super) module: &'a str,
     pub(super) device: &'a str,
     /// The module on the rig of the device; why there is none, when it does not run there.
@@ -29,7 +29,7 @@ pub(super) struct ModuleTests<'a> {
     pub(super) control: &'a Control,
 }
 
-impl ModuleTests<'_> {
+impl OwnCases<'_> {
     /// The result of each case of the plans of `plans` that are for the device and not the baseline.
     pub(super) fn run<'a>(
         &self,

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::ModuleTests;
+use super::OwnCases;
 use crate::{
     control::Control,
     motion::{
@@ -41,7 +41,7 @@ fn statuses(
         "cannot" => Err("no core".to_owned()),
         _ => Ok(Vec::new()),
     };
-    ModuleTests {
+    OwnCases {
         module: "a/b",
         device: "dn2",
         subject,
