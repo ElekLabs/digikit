@@ -534,7 +534,7 @@ mod menu_part {
 }
 
 #[test]
-fn the_envelope_is_the_runtime_version_then_the_package_bytes() {
+fn the_envelope_holds_the_runtime_version_the_packages_facts_and_the_package() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let package = patchkit::syspkg::build_from_repo(&root).unwrap();
     let envelope = patchkit::syspkg::envelope(&root).unwrap();
@@ -542,5 +542,13 @@ fn the_envelope_is_the_runtime_version_then_the_package_bytes() {
         envelope[..4],
         package.metadata().runtime_version().to_be_bytes()
     );
-    assert_eq!(&envelope[4..], package.bytes());
+    let facts = package
+        .facts()
+        .expect("a package built from a tree carries its facts");
+    assert!(envelope[4..].starts_with(b"DKFL"));
+    assert_eq!(&envelope[12..12 + facts.len()], facts.as_bytes());
+    assert_eq!(
+        patchkit::syspkg::package_of(&envelope),
+        Some(package.bytes())
+    );
 }

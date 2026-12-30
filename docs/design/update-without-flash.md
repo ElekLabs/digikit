@@ -9,6 +9,8 @@ Status: agreed with Em 2026-12-30, being built. Read from the code; the emulator
 - that check fails for the core on the device; or
 - the core's **revision** is lower than the package needs. The revision says what the table cannot: a change of a patched site, a hook or a flashed table that the package relies on. It rises with each such change, so two cores of one version are told apart.
 
+The oldest core known in use is commit f571a1c591 (0.21.7). On the emulator its image runs today's package and services: debug, remote, freqshift, fx and project load, with no fault, although ef3aadb645 (same version) has since changed the service ABI that a core reports. That change is on the package's side of the boundary only; nothing flashed changed, and the table is 5.13 on both.
+
 A core without the identity record (up to 0.21.7) reports neither. Its table comes from a list of releases in the rule; a release that is not in the list needs a flash. There is no flash floor by version: the list and the revision say the same, and one list is enough. There is no "offered" flash: nothing needs it yet.
 
 The table version and the revision that a package needs travel in its envelope, so the tool that installs it decides by the package. An unknown core, or a package without them, needs a flash.

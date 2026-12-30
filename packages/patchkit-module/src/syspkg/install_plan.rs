@@ -117,7 +117,8 @@ pub struct Core {
 }
 
 /// The resident table of the released cores that have no identity record and can run a package: the one place where a list is right. A
-/// version that is not here (older, or unknown) needs a flash.
+/// version that is not here (older, or unknown) needs a flash. The oldest core known in use is 0.21.7 of commit f571a1c591, and today's
+/// package runs on it (shown on the emulator, docs/design/update-without-flash.md).
 const RELEASED_TABLES: [(u32, (u16, u16)); 1] = [(0x00_15_07, (5, 13))];
 
 /// The rule, for the core `core` and what the package needs (`facts`), on `device` (the short name). The table version is decided by the
@@ -167,6 +168,7 @@ pub fn flash_advice_for(
 mod tests {
     use super::{InstallAction::*, InstallRefusal::*, install_plan};
     use super::{Core, FlashAdvice, FlashNeed, PackageFacts, flash_advice, flash_advice_for};
+    use dkrt_abi::resident::{RESIDENT_MAJOR, RESIDENT_MINOR};
 
     fn facts(table: (u16, u16), revision: u32) -> PackageFacts {
         PackageFacts {
@@ -222,6 +224,23 @@ mod tests {
         assert_eq!(
             flash_advice(Some(core), Some(&facts((5, 13), 1)), "dt2"),
             FlashAdvice::Needed(FlashNeed::Older)
+        );
+    }
+
+    /// The owner's Digitakt II runs the core of f571a1c591: 0.21.7, no identity record. A later commit of the same version changed the
+    /// service ABI the core reports (ef3aadb645, the package's side of the boundary only), so two cores of one number differ; the rule
+    /// does not read that word, and today's package and services run on the older one.
+    #[test]
+    fn the_core_of_f571a1c591_installs_todays_package_without_a_flash() {
+        let in_use = Core {
+            version: 0x1507,
+            revision: 0,
+            table: None,
+        };
+        let today = facts((RESIDENT_MAJOR, RESIDENT_MINOR), 0);
+        assert_eq!(
+            flash_advice(Some(in_use), Some(&today), "dt2"),
+            FlashAdvice::Install
         );
     }
 
