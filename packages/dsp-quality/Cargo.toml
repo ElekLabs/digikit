@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 device-profile = { path = "../emulator/device-profile" }
+dksample = { path = "../dksample" }
 dkprof = { path = "../dkprof" }
 patchkit-firmware = { path = "../patchkit-firmware" }
 patchkit-build = { path = "../patchkit-build" }

@@ -78,7 +78,7 @@ pub(super) fn run(module: &QualityModule, out: &Path, options: BaselineOptions) 
                 };
                 motion::take(subject.as_ref(), &plan, row)
             })
-            .and_then(|take| example::knob(out, index, row, options.path, &take));
+            .and_then(|take| example::knob(out, index, row, options.path.label(), &take));
         match found {
             Ok(finding) => findings.push(finding),
             Err(error) => failed.push(format!("{id}: picture of {}: {error}", row.knob)),
