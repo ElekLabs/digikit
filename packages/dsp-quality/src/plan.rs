@@ -37,6 +37,23 @@ pub struct TestPlan {
     pub(crate) cases: Vec<Case>,
 }
 
+impl TestPlan {
+    /// The files that the cases name, relative to the test file.
+    pub(crate) fn files(&self) -> impl Iterator<Item = &str> {
+        self.cases.iter().flat_map(|case| {
+            let Case::Play(case) = case else {
+                return Vec::new();
+            };
+            let input = match &case.play {
+                Input::Recording { file } => Some(file.as_str()),
+                _ => None,
+            };
+            let tables = case.checks.iter().filter_map(|check| check["file"].as_str());
+            input.into_iter().chain(tables).collect()
+        })
+    }
+}
+
 /// The plans of a run as a test file's planner writes them; refused when one is of another schema.
 pub fn read_plans(text: &[u8]) -> Result<Vec<TestPlan>, String> {
     let plans: Vec<TestPlan> =
