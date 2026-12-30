@@ -353,15 +353,33 @@ def generate(check: bool) -> None:
             ['kind = "peak"\nmax = 0', 'kind = "peak"\nchannel = "right"\nmax = 0'],
             right=True,
         )
+    # the dearest block of the reader: a loop of 30 frames that most reads cross, four octaves up. The steady ceiling is the voice cost
+    # that module.toml claims for the device (`machines.voice_cost`); the first block is the note-on block.
+    claims = tomllib.loads((HERE.parent / "module.toml").read_text())["uses"]
+    dear = {
+        "smp": 0,
+        "start": t.word_of(170),
+        "end": 0x7F00,
+        "play": t.FWD_L,
+        "pitch": 0x4000,
+    }
     for device in ALL:
+        claim = claims[device]["machines.voice_cost"]
+        limits = (
+            # the first block is the note-on block
+            [("first", 8018), ("steady", claim)]
+            if device in PAIRED
+            # the first block is the silent trig block, the note-on runs in the second; "idle" is the last block
+            else [("steady", 8647), ("idle", claim)]
+        )
         case(
             f"instruction count is inside the ceiling ({device_label(device)})",
             [device],
             [pool_text()],
-            [{"note": 60, "vel": 100, "blocks": 2}],
+            [{"note": 108, "vel": 100, "params": dear, "blocks": 4}],
             [
-                '# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter\'s share and a margin\nkind = "instructions"\nof = "first"\nmax = 8699',
-                'kind = "instructions"\nof = "steady"\nmax = 8499',
+                f'kind = "instructions"\nof = "{of}"\nmax = {limit}'
+                for of, limit in limits
             ],
         )
 

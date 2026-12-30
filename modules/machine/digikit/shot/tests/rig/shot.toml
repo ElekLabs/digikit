@@ -1320,20 +1320,22 @@ planes = "ref/pcm-1-2.i16"
 
 
 [[case.step]]
-note = 60
+# the dearest the reader meets: a loop of 30 frames crossed by most reads, four octaves up
+note = 108
 vel = 100
-blocks = 2
+params = { smp = 0, start = 27636, end = 32512, play = 512, pitch = 16384 }
+blocks = 4
 
 [[case.check]]
-# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter's share and a margin
 kind = "instructions"
 of = "first"
-max = 8699
+max = 8018
 
 [[case.check]]
+# the voice cost that module.toml claims for the device
 kind = "instructions"
 of = "steady"
-max = 8499
+max = 7696
 
 
 [[case]]
@@ -1353,20 +1355,23 @@ planes = "ref/pcm-1-2.i16"
 
 
 [[case.step]]
-note = 60
+# the dearest the reader meets: a loop of 30 frames crossed by most reads, four octaves up
+note = 108
 vel = 100
-blocks = 2
+params = { smp = 0, start = 27636, end = 32512, play = 512, pitch = 16384 }
+blocks = 4
 
-[[case.check]]
-# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter's share and a margin
-kind = "instructions"
-of = "first"
-max = 8699
-
+# (the first block here is the silent trig block, the note-on runs in the second)
 [[case.check]]
 kind = "instructions"
 of = "steady"
-max = 8499
+max = 8647
+
+[[case.check]]
+# the last block: the voice cost that module.toml claims for the device
+kind = "instructions"
+of = "idle"
+max = 7940
 
 
 [[case]]

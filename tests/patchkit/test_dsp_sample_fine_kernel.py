@@ -109,6 +109,11 @@ class Voice:
         for i, value in enumerate(vars(cursor).values()):
             self.session.poke(STATE + i, value & 0xFFFFFFFF)
 
+    def seek_rate(self, rate, done):
+        """The rate and the done word of the next block, as a caller sets them; the cursor stays."""
+        self.session.poke(STATE + 4, rate & 0xFFFFFFFF)
+        self.session.poke(STATE + 5, done)
+
     def block(self):
         result = self.session.call(
             "_fine_h", REGS, max_steps=40000, read_regs=tuple(REGS)
@@ -207,20 +212,49 @@ def test_a_change_of_direction(linked):
     run(linked, Cursor(100, 160, 130, 0, 0, LOOP), [87480, -87480, 3 * ONE, -ONE])
 
 
-@pytest.mark.parametrize(
-    "cursor", [Cursor(0, FRAMES, 40, 0, 0), Cursor(10, 12, 10, 0, 0, LOOP)]
-)
-def test_no_frame_outside_the_piece_is_read(linked, cursor):
+# (cursor, rates of the blocks): forward and reverse, once and looped, short pieces, both edges of a piece, rate 16
+EDGES = {
+    "start-forward": (Cursor(40, FRAMES, 40, 0, 0), [87480, 87480]),
+    "end-forward": (Cursor(40, 100, 80, 0, 0), [87480]),
+    "reverse-to-the-start": (Cursor(40, 400, 60, 0, 0), [-87480]),
+    "reverse-from-the-end": (Cursor(40, 400, 399, 0, 0), [-87480, -87480]),
+    "loop": (Cursor(100, 140, 130, 0, 0, LOOP), [87480] * 3),
+    "reverse-loop": (Cursor(100, 140, 105, 0, 0, LOOP), [-87480] * 3),
+    "two-frames": (Cursor(10, 12, 10, 0, 0, LOOP), [87480, -87480]),
+    "three-frames-once": (Cursor(10, 13, 10, 0, 0), [ONE // 8, ONE // 8]),
+    "rate-16": (Cursor(100, 130, 100, 0, 0, LOOP), [16 * ONE] * 3),
+    "rate-16-reverse": (Cursor(100, 700, 120, 0, 0, LOOP), [-16 * ONE] * 3),
+    "leaving-the-pitch": (Cursor(100, 140, 100, 0, 0, LOOP), [ONE, 66000, 66000]),
+}
+
+
+def reads_of(linked, cursor, rates, planes, plane, words):
+    """True when a call of the note reads a word of `words` (a range of word offsets into plane `plane`)."""
+    voice = Voice(linked, planes, cursor)
+    voice.session.record_reads(voice.bases[plane] + words.start, len(words))
+    hit = False
+    loop = cursor.done & LOOP
+    for rate in rates:
+        done = voice.session.peek(STATE + 5) or 0
+        voice.seek_rate(rate, done | loop)
+        voice.block()
+        hit = hit or bool(voice.session.stores)
+    return hit
+
+
+@pytest.mark.parametrize("name", EDGES)
+def test_no_word_outside_the_piece_is_read(linked, name):
+    cursor, rates = EDGES[name]
     planes = noise()
-    for base_index in (0, 1):
-        voice = Voice(linked, planes, cursor)
-        base = voice.bases[base_index]
-        lo, hi = base + cursor.start // 2, base + (cursor.end + 1) // 2
-        for address, count in ((lo - 8, 8), (hi, 8)):
-            voice = Voice(linked, planes, replace(cursor, rate=87480))
-            voice.session.record_reads(address, count)
-            voice.block()
-            assert not voice.session.stores, (address, count)
+    inside = range(cursor.start // 2, (cursor.end + 1) // 2)
+    for plane in (0, 1):
+        # the control: the watchpoint fires for the piece's own words
+        assert reads_of(linked, cursor, rates, planes, plane, inside)
+        for words in (
+            range(inside.start - 8, inside.start),
+            range(inside.stop, inside.stop + 8),
+        ):
+            assert not reads_of(linked, cursor, rates, planes, plane, words), words
 
 
 @pytest.mark.parametrize("direction", [1, -1], ids=["forward", "reverse"])
