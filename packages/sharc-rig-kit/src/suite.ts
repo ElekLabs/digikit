@@ -1,21 +1,33 @@
 /**
- * The Vitest entry of a module's sound checks: `rigSuite(import.meta.dirname)` in modules/<kind>/<author>/<name>/tests/rig.rig.test.ts runs every `rig/*.toml` there.
+ * The Vitest entry of a module's sound checks: `rigSuite(import.meta.dirname)` in modules/<kind>/<author>/<name>/tests/rig.rig.test.ts runs the DSP test files
+ * of the module (`dsp/*.dsp.ts`, through `dsp-motion`; packages/dsp-test) and every `rig/*.toml` there.
  * With `DIGI_RIG_PIN=1` it runs no checks: it writes the `same-as` pins, the fingerprints and the local cache of the pinned output (the re-pin step).
  * With `DIGI_RIG_REPORT=1` it runs no checks: it writes `out/rig/<case>/{out.wav,ref.wav,plot.png}` and prints one verdict per case (docs/TESTING.md "Classifying a changed pin").
  */
-import { readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadRigFile, pinRigFile, reportRigFile, runRigFile } from './soundcheck.ts';
 import { moduleIdOfDir } from './spec.ts';
+import { runTestFiles } from './test-files.ts';
 
 export function rigSuite(testsDir: string): void {
   const module = moduleIdOfDir(path.dirname(testsDir));
+  const listed = (folder: string, end: string) =>
+    existsSync(folder)
+      ? readdirSync(folder)
+          .filter((f) => f.endsWith(end))
+          .toSorted()
+      : [];
+  if (listed(path.join(testsDir, 'dsp'), '.dsp.ts').length)
+    // the limit is a guard against a hang: the longest module runs for a few minutes on a busy host
+    it(`${module}: DSP test files`, { timeout: 1_800_000 }, () => {
+      const run = runTestFiles(module);
+      expect(run.failed, run.output).toBe(false);
+    });
   const dir = path.join(testsDir, 'rig');
-  for (const name of readdirSync(dir)
-    .filter((f) => f.endsWith('.toml'))
-    .toSorted()) {
+  for (const name of listed(dir, '.toml')) {
     const file = path.join(dir, name);
     if (process.env.DIGI_RIG_REPORT === '1') {
       it(`${module} ${name}: report`, async () => {

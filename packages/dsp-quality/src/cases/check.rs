@@ -2,6 +2,9 @@
 
 mod tone;
 
+#[cfg(test)]
+mod tests;
+
 use super::{Trace, input::read_f32};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -63,6 +66,7 @@ enum CheckKind {
     StateUntouchedBeyond,
     MasterEqualsInput,
     MasterEqualsScratch,
+    SameChannels,
 }
 
 #[derive(Default, Deserialize)]
@@ -110,6 +114,7 @@ impl Check {
             CheckKind::StateUntouchedBeyond => "state-untouched-beyond",
             CheckKind::MasterEqualsInput => "master-equals-input",
             CheckKind::MasterEqualsScratch => "master-equals-scratch",
+            CheckKind::SameChannels => "same-channels",
         }
     }
 
@@ -287,17 +292,28 @@ impl Check {
                     _ => &instructions[instructions.len().min(1)..],
                 };
                 let worst_block = blocks.iter().max();
-                let worst = worst_block.map_or(f64::NEG_INFINITY, |&n| n as f64);
                 *observed = json!({ "worstBlock": worst_block, "blocks": blocks.len() });
                 expected["of"] = json!(of);
                 let max = number(self.max, "max")?;
-                if worst <= max {
-                    None
-                } else {
-                    Some(format!(
-                        "{worst} instructions in a block ({of}), limit {max}"
-                    ))
+                match worst_block {
+                    None => Some(format!("the run has no {of} block")),
+                    Some(&worst) => (worst as f64 > max)
+                        .then(|| format!("{worst} instructions in a block ({of}), limit {max}")),
                 }
+            }
+            CheckKind::SameChannels => {
+                let n = trace.output.len();
+                let [first, end] = self
+                    .blocks
+                    .map(|pair| pair.map(|i| slice_index(i, n)))
+                    .unwrap_or([0, n]);
+                let difference = trace.output[first..end.max(first)]
+                    .iter()
+                    .flat_map(|block| block[..32].iter().zip(&block[32..]))
+                    .fold(0.0_f32, |top, (l, r)| top.max((l - r).abs()));
+                *observed = json!({ "maxAbsDiff": difference });
+                (difference != 0.0)
+                    .then(|| format!("the two channels differ by up to {difference}"))
             }
             CheckKind::Tone => self.tone(trace, observed)?,
             CheckKind::ToneStable => self.tone_stable(trace, observed, expected)?,

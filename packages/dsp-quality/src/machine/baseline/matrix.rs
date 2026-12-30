@@ -102,6 +102,8 @@ pub(super) struct Case {
     pub(super) group: &'static str,
     pub(super) blocks: usize,
     pub(super) kind: Kind,
+    /// Play it again over other words in `.PKBSS`: the output must be the same.
+    pub(super) any_start: bool,
 }
 
 pub(super) enum Kind {
@@ -231,6 +233,16 @@ impl Matrix {
         {
             self.sample_cases(spec, &defaults, &mut out);
         }
+        // one case plays a second time over other words in .PKBSS, which the device does not clear: the one that plays
+        // the sound
+        let sound = if spec.fixtures.iter().any(|fixture| fixture == "sample-pool") {
+            "sample"
+        } else {
+            "long"
+        };
+        if let Some(case) = out.iter_mut().find(|case| case.group == sound) {
+            case.any_start = true;
+        }
         for &notes in &self.poly.notes {
             out.push(Case {
                 name: format!("two-voices/notes{},{}", notes[0], notes[1]),
@@ -240,6 +252,7 @@ impl Matrix {
                     notes,
                     shape: self.poly.clone(),
                 },
+                any_start: false,
             });
         }
         Ok(out)
@@ -267,6 +280,7 @@ impl Matrix {
                 name: format!("retrigger-every-{interval}/vel{velocity}"),
                 group,
                 blocks: self.retrigger.blocks.get(),
+                any_start: false,
                 kind: Kind::Voice(Voice {
                     note: self.retrigger.note,
                     velocity,
@@ -354,6 +368,7 @@ fn voice(group: &'static str, name: String, note: u8, blocks: usize, words: Word
         group,
         name,
         blocks,
+        any_start: false,
         kind: Kind::Voice(Voice {
             note,
             velocity: 100,

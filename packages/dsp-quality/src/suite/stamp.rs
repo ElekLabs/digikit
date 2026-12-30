@@ -2,7 +2,7 @@
 //! device's rig runs (the module with the SDK, the effect or machine service and its adapter, as the rig assembles them) and
 //! the measuring tool. Another stamp now says that a result is outdated.
 
-use std::{fs, path::Path};
+use std::{collections::BTreeSet, fs, path::Path};
 
 use sha2::{Digest, Sha256};
 
@@ -18,7 +18,7 @@ pub(super) fn of(module: &QualityModule, plans: &[TestPlan]) -> Result<String, S
     let mut hash = Sha256::new();
     hash.update(TOOL);
     hash.update(folder(module.dir())?);
-    hash.update(planned(plans, module.id())?);
+    hash.update(planned(plans, module.id(), module.dir())?);
     for device in module.devices() {
         // a build that fails is a state of the sources too
         let built = subject::build_hash(module, device).unwrap_or_else(|error| error);
@@ -27,10 +27,21 @@ pub(super) fn of(module: &QualityModule, plans: &[TestPlan]) -> Result<String, S
     Ok(format!("{:x}", hash.finalize()))
 }
 
-/// The plans of `module`, as they were read. A test file counts by the plans it makes, not by its text.
-fn planned(plans: &[TestPlan], module: &str) -> Result<Vec<u8>, String> {
+/// The plans of `module`, as they were read, and a digest of each file that they name. A test file counts by the plans it
+/// makes, not by its text.
+fn planned(plans: &[TestPlan], module: &str, dir: &Path) -> Result<Vec<u8>, String> {
     let mine: Vec<&TestPlan> = plans.iter().filter(|plan| plan.module == module).collect();
-    serde_json::to_vec(&mine).map_err(|e| e.to_string())
+    let mut planned = serde_json::to_vec(&mine).map_err(|e| e.to_string())?;
+    let named: BTreeSet<&str> = mine.iter().flat_map(|plan| plan.files()).collect();
+    for name in named {
+        planned.extend(name.as_bytes());
+        // the files that a test file names are beside it; a missing one is a state of the sources too
+        match fs::read(dir.join("tests/dsp").join(name)) {
+            Ok(bytes) => planned.extend(Sha256::digest(bytes)),
+            Err(e) => planned.extend(e.to_string().as_bytes()),
+        }
+    }
+    Ok(planned)
 }
 
 /// Every file of a module folder but its build output, its DSP test files and hidden files, in name order. Its other tests

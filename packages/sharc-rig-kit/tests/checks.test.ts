@@ -122,7 +122,9 @@ describe('fxBlockFailure', () => {
     expect(fxFailure({ ctxBad: ['M5'], regsBad: ['R3'], master }, 0, ['s'])).toContain(
       'registers M5,R3 did not come back',
     );
-    expect(fxFailure({ master }, 0, ['s1', 's2'])).toContain('the module wrote memory it does not own (s1; s2)');
+    expect(fxFailure({ master }, 0, ['s1', 's2'])).toContain(
+      'the module wrote memory it does not own (s1; s2); an effect writes only',
+    );
     expect(fxFailure({ master })).toBe(`${where}: master sample 2 is 9.0 after the hook`);
   });
 
