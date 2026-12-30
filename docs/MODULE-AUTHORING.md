@@ -39,13 +39,13 @@ mise run module:check -- digikit/freqshift
 The first runs the shared DSP contract checks, including bounded output and
 cost. The second runs the module's own named sound cases. `module:new`
 gives machines and effects a `tests/rig.rig.test.ts` entry and a starter
-case in `tests/rig/` for the template's sine voice or gain effect. Before
+case for the template's sine voice (`tests/rig/`) or gain effect (`tests/dsp/`). Before
 accepting the results, replace the starter expectations with deterministic
 cases and tolerances for what your DSP is designed to do. Use the generated
-`rigSuite(import.meta.dirname)` entry to run the cases in that folder.
-Use the [sound-check guide](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml) and the
-[FREQ SHIFT cases](../modules/fx/digikit/freqshift/tests/rig/freqshift.toml)
-as starting points.
+`rigSuite(import.meta.dirname)` entry to run them.
+Use the [test-file guide](INSTRUMENTATION.md#dsp-test-files) and the
+[FREQ SHIFT test file](../modules/fx/digikit/freqshift/tests/dsp/shift.dsp.ts) for an effect, the
+[sound-check guide](../packages/sharc-rig-kit/README.md#sound-checks) for a machine.
 `module:check` is the final module check and may boot an emulator. Check
 both DT2 and DN2 for a module that ships on both.
 
@@ -95,11 +95,11 @@ a sustained bass or lead phrase for a pitched machine. Choose material that
 makes the expected effect easy to hear. [ITU-R BS.1116](https://www.itu.int/rec/R-REC-BS.1116/en)
 
 The shared conformance inputs live in `packages/sharc-rig-kit/src/fx-baseline.toml` and
-`packages/sharc-rig-kit/src/machine-baseline.toml`. Put your module's stimuli and expectations
-in `tests/rig/*.toml`. Each `[[case.step]]` sets inputs for a number of 32-sample DSP blocks.
-Each `[[case.check]]` measures the captured output against a threshold, a reference table, or
-a PCM pin. A block range in a check selects the measurement window within the capture.
-**Run rig report** and `wb module quality` run both suites and include a default listening comparison.
+`packages/sharc-rig-kit/src/machine-baseline.toml`. An effect puts its stimuli and expectations in
+`tests/dsp/*.dsp.ts`, a machine in `tests/rig/*.toml`. Each step holds values for a number of
+32-sample DSP blocks, and each check measures the output against a bound or a reference table.
+**Run rig report** and `wb module quality` run the baseline and the TOML cases, and include a default
+listening comparison.
 Use `tests/listening.toml` when a different scene or FX settings make the module easier to hear.
 [Quality report workflow](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
 
@@ -114,7 +114,7 @@ Use `tests/listening.toml` when a different scene or FX settings make the module
   or replay a fixed project in the emulator and capture its master WAV.
   The CLI's `send/*` scenes exercise the send hook. Its other FX renders
   use named conformance cases on the master insert.
-  [Stereo rig inputs and MIX](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml)
+  [Inputs and MIX of a test file](INSTRUMENTATION.md#a-play-with-fixed-values)
 - **Machine.** Compare the backing alone with the same backing plus the new
   part. Keep a solo render and fix note timing, pitches, velocities and
   parameters across repeated comparisons. Mix a solo rig render over the
@@ -231,7 +231,7 @@ Between the verify and the first `check`, a `set-param` step sets any other Soun
 (`track` 1 to 16, `encoder` 0 to 7, `word` 0 to 255, `shift` (default 8: the value is the raw word `>> shift`), `value`).
 It turns the encoder and reads the word back through the parameter observer until it is exact (`ParamSetter`, the loop `set-send` plays), and fails with the value it
 reached otherwise. It does not navigate: the panel must be on the page of the encoder, and the value is not restored when the run ends (the send is).
-A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
+A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks): `kind` and its fields), evaluated
 natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
 `take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
 `tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from

@@ -3,16 +3,20 @@
 
 mod case;
 mod check;
+mod input;
 mod segment;
 mod sound;
+mod step;
 
 #[cfg(test)]
 mod tests;
 
 pub(crate) use case::{Case, MoveCase, PlayCase};
 pub(crate) use check::{Expect, Measure};
+pub(crate) use input::Input;
 pub(crate) use segment::Segment;
 pub(crate) use sound::Sound;
+pub(crate) use step::Step;
 
 use serde::{Deserialize, Serialize};
 

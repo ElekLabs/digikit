@@ -180,6 +180,9 @@ impl<T> RigFile<T> {
         module: &QualityModule,
         parse: impl Fn(&str) -> Result<T, String>,
     ) -> Result<Vec<Self>, String> {
+        if module.dir().join("tests/dsp").is_dir() && !module.dir().join("tests/rig").is_dir() {
+            return Err("The tests of this module are test files (tests/dsp). This report does not run them: run its test-dsp target.".into());
+        }
         let paths = module.case_files()?;
         if paths.is_empty() {
             return Err("No declarative TOML rig cases found.".into());

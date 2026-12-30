@@ -2,6 +2,9 @@
 
 mod tone;
 
+#[cfg(test)]
+mod tests;
+
 use super::{Trace, input::read_f32};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -63,6 +66,7 @@ enum CheckKind {
     StateUntouchedBeyond,
     MasterEqualsInput,
     MasterEqualsScratch,
+    SameChannels,
 }
 
 #[derive(Default, Deserialize)]
@@ -110,6 +114,7 @@ impl Check {
             CheckKind::StateUntouchedBeyond => "state-untouched-beyond",
             CheckKind::MasterEqualsInput => "master-equals-input",
             CheckKind::MasterEqualsScratch => "master-equals-scratch",
+            CheckKind::SameChannels => "same-channels",
         }
     }
 
@@ -298,6 +303,20 @@ impl Check {
                         "{worst} instructions in a block ({of}), limit {max}"
                     ))
                 }
+            }
+            CheckKind::SameChannels => {
+                let n = trace.output.len();
+                let [first, end] = self
+                    .blocks
+                    .map(|pair| pair.map(|i| slice_index(i, n)))
+                    .unwrap_or([0, n]);
+                let difference = trace.output[first..end.max(first)]
+                    .iter()
+                    .flat_map(|block| block[..32].iter().zip(&block[32..]))
+                    .fold(0.0_f32, |top, (l, r)| top.max((l - r).abs()));
+                *observed = json!({ "maxAbsDiff": difference });
+                (difference != 0.0)
+                    .then(|| format!("the two channels differ by up to {difference}"))
             }
             CheckKind::Tone => self.tone(trace, observed)?,
             CheckKind::ToneStable => self.tone_stable(trace, observed, expected)?,

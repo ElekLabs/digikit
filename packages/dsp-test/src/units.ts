@@ -14,6 +14,13 @@ export function seconds(text: string): number {
   return value;
 }
 
+/** A time as a number of DSP blocks of 1/1500 s: '40 blocks', '1 s', '200 ms'. */
+export function blocks(text: string): number {
+  const value = Math.round(number(text, { blocks: 1, s: 1500, ms: 1.5 }, 'a time'));
+  if (value < 0) throw new Error(`${JSON.stringify(text)} is not a time: it must not be less than 0.`);
+  return value;
+}
+
 export const hertz = (text: string): number => number(text, { Hz: 1, kHz: 1000 }, 'a frequency');
 export const decibels = (text: string): number => number(text, { dB: 1 }, 'a level');
 export const dbfs = (text: string): number => number(text, { dBFS: 1 }, 'a level in dBFS');

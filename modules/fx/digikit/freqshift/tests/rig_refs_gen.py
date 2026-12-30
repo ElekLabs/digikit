@@ -36,7 +36,7 @@ def generate(check: bool) -> None:
     import freqshift_inputs as t  # type: ignore[import-not-found]
     import freqshift_ref as r  # type: ignore[import-not-found]
 
-    out = mod / "rig/ref"
+    out = mod / "dsp/ref"
     for seed, blocks in ((3, 36), (5, 50), (9, 24)):
         rng = np.random.default_rng(seed)
         write(

@@ -1,5 +1,5 @@
 // What plays during a case.
-import type { Sound } from './plan.ts';
+import type { FileInput, Sound } from './plan.ts';
 import { dbfs, hertz, midiNote } from './units.ts';
 
 /** A sine at a peak level: '-12 dBFS', or an amplitude where 1 is full scale. */
@@ -17,3 +17,12 @@ export const note = (name: string): Sound => ({ kind: 'note', note: midiNote(nam
 
 /** A sample of a sine at this pitch, for a machine that plays samples. */
 export const sineSample = (frequency: string): Sound => ({ kind: 'sineSample', hz: hertz(frequency) });
+
+/** A stored input of an effect, block by block: float32 words, 32 left then 32 right. */
+export const recording = (file: string): FileInput => ({ kind: 'recording', file });
+
+/** A square of 997 Hz on the left and random signs on the right, both at this amplitude. */
+export const squareAndNoise = (amp: number): FileInput => ({ kind: 'squareNoise', amp });
+
+/** An input in which no two blocks are equal and which has no tone. */
+export const unrepeating = (): FileInput => ({ kind: 'unrepeating' });

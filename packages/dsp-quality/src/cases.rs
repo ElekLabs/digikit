@@ -63,6 +63,8 @@ struct Step {
     params_f32: Vec<f32>,
     #[serde(default)]
     mix: Option<u32>,
+    #[serde(default)]
+    each_f32: Option<(usize, Vec<f32>)>,
 }
 
 fn default_seed() -> u64 {
@@ -78,6 +80,7 @@ fn default_steps() -> Vec<Step> {
         blocks: 1,
         params_f32: Vec::new(),
         mix: None,
+        each_f32: None,
     }]
 }
 
@@ -88,11 +91,9 @@ struct DeclaredCase {
 }
 
 impl DeclaredCase {
-    fn parse(declaration: toml::Value) -> Result<Self, String> {
-        let case: Case = declaration
-            .clone()
-            .try_into()
-            .map_err(|err: toml::de::Error| err.to_string())?;
+    fn parse(declaration: Value) -> Result<Self, String> {
+        let case: Case =
+            serde_json::from_value(declaration.clone()).map_err(|err| err.to_string())?;
         if case.seed >= (1 << 53) {
             return Err(format!(
                 "PyRandom: seed {} is not a non-negative integer",
@@ -103,7 +104,7 @@ impl DeclaredCase {
             return Err("effect cases support up to eight parameters per step".into());
         }
 
-        let mut raw = serde_json::to_value(declaration).map_err(|err| err.to_string())?;
+        let mut raw = declaration;
         let settings = raw.as_object_mut().expect("the decoded case is a table");
         settings.remove("name");
         let checks = settings
@@ -139,10 +140,20 @@ impl Cases {
                     .and_then(toml::Value::as_str)
                     .unwrap_or("Unnamed case")
                     .to_owned();
-                (name, DeclaredCase::parse(declaration))
+                let declared = serde_json::to_value(declaration)
+                    .map_err(|err| err.to_string())
+                    .and_then(DeclaredCase::parse);
+                (name, declared)
             })
             .collect();
         Ok(Self { entries })
+    }
+
+    /// One case that is not from a file, such as the play case of a test plan.
+    pub(crate) fn one(name: &str, declaration: Value) -> Self {
+        Self {
+            entries: vec![(name.into(), DeclaredCase::parse(declaration))],
+        }
     }
 
     pub(crate) fn plans<'a>(
@@ -347,7 +358,15 @@ impl Case {
             if let Some(mix) = step.mix {
                 rig.set_mix(mix)?;
             }
-            for _ in 0..step.blocks {
+            for n in 0..step.blocks {
+                if let Some((index, values)) = &step.each_f32 {
+                    let mut params = step.params_f32.clone();
+                    let value = values.get(n).ok_or("a step has no value for each block")?;
+                    *params
+                        .get_mut(*index)
+                        .ok_or("each_f32 names no parameter")? = *value;
+                    rig.set_params(&params)?;
+                }
                 let k = trace.output.len();
                 let input = self.input.block(k, table.as_deref(), &mut rng)?;
                 let block = rig.block(&input, None, k == total - 1)?;

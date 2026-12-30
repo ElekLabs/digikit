@@ -36,15 +36,24 @@ export interface MoveCase {
   expect: Expect[];
 }
 
-/** One sound with fixed values, and checks on the output. */
+/** One sound with values that are fixed for each step, and checks on the output. */
 export interface PlayCase {
   kind: 'play';
   name: string;
-  play: Sound;
+  play: Input;
+  steps: Step[];
+  checks: SignalCheck[];
+}
+
+/** A span of a play. */
+export interface Step {
+  blocks: number;
   /** The values of the first parameters, in declared order. */
   values: number[];
-  seconds: number;
-  checks: SignalCheck[];
+  /** The dry/wet mix from this step on. A case that sets one looks at the output after the mix. */
+  mix?: number;
+  /** The parameter with this index takes a new value in each block. */
+  each?: { index: number; values: number[] };
 }
 
 export type Sound =
@@ -53,6 +62,13 @@ export type Sound =
   | { kind: 'chord' }
   | { kind: 'note'; note: number }
   | { kind: 'sineSample'; hz: number };
+
+/** An input of an effect that is only for a play with fixed values. */
+export type FileInput =
+  { kind: 'recording'; file: string } | { kind: 'squareNoise'; amp: number } | { kind: 'unrepeating' };
+
+/** What a play with fixed values feeds an effect. */
+export type Input = Extract<Sound, { kind: 'sine' }> | FileInput;
 
 /** A part of the course of a knob. Positions are 0 (minimum) to 1 (maximum), durations are seconds. */
 export type Segment =
@@ -89,16 +105,21 @@ export interface Expect {
   exempt?: Exception[];
 }
 
+export type Channel = 'left' | 'right' | 'both';
+
+interface Looks {
+  /** The blocks the check looks at; absent for all. */
+  blocks?: [number, number];
+  /** Absent: the check holds on every channel. */
+  channel?: Channel;
+}
+
 /** A check of the output of a play case, as the rig's cases name it. */
 export type SignalCheck =
-  | {
-      kind: 'tone';
-      freq: number;
-      amp: number;
-      tol: number;
-      image_freq?: number;
-      image_db_min?: number;
-      skip_blocks?: number;
-    }
-  | { kind: 'no-clip'; limit: number }
-  | { kind: 'peak'; min?: number; max?: number; blocks?: [number, number] };
+  | ({ kind: 'tone-fit'; freq: number; amp: number; tol: number; image_freq?: number; image_db_min?: number } & Looks)
+  | ({ kind: 'tone-stable'; freq: number; amp: number; tol: number; amp_spread: number; phase_drift: number } & Looks)
+  | ({ kind: 'peak'; min?: number; max?: number } & Looks)
+  | ({ kind: 'matches-table'; file: string; atol: number } & Looks)
+  | ({ kind: 'scales-input'; gain: number; rel_peak: number } & Looks)
+  | ({ kind: 'same-channels' } & Looks)
+  | { kind: 'instructions'; of: 'first' | 'idle' | 'steady'; max: number };

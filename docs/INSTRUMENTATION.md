@@ -1166,31 +1166,65 @@ and measures the plan. The builders are [`@digi/dsp-test`](../packages/dsp-test/
 | `sdk/templates/NAME/tests/dsp/*.dsp.ts`, `tests/fixtures/modules/NAME/tests/dsp/*.dsp.ts` | That template or fixture module |
 
 ```ts
-export default dspTest('Shift', ({ module }) => [
+export default dspTest('Shift', () => [
   play(sine('440 Hz', 0.5))
-    .set(module.parameter('SHIFT'), 40)
+    .set({ SHIFT: 40 })
     .for('1 s')
-    .expect(noClip(), peak({ min: 0.45, max: 0.55 }).from('200 ms'))
+    .expect(peak({ min: 0.45, max: 0.55 }).from('200 ms'))
     .named('a sine moves up'),
 ]);
 ```
 
-`play(...).move(parameter, ...movements)` moves a knob while each sound plays. The movements are
-`sweep`, `jump` and `wiggle`; the rests and settle times around them are the same for every test
-(`src/movement.ts`, `TIMING`). `play(...).set(parameter, value)` holds a knob at a value, also while
-another moves. `play(...).set(...).for('1 s').expect(...)` plays one sine with fixed values and
-checks the output: `tone`, `noClip`, `peak`. `check(module).expect(...)` bounds the checks that move
-no knob. A wrong or incomplete case stops the run with a message.
+`check(module).expect(...)` bounds the checks that move no knob. `play(...).move(parameter,
+...movements)` moves a knob while each sound plays. The movements are `sweep`, `jump` and `wiggle`;
+the rests and settle times around them are the same for every test (`src/movement.ts`, `TIMING`).
+A wrong or incomplete case stops the run with a message.
+
+#### A play with fixed values
+
+`play(input)` with a length plays one input through an effect and checks the output. The input is
+`sine`, `recording` (float32 words in a file beside the test file, 32 left then 32 right for each
+block), `squareAndNoise` or `unrepeating` (no two blocks are equal). A time is `'1 s'`, `'200 ms'`
+or `'40 blocks'` (1500 blocks in a second).
+
+| Word | Meaning |
+| --- | --- |
+| `.set({ NAME: value })` | Values by parameter name. They hold until they are set again. |
+| `.force({ NAME: value })` | A value outside the knob's range, as modulation can send it. |
+| `.for(time)` | The length of a step. |
+| `.next()` | The next step. |
+| `.eachBlock(name, values)` | One value for each block; the step is as long as the list. |
+| `.mix(amount)` | The dry/wet mix, 0 to 1. The checks then look at the output after the mix. |
+
+| Check | Meaning |
+| --- | --- |
+| `matches(file, { within })` | The output is the table. Without `within` it is equal bit for bit. |
+| `inputTimes(gain, { within })` | The output is the input times `gain`. `within` is a share of the peak (default 2^-20). |
+| `peak({ min, max })`, `silence()` | The level of the output. |
+| `tone(frequency, { level, tolerance })` | The fitted amplitude of a sine; level 0: no tone. |
+| `.imageBelow(frequency, level)` | The mirror image of the tone, fitted together with it. |
+| `.steady({ level, phase })` | The tone keeps its level and phase over the whole play. |
+| `sameChannels()` | Left and right are equal. |
+| `instructions({ atMost, of })` | The cost of the `first` block, the `idle` (last) block or each `steady` block. |
+
+A check looks at the whole play and holds on every channel. `.from(time)`, `.until(time)` and
+`.on('left')` narrow it. Each case also asks, with no word, that the call returns, the registers
+come back, the module writes only its own memory (its state as far as it declares it), the output
+is finite and the guard does not act.
 
 Each case of a module's own test is **Pass**, **FAIL** or **Not judged** by its own bounds. It never
 changes a level: the levels come from the baseline alone. The result lists the cases under
 **Module tests**. A case passes only when every bound of it was measured and passed: a bound with no
 value (zipper noise of a stepped knob, stereo of a machine) makes the case `Not judged`.
 
-Limits of this version: a module's own tests run once, on the first device. A play with fixed values
-runs on effects only. Test files from other folders are not run. The app has the test files of this
-repository built in, so a run needs no Node; `dsp-motion` reads them from disk with `node`.
-The TOML cases in `tests/rig` still run as before.
+`<module id>:test-dsp` runs the module's test files on each of its devices, without the baseline
+(`dsp-motion --tests MODULE`); a `check()` case then stays `Not judged`. It needs
+`pnpm nx:pilot run dsp-quality:build`, which Nx does by itself.
+
+Limits of this version: in a baseline run a module's own tests run once, on the first device. A play
+with fixed values runs on effects only. Test files from other folders are not run. The app has the
+test files of this repository built in, so a run needs no Node; `dsp-motion` reads them from disk
+with `node`. Machines keep TOML cases in `tests/rig`.
 
 ```sh
 pnpm nx:pilot run @digi/dsp-test:test-host               # builders and plans

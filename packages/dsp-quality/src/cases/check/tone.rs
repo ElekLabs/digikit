@@ -110,36 +110,82 @@ impl Check {
         observed: &mut Value,
     ) -> Result<Option<String>, String> {
         let freq = number(self.freq, "freq")?;
-        let first = self.blocks.map_or(0.0, |[first, _]| first as f64 * 32.0);
-        let w = TAU * freq / FS;
-        let (mut ss, mut sc, mut cc, mut sy, mut cy) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        for (i, v) in self
-            .samples(&trace.output, self.blocks)
-            .map(f64::from)
-            .enumerate()
-        {
-            let phase = w * (first + i as f64);
-            let s = phase.sin();
-            let c = phase.cos();
-            ss += s * s;
-            sc += s * c;
-            cc += c * c;
-            sy += s * v;
-            cy += c * v;
-        }
-        let det = ss * cc - sc * sc;
-        let amp = ((sy * cc - cy * sc) / det).hypot((cy * ss - sy * sc) / det);
+        // a tone and its image are fitted together: by itself the image would take up some of the tone
+        let samples = self.samples(&trace.output, self.blocks);
+        let freqs: Vec<f64> = [Some(freq), self.image_freq]
+            .into_iter()
+            .flatten()
+            .collect();
+        let found = fit(samples, &freqs, self.blocks);
+        let amp = found[0];
         *observed = json!({ "amplitude": amp });
         let want = number(self.amp, "amp")?;
         let tol = number(self.tol, "tol")?;
-        Ok(if (amp - want).abs() <= tol {
-            None
-        } else {
-            Some(format!(
+        if (amp - want).abs() > tol || amp.is_nan() {
+            return Ok(Some(format!(
                 "the fitted amplitude at {freq} Hz is {amp}, wanted {want} (tolerance {tol})"
-            ))
-        })
+            )));
+        }
+        let Some(image_freq) = self.image_freq else {
+            return Ok(None);
+        };
+        let image = found[1];
+        let db = 20.0 * (amp / image).log10();
+        observed["imageAmplitude"] = json!(image);
+        observed["imageDbDown"] = json!(db);
+        let min = number(self.image_db_min, "image_db_min")?;
+        Ok((db < min).then(|| {
+            format!("the image at {image_freq} Hz is only {db:.1} dB down (wanted {min})")
+        }))
     }
+}
+
+/// The amplitudes of sines of `freqs`, fitted together by least squares to samples that start at `blocks`.
+fn fit(samples: impl Iterator<Item = f32>, freqs: &[f64], blocks: Option<[i64; 2]>) -> Vec<f64> {
+    let first = blocks.map_or(0.0, |[first, _]| first as f64 * 32.0);
+    let n = 2 * freqs.len();
+    // the normal equations, with the right side as the last column
+    let mut rows = vec![vec![0.0; n + 1]; n];
+    let mut basis = vec![0.0; n];
+    for (i, v) in samples.map(f64::from).enumerate() {
+        for (pair, freq) in basis.chunks_exact_mut(2).zip(freqs) {
+            let (s, c) = (TAU * freq / FS * (first + i as f64)).sin_cos();
+            pair[0] = s;
+            pair[1] = c;
+        }
+        for (row, &b) in rows.iter_mut().zip(&basis) {
+            for (cell, &other) in row.iter_mut().zip(&basis) {
+                *cell += b * other;
+            }
+            row[n] += b * v;
+        }
+    }
+    let solved = solve(rows);
+    solved
+        .chunks_exact(2)
+        .map(|pair| pair[0].hypot(pair[1]))
+        .collect()
+}
+
+/// Gauss elimination with the largest pivot first; a system with no one solution gives values that are not finite.
+fn solve(mut rows: Vec<Vec<f64>>) -> Vec<f64> {
+    let n = rows.len();
+    for column in 0..n {
+        let pivot = (column..n)
+            .max_by(|&a, &b| rows[a][column].abs().total_cmp(&rows[b][column].abs()))
+            .unwrap_or(column);
+        rows.swap(column, pivot);
+        let top = rows[column].clone();
+        for (index, row) in rows.iter_mut().enumerate() {
+            if index != column {
+                let factor = row[column] / top[column];
+                for (cell, &from) in row.iter_mut().zip(&top) {
+                    *cell -= factor * from;
+                }
+            }
+        }
+    }
+    (0..n).map(|i| rows[i][n] / rows[i][i]).collect()
 }
 
 /// Hann-windowed projection at one exact frequency, with phase relative to the full signal.

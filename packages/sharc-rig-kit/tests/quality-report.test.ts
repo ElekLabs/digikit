@@ -29,7 +29,7 @@ it('renders the same findings and non-finite numbers in JSON and Markdown', () =
         cases: [
           {
             ...location,
-            tap: 'fx-scratch',
+            tap: 'voice',
             settings: { input: { kind: 'noise' }, seed: 15 },
             status: 'fail',
             checks: [
@@ -56,7 +56,7 @@ it('renders the same findings and non-finite numbers in JSON and Markdown', () =
     { finite: false, firstNonFinite: 5, value: 'NaN' },
   ]);
   const markdown = qualityMarkdown(report);
-  expect(markdown).toContain('noise range · fx · fx-scratch · FAIL');
+  expect(markdown).toContain('noise range · fx · voice · FAIL');
   for (const check of doc.files[0]!.cases[0]!.checks) {
     expect(markdown).toContain(`**${check.ok ? 'PASS' : 'FAIL'}** · ${check.kind}`);
     expect(markdown).toContain(`Observed <code>${JSON.stringify(check.observed)}</code>`);

@@ -1,7 +1,8 @@
 //! `dsp-motion [--out DIR] [MODULE ...]`: the DSP baseline of modules on the SHARC rig. Node makes the test plans from the
 //! test files (`packages/dsp-test`); the rig plays and measures them. It prints the verdict and the failures; with `--out` it
 //! also writes the result as files. `--course` prints the course for a recorder of another target;
-//! `--judge CAPTURES --out DIR` judges what it recorded.
+//! `--judge CAPTURES --out DIR` judges what it recorded. `--tests` runs only the cases of the modules' own test files;
+//! `--plans FILE` runs plans that are already made.
 
 use std::{
     env,
@@ -15,6 +16,7 @@ use dsp_quality::{
 };
 
 const USAGE: &str = "usage: dsp-motion [--out DIR [--emit json,html]] [--quick] [--raw] [--modules N] [--jobs N] [MODULE ...]
+       dsp-motion --tests [--plans FILE] MODULE ...
        dsp-motion --course
        dsp-motion --judge CAPTURES --out DIR";
 
@@ -50,6 +52,7 @@ fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     let (mut out, mut modules, mut options) = (None, Vec::new(), BaselineOptions::default());
     let (mut captures, mut emit, mut course) = (None, None, false);
+    let (mut tests, mut made) = (false, None);
     while let Some(arg) = args.next() {
         let mut number = || args.next().and_then(|n| n.parse().ok()).ok_or(USAGE);
         match arg.as_str() {
@@ -67,6 +70,8 @@ fn run() -> Result<(), String> {
             "--quick" => options.quick = true,
             "--raw" => options.path = ParameterPath::Raw,
             "--course" => course = true,
+            "--tests" => tests = true,
+            "--plans" => made = Some(PathBuf::from(args.next().ok_or(USAGE)?)),
             "--judge" => captures = args.next().map(PathBuf::from),
             flag if flag.starts_with('-') => return Err(USAGE.into()),
             _ => modules.push(arg),
@@ -93,8 +98,29 @@ fn run() -> Result<(), String> {
         return Err(USAGE.into());
     }
     let control = Control::new();
-    let declared = dsp_quality::declare(&root, &modules, options.quick, &control)?;
-    let plans = plans(&root, &declared, options.quick)?;
+    let plans = match made {
+        Some(file) => dsp_quality::read_plans(
+            &std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?,
+        )?,
+        None => {
+            let declared = dsp_quality::declare(&root, &modules, options.quick, &control)?;
+            plans(&root, &declared, options.quick)?
+        }
+    };
+    if tests {
+        if modules.is_empty() {
+            return Err(USAGE.into());
+        }
+        let found = dsp_quality::run_tests(&root, &modules, &plans, options.jobs, &control)?;
+        for line in found.lines() {
+            println!("{line}");
+        }
+        return if found.passed() {
+            Ok(())
+        } else {
+            Err("A test of a module failed.".into())
+        };
+    }
     let reports = dsp_quality::run_baseline(&root, &modules, &plans, options, &control)?;
     for report in &reports {
         println!("{}", dsp_quality::text(report));

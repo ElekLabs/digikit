@@ -1,6 +1,6 @@
 /** Report the evidence from a module's declarative SHARC rig checks. */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { FS } from '@digi/signal';
 import { audioComparisonLinks } from './audio-artifact.ts';
@@ -79,6 +79,10 @@ export async function writeQualityReport(
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
       report.diagnostics.push(errorText(error));
+    else if (dir && existsSync(path.join(dir, '../dsp')))
+      report.diagnostics.push(
+        'The tests of this module are test files (tests/dsp). This report does not run them: run its test-dsp target.',
+      );
   }
   if (dir && names.length === 0)
     report.diagnostics.push(`No declarative TOML rig cases found in ${path.relative(ROOT, dir)}.`);

@@ -85,9 +85,9 @@ function play(c: RigCase): Trace {
       const bytes = new Uint8Array(new Uint32Array(words.map((w) => parseInt(w, 16))).buffer);
       return { status: Number(status), samples: Array.from(new Float32Array(bytes.buffer)) };
     });
-  const trace: Trace = { kind: 'machine', out: [], right: [], cursor: [], input: [], master: [], instructions: [], active: [], failure: null, stepOf: [] };
+  const trace: Trace = { out: [], right: [], cursor: [], instructions: [], active: [], failure: null };
   let k = 0;
-  shape.forEach((s, si) => {
+  shape.forEach((s) => {
     for (let b = 0; b < s.blocks; b++) {
       if (b === 0 && s.lead) {
         trace.out.push(Array.from({ length: 32 }, () => 0));
@@ -97,7 +97,6 @@ function play(c: RigCase): Trace {
         trace.out.push(r.samples);
         trace.active.push(r.status & 1 ? 0 : 1);
       }
-      trace.stepOf.push(si);
     }
   });
   expect(k).toBe(rendered.length);
