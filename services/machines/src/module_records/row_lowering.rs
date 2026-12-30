@@ -6,17 +6,30 @@ use crate::registry::{KNOBS, KNOB_PARAM};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_sdk::rows::ROW_SLOT;
-use dkrt_svc_rows::rows_info::w;
+use dkrt_svc_rows::rows_info::{w, PARAM_RECIPE_WORDS};
 use dkrt_svc_rows::{PageRow, ParamRow};
 
-/// Put a parameter row on the word `word` of the sound, which is no knob's: its index in the sound, and no CC and no NRPN (stock numbers its knobs, not this word).
-fn on_word(row: &mut ParamRow, word: u8) {
-    const INDEX: usize = 1;
-    const CC: usize = 6;
-    const NRPN: usize = 7;
-    row.set(INDEX, u32::from(word));
-    row.set(CC, u32::MAX);
-    row.set(NRPN, u32::MAX);
+/// Put a parameter row on the word `word` of the sound, which is no knob's: its index in the sound, and no CC and no NRPN (stock numbers its knobs, not this word). The
+/// image's recipe says which words of a row follow from the knob (`SPEC`).
+///
+/// # Safety
+/// `inf` is the words of `rows_info`.
+#[inline(always)]
+unsafe fn on_word(inf: *const u32, row: &mut ParamRow, word: u8) {
+    // the recipe's codes of the index, the CC and the NRPN of a knob
+    const INDEX: u32 = 0x105;
+    const CC: u32 = 0x106;
+    const NRPN: u32 = 0x107;
+    let mut i = 0;
+    while i < PARAM_RECIPE_WORDS.min((iw(inf, w::PF_SIZE) / 4) as usize) {
+        let spec = iw(inf, w::SPEC + i);
+        if spec == INDEX {
+            row.set(i, u32::from(word));
+        } else if spec == CC || spec == NRPN {
+            row.set(i, u32::MAX);
+        }
+        i += 1;
+    }
 }
 
 /// The role whose feel the turn of a parameter record follows: stored after the texts (`KIND_PARAM_V2`); a record written before it names none, and its role is the first
@@ -75,7 +88,7 @@ pub unsafe fn param_row<C: CoreApi>(
         short,
     );
     if let Some(native) = native {
-        on_word(&mut row, native.word);
+        on_word(inf, &mut row, native.word);
     }
     lfo_destination(core, inf, &mut row, lfo);
     row

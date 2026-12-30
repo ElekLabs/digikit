@@ -16,6 +16,7 @@ use dkrt_sdk::records::{
     SERVICE_PAGE, SERVICE_PARAM,
 };
 use dkrt_service_suite::a_knob_is_set_by_name;
+use dkrt_svc_machines::native_words::NativeSlot;
 use dkrt_svc_machines::published::types_of;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::contract::{
@@ -209,6 +210,17 @@ fn each_knob_has_its_row(device: u32, what: &str) {
             "{what}: the LFOs"
         );
 
+        let (body, first) = match pages.get(unit as usize) {
+            Some(page) => (page, 4),
+            None => (&machines[unit as usize], 20),
+        };
+        // a knob on a word of the sound has no knob position: no knob list names it
+        if let Some(native) = NativeSlot::decode(be(record, 8)) {
+            assert_eq!(u32::from(native.unit), u32::from(unit), "{what}");
+            let listed = (0..8).any(|j| be(body, first + 4 * j) == KNOB_PARAM | i as u32);
+            assert!(!listed, "{what}: a knob of a word is on no knob position");
+            continue;
+        }
         let position = if tune {
             0
         } else {
@@ -216,11 +228,6 @@ fn each_knob_has_its_row(device: u32, what: &str) {
             info(w::P_SLOTS + placed - 1)
         };
         assert_eq!(be(record, 8), info(w::SLOT_BASE) + position, "{what}");
-        // a device with page rows keeps the knobs in the page record, another in the machine record
-        let (body, first) = match pages.get(unit as usize) {
-            Some(page) => (page, 4),
-            None => (&machines[unit as usize], 20),
-        };
         assert_eq!(
             be(body, first + 4 * position as usize),
             KNOB_PARAM | i as u32,
