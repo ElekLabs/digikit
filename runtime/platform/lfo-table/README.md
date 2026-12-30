@@ -21,4 +21,4 @@ The LFO waves of the devices that have the stock LFO tick, beyond the seven stoc
 **Tests**
 
 - `tests/table-host.c` (run by `tests/table.test.ts`): set and clear over fake mask functions.
-- `packages/patchkit/tests/lfo_table.rs`: each stub on the ColdFire core against the formula (registers kept, no memory written, 18 instructions), set and clear on the core, and the patched images (clamps, eight operands, stock and added cells, info words).
+- `packages/patchkit/tests/stock_lfo_table.rs`: each stub on the ColdFire core against the formula (registers kept, no memory written, 18 instructions), set and clear on the core, and the patched images (clamps, eight operands, stock and added cells, info words).

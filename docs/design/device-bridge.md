@@ -208,10 +208,10 @@ code). The emulator does not model USB timing, enumeration, the 4 KiB TX ring ti
 | Bridge framing, rate limits, refusals, reconnect | A fake `rtmidi` loopback driven by a reference decoder of the protocol; port vanishes and returns | `test_bridge_fake.py` (new) |
 | Same commands on both addresses | `emu` and `emu-usb:` give equal results for `info`, `mem.cf.peek` (inside the ranges), `log.follow`, `store.ls` | `test_bridge_emu.py` (new) |
 | Log streaming | Events from `emu-usb:` equal `dklog --emu` output (existing `tests/digikit/test_dklog.py` pattern) | same |
-| `patchkit-tools flash` refusals | Failing checks, a tampered image, a wrong product byte or build word, a damaged message list: nothing is sent | `packages/patchkit/src/flash.rs` and `packages/patchkit/tests/flash.rs` (built) |
+| `patchkit-tools flash` refusals | Failing checks, a tampered image, a wrong product byte or build word, a damaged message list: nothing is sent | `packages/patchkit/src/flash.rs` and `packages/patchkit/tests/stock_flash.rs` (built) |
 | `patchkit-tools flash` happy path | Emulator: the update streamed through `midi.usb.in` at OS UPGRADE; the flash equals the image; the emulator boots it; INFO `image_id` equals patchkit's (built, finding 75) | `tools/emulator/os_upgrade_rig.py --patchkit` |
 | Cut transfer | Emulator: truncate the stream at N messages; assert the flash model is unchanged and the old image boots (answers 3.2 (a), (b)) | same |
-| Image id | Build, flash in the emulator, INFO equals; a stock image has no marker and gives none | `imageid.rs` and `packages/patchkit/tests/flash.rs` (built) |
+| Image id | Build, flash in the emulator, INFO equals; a stock image has no marker and gives none | `imageid.rs` and `packages/patchkit/tests/stock_flash.rs` (built) |
 | SCREEN | Emulator: SCREEN bytes equal `framebuffer.get` data for the same frame (hash compare) once the emulator exposes the Bitmap object to the runtime; layout test on the Bitmap object for 1.17 | `tests/digikit/scenarios` case |
 | KEY | Emulator: RC off refuses; RC on, KEY(code) gives the same frame hash after N instructions as `input.tap(code)`; YES/NO refused | scenario case |
 | Existing pins | PCM pins and stock MidiRpc byte equality do not change (a stock image has no runtime) | `mise run test:all` |

@@ -1,5 +1,5 @@
 /* Host test of src/cf/lfo-table.c over fake mask functions: what lfo_table_set and lfo_table_clear write, in which order of the mask, and what they refuse.
- * The assembly side (stubs, mask, info words) is tested on the ColdFire core in packages/patchkit/tests/lfo_table.rs. */
+ * The assembly side (stubs, mask, info words) is tested on the ColdFire core in packages/patchkit/tests/stock_lfo_table.rs. */
 #include <stdio.h>
 #include <string.h>
 #include "cf/lfo-table.h"

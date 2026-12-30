@@ -39,6 +39,8 @@ A test says by its name what keeps it on a developer's machine:
 | Name | Meaning |
 | --- | --- |
 | `*.stock.test.ts` | needs a stock image; Vitest leaves it out when `CI` is set |
+| `tests/stock_*.rs` (patchkit) | a test in the file needs a stock image; never in CI |
+| `tests/artifact_*.rs` (patchkit) | needs something we build (objects, the ColdFire toolchain, the wasm), no firmware |
 | project tag `integration-local` | the project's integration tests cannot run on a runner: a browser, the SHARC generated core, the emulator daemon, or too slow |
 
 CI runs `workbench-ts-check`, `repo-check`, `catalog-check` and `test-host-integration`. All other integration targets run on the Mac with `mise run test:integration`.
@@ -831,9 +833,9 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | `lfo-shape` | A service-type module that emits one `lfo_shape` record (key from `DK_KEY_SHAPE`); a test makes a second file with the same key by renaming a copy | assembly, device |
 | `lfo-shape-b` | A second shape (name STEP) under another module id, so another shape key: two shapes in one boot (numbers 7 and 8), a gap below the highest number; wrapper of the code of `lfo-shape` | device |
 | `shortcut-demo` | A module with a hard NEED on the `shortcuts` service: the action `hint` and its default keys (hold [TRK], press [YES]) as the const tables `dk_module_actions` and `dk_module_bindings` (the exports of the module, the callbacks in the module's entry, the card without the service) | host, assembly |
-| `action-tables` | The const tables `dk_module_actions` and `dk_module_bindings` as the ColdFire compiler lays them out (a trigger with `off`, a value, a binding of a key group): the proof that `patchkit pack` reads the structs at the offsets of `[limits.module_shortcuts]`; no behaviour | assembly (`packages/patchkit/tests/module_shortcuts.rs`) |
+| `action-tables` | The const tables `dk_module_actions` and `dk_module_bindings` as the ColdFire compiler lays them out (a trigger with `off`, a value, a binding of a key group): the proof that `patchkit pack` reads the structs at the offsets of `[limits.module_shortcuts]`; no behaviour | assembly (`packages/patchkit/tests/artifact_module_shortcuts.rs`) |
 | `menu-row` | A DIGIKIT menu row that opens a full-screen view: what every module's row does (opens, NO closes, opens again, UNLOAD takes it away), so that no module proves it again | device (`runtime/apps/digikit-menu/tests/zero/`) |
-| `declared-tables` | A parameter table (`dk_module_parameters`) as the ColdFire compiler lays it out: the layout checks of `<dk/platform/declaration.h>` compile, and `patchkit pack` reads, checks and exports it; no behaviour | assembly (`packages/patchkit/tests/module_declaration.rs`) |
+| `declared-tables` | A parameter table (`dk_module_parameters`) as the ColdFire compiler lays it out: the layout checks of `<dk/platform/declaration.h>` compile, and `patchkit pack` reads, checks and exports it; no behaviour | assembly (`packages/patchkit/tests/artifact_module_declaration.rs`) |
 | `entry-demo` | The module entry point: `dk_module` with `init`, `tick`, `fini`, `menu`, settings, log, time, an absent optional service; the module that owns a menu object (its `menu` function builds a submenu with `dk_ui_menu_new`, a reload detaches it) | host, device |
 | `ui-views` | The module screens of core/ui: a content module that adds two SETTINGS rows (`dk_ui_settings_row`), opens a full-screen view (frame, text, key handling), the stock text input (`dk_ui_text_input`) and an overlay; an unload closes its view and rows | device (`runtime/platform/ui/tests/ui-views/`) |
 | `dyn-demo` | A raw module loaded from the card store with a counter in its `tick`: load, unload, store format, names | host, assembly, device |
