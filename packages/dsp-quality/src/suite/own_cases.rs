@@ -71,7 +71,12 @@ impl OwnCases<'_> {
 
     fn judged(&self, measurements: &[Measurement], bounds: &Expectations) -> (Status, Vec<String>) {
         match self.subject {
-            Ok(_) => TestResult::bounded(self.module, measurements, bounds),
+            Ok(subject) => TestResult::bounded(
+                self.module,
+                measurements,
+                bounds,
+                Some(subject.kind().described()),
+            ),
             Err(why) => (Status::NotJudged, vec![why.into()]),
         }
     }

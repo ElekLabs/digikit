@@ -7,7 +7,7 @@ use std::{
 
 use crate::result::{
     Expectation, Expectations, Measurement, Plot, Reference, Report, Status, TestResult, Verdict,
-    collapse, judge,
+    judged,
 };
 
 /// What a report is of.
@@ -22,6 +22,8 @@ pub(super) struct Header {
     pub(super) seconds: f64,
     pub(super) not_run: Vec<String>,
     pub(super) tests: Vec<TestResult>,
+    /// What was measured, such as "a machine"; `None` when nothing ran.
+    pub(super) measured_on: Option<&'static str>,
 }
 
 /// `plot` draws the failure of the measurement with that index.
@@ -31,15 +33,21 @@ pub(super) fn report(
     measurements: Vec<Measurement>,
     mut plot: impl FnMut(usize, &Expectation) -> Option<Plot>,
 ) -> Result<Report, String> {
-    let found = collapse(judge(&header.module, &measurements, &expectations));
+    let found = judged(
+        &header.module,
+        &measurements,
+        &expectations,
+        header.measured_on,
+    );
     let mut plots = BTreeMap::new();
     let outcomes: Vec<_> = found
         .into_iter()
         .map(|candidate| {
             let mut outcome = candidate.outcome;
             if outcome.status == Status::Fail
-                && let Some(expected) = expectations.of(&measurements[candidate.source])
-                && let Some(made) = plot(candidate.source, expected)
+                && let Some(source) = candidate.source
+                && let Some(expected) = expectations.of(&measurements[source])
+                && let Some(made) = plot(source, expected)
             {
                 let id = format!("plot-{}", plots.len());
                 plots.insert(id.clone(), made);

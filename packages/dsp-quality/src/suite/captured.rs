@@ -111,6 +111,7 @@ fn report(captured: &Captured, plans: &[TestPlan]) -> Result<crate::result::Repo
         seconds: 0.0,
         not_run: Vec::new(),
         tests: Vec::new(),
+        measured_on: None,
     };
     let expectations = Expectations::of_plans(plans)?;
     assemble::report(header, expectations, measurements, |index, expected| {

@@ -72,6 +72,8 @@ pub(super) fn run(
     options: BaselineOptions,
     control: &Control,
 ) -> Result<Report, String> {
+    // a cancel before this module's turn builds nothing
+    control.check()?;
     let started = Instant::now();
     let id = module.id().to_string();
     // before the run: a change while it goes on makes the result outdated
@@ -171,6 +173,9 @@ pub(super) fn run(
         seconds: started.elapsed().as_secs_f64(),
         not_run,
         tests,
+        measured_on: subjects
+            .first()
+            .map(|(.., subject)| subject.kind().described()),
     };
     assemble::report(
         header,

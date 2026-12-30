@@ -88,7 +88,7 @@ fn each_case_of_a_module_test_passes_fails_or_is_not_judged_by_itself() {
         ("move gain", Pass, 0),
         ("move nothing", NotJudged, 1),
         ("move no knob", NotJudged, 1),
-        ("check", NotJudged, 0),
+        ("check", NotJudged, 1),
         ("good", Pass, 0),
         ("bad", Fail, 1),
         ("cannot", NotJudged, 1),

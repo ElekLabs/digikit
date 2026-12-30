@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    collapse, expectation::Expectations, judge, measurement::Measurement, outcome::Status, text,
+    expectation::Expectations, judge::judged, measurement::Measurement, outcome::Status, text,
     verdict,
 };
 
@@ -22,26 +22,29 @@ pub(crate) struct TestResult {
 }
 
 impl TestResult {
-    /// The status and notes of a case with bounds, from what was measured for it.
+    /// The status and notes of a case with bounds, from what was measured for it: it passes only when every bound passes.
+    /// `on` as in [`judged`].
     pub(crate) fn bounded(
         module: &str,
         measurements: &[Measurement],
         expectations: &Expectations,
+        on: Option<&str>,
     ) -> (Status, Vec<String>) {
-        let outcomes: Vec<_> = collapse(judge(module, measurements, expectations))
+        let outcomes: Vec<_> = judged(module, measurements, expectations, on)
             .into_iter()
             .map(|candidate| candidate.outcome)
             .filter(|outcome| outcome.level.is_some())
             .collect();
         let count = |status| outcomes.iter().filter(|o| o.status == status).count();
+        let passed = count(Status::Pass);
         let status = if count(Status::Fail) > 0 {
             Status::Fail
         } else {
-            verdict::unfailed(count(Status::Pass), count(Status::NotJudged), true)
+            verdict::unfailed(passed, outcomes.len() - passed, true)
         };
         let notes = outcomes
             .iter()
-            .filter(|o| matches!(o.status, Status::Fail | Status::NotJudged))
+            .filter(|o| o.status != Status::Pass)
             .map(text::finding)
             .collect();
         (status, notes)

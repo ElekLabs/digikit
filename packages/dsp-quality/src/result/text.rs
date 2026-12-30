@@ -36,7 +36,9 @@ pub(super) fn finding(outcome: &Outcome) -> String {
     if let Some(knob) = &outcome.knob {
         let _ = write!(out, "  [{knob}]");
     }
-    let _ = write!(out, "  ({})", outcome.detail);
+    if !outcome.detail.is_empty() {
+        let _ = write!(out, "  ({})", outcome.detail);
+    }
     out
 }
 

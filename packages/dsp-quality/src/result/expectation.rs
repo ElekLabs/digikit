@@ -57,6 +57,12 @@ impl Expectation {
         above.into_iter().chain(below).fold(f64::MIN, f64::max)
     }
 
+    /// The check that it is of, as its outcomes name it.
+    pub(crate) fn name(&self) -> String {
+        // the one bound with no check is of the conformance cases
+        self.check.clone().unwrap_or_else(|| "Conformance".into())
+    }
+
     /// The bound as a number, for a limit line.
     pub(crate) fn bound(&self) -> f64 {
         self.at_most.or(self.at_least).unwrap_or(0.0)

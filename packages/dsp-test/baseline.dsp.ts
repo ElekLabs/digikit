@@ -35,11 +35,12 @@ const safeChecks = safe(conformance().atMost(0));
 const cleanChecks = clean(
   clipping().atMost(0),
   dc().below('-50 dBFS').orShareUnder('10 %'),
-  tail().atMost('5 s'),
   stability().atMost('+6 dB'),
-  stereo().atMost('+3 dB'),
   correlation().atLeast(-0.5),
 );
+
+// Measured on effects only: the stock envelope closes a machine, and a machine has no input.
+const effectChecks = clean(tail().atMost('5 s'), stereo().atMost('+3 dB'));
 
 const cleanWhileMoving = clean(dropout().atLeast('-20 dB'));
 
@@ -70,7 +71,7 @@ const movements = (p: Parameter, quick: boolean) =>
     : [sweep('min', 'max', '2 s'), jump('max', 'min'), jump('min', 'max'), ...(quick ? [] : [wiggle('8 Hz', '1 s')])];
 
 export default dspTest('Baseline', ({ module, quick }) => [
-  check(module).expect(...safeChecks, ...cleanChecks),
+  check(module).expect(...safeChecks, ...cleanChecks, ...(module.kind === 'effect' ? effectChecks : [])),
   ...module.parameters.map((p) =>
     play(...sounds(module, quick))
       .move(p, ...movements(p, quick))
