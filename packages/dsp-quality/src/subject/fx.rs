@@ -23,6 +23,7 @@ impl FxSubject {
         let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
         let knob = |name: &str, lo: f64, hi: f64, default: f64| Knob {
             name: name.into(),
+            short: None,
             lo,
             hi,
             default,
@@ -32,8 +33,9 @@ impl FxSubject {
         let mut knobs: Vec<Knob> = module
             .knobs()?
             .iter()
-            .map(|k| {
-                knob(
+            .map(|k| Knob {
+                short: (!k.short.is_empty()).then(|| k.short.clone()),
+                ..knob(
                     &k.name,
                     f64::from(k.min),
                     f64::from(k.max),

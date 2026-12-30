@@ -82,6 +82,8 @@ struct GalleryEffect {
 pub(crate) struct KnobRange {
     #[serde(default)]
     pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) short: String,
     pub(crate) min: f32,
     pub(crate) max: f32,
     #[serde(default)]

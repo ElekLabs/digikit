@@ -1,0 +1,48 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "@digi/dsp-test",
+  "tags": ["integration-local"],
+  "implicitDependencies": ["dsp-quality"],
+  "targets": {
+    "typecheck": {
+      "inputs": [
+        "source",
+        "^production",
+        "jsToolchain",
+        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/sdk/templates/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/modules/*/tests/dsp/*.dsp.ts"
+      ]
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: a test file through dsp-motion on the SHARC rig. Not in CI: the rig needs the SHARC generated core.",
+      "dependsOn": [{ "projects": ["test/dyn-fx-gain"], "target": "pack" }],
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/dsp-test-integration.json"],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project dsp-test-integration",
+        "cwd": "."
+      }
+    },
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/dsp-test.json",
+        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/sdk/templates/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/modules/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/dsp-plan/all.plan.json"
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project dsp-test",
+        "cwd": "."
+      }
+    }
+  }
+}

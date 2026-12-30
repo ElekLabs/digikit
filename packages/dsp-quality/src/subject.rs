@@ -18,10 +18,24 @@ pub(crate) enum Kind {
     Machine,
 }
 
+impl Kind {
+    /// As a result names it.
+    pub(crate) fn described(self) -> &'static str {
+        match self {
+            Self::Effect => "an effect",
+            Self::Machine => "a machine",
+        }
+    }
+}
+
 pub(crate) trait Subject: Sync {
     fn kind(&self) -> Kind;
     fn knobs(&self) -> &[Knob];
     fn stimuli(&self) -> &[Stimulus];
+    /// A machine that plays samples of the pool.
+    fn plays_samples(&self) -> bool {
+        false
+    }
     /// The output channels: left and right, or one for a machine that writes no right channel.
     fn render(&self, stimulus: Stimulus, drive: &Drive) -> Result<Vec<Vec<f32>>, String>;
 }
