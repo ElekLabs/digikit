@@ -40,7 +40,8 @@ mod page_list {
     pub const END: usize = 0;
 }
 pub(crate) use page_list::{
-    BEGIN as VIEW_PAGES_BEGIN, END as VIEW_PAGES_END, PAGE as VIEW_PAGE, TRACK_REF as VIEW_TRACK_REF,
+    BEGIN as VIEW_PAGES_BEGIN, END as VIEW_PAGES_END, PAGE as VIEW_PAGE,
+    TRACK_REF as VIEW_TRACK_REF,
 };
 /// The other offsets of that view: the browser's sounds and the sounds of the kit.
 const VIEW_LIBRARY: usize = 0x68;
