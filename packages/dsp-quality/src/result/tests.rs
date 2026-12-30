@@ -115,7 +115,7 @@ fn a_level_passes_only_with_a_pass_and_no_failure() {
     use Level::{Clean, Safe, Smooth};
     use Status::{Fail, NotDeclared, NotJudged, Pass, Pitch, Stepped};
     type Case = (&'static [(Level, Status)], bool, [Status; 4], Option<Level>);
-    let table: [Case; 7] = [
+    let table: [Case; 8] = [
         (
             &[],
             true,

@@ -163,12 +163,12 @@ fn rows_judge_every_knob_on_every_channel() {
 }
 
 #[test]
-fn a_value_that_the_sound_or_the_knob_hides_is_not_measured() {
+fn a_value_that_the_sound_hides_is_not_measured_and_a_pitch_knob_has_none() {
     let states = |row: &Row| of_row(row).map(|m| m.state);
-    use State::{Measured, NotMeasured, Unchanged};
+    use State::{Measured, NotMeasured, Pitch, Unchanged};
     let mut pitch = row("m", "tune", -20.0, -60.0);
     pitch.pitch = true;
-    assert_eq!(states(&pitch), [Measured, NotMeasured, NotMeasured]);
+    assert_eq!(states(&pitch), [Measured, Pitch, Pitch]);
     let noisy = row("m", "noise", -2.0, -16.0);
     assert_eq!(states(&noisy), [Measured, NotMeasured, Unchanged]);
     let mut struck = row("m", "a", -90.0, -90.0);
