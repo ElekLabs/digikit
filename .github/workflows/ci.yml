@@ -431,7 +431,8 @@ jobs:
   # The integration tests that need no firmware (docs/TESTING.md "Integration tests in CI"), in the toolchain image (the module
   # builds need the ColdFire compilers). Affected against the same base as the shards. A test that needs the stock image says so in its
   # name (vitest.host.config.ts leaves `*.stock.test.ts` out when CI is set); a project whose integration tests cannot run on a runner for
-  # another reason has the tag `integration-local`. Also on a push to main, which saves the caches the pull requests restore.
+  # another reason has the tag `integration-local`. control-client (it builds the emulator daemon) is named here instead: its folder is an
+  # input of device tests, so a tag in it would select device runs. Also on a push to main, which saves the caches the pull requests restore.
   integration:
     needs: [objects, objects-build, objects-publish, objects-index]
     if: always() && needs.objects.result == 'success' && needs.objects.outputs.present == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -495,7 +496,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: >-
-          pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local --output-style=static
+          pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local,control-client --output-style=static
           -t workbench-ts-check repo-check catalog-check test-host-integration
       - name: Save caches
         if: always()

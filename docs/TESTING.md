@@ -41,7 +41,7 @@ A test says by its name what keeps it on a developer's machine:
 | `*.stock.test.ts` | needs a stock image; Vitest leaves it out when `CI` is set |
 | `tests/stock_*.rs` (patchkit) | a test in the file needs a stock image; never in CI |
 | `tests/artifact_*.rs` (patchkit) | needs something we build (objects, the ColdFire toolchain, the wasm), no firmware |
-| project tag `integration-local` | the project's integration tests cannot run on a runner: a browser, the SHARC generated core, the emulator daemon, or too slow |
+| project tag `integration-local` | the project's integration tests cannot run on a runner: a browser, the SHARC generated core, or too slow (`control-client`, which builds the emulator daemon, is excluded in `ci.yml`: a change in its folder selects device tests) |
 
 CI runs `workbench-ts-check`, `repo-check`, `catalog-check` and `test-host-integration`. All other integration targets run on the Mac with `mise run test:integration`.
 
