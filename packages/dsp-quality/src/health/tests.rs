@@ -1,13 +1,17 @@
 use std::f64::consts::TAU;
 
 use super::{Plan, Reading, distortion, retrigger};
+use crate::control::Control;
 use crate::subject::{Drive, Kind, Knob, Stimulus, Subject};
+
+static CONTROL: Control = Control::new();
 
 const PLAN: Plan = Plan {
     module: "m",
     device: "d",
     quick: true,
     threads: 1,
+    control: &CONTROL,
 };
 
 fn tone(n: usize, hz: f64) -> f64 {
@@ -84,5 +88,5 @@ fn distortion_on_the_right_channel_alone_is_reported() {
 #[test]
 fn a_voice_is_struck_again_as_a_sequencer_does_and_both_channels_count() {
     let found = retrigger::check(&GatedVoice, &PLAN).unwrap();
-    assert!(found.iter().any(|r| r.likely), "{}", worst(&found));
+    assert!(worst(&found) > 6.0, "{}", worst(&found));
 }

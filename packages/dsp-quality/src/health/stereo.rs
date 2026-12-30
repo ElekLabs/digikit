@@ -3,6 +3,7 @@
 use super::{Check, Plan, Reading};
 use crate::{
     measure::{correlation, db, rms},
+    result::State,
     subject::{Drive, Feed, Kind, Stimulus, Subject},
 };
 
@@ -24,21 +25,22 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         )
     };
     let alike = |y: &[Vec<f32>]| correlation(&y[0][FROM..], &y[1][FROM..]);
-    let reading = |on: &str, value: String, rank: f64| {
-        Reading::new(plan, kind, Check::Stereo, on.into(), value, rank)
+    let reading = |check, on: &str, value: String, rank: f64| {
+        Reading::new(plan, check, on.into(), value, rank)
+    };
+    // the correlation of the two outputs; a silent one has none
+    let correlation_of = |on: &str, y: &[Vec<f32>]| match alike(y) {
+        Some(c) => reading(Check::Correlation, on, format!("{c:.2}"), c),
+        None => reading(Check::Correlation, on, "silent".into(), 0.0).state(State::NotMeasured),
     };
     if kind == Kind::Machine {
         let y = render(subject.stimuli()[0], Feed::Both)?;
-        let value = match y.as_slice() {
-            [left, right] if left != right => {
-                format!("stereo, correlation {:.2}", alike(&y).unwrap_or(0.0))
-            }
-            _ => "mono".into(),
+        let found = match y.as_slice() {
+            [left, right] if left != right => correlation_of("defaults", &y),
+            // one signal on both sides
+            _ => reading(Check::Correlation, "defaults", "mono".into(), 1.0),
         };
-        let inverted = y.len() == 2 && alike(&y).is_some_and(|c| c < -0.5);
-        return Ok(vec![
-            reading("defaults", value, 0.0).likely_when(inverted, &y, FROM),
-        ]);
+        return Ok(vec![found.heard_at(&y, FROM)]);
     }
     let tone = Stimulus::Sine(997.0, -12.0);
     let (left, right) = (render(tone, Feed::Left)?, render(tone, Feed::Right)?);
@@ -46,21 +48,16 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
     // the other side against the fed side
     let to_right = db(level(&left[1]) / level(&left[0]));
     let to_left = db(level(&right[0]) / level(&right[1]));
-    let swapped = to_right > 3.0 && to_left > 3.0;
     let mono = render(Stimulus::Chord, Feed::Both)?;
-    let c = alike(&mono);
     Ok(vec![
+        // swapped when both sides cross, so the smaller crossfeed counts
         reading(
+            Check::Stereo,
             "997 Hz on one input, defaults",
             format!("L to R {to_right:.0} dB, R to L {to_left:.0} dB"),
-            to_right.max(to_left),
+            to_right.min(to_left),
         )
-        .likely_when(swapped, &left, FROM),
-        reading(
-            "chord on both inputs, defaults",
-            c.map_or_else(|| "silent".into(), |c| format!("correlation {c:.2}")),
-            -100.0 - c.unwrap_or(1.0),
-        )
-        .likely_when(c.is_some_and(|c| c < -0.5), &mono, FROM),
+        .heard_at(&left, FROM),
+        correlation_of("chord on both inputs, defaults", &mono).heard_at(&mono, FROM),
     ])
 }

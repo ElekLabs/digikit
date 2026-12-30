@@ -184,3 +184,26 @@
   font: 11px var(--font-mono);
   white-space: pre-wrap;
 }
+
+.dsp-baseline-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.dsp-baseline-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dsp-outdated {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+.dsp-baseline-drawer {
+  height: 100%;
+  overflow: auto;
+}

@@ -3,7 +3,6 @@
 
 mod captured;
 mod course;
-mod order;
 mod panel;
 mod path;
 mod recording;
@@ -12,10 +11,9 @@ mod run;
 mod wire;
 
 pub(crate) use captured::{Captured, Noise, excluded, worst};
-pub(crate) use course::{Course, Motion};
-pub(crate) use order::{examples, grouped};
+pub(crate) use course::Course;
 pub use path::ParameterPath;
-pub(crate) use row::{Row, Verdict};
+pub(crate) use row::Row;
 pub(crate) use run::{Plan, Take, run, take};
 
 #[cfg(test)]

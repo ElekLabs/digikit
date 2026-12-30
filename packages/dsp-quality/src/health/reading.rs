@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::subject::Kind;
+use crate::result::State;
 
 use super::Plan;
 
@@ -19,6 +19,7 @@ pub(crate) enum Check {
     Idle,
     Stability,
     Stereo,
+    Correlation,
     Thd,
     Aliasing,
     Retrigger,
@@ -26,24 +27,6 @@ pub(crate) enum Check {
 }
 
 impl Check {
-    pub(crate) const ALL: [Self; 15] = [
-        Self::Click,
-        Self::Zipper,
-        Self::Dropout,
-        Self::Level,
-        Self::TruePeak,
-        Self::Clipping,
-        Self::Dc,
-        Self::Tail,
-        Self::Idle,
-        Self::Stability,
-        Self::Stereo,
-        Self::Thd,
-        Self::Aliasing,
-        Self::Retrigger,
-        Self::Steal,
-    ];
-
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Click => "Click",
@@ -57,6 +40,7 @@ impl Check {
             Self::Idle => "Idle noise",
             Self::Stability => "Stability",
             Self::Stereo => "Stereo",
+            Self::Correlation => "Correlation",
             Self::Thd => "THD+N",
             Self::Aliasing => "Inharmonic",
             Self::Retrigger => "Retrigger",
@@ -87,56 +71,51 @@ impl Evidence {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone)]
 pub(crate) struct Reading {
-    pub(crate) module: String,
     pub(crate) device: String,
     pub(crate) check: Check,
     /// The sound and the setting.
     pub(crate) on: String,
     /// The value with its unit.
     pub(crate) value: String,
-    /// Larger is worse; the overview shows the worst reading of a check.
+    /// The number that an expectation judges, and that orders readings: larger is worse.
     pub(crate) rank: f64,
-    pub(crate) likely: bool,
-    /// Where it holds: "device path" or "rig only".
-    pub(crate) path: &'static str,
-    #[serde(skip)]
+    /// Whether the check could measure this sound and setting.
+    pub(crate) state: State,
+    /// The part of the signal that the value is, where an expectation asks for it.
+    pub(crate) share: Option<f64>,
+    /// The sound to show when the reading fails.
     pub(crate) evidence: Option<Evidence>,
 }
 
 impl Reading {
-    /// An effect runs on a device as on the rig; a machine is heard there after the stock amp envelope and filter.
-    pub(super) fn new(
-        plan: &Plan,
-        kind: Kind,
-        check: Check,
-        on: String,
-        value: String,
-        rank: f64,
-    ) -> Self {
+    pub(super) fn new(plan: &Plan, check: Check, on: String, value: String, rank: f64) -> Self {
         Self {
-            module: plan.module.into(),
             device: plan.device.into(),
             check,
             on,
             value,
             rank,
-            likely: false,
-            path: match kind {
-                Kind::Effect => "device path",
-                Kind::Machine => "rig only",
-            },
+            state: State::Measured,
+            share: None,
             evidence: None,
         }
     }
 
-    /// Mark as a likely fault, with the sound around `at`.
-    pub(super) fn likely_when(mut self, likely: bool, channels: &[Vec<f32>], at: usize) -> Self {
-        if likely {
-            self.likely = true;
-            self.evidence = Some(Evidence::of(channels, at));
-        }
+    pub(super) fn share(mut self, share: f64) -> Self {
+        self.share = Some(share);
+        self
+    }
+
+    pub(super) fn state(mut self, state: State) -> Self {
+        self.state = state;
+        self
+    }
+
+    /// With the sound around `at`.
+    pub(super) fn heard_at(mut self, channels: &[Vec<f32>], at: usize) -> Self {
+        self.evidence = Some(Evidence::of(channels, at));
         self
     }
 }

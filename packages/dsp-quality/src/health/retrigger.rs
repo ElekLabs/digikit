@@ -54,32 +54,27 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
                 },
             )?;
             // the release before a strike belongs to it; the channel with the largest step counts
-            let (over, share, cut, at) = y
+            let (over, share) = y
                 .iter()
                 .zip(&alone)
                 .map(|(channel, alone)| {
                     let own = step(alone, 0..alone.len()).max(1e-6);
-                    let (cut, at) = triggers[1..]
+                    let cut = triggers[1..]
                         .iter()
-                        .map(|&k| (step(channel, (k - BEFORE) * 32..k * 32 + AFTER), k * 32))
-                        .fold(
-                            (0.0, 0),
-                            |top, found| if found.0 > top.0 { found } else { top },
-                        );
+                        .map(|&k| step(channel, (k - BEFORE) * 32..k * 32 + AFTER))
+                        .fold(0.0, f64::max);
                     let share = cut / peak(alone).max(1e-6);
-                    (db(cut.max(1e-6) / own), share, cut, at)
+                    (db(cut.max(1e-6) / own), share)
                 })
                 .max_by(|a, b| a.0.total_cmp(&b.0))
                 .ok_or("a render has no channel")?;
             Ok(Reading::new(
                 plan,
-                subject.kind(),
                 check,
                 format!("{}, {what}", stimulus.name()),
                 format!("step {:.0} % of peak, {over:+.0} dB", 100.0 * share),
                 over,
-            )
-            .likely_when(over > 6.0 && cut > 0.05, &y, at))
+            ))
         })
         .collect()
 }

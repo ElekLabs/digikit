@@ -6,7 +6,7 @@
 import type { SaveFile, SaveResult } from '@digi/module-ui';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import type { CaptureHost } from '../audition/capture.ts';
-import type { DspQualityProgress } from './dsp-quality.ts';
+import type { DspBaselineHost, DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
 import type { EditionKind } from '../edition/edition.ts';
 import type { AssetGroups } from '../assets/asset-status.ts';
@@ -366,6 +366,7 @@ export interface Host {
     targetFixture?: import('./target-fixture.ts').TargetFixtureHost;
     checkTakes: import('./target-fixture.ts').CheckTakes;
     run(module: string, onProgress?: (event: DspQualityProgress) => void): Promise<{ folder: string }>;
+    baseline?: DspBaselineHost;
   };
   fs: FsHost;
   library: LibraryHost;

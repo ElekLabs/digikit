@@ -1,0 +1,57 @@
+@import '../../../../packages/workbench-core/ui/styles/themes/digikit.css';
+@import '../../../../packages/workbench-core/ui/styles/themes/slate.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/amber.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/copper.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/fog.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/graphite.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/lavender.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/lime.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/midnight.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/mint.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/oled.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/peach.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/phosphor.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/rose.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/sage.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/sand.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/signal.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-amber.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-clay.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-coral.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-lavender.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-lilac.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-rose.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-sage.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-sea.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-sky.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/soft-steel.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/solder.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/tangerine.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/tide.css';
+@import '../../../../packages/workbench-core/ui/styles/palettes/violet.css';
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px;
+}
+.page-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.page-bar h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+}
