@@ -6,11 +6,12 @@ import { writeFile } from './file-writer.ts';
 import { MAX_BYTES, MAX_LIST } from './gen/limits.ts';
 import { parse } from './parser.ts';
 import { runLimits } from './run-limits.ts';
-import type { Program } from './syntax-tree.ts';
+import type { ParamDecl, Program } from './syntax-tree.ts';
 import { worstCase } from './worst-case.ts';
 
 export type CompileResult =
-  { ok: true; bytes: Uint8Array; cost: number; diagnostics: Diagnostic[] } | { ok: false; diagnostics: Diagnostic[] };
+  | { ok: true; bytes: Uint8Array; params: readonly ParamDecl[]; cost: number; diagnostics: Diagnostic[] }
+  | { ok: false; diagnostics: Diagnostic[] };
 
 export interface CompileOptions {
   /** warn when a run could execute more instructions than this; the caller knows the hardware, the compiler does not */
@@ -50,7 +51,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
       warnings.push({ kind: 'cost', message });
     }
     const diagnostics = warnings.map((w) => diagnosticAt(source, 'warning', w.kind, w.message, at));
-    return { ok: true, bytes, cost, diagnostics };
+    return { ok: true, bytes, params: tree.params, cost, diagnostics };
   } catch (error) {
     return { ok: false, diagnostics: [refusal(source, error)] };
   }

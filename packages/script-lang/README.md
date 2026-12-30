@@ -2,7 +2,7 @@
 
 Source text in, a bytecode file or diagnostics out (`compile` of `src/index.ts`). The plan and the language rules are in
 [docs/plans/generator-language.md](../../docs/plans/generator-language.md); the interpreter of the bytes is
-[packages/script-vm](../script-vm/README.md). No mantra, patchkit or editor code uses it yet.
+[packages/script-vm](../script-vm/README.md). The script editor on mantra's Workbench page uses it. No device or patchkit code uses it yet.
 
 | Owner | File | Does |
 | --- | --- | --- |
@@ -13,6 +13,8 @@ Source text in, a bytecode file or diagnostics out (`compile` of `src/index.ts`)
 | `runLimits` | `src/run-limits.ts` | too deep or too many registers is an error; too many turns or list words is a warning with the track length |
 | `writeFile` | `src/file-writer.ts` | the file format |
 | `scriptVm` | `src/script-vm.ts` | the JavaScript side of the interpreter's wasm build |
+| `namesAt` | `src/names/` | the names and types at a place, for an editor; also for a script that does not compile |
+| `scriptVmWasm` | `src/vm-wasm.ts` (import `@digi/script-lang/vm-wasm`) | the bytes of the wasm build, which the bundler puts in the bundle |
 
 The instruction set, limits and error codes are `decl/isa.toml`, the built-in names `decl/builtins.toml`. `src/` imports nothing of node, so
 that it runs in a browser (oxlint `no-restricted-imports`); the grammar reaches it as the generated `src/gen/grammar.ts`.

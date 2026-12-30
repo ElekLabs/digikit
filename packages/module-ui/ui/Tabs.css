@@ -1,0 +1,28 @@
+.dku-tabs {
+  display: flex;
+  gap: var(--dku-sp-3);
+  border-bottom: 1px solid var(--shell-divider);
+}
+.dku-tab {
+  min-height: 32px;
+  padding: 0 var(--dku-sp-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--dku-t-desc);
+  font-weight: 500;
+  cursor: pointer;
+}
+.dku-tab:hover {
+  color: var(--ink);
+}
+.dku-tab[aria-selected='true'] {
+  border-bottom-color: var(--action);
+  color: var(--ink);
+}
+.dku-tab:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}

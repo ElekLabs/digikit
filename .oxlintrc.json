@@ -309,6 +309,36 @@
       }
     },
     {
+      "files": ["modules/*/*/*/workbench/script-editor/**/*.{ts,tsx}"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**",
+                  "!@digi/module-ui",
+                  "!@digi/module-ui/ui",
+                  "!@digi/script-lang",
+                  "!@digi/script-lang/vm-wasm",
+                  "!@codemirror/**",
+                  "!@lezer/highlight",
+                  "!solid-js",
+                  "!solid-js/**",
+                  "!./**",
+                  "!../*",
+                  "./**/../**",
+                  "../../**"
+                ],
+                "message": "A script editor imports only what a module page can, the generator language and CodeMirror 6."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.tsx"],
       "rules": {
         "eslint/no-unassigned-vars": "off"

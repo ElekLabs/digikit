@@ -46,6 +46,8 @@ const buildInto = (dir) =>
       minify: true,
       sourcemap: false,
       cssCodeSplit: false,
+      // one file, also with a dynamic import in a page
+      rolldownOptions: { output: { codeSplitting: false } },
       lib: { entry: resolve(moddir, 'workbench/index.tsx'), formats: ['es'], fileName: () => 'index.js' },
     },
   });

@@ -56,6 +56,17 @@ export class FakeClock implements Clock {
   get waiting() {
     return this.#timers.length;
   }
+  /** Runs the timer that is due first. */
+  next() {
+    const due = this.#timers.toSorted((a, b) => a.at - b.at || a.id - b.id)[0];
+    this.#timers = this.#timers.filter((t) => t !== due);
+    this.#now = Math.max(this.#now, due?.at ?? 0);
+    due?.run();
+  }
+  /** Moves time on and runs no timer: a tab that the browser does not wake. */
+  sleep(ms: number) {
+    this.#now += ms;
+  }
   /** Moves time on, running what falls due in order, and lets the promises that follow each run settle. */
   async advance(ms: number) {
     const end = this.#now + ms;

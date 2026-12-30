@@ -19,6 +19,7 @@
     "../../modules/**/tests/page-support/*.ts",
     "../../modules/**/tests/dkp-spans.test.ts",
     "../../modules/**/tests/project-file.test.ts",
-    "../../modules/**/tests/project-text.test.ts"
+    "../../modules/**/tests/project-text.test.ts",
+    "../../modules/**/tests/script-*.test.ts"
   ]
 }
