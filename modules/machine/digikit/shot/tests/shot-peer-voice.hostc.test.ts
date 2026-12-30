@@ -138,3 +138,24 @@ describe('the peer voice runs the case table of the SHARC voice', () => {
     expect(worst).toBeLessThanOrEqual(ATOL);
   });
 });
+
+// A guard against an accidental change of the sound, not a proof that the sound is right: the outputs of the voice as it was before it used the SDK's fixed-point verbs and
+// reader (finding 254), for the scripts of peer-voice-old-scripts.txt. A change of sound that is meant replaces them.
+it('plays the pinned scripts with the output bits of the old voice', () => {
+  const pcm = path.join(directory, 'guard.bin');
+  const frames = new Int16Array(600);
+  let x = 1n;
+  for (let i = 0; i < frames.length; i++) {
+    x = (x * 1103515245n + 12345n) % 2n ** 31n;
+    frames[i] = Number((x >> 8n) & 0xffffn);
+  }
+  frames.fill(-32768, 100, 110);
+  fs.writeFileSync(pcm, new Uint8Array(frames.buffer));
+  const scripts = fs.readFileSync(path.join(module, 'tests/peer-voice-old-scripts.txt'), 'utf8').replaceAll('PCM', pcm);
+  const got = scripts
+    .trim()
+    .split('\n\n')
+    .map((script) => execFileSync(binary, { timeout: 120_000, input: `${script.split('\n').filter((l) => !l.startsWith('#')).join('\n')}\n`, encoding: 'utf8' }))
+    .join('');
+  expect(got).toBe(fs.readFileSync(path.join(module, 'tests/peer-voice-old-outputs.txt'), 'utf8'));
+});

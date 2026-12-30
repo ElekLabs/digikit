@@ -110,3 +110,7 @@ it('picks the glyph frame for a value as the golden table says', () => {
     timeoutMs: 10_000,
   });
 }, 40_000);
+
+it('reads blocks of a 16-bit sample as a walk of one position does, at and away from the edges of a region', () => {
+  runHostC('sdk/tests/sample/pcm16_reader.c');
+}, 40_000);

@@ -1,0 +1,117 @@
+/**
+ * @file dk/peer/pcm16_reader.h
+ *
+ * Reads blocks of a mono 16-bit sample at any rate, forward or in reverse, with linear interpolation.
+ *
+ * The position of a voice is a cursor. A region gives the frames that the cursor can use, and tells whether it is a loop. One call reads one block of `DK_BLOCK`
+ * values. The output is Q31: a sample of 32767 is 32767 * 65536. Use it for a voice that runs on a ColdFire; a voice for a SHARC DSP uses the SDK sample kernels.
+ */
+#ifndef DK_PEER_PCM16_READER_H
+#define DK_PEER_PCM16_READER_H
+/* For maintainers: the headers of dk/peer are code that the voice of a peer CPU compiles into itself. Such a voice has no imports and makes no call, so its code is inline here
+   and not in the system package (the rule `no-fat-inline` is for the UI and sample view headers). */
+#include <dk/machines/gen/machine.h> /* DK_BLOCK */
+#include <stdint.h>
+
+/** The position in the sample. */
+typedef struct dk_pcm16_cursor {
+    int32_t index; /**< the frame */
+    uint32_t frac; /**< the fraction of a frame, 0 to 65535 */
+} dk_pcm16_cursor;
+
+/** The frames that a block can use: `lo` to `hi - 1`. */
+typedef struct dk_pcm16_region {
+    int32_t lo;    /**< the first frame */
+    int32_t hi;    /**< the frame after the last one */
+    uint32_t loop; /**< 1: the cursor goes back into the region when it leaves it, once in a step */
+} dk_pcm16_region;
+
+/** The value between two frames: `a` at `frac` 0, `b` at `frac` 65536. */
+static inline __attribute__((always_inline)) int32_t dk_pcm16_lerp(int32_t a, int32_t b,
+                                                                   uint32_t frac)
+{
+    return (int32_t)(((uint32_t)a << 16) + (uint32_t)(b - a) * frac);
+}
+
+/* No frame of the block can be at or past an edge of the region: the loop without a test for each frame. */
+static inline __attribute__((always_inline)) int
+dk_pcm16_inside(const dk_pcm16_cursor *c, const dk_pcm16_region *r, uint32_t rate, uint32_t reverse)
+{
+    uint32_t travel = rate * DK_BLOCK; /* Q16.16 frames */
+    if (reverse)                       /* the next frame of the first value must be inside too */
+        return c->index < r->hi - 1 &&
+               c->index - (int32_t)((travel - c->frac + 0xffffu) >> 16) >= r->lo;
+    return c->index >= r->lo && c->index + (int32_t)((c->frac + travel) >> 16) < r->hi - 1;
+}
+
+/**
+ * Reads one block and moves the cursor.
+ * @param pcm the frames of the sample
+ * @param c the cursor, inside the region
+ * @param r the region
+ * @param rate the frames to move for each value, Q16.16, at most 64 << 16
+ * @param reverse 1: move to lower frames
+ * @param out `DK_BLOCK` values; after the last frame of a region that is not a loop they are 0
+ * @return 1 when the cursor left the region: the sound ended in this block
+ */
+static inline __attribute__((always_inline)) uint32_t dk_pcm16_read(const int16_t *pcm,
+                                                                    dk_pcm16_cursor *c,
+                                                                    const dk_pcm16_region *r,
+                                                                    uint32_t rate, uint32_t reverse,
+                                                                    int32_t *out)
+{
+    int32_t idx = c->index, lo = r->lo, hi = r->hi;
+    uint32_t frac = c->frac, done = 0, i = 0;
+    if (dk_pcm16_inside(c, r, rate, reverse)) {
+        /* one Q16.16 offset from the first frame for both directions: a block moves at most 2^27 */
+        const int16_t *p = pcm + idx;
+        int32_t at = (int32_t)frac, step = reverse ? -(int32_t)rate : (int32_t)rate;
+        for (; i < DK_BLOCK; ++i) {
+            const int16_t *f = p + (at >> 16);
+            out[i] = dk_pcm16_lerp(f[0], f[1], (uint16_t)at);
+            at += step;
+        }
+        c->index = idx + (at >> 16);
+        c->frac = (uint16_t)at;
+        return 0;
+    }
+    while (i < DK_BLOCK) {
+        int32_t next;
+        if (idx < lo || idx >= hi) {
+            done = 1;
+            break;
+        }
+        next = idx + 1;
+        if (r->loop && !reverse && next >= hi)
+            next = lo;
+        else if (next > hi - 1)
+            next = hi - 1;
+        out[i++] = dk_pcm16_lerp(pcm[idx], pcm[next], frac);
+        if (reverse) {
+            idx -= (int32_t)(rate >> 16);
+            if (frac < (rate & 0xffff)) {
+                --idx;
+                frac += 65536u;
+            }
+            frac -= rate & 0xffff;
+        } else {
+            frac += rate & 0xffff;
+            idx += (int32_t)(rate >> 16) + (int32_t)(frac >> 16);
+            frac &= 0xffff;
+        }
+        if (idx < lo || idx >= hi) {
+            if (r->loop && hi - lo >= 2)
+                idx += idx >= hi ? lo - hi : hi - lo; /* by the length of the region, once */
+            if (idx < lo || idx >= hi) {
+                done = 1;
+                break;
+            }
+        }
+    }
+    for (; i < DK_BLOCK; ++i)
+        out[i] = 0;
+    c->index = idx;
+    c->frac = frac;
+    return done;
+}
+#endif
