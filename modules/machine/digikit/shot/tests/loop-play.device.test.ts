@@ -116,14 +116,24 @@ for (const device of ['dt2', 'dn2'] as const)
       };
       await older(FWD_OLD);
       await onPage(async () => {
-        // a held trig with its own PLAY lock: the sound's old loop decides, and only the turned LOOP is locked
+        // a held trig: the turn of PLAY locks the step, and the switch of the old loop goes into the sound
         const before = JSON.stringify(await grid(session));
         await tapMode(rt, 'RECORD');
         await ui.tap('TRIG 1', { holdMs: 40, until: { state: () => grid(session), done: (s) => JSON.stringify(s) !== before, what: 'the trig press changes the screen', withinMs: 5000 } });
         const step = session.key('TRIG 1');
         await client.inputButton(step, true);
         await turns.burst('ENC B', 8, STEP);
-        expect((await read())[0], 'a lock of PLAY stays in the step').toBe(FWD_OLD);
+        expect(await read(), 'the switch is in the sound, the turned PLAY stays in the step').toEqual([FWD_NEW, 0, 0]);
+        await client.inputButton(step, false);
+        await tapMode(rt, 'RECORD');
+      });
+
+      // the step keeps its PLAY lock: the sound's old loop, not the lock, decides the turn of LOOP
+      await older(FWD_OLD);
+      await onPage(async () => {
+        await tapMode(rt, 'RECORD');
+        const step = session.key('TRIG 1');
+        await client.inputButton(step, true);
         for (let i = 0; i < 4; i++) await turns.burst('ENC F', 1, STEP);
         await client.inputButton(step, false);
         await tapMode(rt, 'RECORD');
