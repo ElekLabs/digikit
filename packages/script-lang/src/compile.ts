@@ -3,29 +3,32 @@ import { check } from './checker/checker.ts';
 import { diagnosticAt, ScriptError, type Diagnostic } from './diagnostic.ts';
 import { emit } from './emitter/emitter.ts';
 import { writeFile } from './file-writer.ts';
+import { OP_CODE, type OpName } from './gen/isa.ts';
 import { MAX_BYTES, MAX_LIST } from './gen/limits.ts';
 import { parse } from './parser.ts';
 import { runLimits } from './run-limits.ts';
-import type { Program } from './syntax-tree.ts';
+import type { ParamDecl, Program } from './syntax-tree.ts';
 import { worstCase } from './worst-case.ts';
 
-export type CompileResult =
-  { ok: true; bytes: Uint8Array; cost: number; diagnostics: Diagnostic[] } | { ok: false; diagnostics: Diagnostic[] };
-
-export interface CompileOptions {
-  /** warn when a run could execute more instructions than this; the caller knows the hardware, the compiler does not */
-  costBudget?: number;
+/** The run inputs that the script's instructions read, besides its params. */
+export interface Reads {
+  trigs: boolean;
+  previous: boolean;
 }
 
-/** The program of `tree` with the maxima that hold on tracks of at most `length` steps, and its worst case on them. */
-function built(tree: Program, length: number) {
+export type CompileResult =
+  | { ok: true; bytes: Uint8Array; params: ParamDecl[]; reads: Reads; cost: number; diagnostics: Diagnostic[] }
+  | { ok: false; diagnostics: Diagnostic[] };
+
+/** Compiles `tree` for tracks of at most `length` steps, with its worst case on them. */
+function compileAt(tree: Program, length: number) {
   const checked = check(tree, length);
   const program = emit(checked);
   return { checked, program, worst: worstCase(program, length) };
 }
 
-/** The diagnostic of what a stage threw. The stages recurse into the script, so one nested too deeply fills the JavaScript stack. */
-function refusal(source: string, error: unknown): Diagnostic {
+/** The diagnostic for an error from a compile stage. A deeply nested script fills the JavaScript stack. */
+function errorDiagnostic(source: string, error: unknown): Diagnostic {
   if (error instanceof ScriptError) return diagnosticAt(source, 'error', error.kind, error.message, error.span);
   if (error instanceof RangeError) {
     return diagnosticAt(source, 'error', 'limit', 'this script is nested too deeply', { start: 0, end: 0 });
@@ -33,25 +36,23 @@ function refusal(source: string, error: unknown): Diagnostic {
   throw error;
 }
 
-export function compile(source: string, options: CompileOptions = {}): CompileResult {
+export function compile(source: string): CompileResult {
   try {
     const tree = parse(source);
-    const { checked, program, worst } = built(tree, MAX_LIST);
+    const { checked, program, worst } = compileAt(tree, MAX_LIST);
     const at = checked.entry.decl.nameSpan;
-    const warnings = runLimits((length) => built(tree, length).worst, at);
+    const warnings = runLimits((length) => compileAt(tree, length).worst, at);
     const bytes = writeFile(program);
     if (bytes.length > MAX_BYTES) {
       const message = `the compiled script has ${bytes.length} bytes; a script has at most ${MAX_BYTES}`;
       throw new ScriptError('limit', message, { start: 0, end: 0 });
     }
     const cost = worst.instructions;
-    if (options.costBudget !== undefined && cost > options.costBudget) {
-      const message = `a run can take ${cost} instructions, over the budget of ${options.costBudget}`;
-      warnings.push({ kind: 'cost', message });
-    }
     const diagnostics = warnings.map((w) => diagnosticAt(source, 'warning', w.kind, w.message, at));
-    return { ok: true, bytes, cost, diagnostics };
+    const uses = (op: OpName) => program.fns.some((f) => f.code.some((word) => word >>> 24 === OP_CODE[op]));
+    const reads = { trigs: uses('TRIGS'), previous: uses('PREV') };
+    return { ok: true, bytes, params: tree.params, reads, cost, diagnostics };
   } catch (error) {
-    return { ok: false, diagnostics: [refusal(source, error)] };
+    return { ok: false, diagnostics: [errorDiagnostic(source, error)] };
   }
 }

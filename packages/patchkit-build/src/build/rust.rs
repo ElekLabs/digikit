@@ -64,6 +64,10 @@ struct PackageMetadata {
 struct PatchkitMetadata {
     #[serde(rename = "staged-dir")]
     staged_dir: Option<String>,
+    /// The crate and its dependencies are built without jump tables (a dense `match` otherwise puts a table of words into the code,
+    /// which the ISA check refuses).
+    #[serde(rename = "no-jump-tables", default)]
+    no_jump_tables: bool,
     /// The panic handler this crate gives reads nothing of the `PanicInfo`: an object that links the crate drops the panic messages, and must
     /// have that handler ([`quiet_panics`]).
     #[serde(rename = "panic-info-unused", default)]
@@ -541,6 +545,12 @@ fn build_staticlib(
     let text = tc::read_text(manifest)?;
     let meta = parse_cargo(&text, manifest)?;
     let name = meta.package.name.replace('-', "_");
+    let no_jump_tables = meta
+        .package
+        .metadata
+        .as_ref()
+        .and_then(|m| m.patchkit.as_ref())
+        .is_some_and(|p| p.no_jump_tables);
     if !meta
         .lib
         .as_ref()
@@ -590,12 +600,21 @@ fn build_staticlib(
     } else {
         target_dir(env)
     };
+    // other rustflags than the shared dir's: its own dir, or each build of another crate would compile `core` again
+    let (tdir, rustflags) = if no_jump_tables {
+        let mut d = tdir.into_os_string();
+        d.push("-nojt");
+        let flags = format!("{RUSTFLAGS_EXTRA} -Cllvm-args=-fno-jump-tables");
+        (PathBuf::from(d), flags)
+    } else {
+        (tdir, RUSTFLAGS_EXTRA.to_string())
+    };
     std::fs::create_dir_all(&tdir).map_err(|e| err!("{}: {e}", tdir.display()))?;
     // line tables: a rustflag, not a profile setting, so the host build scripts keep the build they have
     let cg_env = if lines.is_some() {
-        env.codegen_gcc_env(&format!("{RUSTFLAGS_EXTRA} -Cdebuginfo=line-tables-only"))
+        env.codegen_gcc_env(&format!("{rustflags} -Cdebuginfo=line-tables-only"))
     } else {
-        env.codegen_gcc_env(RUSTFLAGS_EXTRA)
+        env.codegen_gcc_env(&rustflags)
     };
     let target = env
         .root
@@ -911,6 +930,18 @@ fn canonical_of(elf: &[u8], manifest: &Path) -> Result<Canonical> {
         eprintln!("patchkit: warning: {w}");
     }
     Ok(canonical)
+}
+
+/// Is `source` a crate's manifest (a Rust source entry)?
+pub(super) fn is_manifest(source: &Path) -> bool {
+    source.file_name().is_some_and(|n| n == "Cargo.toml")
+}
+
+/// The crate of `manifest` as one relocatable ELF at `out`, for a C object that lists it among its sources (`ld -r` joins the two).
+pub(super) fn elf_of(env: &Env, manifest: &Path, out: &Path) -> Result<()> {
+    let manifest = tc::canon(manifest);
+    build_object(env, &manifest, &[], &crate_lock(&manifest)?, out, None)?;
+    Ok(())
 }
 
 /// The canonical prototype (with the compiler's names), source hash and toolchain record of a crate.

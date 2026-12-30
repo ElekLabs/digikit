@@ -62,10 +62,9 @@ export declare type Param = Message<"mantra.Param"> & {
   label: string;
 
   /**
-   * 0: a number from min to max. 1: a choice among `choices` (values 0 to the number of choices less one).
-   * 2: a number from min to the length of the track it plays on (1 to 128 steps): max is the longest track,
-   * and a page draws the range to the selected track's length. A stored value is kept as written, so it comes
-   * back when the track is made longer.
+   * 0: a number from min to max. 1: one of `choices`.
+   * 2: a number from min to the track's length; max is the longest track (128).
+   * A stored value stays as written, for a longer track.
    *
    * @generated from field: uint32 kind = 3;
    */
@@ -211,8 +210,7 @@ export declare type Track = Message<"mantra.Track"> & {
   on: boolean;
 
   /**
-   * The chosen generator; empty when the stored one is not in this build (gone): the track plays as
-   * programmed and the stored value is kept.
+   * The selected generator. Empty when this build lacks it: the track plays all trigs.
    *
    * @generated from field: string generator = 3;
    */
@@ -224,16 +222,14 @@ export declare type Track = Message<"mantra.Track"> & {
   gone: boolean;
 
   /**
-   * The values of the generator, in the order it declares its parameters, each held to its range (a kind 2
-   * value to the longest track, not to this track's length). A value never written is its default.
+   * The values in declared order, each in range. A value never written is its default.
    *
    * @generated from field: repeated int32 values = 5;
    */
   values: number[];
 
   /**
-   * The revision of this track: a hash of what is stored for it. It differs whenever the track's stored value
-   * does, and a change of another track leaves it as it is. A write names it.
+   * A hash of the stored value of this track. A write names it.
    *
    * @generated from field: uint32 revision = 6;
    */
@@ -371,10 +367,8 @@ export declare type Driven = Message<"mantra.Driven"> & {
   track: number;
 
   /**
-   * The pass in force, as `driven_track_now` decides it: the pass last heard while the transport plays or is
-   * paused, pass 0 (the first pass the next start plays) while it is stopped. heard is false when no mask is
-   * known then (the mask is all steps): before the first pass after a claim made while the transport plays, or
-   * stopped with no first mask published yet.
+   * The current pass: the last started one, or pass 0 while stopped.
+   * heard is false when no steps are known: the mask is all steps then.
    *
    * @generated from field: bool heard = 2;
    */
@@ -386,15 +380,14 @@ export declare type Driven = Message<"mantra.Driven"> & {
   pass: number;
 
   /**
-   * The step mask in force: bit s % 8 of byte s / 8 is step s.
+   * The steps that play: bit s % 8 of byte s / 8 is step s.
    *
    * @generated from field: bytes mask = 4;
    */
   mask: Uint8Array;
 
   /**
-   * The track's length in steps (1 to 128) as the sequencer gives it now; 0 when it has none (the transport is
-   * stopped with no pattern, say). The page asks for the preview again when this changes.
+   * The track's length (1 to 128); 0 when unknown. The page asks for the preview again when it changes.
    *
    * @generated from field: uint32 length = 5;
    */
@@ -424,7 +417,7 @@ export declare type GetStateReply = Message<"mantra.GetStateReply"> & {
   driven: Driven[];
 
   /**
-   * The tracks that are on but another module owns, bit t for track t.
+   * The tracks that are on but that another module has, bit t for track t.
    *
    * @generated from field: uint32 blocked = 3;
    */
@@ -447,7 +440,7 @@ export declare type PreviewRequest = Message<"mantra.PreviewRequest"> & {
   track: number;
 
   /**
-   * How many passes to make, 1 to 32 (anything else is refused).
+   * The number of passes, 1 to 32.
    *
    * @generated from field: uint32 passes = 2;
    */
@@ -481,8 +474,7 @@ export declare const MaskSchema: GenMessage<Mask>;
  */
 export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
   /**
-   * false when the track is off or its generator is gone (every step plays), or when the sequencer has no
-   * length now (GetState gives the length of a driven track: ask again when it changes).
+   * false when the track is off, its generator is missing, or the length is unknown.
    *
    * @generated from field: bool available = 1;
    */
@@ -494,7 +486,7 @@ export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
   firstPass: number;
 
   /**
-   * The track's length in steps (1 to 128) when the sequencer gave one, also when available is false; else 0.
+   * The track's length, also when available is false; 0 when unknown.
    *
    * @generated from field: uint32 length = 3;
    */
@@ -515,20 +507,18 @@ export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
 export declare const PreviewReplySchema: GenMessage<PreviewReply>;
 
 /**
- * The Workbench page of digikit/mantra: per voice track, on or off, a generator and its values, what plays now,
- * and a preview. The generators and their parameters are what the module's build declares (generators/). A
- * value is positional in the declaration of the generator the same reply or request names, so a page reads the
- * declaration of the loaded module first.
- * The messages carry every declaration whole: the limits of a generator.toml (24 bytes of name and label, 96 of
- * description, 4 parameters, 16 choices of 24) are patchkit's (generators/limits.rs), and the module's build
- * fails if a field here is too small for them. Nothing is cut.
+ * The Workbench page of digikit/mantra: settings of each voice track, playing steps and preview.
+ * Generators and params come from the module's build (generators/).
+ * A value's place is its param's place in the generator declaration, so read the declaration first.
+ * Messages hold every declaration in full. Patchkit's limits (generators/limits.rs): 24 bytes of
+ * name and label, 96 of description, 4 params, 16 choices. A field that is too small stops the build.
  *
  * @generated from service mantra.Mantra
  */
 export declare const Mantra: GenService<{
   /**
-   * The generator at `index` of the module's table, and how many there are. found is false past the end. Its
-   * parameters are read one by one (GetParam, `param_count` of them).
+   * The generator at `index`, and the number of generators. found is false past the end.
+   * Read its params with GetParam.
    *
    * @generated from rpc mantra.Mantra.GetGenerator
    */
@@ -548,9 +538,9 @@ export declare const Mantra: GenService<{
     output: typeof GetParamReplySchema;
   },
   /**
-   * The settings of the tracks from first_track on, 8 at most; next is the first track of the next page, 0 when
-   * there are no more. revision is that of all the settings read: a page whose replies carry two revisions
-   * has read across a change and starts again. Each track also carries its own revision, which a write names.
+   * The settings of 8 tracks from first_track. next is the next first track, 0 at the end.
+   * revision is that of all settings: two revisions in one read mean a change, so read again.
+   * Each track also has its own revision, which a write names.
    *
    * @generated from rpc mantra.Mantra.GetTracks
    */
@@ -560,18 +550,15 @@ export declare const Mantra: GenService<{
     output: typeof GetTracksReplySchema;
   },
   /**
-   * Sets one track: on or off, the generator and its values. Every value given is stored, equal to the default
-   * or not, so a saved project does not change when a default does. Values left out keep what the track stored
-   * for that generator (the defaults when none): with no values, it only chooses the generator.
-   * A request with no generator only turns the track on or off and leaves the stored generator, even one this
-   * build lacks, and its values as they are; a track with nothing stored answers an error.
-   * A track stores 128 bytes at most (see the README); when they are full, the values of the generators
-   * chosen longest ago are dropped, never the chosen one's.
-   * The edit is heard in the next pass: the mask of the next pass is made again at once.
-   * Safe to repeat: when the track already holds exactly what is asked, the answer is the same whatever the
-   * revision. Otherwise a revision that is not this track's current one answers changed = true and writes
-   * nothing; a change of another track does not matter. The reply holds the track's settings and the
-   * revision of all the settings after.
+   * Sets a track: on or off, generator and values.
+   * Given values are stored, also defaults, so a new default changes no saved project.
+   * Missing values keep what the track stored for that generator, else the default.
+   * With no generator it only switches the track; an empty track gives an error.
+   * A track stores at most 128 bytes (see README). Then the oldest generators' values are dropped.
+   * The edit plays in the next pass.
+   * Safe to repeat: the same settings succeed with any revision.
+   * Else a stale revision answers changed = true and writes nothing.
+   * The reply has the track and the revision of all settings.
    *
    * @generated from rpc mantra.Mantra.SetTrack
    */
@@ -581,9 +568,7 @@ export declare const Mantra: GenService<{
     output: typeof SetTrackReplySchema;
   },
   /**
-   * The small state to ask a few times a second: the revision of all the settings; for each track mantra
-   * drives, the pass in force (see Driven), the step mask in force and the length the sequencer gives it now; and the
-   * tracks that are on but another module owns.
+   * The state to poll: the revision, each active track and the taken tracks.
    *
    * @generated from rpc mantra.Mantra.GetState
    */
@@ -593,10 +578,10 @@ export declare const Mantra: GenService<{
     output: typeof GetStateReplySchema;
   },
   /**
-   * The step masks a track plays from its current pass on (`passes` of them, 1 to 32): the first is the mask in
-   * force, the second the one already published for the next pass, the rest made from the settings now by the
-   * function that publishes them. Before the first pass of a claimed track is heard (the next UI pass), the
-   * first is every step (the claiming pass plays as programmed) and the pass numbers count from 0.
+   * The steps of the next `passes` passes (1 to 32) from the current one:
+   * the current steps, the sent steps of the next pass, then steps from the settings.
+   * A script does not run in this query, so the reply can have fewer passes. Ask again.
+   * Before the first pass of a claimed track, entry 0 is all steps, and passes count from 0.
    *
    * @generated from rpc mantra.Mantra.Preview
    */

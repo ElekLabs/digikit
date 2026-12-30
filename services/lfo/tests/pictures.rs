@@ -26,7 +26,7 @@ fn triangle() -> [i16; SAMPLES] {
     s
 }
 
-/// What the stock image shows of the TRI tiles, without a picture of them: the geometry of the build (the comparison with the image is `packages/patchkit/tests/lfo_graph.rs`). A sampled triangle is one pixel per column on a diagonal, with the peak
+/// What the stock image shows of the TRI tiles, without a picture of them: the geometry of the build (the comparison with the image is `packages/patchkit/tests/stock_lfo_graph.rs`). A sampled triangle is one pixel per column on a diagonal, with the peak
 /// (row 0 upright) in column 7; the mirrored tile has every row `14 - row`.
 /// The owner's value: the pictures are statics, so any value is the one set. The service makes it inside `Lfo`, from zero bytes.
 fn pictures() -> ShapePictures {

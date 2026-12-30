@@ -1,4 +1,4 @@
-/** A compiled program before it is written as a file: its words, and what the worst case of a run needs to know about them. */
+/** A compiled program before file writing: its words, and data for the worst case. */
 export interface CompiledFn {
   nparams: number;
   nregs: number;
@@ -7,7 +7,7 @@ export interface CompiledFn {
   loops: { start: number; end: number; turns: number }[];
   /** the word at `at` calls function `callee` */
   calls: { at: number; callee: number }[];
-  /** the word at `at` makes a list of at most `items` items; NONE, whose list has the track's length, is not named */
+  /** the word at `at` makes a list of at most `items` items; NONE (track-length list) is not listed */
   lists: { at: number; items: number }[];
 }
 

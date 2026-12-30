@@ -29,6 +29,7 @@ export const BUILTINS: readonly Builtin[] = [
   {"name":"copy","owner":"bools","args":[],"result":"bools","op":"COPY","layout":"dr","field":false,"help":"A new list with the same items, which you can change."},
   {"name":"copy","owner":"ints","args":[],"result":"ints","op":"COPY","layout":"dr","field":false,"help":"A new list with the same items, which you can change."},
   {"name":"push","owner":"ints","args":["int"],"result":"void","op":"PUSH","layout":"r1","field":false,"help":"Appends a value."},
+  {"name":"highest","owner":"","args":["ints","bools","int"],"result":"bools","op":"HIGHEST","layout":"u12","field":false,"help":"A new list: the count best-scoring items of those set in among, ties to the lower step."},
   {"name":"ints","owner":"","args":["int"],"result":"ints","op":"NEWI","layout":"d1","field":false,"help":"A new empty list of up to n integers."},
   {"name":"min","owner":"","args":["int","int"],"result":"int","op":"MIN","layout":"d12","field":false,"help":"The smaller of two numbers."},
   {"name":"max","owner":"","args":["int","int"],"result":"int","op":"MAX","layout":"d12","field":false,"help":"The larger of two numbers."},

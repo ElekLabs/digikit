@@ -1,0 +1,8 @@
+// A param that ends at the track's length is limited to it, so its step is always in the list.
+param step 1..length = 8;
+
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.none();
+  play[step - 1] = true;
+  return play;
+}

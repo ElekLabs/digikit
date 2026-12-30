@@ -1,8 +1,8 @@
-//! The interpreter for a JavaScript host. All data crosses in one buffer at `sv_io()`:
+//! The interpreter for a JavaScript host. All data uses one buffer at `sv_io()`.
 //!
 //! - `sv_load(len)`: the first `len` bytes are a bytecode file.
-//! - `sv_run(pass, length, track, params)`: the buffer holds `params` i32 values (little-endian), then at `TRIGS_AT` and
-//!   `PREVIOUS_AT` the two step masks. The result's step mask replaces the first bytes.
+//! - `sv_run(pass, length, track, params)`: the buffer has `params` i32 values (little-endian),
+//!   then the two step masks at `TRIGS_AT` and `PREVIOUS_AT`. The result replaces the first bytes.
 //!
 //! Both return 0, or the error number of `script_vm::Error::code`.
 

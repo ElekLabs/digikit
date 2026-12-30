@@ -1,4 +1,4 @@
-/** The statements of one function: what they declare, assign and return. */
+/** Checks the statements of one function: declarations, assignments and returns. */
 import { ScriptError } from '../diagnostic.ts';
 import type { Stmt } from '../syntax-tree.ts';
 import type { FnInfo, Local } from './checked.ts';
@@ -75,7 +75,7 @@ export class StatementCheck {
       ref.local.assigned = true;
       this.#expr.want(s.value, ty);
     } else if (target.kind === 'index') {
-      const element = this.#expr.element(target);
+      const element = this.#expr.check(target).ty;
       if (s.op !== '=' && element !== 'int') throw new ScriptError('type', `'${s.op}' needs an int`, target);
       this.#expr.want(s.value, element);
     } else {
@@ -84,7 +84,7 @@ export class StatementCheck {
   }
 }
 
-/** Whether every path through `stmts` returns. A loop may make no turn, so its `return` does not count. */
+/** Whether every path through `stmts` returns. A loop can run zero times, so its `return` does not count. */
 export function alwaysReturns(stmts: Stmt[]): boolean {
   return stmts.some(
     (s) => s.kind === 'return' || (s.kind === 'if' && s.no !== null && alwaysReturns(s.yes) && alwaysReturns(s.no)),

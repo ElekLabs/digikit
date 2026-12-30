@@ -14,7 +14,7 @@ Runs on the hardware: the `device-peer` image and the full `device` image boot o
   the DMA is never armed, the second CPU gets no bytes, MAIN shows its boot failure screen ("OOPS! SOMETHING WENT WRONG"). A wrong image never reaches the second CPU, which loads its own FPGA bitstream from it.
 - **patchkit.** `[[repack]]` in `module.toml` names the buffer (`dest`, `stage_end`) and the stock section (`len`, `sha256`). patchkit stores the section packed only when this
   module is in the set, checks the stock section against `len` and `sha256`, and refuses a layout whose in-place margin is 0 or less (9,444 bytes now). The same constants
-  are in `src/cf/peer.c`; `packages/patchkit/tests/repack.rs` checks that both name the same values.
+  are in `src/cf/peer.c`; `packages/patchkit/tests/stock_repack.rs` checks that both name the same values.
 - **Cost.** About 0.25 to 0.4 s more boot time (unpack, byte sum, rolled SHA-256 over 383,760 bytes through the uncached alias), before the handshake timeout starts **[O]**.
   Code and tables: about 1.4 KB in cf.expansion.
 - **Devices.** Syntakt 1.42 only (`ports = ["st-1.42"]`). The device file allows it with `[container] repack = ["cf2"]`.

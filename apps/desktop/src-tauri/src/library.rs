@@ -261,7 +261,7 @@ pub fn manifests(
     Ok(out)
 }
 
-/// The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), so a repository module is compiled the way an
+/// The repository module `id` as the bytes of a `.dkmod` (its folder without `build/` and `tests/`, packed in memory), so a repository module is compiled the way an
 /// imported package is.
 pub fn package(root: &Path, id: &str) -> Result<Vec<u8>, String> {
     let source = patchkit_module::module::LibrarySource::default();
