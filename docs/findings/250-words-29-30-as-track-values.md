@@ -21,11 +21,37 @@ The probe replaced, at 0x4002e8d8 and 0x4002e96e, the six bytes `move.l Dn,-(sp)
 | Change to a stock machine | words 29 and 30 become 0 |
 | SHOT after a chosen sample, and saved and loaded | words 29 and 30 are 0 |
 
+## Lock, turn, copy **[D]**
+
+A second run pointed SHOT's `START` row at word 29 (encoder E), from the card: the machines service builds the whole row (`lower_param_row`), and the run overwrote its index word after it. So a knob for 29 or 30 needs no flashed change. **[C]** An earlier version of this file said it did; the formula in `core/rows` is for image-compiled rows only.
+
+| Fact | Result |
+| --- | --- |
+| Knob turn | the Sound word and the frame word follow |
+| P-lock on step 9, then play | the frame holds the base value and the locked value in turn |
+| Live recording of a turn, knob then turned to 0, play | the recorded values come back |
+| Pattern copy, clear, paste | the locks go and come back |
+| Track copy, clear, paste | the Sound word goes to 0 and comes back |
+| New sample on the stock track beside it | its frame words 29/30 follow word 28 |
+
+The gate hook can come from the card too: the machines service already hooks this handler on DN2 (`cf.machine.hook.frametype`). Not tried on DT2. **[O]**
+
 ## Open **[O]**
 
-- A p-lock and live recording on 29 or 30 of such a track; copy and paste of a track and a pattern; a new sample on the stock track with the patch installed.
 - Other readers of words 28 to 30 (sample loading, the borrowed pool slots, the picker, slices).
-- A parameter row cannot name word 29 or 30: `core/rows` (flashed) makes the index as `25 + slot + (slot >> 2) * 2`. A knob for them needs that rule changed. The machine row has fields for knob positions only, so default fill and the LFO destination list do not see such a parameter.
+- LFO destination list and default fill for a parameter on 29 or 30: the machine row has no field for it.
+- A sixth SHOT parameter on position 7 made the module fail its load with `E_FORMAT` in a throwaway build; the cause was not looked for.
+
+## Digitone II spare words **[D]**
+
+With today's SHOT, words 26, 27, 43, 46, 62, 63 and 64 of the Sound read 0 fresh and after each of the five stock machines at their defaults. Each of them is a parameter of some stock machine (FM TONE, MIDI and others, parameter table), so a sound whose knob there was turned before the change to SHOT keeps that value.
+
+## Syntakt, words 55 to 69, tracks 1 to 8 (static, nothing written)
+
+- In the peer frame: no. It carries words 17 to 26 and the filter and amp words (finding 173).
+- A copy by MAIN into the 7 unused bytes at +0x1a9: open. No writer or reader is known, and the peer host that would read them is flashed.
+- Cleared when a sound loads: open.
+- Lock lanes saved with the pattern: open. In RAM a step holds 72 words per track (finding 200).
 
 ## Words 69 and 70
 
