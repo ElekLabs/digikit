@@ -126,7 +126,7 @@
       {
         "default": 768,
         "id": "play",
-        "max": 1280,
+        "max": 1792,
         "min": 0,
         "name": "Play",
         "short": "PLAY",
@@ -151,7 +151,7 @@
         "name": "Loop start",
         "short": "LOOP",
         "slot": 25,
-        "template": 204
+        "template": 213
       },
       {
         "default": 0,
@@ -161,7 +161,7 @@
         "name": "Crossfade",
         "short": "XFD",
         "slot": 28,
-        "template": 204
+        "template": 213
       }
     ],
     "dt2": [
@@ -199,7 +199,7 @@
       {
         "default": 768,
         "id": "play",
-        "max": 1280,
+        "max": 1792,
         "min": 0,
         "name": "Play",
         "short": "PLAY",

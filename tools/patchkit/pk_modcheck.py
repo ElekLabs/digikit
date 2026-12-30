@@ -131,11 +131,14 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
         env=python_env(),
         check=True,
     )
-    # The measuring build takes the device limits as its `[uses]`: the loader refuses a module whose tables are absent, zero or lower than what its
-    # init declares, so a new or changed module could not be measured with its own numbers. The measured rows replace them below.
-    # an effect module's rows are measured too: none are claimed while it is measured, so a count kept from an earlier measurement cannot refuse the new one
+    # The measuring build takes the module's own rows: the packer refuses rows that differ from what the module's tables take, and says what to write.
+    # A device the module states nothing for takes the device limits. The measured values replace both below.
+    kept = tomllib.loads(original).get("uses", {})
     fx_seed = {k: 0 for k in pk_uses_keys.FX_ROWS} if "[[fx]]" in original else {}
-    write_uses(manifest_path, {d: {**seed_uses(d), **fx_seed} for d in devices})
+    write_uses(
+        manifest_path,
+        {d: {**seed_uses(d), **fx_seed, **kept.get(d, {})} for d in devices},
+    )
     try:
         per = _measure(mid, devices)
     except BaseException:
@@ -144,7 +147,6 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     if not per:
         manifest_path.write_text(original, encoding="utf-8")
         return False
-    kept = tomllib.loads(original).get("uses", {})
     refused = {
         dev: d.get("problems", []) for dev, d in per.items() if d.get("problems")
     }
@@ -287,6 +289,7 @@ def _measure(mid: str, devices: list[str]) -> dict[str, dict]:
     from tools.patchkit import patchkit, pk_committed
 
     per: dict[str, dict] = {}
+    errors: list[str] = []
     with tempfile.TemporaryDirectory(prefix="pk-commit-") as tmp:
         for dev in devices:
             out = Path(tmp) / f"{mid.rsplit('/', 1)[-1]}-{dev}.dkm"
@@ -294,6 +297,7 @@ def _measure(mid: str, devices: list[str]) -> dict[str, dict]:
                 ["pack", mid, "--device", dev, "-o", str(out)], capture=True
             )
             if r.returncode:
+                errors.append(f"{dev}: {(r.stderr or '').strip()}")
                 continue  # not packed for this device (ports); the size lines say why
             # module:check packs the debug module itself so it needs no Nx pack output
             dbg = Path(tmp) / f"debug-{dev}.dkm"
@@ -315,6 +319,8 @@ def _measure(mid: str, devices: list[str]) -> dict[str, dict]:
                 debug_dkm=dbg,
                 services=_card_services(dev, Path(tmp), [out, dbg]),
             )
+    if errors and not per:
+        raise SystemExit(f"{mid} packs for no device:\n" + "\n".join(errors))
     return per
 
 
