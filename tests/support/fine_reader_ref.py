@@ -21,8 +21,8 @@ def table_words(include: str) -> np.ndarray:
 
 
 TAPS = 6
-# rows of 8 words, six weights each
-TABLE = table_words("sample/sinc6_table.inc").reshape(256, 8)
+# 256 rows of six weights
+TABLE = table_words("sample/sinc6_table.inc").reshape(256, TAPS)
 # the 12 side weights and one spare word
 SIDES = table_words("filter/halfband_pair_table.inc")
 

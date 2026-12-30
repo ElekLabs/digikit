@@ -1,7 +1,7 @@
 // The first stage of the fine reader (sample/pcm16_stereo_fine.inc): 6-point reads of two PCM16 planes along a straight
 // path of positions, into an interleaved [left, right] int32 buffer (int16 x Q15 = Q30).
 //
-// _dk_sinc6_stream (private entry, DK_CALL): R8 reads, at position, position + step, ...
+// _dk_sinc6_stream (private entry: CALL, returns with RTS): R8 reads, at position, position + step, ...
 //   R7, R9   position: whole frame and fraction (all 32 bits)
 //   R10, R5  step: whole frames (signed) and fraction
 //   R12, R6  the piece [lo, hi), frames
@@ -57,7 +57,7 @@
 .SECTION/PM seg_pmco;
 _dk_sinc6_stream:
     R15 = _dk_sinc6_table;
-    R14 = 0x7f8;                          // 256 rows of 8 words
+    R14 = 6;                              // words of a row of the table
     // The last position is R7 + (n - 1) step, at most one frame above this estimate of it.
     R0 = R8 - 1;
     R1 = R0 * R10 (SSI);
@@ -83,8 +83,8 @@ _dk_sinc6_stream:
     R0 = R0 - R1;
     I3 = R0;
     LCNTR = R8, DO _dk_sinc6_stream_inside_end UNTIL LCE;
-        R0 = LSHIFT R9 BY -21;
-        R0 = R0 AND R14, I0 = R15;
+        R0 = LSHIFT R9 BY -24;            // phase
+        R0 = R0 * R14 (UUI), I0 = R15;    // 6 words a row
         R9 = R9 + R5, M2 = R0;            // fraction step (sets the carry)
         R7 = R7 + R10 + CI, M4 = R7;
         MODIFY(I0, M2) (NW);              // the table may be a byte or a normal-word address
@@ -96,8 +96,8 @@ _dk_sinc6_stream_inside_end: DM(I2, M6) = R2;
     RTS;
 _dk_sinc6_stream_edge:
     LCNTR = R8, DO _dk_sinc6_stream_held_end UNTIL LCE;
-        R0 = LSHIFT R9 BY -21;
-        R0 = R0 AND R14, I0 = R15;
+        R0 = LSHIFT R9 BY -24;            // phase
+        R0 = R0 * R14 (UUI), I0 = R15;    // 6 words a row
         M2 = R0;
         R4 = R7 - 1;
         R4 = R4 - 1;                      // frame i-2

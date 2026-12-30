@@ -4,7 +4,7 @@
 // both planes as interleaved int32 and wants two float outputs: one walk, two accumulators, only the outputs that are kept.
 // halfband.inc stays as it is (float, one plane, its own history ring).
 //
-// _dk_halfband_pair (private entry, DK_CALL): 32 outputs for each plane.
+// _dk_halfband_pair (private entry: CALL, returns with RTS): 32 outputs for each plane.
 //   I1 = the input: (22 history + 64 new) frames [left, right] int32, at most 1.25 x 2^30 in size, and one frame of room
 //        behind them (read, never used). Output m is centred on input frame 2 m + 11 of this buffer.
 //   I2, I3 = the two outputs, float32 = int / 2^30.

@@ -22,7 +22,7 @@ OUTPUTS = OUT + 0x310
 STACK = OUT + 0x500
 DATA = 0x08021000  # where the test puts the includes' .VAR data
 SIZES = {
-    "_dk_sinc6_table": 2048,
+    "_dk_sinc6_table": 1536,
     "_dk_halfband_pair_table": 16,
     "_dk_fine_work": 174,
     "_dk_fine_fade": 64,
