@@ -9,6 +9,7 @@
 #include <dk/platform/parameters.h>
 #include <dk/sample/picker.h>
 #include "shot.h"
+#include "shot_play.h"
 #include <dk_glyphs.h>
 
 sample_view shot_samples;
@@ -79,14 +80,20 @@ const dk_parameter_def dk_module_parameters[] = {
      .def = SHOT_D_END << 8,
      .above = "start",
      .min_gap = SHOT_MIN_GAP_RAW},
+    /* The knob offers REV, REV.L, FWD.L and FWD, the loops as those that use LOOP and XFD. The two loops of older sounds are retired: they play as before, and a turn of
+       PLAY, LOOP or XFD goes on to the new ones (src/shot_play.h). */
     {.size = sizeof(dk_parameter_def),
      .id = "play",
      .unit = "shot",
      .label = "Play",
      .short_label = "PLAY",
      .glyph = &dk_glyph_play_mode,
-     .max = 3 << 8,
+     .max = SHOT_PLAY_FWD_LOOP_PLUS << 8,
      .def = SHOT_D_PLAY << 8,
+     .offered =
+         DK_OFFERED(SHOT_PLAY_REV, SHOT_PLAY_REV_LOOP_PLUS, SHOT_PLAY_FWD_LOOP_PLUS, SHOT_PLAY_FWD),
+     .retired = DK_RETIRED(SHOT_PLAY_REV_LOOP, SHOT_PLAY_REV_LOOP_PLUS) |
+                DK_RETIRED(SHOT_PLAY_FWD_LOOP, SHOT_PLAY_FWD_LOOP_PLUS),
      .feel = DK_ROW_PLAY},
     /* A device with a stock TUNE knob shows this param on it, once; the voice then reads PITCH neutral and the stock TUNE is folded into the note. */
     {.size = sizeof(dk_parameter_def),
@@ -109,7 +116,8 @@ const dk_parameter_def dk_module_parameters[] = {
      .max = 127 << 8,
      .def = SHOT_D_LOOP << 8,
      /* LEV stays the track's level: LOOP and XFD go to words 29 and 30 on the Digitakt II */
-     .flags = DK_PARAM_KEEPS_LEVEL},
+     .flags = DK_PARAM_KEEPS_LEVEL,
+     .depends = "play"},
     {.size = sizeof(dk_parameter_def),
      .id = "xfd",
      .unit = "shot",
@@ -118,7 +126,8 @@ const dk_parameter_def dk_module_parameters[] = {
      .glyph = &dk_glyph_play_crossfade,
      .max = 127 << 8,
      .def = SHOT_D_XFD << 8,
-     .flags = DK_PARAM_KEEPS_LEVEL},
+     .flags = DK_PARAM_KEEPS_LEVEL,
+     .depends = "play"},
 };
 const uint32_t dk_module_parameters_count =
     sizeof dk_module_parameters / sizeof dk_module_parameters[0];
