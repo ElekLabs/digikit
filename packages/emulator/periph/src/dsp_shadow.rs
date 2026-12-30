@@ -6,7 +6,7 @@
 //! The shadow never answers zero for either, so a reader that needs the DSP fails instead of reading a made-up value.
 //!
 //! The DSP-written words are the ones the owner of a window's rows documents as the DSP's: the adapter words of an effect row
-//! (`runtime/platform/fx/module.toml`, words 12 to 17 are the adapter's; the DSP rewrites 12, 14 and 17 while it runs), and the
+//! (`runtime/platform/fx/module.toml`; the DSP rewrites words 14, 17 and 23 while it runs, `dkrt_abi::dsp`), and the
 //! first word of the state an effect row points to (its call counter, which the DSP counts up). The equivalence script `tools/devtools/link_memory_equiv.ts`
 //! compares the shadow with a real DSP and names any other word the DSP changes.
 
@@ -17,8 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const ROW_WORDS: u32 = 24;
 /// Words of the slot block at the start of window 0.
 const SLOT_WORDS: u32 = 16;
-/// Window 2 (effect rows) words the DSP writes.
-const FX_DSP_WORDS: [u32; 3] = [12, 14, 17];
+/// Window 2 (effect rows) words the DSP writes: `dis`, the fault count and `was`.
+const FX_DSP_WORDS: [u32; 3] = [14, 17, 23];
 /// The word of an effect row that points to the effect's state, whose first word the DSP counts.
 const FX_STATE_WORD: u32 = 2;
 
