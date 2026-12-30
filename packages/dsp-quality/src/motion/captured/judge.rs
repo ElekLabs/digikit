@@ -13,7 +13,10 @@ use super::{
     notes::Notes,
     proof::{reached, refusal},
 };
-use crate::measure::{db, rms, without};
+use crate::{
+    measure::{db, rms, without},
+    plan::Segment,
+};
 
 pub(crate) struct Captured {
     pub(crate) capture: Capture,
@@ -26,12 +29,12 @@ pub(crate) struct Captured {
 }
 
 impl Captured {
-    pub(crate) fn read(manifest: &Path) -> Result<Self, String> {
+    pub(crate) fn read(manifest: &Path, course: &[Segment]) -> Result<Self, String> {
         let text = fs::read(manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
         let capture: Capture =
             serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", manifest.display()))?;
         let dir = manifest.parent().unwrap_or(Path::new("."));
-        let course = Course::continuous(true);
+        let course = Course::of(course)?;
         let blocks = course.blocks();
         let positions = match capture.positions.len() {
             0 => course.positions,

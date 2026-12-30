@@ -6,6 +6,8 @@ const MOST_CHOICES: f64 = 16.0;
 #[derive(Clone, Debug)]
 pub(crate) struct Knob {
     pub(crate) name: String,
+    /// The name on the screen, where a declaration has one.
+    pub(crate) short: Option<String>,
     pub(crate) lo: f64,
     pub(crate) hi: f64,
     pub(crate) default: f64,

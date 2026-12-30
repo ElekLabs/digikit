@@ -1102,12 +1102,15 @@ paths. Without the built page it writes the json only and says how to build the 
 | Level | Passes when |
 | --- | --- |
 | Safe | The conformance cases pass: hooks, finite output, instruction budget |
-| Clean | No clipping, DC, endless tail, growth, swapped channels, opposite-phase channels or dropout |
+| Clean | No clipping, DC, growth, opposite-phase channels or dropout; on an effect also no endless tail and no swapped channels |
 | Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
 | Specified | Not declared: modules cannot declare values yet |
 
-The limits are data: `packages/dsp-quality/expectations.json`, with exceptions and their reasons.
-A level passes only when every check that applies was judged and passed. A check on a knob is judged
+What is moved, played and expected stands in the baseline test file,
+[`packages/dsp-test/baseline.dsp.ts`](../packages/dsp-test/baseline.dsp.ts), with all limits. See
+[DSP test files](#dsp-test-files).
+A level passes only when every check that applies was judged and passed. A bound that nothing was measured for is
+`Not judged`, with the reason (`Stereo: not measured for a machine`). A check on a knob is judged
 when each device of the run judged it with at least one sound. One failure makes the level `FAIL`;
 otherwise a check that was not judged, or a conformance case that did not run, makes it `Not judged`.
 A stepped knob's zipper noise and a pitch knob's click and zipper noise do not apply. A level reached needs every level under it to pass.
@@ -1120,10 +1123,17 @@ judges them and the result says so. The Elektron worst value on a plot is `worst
 In the Workbench: DSP tab, choose a module, **Run baseline (quick)** or **(full)**. The run can be
 cancelled between renders. A failure opens in the dock (**Test result**). The last result of each
 module is kept in the runs folder (`dsp-baseline/`). It is marked outdated when what was measured
-changed: the module's folder, the SHARC code the rig runs for it (SDK and effect or machine service
-included) or the measuring tool (its expectations and the runtime version included). A new SHARC core
+changed: the module's folder, the test plans that a run would play now, the SHARC code the rig runs for
+it (SDK and effect or machine service included), or the measuring tool (the runtime version
+included). The app makes its plans from the test files it was built with: build it again after a pull.
+A new SHARC core
 library does not mark it. **Export…** writes it as HTML or JSON; **Open result…** shows a result file
-under its name, and **Close file** returns to the module's own result.
+under its name, and **Close file** returns to the module's own result. When the module cannot be declared any more
+(it does not build), the result opens and the view says that it cannot be compared with the module.
+**Cancel** stops a run at any step; a build that already runs finishes first.
+
+A module that does not load gets a result with `Not run: <why>`; its own tests are not made, and the next module
+runs.
 
 Checks: click, zipper noise and dropout while a knob moves; clipping, DC, tail, stability, stereo;
 for information loudness, true peak, idle noise, THD+N, inharmonic energy, retrigger and voice
@@ -1142,6 +1152,50 @@ pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
 A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
 and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only) when its
 word is latched at note-on or its range holds 16 positions or fewer: no declaration says so yet.
+
+### DSP test files
+
+A test file is TypeScript (`*.dsp.ts`). It describes a test; it plays and measures nothing. Node
+makes a plan from it for each module and device (`dk.dsp-plan/1`, plain data), and the rig plays
+and measures the plan. The builders are [`@digi/dsp-test`](../packages/dsp-test/src/index.ts).
+
+| File | Runs for |
+| --- | --- |
+| `packages/dsp-test/baseline.dsp.ts` | Every machine and effect |
+| `modules/KIND/AUTHOR/NAME/tests/dsp/*.dsp.ts` | That module |
+| `sdk/templates/NAME/tests/dsp/*.dsp.ts`, `tests/fixtures/modules/NAME/tests/dsp/*.dsp.ts` | That template or fixture module |
+
+```ts
+export default dspTest('Shift', ({ module }) => [
+  play(sine('440 Hz', 0.5))
+    .set(module.parameter('SHIFT'), 40)
+    .for('1 s')
+    .expect(noClip(), peak({ min: 0.45, max: 0.55 }).from('200 ms'))
+    .named('a sine moves up'),
+]);
+```
+
+`play(...).move(parameter, ...movements)` moves a knob while each sound plays. The movements are
+`sweep`, `jump` and `wiggle`; the rests and settle times around them are the same for every test
+(`src/movement.ts`, `TIMING`). `play(...).set(parameter, value)` holds a knob at a value, also while
+another moves. `play(...).set(...).for('1 s').expect(...)` plays one sine with fixed values and
+checks the output: `tone`, `noClip`, `peak`. `check(module).expect(...)` bounds the checks that move
+no knob. A wrong or incomplete case stops the run with a message.
+
+Each case of a module's own test is **Pass**, **FAIL** or **Not judged** by its own bounds. It never
+changes a level: the levels come from the baseline alone. The result lists the cases under
+**Module tests**. A case passes only when every bound of it was measured and passed: a bound with no
+value (zipper noise of a stepped knob, stereo of a machine) makes the case `Not judged`.
+
+Limits of this version: a module's own tests run once, on the first device. A play with fixed values
+runs on effects only. Test files from other folders are not run. The app has the test files of this
+repository built in, so a run needs no Node; `dsp-motion` reads them from disk with `node`.
+The TOML cases in `tests/rig` still run as before.
+
+```sh
+pnpm nx:pilot run @digi/dsp-test:test-host               # builders and plans
+pnpm nx:pilot run @digi/dsp-test:test-host-integration   # one test file through the rig
+```
 
 ### Stock reference for knob movements
 

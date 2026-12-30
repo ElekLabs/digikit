@@ -21,6 +21,7 @@
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",
     "@codemirror/view": "6.44.5",
+    "@digi/dsp-test": "workspace:*",
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
     "@nx/devkit": "24.0.3",

@@ -71,6 +71,9 @@ pub(crate) struct Row {
     pub(crate) knob: String,
     #[serde(skip)]
     pub(crate) knob_index: usize,
+    /// The case of the plan that the take is of: two cases can move one knob.
+    #[serde(skip)]
+    pub(crate) case_index: usize,
     pub(crate) stepped: bool,
     /// The knob changes the pitch, which the measures count like a fault.
     pub(crate) pitch: bool,
