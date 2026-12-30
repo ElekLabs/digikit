@@ -1,8 +1,7 @@
 // Pack reads its explicit manifest library and builds the selected objects, not acceptance graph edges.
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
-import { pathDeps } from './cargo.mjs';
-import { workspaceMembers } from './cargo-members.mjs';
+import { pathDeps, workspaceMembers } from './cargo-members.mjs';
 import { read } from './module-manifests.mjs';
 import { BUILD_SOURCES, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
 import { exists, isFile, once, readText } from './graph-build.mjs';

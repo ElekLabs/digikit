@@ -1,6 +1,6 @@
 //! The contract of every module with an effect table, over its packed file (docs/design/parameter-table.md section 5): on each device it targets the entries decode as the
 //! system package gives them, carry the ids of the committed list and load through the commit; a second load gives the same state. The modules are found by convention
-//! (`dkrt_test_support::declared_modules`), so a new one needs no test. An artifact test (`tools/nx/cargo.mjs`, `ARTIFACT_TESTS`): it reads `dist/`.
+//! (`dkrt_test_support::declared_modules`), so a new one needs no test. An artifact test (`tests/artifact_*.rs`): it reads `dist/`.
 mod fixture;
 use core::cell::RefCell;
 use dkrt_abi::profiles::{DN2, DT2};

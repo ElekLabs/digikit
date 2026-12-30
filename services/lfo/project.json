@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-svc-lfo",
+  "namedInputs": {
+    "reads": [
+      "{workspaceRoot}/tests/fixtures/modules/lfo-shape/module.toml",
+      "{workspaceRoot}/tests/fixtures/modules/lfo-shape/src/**/*",
+      "{workspaceRoot}/tests/fixtures/modules/lfo-shape/build/gen/module_ids.h"
+    ]
+  }
+}

@@ -16,6 +16,7 @@ const BOOT = byTestId('boot-screen');
 const CONTENT: Record<string, string> = {
   Device: '[data-testid="device-stage"]',
   DSP: 'main[aria-label="DSP quality"]',
+  Explore: 'section[aria-label="Explore firmware"]',
   Transfer: 'section[aria-label="Transfer"]',
   Files: 'section[aria-label="Files"]',
   Firmware: 'section[aria-label="Firmware"]',

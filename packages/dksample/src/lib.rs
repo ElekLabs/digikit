@@ -21,7 +21,7 @@ pub use native::{
 pub use slot::{
     SLOT_HEADER_SIZE, SLOT_NAME_MAX, SlotError, SlotFormat, SlotSample, slot_name, wav_to_slot,
 };
-pub use wav::{NativeInfo, NativeSample, WavError, WavLimits, wav_to_native};
+pub use wav::{NativeInfo, NativeSample, WavError, WavLimits, read_wav, wav_to_native};
 
 use std::cell::RefCell;
 

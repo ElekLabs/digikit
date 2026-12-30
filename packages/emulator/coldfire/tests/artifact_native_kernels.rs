@@ -207,7 +207,7 @@ impl Bus for Flat {
 }
 
 /// The kernel's own speed-up: the same call, many times, on flat memory, interpreter and kernel interleaved, best of several rounds.
-/// `cargo test -p coldfire --release --test native_kernels -- --ignored --nocapture`
+/// `cargo test -p coldfire --release --test artifact_native_kernels -- --ignored --nocapture`
 #[test]
 #[ignore = "timing"]
 fn kernel_speed_against_the_interpreter() {
