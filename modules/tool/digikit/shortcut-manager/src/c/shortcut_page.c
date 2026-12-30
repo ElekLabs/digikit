@@ -131,9 +131,9 @@ static int read_list(shortcut_page *p)
 static void confirm_stock(shortcut_page *p)
 {
     char title[32];
-    line_text t = line_text_make(title, sizeof title);
-    line_text_add(&t, "USED BY ");
-    line_text_add(&t, p->chord.stock_name);
+    dk_line_text t = dk_line_text_make(title, sizeof title);
+    dk_line_text_add(&t, "USED BY ");
+    dk_line_text_add(&t, p->chord.stock_name);
     p->mode = SHORTCUT_CONFIRMING;
     if (p->fx->confirm(title, "USE ANYWAY?", p->opening) != 0) {
         /* another dialog is open: no answer comes, the keys are dropped */
@@ -295,11 +295,11 @@ void shortcut_page_row(const shortcut_page *p, uint32_t row, shortcuts_screen_ro
 {
     uint32_t first = 0;
     if (p->mode == SHORTCUT_CHOOSING) {
-        line_text name = line_text_make(out->name, sizeof out->name);
-        line_text_make(out->keys, sizeof out->keys);
+        dk_line_text name = dk_line_text_make(out->name, sizeof out->name);
+        dk_line_text_make(out->keys, sizeof out->keys);
         out->mark = 0;
         if (row < SCOPES)
-            line_text_add(&name, scopes[row].name);
+            dk_line_text_add(&name, scopes[row].name);
     } else if (p->level == SHORTCUT_MODULES) {
         shortcut_list_module_row(&p->list, row, out);
     } else {
@@ -310,18 +310,18 @@ void shortcut_page_row(const shortcut_page *p, uint32_t row, shortcuts_screen_ro
 
 void shortcut_page_title(const shortcut_page *p, char *out)
 {
-    line_text t = line_text_make(out, SHORTCUT_LINE_BYTES);
+    dk_line_text t = dk_line_text_make(out, SHORTCUT_LINE_BYTES);
     uint32_t first = 0;
     if (p->mode == SHORTCUT_CHOOSING) {
-        line_text_add(&t, "SAVE ");
+        dk_line_text_add(&t, "SAVE ");
         key_text_add(&t, p->list.device, p->chord.hold, p->chord.press, p->chord.press_count);
-        line_text_add(&t, " FOR");
+        dk_line_text_add(&t, " FOR");
         return;
     }
-    line_text_add(&t, "SHORTCUTS");
+    dk_line_text_add(&t, "SHORTCUTS");
     if (p->level == SHORTCUT_ACTIONS && open_span(p, &first)) {
-        line_text_add(&t, " > ");
-        line_text_add(&t, p->list.entry[first].module_name);
+        dk_line_text_add(&t, " > ");
+        dk_line_text_add(&t, p->list.entry[first].module_name);
     }
 }
 
@@ -343,21 +343,21 @@ static const char *reason(uint32_t refusal)
 
 void shortcut_page_note(const shortcut_page *p, char *out)
 {
-    line_text t = line_text_make(out, SHORTCUT_LINE_BYTES);
+    dk_line_text t = dk_line_text_make(out, SHORTCUT_LINE_BYTES);
     if (p->mode == SHORTCUT_CAPTURING) {
-        line_text_add(&t, "PRESS THE NEW KEYS  NO CANCELS");
+        dk_line_text_add(&t, "PRESS THE NEW KEYS  NO CANCELS");
     } else if (p->mode == SHORTCUT_REFUSED) {
-        line_text_add(&t, "NOTHING CHANGED");
+        dk_line_text_add(&t, "NOTHING CHANGED");
     } else if (p->mode == SHORTCUT_SAVE_PROJECT) {
-        line_text_add(&t, "SAVE THE PROJECT TO KEEP IT");
+        dk_line_text_add(&t, "SAVE THE PROJECT TO KEEP IT");
     } else if (p->mode == SHORTCUT_NOT_SAVED) {
         /* the one change that is half made: every project has the new keys, and this one keeps its own */
         const uint32_t refusal = save_refusal(p->why);
         if (refusal == SAVE_REFUSAL_NOT_IN_THIS_PROJECT) {
-            line_text_add(&t, "SAVED, NOT IN THIS PROJECT");
+            dk_line_text_add(&t, "SAVED, NOT IN THIS PROJECT");
         } else {
-            line_text_add(&t, "NOT SAVED: ");
-            line_text_add(&t, reason(refusal));
+            dk_line_text_add(&t, "NOT SAVED: ");
+            dk_line_text_add(&t, reason(refusal));
         }
     }
 }
