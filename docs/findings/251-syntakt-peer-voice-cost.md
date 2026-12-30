@@ -4,7 +4,8 @@ Marks: **[D]** measured or read once, **[O]** open. Nothing is **[V]**. Instruct
 
 ## The budget
 
-- **[D]** The stock frame handler runs about 89,690 instructions a frame with a SHOT track loaded ([finding 197](197-syntakt-peer-voice-pre-amp.md)); the core runs about 126,600 between two frames in the emulator's clock model ([finding 171](171-syntakt-peer-headroom.md)).
+- **[D]** The stock frame handler runs 86,217 instructions a frame with nothing playing; the core runs about 126,600 between two frames in the emulator's clock model ([finding 171](171-syntakt-peer-headroom.md)). That leaves about 40,000. A frame with a SHOT note playing measured 89,690 ([finding 197](197-syntakt-peer-voice-pre-amp.md)).
+- **[D]** One SHOT voice with the flashed host's part was about 7,400 instructions a block and is about 3,970; eight voices went from about 59,000 to 32,000 (8 x one voice, not measured with eight).
 - **[O]** The real clock of the peer is not known, so the free part is not known. `voice_budget = 8000` of `devices/syntakt.toml` is provisional.
 
 ## Instructions of one voice for one block of 32 frames
