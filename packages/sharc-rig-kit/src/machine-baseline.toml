@@ -126,6 +126,25 @@ start = 256
 end = 318 # Frames 126 to 156: longer than one output step at this note, and crossed by most reads.
 play = 0x200
 
+# A reader that copies a short loop out cannot copy this one: every read behind its seam takes frames of its own.
+[[sample.runs]]
+name = "pitched-long-loop-far-up"
+note = 108
+blocks = 40
+start = 256 # Frames 126 to 378: a loop of 252 frames.
+end = 768
+play = 0x200
+pitch_bound = "max"
+
+# A loop as long as one output step wraps at every output, so the cursor is walked output by output.
+[[sample.runs]]
+name = "pitched-loop-of-one-step"
+note = 96
+blocks = 20
+start = 32512 # START at END: the shortest piece, the last 8 frames; note 96 steps 8 frames an output.
+end = 32512
+play = 0x200
+
 [[sample.runs]]
 name = "bend-from-the-original-pitch"
 note = 60

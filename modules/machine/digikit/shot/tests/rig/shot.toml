@@ -1320,7 +1320,7 @@ planes = "ref/pcm-1-2.i16"
 
 
 [[case.step]]
-# the dearest the reader meets: a loop of 30 frames crossed by most reads, four octaves up
+# a dear block of the reader: a loop of 30 frames crossed by most reads, four octaves up
 note = 108
 vel = 100
 params = { smp = 0, start = 27636, end = 32512, play = 512, pitch = 16384 }
@@ -1329,13 +1329,13 @@ blocks = 4
 [[case.check]]
 kind = "instructions"
 of = "first"
-max = 8050
+max = 5813
 
 [[case.check]]
 # the voice cost that module.toml claims for the device
 kind = "instructions"
 of = "steady"
-max = 7360
+max = "claim"
 
 
 [[case]]
@@ -1355,7 +1355,7 @@ planes = "ref/pcm-1-2.i16"
 
 
 [[case.step]]
-# the dearest the reader meets: a loop of 30 frames crossed by most reads, four octaves up
+# a dear block of the reader: a loop of 30 frames crossed by most reads, four octaves up
 note = 108
 vel = 100
 params = { smp = 0, start = 27636, end = 32512, play = 512, pitch = 16384 }
@@ -1365,13 +1365,13 @@ blocks = 4
 [[case.check]]
 kind = "instructions"
 of = "steady"
-max = 8679
+max = 6442
 
 [[case.check]]
 # the last block: the voice cost that module.toml claims for the device
 kind = "instructions"
 of = "idle"
-max = 7604
+max = "claim"
 
 
 [[case]]

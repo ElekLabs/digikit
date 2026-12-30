@@ -10,23 +10,15 @@
 // _dk_sinc6_window (private entry: CALL, returns with RTS): R4 = first frame, R2 = frames (1 to DK_SINC6_WINDOW_FRAMES: 512 bytes of static data),
 //   R12, R6 the piece [lo, hi); R11, R13, R3 as above; _dk_sinc6_base_l, _r = the byte addresses of frame 0 of the planes.
 //   Returns I1, I3 = the addresses at which frame k of the signal would lie, so that the reads take them as planes.
-// Clobbers R0-R2, R4, I0, I4, I5, M4. Reads no frame outside [lo, hi). M5 = 0, M6 = 1.
-// Instructions: about 30, and 4 a frame.
+// Clobbers R0-R2, R4, S0, I0, I4, I5, M4. Reads no frame outside [lo, hi). SIMD off on return. M5 = 0, M6 = 1.
+// Instructions: about 30, and 2 a frame (4 a held one).
 
 #ifndef DK_SAMPLE_SINC6_WINDOW_INC
 #define DK_SAMPLE_SINC6_WINDOW_INC
 
-// A run of reads takes a window of up to DK_SINC6_RUN_FRAMES; a whole loop may fill all of it.
-#define DK_SINC6_RUN_FRAMES 128
 #define DK_SINC6_WINDOW_FRAMES 256
 
-// R0 frames (at least 1) from the two source planes at I0, I3 (M4 = the step: 1, or 0 to repeat a frame) to I4, I5.
-#define DK_SINC6_WINDOW_COPY(END_LABEL) \
-    LCNTR = R0, DO END_LABEL UNTIL LCE; \
-        R1 = DM(I0, M4) (SWSE); \
-        R0 = DM(I3, M4) (SWSE); \
-        DM(I4, M6) = R1 (SW); \
-END_LABEL: DM(I5, M6) = R0 (SW)
+#include "dsp/util/simd.inc"
 
 .SECTION/PM seg_pmco;
 _dk_sinc6_window:
@@ -43,6 +35,7 @@ _dk_sinc6_window:
     R2 = R2 - R0;
     R4 = PASS R12;
     CALL _dk_sinc6_window_repeat;
+    R4 = PASS R12;
     JUMP _dk_sinc6_window_ahead;
 _dk_sinc6_window_behind:
     R4 = R4 + R13;                       // a whole loop further on
@@ -94,9 +87,8 @@ _dk_sinc6_window_again:
     R0 = I5;
     R0 = R0 - R1;
     I3 = R0;
-    M4 = 1;
     R0 = PASS R2;
-    DK_SINC6_WINDOW_COPY(_dk_sinc6_window_again_end);
+    CALL _dk_sinc6_window_copy;
     JUMP _dk_sinc6_window_done;
 _dk_sinc6_window_tail:
     R0 = PASS R2;
@@ -112,15 +104,48 @@ _dk_sinc6_window_done:
     I3 = R1;
     RTS;
 
-// R0 frames of the planes from frame R4 on (_frames), or frame R4 R0 times (_repeat).
-_dk_sinc6_window_repeat:
-    M4 = 0;
-    JUMP _dk_sinc6_window_copy;
+// R0 frames of the planes from frame R4 on (_frames), or frame R4 R0 times (_repeat, which clobbers R4).
 _dk_sinc6_window_frames:
-    M4 = 1;
-_dk_sinc6_window_copy:
     R0 = PASS R0;
     IF LE RTS;
+    CALL _dk_sinc6_window_from_frame;
+// R0 frames (at least 1) from I0, I3 to I4, I5. Under SIMD (dsp/util/simd.inc) one short-word load or store moves two
+// neighbouring frames of a plane; an odd last frame goes alone, so no frame past the count is read.
+_dk_sinc6_window_copy:
+    R1 = 1;
+    R1 = R0 AND R1;
+    R0 = LSHIFT R0 BY -1;
+    R0 = PASS R0;                        // a shift sets SZ, not the flag EQ reads
+    IF EQ JUMP _dk_sinc6_window_odd;
+    M4 = 2;
+    DK_SIMD_ON;
+    LCNTR = R0, DO _dk_sinc6_window_pairs_end UNTIL LCE;
+        R0 = DM(I0, M4) (SWSE);
+        DM(I4, M4) = R0 (SW);
+        R0 = DM(I3, M4) (SWSE);
+_dk_sinc6_window_pairs_end: DM(I5, M4) = R0 (SW);
+    DK_SIMD_OFF;
+    NOP;
+_dk_sinc6_window_odd:
+    R1 = PASS R1;
+    IF EQ RTS;
+    R0 = DM(I0, M6) (SWSE);
+    DM(I4, M6) = R0 (SW);
+    R0 = DM(I3, M6) (SWSE);
+    DM(I5, M6) = R0 (SW);
+    RTS;
+_dk_sinc6_window_repeat:
+    R0 = PASS R0;
+    IF LE RTS;
+    CALL _dk_sinc6_window_from_frame;
+    R1 = DM(M5, I0) (SWSE);              // the one frame of each plane
+    R4 = DM(M5, I3) (SWSE);
+    LCNTR = R0, DO _dk_sinc6_window_repeat_end UNTIL LCE;
+        DM(I4, M6) = R1 (SW);
+_dk_sinc6_window_repeat_end: DM(I5, M6) = R4 (SW);
+    RTS;
+// I0, I3 = frame R4 of the planes. R1 clobbered.
+_dk_sinc6_window_from_frame:
     R1 = DM(_dk_sinc6_base_l);
     R1 = R1 + R4;
     R1 = R1 + R4;                        // two bytes a frame
@@ -129,7 +154,6 @@ _dk_sinc6_window_copy:
     R1 = R1 + R4;
     R1 = R1 + R4;
     I3 = R1;
-    DK_SINC6_WINDOW_COPY(_dk_sinc6_window_copy_end);
     RTS;
 
 .SECTION/DM seg_dmda;

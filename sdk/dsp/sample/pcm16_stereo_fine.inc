@@ -28,8 +28,8 @@
 // Needs "dsp/contract/call.inc", "dsp/sample/pcm16.inc" and "dsp/sample/pcm16_stereo.inc" before it (the last brings
 // "dsp/sample/plane_address.inc" and "dsp/sample/cursor_wrap.inc", the two rules that the readers share).
 // SIMD (dsp/util/simd.inc) in both stages; the reader keeps the S registers for its caller.
-// Cost in instructions with the DK_CALL, stereo (mono is the same): 2,680 a block in range; 5,620 worst measured (a loop of
-// a little over 251 frames far above the sample's pitch); 3,940 for the block that fades. The linear reader: 747 in range,
+// Cost in instructions with the DK_CALL, stereo (mono is the same): 2,670 a block in range; about 4,000 worst measured (a
+// block at a seam, or a loop as long as one output step); 3,930 for the block that fades. The linear reader: 747 in range,
 // 4,336 worst.
 
 #include "dsp/filter/halfband_pair.inc"
@@ -568,7 +568,7 @@ _dk_fine_advance_left:
     // A loop longer than one step never ends: the position is the end point taken back into the loop, whole lengths at a time.
     R1 = 2;
     R4 = R15 AND R1;
-    IF EQ JUMP _dk_fine_walk;
+    IF EQ JUMP _dk_fine_search;
     R4 = R6 - R12;
     COMP(R4, R1);
     IF LT JUMP _dk_fine_walk;
@@ -586,6 +586,37 @@ _dk_fine_advance_up:
     IF GE JUMP _dk_fine_advance_store;
     R3 = R3 + R4;
     JUMP _dk_fine_advance_up;
+// A voice that does not loop, ending in this block: the positions only go one way, so the last output inside is searched
+// for by halves (five steps, whatever the output; the walk below takes each output in turn).
+_dk_fine_search:
+    R10 = ASHIFT R14 BY -16;
+    R14 = R14 AND R11;
+    R5 = R6 - 1;
+    R7 = 0;                               // the last step known to be inside (0: the cursor itself)
+    R13 = 16;
+    LCNTR = 5, DO _dk_fine_search_end UNTIL LCE;
+        R1 = R7 + R13;
+        R3 = R1 * R10 (SSI);
+        R3 = R3 + R2;
+        R0 = R1 * R14 (UUI);
+        R0 = R0 + R9;
+        R4 = LSHIFT R0 BY -16;
+        R3 = R3 + R4;
+        R4 = MAX(R3, R12);
+        R4 = MIN(R4, R5);
+        COMP(R4, R3);
+        IF EQ R7 = PASS R1;
+_dk_fine_search_end: R13 = LSHIFT R13 BY -1;
+    R7 = R7 + 1;                          // the step that leaves the piece, and the voice ends there
+    R3 = R7 * R10 (SSI);
+    R3 = R3 + R2;
+    R0 = R7 * R14 (UUI);
+    R0 = R0 + R9;
+    R4 = LSHIFT R0 BY -16;
+    R3 = R3 + R4;
+    R0 = R0 AND R11;
+    R13 = 1;
+    JUMP _dk_fine_advance_store;
 _dk_fine_walk:
     R10 = ASHIFT R14 BY -16;
     R14 = R14 AND R11;

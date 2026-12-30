@@ -522,5 +522,5 @@ _shot_note_return:
 .VAR _shot_desc3 = DK_MAX_VOICES;
 .VAR _shot_desc4 = SHOT_ST_BYTES;
 .VAR _shot_desc5 = SHOT_ST_BYTES;
-.VAR _shot_desc6 = 3;
+.VAR _shot_desc6 = 7;                    // nested calls at the deepest: render, the reader's parts down to the window's copy
 .VAR _shot_desc7 = 256;
