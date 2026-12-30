@@ -44,6 +44,9 @@
 // pays one bisection), bound 5428. A frame costs 19 instructions (14 mono-to-stereo: 4 SWSE loads, 5 FLOAT, 4 float
 // arithmetic (two of them multifunction), 3 neighbor, 1 fraction extract with the M4 move, 2 steps with the stores), each crossing about 130, a block about 145 fixed.
 // Counts are instructions, not hardware cycles or a performance claim.
+#include "dsp/sample/plane_address.inc"
+#include "dsp/sample/cursor_wrap.inc"
+
 .SECTION/PM seg_pmco;
 .GLOBAL _dk_sample_pcm16_stereo_linear;
 .GLOBAL dk_sample_pcm16_stereo_linear.;
@@ -94,17 +97,9 @@ dk_sample_pcm16_stereo_linear.:
     R2 = LSHIFT R2 BY -1;
     R13 = 0x40000000;                     // byte offset of the DDR alias
     R4 = 2;
-    R1 = R3 + R2;
-    R1 = LSHIFT R1 BY -27;                // 2 for the DDR alias window 0x10000000 to 0x17ffffff
-    R3 = LSHIFT R3 BY 2;
-    COMP(R1, R4);
-    IF EQ R3 = R3 + R13;
+    DK_PLANE_BYTE_ADDRESS(R3, R2, R4, R13, R1);
     I1 = R3;                              // left plane, byte address
-    R1 = R5 + R2;
-    R1 = LSHIFT R1 BY -27;
-    R5 = LSHIFT R5 BY 2;
-    COMP(R1, R4);
-    IF EQ R5 = R5 + R13;
+    DK_PLANE_BYTE_ADDRESS(R5, R2, R4, R13, R1);
     I3 = R5;                              // right plane, byte address
     R10 = ASHIFT R0 BY -16;               // rate high half (signed)
     R5 = LSHIFT R0 BY 16;                 // rate low half in the high half of the register
@@ -259,25 +254,7 @@ _dk_sample_pcm16s_after:
 _dk_sample_pcm16s_crossed:
     // The index left [start,end) after the last frame rendered. Loop option: wrap once by the region length.
     R0 = DM(-20, I6);
-    R1 = 2;
-    R0 = R0 AND R1;
-    IF EQ JUMP _dk_sample_pcm16s_end_voice;
-    R0 = DM(-18, I6);
-    R1 = R6 - R0;                         // region length
-    R2 = 2;
-    COMP(R1, R2);
-    IF LT JUMP _dk_sample_pcm16s_end_voice;
-    COMP(R7, R0);
-    IF LT JUMP _dk_sample_pcm16s_wrap_up;
-    R7 = R7 - R1;
-    JUMP _dk_sample_pcm16s_wrapped;
-_dk_sample_pcm16s_wrap_up:
-    R7 = R7 + R1;
-_dk_sample_pcm16s_wrapped:
-    COMP(R7, R0);
-    IF LT JUMP _dk_sample_pcm16s_end_voice;
-    COMP(R7, R6);
-    IF GE JUMP _dk_sample_pcm16s_end_voice;
+    DK_CURSOR_WRAP(R7, R0, R0 = DM(-18, I6), R0, R6, R1, R2, _dk_sample_pcm16s_wrap_up, _dk_sample_pcm16s_wrapped, _dk_sample_pcm16s_end_voice);
     R15 = DM(-19, I6);
     R15 = PASS R15;
     IF GT JUMP _dk_sample_pcm16s_seg;

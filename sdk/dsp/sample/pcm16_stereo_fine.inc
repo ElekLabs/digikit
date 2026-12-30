@@ -25,7 +25,8 @@
 // PITCH  Above +12 semitones the source has more than the output can carry and it aliases again, as the firmware's does.
 // The scratch buffers are static and shared by all voices: the reader is not re-entrant.
 //
-// Needs "dsp/contract/call.inc", "dsp/sample/pcm16.inc" and "dsp/sample/pcm16_stereo.inc" before it.
+// Needs "dsp/contract/call.inc", "dsp/sample/pcm16.inc" and "dsp/sample/pcm16_stereo.inc" before it (the last brings
+// "dsp/sample/plane_address.inc" and "dsp/sample/cursor_wrap.inc", the two rules that the readers share).
 // Cost in instructions with the DK_CALL, stereo (mono is the same): 3,760 a block in range; 5,960 worst measured (a block at an
 // end or a seam); 5,020 for the block that fades. The linear reader: 747 in range, 4,336 worst.
 
@@ -457,18 +458,10 @@ _dk_fine_placed:
     R4 = 2;
     R14 = LSHIFT R12 BY -1;
     R0 = DM(0, I0);
-    R1 = R0 + R14;
-    R1 = LSHIFT R1 BY -27;
-    R0 = LSHIFT R0 BY 2;
-    COMP(R1, R4);
-    IF EQ R0 = R0 + R13;
+    DK_PLANE_BYTE_ADDRESS(R0, R14, R4, R13, R1);
     I1 = R0;
     R0 = DM(1, I0);
-    R1 = R0 + R14;
-    R1 = LSHIFT R1 BY -27;
-    R0 = LSHIFT R0 BY 2;
-    COMP(R1, R4);
-    IF EQ R0 = R0 + R13;
+    DK_PLANE_BYTE_ADDRESS(R0, R14, R4, R13, R1);
     I3 = R0;
     RTS;
 
@@ -566,23 +559,8 @@ _dk_fine_walk_step:
     COMP(R3, R6);
     IF LT JUMP _dk_fine_walk_next;
 _dk_fine_walk_out:
-    R1 = 2;
-    R2 = R15 AND R1;
-    IF EQ JUMP _dk_fine_walk_done;
-    R2 = R6 - R12;
-    COMP(R2, R1);
-    IF LT JUMP _dk_fine_walk_done;
-    COMP(R3, R12);
-    IF LT JUMP _dk_fine_walk_wrap_up;
-    R3 = R3 - R2;
-    JUMP _dk_fine_walk_wrapped;
-_dk_fine_walk_wrap_up:
-    R3 = R3 + R2;
-_dk_fine_walk_wrapped:
-    COMP(R3, R12);
-    IF LT JUMP _dk_fine_walk_done;
-    COMP(R3, R6);
-    IF GE JUMP _dk_fine_walk_done;
+    R2 = PASS R15;
+    DK_CURSOR_WRAP(R3, R2, R12 = PASS R12, R12, R6, R4, R1, _dk_fine_walk_wrap_up, _dk_fine_walk_wrapped, _dk_fine_walk_done);
 _dk_fine_walk_next:
     R1 = 32;
     COMP(R7, R1);
