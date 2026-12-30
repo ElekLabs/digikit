@@ -1392,10 +1392,11 @@ stamp. A top-level `package.toml` lists id, version, author, type and the SHA-25
 A `.dkmod` holds no SDK code: it builds against the SDK of the machine that imports it (the packer links the SDK components the module calls). Build it again after an SDK update.
 
 An export is no backup: it does not hold the module's tests. Keep the module folder under version control. An imported module builds and packs; `module:check`
-runs its conformance suite and packs it, and has no tests of its own to run. `README.md` and `project.json` can name test files that are not there.
+runs its conformance suite and packs it, and has no tests of its own to run. A module imported under the repository's `modules/` still declares
+test targets in its `project.json` for files that are not there; `README.md` can name them too.
 
 `import` checks every hash. It refuses extra or missing files, the author `core`, the type `framework` and an id that is already known. `--replace`
-allows a known id. Without `--dir` it uses the first folder of `PATCHKIT_MODULES`. After an import, run `module:check` before you trust the code.
+allows a known id and replaces the module's folder, but keeps its `tests/` (a package made with tests in it replaces them). Without `--dir` it uses the first folder of `PATCHKIT_MODULES`. After an import, run `module:check` before you trust the code.
 
 ## 12. Logging
 
