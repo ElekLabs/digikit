@@ -99,6 +99,27 @@ impl Firmware for FakeFirmware {
 }
 
 impl Host for FakeFirmware {
+    fn word(&self) -> &'static ControlWord {
+        self.word
+    }
+
+    fn key_routine(&self) -> u32 {
+        0x4000_1000
+    }
+
+    fn next_parameter(&self, p: &mut TargetId) -> bool {
+        let all = self.parameters.borrow();
+        let next = match all.iter().position(|id| id == p) {
+            Some(at) => at + 1,
+            None => 0,
+        };
+        let Some(id) = all.get(next) else {
+            return false;
+        };
+        *p = *id;
+        true
+    }
+
     fn mappings(&self) -> &'static Mappings {
         self.mappings
     }
@@ -119,20 +140,12 @@ pub const KEYS: KeyIds = KeyIds {
 };
 
 impl Panel for FakeFirmware {
-    fn word(&self) -> &'static ControlWord {
-        self.word
-    }
-
     fn now(&self) -> u32 {
         self.now.get()
     }
 
     fn keys<C: CoreApi>(&self, _: &C) -> Option<KeyIds> {
         Some(KEYS)
-    }
-
-    fn key_routine(&self) -> u32 {
-        0x4000_1000
     }
 
     fn open_page<C: CoreApi>(&self, _: &C) -> Option<usize> {
@@ -145,19 +158,6 @@ impl Panel for FakeFirmware {
 
     fn page_code(&self, _: usize, knob: u32) -> u32 {
         self.codes.borrow()[knob as usize]
-    }
-
-    fn next_parameter(&self, p: &mut TargetId) -> bool {
-        let all = self.parameters.borrow();
-        let next = match all.iter().position(|id| id == p) {
-            Some(at) => at + 1,
-            None => 0,
-        };
-        let Some(id) = all.get(next) else {
-            return false;
-        };
-        *p = *id;
-        true
     }
 
     fn light<C: CoreApi>(&self, _: &C, ticks: u32) {

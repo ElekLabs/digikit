@@ -1,20 +1,20 @@
 //! [`Panel`] over the firmware: what LEARN reads of the device's front. The externs are aliases of `[object.externs]` of `module.toml` and imports of the runtime.
 use crate::device::DevicePanel;
-use crate::firmware::{Fw, WORD};
-use crate::hooks::dk_midi_key;
-use dkrt_svc_midi::control_word::ControlWord;
+use crate::firmware::Fw;
 use dkrt_svc_midi::held_keys::KeyIds;
 use dkrt_svc_midi::panel::Panel;
-use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
+#[cfg(target_arch = "m68k")]
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
+#[cfg(target_arch = "m68k")]
+#[cfg(target_arch = "m68k")]
+use dkfw::view::ParameterPageView;
 #[cfg(target_arch = "m68k")]
 use dkrt_view_stack::{view_under, DdrWords};
 
 #[cfg(target_arch = "m68k")]
 extern "C" {
     fn dk_time_blocks() -> u32;
-    fn dk_param_next(p: *mut TargetId) -> i32;
     fn midi_brain() -> u32;
     /// The vtables of `HelpBubbleView` and `ParameterPageView`.
     static midi_cover_vptr: u8;
@@ -25,17 +25,11 @@ extern "C" {
 
 /// The value of the pulse: the palette entry that lights NO (finding 247).
 const LIT: u32 = 0x71;
-/// A parameter page: the word of its track reference, and the slot of its vtable that gives the code of a knob (finding 250).
-#[cfg(target_arch = "m68k")]
-const VIEW_TRACK_REF: usize = 0x74;
+/// The slot of a parameter page's vtable that gives the code of a knob (finding 250).
 #[cfg(target_arch = "m68k")]
 const VT_CODE: usize = 47;
 
 impl Panel for Fw {
-    fn word(&self) -> &'static ControlWord {
-        &WORD
-    }
-
     fn now(&self) -> u32 {
         #[cfg(target_arch = "m68k")]
         // SAFETY: reads one word
@@ -51,10 +45,6 @@ impl Panel for Fw {
             first_push: d.first_push,
             no: d.no_key,
         })
-    }
-
-    fn key_routine(&self) -> u32 {
-        DevAddr::of_code(dk_midi_key as *const ()).get()
     }
 
     fn open_page<C: CoreApi>(&self, core: &C) -> Option<usize> {
@@ -86,7 +76,7 @@ impl Panel for Fw {
         // SAFETY: `page` is a parameter page view that `open_page` gave in this call
         unsafe {
             midi_view_track(core::ptr::read_volatile(
-                (page + VIEW_TRACK_REF) as *const u32,
+                (page + core::mem::offset_of!(ParameterPageView, track_ref)) as *const u32,
             ))
         }
         #[cfg(not(target_arch = "m68k"))]
@@ -109,19 +99,6 @@ impl Panel for Fw {
         {
             let _ = (page, knob);
             0
-        }
-    }
-
-    fn next_parameter(&self, p: &mut TargetId) -> bool {
-        #[cfg(target_arch = "m68k")]
-        // SAFETY: the UI task
-        unsafe {
-            dk_param_next(p) == 0
-        }
-        #[cfg(not(target_arch = "m68k"))]
-        {
-            let _ = p;
-            false
         }
     }
 

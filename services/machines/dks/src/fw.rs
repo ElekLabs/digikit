@@ -3,7 +3,7 @@
 //! resolves), and the entries that use it: the page's key and turn (called by the hooks) and the tick that runs a click. A host build has no firmware, so the calls are no-ops with the neutral answer there.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
-use dkrt_svc_machines::controls::click_queue::{Click, ClickQueue};
+use dkrt_svc_machines::controls::click_queue::Click;
 use dkrt_svc_machines::controls::held_keys::HeldKeys;
 use dkrt_svc_machines::controls::knob_turns;
 use dkrt_svc_machines::controls::row_gate::RowGate;
@@ -127,7 +127,7 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
             enc.map(|enc| {
                 (
                     fw.param_code(view as usize, enc),
-                    fw.view_track(ClickQueue::track_ref(view)),
+                    fw.view_track(crate::native::track_ref(view)),
                 )
             })
         },
@@ -200,7 +200,7 @@ pub unsafe fn row_turn<F: Fw>(
             if !has {
                 return None;
             }
-            let track = fw.view_track(ClickQueue::track_ref(view));
+            let track = fw.view_track(crate::native::track_ref(view));
             let gate = RowGate::of(&ImportCore, &fw, track);
             if gate == RowGate::Stock {
                 return None;

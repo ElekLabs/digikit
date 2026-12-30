@@ -1,5 +1,3 @@
-mod learn;
-
 use super::calls::{Row, ABSENT, ANY_SLOT, UNKNOWN, WORKS};
 use super::*;
 use crate::fake::FakeFirmware;
@@ -341,4 +339,29 @@ fn a_call_in_flight_keeps_the_service_and_its_module_knobs_still_die() {
     assert_eq!(codes(&midi), NONE);
     midi.host.calls.end();
     assert_eq!(Provider::<FakeCore>::let_go(&mut midi, &core), Step::Done);
+}
+
+#[test]
+fn the_owner_made_in_place_is_the_owner_that_new_makes() {
+    let mut slot = core::mem::MaybeUninit::<Midi<FakeFirmware>>::uninit();
+    // SAFETY: bytes of a slot that holds nothing: what was there before does not count
+    unsafe { slot.as_mut_ptr().write_bytes(0xff, 1) };
+    let made = Midi::new_in(FakeFirmware::default(), &mut slot);
+    // every field by name: a new one does not compile until it is compared here
+    let Midi {
+        host: _,
+        stored,
+        revision,
+        serial,
+        machines,
+        stale,
+        learn,
+        keys,
+    } = Midi::new(FakeFirmware::default());
+    assert_eq!(
+        (made.stored, made.revision, made.serial, made.machines),
+        (stored, revision, serial, machines)
+    );
+    assert_eq!(made.stale, stale);
+    assert_eq!((&made.learn, &made.keys), (&learn, &keys));
 }

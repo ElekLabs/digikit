@@ -313,6 +313,7 @@ dependencies = [
 name = "dkrt-svc-midi-dks"
 version = "0.1.0"
 dependencies = [
+ "dkfw",
  "dkrt-sdk",
  "dkrt-svc-midi",
  "dkrt-svc-rows",

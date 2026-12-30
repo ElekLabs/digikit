@@ -85,12 +85,7 @@ const OTHER: u32 = 0x400;
 /// A stack of views of these classes from the top down. `SUBPAGE` derives from a class that derives from `PAGE`.
 fn pages(classes: &[u32]) -> Memory {
     let mut m = Memory::default();
-    for (vtable, info) in [
-        (COVER, 0x10),
-        (PAGE, 0x20),
-        (SUBPAGE, 0x30),
-        (OTHER, 0x40),
-    ] {
+    for (vtable, info) in [(COVER, 0x10), (PAGE, 0x20), (SUBPAGE, 0x30), (OTHER, 0x40)] {
         m.0.insert(vtable - 4, info);
     }
     m.0.insert(0x30 + 8, 0x50);
@@ -130,4 +125,12 @@ fn anything_over_the_cover_means_none() {
     assert_eq!(under(&[]), 0);
     assert_eq!(under(&[COVER, OTHER]), 0, "no page at all");
     assert_eq!(view_under(0, &pages(&[COVER, PAGE]), COVER, PAGE), 0);
+}
+
+#[test]
+fn a_list_that_runs_in_a_circle_ends() {
+    let mut m = pages(&[COVER, OTHER, OTHER]);
+    // the third node leads back to the second: the sentinel is never reached again
+    m.0.insert(0x2200 + PREV, 0x2100);
+    assert_eq!(view_under(BRAIN, &m, COVER, PAGE), 0);
 }
