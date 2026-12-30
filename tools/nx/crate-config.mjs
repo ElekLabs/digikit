@@ -29,9 +29,8 @@ const crateAt = (workspaceRoot, dir) => {
     name: read(workspaceRoot, join(dir, 'Cargo.toml')).package.name,
     dir,
     config,
-    /** Whether the plugin gives it `rust-tests`: it has tests, does not refuse the target and has no command of its own. */
-    hasTests: () =>
-      !config.tags?.includes('no-rust-tests') && !tests.options?.command && hasRustTests(workspaceRoot, dir),
+    /** Whether the plugin gives it `rust-tests`: it has tests and no command of its own. */
+    hasTests: () => !tests.options?.command && hasRustTests(workspaceRoot, dir),
     cached: tests.cache !== false,
     clippyCached: config.targets?.['rust-clippy']?.cache !== false,
     // only the library tests are cached; `tests/*.rs` and the binaries' tests are `rust-tests-integration`

@@ -1368,14 +1368,12 @@ tests. A new crate needs no edit in `tools/nx`. What differs is said in the crat
 | needs packs for those tests | `targets.rust-tests.metadata.packs` (`kind` of module, `also` extra projects) |
 | builds tests with features, or links the generated core | `targets.rust-tests.metadata.features`, `.gen` |
 | caches only its library tests | `targets.rust-tests.metadata.lib` (patchkit; `tests/*.rs` is then `rust-tests-integration`) |
-| must not get `rust-tests` | the tag `no-rust-tests` |
 | has any other target (`cli`, `check-wasm`, daemons) | the target itself |
 
 Tests are cached by default, and `tools/nx/cargo-depfiles.mjs` proves only what the compiler reads. A test that reads firmware
 or `out/` when it runs is named `stock_*` or `artifact_*`, or its crate says `"cache": false`.
 
-Today only `dkstories` carries `no-rust-tests` although it holds tests: two of its player tests fail, and only its canvas
-conformance case runs (`canvas-contract:test-host-c`). Cached tests run
+Cached tests run
 `rustup run <mise rust> cargo nextest run -p NAME --release --locked --offline --target-dir dist/cargo-tests`.
 patchkit's library tests read the module library, ports, devices and toolchain pins at run time, so those files are inputs, and
 they read no firmware or `out/` data. `patchkit:rust-tests-integration` (cached, `DIGI_REQUIRE_TOOLCHAINS=1`, "Cached integration
