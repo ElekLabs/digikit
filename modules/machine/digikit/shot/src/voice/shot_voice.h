@@ -51,6 +51,14 @@ const int16_t *shot_host_pcm(uint32_t base);
 #define SHOT_PCM(base) shot_host_pcm(base)
 #endif
 
+/* The cursor rate that the peer voice holds, with what it was computed from. `rate` 0: none. */
+typedef struct shot_rate {
+    int32_t pitch; /* dk_voice_in.pitch */
+    int32_t knob;  /* the PITCH word */
+    uint32_t hz;   /* the rate of the sample */
+    uint32_t rate; /* Q16.16 */
+} shot_rate;
+
 /* The state of a peer voice. Everything before `pool` is cleared at note-on; the pool records are written by the host and stay. */
 typedef struct shot_state {
     uint32_t token; /* the token of the record at note-on; 0: nothing to play */
@@ -60,6 +68,7 @@ typedef struct shot_state {
     uint32_t frac; /* ... and fraction, 0 .. 65535 */
     uint32_t
         playhead; /* the word the voice host hands to the page (<dk/host/playhead.h>): the cursor while the voice sounds, else 0 */
+    shot_rate held; /* cleared at note-on, so the first block computes it */
     dk_sample_pool_entry pool[SHOT_POOL_ENTRIES];
 } shot_state;
 
