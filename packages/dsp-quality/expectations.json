@@ -1,0 +1,75 @@
+{
+  "expectations": [
+    { "id": "conformance", "test": "conformance", "level": "Safe", "atMost": 0, "limit": "0 failed cases" },
+    {
+      "id": "clipping",
+      "test": "module-check",
+      "check": "Clipping",
+      "level": "Clean",
+      "atMost": 0,
+      "limit": "0 samples"
+    },
+    {
+      "id": "dc",
+      "test": "module-check",
+      "check": "DC",
+      "level": "Clean",
+      "atMost": -50,
+      "limit": "-50 dBFS",
+      "minShare": 0.1
+    },
+    { "id": "tail", "test": "module-check", "check": "Tail", "level": "Clean", "atMost": 5, "limit": "5 s" },
+    {
+      "id": "stability",
+      "test": "module-check",
+      "check": "Stability",
+      "level": "Clean",
+      "atMost": 6,
+      "limit": "+6 dB"
+    },
+    {
+      "id": "stereo",
+      "test": "module-check",
+      "check": "Stereo",
+      "level": "Clean",
+      "atMost": 3,
+      "limit": "+3 dB crossfeed"
+    },
+    {
+      "id": "correlation",
+      "test": "module-check",
+      "check": "Correlation",
+      "level": "Clean",
+      "atLeast": -0.5,
+      "limit": "-0.50"
+    },
+    {
+      "id": "dropout",
+      "test": "knob-movement",
+      "check": "Dropout",
+      "level": "Clean",
+      "atLeast": -20,
+      "limit": "-20 dB"
+    },
+    {
+      "id": "click",
+      "test": "knob-movement",
+      "check": "Click",
+      "level": "Smooth",
+      "atMost": -30,
+      "limit": "-30 dB",
+      "provisional": true,
+      "noReference": ["START", "END", "LOOP"]
+    },
+    {
+      "id": "zipper",
+      "test": "knob-movement",
+      "check": "Zipper",
+      "level": "Smooth",
+      "atMost": -60,
+      "limit": "-60 dB",
+      "provisional": true,
+      "noReference": ["START", "END", "LOOP"]
+    }
+  ]
+}

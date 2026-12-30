@@ -4,9 +4,9 @@ import { DOCK_MIN_PX } from './dock-core';
 import { TABS, type InspectorTab } from './inspector-core';
 
 /** What a side of the dock can show. */
-export type Instrument = 'MIDI' | 'Scope' | 'Spectrum' | 'Performance' | 'Log';
-/** The order of the tabs. MIDI is first: a split or a move takes the neighbour after the tab, else before, so the others keep theirs. */
-export const INSTRUMENTS: readonly Instrument[] = ['MIDI', 'Scope', 'Spectrum', 'Performance', 'Log'];
+export type Instrument = 'Test result' | 'MIDI' | 'Scope' | 'Spectrum' | 'Performance' | 'Log';
+/** The order of the tabs. `Test result` (shown only with an open failure) and MIDI come first: a split or a move takes the neighbour after the tab, else before, so the others keep theirs. */
+export const INSTRUMENTS: readonly Instrument[] = ['Test result', 'MIDI', 'Scope', 'Spectrum', 'Performance', 'Log'];
 
 export const LAYOUT_VERSION = 2;
 /** Below this window width the inspector starts folded (it would take a quarter of the window). */
@@ -62,7 +62,8 @@ function arrange(sides: readonly { tabs: readonly unknown[]; active?: unknown }[
     .filter(({ own }) => own.length > 0)
     .map(({ own, active }) => {
       const tabs = INSTRUMENTS.filter((i) => own.includes(i));
-      return { tabs, active: tabs.find((i) => i === active) ?? tabs[0]! };
+      // without a choice a side shows an instrument of its own, not the one that waits for a selection
+      return { tabs, active: tabs.find((i) => i === active) ?? tabs.find((i) => i !== 'Test result') ?? tabs[0]! };
     });
 }
 

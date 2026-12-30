@@ -36,3 +36,29 @@ export type DspQualityProgress =
   | { type: 'blockProgress'; id: string; completed: number; total: number }
   | { type: 'checkFinished'; id: string; index: number; check: RigCheckResult }
   | { type: 'caseFinished'; id: string; result: RigCaseResult };
+
+export interface DspBaselineProgress {
+  module: string;
+  device: string;
+  stage: string;
+  done: number;
+  total: number;
+}
+
+/** The DSP baseline of modules. A result is the JSON of `dk.dsp-baseline/1`. */
+export interface DspBaselineHost {
+  /** The last stored result of the module; `outdated` when the module's sources changed since. */
+  load(module: string): Promise<{ json: string; outdated: boolean } | null>;
+  /** Rejects with `cancelled` after `cancel`. */
+  run(module: string, quick: boolean, onProgress: (progress: DspBaselineProgress) => void): Promise<string>;
+  cancel(): Promise<void>;
+  /** A result file the user chooses, with its file name; null when the dialog is cancelled. */
+  open(): Promise<{ name: string; json: string } | null>;
+  /** Saves a result as a file; the path, or null when the dialog is cancelled. */
+  export(
+    json: string,
+    format: 'html' | 'json',
+    look: { theme: string; palette: string },
+    name: string,
+  ): Promise<string | null>;
+}

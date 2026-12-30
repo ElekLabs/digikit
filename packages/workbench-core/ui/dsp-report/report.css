@@ -1,0 +1,256 @@
+.dr-report {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.dr-report :is(h2, h3, p, ul, figure) {
+  margin: 0;
+}
+.dr-report h2 {
+  font-size: 18px;
+}
+.dr-report h3 {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.dr-report small,
+.dr-head small {
+  color: var(--ink-3);
+}
+.dr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.dr-status {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dr-pass {
+  color: var(--ok);
+}
+.dr-fail {
+  color: var(--bad);
+}
+.dr-notJudged {
+  color: var(--warn);
+}
+.dr-stepped,
+.dr-pitch,
+.dr-exempt,
+.dr-notDeclared,
+.dr-info {
+  color: var(--ink-3);
+}
+.dr-provisional {
+  color: var(--warn) !important;
+}
+
+.dr-verdict {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.dr-verdict.failed {
+  border: 2px solid var(--bad);
+}
+.dr-reached {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-size: 16px;
+}
+.dr-reached strong {
+  font-size: 24px;
+}
+.dr-reached .dr-fail {
+  font-weight: 700;
+}
+.dr-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 10px 0 0;
+  list-style: none;
+}
+.dr-level {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-left: 4px solid var(--line-2);
+  background: var(--panel-2);
+}
+.dr-edge-pass {
+  border-color: var(--ok);
+}
+.dr-edge-fail {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+}
+.dr-edge-notJudged {
+  border-color: var(--warn);
+}
+
+.dr-failures,
+.dr-checks {
+  padding: 0;
+  list-style: none;
+}
+.dr-failures button {
+  display: grid;
+  grid-template-columns: 90px minmax(200px, 1.4fr) minmax(80px, 0.6fr) 1fr;
+  gap: 4px 12px;
+  align-items: baseline;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-left: 4px solid var(--bad);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dr-failures button[aria-expanded='true'] {
+  background: var(--bad-bg);
+}
+.dr-what {
+  font-weight: 700;
+}
+.dr-checks li {
+  display: grid;
+  grid-template-columns: 110px minmax(100px, 0.6fr) 1fr 1fr;
+  gap: 4px 12px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dr-scroll {
+  overflow-x: auto;
+}
+.dr-matrix {
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+.dr-matrix th {
+  padding: 3px 8px;
+  text-align: left;
+  font-weight: 600;
+}
+.dr-cell {
+  min-width: 110px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  text-align: center;
+}
+.dr-cell.dr-pass {
+  background: var(--ok-soft);
+}
+.dr-cell.dr-fail {
+  background: var(--bad-bg);
+}
+.dr-cell button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dr-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+.dr-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.dr-lane {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.dr-lane-label {
+  color: var(--ink-3);
+}
+.dr-lane svg {
+  width: 100%;
+  height: 56px;
+  background: var(--panel-2);
+}
+.dr-lane svg * {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.dr-lane svg .dr-mark {
+  fill: var(--bad-bg);
+  stroke: var(--bad);
+  stroke-dasharray: 3 3;
+}
+.dr-knob {
+  stroke: var(--teal);
+  stroke-width: 2;
+}
+.dr-output {
+  stroke: var(--action);
+}
+.dr-level-line {
+  stroke: var(--ink);
+}
+.dr-limit {
+  stroke: var(--warn);
+  stroke-dasharray: 6 4;
+}
+.dr-reference {
+  stroke: var(--teal);
+  stroke-dasharray: 2 4;
+}
+.dr-cursor {
+  stroke: var(--ink);
+}
+.dr-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 78px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.dr-key {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px dashed var(--warn);
+  vertical-align: middle;
+}
+.dr-reference-key {
+  border-color: var(--teal);
+  border-top-style: dotted;
+}
+.dr-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.dr-players figure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dr-players audio {
+  width: 220px;
+  height: 32px;
+}
