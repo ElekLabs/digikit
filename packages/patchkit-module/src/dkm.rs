@@ -1230,7 +1230,7 @@ fn pack_inner(
             processor_part: has_part(obj, declared, "DK_SVC_PROCESSOR"),
             command_part: has_part(obj, declared, "DK_SVC_COMMAND"),
             parameters_part: has_part(obj, declared, "DK_SVC_PARAMETERS"),
-            knobs_part: has_part(obj, declared, "DK_SVC_KNOBS"),
+            device_knobs_part: has_part(obj, declared, "DK_SVC_DEVICE_KNOBS"),
             module_exports: o.service.is_none() && !exports.is_empty(),
             module_identity: o.identity.is_some(),
             module_bindings: !shortcuts.bindings().is_empty(),

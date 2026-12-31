@@ -7,7 +7,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE, E_UNMAPPABLE};
-use dkrt_svc_stock_knob::{self as stock_knob, StockNames, StockRow};
+use dkrt_svc_device_knob_rows::{self as knob_rows, StockNames, StockRow};
 
 /// `Row::state`: a message of the source sets the knob now; the knob is not there now; this version cannot use the record.
 pub const WORKS: u8 = 1;
@@ -39,9 +39,9 @@ fn knob_row<'a, H: Host, C: CoreApi>(
 ) -> Result<&'a StockRow, Status> {
     match host.stock_row(core, u32::from(m.code)) {
         Some(row)
-            if stock_knob::is_knob(row)
+            if knob_rows::is_knob(row)
                 && (m.param == TargetId::new(0, 0)
-                    || m.param == TargetId::new(stock_knob::check(row), 0)) =>
+                    || m.param == TargetId::new(knob_rows::check(row), 0)) =>
         {
             Ok(row)
         }
@@ -59,7 +59,7 @@ pub fn stock_names<H: Host, C: CoreApi>(
     if m.target_kind() != STOCK {
         return Err(E_CONTRACT);
     }
-    knob_row(host, core, m).map(stock_knob::names)
+    knob_row(host, core, m).map(knob_rows::names)
 }
 
 impl<H: Host> Midi<H> {
@@ -166,7 +166,7 @@ impl<H: Host> Midi<H> {
         // the code of the knob if it is there now, to see that a mapping of it can act
         let code = if m.target_kind() == STOCK {
             let row = knob_row(&self.host, core, m)?;
-            m.param = TargetId::new(stock_knob::check(row), 0);
+            m.param = TargetId::new(knob_rows::check(row), 0);
             i32::from(m.code)
         } else {
             core.parameter_code(m.param, track)

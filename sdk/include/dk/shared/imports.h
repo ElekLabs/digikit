@@ -21,6 +21,6 @@
 #include <dk/shortcuts/gen/imports.h>
 #include <dk/sequencer/gen/imports.h>
 #include <dk/midi/gen/imports.h>
-#include <dk/knobs/gen/imports.h>
+#include <dk/device_knobs/gen/imports.h>
 
 #endif /* DK_GEN_IMPORTS_H */

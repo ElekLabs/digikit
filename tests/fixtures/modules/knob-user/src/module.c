@@ -1,4 +1,4 @@
-/* test/knob-user: reads and sets a knob of the device by the parameter calls, for the device test of the knobs service. The calls are for the UI task and a SysEx command
+/* test/knob-user: reads and sets a knob of the device by the parameter calls, for the device test of the device-knobs service. The calls are for the UI task and a SysEx command
    runs in the MIDI task, so the command stores the request and the module's tick serves it.
 
      0x0e  request: op (u8), track (u8), item (BE32), value (BE32), 10 bytes. 'f' the first knob of the track; 'r' the knob `item` of the track: its value and label;
@@ -6,7 +6,7 @@
            reply:   done (u8), result (BE32), item (BE32), value (BE32), live kit (BE32), label (32 bytes): 49 bytes. */
 #include <dk/core/bytes.h>
 #include <dk/core/module.h>
-#include <dk/knobs/gen/imports.h>
+#include <dk/device_knobs/gen/imports.h>
 #include <dk/platform/host.h>
 #include <dk/platform/parameters.h>
 #include <dk/shared/imports.h>
@@ -23,7 +23,7 @@ static dk_param_info_t info;
 static void serve(void)
 {
     dk_param_id id;
-    result = dk_knobs_first(track, &id);
+    result = dk_device_knobs_first(track, &id);
     if (result != DK_OK || op == 'f') {
         found = result == DK_OK ? id.item : 0;
         return;
@@ -51,7 +51,7 @@ static void serve(void)
 static void tick(dk_module_ctx *ctx)
 {
     (void)ctx;
-    kit = dk_knobs_live_kit();
+    kit = dk_device_knobs_live_kit();
     const uint32_t n = asked;
     if (n == served)
         return;

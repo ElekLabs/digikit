@@ -55,7 +55,9 @@ impl Parameters {
     ) -> Result<TargetId, Status> {
         WriteGate::caller(moment)?;
         if after.module.0 == DEVICE_KNOBS {
-            return stores.knob_next(Some(after.item.0)).map(TargetId::device);
+            return stores
+                .device_knob_next(Some(after.item.0))
+                .map(TargetId::device);
         }
         let mut listing = Listing::new(declarations);
         let (mut passed, mut next) = (after == START, None);

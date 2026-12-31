@@ -6,12 +6,12 @@
 
 #include "../src/c/snapshots.h"
 
-static void keep(uint8_t slot, uint32_t item, uint8_t track, int16_t value)
+static void keep(uint8_t slot, uint32_t item, uint8_t track, int16_t target)
 {
     static knob_list list;
     int broken;
     snapshot_store_load(&fake_calls, slot, &list, &broken);
-    const knob k = {{1, item}, track, value, 0};
+    const knob k = {{1, item}, track, target, 0};
     assert(knob_list_put(&list, &k) == 0 && snapshot_store_keep(&fake_calls, slot, &list) == 0);
 }
 

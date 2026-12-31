@@ -1,0 +1,39 @@
+[module]
+id = "core/services/device-knobs"
+version = "0.1.0"
+name = "device knobs service"
+category = "core"
+role = "service"
+service = "device-knobs"
+type = "raw"
+callback_order = 850
+author = "digikit"
+status = "experimental"
+summary = "The device's own knobs of a sound track, for the parameter directory: a module reads and sets them as it does a knob of a module"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[service]
+pools = "none"
+pools_reason = "modules claim nothing: a knob is read and set by whoever asks"
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# The owners of the sound's knobs and where a track's filter type lies, from the device files ([sound_knobs]).
+[[gen]]
+kind = "rust-device-knob-facts"
+path = "src/device/tables.rs"
+
+# Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/device-knobs`): the file is `device-knobs.dks`.
+[[object]]
+path = "build/device-knobs.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"
+
+[object.externs]
+# The selected pattern of a project: with project 0 the pattern's own offset, a number of the live kit.
+device_knobs_current_pattern = "cf.pattern.fn.current_pattern"

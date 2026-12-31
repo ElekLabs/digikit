@@ -1,6 +1,6 @@
 use super::*;
 use crate::sdkgen::{
-    declaration_tables_runtime, knobs_part_runtime, large_arena_runtime, minor_runtime,
+    declaration_tables_runtime, device_knobs_part_runtime, large_arena_runtime, minor_runtime,
     module_bindings_runtime, module_exports_runtime, parameters_part_runtime,
 };
 
@@ -118,10 +118,10 @@ fn only_a_file_that_no_small_arena_can_hold_declares_the_large_arena_floor() {
 #[test]
 fn a_file_with_the_knob_store_part_needs_a_runtime_that_asks_it() {
     let knobs = RegistrationFloor {
-        knobs_part: true,
+        device_knobs_part: true,
         ..Default::default()
     };
     // a runtime before the floor refuses the file as it does any file that needs a later one
-    assert_eq!(knobs.runtime(), knobs_part_runtime());
+    assert_eq!(knobs.runtime(), device_knobs_part_runtime());
     assert!(knobs.runtime() > parameters_part_runtime());
 }

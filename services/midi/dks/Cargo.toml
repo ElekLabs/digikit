@@ -14,7 +14,7 @@ dkrt-svc-rt = { path = "../../../runtime/core/svc-rt" }
 dkrt-svc-midi = { path = ".." }
 dkrt-view-stack = { path = "../../../runtime/core/view-stack" }
 dkfw = { path = "../../../ports/bindings/rs" }
-dkrt-svc-stock-knob = { path = "../../stock-knob" }
+dkrt-svc-device-knob-rows = { path = "../../device-knob-rows" }
 
 # This crate sits inside the repository's cargo workspace tree but is built on its own (`patchkit build`).
 [workspace]

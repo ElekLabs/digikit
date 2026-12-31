@@ -2,12 +2,12 @@
 
 //! The imports of a module (`[[import]]`) and the callback types they take (`[handle.callbacks]`).
 
+#[path = "../device_knobs/api.rs"]
+mod device_knobs;
 #[path = "../dsp_link/api.rs"]
 mod dsp_link;
 #[path = "../input/api.rs"]
 mod input;
-#[path = "../knobs/api.rs"]
-mod knobs;
 #[path = "../machines/api.rs"]
 mod machines;
 #[path = "../midi/api.rs"]
@@ -29,9 +29,9 @@ mod ui;
 #[path = "../usb_bulk/api.rs"]
 mod usb_bulk;
 
+pub use device_knobs::*;
 pub use dsp_link::*;
 pub use input::*;
-pub use knobs::*;
 pub use machines::*;
 pub use midi::*;
 pub use project::*;
@@ -305,8 +305,8 @@ pub const IMPORT_NAMES: [&str; 262] = [
     "dk_focus_list_top",
     "dk_shortcuts_check",
     "dk_param_receive",
-    "dk_knobs_first",
-    "dk_knobs_live_kit",
+    "dk_device_knobs_first",
+    "dk_device_knobs_live_kit",
     "dk_midi_add",
     "dk_midi_change",
     "dk_midi_delete",
@@ -527,8 +527,8 @@ pub const PROVIDED: [(&str, &str); 55] = [
     ("shortcuts", "dk_shortcuts_capture_result"),
     ("shortcuts", "dk_shortcuts_capture_cancel"),
     ("shortcuts", "dk_shortcuts_check"),
-    ("knobs", "dk_knobs_first"),
-    ("knobs", "dk_knobs_live_kit"),
+    ("device-knobs", "dk_device_knobs_first"),
+    ("device-knobs", "dk_device_knobs_live_kit"),
     ("midi", "dk_midi_add"),
     ("midi", "dk_midi_change"),
     ("midi", "dk_midi_delete"),

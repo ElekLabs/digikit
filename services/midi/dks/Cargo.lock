@@ -29,7 +29,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
- "dkrt-svc-stock-knob",
+ "dkrt-svc-device-knob-rows",
 ]
 
 [[package]]
@@ -40,7 +40,7 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-midi",
  "dkrt-svc-rt",
- "dkrt-svc-stock-knob",
+ "dkrt-svc-device-knob-rows",
  "dkrt-view-stack",
 ]
 
@@ -62,7 +62,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-svc-stock-knob"
+name = "dkrt-svc-device-knob-rows"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",

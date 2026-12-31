@@ -40,7 +40,7 @@ impl Located {
     ) -> Result<RowCode, Status> {
         match self {
             Located::Declared(at) => stores.row_code(at, track, &mut info.range),
-            Located::Knob(item) => stores.knob(*item, track, info),
+            Located::Knob(item) => stores.device_knob(*item, track, info),
         }
     }
 }

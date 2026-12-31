@@ -120,6 +120,6 @@ impl Host for Fw {
 
     fn stock_row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {
         // SAFETY: the UI task; `core` is the bound core API
-        unsafe { dkrt_svc_stock_knob::row_of(core, code) }
+        unsafe { dkrt_svc_device_knob_rows::row_of(core, code) }
     }
 }

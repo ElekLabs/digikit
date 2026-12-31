@@ -6,12 +6,12 @@ static void write(recall *out, const knob *k, int16_t value)
     out->writes[out->count++] = (recall_write){k->id, k->track, value};
 }
 
-static int read(const snapshots_calls *calls, const knob *k, int16_t *value)
+static int read(const snapshots_calls *calls, const knob *k, int16_t *now)
 {
     int32_t v = 0;
     if (calls->get(k->id, k->track, &v) != 0)
         return -1;
-    *value = (int16_t)v;
+    *now = (int16_t)v;
     return 0;
 }
 
@@ -22,7 +22,7 @@ static void begin(recall *out)
     way_back_clear(&out->next);
 }
 
-/* The knobs of `now` that `but` does not name go back to their values, where they still hold ours. */
+/* The knobs of `now` that `but` does not name go back to their values from before, where they still hold ours. */
 static void restore(const way_back *now, const knob_list *but, const snapshots_calls *calls,
                     recall *out)
 {
@@ -33,8 +33,8 @@ static void restore(const way_back *now, const knob_list *but, const snapshots_c
             continue;
         if (read(calls, k, &current) != 0)
             out->missing++;
-        else if (current == k->written && current != k->value)
-            write(out, k, k->value);
+        else if (current == k->target && current != k->before)
+            write(out, k, k->before);
     }
 }
 
@@ -66,12 +66,12 @@ void recall_press(const way_back *now, uint8_t slot, const knob_list *snapshot, 
             continue;
         }
         const int was = here ? knob_list_find(&now->knobs, k.id, k.track) : -1;
-        k.written = k.value;
         /* a knob that we hold keeps the value from before us; one that the hand moved keeps the hand's */
-        k.value = was >= 0 && now->knobs.knobs[was].written == current ? now->knobs.knobs[was].value
-                                                                       : current;
+        k.before = was >= 0 && now->knobs.knobs[was].target == current
+                       ? now->knobs.knobs[was].before
+                       : current;
         knob_list_put(&out->next.knobs, &k);
-        if (current != k.written)
-            write(out, &k, k.written);
+        if (current != k.target)
+            write(out, &k, k.target);
     }
 }

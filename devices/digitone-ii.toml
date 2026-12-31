@@ -742,7 +742,7 @@ ddr_base   = 0x80531000
 ddr_bytes  = 0x0ff80000
 ring_r_base = 0x904b1000
 
-# The knobs of a sound track, by the owner word of their stock parameter rows (services/stock-knobs; finding 148 for the filter type).
+# The knobs of a sound track, by the owner word of their stock parameter rows (services/device-knobs; finding 148 for the filter type).
 [sound_knobs]
 machine_owners = 4
 filter_owner_first = 5

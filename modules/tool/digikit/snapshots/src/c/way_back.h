@@ -1,4 +1,4 @@
-/* way_back: what is on, and how to put it back: the knobs, their values before and what we wrote, in the kit that they were written to. */
+/* way_back: what is on, and how to put it back: the knobs, their values from before and what we wrote, in the kit that they were written to. */
 #ifndef DK_SNAPSHOTS_WAY_BACK_H
 #define DK_SNAPSHOTS_WAY_BACK_H
 #include "knob_code.h"

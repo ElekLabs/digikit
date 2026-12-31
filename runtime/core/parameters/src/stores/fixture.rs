@@ -5,7 +5,9 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::{
     ParameterInfo, ParameterPlace, ParameterRange, RowCode, Track, SCOPE_TRACK,
 };
-use dkrt_abi::provider::{ConsumerId, KnobStore, ParameterStore, Provider, ProviderHandle, Status};
+use dkrt_abi::provider::{
+    ConsumerId, DeviceKnobStore, ParameterStore, Provider, ProviderHandle, Status,
+};
 use dkrt_abi::service::ServiceTable;
 use dkrt_sdk::E_NOT_FOUND;
 use dkrt_test_support::{FakeCore, RowBuilder};
@@ -71,7 +73,7 @@ impl<C: CoreApi> Provider<C> for DeviceKnobs {
     fn stop(&mut self, _: &C) {}
 }
 
-impl<C: CoreApi> KnobStore<C> for DeviceKnobs {
+impl<C: CoreApi> DeviceKnobStore<C> for DeviceKnobs {
     fn next(&mut self, _: &C, after: Option<u32>) -> Result<u32, Status> {
         let next = KNOB_ITEMS
             .iter()
@@ -118,7 +120,9 @@ pub(crate) fn with(made: &[Made], knobs: bool) -> Stores {
             .handle()
     }));
     if knobs {
-        let row = RowBuilder::<DeviceKnobs>::new("knobs").knobs().start(core);
+        let row = RowBuilder::<DeviceKnobs>::new("device-knobs")
+            .device_knobs()
+            .start(core);
         rows.push(row.expect("a row").handle());
     }
     Stores::new(ServiceTable::new(rows.leak(), core))

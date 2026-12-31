@@ -12,7 +12,7 @@ use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME, OK};
-use dkrt_svc_stock_knob::{self as stock_knob, StockRow};
+use dkrt_svc_device_knob_rows::{self as knob_rows, StockRow};
 
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
@@ -110,11 +110,11 @@ impl<H: Host> Midi<H> {
         match m.target_kind() {
             STOCK => match self.host.stock_row(core, u32::from(m.code)) {
                 Some(row)
-                    if stock_knob::is_knob(row) && stock_knob::check(row) == m.param.module.0 =>
+                    if knob_rows::is_knob(row) && knob_rows::check(row) == m.param.module.0 =>
                 {
                     Mappings::word(
                         u32::from(m.code),
-                        stock_knob::machine(row, limits.stock_machine_types).unwrap_or(ANY_MACHINE),
+                        knob_rows::machine(row, limits.stock_machine_types).unwrap_or(ANY_MACHINE),
                     )
                 }
                 _ => 0,

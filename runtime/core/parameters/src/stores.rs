@@ -37,31 +37,37 @@ impl Stores {
     }
 
     /// The running service that owns the device's knobs; `E_NOT_FOUND` when none does.
-    fn knob_store(&self) -> Result<&ProviderHandle, Status> {
+    fn device_knob_store(&self) -> Result<&ProviderHandle, Status> {
         self.table
             .rows
             .iter()
-            .find(|row| row.has_knobs())
+            .find(|row| row.has_device_knobs())
             .ok_or(E_NOT_FOUND)
     }
 
-    /// `KnobStore::next` of that service.
+    /// `DeviceKnobStore::next` of that service.
     #[inline(never)]
-    pub fn knob_next(&self, after: Option<u32>) -> Result<u32, Status> {
+    pub fn device_knob_next(&self, after: Option<u32>) -> Result<u32, Status> {
         // SAFETY: as in `row_code`
-        unsafe { self.knob_store()?.knob_next(self.table.core, after) }
+        unsafe {
+            self.device_knob_store()?
+                .device_knob_next(self.table.core, after)
+        }
     }
 
-    /// `KnobStore::knob` of that service.
+    /// `DeviceKnobStore::knob` of that service.
     #[inline(never)]
-    pub fn knob(
+    pub fn device_knob(
         &self,
         item: u32,
         track: Option<Track>,
         info: &mut ParameterInfo,
     ) -> Result<RowCode, Status> {
         // SAFETY: as in `row_code`
-        unsafe { self.knob_store()?.knob(self.table.core, item, track, info) }
+        unsafe {
+            self.device_knob_store()?
+                .device_knob(self.table.core, item, track, info)
+        }
     }
 }
 

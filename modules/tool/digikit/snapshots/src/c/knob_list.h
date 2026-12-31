@@ -1,5 +1,5 @@
 /* knob_list: at most 48 knobs, each a parameter on a track, kept in groups of one track and module. A snapshot is such a list; so is the way back, which also
-   holds what we wrote. */
+   holds the value from before. */
 #ifndef DK_SNAPSHOTS_KNOB_LIST_H
 #define DK_SNAPSHOTS_KNOB_LIST_H
 #include <dk/platform/parameters.h>
@@ -10,8 +10,8 @@
 typedef struct knob {
     dk_param_id id;
     uint8_t track;
-    int16_t value;   /* raw */
-    int16_t written; /* the way back: what we wrote */
+    int16_t target; /* raw: what the snapshot sets, so in the way back what we wrote */
+    int16_t before; /* the way back: the value from before us */
 } knob;
 
 typedef struct knob_list {

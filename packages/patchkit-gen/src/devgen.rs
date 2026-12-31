@@ -52,7 +52,7 @@ struct Doc {
     #[serde(default)]
     patch_sets: BTreeMap<String, Vec<String>>,
 }
-/// `[sound_knobs]`: the knobs of the device's own sound tracks, by the owners of their stock parameter rows (the knobs service).
+/// `[sound_knobs]`: the knobs of the device's own sound tracks, by the owners of their stock parameter rows (the device-knobs service).
 #[derive(Deserialize, Debug, Default, Clone)]
 #[serde(deny_unknown_fields)]
 struct SoundKnobsDoc {
@@ -3290,7 +3290,7 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     )
 }
 
-/// The knobs service's device table: the owners of the sound's knobs, and where the filter type of a track's sound lies (the live kit's pointer and the
+/// The device-knobs service's device table: the owners of the sound's knobs, and where the filter type of a track's sound lies (the live kit's pointer and the
 /// Sound objects of `[fx]`; all 0 on a device without an owner per filter type). A device without `[sound_knobs]` has no entry.
 fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<String> {
     let mut body = String::new();
@@ -3333,7 +3333,7 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         n += 1;
     }
     Ok(format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that the knobs service reads ([sound_knobs] and [fx]).\n\nuse super::DeviceKnobs;\nuse dkrt_svc_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceKnobs; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([sound_knobs] and [fx]).\n\nuse super::DeviceKnobs;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceKnobs; {n}] = [\n{body}];\n"
     ))
 }
 
@@ -3813,10 +3813,10 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 }
                 out.push((g.path.clone(), rust_service_device(module, facts, &devs)));
             }
-            "rust-knob-facts" => {
+            "rust-device-knob-facts" => {
                 if g.path.contains("{dev}") {
                     return Err(err!(
-                        "{module}: a `rust-knob-facts` gen is one file for all devices"
+                        "{module}: a `rust-device-knob-facts` gen is one file for all devices"
                     ));
                 }
                 out.push((g.path.clone(), rust_knob_facts(module, facts, &devs)?));

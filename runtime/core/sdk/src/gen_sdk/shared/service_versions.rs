@@ -9,4 +9,4 @@ pub const SHORTCUTS: u32 = 0x000d04;
 pub const PROJECT: u32 = 0x000d09;
 pub const SEQUENCER: u32 = 0x001005;
 pub const MIDI: u32 = 0x000301;
-pub const KNOBS: u32 = 0x000100;
+pub const DEVICE_KNOBS: u32 = 0x000100;

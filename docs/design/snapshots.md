@@ -14,15 +14,15 @@ built yet. The page is the grid of 16. Screens: the stories of `modules/tool/dig
                      |  dk_param_id + track: next, info, get, set
              parameter directory (system package)
           /                  |                     \
-   modules' knobs     services/knobs     a kind that joins later
+   modules' knobs     services/device-knobs     a kind that joins later
   (machines, fx)      (the device's knobs)
 ```
 
 Snapshots know only `dk_param_id`, a track and the directory. The device's knobs, our machines, effects and filters are alike to them.
 
-## The device's knobs: `services/knobs`
+## The device's knobs: `services/device-knobs`
 
-It owns one concept, the knobs of a sound track that the device itself has. Its `KnobStore` part joins the directory, which forwards a request by the module part
+It owns one concept, the knobs of a sound track that the device itself has. Its `DeviceKnobStore` part joins the directory, which forwards a request by the module part
 of the id: the reserved value "device" goes to the store, every other id as before. The directory does the reading and writing; the store only says which knobs
 there are, what a knob is called, its range, and the firmware's row for it on a track. No store loaded: `DK_E_NOT_FOUND`.
 
@@ -30,8 +30,8 @@ there are, what a knob is called, its range, and the firmware's row for it on a 
   range is used.
 - A track has the knobs of its machine type, of its filter type (owner: the first filter owner plus the type, DT2 and DN2 [D]) and the ones every sound has. The
   Syntakt's analog tracks and the FX track are never named.
-- `dk_param_next` from `{0, 0}` gives only the modules' parameters, so a module's list does not grow when the service is loaded. `dk_knobs_first(track)` gives the
-  first device knob and `dk_param_next` goes on from it. `dk_knobs_live_kit()` gives a number of the live kit.
+- `dk_param_next` from `{0, 0}` gives only the modules' parameters, so a module's list does not grow when the service is loaded. `dk_device_knobs_first(track)` gives the
+  first device knob and `dk_param_next` goes on from it. `dk_device_knobs_live_kit()` gives a number of the live kit.
 - A module gets the service by calling one of these two. A saved id alone does not load it.
 - MORPH later needs a parameter that belongs to no track: the directory knows none, a CC maps only to a knob with a firmware row, and the Workbench sets no
   parameter. The ids and the store have room for it.
@@ -68,7 +68,7 @@ Big-endian. One coder for a snapshot and for the way back; it does not ask what 
 | --- | --- |
 | knobs of one `(track, module number)` | track 1, module 4, count 1, then the knobs |
 | knob | item number as a variable length (a device knob 2, a module's knob 5), value 2 |
-| way back knob | the same, plus the value we wrote 2 |
+| way back knob | item number, the value from before 2, the value we wrote 2 |
 | `s1` to `s16` | version 1, groups |
 | `back` | version 1, reason 1, slot 1, kit 4, groups |
 
@@ -102,8 +102,8 @@ At 32 KB every case fits on every device. At 16 KB with the largest effect data,
 
 ## Follow-ups
 
-- The names of the device's knobs are read in `services/knobs` and in `services/midi`. midi can ask the directory (`dk_param_info`) instead of `dk_midi_names`.
-- A plain `dk_param_next` list never holds the device's knobs; a pick of a knob for a mapping would start from `dk_knobs_first`.
+- The names of the device's knobs are read in `services/device-knobs` and in `services/midi`. midi can ask the directory (`dk_param_info`) instead of `dk_midi_names`.
+- A plain `dk_param_next` list never holds the device's knobs; a pick of a knob for a mapping would start from `dk_device_knobs_first`.
 
 ## Open points
 

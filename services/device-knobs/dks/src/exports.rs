@@ -1,0 +1,40 @@
+//! The exports of the file (`dk_device_knobs_*`): the owner and the pointers, nothing else. Without the owner (a call of the service is running) a call is refused.
+use crate::DK_SVC_OWNER;
+use dkrt_sdk::{E_BUSY, E_RANGE};
+use dkrt_svc_device_knobs::Host;
+use dkrt_svc_rt::dkrt_abi::binding::TargetId;
+use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
+use dkrt_svc_rt::dkrt_abi::parameter::{Track, TrackLimits};
+use dkrt_svc_rt::ImportCore;
+
+/// `dk_device_knobs_first`.
+///
+/// # Safety
+/// `out` is NULL or a `dk_param_id`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_device_knobs_first(track: u32, out: *mut u8) -> i32 {
+    // SAFETY: the caller's struct
+    let Some(out) = (unsafe { out.cast::<TargetId>().as_mut() }) else {
+        return E_RANGE;
+    };
+    // the analog tracks and the FX track are never named
+    if !TrackLimits::of(ImportCore.device_id()).is_some_and(|l| track < l.sound_tracks) {
+        return E_RANGE;
+    }
+    DK_SVC_OWNER
+        .with(|s| s.first(&ImportCore, Track(track)))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(
+            |status| status,
+            |id| {
+                *out = id;
+                0
+            },
+        )
+}
+
+/// `dk_device_knobs_live_kit`: 0 while the service is busy or there is no project.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub extern "C" fn dk_device_knobs_live_kit() -> u32 {
+    DK_SVC_OWNER.with(|s| s.host().live_kit()).unwrap_or(0)
+}

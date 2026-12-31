@@ -4,7 +4,7 @@
 
 use crate::sdkgen::{
     command_part_runtime, declaration_tables_runtime, declaration_tables_services,
-    knobs_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime,
+    device_knobs_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime,
     module_menu_row_runtime, parameters_part_runtime, processor_part_runtime,
     resident_query_runtime, service_registration_runtime,
 };
@@ -31,8 +31,8 @@ pub struct RegistrationFloor {
     pub command_part: bool,
     /// The file carries the parameter store part (`PART_PARAMETERS`), which an older runtime would not find.
     pub parameters_part: bool,
-    /// The file carries the knob store part (`PART_KNOBS`), which an older runtime would not ask.
-    pub knobs_part: bool,
+    /// The file carries the knob store part (`PART_DEVICE_KNOBS`), which an older runtime would not ask.
+    pub device_knobs_part: bool,
     /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
@@ -88,8 +88,8 @@ impl RegistrationFloor {
         } else {
             0
         };
-        let knobs = if self.knobs_part {
-            knobs_part_runtime()
+        let knobs = if self.device_knobs_part {
+            device_knobs_part_runtime()
         } else {
             0
         };

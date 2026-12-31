@@ -18,7 +18,7 @@ import { lineOf, violation } from './violation.mjs';
 
 // the crates of the services of the runtime and of the test services (a service is a folder under one of them)
 const SERVICE_ROOTS = ['services', 'tests/fixtures/services'];
-// dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo; dkrt-svc-stock-knob the stock row behind a
+// dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo; dkrt-svc-device-knob-rows the stock row behind a
 // code, which midi and knobs read;
 // dkcontrols is the pure no_std knob turn rule (curve and motion) that machines applies
 const DEPS = new Set([
@@ -27,7 +27,7 @@ const DEPS = new Set([
   'dkheader',
   'dkrt-svc-rows',
   'dkrt-svc-bitmap',
-  'dkrt-svc-stock-knob',
+  'dkrt-svc-device-knob-rows',
   'dkcontrols',
   'dkchain',
 ]);

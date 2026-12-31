@@ -5,9 +5,9 @@
 
 #include "../src/c/knob_code.h"
 
-static knob of(uint32_t module, uint32_t item, uint8_t track, int16_t value)
+static knob of(uint32_t module, uint32_t item, uint8_t track, int16_t target)
 {
-    return (knob){{module, item}, track, value, (int16_t)-value};
+    return (knob){{module, item}, track, target, (int16_t)-target};
 }
 
 int main(void)
@@ -20,20 +20,20 @@ int main(void)
         assert(knob_list_put(&list, &knobs[i]) == 0);
     /* the group of module 1 on track 0 stays together */
     assert(list.count == 4 && list.knobs[1].id.item == 0x2f1c && list.knobs[2].id.module == 2);
-    for (int written = 0; written < 2; written++) {
-        const uint32_t n = knob_code_put(&list, written, bytes);
-        assert(knob_code_get(bytes, n, written, &back) == 0 && back.count == 4);
+    for (int with_before = 0; with_before < 2; with_before++) {
+        const uint32_t n = knob_code_put(&list, with_before, bytes);
+        assert(knob_code_get(bytes, n, with_before, &back) == 0 && back.count == 4);
         for (int i = 0; i < 4; i++) {
             const knob *a = &list.knobs[i], *b = &back.knobs[i];
             assert(a->id.module == b->id.module && a->id.item == b->id.item &&
-                   a->track == b->track && a->value == b->value &&
-                   b->written == (written ? a->written : 0));
+                   a->track == b->track && a->target == b->target &&
+                   b->before == (with_before ? a->before : 0));
         }
         /* bytes cut anywhere but between groups are no list: nothing of them is kept */
-        assert(knob_code_get(bytes, n - 1, written, &back) == -1 && back.count == 0);
+        assert(knob_code_get(bytes, n - 1, with_before, &back) == -1 && back.count == 0);
         const uint8_t count = bytes[5];
         bytes[5] = 200;
-        assert(knob_code_get(bytes, n, written, &back) == -1 && back.count == 0);
+        assert(knob_code_get(bytes, n, with_before, &back) == -1 && back.count == 0);
         bytes[5] = count;
     }
     /* the sizes of the design: a device knob takes 4 bytes, a group 6 */
