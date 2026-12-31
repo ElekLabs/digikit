@@ -1,11 +1,12 @@
 // The live operations of the runtime (LOAD, UNLOAD, RELOAD) and what each outcome carries.
 import { loadsName } from './loads-name.ts';
 import { deviceRuntime } from './device-runtime.ts';
-import { DkError, DkSession, E_CONTRACT, readRuntimeWord, type RuntimeWords } from '@digi/dk-session';
+import { DkError, DkSession, E_CONTRACT, type RuntimeWords } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
 import { logMark, refusalWord } from './refusal-word.ts';
 import type { Emit } from './transfer-types.ts';
 import { requireRuntime } from '../card/apply.ts';
+import { readBuiltRuntime } from '../card/read.ts';
 
 /** The live operations of the runtime's one job (`LOAD`, `UNLOAD`, `RELOAD`). */
 export type LiveOp = 'load' | 'unload' | 'reload';
@@ -106,9 +107,8 @@ async function reportedNeeds(s: DkSession, path: string): Promise<string | undef
 /** The words of an E_CONTRACT refusal of the file at `path`; none when the header cannot be read. */
 async function contractWords(s: DkSession, path: string, device: number): Promise<RuntimeWords | undefined> {
   try {
-    const head = await s.header(path);
-    const built = readRuntimeWord(head);
-    return built ? { built: built.version, device } : undefined;
+    const built = await readBuiltRuntime(s, path);
+    return built === undefined ? undefined : { built, device };
   } catch {
     return undefined;
   }

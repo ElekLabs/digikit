@@ -1,5 +1,5 @@
 // The reads of a store file and of its header.
-import { DkError, DkSession, HEADER_BYTES } from '@digi/dk-session';
+import { DkError, DkSession, HEADER_BYTES, readRuntimeWord } from '@digi/dk-session';
 import type { DkEntry } from '@digi/dk-session';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { cardFile, type CardFile, type CardRead } from './contents.ts';
@@ -56,6 +56,13 @@ export async function readCardHead(s: DkSession, { path, size }: Pick<DkEntry, '
     return { head: await s.header(path).catch(nothing), failed: true };
   }
 }
+
+/**
+ * The runtime that the module file at `path` was built for, for a caller that has no LIST entry of it: the runtime has just refused the file. One
+ * request. Throws when the header cannot be read; undefined when it names no runtime.
+ */
+export const readBuiltRuntime = async (s: DkSession, path: string): Promise<number | undefined> =>
+  readRuntimeWord(await s.header(path))?.version;
 
 /** `readCardHead`, and what the file is by it. */
 export const readCardFile = async (s: DkSession, reader: HeaderReader, entry: DkEntry): Promise<CardFile> =>
