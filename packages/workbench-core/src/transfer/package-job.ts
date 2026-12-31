@@ -49,13 +49,15 @@ export function createPackageJobs(app: TransferApp) {
     async offer(): Promise<PackageOffer> {
       return app.backend.packageOffer(await update.package());
     },
-    install: () =>
+    /** `again`: the page has said that this package did not start last time. */
+    install: (again = false) =>
       onTarget('Installing system package', async ({ binding, where, signal }) => {
         const pkg = await update.package();
         try {
           return await updatePackage({
             session: await binding.session(),
             pkg,
+            again,
             updateCardFiles: (replacing) => {
               const note = (text: string) => progress(undefined, text);
               const onEvent = (e: TransferEvent) => note(eventText(e));
@@ -68,7 +70,7 @@ export function createPackageJobs(app: TransferApp) {
         } catch (e) {
           if (!(e instanceof PackageNotStartedError)) throw e;
           const button = e.back ? 'Put Old System Package Back' : 'Install System Package';
-          throw new Error(`${e.message} Restart the device. Then press ${button}.`, { cause: e });
+          throw new Error(`${e.message} Then press ${button}.`, { cause: e });
         }
       }),
     putBack: () =>

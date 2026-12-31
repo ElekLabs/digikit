@@ -9,9 +9,12 @@ export async function removeOldFiles({ session }: { session: DkSession }): Promi
   const record = createUpdateRecord(session);
   await record.heal();
   const { running } = await readRunning(session);
-  if (!choices(await record.read(), await record.card(), running).remove)
-    throw new Error('There are no old files to remove. Nothing was changed.');
-  await record.confirm();
-  await record.clear();
-  return { lines: ['The old files are removed.', ...savedLines(record)] };
+  const begun = await record.read();
+  if (!begun) throw new Error('There are no old files to remove. Nothing was changed.');
+  if (!choices(begun, await record.card(), running).remove)
+    throw new Error('The old files are kept: the new system package does not run. Nothing was changed.');
+  await record.clear({ keep: true });
+  return {
+    lines: ['The old files are removed. The old system package cannot be put back after this.', ...savedLines(record)],
+  };
 }

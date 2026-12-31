@@ -1,10 +1,14 @@
-// A card and a flashed core for the host tests of the update without a flash. A package is [build, flavour]; the service and the module of a build
-// are one byte each. A restart loads the card's package. The crash counter of the core keeps every package out after a failed start, until a RETRY
-// or an upload of the package. A power cut after a change of the card leaves every later call dead.
+// A card and a flashed core for the host tests of the update without a flash. A package is [build, flavour]; a service and a module are one file of a
+// few bytes each, with a header that the real card step plans from. A restart boots as the core does (safe_mode.rs): each boot counts, a package
+// that stays up clears the count, two bad boots make the next one safe (no modules), four the next one core-only. A stop after a change of the
+// card leaves every later call dead.
 import { DkError, fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
-import { writeCardFiles } from '../src/firmware/card-update.ts';
-import type { HeaderReader } from '../src/modules/header-reader.ts';
+import { updateCardFiles } from '../src/firmware/card-update.ts';
+import { deviceRuntime } from '../src/modules/device-runtime.ts';
+import { ROLE_MODULE, ROLE_SERVICE, type HeaderReader } from '../src/modules/header-reader.ts';
+import { libraryModule } from '../src/modules/library-module.ts';
+import { nameHash, serviceFileOf } from '../src/modules/services.ts';
 import type { SystemPackage } from '../src/runtime/activate-system-package.ts';
 import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 
@@ -20,13 +24,29 @@ export type Flavour = (typeof FLAVOUR)[keyof typeof FLAVOUR];
 export const packageOf = (build: Build, flavour: Flavour = FLAVOUR.good) => Uint8Array.of(build, flavour);
 export const serviceOf = (build: Build) => Uint8Array.of(10 + build);
 export const moduleOf = (build: Build) => Uint8Array.of(20 + build);
-/** A module of the user. A card step leaves a `newer` one and replaces any other. */
+/** An older or a newer build of digikit's module that the user installs: the card step replaces the older one and leaves the newer. */
 export const userModule = (n: number, newer: boolean) => Uint8Array.of(newer ? 90 : 80, n);
 
-/** Every file here has a header that names its size. */
-export const reader = { header: (bytes: Uint8Array) => ({ size: bytes.length }) } as unknown as HeaderReader;
+const VERSION = { older: 0x50, library: 0x100, newer: 0x900 };
+/** What the header of a card file says: a service (10..19) or a build of the one module. */
+export const reader = {
+  header: (bytes: Uint8Array) => {
+    const kind = bytes[0]!;
+    const service = kind < 20;
+    return {
+      size: bytes.length,
+      role: service ? ROLE_SERVICE : ROLE_MODULE,
+      name: service ? 'a' : 'digikit/a',
+      version: kind === 80 ? VERSION.older : kind === 90 ? VERSION.newer : VERSION.library,
+      runtime: 0,
+      abi: 0,
+      group: 'Tools',
+      table: { needs: [], platformNeeds: [], groups: [], provides: service ? [[nameHash('a'), VERSION.library]] : [] },
+    };
+  },
+} as unknown as HeaderReader;
 
-const failed = (status: 'E_NOFILE' | 'E_PROTO' | 'E_PATH' | 'E_WRITE' | 'E_BUSY', error: string) =>
+const failed = (status: 'E_NOFILE' | 'E_PROTO' | 'E_PATH' | 'E_WRITE' | 'E_BUSY' | 'E_FULL', error: string) =>
   new DkError({ error, kind: 'device', status });
 
 export interface DeviceState {
@@ -35,9 +55,13 @@ export interface DeviceState {
   folders: Set<string>;
   running: Uint8Array;
   started: boolean;
-  counterFull: boolean;
+  /** Boots counted that did not stay up (the selection record's boot counter). */
+  counter: number;
+  safe: boolean;
   hung: boolean;
   free: number;
+  /** The builds that are too old to say the hash of their file. */
+  hashless: ReadonlySet<number>;
 }
 
 const fresh = (): DeviceState => ({
@@ -49,9 +73,11 @@ const fresh = (): DeviceState => ({
   folders: new Set(),
   running: packageOf(BUILD.A),
   started: true,
-  counterFull: false,
+  counter: 0,
+  safe: false,
   hung: false,
   free: 1_000_000,
+  hashless: new Set([BUILD.H]),
 });
 
 /** Card files are never changed in place, so each is hashed once. */
@@ -62,6 +88,11 @@ export function hashOf(bytes: Uint8Array): string {
   return hash;
 }
 
+/** A device on build A. `hashlessA`: A is a package of today, which reports no hash. */
+export function newDevice({ hashlessA = false } = {}) {
+  return fakeDevice({ ...fresh(), ...(hashlessA && { hashless: new Set([BUILD.A, BUILD.H]) }) });
+}
+
 export function fakeDevice(state: DeviceState = fresh()) {
   const { card } = state;
   const steps: string[] = [];
@@ -69,11 +100,12 @@ export function fakeDevice(state: DeviceState = fresh()) {
   /** Every package that has started on this device. */
   const ran = new Set<string>([hashOf(state.running)]);
   /** Called when the last copy of a content leaves the card. */
-  let lost: (hash: string, path: string) => void = () => {};
+  let lost: (hash: string, path: string, by: 'put' | 'delete') => void = () => {};
   let stopAt = 0;
   let busyAt = 0;
   let count = 0;
   let dead = false;
+  let hit = false;
   let now = 0;
 
   const alive = () => {
@@ -95,29 +127,40 @@ export function fakeDevice(state: DeviceState = fresh()) {
   const step = (name: string, run: () => void) => {
     alive();
     count++;
-    if (count === busyAt) throw failed('E_BUSY', 'busy');
+    if (count === busyAt) {
+      hit = true;
+      throw failed('E_BUSY', 'busy');
+    }
     steps.push(name);
     run();
     // the step is done, then the link is gone
     if (count === stopAt) {
       dead = true;
+      hit = true;
       throw new Error('stopped');
     }
   };
-  const gone = (path: string, bytes: Uint8Array | undefined) => {
+  const gone = (path: string, bytes: Uint8Array | undefined, by: 'put' | 'delete') => {
     if (!bytes) return;
     const hash = hashOf(bytes);
-    if (![...card.values()].some((b) => hashOf(b) === hash)) lost(hash, path);
+    if (![...card.values()].some((b) => hashOf(b) === hash)) lost(hash, path, by);
   };
   const restart = () => {
     const file = card.get(SYSTEM_PACKAGE_PATH);
-    const flavour = file?.[1];
-    state.hung = !state.counterFull && flavour === FLAVOUR.hangs;
-    state.started = !state.counterFull && !!file && flavour !== FLAVOUR.noStart && flavour !== FLAVOUR.hangs;
-    if (file) state.running = file;
-    // a package that does not start fills the counter
-    state.counterFull ||= !state.started;
-    if (state.started) ran.add(hashOf(state.running));
+    state.hung = false;
+    state.safe = false;
+    // no package file, or too many bad boots: core-only
+    state.started = !!file && state.counter < 4;
+    if (!file || !state.started) return;
+    state.safe = state.counter >= 2;
+    state.counter++;
+    state.running = file;
+    state.hung = file[1] === FLAVOUR.hangs;
+    state.started = !state.hung && file[1] !== FLAVOUR.noStart;
+    if (!state.started) return;
+    // it stays up, so the count is cleared
+    state.counter = 0;
+    ran.add(hashOf(file));
   };
   const supported = () => {
     alive();
@@ -131,23 +174,23 @@ export function fakeDevice(state: DeviceState = fresh()) {
       core_name: 'core',
       image_id: 'image',
       caps: (1 << CAP.MODULES) | (1 << CAP.LOADS) | (1 << CAP.VERIFY) | (1 << CAP.RENAME),
-      safe_mode: !state.started,
+      safe_mode: !state.started || state.safe,
       // what the running package says of itself: build A has ABI 2, any other ABI 5
-      ...(state.started &&
-        state.running[0] !== BUILD.H && {
-          package: {
-            runtime: 0x1507,
-            svcAbi: state.running[0] === BUILD.A ? 2 : 5,
-            fileHash: hashOf(state.running),
-          },
-        }),
+      ...(state.started && {
+        package: {
+          runtime: 0x1507,
+          svcAbi: state.running[0] === BUILD.A ? 2 : 5,
+          ...(!state.hashless.has(state.running[0]!) && { fileHash: hashOf(state.running) }),
+        },
+      }),
       free_bytes: state.free,
       card_read_only: false,
       upload_open: false,
     } as unknown as DkInfoFull;
   };
   /** Whether the running package has loaded the selected module and its service. */
-  const loads = () => state.started && state.running[1] !== FLAVOUR.refuses && card.has(SERVICE) && card.has(MODULE);
+  const loads = () =>
+    state.started && !state.safe && state.running[1] !== FLAVOUR.refuses && card.has(SERVICE) && card.has(MODULE);
   const session = {
     clock: { now: async () => now, pause: async (ms: number) => void (now += ms) },
     info,
@@ -158,7 +201,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     },
     loadStates: async () => {
       supported();
-      return [{ name: 'a.dkm', result: loads() ? 0 : -73 }];
+      return [{ name: 'a.dkm', result: loads() ? 0 : state.safe ? -44 : -73 }];
     },
     list: async (prefix = '') => {
       alive();
@@ -171,23 +214,29 @@ export function fakeDevice(state: DeviceState = fresh()) {
       alive();
       return { size: at(path).length, bytes: at(path).slice(from, from + len) };
     },
+    header: async (path: string) => {
+      alive();
+      return at(path).slice();
+    },
     verify: async (path: string) => {
       alive();
       return hashOf(at(path));
     },
     put: async (path: string, bytes: Uint8Array) =>
       step(`put ${path}`, () => {
+        if (bytes.length > state.free) throw failed('E_FULL', 'the card is full');
         const before = card.get(path);
         card.set(path, bytes.slice());
-        if (path === SYSTEM_PACKAGE_PATH) state.counterFull = false;
-        gone(path, before);
+        if (path === SYSTEM_PACKAGE_PATH) state.counter = 0;
+        for (const folder of folders) if (path.startsWith(`${folder}/`)) folders.delete(folder);
+        gone(path, before, 'put');
       }),
     delete: async (path: string) =>
       step(`delete ${path}`, () => {
         if (folders.delete(path)) return;
         const before = at(path);
         card.delete(path);
-        gone(path, before);
+        gone(path, before, 'delete');
       }),
     rename: async (from: string, to: string) => {
       if (stuck.has(from)) throw failed('E_WRITE', 'write failed');
@@ -198,16 +247,9 @@ export function fakeDevice(state: DeviceState = fresh()) {
         moved(from, to);
       });
     },
-    retry: async () => {
-      alive();
-      steps.push('retry');
-      state.counterFull = false;
-    },
-    restart: async () => {
-      alive();
-      steps.push('restart');
-      restart();
-    },
+    // a stop can fall on these two as well: the request arrives and the link is gone
+    retry: async () => step('retry', () => void (state.counter = 0)),
+    restart: async () => step('restart', restart),
     waitForBoot: async () => alive(),
   } as unknown as DkSession;
   /** Stop after the n-th change of the card from now (0: never). */
@@ -217,6 +259,7 @@ export function fakeDevice(state: DeviceState = fresh()) {
     stopAt = n;
     busyAt = 0;
     dead = false;
+    hit = false;
   };
   return {
     session,
@@ -228,17 +271,19 @@ export function fakeDevice(state: DeviceState = fresh()) {
     loads,
     restart,
     stopAfter,
+    /** The changes of the card and the requests to the core since `stopAfter`, and whether its stop or busy answer has happened. */
+    changes: () => ({ made: count, hit }),
     /** The n-th change of the card from now is answered with busy and does nothing. */
     busyAt(n: number) {
       stopAfter(0);
       busyAt = n;
     },
-    /** A power cycle: the counter stays, a hung package is started again. */
+    /** Off and on again: the counter stays. */
     powerCycle() {
       stopAfter(0);
       restart();
     },
-    onLost(run: (hash: string, path: string) => void) {
+    onLost(run: (hash: string, path: string, by: 'put' | 'delete') => void) {
       lost = run;
     },
     running: () => (state.started ? state.running : undefined),
@@ -263,16 +308,26 @@ export const brought = (bytes: Uint8Array = packageOf(BUILD.B), plan?: SystemPac
     }),
 });
 
-/** What `updateCardFiles` does: plan from the files on the card, hand over the paths it replaces, then write. */
-export const cardStep = (dev: Device, build: Build) => async (replacing: (paths: string[]) => Promise<void>) => {
-  const writes = [
-    { id: 'service', path: SERVICE, bytes: serviceOf(build) },
-    { id: 'module', path: MODULE, bytes: moduleOf(build) },
-  ].filter((w) => {
-    const held = dev.card.get(w.path);
-    return !!held && held[0] !== 90 && hashOf(held) !== hashOf(w.bytes);
-  });
-  await replacing(writes.map((w) => w.path));
-  const written = await writeCardFiles({ session: dev.session, reader, writes });
-  return { written, updated: [], notUpdated: [] };
-};
+/** The card step of an update to `build`: the real `updateCardFiles`, with the library that goes with that package. */
+export const cardStep =
+  (dev: Device, pkg: Pick<SystemPackage, 'runtime' | 'bytes'>) =>
+  async (replacing: (paths: string[]) => Promise<void>) => {
+    const build = pkg.bytes[0] as Build;
+    const bytes = serviceOf(build);
+    return updateCardFiles({
+      session: dev.session,
+      reader,
+      load: async () => ({
+        library: [(await libraryModule(reader, moduleOf(build)))!],
+        failed: [],
+        deps: {
+          services: [serviceFileOf(reader, 'a', bytes, hashOf(bytes))!],
+          ports: [],
+          runtimeServices: new Set<number>(),
+          runtimeIdentity: deviceRuntime,
+        },
+      }),
+      brought: pkg,
+      replacing,
+    });
+  };

@@ -1,24 +1,23 @@
-// A model of the update without a flash: every short sequence of what a user, a Workbench, another Workbench and the device can do, and seeded longer
-// ones, on a fake card. After each step the invariants of docs/design/update-without-flash.md are checked; a failure is printed as short as found.
+// A model of the update without a flash: every short sequence of what a user, a Workbench, another Workbench and the device can do, with a stop or a
+// busy answer at every change of each run, and seeded longer ones, on a fake card. Every step has to end as it should: a run that nothing disturbed
+// succeeds, a disturbed one fails only in a way that its disturbance explains. The invariants of docs/design/update-without-flash.md are checked
+// after each. A failure is printed as short as found.
 import { DkError } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { packageOffer } from '../src/firmware/package-offer.ts';
 import { removeOldFiles } from '../src/firmware/package-remove.ts';
 import { restorePackage } from '../src/firmware/package-restore.ts';
-import { updatePackage } from '../src/firmware/package-update.ts';
+import { PackageNotStartedError, updatePackage, type PackageUpdateResult } from '../src/firmware/package-update.ts';
 import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 import {
   BUILD,
   brought,
   cardStep,
-  fakeDevice,
   FLAVOUR,
   hashOf,
   MODULE,
-  moduleOf,
+  newDevice,
   packageOf,
-  SERVICE,
-  serviceOf,
   userModule,
   type Build,
   type Device,
@@ -27,16 +26,26 @@ import {
 
 const RECORD = 'digikit/update';
 const OLD = 'digikit/update-old/';
-const livePath = (kept: string) => (kept === `${OLD}system.dksp` ? SYSTEM_PACKAGE_PATH : kept.slice(OLD.length));
+const OLD_PACKAGE = `${OLD}system.dksp`;
+const livePath = (kept: string) => (kept === OLD_PACKAGE ? SYSTEM_PACKAGE_PATH : kept.slice(OLD.length));
+/** How often the words for a package that did not start say to turn the device off and on. */
+const TOLD = Number(/at most (\d+)/.exec(new PackageNotStartedError(true).message)?.[1] ?? 1);
+
+/** How often each thing happened, over all sequences: a model that never does one of them proves nothing about it. */
+const seen = new Map<string, number>();
+const count = (what: string) => void seen.set(what, (seen.get(what) ?? 0) + 1);
 
 interface World {
   dev: Device;
-  /** The package that ran when the open update began; its file and the card files of then must not be lost before the new ones work. */
+  /** The package that the way back has to bring: the one that ran when the open update began. */
   old?: string;
   /** The package that the last update brought. */
   to?: string;
-  /** A package too old to say its hash ran while another one lay on the card: nobody can tell what ran. */
-  unknown?: boolean;
+  /**
+   * A copy that lay on the card while a package without a hash ran another one, with no old file to tell them apart: nothing can, so it is taken
+   * for the old one. Only this one file is left out of rules A and D.
+   */
+  stranger?: string;
   held: Set<string>;
   /** Files of the user and of another Workbench, put on the card while an update is open: never lost. */
   mine: Set<string>;
@@ -49,15 +58,34 @@ const hashAt = (dev: Device, path: string) => {
   const bytes = dev.card.get(path);
   return bytes && hashOf(bytes);
 };
+const runs = (dev: Device) => {
+  const bytes = dev.running();
+  return bytes && hashOf(bytes);
+};
+/** The hash that the running package reports. */
+const reports = (dev: Device) =>
+  dev.running() && !dev.state.hashless.has(dev.state.running[0]!) ? hashOf(dev.state.running) : undefined;
+const leftOver = (dev: Device) =>
+  [...dev.card.keys(), ...dev.state.folders].some((p) => p.startsWith('digikit/update-'));
 
-function world(): World {
-  const w: World = { dev: fakeDevice(), held: new Set(), mine: new Set(), users: 0, confirming: false, broken: [] };
-  w.dev.onLost((hash, path) => {
-    if (w.mine.has(hash) && !w.unknown) w.broken.push('A: a file that the update did not bring is deleted');
+function world(hashlessA: boolean): World {
+  const w: World = {
+    dev: newDevice({ hashlessA }),
+    held: new Set(),
+    mine: new Set(),
+    users: 0,
+    confirming: false,
+    broken: [],
+  };
+  w.dev.onLost((hash, path, by) => {
+    // the file of the package that runs is replaced only by the next package: written over it, or swapped into its place
+    if (hash === runs(w.dev) && by === 'delete' && path !== SYSTEM_PACKAGE_PATH)
+      w.broken.push('C: the package that runs is deleted');
+    if (w.mine.has(hash) && hash !== w.stranger) w.broken.push('A: a file that the update did not bring is deleted');
     if (!w.held.has(hash)) return;
     if (path.startsWith(OLD) && !w.dev.card.has(livePath(path)))
       w.broken.push('A: the only copy of a file is deleted and nothing takes its place');
-    else if (!w.confirming && !newWorks(w))
+    else if (!(w.confirming ? newRuns(w) : newRuns(w) && w.dev.loads()))
       w.broken.push('C: an old file is deleted before the new package and its modules work');
     // the removal is decided with its first file: the rest of it may follow, also after a cut
     else w.held.clear();
@@ -65,12 +93,16 @@ function world(): World {
   return w;
 }
 
-const newWorks = ({ dev, old, to }: World) => dev.loads() && (to === old || hashOf(dev.state.running) !== old);
+const newRuns = ({ dev, old, to }: World) => !!runs(dev) && (to === old || runs(dev) !== old);
 
-/** The one state where nobody can tell what ran (the design says so): the invariants about the old package are not asked in it. */
-function noteUnknown(w: World) {
-  const running = w.dev.running();
-  if (running?.[0] === BUILD.H && hashAt(w.dev, SYSTEM_PACKAGE_PATH) !== hashOf(running)) w.unknown = true;
+const oldOnCard = ({ dev, old }: World) =>
+  !!old && [SYSTEM_PACKAGE_PATH, OLD_PACKAGE].some((p) => hashAt(dev, p) === old);
+
+/** The one state where nobody can tell what ran (the design says so). */
+function noteStranger(w: World) {
+  const { dev } = w;
+  const live = hashAt(dev, SYSTEM_PACKAGE_PATH);
+  if (dev.running() && !reports(dev) && live && live !== runs(dev)) w.stranger = live;
 }
 
 /**
@@ -78,11 +110,12 @@ function noteUnknown(w: World) {
  * is the old one from then on.
  */
 function adopt(w: World) {
-  const running = w.dev.running();
+  // the old one, or the copy that is taken for it, is still there
+  const kept = [hashAt(w.dev, SYSTEM_PACKAGE_PATH), hashAt(w.dev, OLD_PACKAGE)];
+  if (oldOnCard(w) || (w.stranger && kept.includes(w.stranger))) return;
+  noteStranger(w);
   const live = hashAt(w.dev, SYSTEM_PACKAGE_PATH);
-  noteUnknown(w);
-  const kept = [live, hashAt(w.dev, `${OLD}system.dksp`)];
-  if (!running || (w.old && kept.includes(w.old)) || hashOf(running) !== live) return;
+  if (!live || runs(w.dev) !== live) return;
   w.old = live;
   w.held.add(live);
   w.mine.delete(live);
@@ -91,14 +124,13 @@ function adopt(w: World) {
 /** What an update begins with: taken when no update is open. */
 function begin(w: World) {
   // an update that was cut in its removal of old files is complete: they may go, and this is a new one
-  const done = !!w.to && w.dev.loads() && hashOf(w.dev.state.running) === w.to;
+  const done = !!w.to && w.dev.loads() && reports(w.dev) === w.to && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.to;
   if (done) w.held.clear();
   if (w.dev.card.has(RECORD) && !done) return adopt(w);
-  const running = w.dev.running();
-  w.old = running && hashOf(running);
-  w.unknown = false;
-  noteUnknown(w);
-  w.held = new Set([SERVICE, MODULE].flatMap((p) => hashAt(w.dev, p) ?? []));
+  w.old = runs(w.dev);
+  w.stranger = undefined;
+  noteStranger(w);
+  w.held = new Set([...w.dev.card.keys()].filter((p) => !p.startsWith('digikit/')).map((p) => hashAt(w.dev, p)!));
   if (w.old && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === w.old) w.held.add(w.old);
   if (!done) w.mine = new Set();
 }
@@ -116,31 +148,15 @@ function theirs(w: World, path: string, bytes: Uint8Array | undefined) {
   if (bytes && w.dev.card.has(RECORD) && !w.held.has(hashOf(bytes))) w.mine.add(hashOf(bytes));
 }
 
-/** `take` is told the paths that the card step is about to replace. */
-const update = (dev: Device, bytes: Uint8Array, take: (paths: string[]) => void = () => {}) =>
-  updatePackage({
-    session: dev.session,
-    pkg: brought(bytes),
-    check: () => {},
-    updateCardFiles: (replacing) =>
-      cardStep(
-        dev,
-        bytes[0] as Build,
-      )(async (paths) => {
-        take(paths);
-        await replacing(paths);
-      }),
-  });
-const back = (dev: Device) => restorePackage({ session: dev.session, check: () => {} });
-const offer = (dev: Device) => packageOffer(dev.session, brought());
-
-interface Op {
+/** A run of the Workbench under test. */
+interface Job {
   name: string;
-  /** The package that this run brings. */
   brings?: Uint8Array;
-  run(w: World): Promise<void>;
-  /** A run of the Workbench under test, to be repeated at the end. */
-  repeat?: (w: World) => Promise<unknown>;
+  run(w: World): Promise<{ lines: string[]; changed?: boolean }>;
+  /** Whether an error of an undisturbed run says something true. */
+  refuses(w: World, error: unknown): boolean;
+  /** What is wrong with the card and the device after an undisturbed run that did not fail. */
+  wrong(w: World, out: { lines: string[]; changed?: boolean }): string | undefined;
 }
 
 /**
@@ -155,205 +171,285 @@ const taken = (w: World) => (paths: string[]) => {
   }
 };
 
-/** One run of the Workbench under test; `build` is what it brings. `resolved`: it ended without an error. */
-async function workbench(w: World, run: () => Promise<unknown>, bytes?: Uint8Array) {
-  if (bytes) w.to = hashOf(bytes);
-  let resolved = true;
-  try {
-    await run();
-  } catch (e) {
-    resolved = false;
-    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
-    if (e instanceof DkError && (e.status === 'E_PATH' || e.status === 'E_NOFILE'))
-      w.broken.push('the Workbench asked for a change that the card refuses');
-    const space = e instanceof Error && e.message.includes('card space');
-    if (space && bytes && allThere(w, bytes)) w.broken.push('refused for room although the files are on the card');
-  }
-  const left = [...w.dev.card.keys(), ...w.dev.state.folders].some((p) => p.startsWith('digikit/update-'));
-  // another Workbench can leave a staged folder behind that no record names; this one leaves nothing
-  if (resolved && !w.dev.card.has(RECORD) && left) w.broken.push('something of an update is left with no record');
-  if (resolved)
-    for (const path of w.dev.card.keys())
-      if (path.startsWith(OLD) && !w.dev.card.has(livePath(path)))
-        w.broken.push(`B: a kept file was left away from its empty place (${livePath(path)})`);
+const update = (w: World, bytes: Uint8Array): Promise<PackageUpdateResult> => {
+  const pkg = brought(bytes);
+  return updatePackage({
+    session: w.dev.session,
+    pkg,
+    check: () => {},
+    updateCardFiles: (replacing) =>
+      cardStep(
+        w.dev,
+        pkg,
+      )(async (paths) => {
+        taken(w)(paths);
+        await replacing(paths);
+      }),
+  });
+};
+
+const updateJob = (name: string, build: Build, flavour: Flavour = FLAVOUR.good): Job => {
+  const brings = packageOf(build, flavour);
+  return {
+    name,
+    brings,
+    run: (w) => update(w, brings),
+    refuses: (_, e) =>
+      (flavour === FLAVOUR.noStart || flavour === FLAVOUR.hangs) && e instanceof PackageNotStartedError,
+    wrong(w, out) {
+      // the same package that did not start last time is not started again without a word
+      const again = out.changed === false && !w.dev.running() && hashAt(w.dev, SYSTEM_PACKAGE_PATH) === hashOf(brings);
+      if (again) return undefined;
+      if (runs(w.dev) !== hashOf(brings)) return 'an update ended and its package does not run';
+      if (w.dev.loads() && (w.dev.card.has(RECORD) || leftOver(w.dev))) return 'an update ended with old files left';
+      return undefined;
+    },
+  };
+};
+
+const says = (error: unknown, words: string) => error instanceof Error && error.message.includes(words);
+
+const backJob: Job = {
+  name: 'way back',
+  run: (w) => restorePackage({ session: w.dev.session, check: () => {} }),
+  refuses: (w, e) => says(e, 'no old system package') && !(w.dev.card.has(RECORD) && w.old !== w.to && oldOnCard(w)),
+  wrong(w, out) {
+    if (out.lines.some((l) => l.startsWith('Not put back'))) return undefined;
+    if (w.dev.card.has(RECORD) || leftOver(w.dev)) return 'a way back ended with something left';
+    if (w.old && runs(w.dev) !== w.old && runs(w.dev) !== w.stranger) return 'a way back ended without the old package';
+    return undefined;
+  },
+};
+
+/** Another package than the old one runs from the card and says so: the user can keep it. */
+const canKeep = (w: World) =>
+  w.dev.card.has(RECORD) &&
+  !!reports(w.dev) &&
+  reports(w.dev) !== w.old &&
+  reports(w.dev) === hashAt(w.dev, SYSTEM_PACKAGE_PATH);
+
+const removeJob: Job = {
+  name: 'remove old files',
+  async run(w) {
+    w.confirming = true;
+    try {
+      return await removeOldFiles({ session: w.dev.session });
+    } finally {
+      w.confirming = false;
+    }
+  },
+  refuses: (w, e) =>
+    (says(e, 'no old files') && !w.dev.card.has(RECORD)) || (says(e, 'old files are kept') && !canKeep(w)),
+  wrong: (w) => (w.dev.card.has(RECORD) || leftOver(w.dev) ? 'a removal ended with old files left' : undefined),
+};
+
+type How = 'stopped' | 'busy';
+interface Step {
+  name: string;
+  job?: Job;
+  act?: (w: World) => void;
+  /** Stopped after the n-th change of the run, or answered busy at it. */
+  cut?: { how: How; n: number };
+}
+
+/** The errors inside one another. */
+function* chain(error: unknown): Generator<unknown> {
+  for (let e = error; e !== undefined; e = (e as { cause?: unknown }).cause) yield e;
 }
 
 /** The package that was refused and every card file of its build are on the card already. */
 const allThere = ({ dev }: World, bytes: Uint8Array) =>
   [SYSTEM_PACKAGE_PATH, 'digikit/update-new/system.dksp'].some((p) => hashAt(dev, p) === hashOf(bytes)) &&
-  hashAt(dev, SERVICE) === hashOf(serviceOf(bytes[0] as Build)) &&
-  hashAt(dev, MODULE) === hashOf(moduleOf(bytes[0] as Build));
+  hashAt(dev, MODULE) === hashOf(Uint8Array.of(20 + bytes[0]!));
 
-const updateOp = (name: string, build: Build, flavour: Flavour = FLAVOUR.good): Op => {
-  const brings = packageOf(build, flavour);
-  const run = (w: World) => update(w.dev, brings, taken(w));
-  return {
-    name,
-    brings,
-    repeat: run,
-    async run(w) {
-      w.dev.stopAfter(0);
-      begin(w);
-      await workbench(w, () => run(w), brings);
-    },
-  };
-};
-const backOp: Op = {
-  name: 'way back',
-  repeat: (w) => back(w.dev),
-  async run(w) {
-    w.dev.stopAfter(0);
-    await workbench(w, () => back(w.dev));
-  },
-};
-const removeOp: Op = {
-  name: 'remove old files',
-  repeat: (w) => removeOldFiles({ session: w.dev.session }),
-  async run(w) {
-    w.dev.stopAfter(0);
-    w.confirming = true;
-    await workbench(w, () => removeOp.repeat!(w));
-    w.confirming = false;
-  },
-};
-/** The same run, stopped after its n-th change of the card, or with a busy answer to it. */
-const broken = (op: Op, how: 'stopped after' | 'busy at', n: number): Op => ({
-  name: `${op.name}, ${how} change ${n}`,
-  brings: op.brings,
-  repeat: op.repeat,
-  async run(w) {
-    if (op.brings) begin(w);
-    w.confirming = op === removeOp;
-    if (how === 'busy at') w.dev.busyAt(n);
-    else w.dev.stopAfter(n);
-    await workbench(w, () => op.repeat!(w), op.brings);
-    w.confirming = false;
-    w.dev.stopAfter(0);
-  },
-});
-const plain = (name: string, run: (w: World) => void): Op => ({ name, run: async (w) => run(w) });
+/** One run; returns how many changes it made and whether its stop happened. */
+async function run(w: World, job: Job, cut?: Step['cut']) {
+  const { dev } = w;
+  const before = { hung: dev.state.hung, full: dev.state.free < 1000 };
+  dev.stopAfter(0);
+  if (cut?.how === 'stopped') dev.stopAfter(cut.n);
+  if (cut?.how === 'busy') dev.busyAt(cut.n);
+  if (job.brings) {
+    begin(w);
+    w.to = hashOf(job.brings);
+  }
+  count(`run: ${job.name}`);
+  let out: Awaited<ReturnType<Job['run']>> | undefined;
+  let error: unknown;
+  try {
+    out = await job.run(w);
+  } catch (e) {
+    error = e;
+  }
+  const changes = dev.changes();
+  if (changes.hit) count(`${cut!.how}: ${job.name}`);
+  if (!out) {
+    const errors = [...chain(error)];
+    const explained =
+      (changes.hit && cut!.how === 'stopped' && errors.some((e) => says(e, 'stopped'))) ||
+      (changes.hit && cut!.how === 'busy' && errors.some((e) => e instanceof DkError && e.status === 'E_BUSY')) ||
+      (before.full && errors.some((e) => says(e, 'card space') || (e instanceof DkError && e.status === 'E_FULL'))) ||
+      (before.hung && errors.some((e) => e instanceof DkError && e.kind === 'timeout')) ||
+      job.refuses(w, error);
+    if (!explained) w.broken.push(`${job.name} failed: ${String(error)}`);
+    if (errors.some((e) => says(e, 'card space')) && job.brings && allThere(w, job.brings))
+      w.broken.push('refused for room although the files are on the card');
+  } else {
+    if (!changes.hit) {
+      const why = job.wrong(w, out);
+      if (why) w.broken.push(why);
+    }
+    if (!w.dev.card.has(RECORD) && leftOver(dev)) w.broken.push('something of an update is left with no record');
+    // a file that the way back names as not put back waits for the next run
+    const left = out.lines.some((l) => l.startsWith('Not put back'));
+    for (const path of left ? [] : dev.card.keys())
+      if (path.startsWith(OLD) && !dev.card.has(livePath(path)))
+        w.broken.push(`B: a kept file was left away from its empty place (${livePath(path)})`);
+  }
+  dev.stopAfter(0);
+  return changes;
+}
+
+const toB = updateJob('update to B', BUILD.B);
+const JOBS: Job[] = [
+  toB,
+  updateJob('update to C', BUILD.C),
+  updateJob('update to B that does not start', BUILD.B, FLAVOUR.noStart),
+  updateJob('update to B that hangs', BUILD.B, FLAVOUR.hangs),
+  updateJob('update to B that refuses a service', BUILD.B, FLAVOUR.refuses),
+  backJob,
+  removeJob,
+];
+const RUNS: Step[] = JOBS.map((job) => ({ name: job.name, job }));
 
 /** Another Workbench, which knows no record, writes a package and may restart. */
-const otherInstall = (name: string, build: Build, restart: boolean) =>
-  plain(name, (w) => {
-    w.dev.stopAfter(0);
+const otherInstall = (name: string, build: Build, restart: boolean): Step => ({
+  name,
+  act(w) {
     theirs(w, SYSTEM_PACKAGE_PATH, packageOf(build));
-    w.dev.state.counterFull = false;
-    if (restart) w.dev.restart();
-  });
+    w.dev.state.counter = 0;
+    if (restart) w.dev.powerCycle();
+  },
+});
 
-const toB = updateOp('update to B', BUILD.B);
-const BASE: Op[] = [
-  toB,
-  updateOp('update to C', BUILD.C),
-  updateOp('update to B that does not start', BUILD.B, FLAVOUR.noStart),
-  updateOp('update to B that hangs', BUILD.B, FLAVOUR.hangs),
-  updateOp('update to B that refuses a service', BUILD.B, FLAVOUR.refuses),
-  backOp,
-  removeOp,
-  plain('the user installs a newer module', (w) => theirs(w, MODULE, userModule(++w.users, true))),
-  plain('the user installs another module', (w) => theirs(w, MODULE, userModule(++w.users, false))),
-  plain('the user deletes the module', (w) => theirs(w, MODULE, undefined)),
+const EVENTS: Step[] = [
+  { name: 'the user installs a newer module', act: (w) => theirs(w, MODULE, userModule(++w.users, true)) },
+  { name: 'the user installs an older module', act: (w) => theirs(w, MODULE, userModule(++w.users, false)) },
+  { name: 'the user deletes the module', act: (w) => theirs(w, MODULE, undefined) },
   otherInstall('another Workbench installs O', BUILD.O, true),
   otherInstall('another Workbench installs an older package without a hash', BUILD.H, true),
   otherInstall('another Workbench copies O and does not restart', BUILD.O, false),
-  plain('power cycle', (w) => w.dev.powerCycle()),
-  plain('the card is nearly full', (w) => (w.dev.state.free = 1)),
+  { name: 'power cycle', act: (w) => w.dev.powerCycle() },
+  { name: 'the card is full', act: (w) => (w.dev.state.free = 1) },
 ];
-const CUTS = Array.from({ length: 16 }, (_, i) => i + 1);
-const OPS: Op[] = [
-  ...BASE,
-  ...CUTS.map((n) => broken(toB, 'stopped after', n)),
-  ...CUTS.slice(0, 8).map((n) => broken(backOp, 'stopped after', n)),
-  ...CUTS.slice(0, 6).map((n) => broken(removeOp, 'stopped after', n)),
-  ...CUTS.slice(0, 10).map((n) => broken(toB, 'busy at', n)),
-];
-
-/** The steps of the Workbench under test: only these delete, so only they end a sequence of three. */
-const RUNS = BASE.filter((op) => op.repeat);
+const BASE: Step[] = [...RUNS, ...EVENTS];
 
 /** After a power cycle: a digikit runs, or the way back is offered and right, or a sentence says what to do. */
 async function usable(w: World) {
   const dev = w.dev.clone();
   dev.powerCycle();
-  if (dev.state.hung) dev.powerCycle();
-  const said = await offer(dev);
-  const oldOnCard =
-    !!w.old && w.old !== w.to && [SYSTEM_PACKAGE_PATH, `${OLD}system.dksp`].some((p) => hashAt(dev, p) === w.old);
+  for (let i = 0; i < TOLD && dev.state.hung; i++) dev.powerCycle();
+  if (dev.state.hung) {
+    w.broken.push('E: what the message says does not end the hang');
+    return;
+  }
+  const said = await packageOffer(dev.session, brought());
+  const there = w.old !== w.to && [SYSTEM_PACKAGE_PATH, OLD_PACKAGE].some((p) => !!w.old && hashAt(dev, p) === w.old);
   if (!dev.running()) {
     if (!said.install && !said.back) w.broken.push('E: nothing runs and nothing is offered');
-    if (oldOnCard && dev.card.has(RECORD) && !said.back) w.broken.push('E: nothing runs and no way back is offered');
-  } else if (said.back && !said.remove && !w.unknown && dev.loads()) {
-    const running = dev.state.running;
-    if (hashOf(running) !== w.old && (running[0] === BUILD.O || running[0] === BUILD.H))
+    if (there && dev.card.has(RECORD) && !said.back) w.broken.push('E: nothing runs and no way back is offered');
+  } else if (said.back && !said.remove && dev.loads() && runs(dev) !== w.old && runs(dev) !== w.stranger) {
+    // another package works: the user keeps it (it says which it is), or is told to install one
+    const other = dev.state.running[0];
+    if ((other === BUILD.O && reports(dev)) || (other === BUILD.H && !said.install))
       w.broken.push('E: another package works and the old one can only be put over it');
   }
   if (!said.back) return;
   try {
-    await back(dev);
-  } catch {
-    w.broken.push('E: the offered way back fails');
+    await restorePackage({ session: dev.session, check: () => {} });
+  } catch (e) {
+    w.broken.push(`E: the offered way back fails: ${String(e)}`);
     return;
   }
-  const now = dev.running();
+  const now = runs(dev);
   if (!now) w.broken.push('E: the offered way back leaves nothing running');
-  else if (!w.unknown && !w.dev.ran.has(hashOf(now))) w.broken.push('D: the way back brings a package that never ran');
+  else if (now !== w.stranger && !w.dev.ran.has(now)) w.broken.push('D: the way back brings a package that never ran');
+}
+
+function ending(w: World) {
+  const { dev } = w;
+  if ([...dev.card.keys()].some((p) => p.startsWith('digikit/saved'))) count('end: a file saved');
+  if (!dev.card.has(RECORD)) return count('end: no record');
+  if (dev.state.hung) return count('end: a record, the device hangs');
+  if (!dev.running()) return count('end: a record, nothing runs');
+  const live = hashAt(dev, SYSTEM_PACKAGE_PATH);
+  if (reports(dev) && reports(dev) === w.to) return count('end: a record, the new package runs');
+  if (runs(dev) === w.old) return count('end: a record, the old package runs');
+  count(
+    live === runs(dev)
+      ? 'end: a record, another package runs'
+      : 'end: a record, a package runs that is not on the card',
+  );
 }
 
 /** A second run of the same step changes nothing. */
-async function settles(w: World, op: Op) {
-  if (!op.repeat) return;
-  const again = async () => {
-    w.dev.stopAfter(0);
-    w.confirming = op.name.startsWith(removeOp.name);
-    await workbench(w, () => op.repeat!(w), op.brings);
-  };
-  const seen = () =>
-    JSON.stringify([[...w.dev.card.keys()].toSorted().map((p) => [p, hashAt(w.dev, p)]), w.dev.running()]);
-  await again();
-  await again();
-  const before = seen();
-  await again();
-  if (seen() !== before) w.broken.push('repeat: the same step again does not end in one state');
+async function settles(w: World, job: Job) {
+  const card = () => JSON.stringify([[...w.dev.card.keys()].toSorted().map((p) => [p, hashAt(w.dev, p)]), runs(w.dev)]);
+  await run(w, job);
+  await run(w, job);
+  const before = card();
+  await run(w, job);
+  if (card() !== before) w.broken.push('repeat: the same step again does not end in one state');
 }
 
 /**
- * The first broken invariant of a sequence. Whether the device is `usable` is asked after the last step, or after `everyStep`: the shorter
- * sequences are all run on their own.
+ * The first broken invariant of a sequence and the changes that step `at` made. Whether the device is `usable` is asked after the last step, or
+ * after `everyStep`: the shorter sequences are all run on their own.
  */
-async function check(ops: readonly Op[], everyStep: boolean): Promise<string | undefined> {
-  const w = world();
-  for (const [i, op] of ops.entries()) {
-    await op.run(w);
-    if (everyStep || i === ops.length - 1) await usable(w);
-    if (w.broken.length) return w.broken[0];
+async function check(hashlessA: boolean, steps: readonly Step[], everyStep: boolean, at = -1) {
+  const w = world(hashlessA);
+  let made = 0;
+  for (const [i, step] of steps.entries()) {
+    if (step.job) {
+      const changes = await run(w, step.job, step.cut);
+      if (i === at) made = changes.made;
+    } else {
+      step.act!(w);
+      count(step.name);
+    }
+    if (everyStep || i === steps.length - 1) await usable(w);
+    if (w.broken.length) return { why: w.broken[0], made };
   }
-  await settles(w, ops.at(-1)!);
-  return w.broken[0];
+  ending(w);
+  const last = steps.at(-1)!.job;
+  if (last) await settles(w, last);
+  return { why: w.broken[0], made };
 }
+
+const nameOf = (s: Step) => (s.cut ? `${s.name}, ${s.cut.how} at change ${s.cut.n}` : s.name);
 
 /** The shortest failing sequence for each kind of failure. */
 function shortest() {
   const found = new Map<string, string[]>();
   return {
-    async try(ops: readonly Op[], everyStep = false) {
-      const why = await check(ops, everyStep);
-      if (!why) return;
-      let least = [...ops];
+    async try(hashlessA: boolean, steps: readonly Step[], everyStep = false, at = -1) {
+      const { why, made } = await check(hashlessA, steps, everyStep, at);
+      if (!why || found.get(why)?.length === 1) return made;
+      let least = [...steps];
       for (let i = 0; i < least.length;) {
         const fewer = least.toSpliced(i, 1);
-        const still = fewer.length ? await check(fewer, true) : undefined;
-        if (still === why) least = fewer;
+        if (fewer.length && (await check(hashlessA, fewer, true)).why === why) least = fewer;
         else i++;
       }
       const held = found.get(why);
-      if (!held || least.length < held.length)
-        found.set(
-          why,
-          least.map((o) => o.name),
-        );
+      if (!held || least.length + 1 < held.length)
+        found.set(why, [
+          hashlessA ? '(a package without a hash runs first)' : '(a package with a hash runs first)',
+          ...least.map(nameOf),
+        ]);
+      return made;
     },
-    report: () => [...found].map(([why, ops]) => `${why}\n    ${ops.join('\n    ')}`).toSorted(),
+    report: () => [...found].map(([why, steps]) => `${why}\n    ${steps.join('\n    ')}`).toSorted(),
   };
 }
 
@@ -365,24 +461,57 @@ function random(seed: number) {
   };
 }
 
-const RANDOM = 2000;
+const RANDOM = 1500;
+const HOWS: How[] = ['stopped', 'busy'];
 
-test('every short sequence and many long ones keep the invariants', async () => {
+test('every short sequence and many long ones end as they should and keep the invariants', async () => {
   const failures = shortest();
   let sequences = 0;
-  const run = async (ops: Op[], everyStep?: boolean) => {
+  let cuts = 0;
+  const go = (hashlessA: boolean, steps: Step[], everyStep?: boolean, at?: number) => {
     sequences++;
-    await failures.try(ops, everyStep);
+    return failures.try(hashlessA, steps, everyStep, at);
   };
-  for (const a of OPS) await run([a]);
-  for (const a of OPS) for (const b of OPS) await run([a, b]);
-  for (const a of OPS) for (const b of BASE) for (const c of RUNS) await run([a, b, c]);
+  /** The run at `at`, whole, and then stopped or answered busy at every change that the whole run made. */
+  const everyCut = async (hashlessA: boolean, steps: Step[], at: number, hows = HOWS) => {
+    const made = await go(hashlessA, steps, false, at);
+    for (const how of hows)
+      for (let n = 1; n <= made; n++) {
+        cuts++;
+        await go(hashlessA, steps.with(at, { ...steps[at]!, cut: { how, n } }));
+      }
+  };
+  for (const hashlessA of [true, false]) {
+    for (const a of BASE) await go(hashlessA, [a]);
+    for (const a of BASE) for (const b of BASE) await go(hashlessA, [a, b]);
+    for (const a of RUNS) await everyCut(hashlessA, [a], 0);
+    for (const a of BASE) for (const b of RUNS) await everyCut(hashlessA, [a, b], 1);
+    for (const a of RUNS) for (const b of BASE) await everyCut(hashlessA, [a, b], 0);
+  }
+  // the first update of a device today, three steps deep
+  for (const a of BASE) for (const b of BASE) for (const c of RUNS) await go(true, [a, b, c]);
+  for (const a of RUNS) for (const b of BASE) for (const c of RUNS) await everyCut(true, [a, b, c], 0, ['stopped']);
   const pick = random(1);
-  for (let i = 0; i < RANDOM; i++)
-    await run(
-      Array.from({ length: 4 + pick(4) }, () => OPS[pick(OPS.length)]!),
-      true,
-    );
-  console.log(`${sequences} sequences`);
+  for (let i = 0; i < RANDOM; i++) {
+    const steps = Array.from({ length: 4 + pick(4) }, () => {
+      const step = BASE[pick(BASE.length)]!;
+      return step.job && !pick(3) ? { ...step, cut: { how: HOWS[pick(2)]!, n: 1 + pick(18) } } : step;
+    });
+    await go(i % 2 === 0, steps, true);
+  }
+  const must = [
+    ...JOBS.flatMap((j) => [`run: ${j.name}`, `stopped: ${j.name}`, `busy: ${j.name}`]),
+    ...EVENTS.map((e) => e.name),
+    ...['no record', 'a file saved', 'a record, the new package runs', 'a record, the old package runs'].map(
+      (s) => `end: ${s}`,
+    ),
+    ...['the device hangs', 'nothing runs', 'another package runs', 'a package runs that is not on the card'].map(
+      (s) => `end: a record, ${s}`,
+    ),
+  ];
+  console.log(
+    `${sequences} sequences, ${cuts} of them with a stop or a busy answer\n${must.map((m) => `${seen.get(m) ?? 0}  ${m}`).join('\n')}`,
+  );
   expect(failures.report()).toEqual([]);
+  expect(must.filter((m) => !seen.get(m))).toEqual([]);
 }, 120_000);

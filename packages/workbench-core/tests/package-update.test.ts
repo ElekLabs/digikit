@@ -22,11 +22,11 @@ import {
   FLAVOUR,
   MODULE,
   moduleOf,
+  newDevice,
   packageOf,
   SERVICE,
   serviceOf,
   userModule,
-  type Build,
   type Device,
 } from './update-fake-device.ts';
 
@@ -38,7 +38,7 @@ const update = (dev: Device, pkg: SystemPackage = brought()) =>
     session: dev.session,
     pkg,
     check: () => {},
-    updateCardFiles: cardStep(dev, pkg.bytes[0] as Build),
+    updateCardFiles: cardStep(dev, pkg),
   });
 const back = (dev: Device) => restorePackage({ session: dev.session, check: () => {} });
 const remove = (dev: Device) => removeOldFiles({ session: dev.session });
@@ -50,13 +50,13 @@ const oldCard = [OLD.package, OLD.service, OLD.module];
 const leftovers = (dev: Device) => [...dev.card.keys()].filter((p) => p.startsWith('digikit/update'));
 const badPackage = packageOf(BUILD.B, FLAVOUR.noStart);
 
-/** How many changes of the card a whole run takes, so that a break can be put after each one. */
+/** How many changes of the card and requests to the core a whole run takes, so that a break can be put after each one. */
 async function stepsOf(run: (dev: Device) => Promise<unknown>, before?: (dev: Device) => Promise<unknown>) {
   const dev = fakeDevice();
   await before?.(dev);
   dev.stopAfter(0);
   await run(dev).catch(() => {});
-  return dev.steps.filter((s) => s !== 'retry' && s !== 'restart').length;
+  return dev.steps.length;
 }
 
 test('the record, the package beside the live one, the card files with the old ones kept, the swap, one restart', async () => {
@@ -75,6 +75,7 @@ test('the record, the package beside the live one, the card files with the old o
     'rename', // the old package aside
     'rename', // the new one to the live path
     'retry',
+    'put', // the record: a restart is asked
     'restart',
     'delete', // the three old files
     'delete',
@@ -128,15 +129,16 @@ test('a new package on the card that does not run yet is not active: it gets its
   expect(dev.running()).toEqual(NEW.package);
 });
 
-test('a Workbench that brings the old package removes nothing of an update that is not complete', async () => {
+test('a Workbench that brings the old package ends an open update at that package', async () => {
   const dev = fakeDevice();
   // stopped after the old files were kept
-  dev.stopAfter(5);
+  dev.stopAfter(6);
   await expect(update(dev)).rejects.toThrow();
   dev.stopAfter(0);
-  expect((await update(dev, brought(OLD.package))).changed).toBe(false);
-  await back(dev);
+  expect((await update(dev, brought(OLD.package))).changed).toBe(true);
+  expect(dev.running()).toEqual(OLD.package);
   expect(cardOf(dev)).toEqual(oldCard);
+  expect(leftovers(dev)).toEqual([]);
 });
 
 test('a later Workbench with another package keeps the first old one', async () => {
@@ -153,7 +155,7 @@ test('a second unit of the same model has its own record: it takes nothing from 
   const [a, b] = [fakeDevice(), fakeDevice()];
   await expect(update(a, brought(badPackage))).rejects.toThrow(PackageNotStartedError);
   await update(b);
-  expect(await offer(a, badPackage)).toEqual({ install: 'no-support', back: true, remove: false });
+  expect(await offer(a, badPackage)).toEqual({ install: 'no-support', back: true, remove: false, failed: true });
   await back(a);
   expect(cardOf(a)).toEqual(oldCard);
   expect(cardOf(b)).toEqual(newCard);
@@ -225,19 +227,14 @@ test('a card file failure leaves the old package', async () => {
   expect(dev.card.get(SYSTEM_PACKAGE_PATH)).toEqual(OLD.package);
 });
 
-test('a package that hangs: the way back is named, not only a timeout', async () => {
-  const dev = fakeDevice();
-  const failure = await update(dev, brought(packageOf(BUILD.B, FLAVOUR.hangs))).catch((e: unknown) => e);
-  expect(failure).toBeInstanceOf(PackageNotStartedError);
-  expect((failure as PackageNotStartedError).back).toBe(true);
-});
-
 test('a new package that runs and refuses a service keeps the old files, until the user removes them', async () => {
   const dev = fakeDevice();
   const refusing = packageOf(BUILD.B, FLAVOUR.refuses);
   expect((await update(dev, brought(refusing))).lines).toContain('The old files are still on the card.');
   expect(await offer(dev, refusing)).toEqual({ install: undefined, back: true, remove: true });
-  expect(await remove(dev)).toEqual({ lines: ['The old files are removed.'] });
+  expect(await remove(dev)).toEqual({
+    lines: ['The old files are removed. The old system package cannot be put back after this.'],
+  });
   expect(leftovers(dev)).toEqual([]);
   expect(await offer(dev, refusing)).toEqual({ install: undefined, back: false, remove: false });
   await expect(remove(dev)).rejects.toThrow('There are no old files to remove.');
@@ -259,9 +256,54 @@ test('an update that goes on is not refused for room that its files have already
   dev.stopAfter(6);
   await expect(update(dev)).rejects.toThrow();
   dev.stopAfter(0);
-  dev.state.free = 5;
-  await update(dev);
-  expect(cardOf(dev)).toEqual(newCard);
+  dev.state.free = 4;
+  // the room check of a new update would refuse here; the card itself says it is full
+  await expect(update(dev)).rejects.toThrow('the card is full');
+});
+
+test('a package of today reports no hash: before the restart nothing is offered that deletes it', async () => {
+  const dev = newDevice({ hashlessA: true });
+  // the change before the RETRY: the new package is at the live path, the old one still runs
+  dev.stopAfter(11);
+  await expect(update(dev)).rejects.toThrow();
+  dev.stopAfter(0);
+  expect(dev.card.get(SYSTEM_PACKAGE_PATH)).toEqual(NEW.package);
+  expect(dev.running()).toEqual(OLD.package);
+  expect((await offer(dev)).remove).toBe(false);
+  await expect(remove(dev)).rejects.toThrow('The old files are kept');
+  await back(dev);
+  expect(cardOf(dev)).toEqual(oldCard);
+});
+
+test('a package that hangs is left out after four boots, and the way back is taken then', async () => {
+  const dev = fakeDevice();
+  const failure = await update(dev, brought(packageOf(BUILD.B, FLAVOUR.hangs))).catch((e: unknown) => e);
+  expect(failure).toBeInstanceOf(PackageNotStartedError);
+  for (let boot = 1; boot <= 3; boot++) {
+    dev.powerCycle();
+    expect(dev.state.hung).toBe(true);
+  }
+  dev.powerCycle();
+  expect(dev.state.hung).toBe(false);
+  await back(dev);
+  expect(dev.running()).toEqual(OLD.package);
+});
+
+test('a package that did not start is not started again without a word', async () => {
+  const dev = fakeDevice();
+  await expect(update(dev, brought(badPackage))).rejects.toThrow(PackageNotStartedError);
+  dev.stopAfter(0);
+  expect(await update(dev, brought(badPackage))).toMatchObject({ changed: false, didNotStart: true });
+  expect(dev.steps).toEqual([]);
+  await expect(
+    updatePackage({
+      session: dev.session,
+      pkg: brought(badPackage),
+      again: true,
+      check: () => {},
+      updateCardFiles: cardStep(dev, brought(badPackage)),
+    }),
+  ).rejects.toThrow(PackageNotStartedError);
 });
 
 /** A service file is [name, abi]; a module file is one that needs the service. */

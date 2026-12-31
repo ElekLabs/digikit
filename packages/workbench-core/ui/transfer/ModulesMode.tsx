@@ -60,6 +60,7 @@ export default function ModulesMode(props: {
   };
   const offerBack = () => !browsing() && settled(offer)?.back === true;
   const offerRemove = () => !browsing() && settled(offer)?.remove === true;
+  const offerFailed = () => !browsing() && settled(offer)?.failed === true;
   /** Why the last install asked for a flash. */
   const [flashNeeded, setFlashNeeded] = createSignal<string>();
 
@@ -72,7 +73,8 @@ export default function ModulesMode(props: {
       setFlashNeeded(result.flashNeeded);
       setLog(result.lines);
     });
-  const installSystemPackage = () => packages && packageJob('Installing system package', () => packages.install());
+  const installSystemPackage = () =>
+    packages && packageJob('Installing system package', () => packages.install(offerFailed()));
   const putOldPackageBack = () =>
     packages && packageJob('Putting the old system package back', () => packages.putBack());
 
@@ -158,22 +160,13 @@ export default function ModulesMode(props: {
             <Show when={offerInstall()} fallback="The old files are still on the card.">
               {(why) => (
                 <>
-                  {WHY[why()]}
-                  <Show when={packages}> Install the system package.</Show>
+                  {offerFailed() ? 'The new system package did not start last time.' : WHY[why()]}
+                  <Show when={packages && !offerFailed()}> Install the system package.</Show>
                 </>
               )}
             </Show>
+            <Show when={offerRemove()}> After Remove Old Files, the old system package cannot be put back.</Show>
           </span>
-          <Show when={packages && offerInstall()}>
-            <button
-              type="button"
-              class="act small"
-              disabled={!!busy() || emulatorBusy()}
-              onClick={() => void installSystemPackage()}
-            >
-              Install System Package
-            </button>
-          </Show>
           <Show when={offerBack()}>
             <button
               type="button"
@@ -182,6 +175,16 @@ export default function ModulesMode(props: {
               onClick={() => void putOldPackageBack()}
             >
               Put Old System Package Back
+            </button>
+          </Show>
+          <Show when={packages && offerInstall()}>
+            <button
+              type="button"
+              class="act small"
+              disabled={!!busy() || emulatorBusy()}
+              onClick={() => void installSystemPackage()}
+            >
+              Install System Package
             </button>
           </Show>
           <Show when={offerRemove()}>

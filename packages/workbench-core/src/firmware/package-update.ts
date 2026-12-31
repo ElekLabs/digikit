@@ -14,14 +14,18 @@ import { notLoadedText, readBootSelection, selectionLostText } from '../transfer
 import { cardUpdateLines, type CardUpdateResult } from './card-update.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
-import { hasWayBack, updateState, type Running } from './update-state.ts';
+import { didNotStart, hasWayBack, oldFilesMayGo, type Running } from './update-state.ts';
+
+/** The words for a package that did not start: a package that hangs is left out after four boots, and the screen then says CORE ONLY. */
+const NOT_STARTED =
+  'The new system package did not start. If the device does not answer, turn it off and on until it shows CORE ONLY (at most 4 times).';
 
 /** The new package is on the card and the device did not start it. `back`: the old one is on the card too. The caller says what to do. */
 export class PackageNotStartedError extends Error {
   override name = 'PackageNotStartedError';
   readonly back: boolean;
   constructor(back: boolean, cause?: unknown) {
-    super('The new system package did not start.', { cause });
+    super(NOT_STARTED, { cause });
     this.back = back;
   }
 }
@@ -37,6 +41,8 @@ export interface PackageUpdateInput extends Activation {
   pkg: SystemPackage;
   /** `updateCardFiles` for this package; `replacing` gets the paths of the files that will be replaced, before the first write. */
   updateCardFiles(replacing: (paths: string[]) => Promise<void>): Promise<CardUpdateResult>;
+  /** Start the package although it did not start last time; the caller has said so to the user. */
+  again?: boolean;
 }
 
 export interface PackageUpdateResult {
@@ -46,6 +52,8 @@ export interface PackageUpdateResult {
   lines: string[];
   /** Why a flash is needed; nothing was changed. */
   flashNeeded?: string;
+  /** This package did not start last time; nothing was changed. */
+  didNotStart?: true;
 }
 
 /** On the card and verified, but not running: a run that stopped before the restart, here or with another Workbench. */
@@ -71,12 +79,11 @@ async function settledLoads(session: DkSession): Promise<ModuleState[] | undefin
   }
 }
 
-/** Remove the old files when the new package runs and every selected module has loaded. */
+/** Remove the old files when the rules say that they go. */
 async function finish(session: DkSession, record: UpdateRecord, running: Running): Promise<void> {
   const begun = await record.read();
-  if (!begun || running.hash !== begun.to) return;
-  const loaded = !!(await settledLoads(session))?.every((m) => m.result === 0);
-  if (updateState(begun, running, loaded) === 'complete') await record.clear();
+  if (begun && (await oldFilesMayGo(begun, await record.card(), running, () => settledLoads(session))))
+    await record.clear();
 }
 
 export async function updatePackage(input: PackageUpdateInput): Promise<PackageUpdateResult> {
@@ -86,6 +93,13 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
   await record.heal();
   const { info, running } = await readRunning(session);
   await finish(session, record, running);
+  const held = await record.read();
+  if (held?.to === to && !input.again && didNotStart(held, await record.card(), running))
+    return {
+      changed: false,
+      didNotStart: true,
+      lines: ['This system package did not start last time. Nothing was changed.'],
+    };
   const selected = await readBootSelection(session);
   let card: CardUpdateResult | undefined;
   let changed: boolean;
@@ -101,14 +115,20 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
         ...pkg,
         plan: async (facts) => {
           const actions = await pkg.plan(facts);
-          return actions.length === 0 && running.hash !== to ? RESTART_AGAIN : actions;
+          // an open update to another package has card files of that one: the step runs although this package does
+          const open = await record.read();
+          const done = running.hash === to && (!open || open.to === to);
+          return actions.length === 0 && !done ? RESTART_AGAIN : actions;
         },
       },
       {
         ...input,
         // without module support the same step is the recovery of the package
         repair: !running.support,
-        restarting: () => void (attempt.restarted = true),
+        restarting: async () => {
+          await record.tried();
+          attempt.restarted = true;
+        },
         cardFiles: async () => {
           await begin();
           card = await input.updateCardFiles((paths) => record.keep(paths));
@@ -135,11 +155,11 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
     throw attempt.restarted ? new PackageNotStartedError(attempt.back, e) : e;
   }
   await finish(session, record, (await readRunning(session)).running);
-  if (!changed) return { changed, lines: ['The system package is already active.', ...savedLines(record)] };
+  const kept = (await record.read()) ? ['The old files are still on the card.'] : [];
+  if (!changed) return { changed, lines: ['The system package is already active.', ...kept, ...savedLines(record)] };
   const failed = notLoadedText(await session.loadStates());
   const lost = selectionLostText(selected, await readBootSelection(session));
-  const kept = (await record.read()) ? 'The old files are still on the card.' : undefined;
-  const lines = [...(card ? cardUpdateLines(card) : []), ...[failed, lost, kept].filter((l) => l !== undefined)];
+  const lines = [...(card ? cardUpdateLines(card) : []), ...[failed, lost].filter((l) => l !== undefined), ...kept];
   return { changed, lines: [...lines, ...savedLines(record), 'System package verified and active.'] };
 }
 

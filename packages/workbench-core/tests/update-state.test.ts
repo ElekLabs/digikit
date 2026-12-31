@@ -6,11 +6,12 @@ import {
   cleanupMoves,
   healMoves,
   keepStep,
+  oldFilesMayGo,
+  didNotStart,
   placed,
   STAGED_PACKAGE,
   stageMoves,
   swapMoves,
-  updateState,
   wayBackMoves,
   wroteRecord,
   type Begun,
@@ -31,21 +32,40 @@ const card = (files: Record<string, string>) => new Map(Object.entries(files));
 const runs = (hash?: string): Running => ({ support: true, hash });
 const none: Running = { support: false };
 
-// what runs, the card, then the state with all loaded, and what is offered: the way back and the removal of the old files
+// what runs and the card, then what is offered: the way back and the removal of the old files
 test.each([
-  ['the new package runs', runs('new'), { [LIVE]: 'new', [OLD]: 'old' }, 'complete', true, true],
-  ['stopped before the swap', runs('old'), { [LIVE]: 'old', [OLD_FILE]: 'f' }, 'open', true, false],
-  ['an old package without a hash runs', runs(), { [LIVE]: 'old' }, 'open', true, false],
-  ['stopped between the two renames', none, { [OLD]: 'old', [ASIDE]: 'new' }, 'open', true, false],
-  ['swapped, not restarted', runs('old'), { [LIVE]: 'new', [OLD]: 'old' }, 'open', true, false],
-  ['the new package did not start', none, { [LIVE]: 'new', [OLD]: 'old' }, 'open', true, false],
-  ['another package was installed and runs', runs('third'), { [LIVE]: 'third', [OLD]: 'old' }, 'open', true, true],
-  ['an older one without a hash was installed', runs(), { [LIVE]: 'third', [OLD]: 'old' }, 'open', true, true],
-  ['the old package is gone', runs('third'), { [LIVE]: 'third' }, 'open', false, true],
-] as const)('%s', (_, running, files, state, back, remove) => {
-  expect(updateState(BEGUN, running, true)).toBe(state);
-  expect(updateState(BEGUN, running, false)).toBe('open');
+  ['the new package runs', runs('new'), { [LIVE]: 'new', [OLD]: 'old' }, true, true],
+  ['stopped before the swap', runs('old'), { [LIVE]: 'old', [OLD_FILE]: 'f' }, true, false],
+  ['stopped between the two renames', none, { [OLD]: 'old', [ASIDE]: 'new' }, true, false],
+  ['swapped, not restarted', runs('old'), { [LIVE]: 'new', [OLD]: 'old' }, true, false],
+  // a package of today says no hash: what runs is not known, so nothing is offered that would delete it
+  ['swapped, not restarted, a package without a hash', runs(), { [LIVE]: 'new', [OLD]: 'old' }, true, false],
+  ['the new package did not start', none, { [LIVE]: 'new', [OLD]: 'old' }, true, false],
+  ['another package was installed and says so', runs('third'), { [LIVE]: 'third', [OLD]: 'old' }, true, true],
+  ['the old package is gone', runs('third'), { [LIVE]: 'third' }, false, true],
+] as const)('%s', (_, running, files, back, remove) => {
   expect(choices(BEGUN, card(files), running)).toMatchObject({ back, remove });
+});
+
+type Loads = Parameters<typeof oldFilesMayGo>[3];
+const allLoaded: Loads = async () => [{ result: 0 }];
+const oneRefused: Loads = async () => [{ result: -73 }];
+const stillLoading: Loads = async () => undefined;
+test.each([
+  ['the new package runs, all loaded', runs('new'), { [LIVE]: 'new' }, allLoaded, true],
+  ['a module did not load', runs('new'), { [LIVE]: 'new' }, oneRefused, false],
+  ['a module did not finish loading', runs('new'), { [LIVE]: 'new' }, stillLoading, false],
+  ['a package without a hash runs', runs(), { [LIVE]: 'new' }, allLoaded, false],
+  ['a way back stopped with the new package moved away', runs('new'), { [ASIDE]: 'new' }, allLoaded, false],
+] as const)('the old files may go: %s', async (_, running, files, loads, may) => {
+  expect(await oldFilesMayGo(BEGUN, card(files), running, loads)).toBe(may);
+});
+
+test('a package did not start when its restart was asked, it lies there and none runs', () => {
+  const tried = { ...BEGUN, tried: 'new' };
+  expect(didNotStart(tried, card({ [LIVE]: 'new' }), none)).toBe(true);
+  expect(didNotStart(tried, card({ [LIVE]: 'new' }), runs('old'))).toBe(false);
+  expect(didNotStart(BEGUN, card({ [LIVE]: 'new' }), none)).toBe(false);
 });
 
 test.each([

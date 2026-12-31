@@ -3,6 +3,7 @@
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update [--library DIR]
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update --remove-old
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --again          (a package that did not start last time)
 //
 // The package is this checkout's (`patchkit-tools syspkg envelope`), the card files come from the modules packed from this checkout (`dist/modules/<device>/`;
 // `--library DIR` overrides). The old system package and the old card files stay on the card until the new package runs and
@@ -62,6 +63,7 @@ export async function updateCommand({ host, root, session, opts, fail }) {
     const done = await updatePackage({
       ...on,
       pkg,
+      again: opts.again,
       updateCardFiles: (replacing) =>
         updateCardFiles({
           session,
@@ -73,12 +75,14 @@ export async function updateCommand({ host, root, session, opts, fail }) {
         }),
     });
     for (const line of done.lines) say(line);
-    return done.flashNeeded === undefined ? 0 : 1;
+    if (done.didNotStart)
+      say('To go back: transfer update --back. To try this package again: transfer update --again.');
+    return done.flashNeeded === undefined && !done.didNotStart ? 0 : 1;
   } catch (e) {
     console.error(`wb: ${e.message}`);
     if (e.name === 'PackageNotStartedError') {
       const next = e.back ? 'transfer update --back' : 'transfer update';
-      console.error(`wb: restart the device, then run: ${next}`);
+      console.error(`wb: then run: ${next}`);
     }
     return 1;
   }

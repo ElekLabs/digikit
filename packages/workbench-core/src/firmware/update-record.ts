@@ -89,8 +89,8 @@ export function createUpdateRecord(session: DkSession) {
     },
     /** The card step ended: what it wrote is the update's, and what stands at each path takes the old file's place. */
     wrote: (written: readonly string[]) => change((begun, now) => wroteRecord(begun, written, now)),
-    /** The user keeps what is on the card. */
-    confirm: () => change(placed),
+    /** A restart for the package of the record is asked now. */
+    tried: () => change((begun) => ({ ...begun, tried: begun.to })),
     /** Upload the new package beside the live one; nothing is sent when it is there already. */
     async stage(bytes: Uint8Array, onProgress?: (sent: number, total: number) => void): Promise<void> {
       await run(stageMoves((await read())!, await card()));
@@ -124,12 +124,13 @@ export function createUpdateRecord(session: DkSession) {
     },
     /**
      * Remove the old files and the record: the update is complete, the way back is, or the user keeps what is there. A move leaves the folder that it
-     * empties; those go too, and the record goes last.
+     * empties; those go too, and the record goes last. `keep`: the user keeps what is on the card, so it takes the places of the old files.
      */
-    async clear(): Promise<void> {
+    async clear({ keep = false } = {}): Promise<void> {
       const begun = await read();
       if (!begun) return;
-      await run(cleanupMoves(begun, await verified()));
+      const now = await verified();
+      await run(cleanupMoves(keep ? placed(begun, now) : begun, now));
       for (const e of await session.list())
         if (isFolderEntry(e) && isUpdateFolder(e.path)) await session.delete(e.path);
       await session.delete(RECORD_PATH);

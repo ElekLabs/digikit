@@ -986,10 +986,11 @@ pnpm nx:pilot run-many -t pack
 pnpm nx:pilot run patchkit:ports
 node tools/devtools/wb.mjs --port Digitakt transfer update          # "update: System package verified and active."
 node tools/devtools/wb.mjs --port Digitakt transfer update --back   # only after "The new system package did not start."
-node tools/devtools/wb.mjs --port Digitakt transfer update --remove-old  # "update: The old files are removed."
+node tools/devtools/wb.mjs --port Digitakt transfer update --remove-old  # "update: The old files are removed. ..."
+node tools/devtools/wb.mjs --port Digitakt transfer update --again        # only after "This system package did not start last time."
 ```
 
-The old system package and the old card files stay on the card until the new package runs and the selected modules have loaded, so another computer can finish the update or take the way back. When a module does not load, the output says that the old files are still on the card: `--back` takes the way back, `--remove-old` keeps the new package. When the answer is that the firmware on the device cannot run the update, nothing was changed: the output gives the device's image id; use `wb flash`. To read the id alone (nothing is written): `node tools/devtools/wb.mjs --port Digitone info`.
+The old system package and the old card files stay on the card until the new package runs and the selected modules have loaded, so another computer can finish the update or take the way back. When a module does not load, the output says that the old files are still on the card: `--back` takes the way back, `--remove-old` keeps the new package: the old one cannot be put back after it. When the answer is that the firmware on the device cannot run the update, nothing was changed: the output gives the device's image id; use `wb flash`. To read the id alone (nothing is written): `node tools/devtools/wb.mjs --port Digitone info`.
 
 #### Flash and set up from the command line (`wb flash`)
 

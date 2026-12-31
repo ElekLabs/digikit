@@ -22,6 +22,8 @@ export interface Entry {
 export interface Begun {
   /** The content hash (as LIST gives it) of the system package that the update brings. */
   to: string;
+  /** The last package that a restart was asked for. */
+  tried?: string;
   files: Record<string, Entry>;
 }
 
@@ -53,26 +55,37 @@ const oldPackage = (begun: Begun | undefined): string | undefined => begun?.file
 const onCard = (card: Card, hash: string | undefined): boolean =>
   hash !== undefined && (card.get(PACKAGE) === hash || card.get(oldPath(PACKAGE)) === hash);
 
-/** `complete`: the new package runs and all has loaded, so the old files can go. `open`: it goes on, or the way back or the removal is taken. */
-export type UpdateState = 'none' | 'complete' | 'open';
-
-export function updateState(begun: Begun | undefined, running: Running, loaded: boolean): UpdateState {
-  if (!begun) return 'none';
-  return running.hash === begun.to && loaded ? 'complete' : 'open';
+/**
+ * C: whether the old files go by themselves. The new one runs only when the running package reports the hash that the record names (no report is
+ * "not known") and lies on the live path: a way back that stopped has moved it. `loads` is read only then; undefined: a module did not finish
+ * loading.
+ */
+export async function oldFilesMayGo(
+  begun: Begun,
+  card: Card,
+  running: Running,
+  loads: () => Promise<readonly { result: number }[] | undefined>,
+): Promise<boolean> {
+  const runs = running.hash === begun.to && card.get(PACKAGE) === begun.to;
+  return runs && !!(await loads())?.every((m) => m.result === 0);
 }
+
+/** A restart for the new package was asked, and the device runs no package although the new one lies there. */
+export const didNotStart = (begun: Begun, card: Card, running: Running): boolean =>
+  !running.support && begun.tried === begun.to && card.get(PACKAGE) === begun.to;
 
 export const hasWayBack = (begun: Begun, card: Card): boolean =>
   begun.to !== oldPackage(begun) && onCard(card, oldPackage(begun));
 
 /** What a user can do about an update that is on the card. */
 export function choices(begun: Begun | undefined, card: Card, running: Running) {
-  if (!begun) return { incomplete: false, back: false, remove: false };
-  const runs = runningHash(card, running);
+  if (!begun) return { incomplete: false, back: false, remove: false, failed: false };
   return {
     incomplete: running.hash !== begun.to,
     back: hasWayBack(begun, card),
-    // another package than the old one runs from the card: the user can keep it
-    remove: running.support && runs !== oldPackage(begun) && runs === card.get(PACKAGE),
+    // a package that says it is not the old one runs from the card: the user can keep it
+    remove: running.hash !== undefined && running.hash !== oldPackage(begun) && running.hash === card.get(PACKAGE),
+    failed: didNotStart(begun, card, running),
   };
 }
 
@@ -81,7 +94,7 @@ export function beginRecord(held: Begun | undefined, to: string, card: Card, run
   const kept = oldPackage(held);
   const old = onCard(card, kept) ? kept : runningHash(card, running);
   const ours = [...new Set([...(held?.files[PACKAGE]?.ours ?? []), to])];
-  return { to, files: { ...held?.files, [PACKAGE]: { old, ours } } };
+  return { to, tried: held?.tried, files: { ...held?.files, [PACKAGE]: { old, ours } } };
 }
 
 /** B: each kept file whose place is empty goes back. */

@@ -11,9 +11,11 @@ import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-package.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 import { expect, test, vi } from 'vitest';
+import { updateCommand } from '../../../../tools/devtools/wb_update.mjs';
 import { updateCardFiles } from '../../src/firmware/card-update.ts';
 import { waitForRuntime } from '../../src/firmware/default-modules-session.ts';
 import { restorePackage } from '../../src/firmware/package-restore.ts';
+import { packageOffer } from '../../src/firmware/package-offer.ts';
 import { PackageNotStartedError, updatePackage } from '../../src/firmware/package-update.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../src/modules/host-library.ts';
 import { createNodeHost } from '../../src/node/node-host.ts';
@@ -123,13 +125,21 @@ cardRigs('update without a flash', options, (h) => {
     await restorePackage({ session, check: () => {} });
     expect(await allActive(session), 'the old release runs again').toEqual(active);
 
+    // a selected module with no file: the new package runs and one module does not load, so the old files stay
+    await session.select([...paths, 'modules/missing.dkm']);
     const restart = vi.spyOn(session, 'restart');
     const done = await update(today);
     expect(restart, 'one restart').toHaveBeenCalledOnce();
-    expect(done.lines.filter((line) => !line.startsWith('Card files updated'))).toEqual([
-      'System package verified and active.',
-    ]);
-    expect(await allActive(session), 'all five are selected and loaded').toEqual(active);
+    expect(done.lines.at(-1)).toBe('System package verified and active.');
+    const loaded = (await allActive(session)).slice(0, paths.length);
+    expect(loaded, 'the five modules are selected and loaded').toEqual(active);
+    expect(await packageOffer(session, today), 'the old files are kept').toMatchObject({ back: true, remove: true });
+    // `wb transfer update --remove-old`, which is Remove Old Files; the card takes the deletes, folders among them
+    const fail = (message: string) => {
+      throw new Error(message);
+    };
+    expect(await updateCommand({ host, root: repoRoot(), session, opts: { removeOld: true }, fail })).toBe(0);
+    expect(await packageOffer(session, today)).toMatchObject({ back: false, remove: false });
     expect((await session.info()).package, "today's package answers, and says which file runs").toMatchObject({
       runtime: today.runtime,
       fileHash: fileHashHex(today.bytes),

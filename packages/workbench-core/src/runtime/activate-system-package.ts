@@ -94,7 +94,7 @@ export async function activateSystemPackage(
     cardFiles?: () => Promise<void>;
     staged?: StagedPackage;
     /** Called when the restart is about to be asked: a failure from here on is one of the new boot. */
-    restarting?: () => void;
+    restarting?: () => Promise<void>;
     /** Capture independent restart evidence before sending the guest RESTART command. */
     beforeRestart?: () => Promise<() => Promise<void>>;
     progress?: (fraction: number | undefined, detail: string) => void;
@@ -246,7 +246,7 @@ export async function activateSystemPackage(
           waitForRestart = await options.beforeRestart();
           checkTarget();
         }
-        options.restarting?.();
+        await options.restarting?.();
         await session.restart();
         break;
       case 'wait_for_boot':
