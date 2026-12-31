@@ -16,8 +16,10 @@ const _: api::DkSequencerPositionFn = crate::exports::dk_sequencer_position;
 const _: api::DkSequencerTrigsFn = crate::exports::dk_sequencer_trigs;
 const _: api::DkSequencerEditTrigsFn = crate::exports::dk_sequencer_edit_trigs;
 const _: api::DkSequencerFreezeRestsFn = crate::exports::dk_sequencer_freeze_rests;
+const _: api::DkSequencerLiveRecordingFn = crate::exports::dk_sequencer_live_recording;
+const _: api::DkSequencerSelectedPatternFn = crate::exports::dk_sequencer_selected_pattern;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 13] {
+pub fn exports() -> [(u32, *const u8); 15] {
     [
         (
             const { dkrt_svc_rt::name_hash("dk_sequencer_open") },
@@ -70,6 +72,14 @@ pub fn exports() -> [(u32, *const u8); 13] {
         (
             const { dkrt_svc_rt::name_hash("dk_sequencer_freeze_rests") },
             crate::exports::dk_sequencer_freeze_rests as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_sequencer_live_recording") },
+            crate::exports::dk_sequencer_live_recording as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_sequencer_selected_pattern") },
+            crate::exports::dk_sequencer_selected_pattern as *const u8,
         ),
     ]
 }

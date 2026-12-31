@@ -312,6 +312,11 @@ const _: api::DkSequencerTrackLengthFn = dk_sequencer_track_length;
 const _: api::DkSequencerPageFn = dk_sequencer_page;
 const _: api::DkSequencerPositionFn = dk_sequencer_position;
 
+mod panel_state;
+const _: api::DkSequencerLiveRecordingFn = dk_sequencer_live_recording;
+const _: api::DkSequencerSelectedPatternFn = dk_sequencer_selected_pattern;
+pub use panel_state::{dk_sequencer_live_recording, dk_sequencer_selected_pattern};
+
 mod trigs;
 pub use trigs::{dk_sequencer_edit_trigs, dk_sequencer_freeze_rests, dk_sequencer_trigs};
 

@@ -154,3 +154,27 @@ sig = "i32 (dk_sequencer *seq, u32 track)"
 doc = "Mutes the trigs that the step mask of a track does not play, and leaves the other trigs. The mask is the one of the current pass, or the mask of pass 0 while the transport is stopped. The muted trigs keep their notes and locks. The same call again changes nothing. Steps after the length that the firmware can edit are left as they are. The call does not release the track. It takes about 1 to 4 ms in the UI task for each step that changes. Call it only for an action of the user, for one track at a time, never from a timer or on each pass. There is no undo, and the project counts as changed."
 params = { seq = "the handle, from `dk_sequencer_open`", track = "a voice track that you claimed" }
 returns = "0, or a negative error that changes nothing. DK_E_RANGE: wrong track, or the pattern is changing. DK_E_CLAIMED: your module did not claim the track. DK_E_STATE: there is no mask for this pass. DK_E_CONTEXT: `seq` belongs to another module. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`. DK_E_NOT_FOUND: not supported on this firmware. DK_E_BUSY: the service is busy, no pattern, or the pattern cannot be edited now. Call again."
+
+[[import]]
+name = "dk_sequencer_live_recording"
+service = "sequencer"
+provided = true
+wrapper = "exports"
+since = "0.16.6"
+context = "ui"
+sig = "i32 (dk_sequencer *seq)"
+doc = "Tells if the device records live now. A knob that is turned or set then can lock its step."
+params = { seq = "the handle, from `dk_sequencer_open`" }
+returns = "1 or 0, or a negative error. DK_E_BUSY: the service is busy. DK_E_NOT_FOUND: not supported on this firmware. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`."
+
+[[import]]
+name = "dk_sequencer_selected_pattern"
+service = "sequencer"
+provided = true
+wrapper = "exports"
+since = "0.16.6"
+context = "ui"
+sig = "i32 (dk_sequencer *seq)"
+doc = "Gives the selected pattern. During a queued change it is not yet the pattern that plays."
+params = { seq = "the handle, from `dk_sequencer_open`" }
+returns = "the pattern, 0 (A01) to 127 (H16), or a negative error. DK_E_BUSY: the service is busy. DK_E_NOT_FOUND: not supported on this firmware. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`."

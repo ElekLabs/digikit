@@ -31,8 +31,8 @@ mod trig;
 mod trig_state;
 
 pub use firmware::{
-    current_steps::CurrentSteps, pass_counters::PassCounters, transport::Transport,
-    view_page::ViewPage,
+    current_steps::CurrentSteps, live_recording::LiveRecording, pass_counters::PassCounters,
+    selected_pattern::SelectedPattern, transport::Transport, view_page::ViewPage,
 };
 pub use leds::{led_write::LedWrite, trig_led::TrigLed, trig_look::TrigLook};
 pub use pattern::fields::{PatternFields, StepTrigs, TrackFields};

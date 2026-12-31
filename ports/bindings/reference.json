@@ -17157,6 +17157,122 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x400f6df8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400f6fc4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400f55e8",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c2154",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_selected_index",
+        "rust": "dkfw::pattern::selected_index"
+      },
+      "cpu": "cf",
+      "doc": "The index of the selected pattern, clamped to 0..127, the second call of `current_pattern`. DT2 1.17 0x400f55e8. Finding 213 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.selected_index",
+      "rule": {
+        "dn2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "dt2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "st": {
+          "kind": "cf_call",
+          "len": 4
+        }
+      },
+      "sig": "i32 (u32 states)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4018aa20",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4018ad00",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4019995c",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4016eb0a",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_sequencer_states",
+        "rust": "dkfw::pattern::sequencer_states"
+      },
+      "cpu": "cf",
+      "doc": "The singleton getter of the sequencer states, the first call of `current_pattern`. DT2 1.17 0x4019995c.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.sequencer_states",
+      "rule": {
+        "dn2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "dt2": {
+          "kind": "cf_call",
+          "len": 4
+        },
+        "st": {
+          "kind": "cf_call",
+          "len": 4
+        }
+      },
+      "sig": "u32 ()",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40054850",
             "len": 4
           }
@@ -17602,6 +17718,67 @@
         "cf.project.fn.kit_of",
         "dkrt.fw.kit_of"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40055dec",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40055dec",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005ad40",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c3016",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_project_live_rec",
+        "rust": "dkfw::project::live_rec"
+      },
+      "cpu": "cf",
+      "doc": "Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016.",
+      "file": "devices/fw/project.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.project.fn.live_rec",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u8 *ui_states)",
+      "subsystem": "project",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -26210,7 +26387,8 @@
       "sig": "u8 *()",
       "subsystem": "window",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -32468,7 +32646,7 @@
       "name": "param"
     },
     {
-      "count": 4,
+      "count": 6,
       "cpu": "cf",
       "file": "devices/fw/pattern.toml",
       "meaning": "the pattern objects of the project: the current pattern, a track's object and its per-step trig setters",
@@ -32482,7 +32660,7 @@
       "name": "peer"
     },
     {
-      "count": 21,
+      "count": 22,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",

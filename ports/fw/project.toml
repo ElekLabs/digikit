@@ -82,6 +82,17 @@ mark = "D"
 users = ["core/runtime", "core/services/sequencer"]
 doc = "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass)."
 
+[[fn]]
+name = "cf.project.fn.live_rec"
+cpu = "cf"
+sig = "u32 (u8 *ui_states)"
+rule.dt2 = { kind = "cf_func", hash = "dae4a4462417901868a30fa7a6d6b6e0", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "dae4a4462417901868a30fa7a6d6b6e0", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "4c9184465ee8a6dbed0c11e0189685cb", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/sequencer"]
+doc = "Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016."
+
 [[value]]
 name = "cf.project.value.transport_word.first"
 cpu = "cf"

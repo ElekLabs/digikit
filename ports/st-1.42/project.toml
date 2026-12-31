@@ -11,6 +11,16 @@ mark = "O"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.fn.live_rec"
+cpu = "cf"
+kind = "code"
+addr = 0x400c3016
+len = 4
+sha256 = "1d2d4eade59cde750ba8f8f020447f35843e5d84ba4012b9838f958ef712701f"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.fn.mmcfs"
 cpu = "cf"
 kind = "code"

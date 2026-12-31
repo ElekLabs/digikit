@@ -102,7 +102,7 @@ rule.dt2 = { kind = "cf_func", hash = "eae813a5ca189660d787e01b9a909c62", offset
 rule.dn2 = { kind = "cf_func", hash = "eae813a5ca189660d787e01b9a909c62", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "2eb0f9476c77c0210505ac8d2447eedd", offset = 0x0, len = 4, mark = "D" }
 mark = "D"
-users = ["core/ui"]
+users = ["core/ui", "core/services/sequencer"]
 doc = "Returns the UIStates singleton (0x2f8 bytes, created on first use), the first argument of the toast functions. Read in the stock `shared_ptr<UIStates>` accessor."
 
 [[struct]]
