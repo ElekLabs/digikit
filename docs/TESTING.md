@@ -270,7 +270,7 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 ### Nx gate
 
 - `mise run test:all` runs the gate targets that [CI did not run](#what-testall-leaves-to-ci) against `DIGI_GATE_BASE` (default `origin/main`) through `node tools/nx/gate.mjs --level all`; the Nx launcher runs at nice 10 and holds no benchlock slot (the tasks that need one take it, see "Benchlock slots"). `nx affected` selects every target but the e2e ones (lint, types, host and Rust tests, packs, ...); the device tests, conformance and the [emulator suites](#suites) are selected by folder (below).
-**Primary device.** A device test that a folder or an area picks runs on its primary device only (`primaryDevice` in `config/gate.json`, today DN2). It runs on every device it has when the test file itself changed, when the test does not run on the primary device, or when its record sets `everyDevice: true` (it asserts behaviour that differs between devices). `gate-device-check-basic` keeps all its devices. `--all-devices` (`mise run test:all -- --all-devices`) restores every device run; `test:full` and the full-input targets keep every device.
+**Primary device.** A device test that a folder or an area picks runs on its primary device only (`primaryDevice` in `config/gate.json`, today DN2). It runs on every device it has when the test file itself changed, when the test does not run on the primary device, or when its record sets `everyDevice: true` (it asserts behaviour that differs between devices). A gate runs the [basic device check](#basic-device-check) by the same rule, except when a file of one device changed (`deviceData`). `--all-devices` (`mise run test:all -- --all-devices`) restores every device run; `test:full` and the full-input targets keep every device.
 
 The gate selects by the diff, so it refuses an argument it would not honour (a verb such as `run-many` without a level, or `-p`/`--projects` outside a `run-many` tier) and prints the command that runs the named tasks: `node tools/nx/nx.mjs run-many -t lint -p patchkit`.
 
@@ -439,12 +439,12 @@ A suite is an e2e target of a project in a `tests` folder that holds no device t
 
 ### Basic device check
 
-`gate-device-check-basic:device` runs a fixed set of 8 device tests, each on DT2 and DN2 (16 device runs), plus the `card-guard` boot on ST (17 device runs: the one device test that runs on ST) and the patchkit smoke matrix (`gate-smoke:smoke`). It proves: boot and selection (record, restart, boot loads the module), load, unload and reload while running with the entries back to stock, a ColdFire service hook installed and called, the SHARC audio path through a run-time machine, persistence on the card (settings), safe mode and its boot counter, transfer and store, and the DIGIKIT menu.
+`gate-device-check-basic:device` runs a fixed set of 8 device tests, each on DT2 and DN2 (16 device runs), plus the `card-guard` boot on ST (17 device runs: the one device test that runs on ST) and the patchkit smoke matrix (`gate-smoke:smoke`). It proves: boot and selection (record, restart, boot loads the module), a reload of a machine while a note is held, a ColdFire service hook installed and called, the SHARC audio path through a run-time machine, persistence on the card (settings), safe mode and its boot counter, transfer and store, and the DIGIKIT menu.
 
 | Test | Project |
 |---|---|
 | `boot-restart` | `core/runtime-boot-tests` |
-| `reload` (holds the missing-machine and the former `live` checks) | `core/runtime-reload-tests` |
+| `reload` | `core/runtime-reload-tests` |
 | `providers` | `core/runtime-provider-tests` |
 | machines `machine-pcm` | `core/services/machines-voice-tests` |
 | `settings/settings-api` | `core/runtime-settings-tests` |
@@ -455,6 +455,8 @@ A suite is an e2e target of a project in a `tests` folder that holds no device t
 ```text
 pnpm nx:pilot run gate-device-check-basic:device
 ```
+
+That command and the full runs of every e2e target run every device. A gate that adds the check for a change runs each test on the primary device only; `card-guard`, which does not run there, stays. The gate keeps every device when a changed file holds data of one device (`deviceData` in `config/gate.json`: `ports/`, `devices/` and the per-device sources of `runtime/` and `services/`), or with `--all-devices`. The unload, the entries back to stock and the missing-machine checks are in `reload-bookkeeping`, which is not in the set.
 
 The target (`tools/gate/device-check-basic/project.json`) only depends on the existing `test-device--<file>--dt2` and `--dn2` targets, so it reuses their cached results and adds no test code. Best runs take about 7 min on DT2 and 12 min on DN2. `mise run test:all` adds it for a change to shared product code (rule 6); run it by hand with the command above. Nx skips a `dependsOn` target that does not exist, so a renamed device test leaves the set silently smaller: check `pnpm nx:pilot show project gate-device-check-basic --json` lists 17 device runs and `smoke` after renaming one. [device-test-inventory.md](plans/ledgers/device-test-inventory.md) maps the remaining device tests to the plan items that split them.
 
@@ -474,7 +476,7 @@ mise run test:fresh -- core/runtime-boot-tests:test-device--boot-restart--dt2 co
 
 Each argument is a device run target (`PROJECT:test-device--FILE--DEVICE`, from `mise run test:plan`). The targets run in one batched `nx run-many` (the gate's `invocations`: one call for per-file targets, which have unique names; a generic name such as `test-device--dn2` that another unselected project defines gets its own call, so the cross product never adds a task) with `--parallel` at the gate's device ceiling. The builds run once and the device runs overlap within the emulator slots, so the time is about the longest run plus one build, not the sum (34 targets one by one projected at about 15 hours). The task sets `DIGI_FRESH_PROOF` to a new value for that run (`tools/nx/fresh-proof.mjs`); the variable is an input of every device key, so the named targets get a key no cache holds, and nothing else is touched. Use it instead of `--skip-nx-cache` (which reruns every dependency too) and for a flake investigation. A change that alters no behaviour tests rely on needs no fresh proof: the provers rerun by themselves.
 
-**Shared device data.** A change to shared device data (`devices/*.toml`: a view class, a fact table) is proven on every device that data covers, not on the primary device alone: the view classes of one file differ per device, and a wrong class on a device that was not run passes the gate until that device's test runs (the Syntakt `sound_menu` class of #1272). Name the targets of each device with `mise run test:fresh`.
+**Shared device data.** A change to shared device data (`devices/*.toml`: a view class, a fact table) is proven on every device that data covers, not on the primary device alone. The gate does this for the [basic device check](#basic-device-check) only (`deviceData`); the tests that a folder or an area picks stay on the primary device, for these reasons: the view classes of one file differ per device, and a wrong class on a device that was not run passes the gate until that device's test runs (the Syntakt `sound_menu` class of #1272). Name the targets of each device with `mise run test:fresh`.
 
 ### Named device runs
 

@@ -309,8 +309,8 @@ function devicePart(root, { level, wide, allDevices, explain }) {
   if (refused) fail(refused);
   // The dependencies: every task of the graph of the selection that is not itself selected.
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
-  const selected = new Set([...picked.pairs, ...picked.runs].map((p) => `${p.project}:${p.target}`));
-  const ids = invocations(picked.pairs, projects).flatMap((call) => Object.keys(graphOf(call).tasks.tasks));
+  const selected = new Set(picked.runs.map((p) => `${p.project}:${p.target}`));
+  const ids = invocations(picked.runs, projects).flatMap((call) => Object.keys(graphOf(call).tasks.tasks));
   const deps = [...new Set(ids)]
     .filter((id) => !selected.has(id))
     .map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) }))
@@ -491,7 +491,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       return 1;
     }
     const dir = traceDir('device');
-    const { tests, basic, conformance, suites, basicRuns, pairs, changed } = device.picked;
+    const { tests, basic, conformance, suites, basicRuns, runs, changed } = device.picked;
     const whys = new Map();
     const add = (id, why) => whys.set(id, [...(whys.get(id) ?? []), ...why]);
     for (const t of tests) for (const target of t.targets) add(`${t.project}:${target}`, t.why);
@@ -499,7 +499,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     for (const id of basicRuns) add(id, basic);
     const deviceRuns = [...whys].map(([id, why]) => ({ id, why }));
     writeFileSync(join(dir, 'selection.json'), `${JSON.stringify({ changed, deviceRuns }, null, 2)}\n`);
-    console.log(`gate: selected ${pairs.length} device tasks; list in ${relative(root, dir)}/selection.json`);
+    console.log(`gate: selected ${runs.length} device tasks; list in ${relative(root, dir)}/selection.json`);
     // Every call runs and the first failure is the status, so one failure does not hide the others.
     let status = 0;
     for (const args of device.calls) {
