@@ -17,7 +17,7 @@ conflicts = []
 "st-1.42" = "experimental"
 
 # A run-time module (`.dkm`), built from C. Its calls make `device-knobs` and `project` needs of the module. `dk_module_menu_row` is its DIGIKIT menu row.
-# Pure parts with host tests (tests/logic.hostc.test.ts): knob_list, knob_code, way_back, recall, snapshot_store, snapshots, snapshot_page and page_line. page_screen.c draws
+# Pure parts with host tests (tests/logic.hostc.test.ts): knob_list, knob_code, way_back, recall, snapshot_store, snapshots and snapshot_page. page_screen.c draws
 # (the stories run it, sdk/stories/scenarios/snapshots.c); page_view.c joins them to the view; device_calls.c is the runtime behind calls.h.
 [[object]]
 path = "build/snapshots.dko.json"
@@ -26,7 +26,6 @@ sources = [
   "src/c/device_calls.c",
   "src/c/page_view.c",
   "src/c/page_screen.c",
-  "src/c/page_line.c",
   "src/c/snapshot_page.c",
   "src/c/snapshots.c",
   "src/c/snapshot_store.c",

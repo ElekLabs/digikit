@@ -24,5 +24,5 @@ test('the key of a snapshot: on, off, a turned knob, another snapshot, another k
 }, 120_000);
 
 test('the page of the 16: the cursor, what each place holds and the line', () => {
-  run('page-driver.c', [...sources('knob_list', 'knob_code', 'way_back', 'recall', 'snapshot_store', 'snapshots', 'snapshot_page', 'page_line'), TEXT]);
+  run('page-driver.c', [...sources('knob_list', 'knob_code', 'way_back', 'recall', 'snapshot_store', 'snapshots', 'snapshot_page'), TEXT]);
 }, 120_000);

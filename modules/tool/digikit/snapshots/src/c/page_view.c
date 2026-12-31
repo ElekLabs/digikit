@@ -2,6 +2,7 @@
 #include "page_view.h"
 
 #include "page_screen.h"
+#include "snapshot_page.h"
 
 #define TICK_MS 100
 
@@ -16,7 +17,10 @@ static struct {
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    page_screen_draw(canvas, &g.page);
+    char line[SNAPSHOT_LINE_BYTES];
+    snapshot_page_line(&g.page, line);
+    const page_screen screen = {g.page.cursor, g.page.on, g.page.saved, line};
+    page_screen_draw(canvas, &screen);
 }
 
 static void tick(void *arg)

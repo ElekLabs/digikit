@@ -4,8 +4,14 @@
 #define DK_SNAPSHOTS_PAGE_SCREEN_H
 #include <dk/ui/ui.h>
 
-#include "snapshot_page.h"
+/* What the page shows. Snapshots are numbered 1 to 16; bit n - 1 of `saved` is snapshot n. */
+typedef struct page_screen {
+    uint8_t cursor;
+    uint8_t on; /* 0 for none */
+    uint16_t saved;
+    const char *line; /* the line under the title */
+} page_screen;
 
-void page_screen_draw(const dk_canvas *canvas, const snapshot_page *page);
+void page_screen_draw(const dk_canvas *canvas, const page_screen *screen);
 
 #endif
