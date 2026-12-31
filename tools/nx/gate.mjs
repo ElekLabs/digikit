@@ -1,7 +1,7 @@
 // The test gate (docs/TESTING.md "Nx gate"), read from top to bottom: the levels, the arguments, how one command runs, and the run.
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
 //   node tools/nx/gate.mjs --level all|test|changed|integration|e2e | --tier full
-//     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [other nx flags]
+//     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [--with-ci] [other nx flags]
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, matchesGlob, relative, resolve } from 'node:path';
@@ -99,6 +99,7 @@ function options(argv) {
   const durations = value('--durations') ?? process.env.DIGI_GATE_DURATIONS;
   const wide = has('--wide');
   const allDevices = has('--all-devices');
+  const withCi = level === 'integration' && has('--with-ci'); // also what CI runs
   const everyE2e = level === 'e2e' && has('--all'); // every e2e target on every project, without `affected`
   if (!LEVELS[level]) fail(`unknown level ${level}`);
   const tier = everyE2e ? { ...LEVELS.e2e, ownedDevice: false, runMany: true } : LEVELS[level];
@@ -109,7 +110,7 @@ function options(argv) {
   if (named && !tier.runMany)
     fail(`'${named}' is not honoured here; run named tasks with node tools/nx/nx.mjs run-many`);
   const explain = args.some((a) => a === '--explain' || a.startsWith('--explain='));
-  return { level, tier, shard, durations, wide, allDevices, explain, flags: args };
+  return { level, tier, shard, durations, wide, allDevices, withCi, explain, flags: args };
 }
 
 function fail(message, status = 2) {
@@ -230,7 +231,7 @@ function sharded(commands, text, durations, explain) {
   return { index: shard.index, commands: explain ? [] : parts };
 }
 
-// What level `all` leaves to CI: the calls that run the rest, and the targets left out. Every other level runs all of its own.
+// What levels `all` and `integration` leave to CI: the calls that run the rest, and the targets left out.
 function leftToCi(commands, { projects, diff, targets }) {
   const known = { testTargets: TEST.targets, integration: diff[0] !== '--files' };
   const { calls, left } = ciSplit(targets, projects, known);
@@ -240,12 +241,19 @@ function leftToCi(commands, { projects, diff, targets }) {
     targets: call.targets,
     flags: call.only ? [...command.flags, '--exclude', call.only.map((n) => `!${n}`).join(',')] : command.flags,
   }));
-  const why = known.integration ? '' : '; a lock or manifest changed, so integration runs here';
-  const line = `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left.join(', ')}${why}; (part): see --exclude`;
-  return { commands: narrowed, line };
+  return { commands: narrowed, left: left.join(', '), integration: known.integration };
 }
 
-// The host commands of a level, as `nx` arguments. `ci`: the projects and whether CI's run of this commit counts (level `all`).
+// The line of a split. Level `integration` asked nobody, so it says what CI will run, not what CI ran.
+function leftLine(level, { left, integration }) {
+  if (level === 'integration')
+    return `left to CI, which runs them on the PR: ${left}; (part): see --exclude. To run them here: mise run test:integration -- --with-ci`;
+  const why = integration ? '' : '; a lock or manifest changed, so integration runs here';
+  return `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left}${why}; (part): see --exclude`;
+}
+
+// The host commands of a level, as `nx` arguments. `ci`: the projects and whether
+// anything may be left to CI (levels `all` and `integration`).
 async function hostCommands({ level, tier, flags, shard, durations, explain }, ci) {
   const diff = tier.runMany ? [] : diffArgs(process.env.DIGI_GATE_BASE, process.env.DIGI_GATE_HEAD, process.cwd());
   const verb = tier.runMany ? 'run-many' : 'affected';
@@ -274,7 +282,7 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }, c
     commands = byFolder(commands, diff);
   }
   const lint = !split && !tier.runMany && tier.targets.includes('lint') && index === 1;
-  const ciLine = split?.line ?? (ci ? `nothing is left to CI: ${ci.gap}` : undefined);
+  const ciLine = split ? leftLine(level, split) : ci ? `nothing is left to CI: ${ci.gap}` : undefined;
   return { lint, ciLine, commands: commands.map(nxArgs) };
 }
 
@@ -344,13 +352,35 @@ function stockProjects({ projects, picked }) {
   return projects.filter((p) => p.targets.includes('rust-tests-stock')).map((p) => p.name);
 }
 
-// Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
-function gapOf({ explain }, facts) {
-  if (explain) return undefined;
+// Why CI's selection cannot be the one of this run, or undefined.
+function baseGap() {
   if (process.env.CI) return 'this is a CI runner';
   if (process.env.DIGI_GATE_BASE !== 'origin/main' || process.env.DIGI_GATE_HEAD)
     return 'DIGI_GATE_BASE or DIGI_GATE_HEAD is set, and CI compared with main';
-  return ciGap(facts, process.env);
+  return undefined;
+}
+
+// Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
+const gapOf = ({ explain }, facts) => (explain ? undefined : (baseGap() ?? ciGap(facts, process.env)));
+
+// Why CI may not run what level `integration` would leave to it, or undefined. A lock or manifest change can be missed by the
+// selection of the CI job `integration`, and a change of the toolchain image's recipe skips that job (ci.yml).
+function unrunGap(root, changed) {
+  if (diffArgs(process.env.DIGI_GATE_BASE, undefined, root)[0] === '--files') return 'a lock or manifest changed';
+  const recipe = spawnSync('tools/ci/toolchain-tag.sh', ['--files'], { encoding: 'utf8' }).stdout.split('\n');
+  if (changed.some((f) => recipe.includes(f) || f.startsWith('tools/patchkit/toolchain/')))
+    return 'the toolchain image changed, and CI skips integration until it is built';
+  return undefined;
+}
+
+// Level `integration` asks nobody (no PR, no green CI): it leaves to CI what CI will run on the PR.
+function ciAhead(root, { withCi, allDevices }) {
+  let gap = withCi ? '--with-ci' : baseGap();
+  if (gap) return { gap, stock: [] };
+  const projects = loadProjects(root);
+  const picked = selectTasks(root, projects, { base: process.env.DIGI_GATE_BASE, gate: true, allDevices });
+  gap = unrunGap(root, picked.changed);
+  return { projects, gap, stock: gap ? [] : stockProjects({ projects, picked }) };
 }
 
 // --- the run ---
@@ -366,10 +396,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   Object.assign(process.env, tier.env);
 
   const device = tier.ownedDevice ? devicePart(root, opts) : undefined;
-  const ci =
-    level === 'all'
-      ? { projects: device.projects, gap: gapOf(opts, device.facts), stock: stockProjects(device) }
-      : undefined;
+  let ci;
+  if (level === 'all') ci = { projects: device.projects, gap: gapOf(opts, device.facts), stock: stockProjects(device) };
+  if (level === 'integration') ci = ciAhead(root, opts);
   const host = await hostCommands(opts, ci);
   const runsDevice = Boolean(device?.calls.length);
 
@@ -397,10 +426,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const narration = details ? detailsWriter(resolve(details)) : console.log;
   const divert = (line) => quiet && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
   const tallies = { host: newTally(), device: newTally() };
-  // A passed level `all` says what else it rests on: what CI ran, on the commit device-ready.mjs checked, or that CI ran nothing.
+  // A pass says what else it rests on: what CI ran, on the commit device-ready.mjs checked (level `all`), or what is left to CI.
   const proof =
     ci &&
-    (ci.gap
+    (ci.gap || level === 'integration'
       ? `gate: ${host.ciLine}`
       : `gate: CI ran the rest on ${device.facts.head().slice(0, 10)} (${CI_CHECKS.join(', ')})`);
   if (!details) process.on('exit', (code) => !code && proof && console.log(proof));
