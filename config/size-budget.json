@@ -51,7 +51,7 @@
     },
     "service/project": {
       "limit": 100352,
-      "reason": "a save never writes over a project file that the project has not seen: unreadable files are put aside or kept"
+      "reason": "2026-12-31: a save never writes over a project file that the project has not seen: unreadable files are put aside or kept"
     },
     "service/samples": {
       "limit": 60416,
