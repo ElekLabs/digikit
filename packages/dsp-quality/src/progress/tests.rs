@@ -30,13 +30,11 @@ fn finished_case_keeps_the_reports_numeric_evidence() {
     let mut received = Vec::new();
     let mut sink = |event| received.push(event);
     let mut observer = Observer::new(Some(&mut sink));
-    observer.stage(Stage::ModuleChecks);
     observer.start_case("example.toml#1");
     observer.finish_case("example.toml#1", &result);
     assert_eq!(
         serde_json::to_value(received).unwrap(),
         json!([
-            {"type": "stage", "stage": "moduleChecks"},
             {"type": "caseStarted", "id": "example.toml#1"},
             {"type": "caseFinished", "id": "example.toml#1", "result": result},
         ])

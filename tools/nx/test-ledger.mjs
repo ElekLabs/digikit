@@ -638,7 +638,7 @@ const main = async (argv) => {
     if (!oldFile || !newFile) throw new Error('usage: --diff [OLD.json NEW.json] [--allow FILE]');
     if (flag('--map')) {
       const oldLedger = JSON.parse(readFileSync(oldFile, 'utf8'));
-      const isPin = (p) => /\/(?:pins\/[^/]+\.pcm|rig\/fingerprint\/[^/]+)\.json$/.test(p);
+      const isPin = (p) => /\/(?:pins\/[^/]+\.pcm|dsp\/pins\/[^/]+)\.json$/.test(p);
       const git = (...a) =>
         spawnSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
           .stdout.split('\n')

@@ -336,11 +336,6 @@ export function forkedDocument(doc: WorkspaceDocument, id: string, name: string)
   };
 }
 
-export interface DspReportSource {
-  folder: string;
-  sha256: string;
-}
-
 /** Where the host reads a store file: the checkout's built system package, or a file of the device's library folder (`lib_read`). */
 export type StoreSource = { kind: 'package' } | { kind: 'library'; device: string; file: string };
 
@@ -452,8 +447,6 @@ export interface WorkspaceHost {
   persist(input: PersistInput): Promise<WorkspaceWritten>;
   /** Save As (and Save of the unsaved slot): write `document` under a new id as a new folder. Answers as `persist` does. */
   saveAs(input: SaveAsInput): Promise<WorkspaceWritten>;
-  /** Copy a DSP report folder into the workspace folder; its name there (`dsp/<digest>`) goes into the document as an edit. */
-  copyDspReport(root: string, module: string, source: DspReportSource): Promise<string>;
   preserve(card: string): Promise<void>;
   /** The folder of the unsaved slot (it need not exist yet). */
   slotRoot(): Promise<string>;

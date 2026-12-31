@@ -8,8 +8,7 @@
 
 .dsp-heading,
 .dsp-actions,
-.dsp-playhead,
-.dsp-select {
+.dsp-playhead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -53,8 +52,7 @@
   color: var(--ok);
 }
 
-.dsp-fail,
-.dsp-error {
+.dsp-fail {
   color: var(--bad);
 }
 
@@ -62,13 +60,11 @@
   color: var(--ink-2);
 }
 
-.dsp-select,
 .dsp-playhead,
 .dsp-run {
   margin-top: 10px;
 }
 
-.dsp-select select,
 .dsp-run select {
   min-width: 0;
   max-width: 100%;
@@ -87,14 +83,10 @@
   max-width: 100%;
 }
 
-.dsp-sources,
-.dsp-measurements {
+.dsp-sources {
   display: grid;
   gap: 6px 12px;
   margin: 10px 0;
-}
-
-.dsp-sources {
   grid-template-columns: auto minmax(0, 1fr);
   font: 11px var(--font-mono);
   color: var(--ink-2);
@@ -138,51 +130,6 @@
   list-style: none;
   padding: 0;
   color: var(--ink-2);
-}
-
-.dsp-saved-plot {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-top: 8px;
-}
-
-.dsp-checks section {
-  margin-top: 12px;
-}
-
-.dsp-checks details {
-  padding: 6px 0 6px 10px;
-  border-top: 1px solid var(--line);
-}
-
-.dsp-checks summary {
-  cursor: pointer;
-  padding: 4px;
-}
-
-.dsp-checks summary strong {
-  margin: 0 8px 0 4px;
-  font: 600 11px var(--font-mono);
-}
-
-.dsp-count {
-  margin-left: 8px;
-  color: var(--ink-2);
-}
-
-.dsp-measurements {
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-}
-
-.dsp-measurements pre {
-  max-height: 240px;
-  overflow: auto;
-  margin: 4px 0 0;
-  padding: 6px;
-  background: var(--panel-3);
-  font: 11px var(--font-mono);
-  white-space: pre-wrap;
 }
 
 .dsp-baseline-progress {

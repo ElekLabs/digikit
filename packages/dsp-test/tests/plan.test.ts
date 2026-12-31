@@ -15,6 +15,7 @@ import {
   dspTest,
   instructions,
   jump,
+  matches,
   note,
   peak,
   planFor,
@@ -198,7 +199,7 @@ describe('a wrong test', () => {
         play(chord())
           .for('1 s')
           .expect(peak({ max: 1 })),
-      /takes a sine or a stored input/,
+      /takes a sine, a note or a stored input/,
     ],
     ['after the end', () => short().expect(peak({ max: 1 }).from('2 s')), /after the end of the play/],
     [
@@ -253,6 +254,34 @@ describe('a wrong test', () => {
   it('refuses a case with no expect()', () => {
     const unfinished = dspTest('Wrong', () => [short() as never]);
     expect(() => planFor(unfinished, declared, false)).toThrow(/A case of Wrong has no expect\(\)/);
+  });
+});
+
+describe('a play of a machine', () => {
+  const built = (channels: 1 | 2) =>
+    planFor(
+      dspTest('One', () =>
+        [
+          play(note('C4')).for('2 blocks').expect(matches('ref/x')),
+          play(note('C4'))
+            .set({ NONE: 1 })
+            .for('2 blocks')
+            .expect(peak({ max: 1 }))
+            .notRunIf(channels === 1, 'No such knob.'),
+        ].slice(0, channels === 1 ? 2 : 1),
+      ),
+      { ...declared, kind: 'machine', voice: { channels, delay: 0 } },
+      false,
+    ).cases as PlayCase[];
+
+  it('compares a table of each channel that the voice has', () => {
+    const files = (channels: 1 | 2) => built(channels)[0]!.checks.map((c) => c.kind === 'matches-table' && c.file);
+    expect(files(2)).toEqual(['ref/x-l.f32', 'ref/x-r.f32']);
+    expect(files(1)).toEqual(['ref/x-l.f32']);
+  });
+
+  it('asks nothing of a case that the device cannot run, also with a knob that it does not have', () => {
+    expect(built(1)[1]).toMatchObject({ notRun: 'No such knob.', steps: [], checks: [] });
   });
 });
 

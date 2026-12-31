@@ -3,7 +3,29 @@
 use serde_json::Value;
 
 use super::report::{ReportSet, SCHEMA};
-use crate::Format;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Format {
+    Json,
+    Html,
+}
+
+impl Format {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim() {
+            "json" => Ok(Self::Json),
+            "html" => Ok(Self::Html),
+            _ => Err("A result has the formats json and html.".into()),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Html => "html",
+        }
+    }
+}
 
 /// The theme and palette a page starts with.
 #[derive(Clone, Copy, Debug)]
@@ -46,9 +68,6 @@ pub fn emit(
             &data,
             look,
         ),
-        Format::Markdown => {
-            Err("A baseline result has no markdown format: use json or html.".into())
-        }
     }
 }
 

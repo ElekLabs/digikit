@@ -20,6 +20,5 @@ export * from './stereo.ts';
 export * from './stock.ts';
 export * from './toolchain.ts';
 export * from './voice.ts';
-export * from './soundcheck.ts';
 export * from './profile.ts';
 export * from './tier-annotations.ts';
