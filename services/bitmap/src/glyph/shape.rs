@@ -5,10 +5,7 @@ pub const MAX_WIDTH: usize = 64;
 
 pub const KIND_STATIC: u8 = 0;
 pub const KIND_VALUE: u8 = 1;
-pub const KIND_STATES: u8 = 2;
-
-/// The byte of a `dk_glyph` that holds its kind (`KIND_*`).
-pub const OFF_KIND: usize = 2;
+pub use dkrt_sdk::choice::{GLYPH_KIND_STATES as KIND_STATES, GLYPH_OFF_KIND as OFF_KIND};
 
 /// Offsets of the C struct: four bytes (`w`, `h`, `kind`, `range`), three `u16` counts and a reserved `u16`, then the three pointers.
 #[cfg(target_pointer_width = "32")]

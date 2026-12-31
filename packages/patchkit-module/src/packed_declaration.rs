@@ -11,9 +11,8 @@ use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::module_shortcuts::TableSizes;
 use crate::packed_table::PackedTable;
-use dkcontrols::narrow_number;
+use dkrt_sdk::choice::{GLYPH_OFF_KIND, narrow_number};
 use dkrt_sdk::declaration as layout;
-use dkrt_svc_bitmap::glyph::{KIND_STATES, OFF_KIND};
 use module_tables::{Declaration, TableKind, check};
 
 /// One machine or effect, with the routes of an effect.
@@ -130,15 +129,15 @@ impl PackedDeclaration {
         for i in 0..declaration.count(TableKind::Parameters) {
             let parameter = declaration.parameter(i).map_err(read)?;
             let unit = parameter.unit().map_or_else(|| "-".to_string(), text);
-            let states = parameter
+            let glyph = parameter
                 .glyph()
-                .is_some_and(|at| image.get(at as usize + OFF_KIND) == Some(&KIND_STATES));
+                .and_then(|at| image.get(at as usize + GLYPH_OFF_KIND));
             let narrow = narrow_number(
                 parameter.min(),
                 parameter.max(),
                 u32::from(parameter.feel()),
                 parameter.options()[0],
-                states,
+                glyph.copied().unwrap_or(0),
             );
             if let Some(steps) = narrow.filter(|_| out.machines.iter().any(|m| m.id == unit)) {
                 out.gliding.push((text(parameter.id()), steps));

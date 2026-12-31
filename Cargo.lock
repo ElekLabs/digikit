@@ -4023,11 +4023,9 @@ version = "0.1.0"
 dependencies = [
  "coldfire",
  "dkaddrmap",
- "dkcontrols",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
- "dkrt-svc-bitmap",
  "dksharc",
  "flate2",
  "machine",
