@@ -10,8 +10,8 @@ pub trait Host {
     fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow>;
     /// Copy the firmware's text at `address` into `out`, up to its NUL; the bytes copied.
     fn text(&self, address: u32, out: &mut [u8]) -> usize;
-    /// The filter type of the sound of `track` in the live kit; `None` before there is a kit.
-    fn filter_of(&self, track: u32) -> Option<u8>;
+    /// The filter type of the sound of `track` in the live kit of the device `device`; `None` before there is a kit.
+    fn filter_of(&self, device: u32, track: u32) -> Option<u8>;
     /// A number of the live kit, which changes when another kit becomes live; 0 before there is one. It is the same for one kit after a restart.
     fn live_kit(&self) -> u32;
 }

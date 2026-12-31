@@ -66,7 +66,7 @@ impl<H: Host> StockKnobs<H> {
         }
         Ok(TrackKnobs {
             machine,
-            filter: self.host.filter_of(track.0),
+            filter: self.host.filter_of(core.device_id(), track.0),
         })
     }
 

@@ -67,7 +67,7 @@ impl Host for FakeHost {
         text.len()
     }
 
-    fn filter_of(&self, _: u32) -> Option<u8> {
+    fn filter_of(&self, _: u32, _: u32) -> Option<u8> {
         Some(self.filter.get())
     }
 

@@ -1,6 +1,5 @@
 //! [`Fw`]: the firmware as the file reads it. The externs are aliases of `[object.externs]` of `module.toml`; the loader resolves them from the port file.
 use crate::device::DeviceKnobs;
-use core::cell::Cell;
 use dkrt_svc_knobs::{Host, KnobFacts};
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
@@ -11,11 +10,8 @@ extern "C" {
     fn knobs_current_pattern(project: u32) -> u32;
 }
 
-/// The device id is kept from the question of the facts: the other questions need the entry again.
 #[derive(Default)]
-pub struct Fw {
-    device: Cell<u32>,
-}
+pub struct Fw;
 
 /// The service's owner over this file's firmware.
 pub type Owner = dkrt_svc_knobs::StockKnobs<Fw>;
@@ -26,7 +22,6 @@ impl Host for Fw {
     }
 
     fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {
-        self.device.set(core.device_id());
         // SAFETY: the UI task; `core` is the bound core API
         unsafe { dkrt_svc_stock_knob::row_of(core, code) }
     }
@@ -46,8 +41,8 @@ impl Host for Fw {
         n
     }
 
-    fn filter_of(&self, track: u32) -> Option<u8> {
-        let device = DeviceKnobs::of(self.device.get())?;
+    fn filter_of(&self, device: u32, track: u32) -> Option<u8> {
+        let device = DeviceKnobs::of(device)?;
         if device.kit_ptr == 0 {
             return None;
         }
