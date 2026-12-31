@@ -10,7 +10,7 @@ use dkrt_abi::shared::Shared;
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_svc_shortcuts::chords::KeyMode;
 use dkrt_svc_shortcuts::module_calls::{CaptureResult, Entry, CAPTURE_CLASH, CAPTURE_INACTIVE};
-use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_svc_shortcuts::page::{OnTop, TopPage};
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_test_support::{FakeCore, Readers, TableDesc};
@@ -32,8 +32,9 @@ pub struct FakeRoutine;
 thread_local! {
     /// The page core/ui answers with now (a test thread has its own), and how many times it was asked.
     static TOP: Cell<Option<TopPage>> = const { Cell::new(None) };
+    static QUESTION: Cell<bool> = const { Cell::new(false) };
     static ASKED: Cell<u32> = const { Cell::new(0) };
-    /// Whether the firmware's main page is on top (`KeyRoutine::main_page`), and the mode's cell of this test thread.
+    /// Whether the firmware's main page is on top when no page and no question is, and the mode's cell of this test thread.
     static MAIN_PAGE: Cell<bool> = const { Cell::new(true) };
     /// The firmware's ids of the keys that are held.
     static DOWN: core::cell::RefCell<Vec<u32>> = const { core::cell::RefCell::new(Vec::new()) };
@@ -44,7 +45,14 @@ impl FakeRoutine {
     /// Core/ui answers with `page` (None: no module page is on top) from now on, and the count of questions starts again.
     pub fn answer(page: Option<TopPage>) {
         TOP.set(page);
+        QUESTION.set(false);
         ASKED.set(0);
+    }
+
+    /// The firmware asks a question from now on.
+    pub fn ask_question() {
+        FakeRoutine::answer(None);
+        QUESTION.set(true);
     }
 
     /// The firmware sees the keys of these ids held.
@@ -60,7 +68,7 @@ impl FakeRoutine {
         MAIN_PAGE.set(on_top);
     }
 
-    /// How many times the service asked core/ui since `answer`.
+    /// How many times the service asked what is on top since `answer`.
     pub fn asked() -> u32 {
         ASKED.get()
     }
@@ -71,13 +79,14 @@ impl KeyRoutine for FakeRoutine {
         ROUTINE
     }
 
-    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
+    fn on_top<C: CoreApi>(_core: &C) -> OnTop {
         ASKED.set(ASKED.get() + 1);
-        TOP.get()
-    }
-
-    fn main_page<C: CoreApi>(_core: &C) -> bool {
-        MAIN_PAGE.get()
+        match TOP.get() {
+            Some(page) => OnTop::Page(page),
+            None if QUESTION.get() => OnTop::Question,
+            None if MAIN_PAGE.get() => OnTop::Main,
+            None => OnTop::Other,
+        }
     }
 
     fn key_down<C: CoreApi>(_core: &C, id: u32) -> bool {

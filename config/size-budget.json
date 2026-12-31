@@ -37,9 +37,9 @@
       "limit": 96256,
       "reason": "2026-12-29: first limits, main of that day"
     },
-    "service/knobs": {
-      "limit": 10496,
-      "reason": "2026-12-31: new: the device's own knobs of a sound track for the parameter directory; loaded only while a module needs it"
+    "service/device-knobs": {
+      "limit": 14848,
+      "reason": "2027-01-01: new: the device's own knobs of a sound track, which track holds which sound and where a turn goes; loaded only while a module needs it."
     },
     "service/lfo": {
       "limit": 23552,
@@ -66,8 +66,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/shortcuts": {
-      "limit": 31744,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 37888,
+      "reason": "2027-01-01: key modes let a module take YES and NO over the firmware's page, and keep from them what belongs to a question, a menu or a held key."
     }
   }
 }

@@ -138,12 +138,8 @@ impl KeyRoutine for NoPage {
         0
     }
 
-    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
-        None
-    }
-
-    fn main_page<C: CoreApi>(_core: &C) -> bool {
-        false
+    fn on_top<C: CoreApi>(_core: &C) -> OnTop {
+        OnTop::Other
     }
 
     fn key_down<C: CoreApi>(_core: &C, _id: u32) -> bool {
@@ -313,12 +309,10 @@ impl KeyRoutine for ItsPage {
         0
     }
 
-    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
-        Some(TopPage::new(ModuleOwner::of_record(0)?, 1, 0, 0, false))
-    }
-
-    fn main_page<C: CoreApi>(_core: &C) -> bool {
-        false
+    fn on_top<C: CoreApi>(_core: &C) -> OnTop {
+        ModuleOwner::of_record(0).map_or(OnTop::Other, |owner| {
+            OnTop::Page(TopPage::new(owner, 1, 0, 0, false))
+        })
     }
 
     fn key_down<C: CoreApi>(_core: &C, _id: u32) -> bool {

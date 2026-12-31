@@ -2,7 +2,7 @@
 //! panel. The service takes the row with `table_hold_free` when it starts; it never clears it. The table rewrites the row to the vacant value (null) when the service stops
 //! (`remove_owner`), so the walker never calls a routine that has gone.
 use crate::chords::KeyMode;
-use crate::page::TopPage;
+use crate::page::OnTop;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 use dkrt_abi::shared::Shared;
@@ -10,18 +10,13 @@ use dkrt_abi::shared::Shared;
 /// The name of the platform table (`[[table]]` of `core/input`).
 pub const TABLE: &str = "key_subscribers";
 
-/// What the file gives the service: the routine it puts in the table (the address of the file's key function), what it reads of the screen (core/ui's page on top, the
-/// firmware's main page) and the cell of the key mode. The neutral crate has neither (it names no firmware), so the file gives them
+/// What the file gives the service: the routine it puts in the table (the address of the file's key function), what it reads of the screen (what is on top) and the cell of the key mode. The neutral crate has neither (it names no firmware), so the file gives them
 /// through this seam; a unit test gives any address.
 pub trait KeyRoutine {
     fn address() -> u32;
 
-    /// What is on top of the firmware's view stack now: the module page, as core/ui answers it (its info table `ui_scope_info`), or `TopPage::QUESTION`; `None` for a stock view that is no question, for none, and where the image cannot tell.
-    fn top_page<C: CoreApi>(core: &C) -> Option<TopPage>;
-
-    /// Whether the firmware's main page is on top: no menu, popup or question of the firmware and no page of a module is over it. A module's overlay does not count
-    /// (`dkrt_view_stack::view_under`, the same rule as for LEARN of the midi service).
-    fn main_page<C: CoreApi>(core: &C) -> bool;
+    /// What is on top of the firmware's view stack now: a module's page as core/ui answers it (its info table `ui_scope_info`), else what the firmware's own views say.
+    fn on_top<C: CoreApi>(core: &C) -> OnTop;
 
     /// Whether the firmware sees the key of its id `id` held.
     fn key_down<C: CoreApi>(core: &C, id: u32) -> bool;

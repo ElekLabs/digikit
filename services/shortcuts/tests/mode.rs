@@ -134,12 +134,20 @@ fn with_another_key_held_a_key_of_the_mode_is_the_firmwares() {
     let (mut s, core) = editing();
     for held in [keys::FUNC, keys::TRIG1] {
         FakeRoutine::hold_keys(&[PANEL.key_code(held), PANEL.key_code(keys::NO)]);
+        press(&mut s, &core, held, DOWN);
         assert_eq!(press(&mut s, &core, keys::NO, DOWN), Verdict::Pass);
         press(&mut s, &core, keys::NO, UP);
+        press(&mut s, &core, held, UP);
     }
     assert!(calls(&core).is_empty());
+    // a key whose release the firmware did not send is not held: the firmware says so
+    FakeRoutine::hold_keys(&[PANEL.key_code(keys::NO)]);
+    press(&mut s, &core, keys::TRIG1, DOWN);
+    assert_eq!(press(&mut s, &core, keys::NO, DOWN), Verdict::Swallow);
+    press(&mut s, &core, keys::NO, UP);
     // the keys of the mode do not count: NO with YES held is still the mode's
     FakeRoutine::hold_keys(&[PANEL.key_code(keys::YES), PANEL.key_code(keys::NO)]);
+    press(&mut s, &core, keys::YES, DOWN);
     assert_eq!(press(&mut s, &core, keys::NO, DOWN), Verdict::Swallow);
     FakeRoutine::hold_keys(&[]);
 }

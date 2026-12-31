@@ -7,7 +7,7 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::iw;
 use dkrt_abi::shared::Shared;
 use dkrt_svc_shortcuts::chords::KeyMode;
-use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_svc_shortcuts::page::{OnTop, TopPage};
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::KeyRoutine;
 
@@ -29,31 +29,32 @@ extern "C" {
     fn shortcuts_key_down(key: u32) -> u32;
 }
 
-/// Whether a question of the firmware is on top: a window that asks YES or NO, or one of several choices.
-fn question_on_top<C: CoreApi>(core: &C) -> bool {
+/// What the firmware's own views say is on top: a question (a window that asks YES or NO, or one of several choices), the main page, or another.
+fn firmware_on_top<C: CoreApi>(core: &C) -> OnTop {
     #[cfg(target_arch = "m68k")]
     {
         let Some(p) = dkrt_abi::platform::DeviceProfile::by_id(core.device_id()) else {
-            return false;
+            return OnTop::Other;
         };
         let words = dkrt_view_stack::DdrWords::new(p.ddr_base, p.ddr_bytes);
-        // SAFETY: a getter of the firmware's Brain and the vtables of two stock classes, resolved by the port file; in the UI task
+        // SAFETY: a getter of the firmware's Brain and the vtables of stock classes, resolved by the port file; in the UI task
         unsafe {
-            let view = dkrt_view_stack::view_over_overlays(shortcuts_brain(), &words);
+            let brain = shortcuts_brain();
+            let view = dkrt_view_stack::view_over_overlays(brain, &words);
             let class = dkrt_view_stack::Words::word_or_zero(&words, view);
-            view != 0
-                && [
-                    DevAddr::of_static(&shortcuts_confirm_vptr).get(),
-                    DevAddr::of_static(&shortcuts_choice_vptr).get(),
-                ]
-                .contains(&class)
+            let is = |vptr: &u8| view != 0 && class == DevAddr::of_static(vptr).get();
+            if is(&shortcuts_confirm_vptr) || is(&shortcuts_choice_vptr) {
+                return OnTop::Question;
+            }
+            let cover = DevAddr::of_static(&shortcuts_cover_vptr).get();
+            let page = DevAddr::of_static(&shortcuts_page_vptr).get();
+            if dkrt_view_stack::view_under(brain, &words, cover, page) != 0 {
+                return OnTop::Main;
+            }
         }
     }
-    #[cfg(not(target_arch = "m68k"))]
-    {
-        let _ = core;
-        false
-    }
+    let _ = core;
+    OnTop::Other
 }
 
 /// The file's key function as the address the service puts in the table `key_subscribers`.
@@ -79,29 +80,8 @@ impl KeyRoutine for FileRoutine {
         }
     }
 
-    fn main_page<C: CoreApi>(core: &C) -> bool {
-        #[cfg(target_arch = "m68k")]
-        {
-            let Some(p) = dkrt_abi::platform::DeviceProfile::by_id(core.device_id()) else {
-                return false;
-            };
-            let words = dkrt_view_stack::DdrWords::new(p.ddr_base, p.ddr_bytes);
-            // SAFETY: a getter of the firmware's Brain and the vtables of two stock classes, resolved by the port file; in the UI task
-            unsafe {
-                let cover = DevAddr::of_static(&shortcuts_cover_vptr).get();
-                let page = DevAddr::of_static(&shortcuts_page_vptr).get();
-                dkrt_view_stack::view_under(shortcuts_brain(), &words, cover, page) != 0
-            }
-        }
-        #[cfg(not(target_arch = "m68k"))]
-        {
-            let _ = core;
-            false
-        }
-    }
-
-    fn top_page<C: CoreApi>(core: &C) -> Option<TopPage> {
-        module_page(core).or_else(|| question_on_top(core).then_some(TopPage::QUESTION))
+    fn on_top<C: CoreApi>(core: &C) -> OnTop {
+        module_page(core).map_or_else(|| firmware_on_top(core), OnTop::Page)
     }
 }
 

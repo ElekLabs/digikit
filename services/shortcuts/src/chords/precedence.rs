@@ -1,6 +1,6 @@
 //! `Precedence`: which shortcut may fire at one press, and in which order (docs/plans/shortcuts.md 8.8c). The one rule, in the one place: a modal page, then the focused control's own chords, then the
 //! page's shortcuts, then the global ones. Modules only declare scopes and controls only declare chords as data; neither encodes this order, so changing it is an edit here.
-use crate::page::TopPage;
+use crate::page::{OnTop, TopPage};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_sdk::input::{
@@ -60,26 +60,23 @@ impl Precedence {
         }
     }
 
-    /// The precedence of a press of the logical key `key` with the event's flags word `flags`, over the page `page` (`None`: none is on top). The chords of the page's focused control are read from
+    /// The precedence of a press of the logical key `key` with the event's flags word `flags`, over `top`. The chords of a page's focused control are read from
     /// the module's memory through `core`.
     pub fn at_press<C: CoreApi>(
         core: &C,
         profile: &DeviceProfile,
-        page: Option<TopPage>,
+        top: OnTop,
         key: u32,
         flags: u32,
     ) -> Precedence {
-        let Some(page) = page else {
-            return Precedence::global_only();
-        };
-        if page.question() {
+        let Some(page) = top.page() else {
             return Precedence {
-                question: true,
+                question: top == OnTop::Question,
                 ..Precedence::global_only()
             };
-        }
+        };
         let silent =
-            page.modal() || Self::chord_takes(core, profile, &page, key, flags & EVENT_BITS);
+            page.modal() || Self::chord_takes(core, profile, page, key, flags & EVENT_BITS);
         Precedence {
             page: Some((page.owner(), page.scope())),
             silent,

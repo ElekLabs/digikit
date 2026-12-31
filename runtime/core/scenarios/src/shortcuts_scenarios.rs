@@ -5,7 +5,7 @@ use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::shared::Shared;
 use dkrt_svc_shortcuts::chords::KeyMode;
-use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_svc_shortcuts::page::OnTop;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
@@ -23,12 +23,8 @@ impl KeyRoutine for Routine {
         ROUTINE
     }
 
-    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
-        None
-    }
-
-    fn main_page<C: CoreApi>(_core: &C) -> bool {
-        false
+    fn on_top<C: CoreApi>(_core: &C) -> OnTop {
+        OnTop::Other
     }
 
     fn key_down<C: CoreApi>(_core: &C, _id: u32) -> bool {

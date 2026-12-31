@@ -7,7 +7,7 @@
 use super::{Capture, CapturePhase, CaptureTarget, ChordScope, KeyState, Precedence};
 use crate::bindings::{Binding, KeyBindings};
 use crate::key_range::KeyRange;
-use crate::page::TopPage;
+use crate::page::{OnTop, TopPage};
 use dkrt_abi::binding::TargetId;
 
 /// What the key-dispatch hook does with the event.
@@ -98,8 +98,8 @@ impl ChordMatcher {
         &mut self,
         key: u32,
         table: &KeyBindings,
-        ask: impl FnOnce() -> Option<TopPage>,
-        rule: impl FnOnce(Option<TopPage>) -> Precedence,
+        ask: impl FnOnce() -> OnTop,
+        rule: impl FnOnce(OnTop) -> Precedence,
     ) -> (Verdict, Fires) {
         self.down(key, table);
         let held = self.held;
@@ -110,7 +110,7 @@ impl ChordMatcher {
         if !completes {
             return (Verdict::Pass, Fires::NONE);
         }
-        let rule = rule(self.scope.page());
+        let rule = rule(self.scope.top());
         // another binding of the same hold key does not start while one is active; a press of the active binding's range fires it again
         if let Some((i, index)) = table.completed(key, |k| held.is_held(k), &rule) {
             if self.active == NONE || self.active == i + 1 {
@@ -145,11 +145,16 @@ impl ChordMatcher {
 
     /// A new press of `key` that another rule took (the mode of a module): no binding fires for it, but it is held, so a binding with `key` as its hold key completes
     /// with a later press.
-    pub fn hold(&mut self, key: u32, table: &KeyBindings, ask: impl FnOnce() -> Option<TopPage>) {
+    pub fn hold(&mut self, key: u32, table: &KeyBindings, top: OnTop) {
         self.down(key, table);
         if table.starts(key) {
-            self.scope.decide(ask);
+            self.scope.decide(|| top);
         }
+    }
+
+    /// The keys that are held. A key whose release the firmware did not send is still among them: the caller asks the firmware about each.
+    pub fn held(&self) -> KeyState {
+        self.held
     }
 
     /// Whether a capture waits: the next key press is `press_captured`'s, not `press`'s.

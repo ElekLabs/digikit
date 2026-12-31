@@ -188,7 +188,7 @@ fn a_question_of_the_firmware_keeps_yes_and_no_from_every_shortcut() {
         modules.load(&core, 1, &acts);
         let mut s = Shortcuts::new();
         s.refresh(&core);
-        FakeRoutine::answer(Some(TopPage::QUESTION));
+        FakeRoutine::ask_question();
         // the question closes at the press of the hold key: the chord keeps what was on top then
         key(&mut s, &device, &core, held, 0);
         FakeRoutine::answer(None);
@@ -197,7 +197,7 @@ fn a_question_of_the_firmware_keeps_yes_and_no_from_every_shortcut() {
         key(&mut s, &device, &core, TRIG1, KeyFlags::RELEASE);
         key(&mut s, &device, &core, held, KeyFlags::RELEASE);
 
-        FakeRoutine::answer(Some(TopPage::QUESTION));
+        FakeRoutine::ask_question();
         key(&mut s, &device, &core, TRK, 0);
         assert_eq!(key(&mut s, &device, &core, held, 0), Verdict::Pass);
         assert_eq!(key(&mut s, &device, &core, TRIG1, 0), Verdict::Swallow);

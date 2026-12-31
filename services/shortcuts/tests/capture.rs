@@ -9,7 +9,7 @@ use dkrt_sdk::{E_CONTEXT, E_NOT_FOUND};
 use dkrt_svc_shortcuts::chords::{KeyFlags, Precedence, Verdict};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
-use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_svc_shortcuts::page::{OnTop, TopPage};
 use dkrt_svc_shortcuts::subscription::KeyRoutine;
 use dkrt_test_support::FakeCore;
 use support::{
@@ -72,8 +72,8 @@ fn page_on_top(module: u8) {
 }
 
 /// What the service asks core/ui at a key press.
-fn top() -> Option<TopPage> {
-    FakeRoutine::top_page(&FakeCore::new())
+fn top() -> OnTop {
+    FakeRoutine::on_top(&FakeCore::new())
 }
 
 /// A page asks for the next chord of an action: it is on top, as it is when it asks.
