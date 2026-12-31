@@ -1,0 +1,65 @@
+// What Install, live Load, delete, update and the card listing do with each card of the table (support/card-table.ts). card-table.log is the record of
+// it: a change of what any of them writes, renames, deletes, selects or reports shows as a change of that file. Each operation is also run twice
+// and, after a stop at each change, again.
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { BUSY_WAIT_MS } from '@digi/dk-session';
+import { OPERATIONS, ROWS, deviceOf, listing, run, type CardRow } from './support/card-table.ts';
+
+// a busy answer is asked again after a real wait (2 s in all per request): shortened, the record is the same
+beforeAll(() => {
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((done: () => void, ms?: number) =>
+    real(done, ms === BUSY_WAIT_MS ? 0 : ms)) as typeof setTimeout);
+});
+afterAll(() => vi.restoreAllMocks());
+
+test('the record of each operation over each card', async () => {
+  const lines: string[] = [];
+  for (const row of ROWS) {
+    lines.push(`# ${row.name}`, '## listing', ...(await listing(deviceOf(row), row)));
+    for (const operation of Object.keys(OPERATIONS)) {
+      const dev = deviceOf(row);
+      lines.push(`## ${operation}`, ...(await run(dev, row, operation)));
+    }
+  }
+  await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('card-table.log');
+});
+
+/** Where an operation today does not end as one run does. Each is a known fault, and the line says which. */
+const KNOWN: Record<string, string> = {
+  // the rerun refuses the path that is gone, so the services that nothing needs any more stay
+  'delete: kept files before an install': 'fault of delete, not of the card reading',
+};
+
+/** What is wrong with running `operation` twice, or with a stop after any change and then again. */
+async function unsteady(row: CardRow, operation: string): Promise<string[]> {
+  const wrong: string[] = [];
+  const whole = deviceOf(row);
+  await run(whole, row, operation);
+  const changes = whole.changed.length;
+  const end = JSON.stringify(whole.state());
+  await run(whole, row, operation);
+  if (whole.changed.length !== changes) wrong.push(`a second run does: ${whole.changed.slice(changes).join('; ')}`);
+  for (let stop = 1; stop <= changes; stop++) {
+    const dev = deviceOf(row);
+    dev.stopAfter = stop;
+    await run(dev, row, operation);
+    dev.stopAfter = Infinity;
+    await run(dev, row, operation);
+    if (JSON.stringify(dev.state()) !== end) wrong.push(`stopped after change ${stop}: another end state`);
+  }
+  return wrong;
+}
+
+test.each(Object.keys(OPERATIONS))(
+  '%s: a second run changes nothing; a run stopped after any change ends the same',
+  async (operation) => {
+    const found: Record<string, string[]> = {};
+    for (const row of ROWS) {
+      const wrong = await unsteady(row, operation);
+      if (wrong.length) found[`${operation}: ${row.name}`] = wrong;
+    }
+    const known = Object.keys(KNOWN).filter((k) => k.startsWith(`${operation}: `));
+    expect(Object.keys(found), JSON.stringify(found, null, 1)).toEqual(known);
+  },
+);

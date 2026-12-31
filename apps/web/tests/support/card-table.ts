@@ -1,0 +1,299 @@
+// The one table of cards: what a card can hold, as a fake device that records every change of it, and the operations that read and write it.
+import { DkError, DkSession, fileHashHex } from '@digi/dk-session';
+import { CMD } from '@digi/dk-session/gen_proto';
+import { FakeDevice } from '@digi/test-support/fakedevice';
+import { updateCardFiles } from '@digi/workbench-core/firmware/card-update.ts';
+import {
+  combineView,
+  createDeviceReader,
+  deleteFiles,
+  ensureNeededServices,
+  install,
+} from '@digi/workbench-core/modules/dktransfer.ts';
+import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
+import { nameHash } from '@digi/workbench-core/modules/services.ts';
+import type { InstallDeps, LibraryModule, TransferEvent } from '@digi/workbench-core/modules/transfer-types.ts';
+import {
+  FW,
+  PORT_NEED,
+  V1_0,
+  everythingFits,
+  depsOf,
+  dkm,
+  headers,
+  installableModule,
+  needing,
+  needsOf,
+  portFile,
+  service,
+  withTable,
+} from './dkm.ts';
+
+export const ONE = 'modules/machine/digikit-one.dkm';
+export const TWO = 'modules/machine/digikit-two.dkm';
+const OTHER = 'modules/machine/em-other.dkm';
+const FX = 'services/fx.dks';
+const PORT = 'ports/dt-1.dkport';
+const RUNTIME = 0x204;
+const PACKAGE = new Uint8Array(3000).fill(5);
+
+/** The commands that change the card or the selection, and the restart. */
+const CHANGES: number[] = [CMD.END, CMD.DELETE, CMD.RENAME, CMD.SELECT, CMD.RESTART];
+const E_BUSY = -12;
+const E_READ = -58;
+
+const lib = async (id: string, salt = 0, runtime = 0) => {
+  const bytes = needing(id, ['fx']);
+  bytes[0x70] ^= salt;
+  if (salt) headers.derive(needing(id, ['fx']), bytes, { runtime });
+  return (await installableModule(headers, bytes, needsOf))!;
+};
+setFitReader(everythingFits);
+const fx = service('fx', PORT_NEED);
+const port = portFile('dt-1');
+const one = await lib('digikit/one');
+const two = await lib('digikit/two');
+/** Builds of a newer package: a runtime of 0.3 refuses on 0.2. */
+const newer = [await lib('digikit/one', 1, 0x300), await lib('digikit/two', 1, 0x300)];
+
+const older = (id: string, salt: number) => dkm(id, { machine: 1, version: 0x000101, salt });
+const olderFx = withTable(dkm('svc/fx', { size: 640 }), 1, PORT_NEED, [nameHash('fx'), V1_0]);
+const other = needing('em/other', ['gone']);
+const noHeader = new Uint8Array(700).fill(9);
+const record = new TextEncoder().encode('{"to":"00","files":{}}');
+
+/** A name for each content, so that the log says which file went where. */
+const LABELS = new Map<string, string>();
+const label = (name: string, bytes: Uint8Array): void => {
+  const hash = fileHashHex(bytes);
+  if (!LABELS.has(hash)) LABELS.set(hash, name);
+};
+for (const [name, bytes] of [
+  ['one', one.bytes],
+  ['two', two.bytes],
+  ['fx', fx.bytes],
+  ['port', port.bytes],
+  ['one-newer', newer[0]!.bytes],
+  ['two-newer', newer[1]!.bytes],
+  ['one-older', older('digikit/one', 3)],
+  ['two-older', older('digikit/two', 4)],
+  ['fx-older', olderFx],
+] as const)
+  label(name, bytes);
+const labelOf = (bytes: Uint8Array): string => LABELS.get(fileHashHex(bytes)) ?? `${bytes.length} bytes`;
+
+export class CardDevice extends FakeDevice {
+  /** The changes done so far; after `stopAfter` of them nothing is answered. */
+  changed: string[] = [];
+  stopAfter = Infinity;
+  /** Paths with a bad sector: LIST is right, READ and VERIFY fail until the file is written again. */
+  bad = new Set<string>();
+  /** Paths whose READ and VERIFY are answered busy. */
+  busy = new Set<string>();
+
+  override send(msg: Uint8Array): void {
+    if (this.changed.length >= this.stopAfter) throw new DkError({ error: 'cable out', kind: 'cancelled' });
+    super.send(msg);
+  }
+
+  override handle(cmd: number, seq: number, body: Uint8Array): Uint8Array | undefined {
+    if (cmd === CMD.READ || cmd === CMD.VERIFY) {
+      const [path] = this.pathOf(body);
+      if (this.busy.has(path)) return this.reply(cmd, seq, E_BUSY);
+      if (this.bad.has(path)) return this.reply(cmd, seq, E_READ);
+    }
+    const staged = this.staged;
+    const change = CHANGES.includes(cmd) ? this.describe(cmd, body) : undefined;
+    const reply = super.handle(cmd, seq, body);
+    if (change === undefined) return reply;
+    if (cmd === CMD.END && staged) this.bad.delete(staged.path);
+    this.changed.push(change);
+    return reply;
+  }
+
+  private describe(cmd: number, body: Uint8Array): string {
+    if (cmd === CMD.END) return `put ${this.staged!.path} = ${labelOf(this.staged!.data)}`;
+    if (cmd === CMD.DELETE) return `delete ${this.pathOf(body)[0]}`;
+    if (cmd === CMD.RENAME) {
+      const [from, at] = this.pathOf(body);
+      return `rename ${from} ${this.pathOf(body.subarray(at))[0]}`;
+    }
+    if (cmd === CMD.RESTART) return 'restart';
+    let at = 1;
+    const paths = Array.from({ length: body[0]! }, () => {
+      const [path, used] = this.pathOf(body.subarray(at));
+      at += used;
+      return path;
+    });
+    return `select ${paths.join(' ')}`;
+  }
+
+  /** The end state: every file with its content, and the selection. */
+  state(): string[] {
+    return [
+      ...[...this.files].map(([p, b]) => `${p} = ${labelOf(b)}${this.bad.has(p) ? ' (bad sector)' : ''}`).toSorted(),
+      `selection ${this.selection.join(' ')}`,
+    ];
+  }
+}
+
+export interface CardRow {
+  name: string;
+  files: Record<string, Uint8Array | undefined>;
+  selection?: string[];
+  bad?: string[];
+  busy?: string[];
+  /** The package on the card: null when none is up. */
+  version?: number | null;
+  /** The builds of the library; default: the ones that go with the package on the card. */
+  library?: LibraryModule[];
+}
+
+const GOOD = { [PORT]: port.bytes, [FX]: fx.bytes, [ONE]: one.bytes, [TWO]: two.bytes };
+
+export const ROWS: CardRow[] = [
+  { name: 'good', files: {} },
+  { name: 'module cut short', files: { [ONE]: one.bytes.subarray(0, 0x200) } },
+  { name: 'service cut short', files: { [FX]: fx.bytes.subarray(0, 0x200) } },
+  { name: 'bad sector in a module', files: {}, bad: [ONE] },
+  { name: 'bad sector in a service', files: {}, bad: [FX] },
+  { name: 'empty module', files: { [ONE]: new Uint8Array(0) } },
+  { name: 'no header at our path', files: { [ONE]: noHeader } },
+  { name: 'module of another author', files: { [OTHER]: other } },
+  { name: 'cut module of another author', files: { [OTHER]: other.subarray(0, 0x200) } },
+  { name: 'second copy', files: { 'modules/tool/one-again.dkm': one.bytes } },
+  {
+    name: 'old path',
+    files: { [TWO]: undefined, 'modules/digikit-two.dkm': two.bytes },
+    selection: [ONE, 'modules/digikit-two.dkm'],
+  },
+  {
+    name: 'cut module at an old path',
+    files: { [TWO]: undefined, 'modules/digikit-two.dkm': two.bytes.subarray(0, 0x200) },
+    selection: [ONE],
+  },
+  { name: 'missing service', files: { [FX]: undefined } },
+  { name: 'stale service', files: { [FX]: olderFx } },
+  { name: 'busy device', files: {}, busy: [ONE] },
+  {
+    name: 'old package put back',
+    files: {
+      [ONE]: older('digikit/one', 3),
+      [TWO]: older('digikit/two', 4),
+      [FX]: olderFx,
+      'digikit/saved/modules/machine/digikit-one.dkm': newer[0]!.bytes,
+    },
+    library: newer,
+  },
+  {
+    name: 'older package, never updated',
+    files: { [ONE]: older('digikit/one', 3), [TWO]: older('digikit/two', 4), [FX]: olderFx },
+    library: newer,
+  },
+  {
+    name: 'a failed start',
+    files: { 'digikit/update': record, 'digikit/update-old/modules/machine/digikit-one.dkm': older('digikit/one', 3) },
+    version: null,
+  },
+  {
+    name: 'kept files before an install',
+    files: {
+      [TWO]: undefined,
+      'digikit/update': record,
+      'digikit/update-old/modules/machine/digikit-two.dkm': older('digikit/two', 4),
+    },
+    selection: [ONE],
+  },
+];
+
+export function deviceOf(row: CardRow): CardDevice {
+  const dev = new CardDevice();
+  dev.imageId = '1111111111111111';
+  dev.svcAbi = 0;
+  dev.fwId = FW;
+  for (const [path, bytes] of Object.entries({ ...GOOD, ...row.files })) if (bytes) dev.files.set(path, bytes);
+  dev.selection = [...(row.selection ?? [ONE, TWO])];
+  dev.loaded = [];
+  for (const p of row.bad ?? []) dev.bad.add(p);
+  for (const p of row.busy ?? []) dev.busy.add(p);
+  return dev;
+}
+
+const libraryOf = (row: CardRow): LibraryModule[] => row.library ?? [one, two];
+
+const depsFor = (row: CardRow): InstallDeps =>
+  depsOf([fx], {
+    ports: [port],
+    needsOf,
+    runtimeIdentity: (info) => ({
+      version: row.version === undefined ? RUNTIME : row.version,
+      fingerprint: null,
+      fw: info.fw_id,
+    }),
+  });
+
+const sessionOf = (dev: CardDevice): DkSession => {
+  // a clock that moves only when a wait pauses: retries cost no real time
+  let now = 0;
+  const clock = { now: async () => now, pause: async (ms: number) => void (now += ms), pollMs: 100 };
+  return new DkSession(dev, { timeoutMs: 1, retries: 1, clock });
+};
+
+/** An event as a line, without the file bytes; `progress` says nothing about the card. */
+const eventLine = (e: TransferEvent): string[] => (e.event === 'progress' ? [] : [`event ${JSON.stringify(e)}`]);
+
+/** One run of an operation: what it reported, in order, and how it ended. */
+type Operation = (dev: CardDevice, row: CardRow, out: string[]) => Promise<unknown>;
+
+export const OPERATIONS: Record<string, Operation> = {
+  install: (dev, row, out) =>
+    install(
+      sessionOf(dev),
+      headers,
+      ['digikit/one', 'digikit/two'],
+      libraryOf(row),
+      (e) => out.push(...eventLine(e)),
+      depsFor(row),
+    ),
+  'live load': (dev, row, out) =>
+    ensureNeededServices(sessionOf(dev), headers, [ONE, TWO], depsFor(row), (e) => out.push(...eventLine(e))),
+  delete: (dev, _row, out) => deleteFiles(sessionOf(dev), headers, [ONE], (e) => out.push(...eventLine(e))),
+  update: (dev, row, out) =>
+    updateCardFiles({
+      session: sessionOf(dev),
+      reader: headers,
+      load: async () => ({ library: libraryOf(row), failed: [], deps: depsFor(row) }),
+      brought: { runtime: row.library ? 0x300 : RUNTIME, bytes: PACKAGE },
+      replacing: async (paths) => void out.push(`replacing ${paths.join(' ')}`),
+      emit: (e) => out.push(...eventLine(e)),
+    }),
+};
+
+/** What an operation did: its events, its changes of the card and its answer. */
+export async function run(dev: CardDevice, row: CardRow, operation: string): Promise<string[]> {
+  const out: string[] = [];
+  const from = dev.changed.length;
+  let answer: string;
+  try {
+    answer = `result ${JSON.stringify(await OPERATIONS[operation]!(dev, row, out))}`;
+  } catch (e) {
+    answer = `error ${(e as Error).message}`;
+  }
+  return [...out, ...dev.changed.slice(from).map((c) => `change ${c}`), answer];
+}
+
+/** The rows of the card listing, as the Transfer page shows them. */
+export async function listing(dev: CardDevice, row: CardRow): Promise<string[]> {
+  try {
+    const device = await createDeviceReader().read(sessionOf(dev));
+    const view = combineView(device!, { device: 'dt2', modules: libraryOf(row), deps: depsFor(row) }, headers);
+    const rows = [...view.modules.filter((m) => m.on_card !== 'no'), ...view.card_only].map((r) => {
+      const { needs: _needs, arena: _arena, dsp: _dsp, warnings: _warnings, fits: _fits, services: _s, ...shown } = r;
+      return `row ${JSON.stringify(shown)}`;
+    });
+    const facts = { incomplete: view.incomplete_card_needs, error: view.read_error, pending: view.facts_pending };
+    return [...rows, `facts ${JSON.stringify(facts)}`];
+  } catch (e) {
+    return [`error ${(e as Error).message}`];
+  }
+}
