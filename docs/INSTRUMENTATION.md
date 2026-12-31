@@ -1171,6 +1171,10 @@ each block), `squareAndNoise` or `unrepeating` (no two blocks are equal). The in
 `note('C4', { velocity })`; the velocity is 100 when none is given. A time is `'1 s'`, `'200 ms'`
 or `'40 blocks'` (1500 blocks in a second).
 
+An effect gets each value of a case at once, the MIX in a ramp over one block: a case sets knobs as a
+new kit does, not as a turn does. A movement goes through the smoother, and the smoother has its own
+test (`runtime/platform/fx/tests/fx-smoother.rig.test.ts`).
+
 For a machine, time 0 is the first block that the voice puts out for a note, on every device.
 `module.voice.channels` and `module.voice.delay` say how the voice of the device differs. Values are
 knob units (0 to 127); the parameter word is the value times 256.
