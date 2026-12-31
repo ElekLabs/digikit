@@ -12,6 +12,8 @@ pub struct Head {
     pub stamp: u32,
     pub counter: u32,
     pub used: u32,
+    /// The crc32 the file carries: with `counter`, what tells two contents apart (`identity`).
+    pub crc: u32,
 }
 
 /// Why a file is not used (the reason word of `PROJECT_IGNORED`).
@@ -66,6 +68,7 @@ pub fn head_of(b: &[u8]) -> Head {
         stamp: get32(b, O_STAMP),
         counter: get32(b, FMT.o_seq()),
         used: get32(b, FMT.o_used()),
+        crc: get32(b, FMT.o_crc()),
     }
 }
 
@@ -99,13 +102,15 @@ pub fn reset(b: &mut [u8], device: u16, slot: u8, name: &[u8; 16], stamp: u32) {
             stamp,
             counter: 0,
             used: HEADER as u32,
+            crc: 0,
         },
     );
 }
 
 /// The write counter and the crc32 of a file's header: two files that agree on both hold the same bytes (the crc32 covers the counter). `b` holds a whole file.
 pub fn identity(b: &[u8]) -> (u32, u32) {
-    (head_of(b).counter, get32(b, FMT.o_crc()))
+    let head = head_of(b);
+    (head.counter, head.crc)
 }
 
 /// Set the write counter and the crc32 of an image whose bytes are final.

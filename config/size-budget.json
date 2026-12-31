@@ -50,8 +50,8 @@
       "reason": "2026-12-31: NRPN and note sources, actions as targets, their list and LEARN of an action add about 4 KB to the file; the service is loaded only while a module needs it"
     },
     "service/project": {
-      "limit": 97280,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 100352,
+      "reason": "2026-12-31: a save never writes over a project file that the project has not seen: unreadable files are put aside or kept"
     },
     "service/samples": {
       "limit": 60416,
