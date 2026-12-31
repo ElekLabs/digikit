@@ -43,5 +43,6 @@ sources = [
   "src/c/mapping_queries.c",
   "src/c/action_list.c",
   "src/c/action_picker.c",
+  "src/c/grouped_rows.c",
 ]
 place = "cf.expansion"

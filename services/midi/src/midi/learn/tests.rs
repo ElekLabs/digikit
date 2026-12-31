@@ -289,10 +289,11 @@ fn a_note_is_learned_for_an_action_and_its_release_goes_to_the_firmware() {
     );
     midi.host.mappings.set_live(slot, 1);
     let limits = crate::stock_call::limits(core.device_id()).unwrap();
-    assert!(!midi.host.calls.run(
-        midi.host.mappings,
-        &control([0x82, 60, 0]),
-        &midi.host,
-        limits
-    ));
+    let receiver = crate::receive::Receiver {
+        sources: &crate::source::Sources::new(),
+        word: midi.host.word,
+        mappings: midi.host.mappings,
+        calls: midi.host.calls,
+    };
+    assert!(!receiver.receive([0x82, 60, 0], &midi.host, Some(limits)));
 }

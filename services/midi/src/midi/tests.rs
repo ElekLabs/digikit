@@ -1,8 +1,11 @@
-use super::calls::{Action, Row, ABSENT, UNKNOWN, WORKS};
+use super::actions::{actions, Action};
+use super::calls::{Row, ABSENT, UNKNOWN, WORKS};
 use super::*;
 use crate::fake::{control, FakeFirmware};
 use crate::mappings::{Mapping, ACTION, CC, MODULE, NOTE, NRPN, STOCK};
+use crate::receive::Receiver;
 use crate::route::{route, Hit};
+use crate::source::Sources;
 use crate::stock_call::{limits, Set};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::profiles;
@@ -71,7 +74,7 @@ fn module_knob(core: &FakeCore, midi: &Midi<FakeFirmware>) {
     midi.host.sets.borrow_mut().insert(300, Set::Sound);
 }
 
-fn actions(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
+fn live_turns(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
     let mappings = midi.host.mappings;
     let mut from = 0;
     std::iter::from_fn(|| {
@@ -84,7 +87,7 @@ fn actions(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
 }
 
 fn codes(midi: &Midi<FakeFirmware>) -> Vec<u32> {
-    actions(midi).iter().map(|&(code, _)| code).collect()
+    live_turns(midi).iter().map(|&(code, _)| code).collect()
 }
 
 fn rows(core: &FakeCore, midi: &mut Midi<FakeFirmware>) -> Vec<Row> {
@@ -295,7 +298,7 @@ fn a_module_knob_follows_the_machine_of_its_track() {
     // one pass sees the other machine, the next looks the code up
     midi.refresh(&core);
     midi.refresh(&core);
-    assert_eq!(actions(&midi), [(300, 16)]);
+    assert_eq!(live_turns(&midi), [(300, 16)]);
 }
 
 #[test]
@@ -462,10 +465,13 @@ fn action_of(source: u8, number: u16) -> Mapping {
 
 /// One message as the MIDI task takes it.
 fn send(core: &FakeCore, midi: &Midi<FakeFirmware>, message: [u8; 3]) -> bool {
-    let limits = limits(core.device_id()).unwrap();
-    midi.host
-        .calls
-        .run(midi.host.mappings, &control(message), &midi.host, limits)
+    Receiver {
+        sources: &Sources::new(),
+        word: midi.host.word,
+        mappings: midi.host.mappings,
+        calls: midi.host.calls,
+    }
+    .receive(message, &midi.host, limits(core.device_id()))
 }
 
 /// A service with the action of `source` and `number` live.
@@ -597,14 +603,15 @@ fn an_nrpn_sets_the_knob_with_its_fine_data_and_in_its_range() {
     };
     midi.add(&core, &m).unwrap();
     midi.refresh(&core);
-    let sources = crate::source::Sources::new();
-    let limits = limits(core.device_id()).unwrap();
+    let sources = Sources::new();
     let set = |message| {
-        let control = sources.read(message)?;
-        let taken = midi
-            .host
-            .calls
-            .run(midi.host.mappings, &control, &midi.host, limits);
+        let receiver = Receiver {
+            sources: &sources,
+            word: midi.host.word,
+            mappings: midi.host.mappings,
+            calls: midi.host.calls,
+        };
+        let taken = receiver.receive(message, &midi.host, limits(core.device_id()));
         taken.then(|| midi.host.received.borrow().last().unwrap().2)
     };
     assert_eq!((set([0xb0, 99, 1]), set([0xb0, 98, 20])), (None, None));
@@ -635,10 +642,10 @@ fn the_actions_of_the_core_are_listed_from_any_of_them_on() {
         module: [0; 32],
     };
     let mut out = [none; 4];
-    assert_eq!(super::calls::actions(&core, 1, &mut out), Ok(2));
+    assert_eq!(actions(&core, 1, &mut out), Ok(2));
     assert_eq!(
         (out[0].target, out[1].target.item.0, out[1].label[0]),
         (TargetId::new(7, 1), 2, b'c')
     );
-    assert_eq!(super::calls::actions(&core, 0, &mut out[..1]), Ok(1));
+    assert_eq!(actions(&core, 0, &mut out[..1]), Ok(1));
 }

@@ -1,25 +1,27 @@
-//! [`Midi`]: the service's shell, its state in the UI task. The tick loads the mappings once and makes their slots live: it looks up the code of each knob and takes it
-//! away again when a module comes or goes or a track's machine changes. The MIDI task never comes here; it reads [`Mappings`] through [`Route`](crate::route::Route).
+//! [`Midi`]: the service's shell, its state in the UI task, its start and stop and its tick. The tick loads the mappings once, keeps their slots live (`refresh.rs`)
+//! and runs the actions that were asked for (`fire.rs`). The MIDI task never comes here: it has its [`Receiver`](crate::receive::Receiver).
 use crate::control_word::ControlWord;
 use crate::held_keys::HeldKeys;
 use crate::learn::Learn;
-use crate::mappings::{Mapping, Mappings, ACTION, ANY_MACHINE, MODULE, SLOTS, STOCK};
+use crate::mappings::Mappings;
 use crate::panel::Panel;
-use crate::stock_call::{limits, Firmware, StockCall};
-use crate::stock_knob::{self, StockRow};
-use dkrt_abi::binding::{ActionInfo, TargetId};
+use crate::stock_call::{Firmware, StockCall};
+use crate::stock_knob::StockRow;
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
-use dkrt_sdk::{E_BUSY, E_RUNTIME, OK};
+use dkrt_sdk::{E_BUSY, E_RUNTIME};
 
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
+pub(crate) mod actions;
 pub(crate) mod calls;
+mod fire;
 mod knob;
 mod learn;
+mod refresh;
 
 /// The service file's part: its two statics, which the MIDI task shares, and the firmware.
 pub trait Host: Firmware + Panel + Default {
@@ -35,8 +37,6 @@ pub trait Host: Firmware + Panel + Default {
     fn stock_row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow>;
 }
 
-/// The phase of the live job while it runs (`dk_live_state`).
-const JOB_RUNS: u32 = 1;
 /// The track numbers of any device: up to 16 tracks with a sound and the FX track.
 const TRACKS: usize = 17;
 
@@ -103,109 +103,6 @@ impl<H: Host> Midi<H> {
             0 => Ok(()),
             status => Err(status),
         }
-    }
-
-    /// The live word of `m`, a [valid](Mapping::valid) record, as things are now; 0 when its knob is not there: the message then goes to the firmware.
-    fn find<C: CoreApi>(&self, core: &C, m: &Mapping, limits: &TrackLimits) -> u16 {
-        match m.target_kind() {
-            STOCK => match self.host.stock_row(core, u32::from(m.code)) {
-                Some(row)
-                    if stock_knob::is_knob(row) && stock_knob::check(row) == m.param.module.0 =>
-                {
-                    Mappings::word(
-                        u32::from(m.code),
-                        stock_knob::machine(row, limits.stock_machine_types),
-                    )
-                }
-                _ => 0,
-            },
-            MODULE => {
-                let code = core.parameter_code(m.param, m.track());
-                if code < 0 {
-                    return 0;
-                }
-                let machine = core.track_type(m.track());
-                let machine = if (0..i32::from(ANY_MACHINE)).contains(&machine) {
-                    machine as u8
-                } else {
-                    ANY_MACHINE
-                };
-                Mappings::word(code as u32, machine)
-            }
-            // any word but 0: an action has no code
-            ACTION => {
-                let mut info = ActionInfo::EMPTY;
-                if core.action(m.param, &mut info) == OK {
-                    Mappings::word(0, ANY_MACHINE)
-                } else {
-                    0
-                }
-            }
-            _ => 0,
-        }
-    }
-
-    /// Run the actions that the MIDI task asked for: a press and its release, once for each mapping however often its source came since the last pass.
-    fn fire<C: CoreApi>(&self, core: &C) {
-        let mappings = self.host.mappings();
-        let mut slot = 0;
-        while slot < SLOTS {
-            if mappings.take_fired(slot) && mappings.live(slot) != 0 {
-                let target = mappings.record(slot).param;
-                core.fire(target, 0, true);
-                core.fire(target, 0, false);
-            }
-            slot += 1;
-        }
-    }
-
-    /// Once per UI pass.
-    pub fn refresh<C: CoreApi>(&mut self, core: &C) {
-        if self.load(core).is_err() {
-            return;
-        }
-        // SAFETY: the UI task runs the tick
-        let job = unsafe { core.live_state() };
-        // while a module comes or goes, its slots stay dead
-        if job.phase == JOB_RUNS {
-            return;
-        }
-        let Some(limits) = limits(core.device_id()) else {
-            return;
-        };
-        let mappings = self.host.mappings();
-        let changed = job.serial != self.serial;
-        // modules came or went: their actions too
-        self.revision += u32::from(changed);
-        let resolve = core::mem::replace(&mut self.stale, false) || changed;
-        let mut moved = false;
-        let mut slot = 0;
-        while slot < SLOTS {
-            let m = mappings.record(slot);
-            // no number of a record from the store reaches the firmware before this
-            let valid = m.valid(limits);
-            if valid {
-                let machine = core.track_type(m.track()) as u8;
-                if let Some(seen) = self.machines.get_mut(m.track() as usize) {
-                    moved |= *seen != machine;
-                    *seen = machine;
-                }
-            }
-            if resolve {
-                let word = if valid { self.find(core, m, limits) } else { 0 };
-                if (word != 0) != (mappings.live(slot) != 0) {
-                    self.revision += 1;
-                }
-                mappings.set_live(slot, word);
-            }
-            slot += 1;
-        }
-        // a track has another machine: the list can be different, and the codes are looked up again in the next pass
-        if moved {
-            self.revision += 1;
-            self.stale |= !resolve;
-        }
-        self.serial = job.serial;
     }
 }
 

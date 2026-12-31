@@ -2,6 +2,7 @@
 use crate::firmware::{Fw, CALLS, MAPPINGS, SOURCES, WORD};
 use crate::Owner;
 use core::ffi::c_void;
+use dkrt_svc_midi::receive::Receiver;
 use dkrt_svc_midi::stock_call::limits;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
@@ -46,17 +47,13 @@ pub fn note_off_leaf(_: &Owner) -> u32 {
 pub unsafe extern "C" fn midi_take(message: *const [u8; 3]) -> u32 {
     // SAFETY: the dispatch gives the message
     let message = unsafe { *message };
-    let Some(control) = SOURCES.read(message) else {
-        return 0;
+    let receiver = Receiver {
+        sources: &SOURCES,
+        word: &WORD,
+        mappings: &MAPPINGS,
+        calls: &CALLS,
     };
-    // the control that LEARN waits for sets nothing
-    if WORD.catch(&control) {
-        return 1;
-    }
-    let Some(limits) = limits(ImportCore.device_id()) else {
-        return 0;
-    };
-    u32::from(CALLS.run(&MAPPINGS, &control, &Fw, limits))
+    u32::from(receiver.receive(message, &Fw, limits(ImportCore.device_id())))
 }
 
 /// The words of the firmware's `KeyEvent` that the key routine reads: the key's id at +0xc and the flags at +0x10.
