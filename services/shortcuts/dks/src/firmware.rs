@@ -23,15 +23,11 @@ extern "C" {
     /// The vtables of `HelpBubbleView` and `ParameterPageView`.
     static shortcuts_cover_vptr: u8;
     static shortcuts_page_vptr: u8;
-    /// The vtables of the control blocks of `ConfirmWindow` and `MultiChoiceWindow`: each stands before its window.
-    static shortcuts_confirm_block_vptr: u8;
-    static shortcuts_choice_block_vptr: u8;
+    /// The vtables of `ConfirmWindow` and `MultiChoiceWindow`.
+    static shortcuts_confirm_vptr: u8;
+    static shortcuts_choice_vptr: u8;
     fn shortcuts_key_down(key: u32) -> u32;
 }
-
-/// The bytes of a `make_shared` block before its object.
-#[cfg(target_arch = "m68k")]
-const CONTROL_BLOCK_BYTES: u32 = 0x10;
 
 /// Whether a question of the firmware is on top: a window that asks YES or NO, or one of several choices.
 fn question_on_top<C: CoreApi>(core: &C) -> bool {
@@ -41,15 +37,14 @@ fn question_on_top<C: CoreApi>(core: &C) -> bool {
             return false;
         };
         let words = dkrt_view_stack::DdrWords::new(p.ddr_base, p.ddr_bytes);
-        // SAFETY: a getter of the firmware's Brain and the block vtables of two stock classes, resolved by the port file; in the UI task
+        // SAFETY: a getter of the firmware's Brain and the vtables of two stock classes, resolved by the port file; in the UI task
         unsafe {
             let view = dkrt_view_stack::view_over_overlays(shortcuts_brain(), &words);
-            let block = view.wrapping_sub(CONTROL_BLOCK_BYTES);
-            let class = dkrt_view_stack::Words::word_or_zero(&words, block);
+            let class = dkrt_view_stack::Words::word_or_zero(&words, view);
             view != 0
                 && [
-                    DevAddr::of_static(&shortcuts_confirm_block_vptr).get(),
-                    DevAddr::of_static(&shortcuts_choice_block_vptr).get(),
+                    DevAddr::of_static(&shortcuts_confirm_vptr).get(),
+                    DevAddr::of_static(&shortcuts_choice_vptr).get(),
                 ]
                 .contains(&class)
         }

@@ -54,8 +54,7 @@ Keys that count only for a time, such as YES and NO while a module edits over th
 ## A question of the firmware
 
 While the firmware's confirm or choice window is on top, no binding that holds or presses YES or NO fires (`Precedence::keeps`): the question gets its answer. What
-is on top is read at the press of the hold key and kept for the chord, as the module page is. The window is known by the vtable of its `make_shared` block, which
-stands before the view on top (`dks/src/firmware.rs`).
+is on top is read at the press of the hold key and kept for the chord, as the module page is. The window is known by the vtable of the view on top (`dks/src/firmware.rs`).
 
 ## Limits
 
@@ -67,7 +66,7 @@ load, and the service's table and list hold that many. 16 calls wait for the UI 
 
 No hook and no patch. The routine the platform's key walk calls (`dks/src/hooks.rs`) reads the words of the firmware's `KeyEvent` (`cf.input.site.key_event_walk`,
 `ports/fw/input.toml`), and `dks/src/firmware.rs` asks core/ui for the module page on top (`ui_scope_info`), and for the key
-mode it reads the view stack of the Brain with the classes of the help bubble and the parameter page, the block vtables of the two question windows and the key state
+mode it reads the view stack of the Brain with the classes of the help bubble and the parameter page, the vtables of the two question windows and the key state
 (`[object.externs]` of `dks/module.toml`).
 
 ## Needs

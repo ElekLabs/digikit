@@ -69,7 +69,7 @@ there are, what a knob is called, its range, and the firmware's row for it on a 
 - MORPH later needs a parameter that belongs to no track: the directory knows none, a CC maps only to a knob with a firmware row, and the Workbench sets no
   parameter. The ids and the store have room for it.
 
-## The module: `modules/tool/digikit/snapshots`
+## Code: `modules/tool/digikit/snapshots`
 
 The runtime calls sit behind one table (`device/calls.h`) that a host test replaces. A folder for each concept under `src/c`:
 
@@ -150,6 +150,11 @@ kit holds the values.
 
 The settings go into the project only (`dk_project_setting_put` of the `project` service), never into the card's settings, from which new projects start. A project that was never saved
 takes no snapshot.
+
+## Memory
+
+One set of working lists (`snapshot/work`) serves every key and pass; the module has about 6 KB of static memory. EDIT holds the values of all knobs of all tracks
+in the module arena, and the watch those of the tracks in the way back.
 
 ## Saved form
 

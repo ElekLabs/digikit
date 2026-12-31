@@ -26447,7 +26447,63 @@
       },
       "subsystem": "window",
       "users": [
-        "core/ui",
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40206264",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4020671c",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021cd50",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40240cb4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The vtable pointer that the ConfirmWindow constructor stores at +0 of its object (the immediate of `move.l #vptr,(a2)`); the anchor is that vtable. A device test recognises a ConfirmWindow on top of the view stack by it (the [ui.boot_window] confirm_vptr fact of the device file).",
+      "file": "devices/fw/window.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.window.site.confirm_vptr_lit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 58
+        }
+      },
+      "subsystem": "window",
+      "users": [
+        "tests/regression",
         "core/services/shortcuts"
       ],
       "was": []
@@ -26561,7 +26617,63 @@
       },
       "subsystem": "window",
       "users": [
-        "core/ui",
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4020693c",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40206df4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4021d428",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4024138c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The vtable pointer that the MultiChoiceWindow constructor stores at +0 of its object (the immediate of `move.l #vptr,(A6)` after the base constructors); the anchor is that vtable. A device test recognises a choice popup (`dk_ui_choice`) on top of the view stack by it.",
+      "file": "devices/fw/window.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.window.site.multichoice_vptr_lit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 52
+        }
+      },
+      "subsystem": "window",
+      "users": [
+        "tests/regression",
         "core/services/shortcuts"
       ],
       "was": []
@@ -32734,7 +32846,7 @@
       "name": "view"
     },
     {
-      "count": 21,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/window.toml",
       "meaning": "popups and dialogs",
