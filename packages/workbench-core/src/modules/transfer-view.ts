@@ -25,10 +25,10 @@ import {
 import { checkCardFile, serviceRefusalOf, type Compatibility } from '../library/compatibility.ts';
 import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
 import { headerInfo, isBuilt } from './library-module.ts';
-import { cardHeader, matchCard } from './match-card.ts';
+import { cardHeader, matchCard } from '../card/match.ts';
 import { isStale } from './stale-modules.ts';
 import { loadsName } from './loads-name.ts';
-import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from './card-store.ts';
+import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from '../card/paths.ts';
 
 export const GROUP_ORDER: Group[] = ['Machines', 'Effects', 'Filters', 'LFO shapes', 'Tools', 'Services'];
 

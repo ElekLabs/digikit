@@ -1,11 +1,11 @@
 // What the card files must become for the system package that is brought: every service and port file of the card that the library has, digikit's own
-// modules, and a module of another author that the package's runtime would refuse. Pure. The run is card-update.ts.
+// modules, and a module of another author that the package's runtime would refuse. Pure. The run is update.ts.
 import { fileHashHex, runtimeAccepts } from '@digi/dk-session';
-import { leafName, servicePath, SERVICE_EXT } from '../modules/card-store.ts';
+import { leafName, servicePath, SERVICE_EXT } from './paths.ts';
 import { resolveModules } from '../modules/install-plan.ts';
 import { isWholeFile, type HeaderReader } from '../modules/header-reader.ts';
 import { headerInfo, isBuilt } from '../modules/library-module.ts';
-import { matchCard } from '../modules/match-card.ts';
+import { matchCard } from './match.ts';
 import { builtRuntime, moduleFacts, resolveServices, type RuntimeIdentity } from '../modules/services.ts';
 import type { BuiltModule, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 

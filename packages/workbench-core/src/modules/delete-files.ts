@@ -3,7 +3,8 @@ import { DkError, DkSession, hasCap } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { planDelete } from './services.ts';
 import type { Emit } from './transfer-types.ts';
-import { requireRuntime, PORT_EXT, isProvider, leafName } from './card-store.ts';
+import { requireRuntime } from '../card/apply.ts';
+import { PORT_EXT, isProvider, leafName } from '../card/paths.ts';
 import { cardFacts } from './card-facts.ts';
 import { errorText } from '@digi/error-text';
 

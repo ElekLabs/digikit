@@ -16,18 +16,10 @@ import {
 } from './services.ts';
 import type { DkInfoFull, DkService } from '@digi/dk-session';
 import type { BuiltModule, InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
-import {
-  requireRuntime,
-  listModules,
-  SERVICE_EXT,
-  servicePath,
-  listServices,
-  listPorts,
-  readStoreFile,
-  headerWithKeys,
-  putCardFile,
-} from './card-store.ts';
-import { cardHeader, matchCard, type CardFile } from './match-card.ts';
+import { requireRuntime, putCardFile, uploadProgress, verifyStored } from '../card/apply.ts';
+import { listModules, SERVICE_EXT, servicePath, listServices, listPorts } from '../card/paths.ts';
+import { readStoreFile, headerWithKeys } from '../card/read.ts';
+import { cardHeader, matchCard, type CardFile } from '../card/match.ts';
 import { longPathOf, resolveModules } from './install-plan.ts';
 import { isBuilt } from './library-module.ts';
 import { planMigration, applyMigration, type Migration } from './migration.ts';
@@ -35,26 +27,6 @@ import { cardFacts } from './card-facts.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import { loadsName } from './loads-name.ts';
 import { deviceRuntime } from './device-runtime.ts';
-
-/** The most `progress` events one file's upload emits, plus the one at 100 %. */
-export const PROGRESS_EVENTS = 10;
-
-/** The progress callback of one file's upload: emits `progress` when a tenth of the file went since the last event, and at 100 %. */
-export function uploadProgress(
-  emit: Emit,
-  id: string,
-  total: number,
-  kind?: 'service',
-): (sent: number, size: number) => void {
-  let last = 0;
-  const step = Math.max(1, Math.floor(total / PROGRESS_EVENTS));
-  return (sent, size) => {
-    if (sent >= size || sent - last >= step) {
-      last = sent;
-      emit({ event: 'progress', id, sent, bytes: size, ...(kind ? { kind } : {}) });
-    }
-  };
-}
 
 /**
  * Before the upload, one `{ event: 'keys', id, text }` for each key rule a module of `ids` breaks (`keyWarnings`, fit.ts: the Rust rules of `pk_keys_check`): a key twice, a key that a module
@@ -100,25 +72,6 @@ async function warnAboutKeys(
     }
     for (const text of keyWarnings(m.label, m.bytes, others, old)) emit({ event: 'keys', id, text });
   }
-}
-
-/** VERIFY the file at `path` when the runtime can: the device hashes it from a fresh read of the card; a mismatch is an error. */
-export async function verifyStored(
-  s: DkSession,
-  info: DkInfoFull,
-  file: { id: string; path: string; hash: string; kind?: 'service' },
-  emit: Emit,
-): Promise<void> {
-  if (!hasCap(info, 'VERIFY')) return;
-  const { id, path, hash, kind } = file;
-  const got = await s.verify(path);
-  const ok = got === hash;
-  emit({ event: 'verify', id, path, ok, ...(kind ? { kind } : {}) });
-  if (!ok)
-    throw new DkError({
-      error: `${path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
-      kind: 'verify',
-    });
 }
 
 /**

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { matchCard, type CardFile } from '../src/modules/match-card.ts';
+import { matchCard, type CardFile } from '../src/card/match.ts';
 
 const pluck = { id: 'a/pluck', path: 'modules/machine/a-pluck.dkm' };
 const file = (path: string, id: string): CardFile => ({ path, header: { id } });

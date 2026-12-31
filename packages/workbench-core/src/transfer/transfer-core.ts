@@ -5,7 +5,7 @@
 // selection, made in SETTINGS > DIGIKIT > MODULES on the device and applied there.
 
 import { PROVIDER_MAX, fmtVersion, type PoolEntry } from '@digi/dk-session';
-import { formatBytes, isCancelled } from '../modules/backend.ts';
+import { formatBytes, freeText, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
@@ -35,11 +35,6 @@ export const MODES: { id: Mode; label: string }[] = [
 ];
 /** The saved mode, or Modules when nothing (or something else) was saved. */
 export const parseMode = (v: unknown): Mode => MODES.find((m) => m.id === v)?.id ?? 'modules';
-
-/** The free space of a store: in GiB from 1 GiB up, else bytes, KiB or MiB. */
-export function freeText(bytes: number): string {
-  return bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(2)} GiB` : formatBytes(bytes);
-}
 
 /** The free space of the device, for the On device column in Samples mode (the target, device and runtime are in the connection badge); '' when unknown. */
 export function freeLine(free: number | undefined): string {

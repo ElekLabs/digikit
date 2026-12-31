@@ -4,7 +4,8 @@ import { type HeaderReader } from './header-reader.ts';
 import { readFw, readNeeds, readProvides, type Need } from './services.ts';
 import type { DkEntry } from '@digi/dk-session';
 import type { LibraryModule } from './transfer-types.ts';
-import { PORT_EXT, isProvider, headerWithKeys } from './card-store.ts';
+import { PORT_EXT, isProvider } from '../card/paths.ts';
+import { headerWithKeys } from '../card/read.ts';
 
 /**
  * The needs of each `.dkm` and `.dks` on the card and the service each `.dks` provides, read from the header and header table of the files (READ).

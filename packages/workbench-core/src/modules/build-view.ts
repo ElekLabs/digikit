@@ -8,7 +8,7 @@ import { loadedClaims } from './holders.ts';
 import { checkModules, needsOfManifest, serviceRefusalOf, type CompatibilityTarget } from '../library/compatibility.ts';
 import type { TransferRow, TransferView, InstallDeps, LibraryModule } from './transfer-types.ts';
 import { type ServiceView, mergeView } from './transfer-view.ts';
-import { leafName } from './card-store.ts';
+import { leafName } from '../card/paths.ts';
 import { factsOf } from './card-facts.ts';
 import type { DeviceListing } from './device-listing.ts';
 

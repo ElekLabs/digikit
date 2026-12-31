@@ -2,7 +2,7 @@
 import { DkError, DkSession, fileHashHex } from '@digi/dk-session';
 import { CMD } from '@digi/dk-session/gen_proto';
 import { FakeDevice } from '@digi/test-support/fakedevice';
-import { updateCardFiles } from '@digi/workbench-core/firmware/card-update.ts';
+import { updateCardFiles } from '@digi/workbench-core/card/update.ts';
 import {
   combineView,
   createDeviceReader,

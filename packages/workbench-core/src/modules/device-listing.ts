@@ -4,7 +4,9 @@ import { DkError, DkSession, fmtVersion, hasCap } from '@digi/dk-session';
 import type { DkEntry, DkInfoFull, DkModule, ModuleState, PoolEntry } from '@digi/dk-session';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import { isCancelled } from './backend.ts';
-import { requireRuntime, listModules, listServices, listPorts, headerWithKeys } from './card-store.ts';
+import { requireRuntime } from '../card/apply.ts';
+import { listModules, listServices, listPorts } from '../card/paths.ts';
+import { headerWithKeys } from '../card/read.ts';
 
 export interface DeviceListing {
   info: DkInfoFull;

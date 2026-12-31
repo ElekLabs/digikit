@@ -1,6 +1,6 @@
 // The match of the module files of a card to the library modules. The header says what a module is; its folder is only storage.
-import type { HeaderReader } from './header-reader.ts';
-import { headerInfo } from './library-module.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
+import { headerInfo } from '../modules/library-module.ts';
 
 /** What is known of a card file's header: its module id, not read yet, or not readable. */
 export type CardHeader = { id: string } | 'unread' | 'unreadable';

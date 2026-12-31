@@ -5,7 +5,7 @@ import { DkError, DkSession, E_CONTRACT, readRuntimeWord, type RuntimeWords } fr
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
 import { logMark, refusalWord } from './refusal-word.ts';
 import type { Emit } from './transfer-types.ts';
-import { requireRuntime } from './card-store.ts';
+import { requireRuntime } from '../card/apply.ts';
 
 /** The live operations of the runtime's one job (`LOAD`, `UNLOAD`, `RELOAD`). */
 export type LiveOp = 'load' | 'unload' | 'reload';

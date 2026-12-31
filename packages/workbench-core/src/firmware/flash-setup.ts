@@ -8,7 +8,7 @@ import type { DkSession, DkInfoFull } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 import { installDefaults } from './default-modules-core.ts';
 import { sessionOps } from './default-modules-session.ts';
-import { cardUpdateLines, updateCardFiles } from './card-update.ts';
+import { cardUpdateLines, updateCardFiles } from '../card/update.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
 import type { FirmwareRun } from './env.ts';

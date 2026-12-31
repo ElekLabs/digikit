@@ -1,11 +1,11 @@
 // Pure helpers for the card store of a target: the categories, the usage by category, the folder tree, the .dkm header and a hex dump.
 // No I/O: the entries come from `StoreOps` (ops.ts).
 import { HEADER_BYTES, fmtVersion, isFolderEntry, readRuntimeWord, type DkEntry } from '@digi/dk-session';
-import { PORT_EXT, SERVICE_EXT } from '../modules/card-store.ts';
+import { PORT_EXT, SERVICE_EXT } from '../card/paths.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Group } from '../modules/module-path.ts';
 import { headerInfo } from '../modules/library-module.ts';
-import { cardHeader, matchCard } from '../modules/match-card.ts';
+import { cardHeader, matchCard } from '../card/match.ts';
 
 export type CategoryKey = 'modules' | 'services' | 'data' | 'samples' | 'other';
 

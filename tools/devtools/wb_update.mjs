@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { updateCardFiles } from '../../packages/workbench-core/src/firmware/card-update.ts';
+import { updateCardFiles } from '../../packages/workbench-core/src/card/update.ts';
 import { removeOldFiles } from '../../packages/workbench-core/src/firmware/package-remove.ts';
 import { restorePackage } from '../../packages/workbench-core/src/firmware/package-restore.ts';
 import { updatePackage } from '../../packages/workbench-core/src/firmware/package-update.ts';

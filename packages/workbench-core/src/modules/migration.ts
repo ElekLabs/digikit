@@ -5,7 +5,8 @@ import { type HeaderReader } from './header-reader.ts';
 import type { DkInfoFull } from '@digi/dk-session';
 import type { Emit } from './transfer-types.ts';
 import { headerInfo, flatModulePath } from './library-module.ts';
-import { listModules, headerWithKeys } from './card-store.ts';
+import { listModules } from '../card/paths.ts';
+import { headerWithKeys } from '../card/read.ts';
 import { loadsName } from './loads-name.ts';
 
 /** What `migrateModuleFolders` did and could not do. */

@@ -1,9 +1,9 @@
-// What the card files become for a brought package (packages/workbench-core/src/firmware/card-update-plan.ts), over fake module and service files.
+// What the card files become for a brought package (packages/workbench-core/src/card/update-plan.ts), over fake module and service files.
 import assert from 'node:assert/strict';
 import { fileHashHex } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { uncompiledModule } from '@digi/workbench-core/modules/library-module.ts';
-import { planCardUpdate, roomNeeded, type CardModule } from '@digi/workbench-core/firmware/card-update-plan.ts';
+import { planCardUpdate, roomNeeded, type CardModule } from '@digi/workbench-core/card/update-plan.ts';
 import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import { dkm, depsOf, headers, installableModule, needing, needsOf, service, V1_0, withTable } from './support/dkm.ts';
 
