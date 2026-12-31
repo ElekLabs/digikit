@@ -3,6 +3,9 @@ use crate::track_knobs::KnobFacts;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_svc_device_knob_rows::StockRow;
 
+/// The name of a sound or a kit, as its record holds it.
+pub type Name = [u8; 16];
+
 pub trait Host {
     /// The facts of the device `id`; `None` for a device without them.
     fn facts(id: u32) -> Option<KnobFacts>;
@@ -12,6 +15,8 @@ pub trait Host {
     fn text(&self, address: u32, out: &mut [u8]) -> usize;
     /// The filter type of the sound of `track` in the active kit of the device `device`; `None` before there is a kit.
     fn filter_of(&self, device: u32, track: u32) -> Option<u8>;
+    /// The names of the sound of `track` and of its kit, as the active kit has them; `None` before there is a kit.
+    fn sound_names(&self, track: u32) -> Option<(Name, Name)>;
     /// A number of the active kit, the one whose Sound objects the knobs are: it changes when another kit becomes active; 0 before there is one. It is the same for
     /// one kit after a restart.
     fn live_kit(&self) -> u32;
@@ -19,6 +24,8 @@ pub trait Host {
     fn pattern(&self) -> u32;
     /// Whether live recording is on: the firmware then writes a turned knob into steps.
     fn live_recording(&self) -> bool;
+    /// Whether grid recording is on: a turn with a TRIG held then goes into that step.
+    fn grid_recording(&self) -> bool;
     /// Whether the key of the firmware's id `id` is held.
     fn key_down(&self, id: u32) -> bool;
 }

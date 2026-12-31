@@ -59,7 +59,11 @@ impl<H: Host> DeviceKnobs<H> {
         }
     }
 
-    fn on_track<C: CoreApi>(&self, core: &C, track: Track) -> Result<TrackKnobs, Status> {
+    pub(crate) fn on_track<C: CoreApi>(
+        &self,
+        core: &C,
+        track: Track,
+    ) -> Result<TrackKnobs, Status> {
         let machine = core.track_type(track.0);
         if machine < 0 {
             return Err(E_SET_NO_PROJECT);

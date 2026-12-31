@@ -17725,6 +17725,67 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40055cca",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40055cca",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4005ac1e",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400c2f02",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_project_grid_rec",
+        "rust": "dkfw::project::grid_rec"
+      },
+      "cpu": "cf",
+      "doc": "Whether grid recording is on: two bytes of `UIStates` (+0x269 and +0x270 on DT2 and DN2, +0x161 and +0x168 on ST 1.42). The low byte of the result is the answer. A turn with a TRIG held then goes into that step, else into the sound (measured in the emulator on all three). Findings 147, 205. DT2 1.17 0x4005ac1e, DN2 1.12 0x40055cca, ST 1.42 0x400c2f02.",
+      "file": "devices/fw/project.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.project.fn.grid_rec",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u8 *ui_states)",
+      "subsystem": "project",
+      "users": [
+        "core/services/device-knobs"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40055dec",
             "len": 4
           }
@@ -32776,7 +32837,7 @@
       "name": "peer"
     },
     {
-      "count": 22,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",

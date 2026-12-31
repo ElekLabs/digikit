@@ -882,6 +882,12 @@ pub mod project {
     }
 
     unsafe extern "C" {
+        /// Whether grid recording is on: two bytes of `UIStates` (+0x269 and +0x270 on DT2 and DN2, +0x161 and +0x168 on ST 1.42). The low byte of the result is the answer. A turn with a TRIG held then goes into that step, else into the sound (measured in the emulator on all three). Findings 147, 205. DT2 1.17 0x4005ac1e, DN2 1.12 0x40055cca, ST 1.42 0x400c2f02.
+        #[link_name = "cf.project.fn.grid_rec"]
+        pub fn grid_rec(ui_states: *mut u8) -> u32;
+    }
+
+    unsafe extern "C" {
         /// Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016.
         #[link_name = "cf.project.fn.live_rec"]
         pub fn live_rec(ui_states: *mut u8) -> u32;

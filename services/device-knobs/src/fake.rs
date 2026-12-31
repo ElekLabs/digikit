@@ -1,5 +1,5 @@
 //! A firmware of a few knobs: a machine knob, a knob of each of two filter types, and one every sound has.
-use crate::host::Host;
+use crate::host::{Host, Name};
 use crate::track_knobs::KnobFacts;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_svc_device_knob_rows::{StockRow, NAME_WORD, OWNER_NAME_WORD, SHORT_NAME_WORD};
@@ -20,6 +20,9 @@ pub struct FakeHost {
     pub filter: Cell<u8>,
     pub kit: Cell<u32>,
     pub recording: Cell<bool>,
+    pub grid: Cell<bool>,
+    /// The first byte of the sound's name and of the kit's.
+    pub named: Cell<(u8, u8)>,
     /// The firmware's id of the key that is held, 0 for none.
     pub held: Cell<u32>,
 }
@@ -46,6 +49,8 @@ impl FakeHost {
             filter: Cell::new(0),
             kit: Cell::new(7),
             recording: Cell::new(false),
+            grid: Cell::new(false),
+            named: Cell::new((b'A', b'K')),
             held: Cell::new(0),
         }
     }
@@ -76,6 +81,11 @@ impl Host for FakeHost {
         Some(self.filter.get())
     }
 
+    fn sound_names(&self, _: u32) -> Option<(Name, Name)> {
+        let (sound, kit) = self.named.get();
+        Some(([sound; 16], [kit; 16]))
+    }
+
     fn live_kit(&self) -> u32 {
         self.kit.get()
     }
@@ -86,6 +96,10 @@ impl Host for FakeHost {
 
     fn live_recording(&self) -> bool {
         self.recording.get()
+    }
+
+    fn grid_recording(&self) -> bool {
+        self.grid.get()
     }
 
     fn key_down(&self, id: u32) -> bool {

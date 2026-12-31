@@ -4,6 +4,8 @@
 //! - `knob_index`: [`KnobIndex`], from a knob to the code of its stock row.
 //! - `track_knobs`: [`TrackKnobs`] and [`KnobFacts`], which knobs a track has now.
 //! - `label`: the name a person reads of a knob.
+//! - `sound_mark`: which sound a track holds, as one number.
+//! - `turn`: [`Turn`], where a turn of a knob goes now.
 //! - `host`: [`Host`], the firmware as the service reads it.
 //! - `device_knobs`: [`DeviceKnobs`], the service's owner and its `DeviceKnobStore` part.
 #![cfg_attr(not(test), no_std)]
@@ -13,6 +15,7 @@ mod host;
 mod knob;
 mod knob_index;
 mod label;
+mod sound_mark;
 mod track_knobs;
 mod turn;
 
@@ -20,7 +23,7 @@ mod turn;
 mod fake;
 
 pub use device_knobs::DeviceKnobs;
-pub use host::Host;
+pub use host::{Host, Name};
 pub use knob::Knob;
 pub use knob_index::{KnobIndex, Rows, KNOBS_MAX};
 pub use label::label;

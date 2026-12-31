@@ -45,11 +45,25 @@ uint32_t dk_device_knobs_live_kit(void);
 int32_t dk_device_knobs_live_pattern(void);
 
 /**
+ * Gives a number of the sound that a track of the live kit holds, made from its machine type, its
+ * filter type, its name and the name of the kit. Another number means another sound: a module that
+ * keeps values of a sound compares it before it writes them.
+ *
+ * @param track the track, from 0. Analog tracks and the FX track are refused
+ * @param out receives the number; not changed on an error
+ * @return 0, or a negative error. DK_E_RANGE: `out` is NULL, or the track may not be named.
+ * DK_E_SET_NO_PROJECT: there is no project yet. DK_E_BUSY: the service is busy. Call again.
+ * @since device-knobs 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_device_knobs_sound_mark(uint32_t track, uint32_t *out);
+
+/**
  * Tells where a turn of a knob goes now. A module that takes a change of a knob for an edit of the
  * sound asks this first.
  *
- * @return 0: into the sound. 1: live recording writes it into steps. 2: a TRIG is held, so it goes
- * into that step. DK_E_BUSY: the service is busy
+ * @return 0: into the sound. 1: live recording writes it into steps. 2: grid recording is on and a
+ * TRIG is held, so it goes into that step. DK_E_BUSY: the service is busy
  * @since device-knobs 0.1.0
  * @note Context: ui.
  */

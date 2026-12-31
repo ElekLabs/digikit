@@ -10,7 +10,7 @@ pub enum Turn {
     Sound = 0,
     /// Live recording writes it into steps.
     Recorded = 1,
-    /// A TRIG is held: it goes into that step.
+    /// A TRIG is held in grid recording: it goes into that step.
     Step = 2,
 }
 
@@ -20,11 +20,12 @@ impl Turn {
         if host.live_recording() {
             return Turn::Recorded;
         }
-        let held = DeviceProfile::by_id(device).is_some_and(|p| {
-            (TRIG1..=TRIG16)
-                .map(|key| p.key_code(key))
-                .any(|id| id != 0 && host.key_down(id))
-        });
+        let held = host.grid_recording()
+            && DeviceProfile::by_id(device).is_some_and(|p| {
+                (TRIG1..=TRIG16)
+                    .map(|key| p.key_code(key))
+                    .any(|id| id != 0 && host.key_down(id))
+            });
         if held {
             Turn::Step
         } else {

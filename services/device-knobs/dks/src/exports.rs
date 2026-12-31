@@ -47,6 +47,31 @@ pub extern "C" fn dk_device_knobs_live_pattern() -> i32 {
         .unwrap_or(E_BUSY)
 }
 
+/// `dk_device_knobs_sound_mark`.
+///
+/// # Safety
+/// `out` is NULL or a word.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_device_knobs_sound_mark(track: u32, out: *mut u32) -> i32 {
+    // SAFETY: the caller's word
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return E_RANGE;
+    };
+    if !TrackLimits::of(ImportCore.device_id()).is_some_and(|l| track < l.sound_tracks) {
+        return E_RANGE;
+    }
+    DK_SVC_OWNER
+        .with(|s| s.sound_mark(&ImportCore, Track(track)))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(
+            |status| status,
+            |mark| {
+                *out = mark;
+                0
+            },
+        )
+}
+
 /// `dk_device_knobs_turn_target`: the [`Turn`] of now as a number.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub extern "C" fn dk_device_knobs_turn_target() -> i32 {

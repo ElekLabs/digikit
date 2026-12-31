@@ -8,6 +8,9 @@ fn recording_takes_a_turn_before_a_held_trig_does() {
         let host = FakeHost::new();
         assert_eq!(Turn::now(&host, profile.id), Turn::Sound);
         host.held.set(profile.key_code(TRIG16));
+        // outside grid recording the sound takes the turn also with a TRIG held
+        assert_eq!(Turn::now(&host, profile.id), Turn::Sound);
+        host.grid.set(true);
         assert_eq!(Turn::now(&host, profile.id), Turn::Step);
         host.recording.set(true);
         assert_eq!(Turn::now(&host, profile.id), Turn::Recorded);

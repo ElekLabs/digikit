@@ -14,7 +14,8 @@ The store part `DeviceKnobStore`, through which the parameter directory knows th
 `dk_device_knobs_live_kit` gives a number of the kit whose sounds the calls read. Calling one of the two is what makes the loader load the service.
 
 `dk_device_knobs_live_pattern` gives the selected pattern, and `dk_device_knobs_turn_target` says where a turn of a knob goes now: into the sound, into steps
-(live recording) or into the step of a held TRIG (`turn.rs`).
+(live recording) or into the step of a held TRIG, which it does in grid recording only (`turn.rs`, measured on all three devices). `dk_device_knobs_sound_mark`
+gives a number of the sound that a track holds, from its machine type, filter type, sound name and kit name (`sound_mark.rs`).
 
 It loads on the Digitakt II, the Digitone II and the Syntakt (tracks 1 to 8). The facts of a device are `[sound_knobs]` of its file in `devices/`.
 
@@ -25,7 +26,7 @@ At most `KNOBS_MAX` (512) knobs on a device. It takes no table row and claims no
 ## Firmware
 
 No hook and no patch. It reads the stock parameter rows through the runtime's copy of the table (`services/device-knob-rows`), the firmware's texts, and the active kit's
-Sound of a track (`cf.project.fn.active_kit`, `cf.page.fn.native_track_sound` of `ports/fw`), the selected pattern's index, the live recording test and the key state. It writes nothing: the parameter directory writes.
+Sound of a track (`cf.project.fn.active_kit`, `cf.page.fn.native_track_sound` of `ports/fw`), the selected pattern's index, the live and grid recording tests and the key state. It writes nothing: the parameter directory writes.
 
 ## Needs
 
@@ -33,7 +34,7 @@ The runtime core's parameter table. No other service.
 
 ## Layout
 
-`device_knobs.rs` is the owner (`DeviceKnobs`), over `knob`, `knob_index`, `track_knobs`, `label` and `turn`; `host.rs` is the firmware as it reads it.
+`device_knobs.rs` is the owner (`DeviceKnobs`), over `knob`, `knob_index`, `track_knobs`, `label`, `sound_mark` and `turn`; `host.rs` is the firmware as it reads it.
 
 ```sh
 cargo test -p dkrt-svc-device-knobs
