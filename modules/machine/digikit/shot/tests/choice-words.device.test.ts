@@ -199,7 +199,7 @@ async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[
   for (const slot of slots) {
     const n = CHOICE_CC[device][slot];
     if (n !== undefined) await cc(n, 0);
-    for (const [n, v] of [[LFO_SPEED_CC, 112], [103, 5], [105, knobIndex(device, slot)], [107, 0], [108, 1], [109, 127]] as const) await cc(n, v);
+    for (const [lfo, v] of [[LFO_SPEED_CC, 112], [103, 5], [105, knobIndex(device, slot)], [107, 0], [108, 1], [109, 127]] as const) await cc(lfo, v);
     await send(0x80, 60, 0);
     await rest();
     out[`lfo ${slot}`] = (await after(note, lfoAddresses)).map((values) => values.slice(1));
@@ -366,13 +366,13 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
         const play = session.key('PLAY');
         await client.inputSchedule([{ at_instr: 100 * BLOCK, button: play, down: true }, { at_instr: 140 * BLOCK, button: play, down: false }], true);
         // the voice slots read: the track's own, on the Digitone II every slot
-        const slots = device === 'dn2' ? Array.from({ length: nslots }, (_, s) => s) : [LOCK_TRACK - 1];
-        const addresses = [...slots.map(velocityAt), ...locks.flatMap((lock) => slots.map((s) => frameAt(lock.index, s)))];
+        const read = device === 'dn2' ? Array.from({ length: nslots }, (_, s) => s) : [LOCK_TRACK - 1];
+        const addresses = [...read.map(velocityAt), ...locks.flatMap((lock) => read.map((s) => frameAt(lock.index, s)))];
         const played = await blocks(rt, addresses, 3000);
         await client.inputTap(session.key('STOP'), 40 * MS);
         for (let n = 0; n < nslots; n++) {
           const v = hex(played.map((b) => b[n]!));
-          console.info(`choice-words ${device}: step lock: slot ${slots[n]} velocity ${v}; ${locks.map((lock, i) => `${lock.name} ${hex(played.map((b) => decode(lock.index, b[nslots * (i + 1) + n]!)))}`).join('; ')}`);
+          console.info(`choice-words ${device}: step lock: slot ${read[n]} velocity ${v}; ${locks.map((lock, i) => `${lock.name} ${hex(played.map((b) => decode(lock.index, b[nslots * (i + 1) + n]!)))}`).join('; ')}`);
         }
         // the trig of the step takes the default velocity 100
         const slot = device === 'dn2' ? (played.find((b) => b.slice(0, nslots).includes(0x6400))?.indexOf(0x6400) ?? -1) : 0;
@@ -383,10 +383,11 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
           const words = played.map((b) => decode(lock.index, b[nslots * (i + 1) + slot]!));
           const locked = words[at]!;
           expect.soft(locked, `${lock.name}: the voice takes the lock ${hex(words)}`).not.toBe(before[i]);
-          if (lock.choice) {
-            expect.soft(locked & 0xff, `${lock.name}: the lock is a whole value`).toBe(0);
-            if (device !== 'dn2') expect.soft(words.filter((w) => w !== before[i] && w !== locked), `${lock.name}: no word between: ${hex(words)}`).toEqual([]);
-          }
+          // a number can hold a fraction, and the Digitone II hands the voice on: a choice is whole, with no word between
+          const fraction = lock.choice ? locked & 0xff : 0;
+          const between = lock.choice && device !== 'dn2' ? words.filter((w) => w !== before[i] && w !== locked) : [];
+          expect.soft(fraction, `${lock.name}: the lock is a whole value`).toBe(0);
+          expect.soft(between, `${lock.name}: no word between: ${hex(words)}`).toEqual([]);
         }
       }
       /** PLAY and SMP are on the first of SHOT's two pages (its slot picture shows there), on encoders B and D. */
@@ -413,27 +414,18 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
       const rt = stockHandle.runtime;
       await expectRuntimeBoot(rt);
       const without = await stockGlide(device, rt, await rt.listen({ fromBoot: true }), choiceSlots);
-      for (const [run, words] of Object.entries(without))
-        if (!run.startsWith('knob')) expect(Math.max(...words.map((values) => new Set(values).size)), `${run}: a word glides over many values`).toBeGreaterThan(2);
+      const still = Object.entries(without).filter(([run, words]) => !run.startsWith('knob') && words.every((values) => new Set(values).size <= 2));
+      expect(still.map(([run]) => run), 'in every run a word glides over many values').toEqual([]);
       expect(Object.keys(withService)).toEqual(Object.keys(without));
-      for (const [run, words] of Object.entries(without))
-        for (const [i, values] of words.entries()) {
-          const got = withService[run]![i]!;
-          if (JSON.stringify(got) !== JSON.stringify(values)) {
-            const at = values.findIndex((v, n) => got[n] !== v);
-            console.info(`choice-words ${device}: ${run}: word ${i} differs from step ${at} of ${values.length}/${got.length}: without ${values.slice(at, at + 8).join(' ')} with ${got.slice(at, at + 8).join(' ')}; first ${values.slice(0, 4).join(' ')} / ${got.slice(0, 4).join(' ')}`);
-          }
-        }
       // on the Digitone II the voice and the LFO's place at a note differ from boot to boot, also with the copy taken out: of an LFO run only that the LFO moves a
       // choice's word, in some voice, can be compared
+      const byMove = (run: string) => device === 'dn2' && run.startsWith('lfo');
+      const moved = (words: number[][]) => words.some((values) => values.length > 2);
       for (const [run, words] of Object.entries(without)) {
         const got = withService[run]!;
-        if (device === 'dn2' && run.startsWith('lfo')) {
-          const moved = (rows: number[][]) => rows.some((values) => values.length > 2);
-          expect.soft([moved(got), moved(words)], `${run}: the LFO moves a choice's word`).toEqual([true, true]);
-          continue;
-        }
-        const differ = words.flatMap((values, i) => (sameValues(values, got[i]!) ? [] : [`word ${i}: without ${values.slice(0, 12).join(' ')} with ${got[i]!.slice(0, 12).join(' ')}`]));
+        const differ = byMove(run)
+          ? [moved(words), moved(got)].flatMap((ok, side) => (ok ? [] : [`the LFO moves no choice's word ${side ? 'with' : 'without'} the service`]))
+          : words.flatMap((values, i) => (sameValues(values, got[i]!) ? [] : [`word ${i}: without ${values.slice(0, 12).join(' ')} with ${got[i]!.slice(0, 12).join(' ')}`]));
         expect.soft(differ, `${run}: every word of the stock track`).toEqual([]);
       }
     }, 900_000);
