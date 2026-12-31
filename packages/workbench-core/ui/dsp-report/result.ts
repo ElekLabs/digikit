@@ -156,11 +156,12 @@ export const metaText = (report: Report, deviceName: (id: string) => string) =>
     .filter(Boolean)
     .join(' · ');
 
-/** The cases of one test on one device: how many passed, and the others. */
+/** The cases of one test on one device: how many passed, and a row for each thing to read. */
 export interface TestFile {
   test: string;
   device: string;
   passed: number;
+  /** The cases that did not pass, and the passed cases with a check that was not run. */
   others: TestResult[];
 }
 
@@ -171,8 +172,12 @@ export function testFiles(tests: TestResult[]): TestFile[] {
     const key = `${result.test}\n${result.device}`;
     const file = files.get(key) ?? { test: result.test, device: result.device, passed: 0, others: [] };
     files.set(key, file);
-    if (result.status === 'pass') file.passed++;
-    else file.others.push(result);
+    if (result.status !== 'pass') file.others.push(result);
+    else {
+      file.passed++;
+      // the case passed, and its notes say which of its checks did not run
+      if (result.notes.length) file.others.push({ ...result, status: 'notRun' });
+    }
   }
   return [...files.values()];
 }

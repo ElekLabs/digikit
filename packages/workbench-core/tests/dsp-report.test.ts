@@ -25,6 +25,13 @@ test('the cases of a test are one count of passes and a row for each other case'
   ]);
 });
 
+test('a check that a passed case did not run has its own row', () => {
+  const note = 'Not run, the voice of this device cannot report its end: voice-ends.';
+  const [file] = testFiles([{ ...result('Pluck', 'a', 'pass'), notes: [note] }]);
+  expect(file!.passed).toBe(1);
+  expect(file!.others.map(({ name, status, notes }) => [name, status, notes])).toEqual([['a', 'notRun', [note]]]);
+});
+
 test('the line of a run names version, date and devices, and only a full run says so', () => {
   const report = { version: '0.1.1', dateMs: new Date(2026, 11, 30, 20, 0).getTime(), devices: ['dn2'], quick: true };
   const name = () => 'Digitone II';
