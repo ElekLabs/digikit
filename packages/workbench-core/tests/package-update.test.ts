@@ -47,7 +47,7 @@ function fakeDevice() {
     // the step is done, then the link is gone
     if (steps.length === stopAt) throw new Error('stopped');
   };
-  const at = (path: string): Uint8Array => {
+  const at = (path: string) => {
     const bytes = card.get(path);
     if (!bytes) throw new DkError({ error: `${path}: no file`, kind: 'device', status: 'E_NOFILE' });
     return bytes;
@@ -380,7 +380,7 @@ test('after the way back nothing writes a service or a port file that the old pa
   const events: TransferEvent[] = [];
   dev.card.set(MODULE, MODULE_NEEDS);
   await ensureNeededServices(dev.session, headers, [MODULE], deps, (e) => events.push(e));
-  expect(events.flatMap((e) => (e.event === 'refuse' ? [serviceRefusalText(e.refusal)] : []))).toEqual([
+  expect(events.flatMap((e) => (e.event === 'refuse' ? [serviceRefusalText(e.refusal!)] : []))).toEqual([
     expect.stringContaining('The device needs the update'),
   ]);
   expect(dev.card.get(SERVICE)).toEqual(OLD.service);

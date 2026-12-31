@@ -1,14 +1,23 @@
 import { expect, test } from 'vitest';
+import { FlashNeededError, type SystemPackagePlanInput } from '../src/runtime/activate-system-package.ts';
 import { readSystemPackage } from '../src/runtime/system-package-source.ts';
 
-const plan = async () => [] as const;
+const plan = async () => ({ actions: [] });
+const input = {} as SystemPackagePlanInput;
 const envelope = (...bytes: number[]) => new Uint8Array(bytes).buffer;
 
 test('the runtime version is the big-endian prefix and the rest is the package', async () => {
   const pkg = await readSystemPackage(async () => envelope(0, 31, 2, 7, 0x44, 0x4b), plan);
   expect(pkg.runtime).toBe(0x001f0207);
   expect([...pkg.bytes]).toEqual([0x44, 0x4b]);
-  expect(pkg.plan).toBe(plan);
+  expect(await pkg.plan(input)).toEqual([]);
+});
+
+test('a planner that answers that a flash is needed throws the typed refusal, with its words', async () => {
+  const refuse = async () => ({ flashNeeded: 'Flash first.' });
+  const pkg = await readSystemPackage(async () => envelope(0, 31, 2, 7, 0x44), refuse);
+  await expect(pkg.plan(input)).rejects.toThrow(new FlashNeededError('Flash first.'));
+  await expect(pkg.plan(input)).rejects.toBeInstanceOf(FlashNeededError);
 });
 
 test('a missing or truncated envelope is refused', async () => {
