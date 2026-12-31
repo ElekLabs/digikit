@@ -213,6 +213,17 @@ export interface ResolvedServices {
 
 const PORT_HASH = nameHash(PORT_NAME);
 
+/**
+ * Whether a service file of this workbench fits the runtime `rt`, which is the system package's (`deviceRuntime`). The one question of everyone who
+ * writes a service to a card. An `rt` that says nothing is not judged here.
+ */
+export function serviceFits(s: Pick<ServiceFile, 'abi' | 'builtFor'>, rt: RuntimeIdentity): boolean {
+  if (rt.version === null) return true;
+  if (s.builtFor && !runtimeAccepts(rt.version, s.builtFor)) return false;
+  // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)
+  return rt.fingerprint === null || s.abi === 0 || s.abi === rt.fingerprint;
+}
+
 export function resolveServices(
   mods: {
     id: string;
@@ -267,15 +278,14 @@ export function resolveServices(
           return { module: id, service: SERVICE_NAMES.get(n.hash32 >>> 0) ?? hex(n.hash32), kind: 'unknown-hash' };
         if (!providerFits(s.version, n.minVersion))
           return { module: id, service: s.stem, kind: 'version', need: fmt(n.minVersion), have: fmt(s.version) };
-        // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)
-        if (rt.version !== null && rt.fingerprint !== null && s.abi !== 0 && s.abi !== rt.fingerprint)
+        if (rt.version !== null && !serviceFits(s, rt))
           return {
             module: id,
             service: s.stem,
             kind: 'fingerprint',
             runtime: fmtVersion(rt.version),
             builtFor: fmtVersion(s.builtFor),
-            runtimeAbi: abiHex(rt.fingerprint),
+            ...(rt.fingerprint !== null && { runtimeAbi: abiHex(rt.fingerprint) }),
             serviceAbi: abiHex(s.abi),
           };
         if (seen.has(s)) continue;

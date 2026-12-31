@@ -6,6 +6,7 @@ import {
   moduleFacts,
   nameHash,
   resolveServices,
+  serviceFits,
   tableProblem,
   type Need,
   type PortFile,
@@ -330,6 +331,8 @@ export async function install(
 /**
  * The Flash job's share (`firmware-state.ts`, after the runtime answers): each `.dks` and `.dkport` on the card that the workbench has a file for is replaced when the card holds other bytes
  * (a flashed runtime can carry another service ABI). A file the workbench has none for stays; a failed upload or verify stops the run.
+ * A service is replaced only when the workbench's file fits the package that runs from the card (`serviceFits`): an old package keeps its services,
+ * as after Put Old Package Back. When the device does not say which package that is, no service is replaced.
  * Then each `.dks` and `.dkport` that no module on the card needs is deleted. Returns the paths replaced.
  */
 export async function refreshServices(
@@ -341,8 +344,10 @@ export async function refreshServices(
 ): Promise<string[]> {
   const info = await s.info();
   requireRuntime(info);
+  const runtime = deps.runtimeIdentity(info);
+  const fitting = runtime.version === null ? [] : deps.services.filter((f) => serviceFits(f, runtime));
   const mine = new Map<string, { id: string; bytes: Uint8Array }>([
-    ...deps.services.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
+    ...fitting.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
     ...deps.ports.map((f) => [f.path, { id: f.stem, bytes: f.bytes }] as const),
   ]);
   const replaced: string[] = [];

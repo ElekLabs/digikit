@@ -7,6 +7,11 @@ import { memoryBlobStore } from '../src/blob-store.ts';
 import { writeCardFiles } from '../src/firmware/card-update.ts';
 import type { HeaderReader } from '../src/modules/header-reader.ts';
 import { createPackageBackup } from '../src/firmware/package-backup.ts';
+import { deviceRuntime } from '../src/modules/device-runtime.ts';
+import { ensureNeededServices, refreshServices } from '../src/modules/install.ts';
+import { nameHash, serviceFileOf } from '../src/modules/services.ts';
+import { serviceRefusalText } from '../src/transfer/transfer-core.ts';
+import type { TransferEvent } from '../src/modules/transfer-types.ts';
 import { packageOffer } from '../src/firmware/package-offer.ts';
 import { restorePackage } from '../src/firmware/package-restore.ts';
 import { FlashNeededError, PackageNotStartedError, updatePackage } from '../src/firmware/package-update.ts';
@@ -15,6 +20,8 @@ import type { SystemPackage } from '../src/runtime/activate-system-package.ts';
 import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';
 
 const BAD = 0xbb;
+const OLD_ABI = 2;
+const NEW_ABI = 5;
 const SERVICE = 'services/a.dks';
 const MODULE = 'modules/a.dkm';
 const OLD = { package: Uint8Array.of(1, 1), service: Uint8Array.of(2, 2), module: Uint8Array.of(3, 3) };
@@ -48,6 +55,8 @@ function fakeDevice() {
       core_name: 'core',
       caps: (1 << CAP.MODULES) | (1 << CAP.LOADS) | (1 << CAP.VERIFY),
       safe_mode: !runs(),
+      // what the running package says of itself: the old one has ABI 2, any other the new one's
+      ...(runs() && { package: { runtime: 0x1507, svcAbi: running[0] === OLD.package[0] ? OLD_ABI : NEW_ABI } }),
       card_read_only: false,
       upload_open: false,
       image_id: 'image',
@@ -223,4 +232,45 @@ test('a file of the copy that is empty is not written back', async () => {
   await dev.session.restart();
   await restorePackage({ session: dev.session, reader, backup, check: () => {} });
   expect(dev.card.get(MODULE)).toEqual(OLD.module);
+});
+
+/** A service file is [name, abi]; a module file is one that needs the service. */
+const headers = {
+  header: (bytes: Uint8Array) => ({
+    size: bytes.length,
+    role: bytes[0] === MODULE_NEEDS[0] ? 0 : 1,
+    abi: bytes[1],
+    runtime: 0,
+    table: {
+      needs: bytes[0] === MODULE_NEEDS[0] ? [[nameHash('a'), 0, true]] : [],
+      platformNeeds: [],
+      provides: [[nameHash('a'), 0x100]],
+    },
+  }),
+} as unknown as HeaderReader;
+const MODULE_NEEDS = Uint8Array.of(9, 9);
+
+test('after the way back nothing writes a service that the old package cannot run', async () => {
+  const dev = fakeDevice();
+  const backup = createPackageBackup(memoryBlobStore());
+  await expect(update(dev, backup, brought(badPackage))).rejects.toThrow(PackageNotStartedError);
+  await restorePackage({ session: dev.session, reader, backup, check: () => {} });
+  // the workbench again: its services are built with the new package
+  const deps = {
+    services: [serviceFileOf(headers, 'a', NEW.service, fileHashHex(NEW.service))!],
+    ports: [],
+    runtimeServices: new Set<number>(),
+    runtimeIdentity: deviceRuntime,
+  };
+  expect(await refreshServices(dev.session, headers, deps, [])).toEqual([]);
+  const events: TransferEvent[] = [];
+  dev.card.set(MODULE, MODULE_NEEDS);
+  await ensureNeededServices(dev.session, headers, [MODULE], deps, (e) => events.push(e));
+  expect(events.flatMap((e) => (e.event === 'refuse' ? [serviceRefusalText(e.refusal)] : []))).toEqual([
+    expect.stringContaining('The device needs the update'),
+  ]);
+  expect(dev.card.get(SERVICE)).toEqual(OLD.service);
+  expect(await packageOffer(dev.session, { bytes: NEW.package }, backup)).toEqual({ install: true, back: false });
+  await dev.session.restart();
+  expect(dev.running()).toEqual(OLD.package);
 });
