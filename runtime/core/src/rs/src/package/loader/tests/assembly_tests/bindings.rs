@@ -5,7 +5,7 @@ use crate::package::bindings::module_calls::{dk_bindings_rebind, dk_bindings_res
 use crate::package::boot_idx;
 use crate::package::core_api::REAL_CORE;
 use crate::package::handlers::test_seams::{
-    CaptureResult, CheckResult, Entry, KeyMode, KeyRoutine, Shared, Shortcuts, TopPage,
+    CaptureResult, CheckResult, Entry, KeyMode, KeyRoutine, OnTop, Shared, Shortcuts, TopPage,
     MARK_CHANGED,
 };
 use crate::package::lifecycle::Rt;

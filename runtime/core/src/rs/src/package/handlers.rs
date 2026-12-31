@@ -34,7 +34,7 @@ pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_shortcuts::{
         chords::KeyMode,
         module_calls::{CaptureResult, CheckResult, Entry, MARK_CHANGED},
-        page::TopPage,
+        page::{OnTop, TopPage},
         shortcuts::Shortcuts,
         subscription::KeyRoutine,
     };
