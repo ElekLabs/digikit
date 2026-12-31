@@ -192,17 +192,22 @@ cardRigs(
         const before = await rt.session.frameHash();
         await rt.ui.tap(key, { held: rt.session.key('FUNC'), until: until(() => rt.session.frameHash(), what, (now) => now !== before) });
       };
+      /* NO leaves the page for the menu it came from; SETTINGS closes that */
+      const leave = async () => {
+        await viewKey('NO', 'the page closes');
+        await viewKey('SETTINGS', 'the menu closes');
+      };
       await openPage();
       await funcKey('RECORD', 'COPY');
       await pageKey('TRIG 2', 'the cursor on 2');
       await funcKey('STOP', 'PASTE');
-      await viewKey('NO', 'the page closes');
+      await leave();
       await set(2, 100);
       /* the page opens on the one that is on */
       await openPage();
       await funcKey('PLAY', 'CLEAR');
       await rt.ui.wait(reads(40, 'CLEAR puts the snapshot off'));
-      await viewKey('NO', 'the page closes');
+      await leave();
 
       await set(1, 100);
       await openPage();
