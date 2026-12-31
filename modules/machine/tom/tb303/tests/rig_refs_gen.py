@@ -22,7 +22,7 @@ def generate(check: bool) -> None:
     import tb303_cases as t  # type: ignore[import-not-found]
     import tb303_ref  # type: ignore[import-not-found]
 
-    out = mod / "rig/ref"
+    out = mod / "dsp/ref"
     for name, (note, vel, params) in t.CASES.items():
         tune = 70.0 if name == "open-tuned" else 64.0
         want = t.model_run(tb303_ref.Tb303(), note, vel, params, 60, tune)

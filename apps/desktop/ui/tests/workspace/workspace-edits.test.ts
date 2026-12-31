@@ -65,8 +65,7 @@ test('the runtime and DSP choices drop the image pin; the restore choice and the
 
 test('the DSP module keeps its report folder only for the same module', () => {
   const folder = `dsp/${sha('c')}`;
-  const withReport = withDspModule(both, 'some/fx', folder);
-  expect(withReport.dsp).toEqual({ module: 'some/fx', reportFolder: folder });
+  const withReport = { ...both, dsp: { module: 'some/fx', reportFolder: folder } };
   expect(withDspModule(withReport, 'some/fx').dsp?.reportFolder).toBe(folder);
   expect(withDspModule(withReport, 'other/fx').dsp).toEqual({ module: 'other/fx' });
 });

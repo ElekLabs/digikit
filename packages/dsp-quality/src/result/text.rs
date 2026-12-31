@@ -13,6 +13,7 @@ fn word(status: Status) -> &'static str {
         Status::Pass => "Pass",
         Status::Fail => "FAIL",
         Status::NotJudged => "Not judged",
+        Status::NotRun => "Not run",
         Status::Stepped => "Stepped",
         Status::Pitch => "Pitch knob",
         Status::Exempt => "Exempt",

@@ -6,7 +6,7 @@
 import type { SaveFile, SaveResult } from '@digi/module-ui';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import type { CaptureHost } from '../audition/capture.ts';
-import type { DspBaselineHost, DspQualityProgress } from './dsp-quality.ts';
+import type { DspBaselineHost } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
 import type { EditionKind } from '../edition/edition.ts';
 import type { AssetGroups } from '../assets/asset-status.ts';
@@ -329,13 +329,6 @@ export interface SymbolsHost {
 export interface DspQualityModule {
   id: string;
   name: string;
-  hasRigCases?: boolean;
-}
-
-export interface DspQualityReport {
-  folder: string;
-  modifiedAtMs: number;
-  outcome: 'pass' | 'fail';
 }
 
 /** One record of the native side's log (`log_sink.rs`): the source is the record's target, a multi-line message has its first line as the text. */
@@ -361,11 +354,9 @@ export interface Host {
   dspCapture?: CaptureHost;
   dspQuality?: {
     listModules(): Promise<DspQualityModule[]>;
-    listReports(module: string): Promise<DspQualityReport[]>;
     listTargetScenarios?(module: string): Promise<{ name: string; text: string }[]>;
     targetFixture?: import('./target-fixture.ts').TargetFixtureHost;
     checkTakes: import('./target-fixture.ts').CheckTakes;
-    run(module: string, onProgress?: (event: DspQualityProgress) => void): Promise<{ folder: string }>;
     baseline?: DspBaselineHost;
   };
   fs: FsHost;

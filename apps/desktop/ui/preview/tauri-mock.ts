@@ -104,7 +104,6 @@ export async function invoke<T>(
     case 'dsp_baseline_open':
     case 'dsp_baseline_export':
       return null as T;
-    case 'dsp_quality_reports':
     case 'dsp_target_scenarios':
       return [] as T;
     case 'remote_audio_inputs':

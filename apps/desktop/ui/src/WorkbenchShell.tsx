@@ -1198,7 +1198,6 @@ export default function WorkbenchShell(
                   workspace={workspace?.dspWorkspace()}
                   workspaceBusy={workspace?.occupied()}
                   saveDsp={workspace?.saveDsp}
-                  openTransfer={() => setPage('transfer')}
                 />
                 <Show when={page() === 'transfer'}>
                   <TransferPage

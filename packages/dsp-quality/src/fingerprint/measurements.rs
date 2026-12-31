@@ -1,5 +1,5 @@
 use crate::measure::{peak, rms};
-use crate::{listening::RATE, spectrum::hann_power};
+use crate::{audio::RATE, spectrum::hann_power};
 
 use super::{Fingerprint, Periodic, Pitch};
 

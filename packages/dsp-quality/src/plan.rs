@@ -3,7 +3,9 @@
 
 mod case;
 mod check;
+mod event;
 mod input;
+mod sample;
 mod segment;
 mod sound;
 mod step;
@@ -13,7 +15,9 @@ mod tests;
 
 pub(crate) use case::{Case, MoveCase, PlayCase};
 pub(crate) use check::{Expect, Measure};
+pub(crate) use event::Event;
 pub(crate) use input::Input;
+pub(crate) use sample::{Load, PoolState, Sample};
 pub(crate) use segment::Segment;
 pub(crate) use sound::Sound;
 pub(crate) use step::Step;
@@ -52,7 +56,13 @@ impl TestPlan {
                 .checks
                 .iter()
                 .filter_map(|check| check["file"].as_str());
-            input.into_iter().chain(tables).collect()
+            let samples = case.samples.iter().flat_map(|load| {
+                [Some(&load.sample), load.followed_by.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .map(|sample| sample.file.as_str())
+            });
+            input.into_iter().chain(tables).chain(samples).collect()
         })
     }
 }
