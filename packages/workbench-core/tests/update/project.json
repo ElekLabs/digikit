@@ -135,6 +135,7 @@
         "plusdrive": true,
         "sources": [
           "packages/workbench-core/src/firmware/package-update.ts",
+          "packages/workbench-core/src/firmware/package-restore.ts",
           "packages/workbench-core/src/firmware/package-backup.ts",
           "packages/workbench-core/src/firmware/card-update.ts",
           "packages/workbench-core/src/runtime/activate-system-package.ts",

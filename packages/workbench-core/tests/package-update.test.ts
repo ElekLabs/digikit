@@ -7,13 +7,9 @@ import { memoryBlobStore } from '../src/blob-store.ts';
 import { writeCardFiles } from '../src/firmware/card-update.ts';
 import type { HeaderReader } from '../src/modules/header-reader.ts';
 import { createPackageBackup } from '../src/firmware/package-backup.ts';
-import {
-  FlashNeededError,
-  packageOffer,
-  PackageNotStartedError,
-  restorePackage,
-  updatePackage,
-} from '../src/firmware/package-update.ts';
+import { packageOffer } from '../src/firmware/package-offer.ts';
+import { restorePackage } from '../src/firmware/package-restore.ts';
+import { FlashNeededError, PackageNotStartedError, updatePackage } from '../src/firmware/package-update.ts';
 import { CardFilesError } from '../src/firmware/provisioner.ts';
 import type { SystemPackage } from '../src/runtime/activate-system-package.ts';
 import { SYSTEM_PACKAGE_PATH } from '../src/runtime/system-package.ts';

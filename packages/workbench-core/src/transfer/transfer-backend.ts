@@ -62,7 +62,7 @@ import {
   type BootSelection,
   type BootSelectionResult,
 } from './boot-selection.ts';
-import { packageOffer, type PackageOffer } from '../firmware/package-update.ts';
+import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
 import type { PackageBackup } from '../firmware/package-backup.ts';
 import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../firmware/card-update.ts';
 

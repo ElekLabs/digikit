@@ -2,8 +2,10 @@
 // (the browser and the desktop app: IndexedDB; the command line: a folder). It is there from before the first write of an update until the new
 // package has started once. The first package that was kept stays: a later, unfinished update does not replace it, because only that one is known to
 // start.
-import type { DkInfoFull } from '@digi/dk-session';
+import { fileHashHex, hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import type { BlobStore } from '../blob-store.ts';
+import { isDamagedRead, readStoreFile } from '../modules/card-store.ts';
+import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 
 export interface CopiedFile {
   path: string;
@@ -55,6 +57,26 @@ function decode(bytes: Uint8Array): { core: string; copy: PackageCopy } {
   };
 }
 
+/** The card's system package; undefined when there is none. */
+async function cardPackage(session: DkSession, info: DkInfoFull): Promise<Uint8Array | undefined> {
+  const prefix = hasCap(info, 'FOLDERS') ? SYSTEM_PACKAGE_PATH : undefined;
+  const held = (await session.list(prefix)).some((e) => e.path === SYSTEM_PACKAGE_PATH);
+  return held ? readStoreFile(session, SYSTEM_PACKAGE_PATH) : undefined;
+}
+
+/** The files at `paths`, without one that the card cannot give back: it is no part of the way back, and it must not stop the update. */
+async function cardFiles(session: DkSession, paths: string[]): Promise<CopiedFile[]> {
+  const files = [];
+  for (const path of paths) {
+    try {
+      files.push({ path, bytes: await readStoreFile(session, path) });
+    } catch (e) {
+      if (!isDamagedRead(e)) throw e;
+    }
+  }
+  return files;
+}
+
 export function createPackageBackup(store: BlobStore) {
   async function read(of: CopyOwner): Promise<PackageCopy | undefined> {
     const bytes = await store.get(of.port);
@@ -62,18 +84,28 @@ export function createPackageBackup(store: BlobStore) {
     const held = decode(bytes);
     return held.core === core(of) ? held.copy : undefined;
   }
+  /** Keep `pkg` and `files`. A copy that is there keeps its package and its files; only paths that it does not hold are added. */
+  async function keep(of: CopyOwner, pkg: Uint8Array, files: CopiedFile[]): Promise<void> {
+    const held = await read(of);
+    const have = new Set(held?.files.map((f) => f.path));
+    const copy = {
+      package: held?.package ?? pkg,
+      files: [...(held?.files ?? []), ...files.filter((f) => !have.has(f.path))],
+    };
+    await store.put(of.port, encode(core(of), copy));
+  }
   return {
     /** The copy for this device and core. */
     read,
-    /** Keep `pkg` and `files`. A copy that is there keeps its package and its files; only paths that it does not hold are added. */
-    async keep(of: CopyOwner, pkg: Uint8Array, files: CopiedFile[]): Promise<void> {
-      const held = await read(of);
-      const have = new Set(held?.files.map((f) => f.path));
-      const copy = {
-        package: held?.package ?? pkg,
-        files: [...(held?.files ?? []), ...files.filter((f) => !have.has(f.path))],
-      };
-      await store.put(of.port, encode(core(of), copy));
+    keep,
+    /**
+     * Keep the card's package and its files at `paths`, before an update to `brought` writes. When `brought` is on the card already it is no way
+     * back, and only a copy from before stays.
+     */
+    async keepFromCard(session: DkSession, info: DkInfoFull, brought: Uint8Array, paths: string[]): Promise<void> {
+      const old = await cardPackage(session, info);
+      if (!old || (fileHashHex(old) === fileHashHex(brought) && !(await read(info)))) return;
+      await keep(info, old, await cardFiles(session, paths));
     },
     /** The new package has started: the copy is not needed. */
     async release(of: CopyOwner): Promise<void> {

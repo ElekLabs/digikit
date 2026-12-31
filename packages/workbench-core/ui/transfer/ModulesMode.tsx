@@ -6,8 +6,7 @@
 import { Show, createResource, createSignal, type JSX } from 'solid-js';
 import { type PageCtx } from './TransferParts.tsx';
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
-import { createPackageBackup } from '../../src/firmware/package-backup.ts';
-import { FlashNeededError, restorePackage, updatePackage } from '../../src/firmware/package-update.ts';
+import { createPackageJobs, type PackageJobResult } from '../../src/transfer/package-job.ts';
 import { noteActivity } from '../../src/transfer/activity.ts';
 import ModuleFilesArea from './ModuleFilesArea.tsx';
 import type { ModuleFileClient } from '@digi/module-ui';
@@ -38,95 +37,32 @@ export default function ModulesMode(props: {
   const { busy, run } = props.ctx;
   const app = useTransferApp();
   const { env } = app;
-  const { browsing, lastView, jobProgress, progress, setLog, setProgress, setVerified, verified } = app.state;
+  const { browsing, lastView, progress, setLog, setProgress, setVerified, verified } = app.state;
   const coreOnly = () => lastView()?.coreOnly === true && !browsing();
-  const update = env.extras?.systemUpdate;
-  const backup = update && createPackageBackup(update.backup);
+  const packages = createPackageJobs(app);
   const emulatorBusy = () => app.target.target().kind === 'emulator' && app.jobs.busy('emulator');
   // read again after each listing of the card: the offer follows what the card holds
   const [offer] = createResource(
     () => (browsing() ? undefined : lastView()),
-    async () => {
-      if (!update || !backup) return undefined;
-      return app.backend.packageOffer(await update.package(), backup).catch(() => undefined);
-    },
+    async () => packages?.offer().catch(() => undefined),
   );
   const offerInstall = () => coreOnly() || (!browsing() && settled(offer)?.install === true);
   const offerBack = () => coreOnly() && settled(offer)?.back === true;
   /** Why the last install asked for a flash. */
   const [flashNeeded, setFlashNeeded] = createSignal<string>();
 
-  /** A job on the selected target that restarts it for a system package; on the emulator it is an emulator job. */
-  const packageJob = (
-    what: string,
-    work: (on: {
-      binding: ReturnType<typeof app.target.bindSession>;
-      where: 'device' | 'emulator';
-      signal: AbortSignal;
-    }) => Promise<string[]>,
-  ) =>
+  const packageJob = (what: string, job: () => Promise<PackageJobResult>) =>
     run(what, async () => {
       setLog([]);
       setProgress(undefined);
       setFlashNeeded(undefined);
-      const binding = app.target.bindSession();
-      const where = binding.target.kind === 'emulator' ? 'emulator' : 'device';
-      let lines: string[] = [];
-      const go = async () => {
-        const controller = new AbortController();
-        const unbind = binding.beforeLeave(async () => controller.abort());
-        try {
-          lines = await work({ binding, where, signal: controller.signal });
-        } finally {
-          unbind();
-        }
-      };
-      if (where === 'emulator') await app.jobs.runJob(what, { group: 'emulator' }, go);
-      else await go();
-      setLog(lines);
+      const result = await job();
+      setFlashNeeded(result.flashNeeded);
+      setLog(result.lines);
     });
-
-  // `repair` is for a target with no module support; with the old package running it is a plain install
   const installSystemPackage = (repair: boolean) =>
-    packageJob('Installing system package', async ({ binding, where, signal }) => {
-      if (!update || !backup) return [];
-      const pkg = await update.package();
-      try {
-        const done = await updatePackage({
-          session: await binding.session(),
-          pkg,
-          backup,
-          repair,
-          updateCardFiles: (replacing) => {
-            const note = (text: string) => jobProgress(undefined, text);
-            const onEvent = (e: TransferEvent) => note(eventText(e));
-            return app.backend.updateCardFiles(pkg, onEvent, where, note, signal, replacing);
-          },
-          check: binding.check,
-          signal,
-          progress: jobProgress,
-        });
-        return [...done.lines, 'System package verified and active.'];
-      } catch (e) {
-        if (!(e instanceof FlashNeededError)) throw e;
-        setFlashNeeded(e.message);
-        return [e.message];
-      }
-    });
-
-  const putOldPackageBack = () =>
-    packageJob('Putting the old package back', async ({ binding, signal }) => {
-      if (!backup) return [];
-      await restorePackage({
-        session: await binding.session(),
-        reader: await app.backend.headerReader(),
-        backup,
-        check: binding.check,
-        signal,
-        progress: jobProgress,
-      });
-      return ['The old system package is active again.'];
-    });
+    packages && packageJob('Installing system package', () => packages.install(repair));
+  const putOldPackageBack = () => packages && packageJob('Putting the old package back', () => packages.putBack());
 
   const onEvent = (e: TransferEvent) => {
     noteActivity();
@@ -206,9 +142,9 @@ export default function ModulesMode(props: {
         <div class="err" role="status">
           <span class="msg">
             {coreOnly() ? 'Module support not found.' : 'The system package on the card is not current.'}
-            <Show when={update}> Install the system package.</Show>
+            <Show when={packages}> Install the system package.</Show>
           </span>
-          <Show when={update}>
+          <Show when={packages}>
             <button
               type="button"
               class="act small"
