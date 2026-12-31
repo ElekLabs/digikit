@@ -8,3 +8,9 @@ pub type DkDeviceKnobsFirstFn = unsafe extern "C" fn(track: u32, out: *mut u8) -
 
 /// `dk_device_knobs_live_kit`: Gives a number of the live kit. It changes when another kit becomes live, and one kit has the same number after a restart. A module that keeps values of a kit compares it before it writes them.
 pub type DkDeviceKnobsLiveKitFn = unsafe extern "C" fn() -> u32;
+
+/// `dk_device_knobs_live_pattern`: Gives the selected pattern, whose kit is the live kit.
+pub type DkDeviceKnobsLivePatternFn = unsafe extern "C" fn() -> i32;
+
+/// `dk_device_knobs_turn_target`: Tells where a turn of a knob goes now. A module that takes a change of a knob for an edit of the sound asks this first.
+pub type DkDeviceKnobsTurnTargetFn = unsafe extern "C" fn() -> i32;

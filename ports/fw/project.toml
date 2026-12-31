@@ -90,7 +90,7 @@ rule.dt2 = { kind = "cf_func", hash = "dae4a4462417901868a30fa7a6d6b6e0", offset
 rule.dn2 = { kind = "cf_func", hash = "dae4a4462417901868a30fa7a6d6b6e0", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "4c9184465ee8a6dbed0c11e0189685cb", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/services/sequencer"]
+users = ["core/services/device-knobs"]
 doc = "Whether live recording is on: the transport plays (state 1) and a byte of `UIStates` is set (+0x271 on DT2 and DN2, +0x169 on ST 1.42). The low byte of the result is the answer. Finding 147. DT2 1.17 0x4005ad40, DN2 1.12 0x40055dec, ST 1.42 0x400c3016."
 
 [[value]]

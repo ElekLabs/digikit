@@ -1,6 +1,6 @@
 [module]
 id = "core/services/sequencer"
-version = "0.16.6"
+version = "0.16.5"
 name = "sequencer service"
 category = "core"
 role = "service"
@@ -58,11 +58,6 @@ seq_project_settings = "cf.project.fn.settings"
 seq_view_page = "cf.page.fn.view_page"
 # The firmware's per-track current step (`FirmwareSteps` of `src/firmware/steps.rs`, a `u8` for each track).
 seq_current_step = "cf.sequencer.value.current_step"
-# Live recording (`FirmwareLiveRecording`) and the selected pattern (`FirmwareSelectedPattern`), UI task (findings 147 and 213).
-seq_ui_states = "cf.window.fn.ui_states"
-seq_live_recording = "cf.project.fn.live_rec"
-seq_states = "cf.pattern.fn.sequencer_states"
-seq_selected_index = "cf.pattern.fn.selected_index"
 
 # The firmware's live pattern (read by `FirmwarePattern` of `src/firmware/pattern.rs` in a task, for `dk_sequencer_track_length`): the pattern pointer variable, the track record size and the four field offsets. The offsets are numbers; the port file gives each as the address of its extern.
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
@@ -97,11 +92,6 @@ seq_project_settings = "cf.project.fn.settings"
 seq_view_page = "cf.page.fn.view_page"
 # The firmware's per-track current step (`FirmwareSteps` of `src/firmware/steps.rs`, a `u8` for each track).
 seq_current_step = "cf.sequencer.value.current_step"
-# Live recording (`FirmwareLiveRecording`) and the selected pattern (`FirmwareSelectedPattern`), UI task (findings 147 and 213).
-seq_ui_states = "cf.window.fn.ui_states"
-seq_live_recording = "cf.project.fn.live_rec"
-seq_states = "cf.pattern.fn.sequencer_states"
-seq_selected_index = "cf.pattern.fn.selected_index"
 
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
 seq_previous_pattern_ptr = "cf.sequencer.value.previous_pattern_ptr"
@@ -135,11 +125,6 @@ seq_project_settings = "cf.project.fn.settings"
 seq_view_page = "cf.page.fn.view_page"
 # The firmware's per-track current step (`FirmwareSteps` of `src/firmware/steps.rs`, a `u8` for each track).
 seq_current_step = "cf.sequencer.value.current_step"
-# Live recording (`FirmwareLiveRecording`) and the selected pattern (`FirmwareSelectedPattern`), UI task (findings 147 and 213).
-seq_ui_states = "cf.window.fn.ui_states"
-seq_live_recording = "cf.project.fn.live_rec"
-seq_states = "cf.pattern.fn.sequencer_states"
-seq_selected_index = "cf.pattern.fn.selected_index"
 
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
 seq_previous_pattern_ptr = "cf.sequencer.value.previous_pattern_ptr"

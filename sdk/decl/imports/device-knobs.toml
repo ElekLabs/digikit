@@ -22,3 +22,25 @@ context = "ui"
 sig = "u32 ()"
 doc = "Gives a number of the live kit. It changes when another kit becomes live, and one kit has the same number after a restart. A module that keeps values of a kit compares it before it writes them."
 returns = "the number; 0 while the service is busy"
+
+[[import]]
+name = "dk_device_knobs_live_pattern"
+service = "device-knobs"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 ()"
+doc = "Gives the selected pattern, whose kit is the live kit."
+returns = "the pattern, 0 to 127, or DK_E_BUSY while the service is busy"
+
+[[import]]
+name = "dk_device_knobs_turn_target"
+service = "device-knobs"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 ()"
+doc = "Tells where a turn of a knob goes now. A module that takes a change of a knob for an edit of the sound asks this first."
+returns = "0: into the sound. 1: live recording writes it into steps. 2: a TRIG is held, so it goes into that step. DK_E_BUSY: the service is busy"

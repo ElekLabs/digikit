@@ -19,6 +19,9 @@ pub struct FakeHost {
     pub rows: Vec<StockRow>,
     pub filter: Cell<u8>,
     pub kit: Cell<u32>,
+    pub recording: Cell<bool>,
+    /// The firmware's id of the key that is held, 0 for none.
+    pub held: Cell<u32>,
 }
 
 fn row(owner: u32, place: u32, range: [u32; 3], texts: [u32; 3]) -> StockRow {
@@ -42,6 +45,8 @@ impl FakeHost {
             ],
             filter: Cell::new(0),
             kit: Cell::new(7),
+            recording: Cell::new(false),
+            held: Cell::new(0),
         }
     }
 }
@@ -73,5 +78,17 @@ impl Host for FakeHost {
 
     fn live_kit(&self) -> u32 {
         self.kit.get()
+    }
+
+    fn pattern(&self) -> u32 {
+        3
+    }
+
+    fn live_recording(&self) -> bool {
+        self.recording.get()
+    }
+
+    fn key_down(&self, id: u32) -> bool {
+        id == self.held.get()
     }
 }

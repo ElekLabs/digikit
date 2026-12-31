@@ -10,6 +10,11 @@ extern "C" {
     fn device_knobs_project() -> u32;
     fn device_knobs_active_kit(project: u32) -> u32;
     fn device_knobs_track_sound(kit: u32, track: u32) -> u32;
+    fn device_knobs_states() -> u32;
+    fn device_knobs_selected_index(states: u32) -> i32;
+    fn device_knobs_ui_states() -> u32;
+    fn device_knobs_live_rec(ui_states: u32) -> u32;
+    fn device_knobs_key_down(key: u32) -> u32;
 }
 
 /// The data block of the project, in which its kits lie: `*(project + 0x10)` (finding 236).
@@ -91,6 +96,34 @@ impl Host for Fw {
             )
         };
         u8::try_from(kind).ok()
+    }
+
+    fn pattern(&self) -> u32 {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: the stock getter of the sequencer states and the accessor of their selected index
+        let index = unsafe { device_knobs_selected_index(device_knobs_states()) };
+        #[cfg(not(target_arch = "m68k"))]
+        let index = 0i32;
+        index.clamp(0, 127) as u32
+    }
+
+    fn live_recording(&self) -> bool {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: the stock getter of the UI states and its predicate, which reads a byte of that object (finding 147)
+        return unsafe { device_knobs_live_rec(device_knobs_ui_states()) } & 0xff != 0;
+        #[cfg(not(target_arch = "m68k"))]
+        false
+    }
+
+    fn key_down(&self, id: u32) -> bool {
+        #[cfg(target_arch = "m68k")]
+        // SAFETY: the stock key state by the firmware's key id
+        return unsafe { device_knobs_key_down(id) } & 0xff != 0;
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = id;
+            false
+        }
     }
 
     fn live_kit(&self) -> u32 {

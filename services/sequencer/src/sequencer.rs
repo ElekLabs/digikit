@@ -11,9 +11,7 @@
 //! consumers down first (their `detach` runs before the state is exported) and they re-run `init`, which opens the service again. A reload while the transport plays is refused by the core for
 //! every service (`E_RELOAD_PLAYING`), so the service has no `can_stop`. The C calls are glue over these verbs (`dks/src/exports.rs`).
 use crate::firmware::current_steps::CurrentSteps;
-use crate::firmware::live_recording::LiveRecording;
 use crate::firmware::pass_counters::PassCounters;
-use crate::firmware::selected_pattern::SelectedPattern;
 use crate::firmware::transport::Transport;
 use crate::firmware::view_page::ViewPage;
 use crate::pattern::fields::PatternFields;
@@ -154,16 +152,6 @@ impl<P: PassCounters + TrigStateHome, const DEVICE: u32> Sequencer<P, DEVICE> {
     /// The page of 16 steps the firmware's trig keys show, from 0 (`ViewPage`): one value for all tracks. `E_BUSY` when there is no project yet, `E_NOT_FOUND` when the device's port has no such value.
     pub fn page<V: ViewPage>(&self) -> Result<u32, Status> {
         V::page()
-    }
-
-    /// Whether the firmware records live now (`LiveRecording`).
-    pub fn live_recording<L: LiveRecording>(&self) -> Result<bool, Status> {
-        L::on()
-    }
-
-    /// The selected pattern, 0 (A01) to 127 (`SelectedPattern`).
-    pub fn selected_pattern<S: SelectedPattern>(&self) -> Result<u32, Status> {
-        S::index()
     }
 
     /// The step `track` plays now, 0 to its length - 1 as the step masks index it (`Playhead`). `E_RANGE` for a track the device lacks, `E_STATE` while the transport is stopped, else the errors of `track_length`.

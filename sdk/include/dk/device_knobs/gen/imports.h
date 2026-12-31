@@ -35,4 +35,24 @@ int32_t dk_device_knobs_first(uint32_t track, void *out);
  */
 uint32_t dk_device_knobs_live_kit(void);
 
+/**
+ * Gives the selected pattern, whose kit is the live kit.
+ *
+ * @return the pattern, 0 to 127, or DK_E_BUSY while the service is busy
+ * @since device-knobs 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_device_knobs_live_pattern(void);
+
+/**
+ * Tells where a turn of a knob goes now. A module that takes a change of a knob for an edit of the
+ * sound asks this first.
+ *
+ * @return 0: into the sound. 1: live recording writes it into steps. 2: a TRIG is held, so it goes
+ * into that step. DK_E_BUSY: the service is busy
+ * @since device-knobs 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_device_knobs_turn_target(void);
+
 #endif /* DK_GEN_IMPORTS_DEVICE_KNOBS_H */

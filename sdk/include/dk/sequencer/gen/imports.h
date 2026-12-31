@@ -226,27 +226,4 @@ int32_t dk_sequencer_edit_trigs(dk_sequencer *seq, uint32_t track, const dk_trig
  */
 int32_t dk_sequencer_freeze_rests(dk_sequencer *seq, uint32_t track);
 
-/**
- * Tells if the device records live now. A knob that is turned or set then can lock its step.
- *
- * @param seq the handle, from `dk_sequencer_open`
- * @return 1 or 0, or a negative error. DK_E_BUSY: the service is busy. DK_E_NOT_FOUND: not
- * supported on this firmware. DK_E_CONTRACT: `seq` is not a handle of `dk_sequencer_open`.
- * @since sequencer 0.16.6
- * @note Context: ui.
- */
-int32_t dk_sequencer_live_recording(dk_sequencer *seq);
-
-/**
- * Gives the selected pattern. During a queued change it is not yet the pattern that plays.
- *
- * @param seq the handle, from `dk_sequencer_open`
- * @return the pattern, 0 (A01) to 127 (H16), or a negative error. DK_E_BUSY: the service is busy.
- * DK_E_NOT_FOUND: not supported on this firmware. DK_E_CONTRACT: `seq` is not a handle of
- * `dk_sequencer_open`.
- * @since sequencer 0.16.6
- * @note Context: ui.
- */
-int32_t dk_sequencer_selected_pattern(dk_sequencer *seq);
-
 #endif /* DK_GEN_IMPORTS_SEQUENCER_H */

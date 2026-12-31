@@ -44,9 +44,3 @@ pub type DkSequencerEditTrigsFn = unsafe extern "C" fn(seq: *mut u8, track: u32,
 
 /// `dk_sequencer_freeze_rests`: Mutes the trigs that the step mask of a track does not play, and leaves the other trigs. The mask is the one of the current pass, or the mask of pass 0 while the transport is stopped. The muted trigs keep their notes and locks. The same call again changes nothing. Steps after the length that the firmware can edit are left as they are. The call does not release the track. It takes about 1 to 4 ms in the UI task for each step that changes. Call it only for an action of the user, for one track at a time, never from a timer or on each pass. There is no undo, and the project counts as changed.
 pub type DkSequencerFreezeRestsFn = unsafe extern "C" fn(seq: *mut u8, track: u32) -> i32;
-
-/// `dk_sequencer_live_recording`: Tells if the device records live now. A knob that is turned or set then can lock its step.
-pub type DkSequencerLiveRecordingFn = unsafe extern "C" fn(seq: *mut u8) -> i32;
-
-/// `dk_sequencer_selected_pattern`: Gives the selected pattern. During a queued change it is not yet the pattern that plays.
-pub type DkSequencerSelectedPatternFn = unsafe extern "C" fn(seq: *mut u8) -> i32;

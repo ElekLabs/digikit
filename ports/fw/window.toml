@@ -27,7 +27,7 @@ rule.dt2 = { kind = "cf_ptr", hash = "15fe03a811fbded8c0bb04292059c0e4", offset 
 rule.dn2 = { kind = "cf_ptr", hash = "15fe03a811fbded8c0bb04292059c0e4", offset = 0x4a, len = 4 }
 rule.st = { kind = "cf_ptr", hash = "47fe8c26b6ae51245c4492dc0b822758", offset = 0x4a, len = 4, mark = "D" }
 mark = "D"
-users = ["core/ui"]
+users = ["core/ui", "core/services/shortcuts"]
 doc = "The 4-byte vtable literal of the `_Sp_counted_ptr_inplace<ConfirmWindow>` control block (the immediate of `move.l #vptr,(a2)` in the stock call site 0x40084d02, \"CLEAR SONG?\"); the anchor is that vtable. A module that builds a ConfirmWindow stores this value in word 0 of its 0x10-byte control block (use count and weak count 1 at +4, +8, object pointer at +0xc)."
 
 [[fn]]
@@ -73,7 +73,7 @@ rule.dt2 = { kind = "cf_ptr", hash = "1c0abc995058d98e0883295990696adc", offset 
 rule.dn2 = { kind = "cf_ptr", hash = "1c0abc995058d98e0883295990696adc", offset = 0xfa, len = 4 }
 rule.st = { kind = "cf_ptr", hash = "53fbfced0373247f72193989da2805cf", offset = 0xfa, len = 4, mark = "O" }
 mark = "D"
-users = ["core/ui"]
+users = ["core/ui", "core/services/shortcuts"]
 doc = "The 4-byte vtable literal of the `_Sp_counted_ptr_inplace<MultiChoiceWindow>` control block (the immediate of `move.l #vptr,(a2)` at 0x400aa04c in the stock call site 0x400a9f54, SELECT INTERFACE); the anchor is that vtable. This vtable differs from the ConfirmWindow one: each make_shared type has its own."
 
 [[fn]]
@@ -102,7 +102,7 @@ rule.dt2 = { kind = "cf_func", hash = "eae813a5ca189660d787e01b9a909c62", offset
 rule.dn2 = { kind = "cf_func", hash = "eae813a5ca189660d787e01b9a909c62", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "2eb0f9476c77c0210505ac8d2447eedd", offset = 0x0, len = 4, mark = "D" }
 mark = "D"
-users = ["core/ui", "core/services/sequencer"]
+users = ["core/ui", "core/services/device-knobs"]
 doc = "Returns the UIStates singleton (0x2f8 bytes, created on first use), the first argument of the toast functions. Read in the stock `shared_ptr<UIStates>` accessor."
 
 [[struct]]

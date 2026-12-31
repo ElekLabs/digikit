@@ -15,4 +15,10 @@ pub trait Host {
     /// A number of the active kit, the one whose Sound objects the knobs are: it changes when another kit becomes active; 0 before there is one. It is the same for
     /// one kit after a restart.
     fn live_kit(&self) -> u32;
+    /// The selected pattern, 0 to 127: the pattern of the active kit.
+    fn pattern(&self) -> u32;
+    /// Whether live recording is on: the firmware then writes a turned knob into steps.
+    fn live_recording(&self) -> bool;
+    /// Whether the key of the firmware's id `id` is held.
+    fn key_down(&self, id: u32) -> bool;
 }

@@ -1,7 +1,7 @@
 //! The exports of the file (`dk_device_knobs_*`): the owner and the pointers, nothing else. Without the owner (a call of the service is running) a call is refused.
 use crate::DK_SVC_OWNER;
 use dkrt_sdk::{E_BUSY, E_RANGE};
-use dkrt_svc_device_knobs::Host;
+use dkrt_svc_device_knobs::{Host, Turn};
 use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::parameter::{Track, TrackLimits};
@@ -37,4 +37,20 @@ pub unsafe extern "C" fn dk_device_knobs_first(track: u32, out: *mut u8) -> i32 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub extern "C" fn dk_device_knobs_live_kit() -> u32 {
     DK_SVC_OWNER.with(|s| s.host().live_kit()).unwrap_or(0)
+}
+
+/// `dk_device_knobs_live_pattern`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub extern "C" fn dk_device_knobs_live_pattern() -> i32 {
+    DK_SVC_OWNER
+        .with(|s| i32::try_from(s.host().pattern()).unwrap_or(0))
+        .unwrap_or(E_BUSY)
+}
+
+/// `dk_device_knobs_turn_target`: the [`Turn`] of now as a number.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub extern "C" fn dk_device_knobs_turn_target() -> i32 {
+    DK_SVC_OWNER
+        .with(|s| Turn::now(s.host(), ImportCore.device_id()) as i32)
+        .unwrap_or(E_BUSY)
 }

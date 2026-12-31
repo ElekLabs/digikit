@@ -1020,7 +1020,9 @@
       "users": [
         "core/runtime",
         "core/services/machines",
-        "core/ui"
+        "core/ui",
+        "core/services/device-knobs",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -17207,7 +17209,7 @@
       "sig": "i32 (u32 states)",
       "subsystem": "pattern",
       "users": [
-        "core/services/sequencer"
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -17265,7 +17267,7 @@
       "sig": "u32 ()",
       "subsystem": "pattern",
       "users": [
-        "core/services/sequencer"
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -17776,7 +17778,7 @@
       "sig": "u32 (u8 *ui_states)",
       "subsystem": "project",
       "users": [
-        "core/services/sequencer"
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -26388,7 +26390,7 @@
       "subsystem": "window",
       "users": [
         "core/ui",
-        "core/services/sequencer"
+        "core/services/device-knobs"
       ],
       "was": []
     },
@@ -26445,7 +26447,8 @@
       },
       "subsystem": "window",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/shortcuts"
       ],
       "was": []
     },
@@ -26558,7 +26561,8 @@
       },
       "subsystem": "window",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/shortcuts"
       ],
       "was": []
     },

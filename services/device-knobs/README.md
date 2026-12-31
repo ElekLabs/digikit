@@ -13,6 +13,9 @@ The store part `DeviceKnobStore`, through which the parameter directory knows th
 `dk_device_knobs_first` and goes on with `dk_param_next`; `dk_param_info`, `dk_param_get` and `dk_param_set` then work as for a knob of a module.
 `dk_device_knobs_live_kit` gives a number of the kit whose sounds the calls read. Calling one of the two is what makes the loader load the service.
 
+`dk_device_knobs_live_pattern` gives the selected pattern, and `dk_device_knobs_turn_target` says where a turn of a knob goes now: into the sound, into steps
+(live recording) or into the step of a held TRIG (`turn.rs`).
+
 It loads on the Digitakt II, the Digitone II and the Syntakt (tracks 1 to 8). The facts of a device are `[sound_knobs]` of its file in `devices/`.
 
 ## Limits
@@ -22,7 +25,7 @@ At most `KNOBS_MAX` (512) knobs on a device. It takes no table row and claims no
 ## Firmware
 
 No hook and no patch. It reads the stock parameter rows through the runtime's copy of the table (`services/device-knob-rows`), the firmware's texts, and the active kit's
-Sound of a track (`cf.project.fn.active_kit`, `cf.page.fn.native_track_sound` of `ports/fw`). It writes nothing: the parameter directory writes.
+Sound of a track (`cf.project.fn.active_kit`, `cf.page.fn.native_track_sound` of `ports/fw`), the selected pattern's index, the live recording test and the key state. It writes nothing: the parameter directory writes.
 
 ## Needs
 
@@ -30,7 +33,7 @@ The runtime core's parameter table. No other service.
 
 ## Layout
 
-`device_knobs.rs` is the owner (`DeviceKnobs`), over `knob`, `knob_index`, `track_knobs` and `label`; `host.rs` is the firmware as it reads it.
+`device_knobs.rs` is the owner (`DeviceKnobs`), over `knob`, `knob_index`, `track_knobs`, `label` and `turn`; `host.rs` is the firmware as it reads it.
 
 ```sh
 cargo test -p dkrt-svc-device-knobs

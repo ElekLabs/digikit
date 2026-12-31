@@ -14,6 +14,7 @@ mod knob;
 mod knob_index;
 mod label;
 mod track_knobs;
+mod turn;
 
 #[cfg(test)]
 mod fake;
@@ -24,3 +25,4 @@ pub use knob::Knob;
 pub use knob_index::{KnobIndex, Rows, KNOBS_MAX};
 pub use label::label;
 pub use track_knobs::{KnobFacts, TrackKnobs};
+pub use turn::Turn;
