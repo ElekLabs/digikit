@@ -88,7 +88,6 @@ pub(crate) unsafe fn attach(
 ) -> Result<&'static PackageHooks, Refusal> {
     resident::install(table)?;
     loader::locate();
-    crate::package::package_identity::note_file();
     // the core's directory of the package statics that host tools read: the package has no symbol in the image
     crate::package::host_dir::publish_all();
     Ok(&HOOKS)

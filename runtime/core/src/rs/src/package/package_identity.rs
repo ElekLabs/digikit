@@ -14,6 +14,7 @@ const FILE: &[u8] = b"digikit/system.dksp\0";
 static FILE_HASH: AtomicU32 = AtomicU32::new(0);
 
 /// Read the hash of the running package's file. Once, when the package starts.
+#[cfg_attr(not(feature = "package-image"), allow(dead_code))]
 pub(crate) unsafe fn note_file() {
     if let Ok(found) = store::find(FILE.as_ptr()) {
         let [a, b, c, d, ..] = found.sha;
