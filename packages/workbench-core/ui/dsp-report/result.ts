@@ -100,6 +100,14 @@ export const statusMark: Record<Status, { symbol: string; word: string }> = {
 /** The outcomes that failed, in the order of the result: lowest level first, then furthest past the limit. */
 export const failures = (report: Report) => report.outcomes.filter((outcome) => outcome.status === 'fail');
 
+/** The judged outcomes of no knob that did not fail. */
+export const otherChecks = (report: Report) =>
+  report.outcomes.filter((outcome) => !outcome.knob && outcome.level !== null && outcome.status !== 'fail');
+
+/** The outcomes of no knob that are only numbers. */
+export const measuredValues = (report: Report) =>
+  report.outcomes.filter((outcome) => !outcome.knob && outcome.status === 'info');
+
 /** "limit -30 dB, provisional, no Elektron reference": what a failure is judged against. */
 export const limitText = (outcome: Outcome) =>
   [

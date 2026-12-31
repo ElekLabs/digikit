@@ -17,7 +17,7 @@ ignores:
   - 'packages/workbench-core/ui/firmware/DefaultModules.tsx'
   - 'apps/desktop/ui/src/log/LogLevelMenu.tsx'
   - 'apps/desktop/ui/src/workspace/WorkspaceDraftDialog.tsx'
-  - 'apps/desktop/ui/src/dsp/RecordDialog.tsx'
+  - 'apps/desktop/ui/src/dsp-page/recording/RecordDialog.tsx'
 rule:
   any:
     # A call that opens, closes or toggles the top layer.

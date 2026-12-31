@@ -90,9 +90,9 @@ import { createWorkbenchLiveRun } from './live/live-run-backend';
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
-import BaselineDrawer from './dsp/BaselineDrawer';
-import { createBaselineRuns } from './dsp/baseline-runs';
-import { planRun } from './dsp/planner';
+import FailureDrawer from './dsp-page/FailureDrawer';
+import { createBaseline } from './dsp-page/baseline/baseline';
+import { planRun } from './dsp-page/baseline/planner';
 import { deferredView } from './layout/deferred-view';
 import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
@@ -102,9 +102,9 @@ import { createCommands } from './commands/create-commands';
 import { createPauseControl } from './emulator/pause-control';
 import { underrunRate, type UnderrunReading } from './profile/underrun-rate';
 import type { Instrument } from './layout/dock-layout';
-import DspPage from './dsp/DspPage';
+import DspPage from './dsp-page/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
-import type { AuditionTarget } from './dsp/Audition';
+import type { RecordingTarget } from './dsp-page/recording/recording-target';
 import LogPanel from './log/LogPanel';
 import { AddressLinksContext, type AddressLinks } from './address/address-links';
 import { createFunctionLocator } from './address/function-locator';
@@ -450,7 +450,7 @@ export default function WorkbenchShell(
   const remoteAudio = untrack(() =>
     props.host.ports.audio ? createRemoteAudio(props.host.ports.audio, () => app.env.targets.ports()) : undefined,
   );
-  const audition = createMemo<AuditionTarget | string | undefined>(() => {
+  const recordingTarget = createMemo<RecordingTarget | string | undefined>(() => {
     const warning = safeBootWarning();
     if (warning) return warning;
     const capture = props.host.dspCapture;
@@ -655,7 +655,7 @@ export default function WorkbenchShell(
   const baselinePort = untrack(() => props.host.dspQuality?.baseline);
   const baseline =
     baselinePort &&
-    createBaselineRuns(
+    createBaseline(
       baselinePort,
       () => ({ theme: props.appearance.theme(), palette: props.appearance.palette() }),
       planRun,
@@ -1181,7 +1181,7 @@ export default function WorkbenchShell(
                   rig={props.host.dspQuality}
                   baseline={baseline}
                   revealFailure={() => showInDock('Test result')}
-                  audition={audition()}
+                  recordingTarget={recordingTarget()}
                   workspace={workspace?.dspWorkspace()}
                   saveDsp={workspace?.saveDsp}
                 />
@@ -1284,14 +1284,14 @@ export default function WorkbenchShell(
           available={(instrument) => {
             if (instrument === 'Scope' || instrument === 'Spectrum') return !!analyzerFeed;
             // the tab comes with the first failure that is opened
-            return instrument !== 'Test result' || !!baseline?.selected();
+            return instrument !== 'Test result' || !!baseline?.results.selected();
           }}
           onDragging={setDockDrag}
           render={(instrument) => (
             <Switch>
               <Match when={instrument === 'Test result'}>
                 <Show when={baseline} keyed>
-                  {(runs) => <BaselineDrawer runs={runs} />}
+                  {(held) => <FailureDrawer results={held.results} />}
                 </Show>
               </Match>
               <Match when={instrument === 'MIDI'}>
