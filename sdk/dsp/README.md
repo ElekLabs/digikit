@@ -4,17 +4,36 @@ Small SHARC+ kernels for module authors. A module includes the file it needs wit
 no shared copy at run time, the text is assembled into each module. The module build has `sdk/` and `sdk/dsp/contract/` in its SHARC+
 include path: the files of the concept folders (`osc/`, `filter/`, `dynamics/`, `delay/`, `util/`, `sample/`) are included by their
 `dsp/<concept>/<name>.inc` path. `contract/` holds the call convention (`dsp/contract/call.inc`), the includes generated from
-`sdk/decl` (`dk_machine.inc`, `dk_fx.inc`, `dk_sample_pool.inc`) and `dk_trace.inc`; the last four are included by bare name.
+`sdk/decl` (`dk_machine.inc`, `dk_fx.inc`, `dk_filter.inc`, `dk_sample_pool.inc`) and `dk_trace.inc`; these are included by bare name.
 
 Two forms:
 
 - Step macros (the `.inc` files in the concept folders, table under Macros): one sample of a kernel, for a module's own block loop.
-- Block routines (`contract/call.inc`, `filter/biquad.inc`, `filter/svf.inc`, `filter/rbank.inc`): whole-block routines on the stock C convention.
+- Block routines (`contract/call.inc`, `filter/biquad.inc`, `filter/svf.inc`): whole-block routines on the stock C convention.
 
 Style: [docs/sharc/style.md](../../docs/sharc/style.md), in particular section 5a (rules from the manuals).
 
 New module? Start with the [DSP development loop](../../docs/MODULE-AUTHORING.md#dsp-development-loop)
 for scaffolding, rig tests, opt-in tracing and checking a saved capture.
+
+## Filter contract
+
+The DSP side of a filter is two entry points and a descriptor: [`<dk/filters/gen/filter.h>`](../include/dk/filters/gen/filter.h),
+from [sdk/decl/filter.toml](../decl/filter.toml). It follows the machine contract: same entry and return, same registers, a
+descriptor with a magic and a version, module state that the caller owns and zeroes. The differences:
+
+| Point | Machine | Filter, and why |
+| --- | --- | --- |
+| Entries | `note_on`, `render` | `coef` and `process`: stock has a coefficient stage and a process stage, and a stereo voice needs one set of coefficients for two channels. |
+| Descriptor | parameters, voices, state | coefficient bytes, state bytes per voice and channel, one flag. A filter always has two knobs, and stock decides the voices. |
+| Cleared | state at first use, some bytes at each note | both blocks at a new filter; at a note only if the filter asks: a stock filter rings on across notes. |
+| Inputs | pitch, velocity, parameter words | the stock cutoff, 0.0 to 1.0, with envelope and key tracking, and the two knob values as floats: what stock holds at the filter stage. |
+| Output | writes `out` | filters the stock buffer in place. |
+| Promise | finite, at most DK_LEVEL_BOUND | the same. |
+| Cost | `machines.voice_cost` | `coef` for each voice, `process` for each channel; the stock filter it replaces does not run. |
+
+Include `dk_filter.inc` for the constants. On the rig, `filterSuite` of `@digi/sharc-rig-kit/suite` runs the common cases against
+a filter and holds it to its claim; [digikit/resonator-bank](../../modules/filter/digikit/resonator-bank) is the example.
 
 ## Profile a module and compare two builds
 
@@ -197,6 +216,8 @@ Rules that apply to the loop around a macro (style.md 5a):
 | File | Macro | Instructions per sample | Notes |
 | --- | --- | --- | --- |
 | `dynamics/gain.inc` | `DK_GAIN_STEP(OUT, IN1, GN)` | 1 | y = x g |
+| `util/smooth.inc` | `DK_SMOOTH_STEP(CUR, TGT, NEAR, A, K, D, M)` | 16 per value, per block | one pole towards a target with an exact arrival; `A` sets the time (`DK_SMOOTH_A` is 22 ms) |
+| `util/simd_keep.inc` | `DK_KEEP_S_SAVE(BUF, PTR)`, `DK_KEEP_S_RESTORE` | 17 each | keep S0 to S15 around a routine that uses SIMD |
 | `dynamics/gain.inc` | `DK_MIX_STEP(OUT, IA, IB, MIXV, TMP)` | 3 | y = a + m (b - a) |
 | `util/ramp.inc` | `DK_RAMP_SETUP(STEP, CUR, TGT, INVN)` | 2 per block | step = (target - cur) / 32 |
 | `util/ramp.inc` | `DK_RAMP_STEP(CUR, STEP)` | 1 | cur = cur + step |
@@ -204,7 +225,7 @@ Rules that apply to the loop around a macro (style.md 5a):
 | `dynamics/sat.inc` | `DK_SAT_STEP(OUT, IN1, ONE, HALF, K15, TMP)` | 5 | cubic soft clip, \|y\| <= 1 |
 | `util/exp2.inc` | `DK_EXP2(OUT, IN1, NI, T, CR, CF)` | 20 | 2^x, degree-5 polynomial and SCALB, relative error 2.3e-7 over \|x\| <= 30; constants are inline immediates |
 | `util/tan.inc` | `DK_TAN(OUT, FN, A, B, D, CR, CF)` | 33 | tan(pi x) for x = f / fs in [0, 0.45], half-angle polynomial and DK_RECIP, relative error 1.2e-6 |
-| `filter/svf.inc` | `DK_SVF_COEFS(KA1, E1, A2D, KA2, A3D, G, K, KS, T1, T2, CR, CF)` | 20 per band, per block | the coefficient record of one TPT state-variable band from g = tan(pi f / fs), k = 1 / Q and ks = k times the output gain |
+| `filter/svf_coefs.inc` | `DK_SVF_COEFS(KA1, E1, A2D, KA2, A3D, G, K, KS, T1, T2, CR, CF)` | 20 per band, per block | the coefficient record of one TPT state-variable band from g = tan(pi f / fs), k = 1 / Q and ks = k times the output gain |
 | `util/recip.inc` | `DK_RECIP(OUT, IN1, TWO, TMP)` | 7 | 1 / x, 2 Newton steps |
 | `util/recip.inc` | `DK_DIV(QUO, NUM, DEN, TWO, TMP, TMP2)` | 8 | n / d |
 | `util/recip.inc` | `DK_RSQRT(OUT, IN1, HALF, K15, TMP, TMP2)` | 16 | 1 / sqrt(x), 3 Newton steps |
@@ -311,8 +332,10 @@ overwrites the adapter's context. This does not define a general module-call API
 | File | Routine | Instructions per sample | Per call (32 samples, with `DK_CALL`) | Notes |
 | --- | --- | --- | --- | --- |
 | `filter/biquad.inc` | `_dk_biquad` | 5 | 203 | transposed direct form II; R12 = 7 words b0, b1, b2, a1, a2, s1, s2; in place allowed; reads only the input block |
-| `filter/svf.inc` | `_dk_svf_bp` | 6 in the band loop (6 multiplies, 6 adds) | 252 | one TPT state-variable band, bandpass with unity peak gain, added into the output block; R4 = band record of 8 words (ic1, ic2, ka1, e1, a2d, ka2, a3d), R8 = args (input block, output block), R12 unused; the band loop `_dk_svf_band` is shared with `_dk_rbank` |
-| `filter/rbank.inc` | `_dk_rbank` | 8 bands | 2,489 steady, 2,582 first block | resonator bank: 8 bandpass bands summed; R4 = state block of 104 words (zero it, or set word 0 to 0, to restart), R8 = args (input block, output block; must not overlap), R12 = 3 knob words FREQ, SPRD, Q (`DK_P_PERCENT`); FREQ 20 Hz .. 5 kHz, SPRD 0 .. 2 octaves, Q 0.7 .. 50; knobs smoothed with a 2 ms one-pole per block; output scaled by 1 / S (overlap sum at the middle band), peak gain about 1; a band above 0.45 fs is clamped to it; needs exp2.inc, tan.inc, recip.inc and svf.inc included first; tests `sdk/tests/dsp/rbank.rig.test.ts` |
+| `filter/svf.inc` | `_dk_svf_bp` | 6 in the band loop (6 multiplies, 6 adds) | 252 | one TPT state-variable band, bandpass with unity peak gain, added into the output block; R4 = band record of 8 words (ic1, ic2, ka1, e1, a2d, ka2, a3d), R8 = args (input block, output block), R12 unused; the band loop `filter/rbank.inc` runs the same schedule two bands at a time |
+| `filter/rbank.inc` | `_dk_rbank` | two bands in one instruction | 1,121 for 4 pairs | bank of bandpass bands summed, one channel in place; private entry (CALL), not the C convention: coefficient records of 40 bytes and state of 16 bytes for each pair, R8 = pairs; SIMD, the caller keeps S0 to S15; needs simd.inc; test `sdk/tests/dsp/rbank.rig.test.ts` |
+| `filter/rbank_coefs.inc` | `_dk_rbank_coefs` | 2 bands | about 60 per pair | the bank's records from the frequencies, k and ks; private entry, SIMD |
+| `filter/svf_level.inc` | `_dk_svf_level` | - | about 90 | the level of equally spaced bands of one Q: ks = k / S; private entry |
 | `delay/delay.inc` | `_dk_delay` | 4 | 175 | linearly interpolated delay, hardware circular ring; R12 = 4 words ring base, ring length L (>= 34), write offset w, delay d (float, 1 <= d <= L - 2); in place allowed; L1 and L2 are 0 on return |
 | `filter/halfband.inc` | `_dk_halfband_down` | 20 per output (2 inputs) | 701 | 2x decimator, 23-tap half-band (Kaiser window), 64 inputs to 32 outputs; R12 = 2 words history ring base (32 words), offset (unchanged by a call); coefficient table 2 c_j in DM (`.SECTION/DM`); L1 is 0 on return |
 | `dynamics/gain_ramp.inc` | `_dk_gain_ramp_stereo` | 7 | ceiling 254 including three argument loads | in-place gain ramp on two 32-float buffers; R12 = pair [start, step]; writes the reached gain back to pair[0] |

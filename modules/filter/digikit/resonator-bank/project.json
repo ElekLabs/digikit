@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/resonator-bank",
+  "targets": {
+    "test-dsp": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "dependsOn": ["patchkit:cli", "sharc-rig:build", "@digi/sharc-rig-kit:device-facts"],
+      "inputs": [
+        "jsToolchain",
+        "{projectRoot}/src/**/*",
+        "{projectRoot}/tests/**/*",
+        "{workspaceRoot}/sdk/dsp/**/*",
+        "{workspaceRoot}/sdk/tests/dsp/tpt-reference.ts",
+        "{workspaceRoot}/packages/signal/src/**/*",
+        "!{workspaceRoot}/sdk/dsp/**/*.md",
+        "dspTestTooling",
+        "{workspaceRoot}/packages/sharc-rig-kit/package.json",
+        "{workspaceRoot}/vitest.host.config.ts",
+        "{workspaceRoot}/vitest.host/module-rig.json",
+        "{workspaceRoot}/tools/patchkit/toolchain/pins.toml",
+        { "externalDependencies": ["vitest"] },
+        { "dependentTasksOutputFiles": "**/*" }
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "env": { "DIGI_DEVICE_FACTS": "dist/device-facts/rig.json" },
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/filter/digikit/resonator-bank/",
+        "cwd": "."
+      }
+    }
+  }
+}

@@ -30,19 +30,9 @@
 //   instructions:  252 with DK_CALL, measured (208 in the band loop, see _dk_svf_band, the rest the frame, the three loads of the
 //                  arguments, CALL and the saves of 13 registers).
 //
-// DK_SVF_COEFS(KA1, E1, A2D, KA2, A3D, G, K, KS, T1, T2, CR, CF)
-//   maths:         the record's coefficients from g, k and ks = k times the band's output gain (ks = k for unity peak gain):
-//                  d = 1 + g (g + k), a1 = 1 / d, a2d = 2 g a1, a3d = g a2d, ka1 = ks a1, ka2 = ka1 g, e1 = 2 a1 - 1
-//                  Operation order: d = g (g + k) + 1 (two roundings); a1 = DK_RECIP; a2d = g a1, a2d = a2d + a2d;
-//                  a3d = g a2d; ka1 = ks a1; ka2 = ka1 g; e1 = a1 + a1, e1 = e1 - 1.
-//   arguments:     KA1, E1, A2D, KA2, A3D = the five coefficient results; G = g, K = k and KS = ks (not changed); T1 and T2 =
-//                  temporaries; CR and CF = one more temporary named by its R and F name (1.0 and 2.0 are loaded into it);
-//                  all float registers distinct (E1 holds a1 until the end)
-//   range:         g > 0 and k > 0; DK_RECIP needs 1 + g (g + k) in a normal range (no check)
-//   instructions:  20
-//   accuracy:      the reciprocal's, relative 2^-21 on a1; e1 = 2 a1 - 1 keeps |e1| < 1 (no worse than a1's rounding)
+// DK_SVF_COEFS, which makes the record's coefficients, is in dsp/filter/svf_coefs.inc (included here).
 //
-// _dk_svf_band: the band loop, shared by _dk_svf_bp and _dk_rbank. Not a block routine of the C convention: it is entered with
+// _dk_svf_band: the band loop of _dk_svf_bp. Not a block routine of the C convention: it is entered with
 //   CALL and left with RTS, and takes its operands in fixed registers.
 //   in:            I1 = band record (8 words), I4 = input block, I0 = output block (written), I5 = output block (read: the
 //                  caller sets I5 to the block that holds the sum so far; for the first band of a bank it points to a block
@@ -73,21 +63,7 @@
 // Needs "dsp/contract/call.inc", DK_BLOCK (dk_machine.inc or dk_fx.inc) and, for DK_SVF_COEFS, "dsp/util/recip.inc" included
 // before this file.
 
-#define DK_SVF_COEFS(KA1, E1, A2D, KA2, A3D, G, K, KS, T1, T2, CR, CF) \
-    T1 = G + K; \
-    T1 = G * T1; \
-    CR = 0x3f800000; \
-    T1 = T1 + CF; \
-    CR = 0x40000000; \
-    DK_RECIP(E1, T1, CF, T2); \
-    A2D = G * E1; \
-    A2D = A2D + A2D; \
-    A3D = G * A2D; \
-    KA1 = KS * E1; \
-    KA2 = KA1 * G; \
-    E1 = E1 + E1; \
-    CR = 0x3f800000; \
-    E1 = E1 - CF
+#include "dsp/filter/svf_coefs.inc"
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dk_svf_bp;
