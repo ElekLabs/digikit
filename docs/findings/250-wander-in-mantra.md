@@ -55,6 +55,22 @@ Making the first mask right from step 1 needs the trigs of the queued pattern be
 
 mantra's DT2 `.dkm` without the script and with it: image 19,420 to 33,488 bytes, bss 2,548 to 11,498 (+9.0 KB), file 24,876 to 40,384. The first build with the script was 6.8 KB larger in the image (file 49,740): `core`'s panic formatting, pulled in by slice indexing in the interpreter (finding 248 had 0.6 KB of `core`). Taking every panic of an index out (registers by remainder, the rest by checked reads) removed it: the interpreter's `execute` alone went from 7,262 to 4,210 bytes. What is left of `core` is under 100 bytes (the two division checks). An `Option` in the interpreter's static state once moved it all from bss into the image (+9 KB): its idle state must be zeros.
 
+## 5. spiral, gravity and wander as scripts [D]
+
+All three shipped generators are scripts. DT2 1.17 emulator, thousand ColdFire instructions a pass:
+
+| Script | 16 steps | 64 steps | 128 steps |
+| --- | --- | --- | --- |
+| spiral, density 4 | 16 | 18 | 22 |
+| gravity, density 4 | 21 | 45 | 76 |
+| wander, hits 8 | 29 | 86 | 162 |
+
+The C versions of spiral and gravity took 2 to 5. spiral's worst case is about 103, after its early exits (a density just below the length).
+
+16 tracks at 300 BPM and 16 steps, from the pass event to the steps: spiral 194 ms median and 454 ms at most, gravity 180 ms and 394 ms. No mask was late.
+
+Open: hardware, DN2 and Syntakt [O].
+
 ## Reproduce
 
 ```text

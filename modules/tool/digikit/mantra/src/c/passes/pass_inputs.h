@@ -10,6 +10,8 @@ typedef struct pass_inputs {
     uint32_t length;
     /* The trigs that are not muted. All 0 when the generator does not read trigs. */
     uint8_t trigs[GENERATOR_MASK_BYTES];
+    /* `ctx.previous`. All 0 when the generator does not read it. */
+    uint8_t previous[GENERATOR_MASK_BYTES];
 } pass_inputs;
 
 /* 1 when both give the same steps. */

@@ -9,6 +9,8 @@
 #include "workbench_queries.h"
 
 #define TRACKS_PER_PAGE 8u /* the max_count of GetTracksReply.tracks */
+/* The max_len of GetScriptReply.data */
+#define SCRIPT_PIECE sizeof((mantra_GetScriptReply *)0)->data
 
 /* Returns 0 when `text` does not fit. */
 static int put_text(char *out, uint32_t size, uint32_t *len, const char *text)
@@ -47,6 +49,7 @@ int32_t mantra_get_generator(dk_module_ctx *ctx, const mantra_GetGeneratorReques
                   g->declared.description))
         return DK_E_RANGE;
     out->param_count = g->declared.param_count;
+    out->script = g->content;
     reply->has_generator = 1;
     reply->found = 1;
     return 0;
@@ -83,6 +86,23 @@ int32_t mantra_get_param(dk_module_ctx *ctx, const mantra_GetParamRequest *reque
     }
     out->choices_count = p->choice_count;
     reply->has_param = 1;
+    reply->found = 1;
+    return 0;
+}
+
+int32_t mantra_get_script(dk_module_ctx *ctx, const mantra_GetScriptRequest *request,
+                          mantra_GetScriptReply *reply)
+{
+    (void)ctx;
+    const mantra_script *g = script_store_at(request->index);
+    if (!g || request->offset > g->len)
+        return 0;
+    uint32_t n = 0;
+    for (; n < SCRIPT_PIECE && request->offset + n < g->len; ++n)
+        reply->data[n] = g->bytes[request->offset + n];
+    reply->data_len = n;
+    reply->script = g->content;
+    reply->size = g->len;
     reply->found = 1;
     return 0;
 }
@@ -129,8 +149,13 @@ static int32_t apply_set(const mantra_SetTrackRequest *request, track_set_result
 {
     if (request->generator_len == 0)
         return track_settings_set_on(request->track, request->on, request->revision, result);
-    return track_settings_set(request->track, request->on,
-                              script_store_find_name(request->generator), request->values,
+    const mantra_script *g = script_store_find_name(request->generator);
+    /* The places of the values are those of the script that the page read. */
+    if (g && request->values_count && request->script != g->content) {
+        *result = TRACK_SET_STALE;
+        return DK_OK;
+    }
+    return track_settings_set(request->track, request->on, g, request->values,
                               request->values_count, request->revision, result);
 }
 
@@ -143,6 +168,8 @@ int32_t mantra_set_track(dk_module_ctx *ctx, const mantra_SetTrackRequest *reque
     if (r != DK_OK)
         return r;
     reply->changed = result == TRACK_SET_STALE;
+    const mantra_script *g = script_store_find_name(request->generator);
+    reply->script = g ? g->content : 0;
     reply->revision = track_settings_revision();
     r = put_track(&reply->track, request->track);
     if (r != DK_OK)
@@ -168,7 +195,7 @@ int32_t mantra_get_state(dk_module_ctx *ctx, const mantra_GetStateRequest *reque
         out->track = t;
         out->heard = (uint8_t)mantra_current_steps(t, &out->pass, out->mask);
         out->mask_len = GENERATOR_MASK_BYTES;
-        out->length = mantra_voice_track_length(t);
+        out->script = mantra_current_script(t);
     }
     reply->driven_count = n;
     return 0;
@@ -191,30 +218,20 @@ int32_t mantra_get_trigs(dk_module_ctx *ctx, const mantra_GetTrigsRequest *reque
     (void)request;
     const uint32_t total = mantra_voice_track_count();
     for (uint32_t t = 0; t < total; ++t) {
-        mantra_Mask *out = &reply->tracks[t];
+        mantra_TrackTrigs *out = &reply->tracks[t];
         out->steps_len = mantra_voice_track_trigs(t, out->steps) ? GENERATOR_MASK_BYTES : 0;
+        out->length = mantra_voice_track_length(t);
     }
     reply->tracks_count = total;
     return 0;
 }
 
+/* Not used (mantra.proto). */
 int32_t mantra_preview(dk_module_ctx *ctx, const mantra_PreviewRequest *request,
                        mantra_PreviewReply *reply)
 {
     (void)ctx;
-    mantra_preview_info preview;
-    const int32_t r = mantra_preview_steps(request->track, request->passes, &preview,
-                                           reply->masks[0].steps, sizeof reply->masks[0]);
-    reply->first_pass = preview.first;
-    reply->length = preview.length;
-    if (r == DK_E_NOT_FOUND || r == DK_E_BUSY)
-        return 0; /* `available` stays false. The reply still has the length when the sequencer
-                   * gave one. */
-    if (r != DK_OK)
-        return r;
-    for (uint32_t i = 0; i < preview.count; ++i)
-        reply->masks[i].steps_len = GENERATOR_MASK_BYTES;
-    reply->masks_count = preview.count;
-    reply->available = 1;
+    (void)request;
+    (void)reply;
     return 0;
 }

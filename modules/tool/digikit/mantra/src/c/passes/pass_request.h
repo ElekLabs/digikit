@@ -11,7 +11,7 @@ typedef struct pass_request {
     pass_inputs inputs;
     uint32_t track;
     uint32_t pass;
-    pass_slot slot; /* not used by a preview */
+    pass_slot slot;
 } pass_request;
 
 #endif

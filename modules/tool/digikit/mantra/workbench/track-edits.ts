@@ -1,6 +1,7 @@
 import type { QueryOutcome } from '@digi/module-ui';
 import { cell } from './cell';
 import { queryErrorText } from './device-text';
+import type { Declared } from './declared';
 import type { SetTrackReply, Track } from './gen/mantra_pb.js';
 import { PRIORITY, type RequestQueue } from './request-queue';
 import type { MantraService } from './mantra-service';
@@ -41,12 +42,14 @@ export interface EditHost {
   device(track: number): Track | undefined;
   /** The revision of `track` the page last saw: the next write of it names it. */
   revision(track: number): number;
+  /** The generator as the page last read it. */
+  declared(name: string): Declared | undefined;
   /** The device answered a write: its revision and the track it now holds. */
   wrote(revision: number, track: Track | undefined): void;
   /** Reads the tracks again; resolves when the device's values are in. */
   reread(): Promise<void>;
-  /** A write finished: what the page derives from the settings (the preview) is stale. */
-  settled(): void;
+  /** Reads the generators and the tracks again; calls `redeclare` when they are in. */
+  reload(): Promise<void>;
 }
 
 /**
@@ -93,6 +96,29 @@ export class TrackEdits {
   /** The page is gone: nothing more is written or shown. */
   close() {
     this.#closed = true;
+  }
+
+  /**
+   * The generators were read again. A value goes to its param's new place, by name.
+   * An edit of a generator that is gone is dropped. Call it with the new tracks in place.
+   */
+  redeclare(before: readonly Declared[]) {
+    for (const [track, draft] of this.#drafts.get()) {
+      const old = before.find((g) => g.name === draft.generator);
+      const now = this.#host.declared(draft.generator);
+      if (!old || !now) {
+        if (draft.generator && !now) this.#dropDraft(track, true);
+        continue;
+      }
+      if (!draft.valuesKnown) continue;
+      const device = this.#host.device(track);
+      const values = now.params.map((param, index) => {
+        const was = old.params.findIndex((p) => p.name === param.name);
+        const held = device?.generator === draft.generator ? device.values[index] : undefined;
+        return draft.values[was] ?? held ?? param.defaultValue;
+      });
+      this.#setDraft(track, { ...draft, values });
+    }
   }
 
   setOn(track: number, on: boolean) {
@@ -153,12 +179,14 @@ export class TrackEdits {
 
   async #write(track: number) {
     let sent: Draft | undefined;
+    let script = 0;
     const outcome = await this.#queue.submit(PRIORITY.edit, `set:${track}`, () => {
       this.#queued.delete(track);
       sent = this.#drafts.get().get(track);
       if (!sent) return Promise.resolve({ ok: true, value: undefined } as QueryOutcome<undefined>);
       this.#inflight.set(track, sent.version);
-      return this.#send(track, sent);
+      script = this.#host.declared(sent.generator)?.script ?? 0;
+      return this.#send(track, sent, script);
     });
     if (!sent) return;
     if (this.#inflight.get(track) === sent.version) this.#inflight.delete(track);
@@ -174,9 +202,17 @@ export class TrackEdits {
     const reply = outcome.value;
     if (!reply) return;
     if (reply.changed) {
-      // someone else changed the track: show what the device holds
-      await this.#host.reread();
+      // someone else changed the track or its script: show what the device holds
+      const newScript = sent.given && reply.script !== script;
+      await (newScript ? this.#host.reload() : this.#host.reread());
       if (this.#isClosed()) return;
+      const now = this.#drafts.get().get(track);
+      if (newScript && now?.version === sent.version && this.#host.declared(now.generator)?.script === reply.script) {
+        // the values now have the places of the new text: write them again
+        this.#queued.add(track);
+        void this.#write(track);
+        return;
+      }
       if (this.#drafts.get().get(track)?.version === sent.version) this.#dropDraft(track, true);
       this.#setNotice(track, { field: sent.field, kind: 'changed', text: 'This track was changed on the device. Its settings are shown.' });
     } else {
@@ -188,17 +224,17 @@ export class TrackEdits {
       // another writer may have changed the track: read again
       void this.#host.reread();
     }
-    this.#host.settled();
   }
 
   /** Writes the draft. It takes the reply's revision before the next request, which needs it. */
-  async #send(track: number, draft: Draft): Promise<QueryOutcome<SetTrackReply | undefined>> {
+  async #send(track: number, draft: Draft, script: number): Promise<QueryOutcome<SetTrackReply | undefined>> {
     const out = await this.#service.setTrack({
       track,
       on: draft.on,
       generator: draft.generator,
       values: draft.given ? [...draft.values] : [],
       revision: this.#host.revision(track),
+      script,
     });
     if (out.ok && !this.#isClosed()) this.#host.wrote(out.value.revision, out.value.track);
     return out;

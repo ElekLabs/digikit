@@ -7,7 +7,8 @@
 
 #include "generator/script_reader.h"
 #include "generator/script_store.h"
-#include "passes/pass_maker.h"
+#include "passes/pass_queue.h"
+#include "passes/script_runner.h"
 #include "settings/track_settings.h"
 #include "track/mantra_track.h"
 #include "track/track_reader.h"
@@ -42,15 +43,26 @@ static int read_inputs(uint32_t track, const track_setting *s, uint32_t length, 
     return !s->generator->declared.reads_trigs || track_reader_trigs(track, inputs->trigs);
 }
 
-/* Asks for the outdated passes, one at a time for a track. */
-static void request_pass(uint32_t track, const pass_inputs *inputs)
+static void set_previous(const mantra_track *t, pass_slot slot, const track_setting *s,
+                         pass_inputs *inputs)
+{
+    if (s->generator->declared.reads_previous)
+        mantra_track_previous(t, slot, inputs->generator, inputs->previous);
+}
+
+/* Asks for the first outdated pass of the track. */
+static void request_pass(uint32_t track, const track_setting *s, pass_inputs *inputs)
 {
     const mantra_track *t = &tracks[track];
-    pass_slot slots[PASS_SLOTS];
-    if (!mantra_track_outdated_slots(t, inputs, slots))
-        return;
-    const pass_request request = {*inputs, track, mantra_track_pass_number(t, slots[0]), slots[0]};
-    pass_maker_request(&request);
+    for (uint32_t i = 0; i < PASS_SLOTS; ++i) {
+        const pass_slot slot = (pass_slot)i;
+        set_previous(t, slot, s, inputs);
+        if (mantra_track_is_outdated(t, slot, inputs)) {
+            const pass_request request = {*inputs, track, mantra_track_pass_number(t, slot), slot};
+            pass_queue_put(&request);
+            return;
+        }
+    }
 }
 
 static void update_track(uint32_t track)
@@ -58,7 +70,7 @@ static void update_track(uint32_t track)
     mantra_track *t = &tracks[track];
     track_setting s;
     pass_inputs inputs;
-    pass_maker_cancel(track);
+    pass_queue_cancel(track);
     if (!read_enabled(track, &s)) {
         mantra_track_stop(t, sequencer);
         return;
@@ -66,7 +78,7 @@ static void update_track(uint32_t track)
     if (!mantra_track_is_active(t) && mantra_track_claim(t, sequencer) != DK_OK)
         return;
     if (read_inputs(track, &s, track_reader_length(track), &inputs))
-        request_pass(track, &inputs);
+        request_pass(track, &s, &inputs);
 }
 
 /* A job made a pass. It is dropped when the track, its inputs or the pass number changed. */
@@ -78,21 +90,17 @@ static void on_script_steps(const pass_request *request, int32_t status,
     track_setting s;
     pass_inputs latest;
     if (mantra_track_is_active(t) && read_enabled(track, &s) &&
-        read_inputs(track, &s, track_reader_length(track), &latest) &&
-        pass_inputs_equal(&latest, &request->inputs) &&
-        mantra_track_pass_number(t, request->slot) == request->pass) {
-        if (status != 0)
-            mantra_track_script_failed(t, request->slot, &request->inputs, status);
-        else
-            mantra_track_send_steps(t, sequencer, request->slot, &request->inputs, steps);
+        read_inputs(track, &s, track_reader_length(track), &latest)) {
+        set_previous(t, request->slot, &s, &latest);
+        if (pass_inputs_equal(&latest, &request->inputs) &&
+            mantra_track_pass_number(t, request->slot) == request->pass) {
+            if (status != 0)
+                mantra_track_script_failed(t, request->slot, &request->inputs, status);
+            else
+                mantra_track_send_steps(t, sequencer, request->slot, &request->inputs, steps);
+        }
     }
     update_track(track);
-}
-
-static void read_current_steps(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES])
-{
-    uint32_t pass;
-    (void)mantra_current_steps(track, &pass, out);
 }
 
 /* The sequencer's pass event: pass << 4 | track. */
@@ -129,21 +137,24 @@ int32_t mantra_start(dk_module_ctx *ctx)
     track_settings_init(settings, track_count);
     track_reader_init(sequencer);
     script_reader_init(files);
-    pass_maker_init(on_script_steps, read_current_steps);
+    pass_queue_init();
+    script_runner_init(on_script_steps);
     return dk_sequencer_on_pass(sequencer, on_pass, 0);
 }
 
 void mantra_sync(void)
 {
-    for (uint32_t track = 0; track < track_count; ++track)
+    for (uint32_t track = 0; track < track_count; ++track) {
         update_track(track);
+        mantra_track_send_unsent(&tracks[track], sequencer);
+    }
 }
 
 void mantra_tick(void)
 {
     script_reader_step();
     mantra_sync();
-    pass_maker_run_next();
+    script_runner_run_next();
 }
 
 uint32_t mantra_active_tracks(void)
@@ -170,6 +181,12 @@ int mantra_current_steps(uint32_t track, uint32_t *pass, uint8_t mask[GENERATOR_
         return 0;
     }
     return mantra_track_current_steps(t, track_reader_is_stopped(track), pass, mask);
+}
+
+uint32_t mantra_current_script(uint32_t track)
+{
+    const mantra_track *t = track_at(track);
+    return t ? mantra_track_current_script(t, track_reader_is_stopped(track)) : 0;
 }
 
 int32_t mantra_position(uint32_t track)
@@ -203,30 +220,4 @@ int mantra_voice_track_trigs(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES])
 uint32_t mantra_voice_track_count(void)
 {
     return track_count;
-}
-
-int32_t mantra_preview_steps(uint32_t track, uint32_t passes, mantra_preview_info *out,
-                             uint8_t *masks, uint32_t stride)
-{
-    const mantra_track *t = track_at(track);
-    track_setting s;
-    pass_inputs inputs;
-    *out = (mantra_preview_info){0};
-    if (!t || passes < 1u || passes > MANTRA_PREVIEW_MAX)
-        return DK_E_RANGE;
-    out->length = track_reader_length(track);
-    if (!read_enabled(track, &s))
-        return DK_E_NOT_FOUND;
-    if (!read_inputs(track, &s, out->length, &inputs))
-        return DK_E_BUSY;
-    const int stopped = track_reader_is_stopped(track);
-    out->first = mantra_track_current_pass(t, stopped);
-    for (uint32_t i = 0; i < passes; ++i, ++out->count) {
-        uint8_t *mask = masks + i * stride;
-        const pass_request request = {.inputs = inputs, .track = track, .pass = out->first + i};
-        if (!mantra_track_ready_steps(t, &inputs, stopped, i, mask) &&
-            !pass_maker_preview(&request, out->first + passes, mask))
-            break;
-    }
-    return DK_OK;
 }

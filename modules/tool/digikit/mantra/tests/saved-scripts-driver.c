@@ -8,6 +8,7 @@
 #include "fakes/fake-card-files.h"
 #include "generator/script_reader.h"
 #include "generator/script_store.h"
+#include "passes/pass_queue.h"
 #include "passes/script_runner.h"
 
 #define SCRIPT "My script"
@@ -114,10 +115,13 @@ static void a_run_gives_its_steps_after_its_script_went(void)
 {
     playing("first.script");
     pass_request request = {.inputs = {.length = 16, .values = {2}}, .pass = 1};
+    request.inputs.generator = script_store_find_name(SCRIPT)->content;
     memset(request.inputs.trigs, 0xff, sizeof request.inputs.trigs);
     script_runner_init(keep_result);
     run_status = -1;
-    assert(script_runner_start(script_store_find_name(SCRIPT), &request) == 0);
+    pass_queue_put(&request);
+    script_runner_run_next();
+    assert(job_step);
     script_store_clear();
     put_file(FILE_NAME, "last.script");
     read_under_the_job();
@@ -149,22 +153,6 @@ static void a_script_deleted_during_a_run_gives_no_result(void)
     run_job();
     ui_ticks(3);
     assert(mask_calls == masks && posts == posted && !job_step);
-}
-
-static void a_preview_follows_the_new_file(void)
-{
-    playing("first.script");
-    send_pass_event(1u, 0u);
-    ui_ticks(2);
-    uint8_t masks[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
-    uint32_t first, length;
-    assert(preview_of(0, 4, &first, &length, (uint8_t *)masks, GENERATOR_MASK_BYTES) == DK_OK);
-    put_file(FILE_NAME, "last.script");
-    load_scripts();
-    assert(preview_of(0, 4, &first, &length, (uint8_t *)masks, GENERATOR_MASK_BYTES) == DK_OK);
-    ui_ticks(8);
-    assert(preview_of(0, 4, &first, &length, (uint8_t *)masks, GENERATOR_MASK_BYTES) == DK_OK);
-    assert_bytes(masks[3], 0x00, 0xc0);
 }
 
 static void with_no_file_the_track_plays_all_trigs_and_keeps_its_values(void)
@@ -213,7 +201,6 @@ int main(int argc, char **argv)
     a_run_gives_its_steps_after_its_script_went();
     a_late_result_of_an_old_script_is_dropped();
     a_script_deleted_during_a_run_gives_no_result();
-    a_preview_follows_the_new_file();
     with_no_file_the_track_plays_all_trigs_and_keeps_its_values();
     values_that_a_new_file_does_not_declare_stay();
     return 0;

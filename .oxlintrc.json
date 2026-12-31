@@ -345,6 +345,7 @@
                   "!@digi/module-ui",
                   "!@digi/module-ui/ui",
                   "!@digi/script-lang",
+                  "!@digi/script-lang/script-vm",
                   "!@digi/script-lang/vm-wasm",
                   "!@codemirror/**",
                   "!@lezer/highlight",

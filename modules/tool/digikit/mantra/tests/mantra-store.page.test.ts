@@ -2,17 +2,28 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { LiveQueries } from '@digi/module-ui';
 import { PASSES_SHOWN, POLL_MS, MantraStore } from '../workbench/mantra-store';
-import { FakeClock, FakeDevice, maskOf, settle, track } from './page-support/fake-device';
+import { FakeClock, FakeDevice, fakeInterpreter, generators, maskOf, settle, track } from './page-support/fake-device';
 
 const eight = () => Array.from({ length: 10 }, (_, n) => track(n));
 
 async function opened(device = new FakeDevice(eight())) {
   const clock = new FakeClock();
   const window = new FakeWindow();
-  const store = storeOn(device, clock, window);
+  const interpreter = fakeInterpreter();
+  const store = storeOn(device, clock, window, interpreter);
   await store.open();
   await settle();
-  return { device, clock, store, window };
+  return { device, clock, store, window, interpreter };
+}
+
+/** A device whose first track is on. */
+const playing = () => new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+
+/** The coming passes once the script and the interpreter are in. */
+async function coming(store: MantraStore) {
+  store.passes();
+  await settle();
+  return store.passes();
 }
 
 /** A window the test shows and hides. */
@@ -30,8 +41,9 @@ class FakeWindow {
   }
 }
 
-function storeOn(device: FakeDevice, clock: FakeClock, window = new FakeWindow()) {
-  const store = new MantraStore({ service: device.service, clock, live: new LiveQueries({ clock, visibility: window }) });
+function storeOn(device: FakeDevice, clock: FakeClock, window = new FakeWindow(), interpreter = fakeInterpreter()) {
+  const live = new LiveQueries({ clock, visibility: window });
+  const store = new MantraStore({ service: device.service, clock, live, interpreter: interpreter.load });
   open.push(store);
   return store;
 }
@@ -49,16 +61,16 @@ describe('reading', () => {
     expect(store.generators()[0]?.params[1]?.choices).toEqual(['Flat', 'Round', 'Sharp']);
     expect(store.tracks()).toHaveLength(10);
     expect(device.calls.slice(0, 10)).toEqual([
-      'getGenerator',
-      'getParam',
-      'getParam',
-      'getGenerator',
-      'getParam',
-      'getGenerator',
-      'getParam',
-      'getTracks',
-      'getTracks',
       'getState',
+      'getGenerator',
+      'getParam',
+      'getParam',
+      'getGenerator',
+      'getParam',
+      'getGenerator',
+      'getParam',
+      'getTracks',
+      'getTracks',
     ]);
     expect(device.requests.filter((r) => r.method === 'getParam').map((r) => [r.request.generator, r.request.param])).toEqual([
       [0, 0],
@@ -157,62 +169,132 @@ describe('refetching', () => {
     expect(device.calls.length - before).toBeLessThanOrEqual(122);
   });
 
-  it('shows the preview of the device as its pass moves', async () => {
-    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
-    const { clock, store } = await opened(device);
-    expect(store.passes()?.masks).toHaveLength(8);
-    device.previewLength = 12;
-    await clock.advance(1000);
-    expect(store.passes()?.length).toBe(12);
-  });
-
-  it('reads the length of the selected track even while it is off, so the ranges can follow it', async () => {
+  it('reads the length of each track, also of one that is off, so the ranges can follow it', async () => {
     const device = new FakeDevice(eight());
-    device.previewAvailable = false;
-    device.previewLength = 24;
-    const { store } = await opened(device);
-    expect(store.passes()).toBeUndefined();
-    expect(store.length(0)).toBe(24);
-    expect(store.length(1)).toBe(128); // not read yet: the longest a track can be
-    device.previewLength = 12;
-    store.select(1);
-    await settle();
-    expect(store.length(1)).toBe(12);
-    expect(store.length(0)).toBe(24);
-  });
-
-  it('asks for the eight passes it shows and no more', async () => {
-    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
-    await opened(device);
-    expect(device.requests.find((r) => r.method === 'preview')?.request).toMatchObject({ track: 0, passes: PASSES_SHOWN });
-  });
-
-  it('takes the preview once the device has a length', async () => {
-    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
-    device.previewAvailable = false;
-    device.previewLength = 0;
+    device.length = 24;
     const { clock, store } = await opened(device);
-    expect(store.passes()).toBeUndefined();
-    device.previewAvailable = true;
-    device.previewLength = 16;
+    expect(store.length(1)).toBe(24);
+    expect(store.tracks()[1]?.length).toBe(24);
+    device.length = 0;
     await clock.advance(600);
-    expect(store.passes()?.length).toBe(16);
+    expect(store.length(1)).toBe(128); // unknown: the longest a track can be
+  });
+});
+
+describe('the coming passes', () => {
+  it('makes them with the script of the track from the pass that plays, its values, length and trigs', async () => {
+    const device = playing();
+    device.length = 4;
+    device.trigs.set(0, maskOf(1, 3));
+    device.stateScript = 101;
+    const { store, interpreter } = await opened(device);
+    const passes = await coming(store);
+    expect(passes?.masks).toHaveLength(PASSES_SHOWN);
+    expect(passes?.masks[0]).toEqual(device.stateMask);
+    expect(interpreter.runs).toHaveLength(PASSES_SHOWN - 1);
+    const common = { script: 101, length: 4, track: 0, params: [4, 0], trigs: 'x.x.' };
+    expect(interpreter.runs.slice(0, 2)).toEqual([
+      { ...common, pass: 4, previous: 'x.x.' },
+      { ...common, pass: 5, previous: '.x.x' },
+    ]);
+    expect(device.requests.filter((r) => r.method === 'getScript').map((r) => r.request.offset)).toEqual([0, 768]);
   });
 
-  it('keeps asking after a preview that was lost', async () => {
-    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
-    device.fail.set('preview', { kind: 'timeout' });
+  it('starts from an empty ctx.previous when another script made the steps that play', async () => {
+    const device = playing();
+    device.stateScript = 102;
+    const { store, interpreter } = await opened(device);
+    await coming(store);
+    expect(interpreter.runs[0]?.previous).toBe('');
+  });
+
+  it('counts from pass 0 and shows all steps before the first pass', async () => {
+    const device = playing();
+    device.heard = false;
+    device.pass = 0;
+    const { store, interpreter } = await opened(device);
+    expect((await coming(store))?.masks[0]).toEqual(new Uint8Array(16).fill(0xff));
+    expect(interpreter.runs[0]).toMatchObject({ pass: 1, previous: '' });
+  });
+
+  it('makes them again only when an input changes', async () => {
+    const device = playing();
+    const { clock, store, interpreter } = await opened(device);
+    await coming(store);
+    const runs = interpreter.runs.length;
+    await clock.advance(1000);
+    await coming(store);
+    expect(interpreter.runs).toHaveLength(runs);
+    device.pass++;
+    await clock.advance(600);
+    await coming(store);
+    expect(interpreter.runs.length).toBeGreaterThan(runs);
+    expect(device.count('getScript')).toBe(2);
+    expect(interpreter.loads).toBe(1);
+  });
+
+  it('loads no interpreter while no track that is on is shown', async () => {
+    const { store, interpreter } = await opened();
+    expect(await coming(store)).toBeUndefined();
+    expect(interpreter.loads).toBe(0);
+  });
+
+  it('shows the passes up to one that fails, and says which and why', async () => {
+    const device = playing();
+    const { store, interpreter } = await opened(device);
+    interpreter.failFrom = device.pass + 2;
+    const passes = await coming(store);
+    expect(passes?.masks).toHaveLength(2);
+    expect(passes?.failure).toBe('+2 stopped: the script divided by 0.');
+  });
+
+  it('keeps asking for a script after a request that was lost', async () => {
+    const device = playing();
+    device.fail.set('getScript', { kind: 'timeout' });
     const { clock, store } = await opened(device);
     await clock.advance(1100);
-    expect(store.passes()?.length).toBe(16);
+    expect((await coming(store))?.masks).toHaveLength(PASSES_SHOWN);
   });
 
-  it('gives each active track the length the state names, to draw its steps', async () => {
-    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
-    device.stateLength = 12;
+  it('asks for an update of a mantra that has no GetScript', async () => {
+    const device = playing();
+    device.fail.set('getScript', { kind: 'unknown-method' });
     const { store } = await opened(device);
-    expect(store.tracks()[0]?.length).toBe(12);
-    expect(store.tracks()[1]?.length).toBeUndefined();
+    expect(store.trigsNote()).toBe('Update Mantra on the device to see the steps.');
+  });
+});
+
+describe('a changed script', () => {
+  /** alpha with its two params the other way round, as a new text of the script. */
+  function swapParams(device: FakeDevice) {
+    const [alpha, ...others] = generators;
+    device.generators = [{ ...alpha!, script: 201, params: [alpha!.params[1]!, alpha!.params[0]!] }, ...others];
+    device.tracks = device.tracks.map((t) => (t.generator === 'alpha' ? { ...t, values: [t.values[1]!, t.values[0]!] } : t));
+  }
+
+  it('is read again when the state says so', async () => {
+    const device = playing();
+    const { clock, store, interpreter } = await opened(device);
+    await coming(store);
+    swapParams(device);
+    device.scriptsRevision++;
+    await clock.advance(1000);
+    expect(store.generator('alpha')?.params.map((p) => p.name)).toEqual(['shape', 'amount']);
+    expect(store.tracks()[0]?.values).toEqual([0, 4]);
+    await coming(store);
+    expect(interpreter.runs.at(-1)).toMatchObject({ script: 201, params: [0, 4] });
+  });
+
+  it('gets a value that was being edited at the new place of its param', async () => {
+    const device = playing();
+    const { store } = await opened(device);
+    swapParams(device); // the page does not know yet
+    store.setValue(0, 0, 9); // amount
+    await settle();
+    await settle();
+    expect(device.tracks[0]?.values).toEqual([0, 9]);
+    expect(store.tracks()[0]?.values).toEqual([0, 9]);
+    expect(store.notice(0)).toBeUndefined();
   });
 });
 

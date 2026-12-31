@@ -120,10 +120,6 @@ static void a_file_that_is_no_script_has_no_generator(void)
     put_bytes("beta.script", "first.script", 0);
     reread();
     assert("empty");
-    put_file("beta.script", "previous.script");
-    logs = 0;
-    reread();
-    assert(logs == 1 && "it reads ctx.previous");
     remove_file("beta.script");
 }
 

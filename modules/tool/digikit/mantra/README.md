@@ -34,7 +34,6 @@ The list has the shipped scripts first, then the saved ones by name.
   that differ in letter case only are one name: a file with the name of a shipped script is
   left out, and of two files the first by name stays.
 - At most 8 scripts, each at most 1024 bytes. With more, the first 8 by name are kept.
-- A script that reads `ctx.previous` is refused.
 - Mantra reads the files at the start and on the `LoadScripts` query, in the UI task, one file in
   each tick. `GetState.scripts_revision` changes when a reading ends, also when it failed.
 - A failed listing, or a read while the store is busy, ends the reading. The kept scripts stay; save
@@ -49,6 +48,10 @@ The list has the shipped scripts first, then the saved ones by name.
 Settings are stored for each voice track: on or off, the generator and its values. All voice tracks
 can be on. Edit them on the device page or the Workbench page.
 
+- `ctx.previous` is the list that the script returned for the pass that plays, cut to nothing past the
+  length it had; it is not cut to the trigs. It is empty for the first pass (each PLAY), the first pass
+  after a claim, and after another generator or a changed script. A changed setting makes the next pass
+  again from the pass that plays. After a late pass, the next one starts from the steps that did play.
 - A track whose stored generator is not in the list plays all its trigs and keeps its values.
 - A track that another module has stays with that module. Mantra tries again at each tick.
 - The track length comes from the firmware at each tick (`dk_sequencer_track_length`). When the
@@ -94,20 +97,24 @@ as ordinary trigs, and you can unmute any of them by hand. The firmware has no u
 
 The page (`workbench/`) lists all voice tracks: switch, generator, the steps, and "Off",
 "Taken by another module" or "Generator missing". For the selected track it shows the settings and
-the next 8 passes ("Now", +1, +2, ...). Every control comes from the generator declaration that the
+the next 8 passes ("Now", +1, +2, ...). The page makes the passes after "Now" itself: it runs the
+script that the device runs (`GetScript`) on the wasm interpreter, from the steps that play, the values,
+the length, the trigs and the pass number. The interpreter loads when a track that is on is shown. Every control comes from the generator declaration that the
 device returns. A pass longer than a bar wraps at each bar. A step is filled when it plays, an
 outline when its trig rests, and dark with no trig or a muted one. A track with no trigs to play says so.
 
 - The page asks for the state and the trigs about four times a second while it is open and visible.
-  It reads the tracks and the preview again when the revision, the pass or the length changes.
+  It reads the tracks again when the revision changes, and the generators too when
+  `scripts_revision` changes. It makes the passes again only when one of their inputs changes.
 - While the trigs of a track are unknown, the page shows none of its steps and says so. For an
   older mantra on the device it asks for an update.
-- A preview with no length is not asked again until the track has a length. A failed request is
-  asked again after a second.
+- A track with no length shows no passes. A failed request is asked again.
+- With an older mantra on the device, the page asks for an update. A script that fails shows the passes
+  before it and why.
 - A chosen generator shows no controls until the device returns its stored values.
 - On a conflict or an error the device values come back, with a note.
-- The generators are read when the page opens, and again when the module is loaded again. The page
-  does not use `scripts_revision` yet.
+- A write of values names the script they are for. When the script has new text, the device refuses it,
+  and the page writes the value again at the new place of its param.
 
 Preview it with no device: `mise run wb:preview`, then Mantra in the sidebar.
 
@@ -126,7 +133,7 @@ needs no device.
   a trig. Play runs pass after pass at the tempo (40 to 300 BPM). It makes no sound.
 - A change of the script, a param, a trig or the length takes effect at the next pass while it
   plays.
-- The page does not save the text and cannot send it to a device
+- The page does not save, open or delete scripts, and cannot send one to a device
   ([plan](../../../../docs/plans/generator-language.md) step 4). The preview runs on the page's
   thread, so a very large script or a high pass number can delay the page.
 
@@ -137,7 +144,7 @@ needs no device.
 | `script-check.ts` | compiles the text 300 ms after typing stops |
 | `completions.ts`, `hover-help.ts` | help from the built-in table and `namesAt` |
 | `script-run.ts` | joins the interpreter, the passes and the playback |
-| `preview-passes.ts` | makes each pass from the one before on the wasm interpreter |
+| `preview-passes.ts`, `interpreter.ts` | make each pass from the one before on the wasm interpreter; both tabs |
 | `playback.ts` | moves the position at the tempo |
 | `preview-settings.ts` | keeps the trigs, the length, the tempo and the params |
 | `shown-steps.ts` | the state of each step: plays, rests or empty |
@@ -164,8 +171,9 @@ needs no device.
   So mantra can read saved scripts while a job runs.
 - A reading is one listing and at most 8 files, one in each tick. A listing waits while two other
   listings are open.
-- A preview query runs no script. Background jobs make the missing passes when no track waits, so
-  a reply can have fewer passes than asked for.
+- Steps that the sequencer does not take (it is busy, or another module runs) are sent again at the
+  next tick, with no new run. Steps of a pass that has started are dropped. Another refusal is logged
+  once and the steps are not sent again.
 - At each tick mantra asks for the length of each active track, and for the trigs of a track whose
   script reads them.
 - After a pattern change, the first step of the first pass can follow the old pattern's trigs
@@ -175,8 +183,8 @@ needs no device.
 
 Put `<name>.gen` in `scripts/`. Its first line is a comment: the description, at most 96 bytes (a longer one is cut at a
 word). It declares its params, for example `param hits 0..length = 8;` or `param map choice("A", "B") = "A";`. A param's
-label is its name with a capital. The script gets `ctx.length`, `ctx.pass`, `ctx.track`, `ctx.trigs` and `ctx.random`;
-`ctx.previous` is refused. Stored settings keep the hashes of the names of a script and its params: a new name loses them.
+label is its name with a capital. The script gets `ctx.length`, `ctx.pass`, `ctx.track`, `ctx.trigs` `ctx.random` and
+`ctx.previous`. Stored settings keep the hashes of the names of a script and its params: a new name loses them.
 
 After each change to a script, run this command and commit the result:
 
@@ -204,12 +212,10 @@ The folders of `src/c/`. The includes between them go one way:
 | `mantra_module.c` | module start, tick and the page action |
 | `track/mantra_track.c` | the state of one track: claim, prepared passes, current steps |
 | `track/track_reader.c` | reads a track from the sequencer |
-| `passes/pass_maker.c` | makes the steps of requested passes, one script run at a time |
 | `passes/pass_request.h`, `pass_inputs.c` | a request for one pass, and the values that decide it |
-| `passes/track_queue.c` | which waiting track is next |
-| `passes/script_runner.c` | runs one script in a background job |
+| `passes/pass_queue.c` | the waiting pass of each track, and which is next |
+| `passes/script_runner.c` | runs the script of a waiting pass in a background job |
 | `generator/script_vm.h`, `script_vm/` | the script interpreter (Rust, `packages/script-vm`) |
-| `passes/pass_preview.c` | the stored steps of coming passes for a preview |
 | `generator/mantra_script.c` | one checked script: its name, bytes and params |
 | `generator/script_store.c` | the list of scripts: shipped, then saved |
 | `generator/shipped_scripts.c` | the bytes of the shipped scripts (generated) |
@@ -225,9 +231,10 @@ The folders of `src/c/`. The includes between them go one way:
 
 `workbench/` (in the module folder) is the Workbench page.
 
-The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState`, `Preview`,
-`GetTrigs` and `LoadScripts`; [`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest
-replies are 167, 512, 706, 94, 658, 654, 320 and 0 bytes. `SetTrack` is safe to repeat.
+The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState`, `GetScript`,
+`GetTrigs` and `LoadScripts` (`Preview` is not used; it keeps its place, as a call carries the number
+of its method); [`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest
+replies are 173, 512, 706, 100, 658, 785, 416 and 0 bytes. `SetTrack` is safe to repeat.
 
 ## Tests
 
@@ -245,6 +252,8 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page, scripts o
   interpreter (`generator/shipped-scripts.integration.test.ts`; `generator/c-steps.txt` has the steps of the former C
   versions of spiral and gravity).
 - Workbench page: `mantra-store.page.test.ts` and `mantra.page.test.ts`.
+- A script with `ctx.previous` gives the same passes on the device and on the page
+  (`generator/saved-scripts.integration.test.ts`).
 - Script tab: `script-completions.test.ts`, `script-diagnostics.test.ts`,
   `script-preview-passes.test.ts`, `script-playback.test.ts` and `script-run.test.ts` (unit), `script-editor.page.test.ts`
   (the editor with a fake interpreter), `script-preview.integration.test.ts` (the examples on the

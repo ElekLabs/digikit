@@ -1,12 +1,14 @@
-import type { Accessor } from 'solid-js';
+import { batch, type Accessor } from 'solid-js';
 import type { LiveHandle, LiveQueries, QueryOutcome } from '@digi/module-ui';
 import { cell } from './cell';
 import type { Clock } from './clock';
 import { queryErrorText } from './device-text';
 import type { MantraService } from './mantra-service';
-import { readDeclared, type Declared } from './declared';
-import { type Driven, type GetStateReply, type GetTrigsReply, type PreviewReply, type Track } from './gen/mantra_pb.js';
+import { ComingPasses, type Coming } from './coming-passes';
+import { readDeclared, readScript, type Declared } from './declared';
+import { type Driven, type GetStateReply, type GetTrigsReply, type Track } from './gen/mantra_pb.js';
 import { PRIORITY, RequestQueue } from './request-queue';
+import type { ScriptVm } from './script-editor/interpreter';
 import { TrackEdits, type Field, type Notice, type Shown } from './track-edits';
 import { MAX_LENGTH } from './steps';
 
@@ -27,11 +29,17 @@ export interface TrackView extends Shown {
   mask: Uint8Array | undefined;
   /** The trigs that are not muted. undefined when unknown. */
   trigs: Uint8Array | undefined;
-  /** The track's length. undefined when mantra does not control it; 0 when unknown. */
-  length: number | undefined;
+  /** The track's length; 0 when unknown. */
+  length: number;
 }
 
 export type Status = 'loading' | 'ready' | 'failed';
+
+interface Generators {
+  scriptsRevision: number;
+  generators: Declared[];
+  tracks: Tracks;
+}
 
 /** Every track, and the revision of all the settings they were read at. */
 interface Tracks {
@@ -41,8 +49,9 @@ interface Tracks {
 
 /**
  * The Mantra page's state. It reads the device and keeps the data up to date.
- * It reads the generators once, then the state, the trigs, the preview and the tracks.
- * It reads the tracks again when the state has a new revision.
+ * It reads the state, the generators, the tracks and the trigs, and the script of the selected track.
+ * It reads the tracks again when the state has a new revision, and the generators too when the
+ * scripts have one. `ComingPasses` makes the passes after the one that plays.
  * `TrackEdits` holds the user's edits, which the store shows over the read values.
  * `open` starts it and `close` ends it.
  */
@@ -60,19 +69,22 @@ export class MantraStore {
   /** `missing`: the mantra on the device has no GetTrigs. */
   readonly #trigs = cell<GetTrigsReply | 'missing' | undefined>(undefined);
   readonly #selected = cell(0);
-  readonly #preview = cell<{ track: number; reply: PreviewReply } | undefined>(undefined);
-  /** The last known length of each track; 0 is unknown. */
-  readonly #lengths = cell<ReadonlyMap<number, number>>(new Map());
+  /** The mantra on the device has no GetScript. */
+  readonly #noScripts = cell(false);
+  readonly #coming: ComingPasses;
 
   /** The revision the shown tracks were read at. */
   #tracksRevision = 0;
+  /** `scripts_revision` of the state when the generators were read. */
+  #scriptsRevision = 0;
 
   readonly #live: LiveQueries;
 
   #closed = false;
-  #reads: { tracks: LiveHandle; state: LiveHandle; trigs: LiveHandle; preview: LiveHandle } | undefined;
+  #reads: { device: LiveHandle; state: LiveHandle; trigs: LiveHandle; script: LiveHandle } | undefined;
 
-  constructor(deps: { service: MantraService; clock: Clock; live: LiveQueries; retryMs?: number }) {
+  constructor(deps: { service: MantraService; clock: Clock; live: LiveQueries; interpreter: () => Promise<ScriptVm>; retryMs?: number }) {
+    this.#coming = new ComingPasses(deps.interpreter, PASSES_SHOWN);
     this.#service = deps.service;
     this.#live = deps.live;
     this.#queue = new RequestQueue(deps.clock, { retryMs: deps.retryMs });
@@ -82,17 +94,21 @@ export class MantraStore {
       host: {
         device: (track) => this.#device.get().find((t) => t.track === track),
         revision: (track) => this.#device.get().find((t) => t.track === track)?.revision ?? 0,
+        declared: (name) => this.generator(name),
         wrote: (_revision, track) => {
           if (track) this.#putDevice(track);
           // an older read must not replace this answer
-          this.#reads?.tracks.refresh();
+          this.#reads?.device.refresh();
         },
         reread: async () => {
           const out = await this.#readTracks();
           if (out.ok && !this.#isClosed()) this.#putTracks(out.value);
-          this.#reads?.tracks.refresh();
+          this.#reads?.device.refresh();
         },
-        settled: () => this.#reads?.preview.refresh(),
+        reload: async () => {
+          const out = await this.#readGenerators();
+          if (out.ok && !this.#isClosed()) this.#putGenerators(out.value);
+        },
       },
     });
   }
@@ -123,22 +139,26 @@ export class MantraStore {
 
   /** The length of `track` in steps as the device last said, the longest a track can be before it has. */
   length(track: number): number {
-    const known = this.#lengths.get().get(track);
-    return known === undefined || known === 0 ? MAX_LENGTH : known; // 0: unknown now
+    const length = this.#trackTrigs(track)?.length ?? 0; // 0: unknown now
+    return length === 0 ? MAX_LENGTH : length;
   }
 
-  /** The next passes of the selected track from the current one. None when off, missing, unread or with unknown trigs. */
-  passes(): { length: number; masks: Uint8Array[]; trigs: Uint8Array } | undefined {
-    const shown = this.#preview.get();
-    if (!shown || shown.track !== this.selected() || !shown.reply.available) return undefined;
-    const trigs = this.#trigsOf(shown.track);
-    if (!trigs) return undefined;
-    return { length: shown.reply.length, masks: shown.reply.masks.slice(0, PASSES_SHOWN).map((mask) => mask.steps), trigs };
+  /** The pass that plays and the coming ones of the selected track. None when mantra does not play it or an input is not there. */
+  passes(): (Coming & { length: number; trigs: Uint8Array }) | undefined {
+    const view = this.track();
+    if (!view?.on || view.gone || view.blocked || !view.valuesKnown) return undefined;
+    const script = this.generator(view.generator)?.script;
+    const driven = this.#driven(view.track);
+    const { trigs, length } = view;
+    if (script === undefined || !driven || !trigs || !length) return undefined;
+    const now = { pass: driven.pass, heard: driven.heard, mask: driven.mask, script: driven.script };
+    const coming = this.#coming.of({ script, track: view.track, length, values: view.values, trigs, now });
+    return coming && { ...coming, length, trigs };
   }
 
-  /** Why the steps of the selected track cannot show: its trigs are not there. */
+  /** Why the steps of the selected track cannot show. */
   trigsNote(): string | undefined {
-    if (this.#trigs.get() === 'missing') return 'Update Mantra on the device to see the steps.';
+    if (this.#trigs.get() === 'missing' || this.#noScripts.get()) return 'Update Mantra on the device to see the steps.';
     return this.#trigsOf(this.selected()) ? undefined : 'The trigs are not known yet.';
   }
 
@@ -180,7 +200,7 @@ export class MantraStore {
 
   select(track: number) {
     this.#selected.set(track);
-    this.#reads?.preview.refresh();
+    this.#reads?.script.refresh();
   }
 
   setOn(track: number, on: boolean) {
@@ -220,7 +240,7 @@ export class MantraStore {
       blocked: this.#blocked(track.track),
       mask: driven?.mask,
       trigs: this.#trigsOf(track.track),
-      length: driven?.length,
+      length: this.#trackTrigs(track.track)?.length ?? 0,
     };
   }
 
@@ -228,9 +248,13 @@ export class MantraStore {
     return this.#state.get()?.driven.find((d) => d.track === track);
   }
 
-  #trigsOf(track: number): Uint8Array | undefined {
+  #trackTrigs(track: number) {
     const trigs = this.#trigs.get();
-    const steps = trigs === 'missing' ? undefined : trigs?.tracks[track]?.steps;
+    return trigs === 'missing' ? undefined : trigs?.tracks[track];
+  }
+
+  #trigsOf(track: number): Uint8Array | undefined {
+    const steps = this.#trackTrigs(track)?.steps;
     return steps?.length ? steps : undefined;
   }
 
@@ -251,21 +275,38 @@ export class MantraStore {
   // Reading.
 
   async #load(): Promise<string | undefined> {
-    const declared = await readDeclared(this.#service, (run) => this.#read(run));
-    if (this.#isClosed()) return undefined;
-    if (!declared.ok) return queryErrorText(declared.error);
-    this.#generators.set(declared.value);
-    const tracks = await this.#readTracks();
-    if (this.#isClosed()) return undefined;
-    if (!tracks.ok) return queryErrorText(tracks.error);
-    this.#putTracks(tracks.value);
-    // Read the state and the trigs too, so the first view has the steps.
-    // The live queries handle a failure.
+    // the state first: it has the revision that the generators are read at
     const state = await this.#read(() => this.#service.getState({}));
     if (state.ok && !this.#isClosed()) this.#state.set(state.value);
+    const device = await this.#readGenerators();
+    if (this.#isClosed()) return undefined;
+    if (!device.ok) return queryErrorText(device.error);
+    this.#putGenerators(device.value);
+    // Read the trigs too, so the first view has the steps. The live queries handle a failure.
     const trigs = await this.#read(() => this.#service.getTrigs({}));
     if (!this.#isClosed()) this.#takeTrigs(trigs);
     return undefined;
+  }
+
+  /** All generators, then all tracks. */
+  async #readGenerators(): Promise<QueryOutcome<Generators>> {
+    const scriptsRevision = this.#state.get()?.scriptsRevision ?? 0;
+    const declared = await readDeclared(this.#service, (run) => this.#read(run));
+    if (!declared.ok) return declared;
+    const tracks = await this.#readTracks();
+    return tracks.ok ? { ok: true, value: { scriptsRevision, generators: declared.value, tracks: tracks.value } } : tracks;
+  }
+
+  /** Takes both at once, so that no value shows under a param of another script. */
+  #putGenerators({ scriptsRevision, generators, tracks }: Generators) {
+    batch(() => {
+      const before = this.#generators.get();
+      this.#scriptsRevision = scriptsRevision;
+      this.#generators.set(generators);
+      this.#putTracks(tracks);
+      this.#edits.redeclare(before);
+    });
+    this.#reads?.script.refresh();
   }
 
   #read<T>(run: () => Promise<QueryOutcome<T>>) {
@@ -300,19 +341,22 @@ export class MantraStore {
     this.#tracksRevision = revision;
     this.#device.set(tracks);
     if (this.#selected.get() >= tracks.length) this.#selected.set(0);
+    this.#reads?.script.refresh();
   }
 
   /** The reads that keep the open page up to date. A failed state read means the device is silent. */
   #keep() {
-    const tracks = this.#live.add(
-      () => this.#readTracks(),
+    // several requests, so only when the state has a new revision
+    const device = this.#live.add<QueryOutcome<Tracks | Generators>>(
+      () => (this.#scriptsChanged() ? this.#readGenerators() : this.#readTracks()),
       {
         value: (out) => {
-          if (out.ok) this.#putTracks(out.value);
+          if (!out.ok) return;
+          if ('generators' in out.value) this.#putGenerators(out.value);
+          else this.#putTracks(out.value);
         },
       },
-      // several requests, so only when the state has a new revision
-      { paused: () => (this.#state.get()?.revision ?? this.#tracksRevision) === this.#tracksRevision },
+      { paused: () => !this.#scriptsChanged() && (this.#state.get()?.revision ?? this.#tracksRevision) === this.#tracksRevision },
     );
     const state = this.#live.add(
       () => this.#queue.submit(PRIORITY.poll, 'state', () => this.#service.getState({})),
@@ -329,26 +373,31 @@ export class MantraStore {
       { value: (out) => this.#takeTrigs(out) },
       { everyMs: POLL_MS },
     );
-    const preview = this.#live.add(() => this.#readPreview(), {
+    const script = this.#live.add(() => this.#readSelectedScript(), {
       value: (out) => {
-        if (!out.ok) return;
-        const { track, reply } = out.value;
-        this.#preview.set({ track, reply });
-        this.#lengths.set((now) => new Map(now).set(track, reply.length));
+        if (out.ok && out.value) this.#coming.keep(out.value.script, out.value.bytes);
+        else if (!out.ok && out.error.kind === 'unknown-method') this.#noScripts.set(true);
       },
     });
-    this.#reads = { tracks, state, trigs, preview };
+    this.#reads = { device, state, trigs, script };
   }
 
-  async #readPreview(): Promise<QueryOutcome<{ track: number; reply: PreviewReply }>> {
-    const track = this.#selected.get();
-    const out = await this.#queue.submit(PRIORITY.preview, 'preview', () => this.#service.preview({ track, passes: PASSES_SHOWN }));
-    return out.ok ? { ok: true, value: { track, reply: out.value } } : out;
+  #scriptsChanged(): boolean {
+    return (this.#state.get()?.scriptsRevision ?? this.#scriptsRevision) !== this.#scriptsRevision;
+  }
+
+  /** The compiled script of the selected track's generator, when the page does not have it. */
+  async #readSelectedScript(): ReturnType<typeof readScript> {
+    const name = this.track()?.generator;
+    const index = this.generators().findIndex((g) => g.name === name);
+    const generator = this.generators()[index];
+    if (!generator || this.#coming.has(generator.script)) return { ok: true, value: undefined };
+    return readScript(this.#service, (run) => this.#queue.submit(PRIORITY.script, undefined, run), index);
   }
 
   #stopReads() {
     const reads = this.#reads;
     this.#reads = undefined;
-    for (const read of reads ? [reads.tracks, reads.state, reads.trigs, reads.preview] : []) read.stop();
+    for (const read of Object.values(reads ?? {})) read.stop();
   }
 }

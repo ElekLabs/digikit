@@ -1,4 +1,4 @@
-/* Host test of mantra with a script: ticks, results, previews and Freeze. */
+/* Host test of mantra with a script: ticks, results and Freeze. */
 #undef NDEBUG
 #include "fakes/fake-module.h"
 
@@ -112,25 +112,6 @@ static void a_script_that_fails_is_tried_once_for_each_pass(void)
     assert(mask_calls == 2 && mask_pass == 5);
 }
 
-static void the_preview_of_a_script_fills_as_the_ticks_run_jobs(void)
-{
-    reset();
-    set_track(0, 1, "wander", 2);
-    start();
-    ui_ticks(1);
-    send_pass_event(0u, 0u);
-    ui_ticks(1); /* passes 0 and 1 are sent */
-    uint8_t masks[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
-    mantra_preview_info got;
-    const uint32_t runs = script_runs;
-    assert(mantra_preview_steps(0, 8, &got, (uint8_t *)masks, GENERATOR_MASK_BYTES) == DK_OK);
-    assert(got.count == 2 && script_runs == runs && "a query runs no script");
-    ui_ticks(10);
-    assert(mantra_preview_steps(0, 8, &got, (uint8_t *)masks, GENERATOR_MASK_BYTES) == DK_OK);
-    assert(got.count == 8 && script_runs == runs + 6);
-    assert_mask(masks[7], 0x03, 7);
-}
-
 /* Claims track 0 with wander, starts `pass` and leaves the next pass job running. */
 static void with_the_next_pass_job_running(uint32_t pass)
 {
@@ -203,7 +184,6 @@ int main(void)
     with_sixteen_short_tracks_both_passes_of_each_are_made_in_time();
     a_trig_edit_a_mute_or_a_new_length_outdates_the_steps_of_a_script();
     a_script_that_fails_is_tried_once_for_each_pass();
-    the_preview_of_a_script_fills_as_the_ticks_run_jobs();
     an_old_result_is_dropped();
     a_freeze_while_a_job_runs_uses_the_playing_steps();
     return 0;

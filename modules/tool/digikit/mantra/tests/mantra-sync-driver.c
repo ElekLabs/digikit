@@ -1,4 +1,4 @@
-/* Host test of mantra: the settings of the tracks become claims, sent steps and previews. */
+/* Host test of mantra: the settings of the tracks become claims and sent steps. */
 #undef NDEBUG
 #include "fakes/fake-module.h"
 
@@ -11,15 +11,6 @@ static void tick(uint32_t n)
         mantra_tick();
         run_scripts();
     }
-}
-
-/* A preview once its scripts ran. */
-static int32_t full_preview(uint32_t track, uint32_t passes, uint32_t *first, uint32_t *length,
-                            uint8_t *masks, uint32_t stride)
-{
-    (void)preview_of(track, passes, first, length, masks, stride);
-    run_scripts();
-    return preview_of(track, passes, first, length, masks, stride);
 }
 
 static void a_track_set_on_makes_the_module_claim_it(void)
@@ -144,7 +135,7 @@ static void the_state_reports_the_pass_and_the_playing_steps(void)
     assert(!mantra_current_steps(1, &pass, mask));
 }
 
-/* A stopped transport plays pass 0 next, so "now" and the preview show pass 0.
+/* A stopped transport plays pass 0 next, so "now" shows pass 0.
  * A paused transport stays in its pass. */
 static void a_stopped_transport_shows_pass_0_and_a_paused_one_its_current_pass(void)
 {
@@ -167,14 +158,6 @@ static void a_stopped_transport_shows_pass_0_and_a_paused_one_its_current_pass(v
     expected(4, 0, 16, want);
     assert(memcmp(now, want, GENERATOR_MASK_BYTES) == 0 &&
            "its steps are the ones sent for pass 0");
-    uint8_t preview[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
-    uint32_t first = 99, length = 0;
-    assert(full_preview(0, MANTRA_PREVIEW_MAX, &first, &length, (uint8_t *)preview,
-                        GENERATOR_MASK_BYTES) == DK_OK);
-    assert(first == 0 && memcmp(preview[0], want, GENERATOR_MASK_BYTES) == 0 &&
-           "the preview starts at the first pass");
-    expected(4, 1, 16, want);
-    assert(memcmp(preview[1], want, GENERATOR_MASK_BYTES) == 0 && "and pass 1 follows it");
     position_result = DK_E_BUSY;
     assert(mantra_position(0) == -1 && "no pattern now: no position");
     assert(mantra_current_steps(0, &pass, now) && pass == 6 && "which is not a stop");
@@ -182,39 +165,6 @@ static void a_stopped_transport_shows_pass_0_and_a_paused_one_its_current_pass(v
     assert(mantra_pattern_page() == 3);
     page_result = DK_E_BUSY;
     assert(mantra_pattern_page() == DK_E_BUSY && "no page is the sequencer's status, not page 0");
-}
-
-/* The preview has the same steps as the following passes send. */
-static void the_preview_is_what_the_following_passes_send(void)
-{
-    reset();
-    set_track(0, 1, "spiral", 3);
-    load();
-    tick(1);
-    track_steps = 24;
-    pass_now(9u, 0u);
-    pass_now(10u, 0u);
-    uint8_t preview[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
-    uint32_t first = 0, length = 0;
-    assert(full_preview(0, MANTRA_PREVIEW_MAX, &first, &length, (uint8_t *)preview,
-                        GENERATOR_MASK_BYTES) == DK_OK);
-    assert(first == 10 && length == 24);
-    /* entry 0 is the current pass; entry i is sent at pass first + i - 1 */
-    uint32_t pass;
-    uint8_t now[GENERATOR_MASK_BYTES];
-    assert(mantra_current_steps(0, &pass, now) && pass == 10);
-    assert(memcmp(preview[0], now, GENERATOR_MASK_BYTES) == 0);
-    assert(mask_pass == first + 1u && memcmp(preview[1], mask_seen, GENERATOR_MASK_BYTES) == 0);
-    for (uint32_t i = 2; i < MANTRA_PREVIEW_MAX; ++i) {
-        pass_now(first + i - 1u, 0u);
-        assert(mask_pass == first + i);
-        assert(memcmp(preview[i], mask_seen, GENERATOR_MASK_BYTES) == 0);
-    }
-    /* the preview of a track with no pass yet starts at pass 0 */
-    set_track(3, 1, "gravity", 4);
-    tick(1);
-    assert(full_preview(3, 2, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) == DK_OK &&
-           first == 0);
 }
 
 static void an_edit_of_an_active_track_is_sent_at_once_and_plays_in_the_next_pass(void)
@@ -235,14 +185,6 @@ static void an_edit_of_an_active_track_is_sent_at_once_and_plays_in_the_next_pas
     assert(memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0 && memcmp(want, old, 16) != 0);
     tick(3);
     assert(mask_calls == 2 && "nothing changed: nothing is sent again");
-    /* the preview: the current steps, then the sent steps */
-    uint8_t preview[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
-    uint32_t first, length;
-    assert(full_preview(0, 4, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) == DK_OK);
-    assert(first == 5 && memcmp(preview[1], want, GENERATOR_MASK_BYTES) == 0);
-    uint8_t after[GENERATOR_MASK_BYTES];
-    expected(8, 7, 16, after);
-    assert(memcmp(preview[2], after, GENERATOR_MASK_BYTES) == 0);
     pass_now(6u, 0u);
     uint32_t pass;
     uint8_t now[GENERATOR_MASK_BYTES];
@@ -260,15 +202,8 @@ static void an_edit_before_the_first_pass_sends_no_next_pass_and_the_page_shows_
     tick(1);
     assert(mask_calls == 0 && "no pass started yet: there is no next pass");
     assert(first_calls == 2 && "the pass 0 steps follow the edit");
-    uint8_t preview[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
-    uint32_t first, length;
-    assert(full_preview(0, 3, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) == DK_OK);
     uint8_t all[GENERATOR_MASK_BYTES], want[GENERATOR_MASK_BYTES];
     memset(all, 0xff, sizeof all);
-    assert(first == 0 && memcmp(preview[0], all, 16) == 0 &&
-           "before the first pass event the page shows all steps");
-    expected(8, 1, 16, want);
-    assert(memcmp(preview[1], want, 16) == 0);
     pass_now(40u, 0u);
     uint32_t pass;
     uint8_t now[GENERATOR_MASK_BYTES];
@@ -329,48 +264,14 @@ static void no_length_or_refused_steps_are_tried_again_in_the_next_sync(void)
     track_result = 0;
     ui_ticks(1);
     assert(first_calls == 1);
+    const uint32_t runs = script_runs;
     mask_result = DK_E_CONTEXT;
     set_track(0, 1, "gravity", 8);
-    ui_ticks(2);
-    assert(first_calls == 1 && "refused: nothing was taken");
+    ui_ticks(5);
+    assert(first_calls == 1 && script_runs == runs + 1 && "refused each time: one run");
     mask_result = 0;
-    ui_ticks(1);
-    assert(first_calls == 2);
-}
-
-static void the_preview_follows_the_settings_and_says_when_there_is_nothing_to_play(void)
-{
-    reset();
-    set_track(0, 1, "gravity", 4);
-    load();
-    tick(1);
-    uint8_t preview[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
-    uint32_t first, length;
-    set_track(0, 1, "gravity", 8);
-    assert(full_preview(0, 4, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) == DK_OK);
-    uint8_t want[GENERATOR_MASK_BYTES];
-    expected(8, 2, 16, want);
-    assert(memcmp(preview[2], want, GENERATOR_MASK_BYTES) == 0 && "the settings as they are now");
-    set_track(0, 0, "gravity", 8);
-    assert(full_preview(0, 4, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) ==
-           DK_E_NOT_FOUND);
-    set_track(0, 1, "gravity", 8);
-    track_steps = 24;
-    set_track(0, 0, "gravity", 8);
-    assert(full_preview(0, 4, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) ==
-               DK_E_NOT_FOUND &&
-           length == 24 && "the length is given for a track that is off");
-    set_track(0, 1, "gravity", 8);
-    track_result = DK_E_BUSY;
-    assert(full_preview(0, 4, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) ==
-           DK_E_BUSY);
-    track_result = 0;
-    assert(full_preview(TRACKS, 4, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) ==
-           DK_E_RANGE);
-    assert(full_preview(0, MANTRA_PREVIEW_MAX + 1, &first, &length, (uint8_t *)preview,
-                        GENERATOR_MASK_BYTES) == DK_E_RANGE);
-    assert(full_preview(0, 0, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) ==
-           DK_E_RANGE);
+    ui_ticks(3);
+    assert(first_calls == 2 && script_runs == runs + 1 && "then taken: the same run");
 }
 
 static void a_script_that_reads_no_trigs_asks_for_none(void)
@@ -392,13 +293,11 @@ int main(void)
     a_track_another_module_has_is_reported_and_claimed_when_it_is_free();
     the_state_reports_the_pass_and_the_playing_steps();
     a_stopped_transport_shows_pass_0_and_a_paused_one_its_current_pass();
-    the_preview_is_what_the_following_passes_send();
     an_edit_of_an_active_track_is_sent_at_once_and_plays_in_the_next_pass();
     an_edit_before_the_first_pass_sends_no_next_pass_and_the_page_shows_all_steps();
     a_claimed_track_sends_pass_0_before_any_pass_and_while_stopped();
     an_edit_or_a_new_length_while_stopped_replaces_the_pass_0_steps();
     no_length_or_refused_steps_are_tried_again_in_the_next_sync();
-    the_preview_follows_the_settings_and_says_when_there_is_nothing_to_play();
     a_script_that_reads_no_trigs_asks_for_none();
     return 0;
 }

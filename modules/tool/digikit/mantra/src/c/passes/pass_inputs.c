@@ -10,7 +10,7 @@ int pass_inputs_equal(const pass_inputs *a, const pass_inputs *b)
             return 0;
     }
     for (uint32_t i = 0; i < GENERATOR_MASK_BYTES; ++i) {
-        if (a->trigs[i] != b->trigs[i])
+        if (a->trigs[i] != b->trigs[i] || a->previous[i] != b->previous[i])
             return 0;
     }
     return 1;

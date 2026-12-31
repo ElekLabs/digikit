@@ -4,7 +4,12 @@
 #include <dk/core/log.h>
 #include <dk/platform/job.h>
 
+#include "../generator/script_store.h"
 #include "../generator/script_vm.h"
+#include "pass_queue.h"
+
+/* `start` found no job for the run. */
+#define LATER 1
 
 /* The budget units of one job step. 16 units take about 2 ms at most (finding 250), and a step
  * must take much less than 10 ms. */
@@ -24,11 +29,6 @@ void script_runner_init(script_result_fn *on_result)
     result_fn = on_result;
     is_running = 0;
     no_executor = 0;
-}
-
-int script_runner_is_idle(void)
-{
-    return !is_running && !no_executor;
 }
 
 static int32_t run_step(void *arg)
@@ -53,12 +53,16 @@ static void finish(void *arg, int32_t status)
         return;
     const pass_request done = job.request; /* `result_fn` can start a run. */
     result_fn(&done, status, job.steps);
+    script_runner_run_next();
 }
 
-int32_t script_runner_start(const mantra_script *script, const pass_request *request)
+/* Loads `script` and runs it for `request`. The job keeps a copy of `request`.
+ * Returns 0, or LATER, or the script's negative error code; only 0 runs a job. */
+static int32_t start(const mantra_script *script, const pass_request *request)
 {
     const pass_inputs *inputs = &request->inputs;
-    const script_vm_inputs in = {request->pass, inputs->length, request->track, inputs->trigs};
+    const script_vm_inputs in = {request->pass, inputs->length, request->track, inputs->trigs,
+                                 inputs->previous};
     const int32_t r = script_vm_start(script->bytes, script->len, inputs->values, &in);
     if (r != 0)
         return r;
@@ -68,5 +72,25 @@ int32_t script_runner_start(const mantra_script *script, const pass_request *req
     if (dk_job_post(run_step, finish, 0) > 0)
         return 0;
     is_running = 0;
-    return SCRIPT_RUNNER_LATER;
+    return LATER;
+}
+
+void script_runner_run_next(void)
+{
+    const pass_request *next;
+    /* A script that does not load ends here, without a job, so the next one can start. */
+    while (!is_running && !no_executor && (next = pass_queue_next())) {
+        const pass_request wanted = *next;
+        const mantra_script *script = script_store_find_content(wanted.inputs.generator);
+        if (!script) { /* the script went after the request */
+            pass_queue_cancel(wanted.track);
+            continue;
+        }
+        const int32_t r = start(script, &wanted);
+        if (r == LATER)
+            return; /* the track stays next */
+        pass_queue_finish_turn(wanted.track);
+        if (r != 0)
+            result_fn(&wanted, r, 0);
+    }
 }

@@ -13,8 +13,6 @@ function bytesOf(root: string, script: string): Uint8Array {
   const problems = result.diagnostics.map((d) => `${script}:${d.line}:${d.column} ${d.message}`);
   if (!result.ok) throw new Error(problems.join('\n'));
   for (const warning of problems) console.warn(warning);
-  // the device does not keep the previous pass's list
-  if (result.reads.previous) throw new Error(`${script}: reads ctx.previous, which mantra does not give`);
   return result.bytes;
 }
 

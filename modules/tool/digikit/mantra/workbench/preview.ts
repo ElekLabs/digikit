@@ -1,7 +1,8 @@
 // Fake answers to the Mantra queries, for a preview with no device.
 // 16 tracks show each page state, with several lengths. A pass advances every few state requests.
-// The steps only look like the device's: gravity and spiral pick `density` steps.
-// Wander shows gravity's steps, as its choice needs a script. The declarations come from the shipped scripts.
+// The steps that play now only look like the device's: gravity and spiral pick `density` steps,
+// and wander shows gravity's. The declarations and the compiled scripts are those of the module,
+// so the page makes the coming passes as for a device.
 import { memoryQueryService, type MemoryQueryService } from '@digi/module-ui';
 import { Mantra } from './gen/mantra_pb.js';
 import { capitalFirst } from './script-editor/capital-first';
@@ -34,7 +35,11 @@ interface FakeTrack {
   revision: number;
 }
 
-const generators = shippedDeclarations();
+/** The bytes of one GetScript reply. */
+const PIECE = 768;
+
+// the content number: any number that differs between the scripts
+const generators = shippedDeclarations().map((g, index) => ({ ...g, script: index + 1 }));
 
 const declared = (name: string | undefined) => generators.find((g) => g.name === name);
 const defaults = (name: string | undefined) => declared(name)?.params.map((p) => p.def) ?? [];
@@ -155,7 +160,13 @@ export default function previewQueries(): MemoryQueryService {
     getGenerator: ({ index }) => {
       const g = generators[index];
       if (!g) return { found: false, total: generators.length };
-      return { found: true, total: generators.length, generator: { name: g.name, label: g.label, description: g.description, paramCount: g.params.length } };
+      const { name, label, description, script } = g;
+      return { found: true, total: generators.length, generator: { name, label, description, script, paramCount: g.params.length } };
+    },
+    getScript: ({ index, offset }) => {
+      const g = generators[index];
+      if (!g) return { found: false };
+      return { found: true, script: g.script, size: g.bytes.length, data: g.bytes.slice(offset, offset + PIECE) };
     },
     getParam: ({ generator, param }) => {
       const p = generators[generator]?.params[param];
@@ -212,22 +223,12 @@ export default function previewQueries(): MemoryQueryService {
       polls++;
       return {
         revision,
-        driven: tracks.flatMap((t, index) => (driven(index) ? [{ track: index, heard: true, pass: pass(), mask: fakeMask(pass(), t), length: t.length }] : [])),
+        driven: tracks.flatMap((t, index) =>
+          driven(index) ? [{ track: index, heard: true, pass: pass(), mask: fakeMask(pass(), t), script: declared(t.generator)!.script }] : [],
+        ),
         blocked: tracks.reduce((bits, t, index) => (t.on && t.blocked ? bits | (1 << index) : bits), 0),
       };
     },
-    getTrigs: () => ({ tracks: tracks.map((t) => ({ steps: fakeTrigs(t) })) }),
-    preview: ({ track, passes }) => {
-      const t = tracks[track];
-      if (!t) return { available: false, length: 0 };
-      if (!t.on || t.generator === undefined) return { available: false, length: t.length };
-      const now = pass();
-      return {
-        available: true,
-        firstPass: now,
-        length: t.length,
-        masks: Array.from({ length: passes }, (_, i) => ({ steps: fakeMask(now + i, t) })),
-      };
-    },
+    getTrigs: () => ({ tracks: tracks.map((t) => ({ steps: fakeTrigs(t), length: t.length })) }),
   });
 }

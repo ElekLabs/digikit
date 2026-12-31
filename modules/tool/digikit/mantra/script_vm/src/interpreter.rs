@@ -11,6 +11,7 @@ pub struct ScriptInputs {
     length: u32,
     track: u32,
     trigs: *const Mask,
+    previous: *const Mask,
 }
 
 fn start(
@@ -26,6 +27,10 @@ fn start(
     // SAFETY: `trigs` is null, or points to the SDK's 16-byte mask.
     if let Some(trigs) = unsafe { inputs.trigs.as_ref() } {
         run_inputs = run_inputs.trigs(trigs);
+    }
+    // SAFETY: as `trigs`.
+    if let Some(previous) = unsafe { inputs.previous.as_ref() } {
+        run_inputs = run_inputs.previous(previous);
     }
     vm.start(&run_inputs)
 }

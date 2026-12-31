@@ -14,5 +14,5 @@ export const shippedDeclarations = () =>
   Object.entries(SHIPPED).map(([name, text]) => {
     const script = compile(text);
     if (!script.ok) throw new Error(`${name}: ${script.diagnostics[0]!.message}`);
-    return { name, label: capitalFirst(name), description: script.description, params: script.params };
+    return { name, label: capitalFirst(name), description: script.description, params: script.params, bytes: script.bytes };
   });

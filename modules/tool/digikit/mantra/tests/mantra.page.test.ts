@@ -14,6 +14,9 @@ import { Mantra } from '../workbench/gen/mantra_pb.js';
 import { FakeDevice, maskOf, track } from './page-support/fake-device';
 import { allByRole, byRole } from './page-support/page-queries';
 
+// the page loads the interpreter's wasm itself
+vi.mock('../workbench/script-editor/interpreter', async () => ({ loadInterpreter: (await import('./page-support/fake-device')).fakeInterpreter().load }));
+
 const schema = { module: 'digikit/mantra', name: 'Mantra', version: 1, settings: [] } as const;
 
 const disposers: (() => void)[] = [];
@@ -26,7 +29,7 @@ afterEach(() => {
 /** `lacks`: a method that the mantra on the device does not have. */
 function open(device: FakeDevice, lacks?: string) {
   const handlers = Object.fromEntries(
-    (['getGenerator', 'getParam', 'getTracks', 'setTrack', 'getState', 'getTrigs', 'preview'] as const).filter((method) => method !== lacks).map((method) => [
+    (['getGenerator', 'getParam', 'getScript', 'getTracks', 'setTrack', 'getState', 'getTrigs'] as const).filter((method) => method !== lacks).map((method) => [
       method,
       async (request: never) => {
         const out = await (device.service[method] as (r: never) => Promise<{ ok: boolean; value?: unknown }>)(request);
@@ -236,7 +239,6 @@ describe('a number that follows the length of the track', () => {
 
   it('draws its range to the length of the selected track and keeps the stored value as written', async () => {
     const device = new FakeDevice(tracks({ 0: { on: true, ...follow }, 1: { on: true, ...follow } }));
-    device.previewLength = 16;
     const { host } = open(device);
     await ready(host);
     await vi.waitFor(() => expect((byRole(host, 'slider', 'Hits') as HTMLInputElement | undefined)?.max).toBe('16'));
@@ -245,7 +247,7 @@ describe('a number that follows the length of the track', () => {
     expect(hits.value).toBe('16'); // plays 16: the stored 100 is limited to the length
     expect(device.tracks[0]?.values).toEqual([100]);
     // a longer track gets the stored value back
-    device.previewLength = 128;
+    device.length = 128;
     (allByRole(host, 'button').find((b) => b.classList.contains('mt-select') && b.textContent.startsWith('2')) as HTMLButtonElement).click();
     await vi.waitFor(() => expect((byRole(host, 'slider', 'Hits') as HTMLInputElement).max).toBe('128'));
     expect((byRole(host, 'slider', 'Hits') as HTMLInputElement).value).toBe('100');
@@ -280,22 +282,21 @@ describe('the steps that play', () => {
   it.each([
     ['the trigs are unknown', 'The trigs are not known yet.', undefined],
     ['the mantra on the device is older', 'Update Mantra on the device to see the steps.', 'getTrigs'],
-  ])('draws no steps and says why when %s', async (_case, text, lacks) => {
+    ['the mantra on the device has no GetScript', 'Update Mantra on the device to see the steps.', 'getScript'],
+  ])('draws no passes and says why when %s', async (_case, text, lacks) => {
     const device = new FakeDevice(tracks({ 0: { on: true } }));
-    device.trigs.set(0, new Uint8Array(0));
+    if (lacks !== 'getScript') device.trigs.set(0, new Uint8Array(0));
     const { host } = open(device, lacks);
     await ready(host);
-    await vi.waitFor(() => expect(device.count('preview')).toBeGreaterThan(0));
     await vi.waitFor(() => expect(host.querySelector('.mt-passes')?.textContent).toContain(text));
-    expect(host.querySelector('.mt-rows li .mt-cells')).toBeNull();
-    expect(allByRole(host, 'img')).toHaveLength(0);
+    expect(allByRole(host, 'img', /^Now/)).toHaveLength(0);
   });
 });
 
 describe('the steps of a short track', () => {
   it('draws only the steps the track has in the list, and says how many trigs play', async () => {
     const device = new FakeDevice(tracks({ 0: { on: true } }));
-    device.stateLength = 12;
+    device.length = 12;
     const { host } = open(device);
     await ready(host);
     await vi.waitFor(() => expect(allByRole(host, 'img', /^Playing now/)).toHaveLength(1));
@@ -320,7 +321,7 @@ describe('the next passes', () => {
 
   it('draws only the steps of the track\'s length', async () => {
     const device = new FakeDevice(tracks({ 0: { on: true } }));
-    device.previewLength = 12;
+    device.length = 12;
     const { host } = open(device);
     await ready(host);
     await vi.waitFor(() => expect(allByRole(host, 'img', /^(Now|\+\d): /)).toHaveLength(8));
@@ -331,7 +332,7 @@ describe('the next passes', () => {
 
   it('wraps a long pass at each bar', async () => {
     const device = new FakeDevice(tracks({ 0: { on: true } }));
-    device.previewLength = 40;
+    device.length = 40;
     const { host } = open(device);
     await ready(host);
     await vi.waitFor(() => expect(allByRole(host, 'img', /^Now/)).toHaveLength(1));

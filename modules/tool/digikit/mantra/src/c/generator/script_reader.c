@@ -228,9 +228,7 @@ static int32_t read_file(const found_file *file)
     const int32_t r = mantra_script_check(s, file->name, mantra_script_file(s), (uint32_t)n);
     if (r != 0) {
         mantra_script_free(s);
-        dk_log(DK_LOG_WARN,
-               r == MANTRA_SCRIPT_E_PREVIOUS ? "mantra no ctx.previous" : "mantra script refused",
-               r == MANTRA_SCRIPT_E_PREVIOUS ? name_hash(file->name) : (uint32_t)r);
+        dk_log(DK_LOG_WARN, "mantra script refused", (uint32_t)r);
         script_store_drop(file->name);
         return 0;
     }

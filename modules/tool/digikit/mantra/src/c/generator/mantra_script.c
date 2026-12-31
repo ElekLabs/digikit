@@ -10,8 +10,6 @@ int32_t mantra_script_check(mantra_script *s, const char *name, const uint8_t *b
     const int32_t r = script_vm_describe(bytes, len, &s->declared);
     if (r != 0)
         return r;
-    if (s->declared.reads_previous)
-        return MANTRA_SCRIPT_E_PREVIOUS;
     uint32_t n = 0;
     for (; name[n] && n < SCRIPT_NAME_MAX; ++n)
         s->name[n] = name[n];

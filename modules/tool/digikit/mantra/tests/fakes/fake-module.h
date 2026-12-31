@@ -9,7 +9,7 @@
 
 #include "generator/script_store.h"
 #include "mantra.h"
-#include "passes/pass_maker.h"
+#include "passes/script_runner.h"
 #include "settings/track_settings.h"
 
 static inline void reset(void)
@@ -40,7 +40,7 @@ static inline void ui_ticks(uint32_t n)
 /* Runs the scripts that wait, to their ends. */
 static inline void run_scripts(void)
 {
-    pass_maker_run_next();
+    script_runner_run_next();
     while (job_step)
         run_job();
 }
@@ -81,17 +81,6 @@ static inline void pass_now(uint32_t pass, uint32_t track)
 {
     send_pass_event(pass, track);
     run_scripts();
-}
-
-/* A preview, as the query gets it. */
-static inline int32_t preview_of(uint32_t track, uint32_t passes, uint32_t *first, uint32_t *length,
-                                 uint8_t *masks, uint32_t stride)
-{
-    mantra_preview_info got;
-    const int32_t r = mantra_preview_steps(track, passes, &got, masks, stride);
-    *first = got.first;
-    *length = got.length;
-    return r;
 }
 
 /* The fake script's steps: byte 0 has the trigs it picked, byte 1 the pass number. */

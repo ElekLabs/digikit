@@ -35,6 +35,62 @@ export declare type LoadScriptsReply = Message<"mantra.LoadScriptsReply"> & {
 export declare const LoadScriptsReplySchema: GenMessage<LoadScriptsReply>;
 
 /**
+ * @generated from message mantra.GetScriptRequest
+ */
+export declare type GetScriptRequest = Message<"mantra.GetScriptRequest"> & {
+  /**
+   * @generated from field: uint32 index = 1;
+   */
+  index: number;
+
+  /**
+   * @generated from field: uint32 offset = 2;
+   */
+  offset: number;
+};
+
+/**
+ * Describes the message mantra.GetScriptRequest.
+ * Use `create(GetScriptRequestSchema)` to create a new message.
+ */
+export declare const GetScriptRequestSchema: GenMessage<GetScriptRequest>;
+
+/**
+ * @generated from message mantra.GetScriptReply
+ */
+export declare type GetScriptReply = Message<"mantra.GetScriptReply"> & {
+  /**
+   * @generated from field: bool found = 1;
+   */
+  found: boolean;
+
+  /**
+   * The content number of the script: another number is another script.
+   *
+   * @generated from field: uint32 script = 2;
+   */
+  script: number;
+
+  /**
+   * The bytes of the whole script, at most 1024.
+   *
+   * @generated from field: uint32 size = 3;
+   */
+  size: number;
+
+  /**
+   * @generated from field: bytes data = 4;
+   */
+  data: Uint8Array;
+};
+
+/**
+ * Describes the message mantra.GetScriptReply.
+ * Use `create(GetScriptReplySchema)` to create a new message.
+ */
+export declare const GetScriptReplySchema: GenMessage<GetScriptReply>;
+
+/**
  * @generated from message mantra.GetGeneratorRequest
  */
 export declare type GetGeneratorRequest = Message<"mantra.GetGeneratorRequest"> & {
@@ -167,6 +223,13 @@ export declare type Generator = Message<"mantra.Generator"> & {
    * @generated from field: uint32 param_count = 4;
    */
   paramCount: number;
+
+  /**
+   * The content number of the script, as in GetScriptReply.script.
+   *
+   * @generated from field: uint32 script = 5;
+   */
+  script: number;
 };
 
 /**
@@ -331,6 +394,13 @@ export declare type SetTrackRequest = Message<"mantra.SetTrackRequest"> & {
    * @generated from field: uint32 revision = 5;
    */
   revision: number;
+
+  /**
+   * Generator.script of the generator whose places `values` have. Not read without values.
+   *
+   * @generated from field: uint32 script = 6;
+   */
+  script: number;
 };
 
 /**
@@ -361,6 +431,13 @@ export declare type SetTrackReply = Message<"mantra.SetTrackReply"> & {
    * @generated from field: mantra.Track track = 3;
    */
   track?: Track | undefined;
+
+  /**
+   * Generator.script of the request's generator now; 0 with no generator.
+   *
+   * @generated from field: uint32 script = 4;
+   */
+  script: number;
 };
 
 /**
@@ -411,11 +488,12 @@ export declare type Driven = Message<"mantra.Driven"> & {
   mask: Uint8Array;
 
   /**
-   * The track's length (1 to 128); 0 when unknown. The page asks for the preview again when it changes.
+   * Generator.script of the script that made `mask`; 0 when none did.
+   * It is the script's `ctx.previous` for the next pass.
    *
-   * @generated from field: uint32 length = 5;
+   * @generated from field: uint32 script = 6;
    */
-  length: number;
+  script: number;
 };
 
 /**
@@ -474,40 +552,9 @@ export declare type GetTrigsRequest = Message<"mantra.GetTrigsRequest"> & {
 export declare const GetTrigsRequestSchema: GenMessage<GetTrigsRequest>;
 
 /**
- * @generated from message mantra.GetTrigsReply
- */
-export declare type GetTrigsReply = Message<"mantra.GetTrigsReply"> & {
-  /**
-   * Entry t is track t. The trigs that are not muted, in the bit order of Driven.mask.
-   * steps is empty when the trigs are unknown now.
-   * Not in Driven: with 16 tracks that reply would be over the size limit.
-   *
-   * @generated from field: repeated mantra.Mask tracks = 1;
-   */
-  tracks: Mask[];
-};
-
-/**
- * Describes the message mantra.GetTrigsReply.
- * Use `create(GetTrigsReplySchema)` to create a new message.
- */
-export declare const GetTrigsReplySchema: GenMessage<GetTrigsReply>;
-
-/**
  * @generated from message mantra.PreviewRequest
  */
 export declare type PreviewRequest = Message<"mantra.PreviewRequest"> & {
-  /**
-   * @generated from field: uint32 track = 1;
-   */
-  track: number;
-
-  /**
-   * The number of passes, 1 to 32.
-   *
-   * @generated from field: uint32 passes = 2;
-   */
-  passes: number;
 };
 
 /**
@@ -517,50 +564,9 @@ export declare type PreviewRequest = Message<"mantra.PreviewRequest"> & {
 export declare const PreviewRequestSchema: GenMessage<PreviewRequest>;
 
 /**
- * @generated from message mantra.Mask
- */
-export declare type Mask = Message<"mantra.Mask"> & {
-  /**
-   * @generated from field: bytes steps = 1;
-   */
-  steps: Uint8Array;
-};
-
-/**
- * Describes the message mantra.Mask.
- * Use `create(MaskSchema)` to create a new message.
- */
-export declare const MaskSchema: GenMessage<Mask>;
-
-/**
  * @generated from message mantra.PreviewReply
  */
 export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
-  /**
-   * false when the track is off, its generator is missing, or the length is unknown.
-   *
-   * @generated from field: bool available = 1;
-   */
-  available: boolean;
-
-  /**
-   * @generated from field: uint32 first_pass = 2;
-   */
-  firstPass: number;
-
-  /**
-   * The track's length, also when available is false; 0 when unknown.
-   *
-   * @generated from field: uint32 length = 3;
-   */
-  length: number;
-
-  /**
-   * The masks of the passes first_pass, first_pass + 1, ...
-   *
-   * @generated from field: repeated mantra.Mask masks = 4;
-   */
-  masks: Mask[];
 };
 
 /**
@@ -570,7 +576,50 @@ export declare type PreviewReply = Message<"mantra.PreviewReply"> & {
 export declare const PreviewReplySchema: GenMessage<PreviewReply>;
 
 /**
- * The Workbench page of digikit/mantra: settings of each voice track, its steps and the preview.
+ * @generated from message mantra.TrackTrigs
+ */
+export declare type TrackTrigs = Message<"mantra.TrackTrigs"> & {
+  /**
+   * The trigs that are not muted, in the bit order of Driven.mask. Empty when unknown now.
+   *
+   * @generated from field: bytes steps = 1;
+   */
+  steps: Uint8Array;
+
+  /**
+   * The track's length (1 to 128); 0 when unknown.
+   *
+   * @generated from field: uint32 length = 2;
+   */
+  length: number;
+};
+
+/**
+ * Describes the message mantra.TrackTrigs.
+ * Use `create(TrackTrigsSchema)` to create a new message.
+ */
+export declare const TrackTrigsSchema: GenMessage<TrackTrigs>;
+
+/**
+ * @generated from message mantra.GetTrigsReply
+ */
+export declare type GetTrigsReply = Message<"mantra.GetTrigsReply"> & {
+  /**
+   * Entry t is track t. Not in Driven: with 16 tracks that reply would be over the size limit.
+   *
+   * @generated from field: repeated mantra.TrackTrigs tracks = 1;
+   */
+  tracks: TrackTrigs[];
+};
+
+/**
+ * Describes the message mantra.GetTrigsReply.
+ * Use `create(GetTrigsReplySchema)` to create a new message.
+ */
+export declare const GetTrigsReplySchema: GenMessage<GetTrigsReply>;
+
+/**
+ * The Workbench page of digikit/mantra: settings of each voice track, its steps and the scripts.
  * Each generator is a script: the shipped ones first, then the saved ones.
  * A value's place is its param's place in the generator declaration, so read the declaration first.
  * Messages hold every declaration in full. The limits (packages/script-lang/decl/isa.toml): 24 bytes
@@ -615,6 +664,8 @@ export declare const Mantra: GenService<{
   },
   /**
    * Sets a track: on or off, generator and values.
+   * Values name the script whose places they have (Generator.script). For another script
+   * the reply has changed = true and nothing is written.
    * Given values are stored, also defaults, so a new default changes no saved project.
    * Missing values keep what the track stored for that generator, else the default.
    * With no generator it only switches the track; an empty track gives an error.
@@ -642,10 +693,8 @@ export declare const Mantra: GenService<{
     output: typeof GetStateReplySchema;
   },
   /**
-   * The steps of the next `passes` passes (1 to 32) from the current one:
-   * the current steps, the sent steps of the next pass, then steps from the settings.
-   * A script does not run in this query, so the reply can have fewer passes. Ask again.
-   * Before the first pass of a claimed track, entry 0 is all steps, and passes count from 0.
+   * Not used: the page makes the coming passes. It keeps its place, as a call carries the
+   * number of its method.
    *
    * @generated from rpc mantra.Mantra.Preview
    */
@@ -655,7 +704,7 @@ export declare const Mantra: GenService<{
     output: typeof PreviewReplySchema;
   },
   /**
-   * The trigs of each voice track that are not muted, to poll with the state.
+   * The length and the trigs of each voice track, to poll with the state.
    * A step plays when it has a trig and its bit of the mask is set. It rests when it has a trig and
    * the bit is clear.
    *
@@ -677,6 +726,18 @@ export declare const Mantra: GenService<{
     methodKind: "unary";
     input: typeof LoadScriptsRequestSchema;
     output: typeof LoadScriptsReplySchema;
+  },
+  /**
+   * A piece of the compiled script of the generator at `index`, from byte `offset`.
+   * found is false past the end. All pieces of one script have the same `script` number.
+   * The page runs these bytes to show the coming passes.
+   *
+   * @generated from rpc mantra.Mantra.GetScript
+   */
+  getScript: {
+    methodKind: "unary";
+    input: typeof GetScriptRequestSchema;
+    output: typeof GetScriptReplySchema;
   },
 }>;
 

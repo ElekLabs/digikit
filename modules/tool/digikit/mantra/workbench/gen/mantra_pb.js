@@ -9,7 +9,7 @@ import { file_dk_options } from "@digi/wire/dk/options_pb.js";
  * Describes the file mantra.proto.
  */
 export const file_mantra = /*@__PURE__*/
-  fileDesc("CgxtYW50cmEucHJvdG8SBm1hbnRyYSIUChJMb2FkU2NyaXB0c1JlcXVlc3QiEgoQTG9hZFNjcmlwdHNSZXBseSIkChNHZXRHZW5lcmF0b3JSZXF1ZXN0Eg0KBWluZGV4GAEgASgNIjMKD0dldFBhcmFtUmVxdWVzdBIRCglnZW5lcmF0b3IYASABKA0SDQoFcGFyYW0YAiABKA0iigEKBVBhcmFtEhIKBG5hbWUYASABKAlCBMjzGBgSEwoFbGFiZWwYAiABKAlCBMjzGBgSDAoEa2luZBgDIAEoDRILCgNtaW4YBCABKAUSCwoDbWF4GAUgASgFEhUKDWRlZmF1bHRfdmFsdWUYBiABKAUSGQoHY2hvaWNlcxgHIAMoCUIIyPMYGNDzGBAiPAoNR2V0UGFyYW1SZXBseRINCgVmb3VuZBgBIAEoCBIcCgVwYXJhbRgCIAEoCzINLm1hbnRyYS5QYXJhbSJkCglHZW5lcmF0b3ISEgoEbmFtZRgBIAEoCUIEyPMYGBITCgVsYWJlbBgCIAEoCUIEyPMYGBIZCgtkZXNjcmlwdGlvbhgDIAEoCUIEyPMYYBITCgtwYXJhbV9jb3VudBgEIAEoDSJXChFHZXRHZW5lcmF0b3JSZXBseRINCgVmb3VuZBgBIAEoCBINCgV0b3RhbBgCIAEoDRIkCglnZW5lcmF0b3IYAyABKAsyES5tYW50cmEuR2VuZXJhdG9yIicKEEdldFRyYWNrc1JlcXVlc3QSEwoLZmlyc3RfdHJhY2sYASABKA0icQoFVHJhY2sSDQoFdHJhY2sYASABKA0SCgoCb24YAiABKAgSFwoJZ2VuZXJhdG9yGAMgASgJQgTI8xgYEgwKBGdvbmUYBCABKAgSFAoGdmFsdWVzGAUgAygFQgTQ8xgEEhAKCHJldmlzaW9uGAYgASgNImQKDkdldFRyYWNrc1JlcGx5EhAKCHJldmlzaW9uGAEgASgNEg0KBXRvdGFsGAIgASgNEiMKBnRyYWNrcxgDIAMoCzINLm1hbnRyYS5UcmFja0IE0PMYCBIMCgRuZXh0GAQgASgNIm0KD1NldFRyYWNrUmVxdWVzdBINCgV0cmFjaxgBIAEoDRIKCgJvbhgCIAEoCBIXCglnZW5lcmF0b3IYAyABKAlCBMjzGBgSFAoGdmFsdWVzGAQgAygFQgTQ8xgEEhAKCHJldmlzaW9uGAUgASgNIlAKDVNldFRyYWNrUmVwbHkSDwoHY2hhbmdlZBgBIAEoCBIQCghyZXZpc2lvbhgCIAEoDRIcCgV0cmFjaxgDIAEoCzINLm1hbnRyYS5UcmFjayIRCg9HZXRTdGF0ZVJlcXVlc3QiWAoGRHJpdmVuEg0KBXRyYWNrGAEgASgNEg0KBWhlYXJkGAIgASgIEgwKBHBhc3MYAyABKA0SEgoEbWFzaxgEIAEoDEIEyPMYEBIOCgZsZW5ndGgYBSABKA0icgoNR2V0U3RhdGVSZXBseRIQCghyZXZpc2lvbhgBIAEoDRIkCgZkcml2ZW4YAiADKAsyDi5tYW50cmEuRHJpdmVuQgTQ8xgQEg8KB2Jsb2NrZWQYAyABKA0SGAoQc2NyaXB0c19yZXZpc2lvbhgEIAEoDSIRCg9HZXRUcmlnc1JlcXVlc3QiMwoNR2V0VHJpZ3NSZXBseRIiCgZ0cmFja3MYASADKAsyDC5tYW50cmEuTWFza0IE0PMYECIvCg5QcmV2aWV3UmVxdWVzdBINCgV0cmFjaxgBIAEoDRIOCgZwYXNzZXMYAiABKA0iGwoETWFzaxITCgVzdGVwcxgBIAEoDEIEyPMYECJoCgxQcmV2aWV3UmVwbHkSEQoJYXZhaWxhYmxlGAEgASgIEhIKCmZpcnN0X3Bhc3MYAiABKA0SDgoGbGVuZ3RoGAMgASgNEiEKBW1hc2tzGAQgAygLMgwubWFudHJhLk1hc2tCBNDzGCAyhwQKBk1hbnRyYRJGCgxHZXRHZW5lcmF0b3ISGy5tYW50cmEuR2V0R2VuZXJhdG9yUmVxdWVzdBoZLm1hbnRyYS5HZXRHZW5lcmF0b3JSZXBseRI6CghHZXRQYXJhbRIXLm1hbnRyYS5HZXRQYXJhbVJlcXVlc3QaFS5tYW50cmEuR2V0UGFyYW1SZXBseRI9CglHZXRUcmFja3MSGC5tYW50cmEuR2V0VHJhY2tzUmVxdWVzdBoWLm1hbnRyYS5HZXRUcmFja3NSZXBseRI/CghTZXRUcmFjaxIXLm1hbnRyYS5TZXRUcmFja1JlcXVlc3QaFS5tYW50cmEuU2V0VHJhY2tSZXBseSIDkAICEjoKCEdldFN0YXRlEhcubWFudHJhLkdldFN0YXRlUmVxdWVzdBoVLm1hbnRyYS5HZXRTdGF0ZVJlcGx5EjcKB1ByZXZpZXcSFi5tYW50cmEuUHJldmlld1JlcXVlc3QaFC5tYW50cmEuUHJldmlld1JlcGx5EjoKCEdldFRyaWdzEhcubWFudHJhLkdldFRyaWdzUmVxdWVzdBoVLm1hbnRyYS5HZXRUcmlnc1JlcGx5EkgKC0xvYWRTY3JpcHRzEhoubWFudHJhLkxvYWRTY3JpcHRzUmVxdWVzdBoYLm1hbnRyYS5Mb2FkU2NyaXB0c1JlcGx5IgOQAgJiBnByb3RvMw", [file_dk_options]);
+  fileDesc("CgxtYW50cmEucHJvdG8SBm1hbnRyYSIUChJMb2FkU2NyaXB0c1JlcXVlc3QiEgoQTG9hZFNjcmlwdHNSZXBseSIxChBHZXRTY3JpcHRSZXF1ZXN0Eg0KBWluZGV4GAEgASgNEg4KBm9mZnNldBgCIAEoDSJSCg5HZXRTY3JpcHRSZXBseRINCgVmb3VuZBgBIAEoCBIOCgZzY3JpcHQYAiABKA0SDAoEc2l6ZRgDIAEoDRITCgRkYXRhGAQgASgMQgXI8xiABiIkChNHZXRHZW5lcmF0b3JSZXF1ZXN0Eg0KBWluZGV4GAEgASgNIjMKD0dldFBhcmFtUmVxdWVzdBIRCglnZW5lcmF0b3IYASABKA0SDQoFcGFyYW0YAiABKA0iigEKBVBhcmFtEhIKBG5hbWUYASABKAlCBMjzGBgSEwoFbGFiZWwYAiABKAlCBMjzGBgSDAoEa2luZBgDIAEoDRILCgNtaW4YBCABKAUSCwoDbWF4GAUgASgFEhUKDWRlZmF1bHRfdmFsdWUYBiABKAUSGQoHY2hvaWNlcxgHIAMoCUIIyPMYGNDzGBAiPAoNR2V0UGFyYW1SZXBseRINCgVmb3VuZBgBIAEoCBIcCgVwYXJhbRgCIAEoCzINLm1hbnRyYS5QYXJhbSJ0CglHZW5lcmF0b3ISEgoEbmFtZRgBIAEoCUIEyPMYGBITCgVsYWJlbBgCIAEoCUIEyPMYGBIZCgtkZXNjcmlwdGlvbhgDIAEoCUIEyPMYYBITCgtwYXJhbV9jb3VudBgEIAEoDRIOCgZzY3JpcHQYBSABKA0iVwoRR2V0R2VuZXJhdG9yUmVwbHkSDQoFZm91bmQYASABKAgSDQoFdG90YWwYAiABKA0SJAoJZ2VuZXJhdG9yGAMgASgLMhEubWFudHJhLkdlbmVyYXRvciInChBHZXRUcmFja3NSZXF1ZXN0EhMKC2ZpcnN0X3RyYWNrGAEgASgNInEKBVRyYWNrEg0KBXRyYWNrGAEgASgNEgoKAm9uGAIgASgIEhcKCWdlbmVyYXRvchgDIAEoCUIEyPMYGBIMCgRnb25lGAQgASgIEhQKBnZhbHVlcxgFIAMoBUIE0PMYBBIQCghyZXZpc2lvbhgGIAEoDSJkCg5HZXRUcmFja3NSZXBseRIQCghyZXZpc2lvbhgBIAEoDRINCgV0b3RhbBgCIAEoDRIjCgZ0cmFja3MYAyADKAsyDS5tYW50cmEuVHJhY2tCBNDzGAgSDAoEbmV4dBgEIAEoDSJ9Cg9TZXRUcmFja1JlcXVlc3QSDQoFdHJhY2sYASABKA0SCgoCb24YAiABKAgSFwoJZ2VuZXJhdG9yGAMgASgJQgTI8xgYEhQKBnZhbHVlcxgEIAMoBUIE0PMYBBIQCghyZXZpc2lvbhgFIAEoDRIOCgZzY3JpcHQYBiABKA0iYAoNU2V0VHJhY2tSZXBseRIPCgdjaGFuZ2VkGAEgASgIEhAKCHJldmlzaW9uGAIgASgNEhwKBXRyYWNrGAMgASgLMg0ubWFudHJhLlRyYWNrEg4KBnNjcmlwdBgEIAEoDSIRCg9HZXRTdGF0ZVJlcXVlc3QiXgoGRHJpdmVuEg0KBXRyYWNrGAEgASgNEg0KBWhlYXJkGAIgASgIEgwKBHBhc3MYAyABKA0SEgoEbWFzaxgEIAEoDEIEyPMYEBIOCgZzY3JpcHQYBiABKA1KBAgFEAYicgoNR2V0U3RhdGVSZXBseRIQCghyZXZpc2lvbhgBIAEoDRIkCgZkcml2ZW4YAiADKAsyDi5tYW50cmEuRHJpdmVuQgTQ8xgQEg8KB2Jsb2NrZWQYAyABKA0SGAoQc2NyaXB0c19yZXZpc2lvbhgEIAEoDSIRCg9HZXRUcmlnc1JlcXVlc3QiEAoOUHJldmlld1JlcXVlc3QiDgoMUHJldmlld1JlcGx5IjEKClRyYWNrVHJpZ3MSEwoFc3RlcHMYASABKAxCBMjzGBASDgoGbGVuZ3RoGAIgASgNIjkKDUdldFRyaWdzUmVwbHkSKAoGdHJhY2tzGAEgAygLMhIubWFudHJhLlRyYWNrVHJpZ3NCBNDzGBAyxgQKBk1hbnRyYRJGCgxHZXRHZW5lcmF0b3ISGy5tYW50cmEuR2V0R2VuZXJhdG9yUmVxdWVzdBoZLm1hbnRyYS5HZXRHZW5lcmF0b3JSZXBseRI6CghHZXRQYXJhbRIXLm1hbnRyYS5HZXRQYXJhbVJlcXVlc3QaFS5tYW50cmEuR2V0UGFyYW1SZXBseRI9CglHZXRUcmFja3MSGC5tYW50cmEuR2V0VHJhY2tzUmVxdWVzdBoWLm1hbnRyYS5HZXRUcmFja3NSZXBseRI/CghTZXRUcmFjaxIXLm1hbnRyYS5TZXRUcmFja1JlcXVlc3QaFS5tYW50cmEuU2V0VHJhY2tSZXBseSIDkAICEjoKCEdldFN0YXRlEhcubWFudHJhLkdldFN0YXRlUmVxdWVzdBoVLm1hbnRyYS5HZXRTdGF0ZVJlcGx5EjcKB1ByZXZpZXcSFi5tYW50cmEuUHJldmlld1JlcXVlc3QaFC5tYW50cmEuUHJldmlld1JlcGx5EjoKCEdldFRyaWdzEhcubWFudHJhLkdldFRyaWdzUmVxdWVzdBoVLm1hbnRyYS5HZXRUcmlnc1JlcGx5EkgKC0xvYWRTY3JpcHRzEhoubWFudHJhLkxvYWRTY3JpcHRzUmVxdWVzdBoYLm1hbnRyYS5Mb2FkU2NyaXB0c1JlcGx5IgOQAgISPQoJR2V0U2NyaXB0EhgubWFudHJhLkdldFNjcmlwdFJlcXVlc3QaFi5tYW50cmEuR2V0U2NyaXB0UmVwbHliBnByb3RvMw", [file_dk_options]);
 
 /**
  * Describes the message mantra.LoadScriptsRequest.
@@ -26,129 +26,129 @@ export const LoadScriptsReplySchema = /*@__PURE__*/
   messageDesc(file_mantra, 1);
 
 /**
+ * Describes the message mantra.GetScriptRequest.
+ * Use `create(GetScriptRequestSchema)` to create a new message.
+ */
+export const GetScriptRequestSchema = /*@__PURE__*/
+  messageDesc(file_mantra, 2);
+
+/**
+ * Describes the message mantra.GetScriptReply.
+ * Use `create(GetScriptReplySchema)` to create a new message.
+ */
+export const GetScriptReplySchema = /*@__PURE__*/
+  messageDesc(file_mantra, 3);
+
+/**
  * Describes the message mantra.GetGeneratorRequest.
  * Use `create(GetGeneratorRequestSchema)` to create a new message.
  */
 export const GetGeneratorRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 2);
+  messageDesc(file_mantra, 4);
 
 /**
  * Describes the message mantra.GetParamRequest.
  * Use `create(GetParamRequestSchema)` to create a new message.
  */
 export const GetParamRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 3);
+  messageDesc(file_mantra, 5);
 
 /**
  * Describes the message mantra.Param.
  * Use `create(ParamSchema)` to create a new message.
  */
 export const ParamSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 4);
+  messageDesc(file_mantra, 6);
 
 /**
  * Describes the message mantra.GetParamReply.
  * Use `create(GetParamReplySchema)` to create a new message.
  */
 export const GetParamReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 5);
+  messageDesc(file_mantra, 7);
 
 /**
  * Describes the message mantra.Generator.
  * Use `create(GeneratorSchema)` to create a new message.
  */
 export const GeneratorSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 6);
+  messageDesc(file_mantra, 8);
 
 /**
  * Describes the message mantra.GetGeneratorReply.
  * Use `create(GetGeneratorReplySchema)` to create a new message.
  */
 export const GetGeneratorReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 7);
+  messageDesc(file_mantra, 9);
 
 /**
  * Describes the message mantra.GetTracksRequest.
  * Use `create(GetTracksRequestSchema)` to create a new message.
  */
 export const GetTracksRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 8);
+  messageDesc(file_mantra, 10);
 
 /**
  * Describes the message mantra.Track.
  * Use `create(TrackSchema)` to create a new message.
  */
 export const TrackSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 9);
+  messageDesc(file_mantra, 11);
 
 /**
  * Describes the message mantra.GetTracksReply.
  * Use `create(GetTracksReplySchema)` to create a new message.
  */
 export const GetTracksReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 10);
+  messageDesc(file_mantra, 12);
 
 /**
  * Describes the message mantra.SetTrackRequest.
  * Use `create(SetTrackRequestSchema)` to create a new message.
  */
 export const SetTrackRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 11);
+  messageDesc(file_mantra, 13);
 
 /**
  * Describes the message mantra.SetTrackReply.
  * Use `create(SetTrackReplySchema)` to create a new message.
  */
 export const SetTrackReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 12);
+  messageDesc(file_mantra, 14);
 
 /**
  * Describes the message mantra.GetStateRequest.
  * Use `create(GetStateRequestSchema)` to create a new message.
  */
 export const GetStateRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 13);
+  messageDesc(file_mantra, 15);
 
 /**
  * Describes the message mantra.Driven.
  * Use `create(DrivenSchema)` to create a new message.
  */
 export const DrivenSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 14);
+  messageDesc(file_mantra, 16);
 
 /**
  * Describes the message mantra.GetStateReply.
  * Use `create(GetStateReplySchema)` to create a new message.
  */
 export const GetStateReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 15);
+  messageDesc(file_mantra, 17);
 
 /**
  * Describes the message mantra.GetTrigsRequest.
  * Use `create(GetTrigsRequestSchema)` to create a new message.
  */
 export const GetTrigsRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 16);
-
-/**
- * Describes the message mantra.GetTrigsReply.
- * Use `create(GetTrigsReplySchema)` to create a new message.
- */
-export const GetTrigsReplySchema = /*@__PURE__*/
-  messageDesc(file_mantra, 17);
+  messageDesc(file_mantra, 18);
 
 /**
  * Describes the message mantra.PreviewRequest.
  * Use `create(PreviewRequestSchema)` to create a new message.
  */
 export const PreviewRequestSchema = /*@__PURE__*/
-  messageDesc(file_mantra, 18);
-
-/**
- * Describes the message mantra.Mask.
- * Use `create(MaskSchema)` to create a new message.
- */
-export const MaskSchema = /*@__PURE__*/
   messageDesc(file_mantra, 19);
 
 /**
@@ -159,7 +159,21 @@ export const PreviewReplySchema = /*@__PURE__*/
   messageDesc(file_mantra, 20);
 
 /**
- * The Workbench page of digikit/mantra: settings of each voice track, its steps and the preview.
+ * Describes the message mantra.TrackTrigs.
+ * Use `create(TrackTrigsSchema)` to create a new message.
+ */
+export const TrackTrigsSchema = /*@__PURE__*/
+  messageDesc(file_mantra, 21);
+
+/**
+ * Describes the message mantra.GetTrigsReply.
+ * Use `create(GetTrigsReplySchema)` to create a new message.
+ */
+export const GetTrigsReplySchema = /*@__PURE__*/
+  messageDesc(file_mantra, 22);
+
+/**
+ * The Workbench page of digikit/mantra: settings of each voice track, its steps and the scripts.
  * Each generator is a script: the shipped ones first, then the saved ones.
  * A value's place is its param's place in the generator declaration, so read the declaration first.
  * Messages hold every declaration in full. The limits (packages/script-lang/decl/isa.toml): 24 bytes

@@ -6,9 +6,6 @@
 
 #include "generator/step_mask.h"
 
-/* The most passes of one preview: the size of the reply's list. */
-#define MANTRA_PREVIEW_MAX 32u
-
 /* Opens the files, settings and sequencer services, asks for pass events and for a reading of
  * the saved scripts. */
 int32_t mantra_start(dk_module_ctx *ctx);
@@ -30,24 +27,14 @@ uint32_t mantra_taken_tracks(void);
  * Returns 0 and all steps when mantra does not control the track or no pass started. */
 int mantra_current_steps(uint32_t track, uint32_t *pass, uint8_t mask[GENERATOR_MASK_BYTES]);
 
+/* `content` of the script that made the current steps of `track`, or 0. */
+uint32_t mantra_current_script(uint32_t track);
+
 /* The current step of `track`, or -1 when the transport is stopped or the position is unknown. */
 int32_t mantra_position(uint32_t track);
 
 /* The page of 16 steps on the trig keys, from 0, or the sequencer's negative error. */
 int32_t mantra_pattern_page(void);
-
-typedef struct mantra_preview_info {
-    uint32_t first;  /* the pass of entry 0 */
-    uint32_t length; /* the track's length, 0 when unknown; also set on errors */
-    uint32_t count;  /* the entries written */
-} mantra_preview_info;
-
-/* Writes the steps of `passes` passes (1 to MANTRA_PREVIEW_MAX), from the current one.
- * Entry k is at `masks` + k * `stride`. A query runs no script, so `out->count` can be less.
- * Returns DK_OK, DK_E_RANGE (track or `passes`), DK_E_NOT_FOUND (off or no generator)
- * or DK_E_BUSY (no inputs now). */
-int32_t mantra_preview_steps(uint32_t track, uint32_t passes, mantra_preview_info *out,
-                             uint8_t *masks, uint32_t stride);
 
 /* Freeze: mutes the trigs of `track` that do not play. UI task, for a user action only.
  * Returns the sequencer's status, or DK_E_NOT_FOUND for a track mantra does not control. */

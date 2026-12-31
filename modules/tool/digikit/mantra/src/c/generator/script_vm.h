@@ -39,6 +39,8 @@ typedef struct script_vm_inputs {
     uint32_t track;
     /* The trigs of the track that are not muted. All 0 when the script does not read them. */
     const uint8_t *trigs;
+    /* The steps of the pass before. All 0 for none. */
+    const uint8_t *previous;
 } script_vm_inputs;
 
 /* Checks a script file and describes it. Returns 0, or a negative code. Any task. */

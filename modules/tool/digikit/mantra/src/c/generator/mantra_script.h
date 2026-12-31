@@ -7,8 +7,6 @@
 
 /* The longest file: the compiler's limit (packages/script-lang/decl/isa.toml). */
 #define SCRIPT_FILE_BYTES_MAX 1024u
-/* The script reads `ctx.previous`, which mantra does not keep. */
-#define MANTRA_SCRIPT_E_PREVIOUS (-100)
 
 typedef struct mantra_script {
     char name[SCRIPT_NAME_MAX + 1u];
@@ -19,7 +17,7 @@ typedef struct mantra_script {
 } mantra_script;
 
 /* Checks `len` bytes and makes the script `name` of them. The bytes stay where they are.
- * Returns 0, the interpreter's negative code, or MANTRA_SCRIPT_E_PREVIOUS. */
+ * Returns 0, or the interpreter's negative code. */
 int32_t mantra_script_check(mantra_script *s, const char *name, const uint8_t *bytes, uint32_t len);
 
 /* A block of the module arena for a script and a file of `size` bytes, or 0 when full. */
