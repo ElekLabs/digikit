@@ -29,6 +29,7 @@ mod save_race;
 mod scope;
 mod settings;
 mod start;
+mod unreadable;
 mod write;
 mod write_failed;
 

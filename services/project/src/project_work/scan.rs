@@ -13,7 +13,7 @@ pub const SLOT_FILES_MAX: usize = 4;
 /// Rows of the listing taken in one pass.
 const ROWS_PER_PASS: usize = 32;
 
-/// A file of a slot: what its header said and whether it can be used.
+/// A file of a slot: what its header said and whether it can be used. `Err` is a file that cannot be read: it is never written over (`plan`).
 #[derive(Clone, Copy)]
 pub struct SlotFile {
     pub path: Path,
@@ -130,7 +130,7 @@ impl ScanResult<'_> {
     pub fn files(&self) -> &[SlotFile] {
         self.files
     }
-    /// Paste: the usable file of another slot with the pasted project's name part and stamp (the highest write counter if there are several).
+    /// Paste: the file of another slot to copy (`choose_paste_source`).
     pub fn paste_source(&self) -> Option<Path> {
         self.paste_source
     }
@@ -307,7 +307,8 @@ impl SlotScan {
         })
     }
 
-    /// Paste copies the stamp and the name of the project, so the source is the usable file of another slot with the same name part and stamp.
+    /// Paste copies the stamp and the name of the project, so the source is the usable file of another slot with the same name part and stamp. Without one, a file of that name
+    /// that cannot be read is taken as it is: its stamp is not known, and leaving it behind would lose the copy's data.
     fn choose_paste_source<E: Env + ?Sized>(
         &self,
         env: &mut E,
@@ -317,6 +318,7 @@ impl SlotScan {
             return Ok(None);
         };
         let mut best: Option<(Path, u32)> = None;
+        let mut unread = None;
         let mut at = 0;
         while at < self.same_name_count {
             let path = self.same_name[at];
@@ -328,10 +330,12 @@ impl SlotScan {
                     {
                         best = Some((path, head.counter));
                     }
+                } else {
+                    unread.get_or_insert(path);
                 }
             }
         }
-        Ok(best.map(|b| b.0))
+        Ok(best.map(|b| b.0).or(unread))
     }
 }
 
@@ -341,7 +345,8 @@ impl Default for SlotScan {
     }
 }
 
-/// Read one file and check it: the file with its check result, `None` when it cannot be read (it is no file for the scan), `Err` when the store is busy (nothing is known).
+/// What is at `path`: `None` for no file, a header for a file that can be read, `Ok(SlotFile { head: Err(..) })` for one that cannot (too big, damaged, of a newer version or of
+/// another device). `Err` when the store is busy (nothing is known).
 fn probe_file<E: Env + ?Sized>(
     env: &mut E,
     path: &Path,
@@ -351,17 +356,14 @@ fn probe_file<E: Env + ?Sized>(
     if is_busy(size) {
         return Err(size);
     }
-    if size < 0 {
+    if size == E_NOT_FOUND {
         return Ok(None);
     }
-    let size = size as usize;
-    let head = dkp::check(&buffer.0[..size.min(AREA)], env.device());
-    Ok(Some(SlotFile {
-        path: *path,
-        head: if size > AREA {
-            Err(Ignore::Format)
-        } else {
-            head
-        },
-    }))
+    // a refusal that is no busy answer: the file is there and too big or damaged
+    let head = if size < 0 || size as usize > AREA {
+        Err(Ignore::Format)
+    } else {
+        dkp::check(&buffer.0[..size as usize], env.device())
+    };
+    Ok(Some(SlotFile { path: *path, head }))
 }

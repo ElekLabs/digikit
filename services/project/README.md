@@ -8,7 +8,7 @@ It owns no record kind and takes six hooks on the stock project paths. The layou
 
 ### Owns
 
-The `.dkp` files of the store (`projects/<number>-<name>.dkp`, and `projects/archive/` for the copies of projects that left a slot), the image of the current
+The `.dkp` files of the store (`projects/<number>-<name>.dkp`, and `projects/archive/` for the copies of projects that left a slot and for files it cannot read), the image of the current
 project, and the table of the runtime's settings overlay. It owns no record kind and no pool; the overlay and the files take memory from the core's arena only.
 
 ### Offers

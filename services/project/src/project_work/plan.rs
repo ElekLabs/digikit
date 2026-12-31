@@ -119,11 +119,11 @@ fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
     })
 }
 
-/// A cleared slot: every usable file of it goes to the archive (the clear keeps the stamp, so the old data would come back otherwise); a cleared current project is empty.
+/// A cleared slot: every file of it goes to the archive (the clear keeps the stamp, so the old data would come back otherwise); a cleared current project is empty.
 fn plan_clear(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Option<Plan> {
     let slot = result.slot();
-    archive_usable(result.files(), run);
-    run.set_data_after(slot, refused_left(result.files()));
+    archive_all(result.files(), run);
+    run.set_data_after(slot, false);
     let effect = if bound.slot.as_i32() == slot as i32 {
         Some(Effect::EmptyCurrent {
             slot,
@@ -135,15 +135,11 @@ fn plan_clear(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Opti
     Some(Plan { effect })
 }
 
-/// A slot pasted over: its old files with another stamp go to the archive, then the source's file is copied to it (paste copies the stamp and the name of the project, so the
-/// source is the usable file of another slot with the same name part and stamp; the scan chose it).
+/// A slot pasted over: its old files go to the archive, then the source's file is copied to it (paste copies the stamp and the name of the project; the scan chose the source).
 fn plan_paste(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
     let record = result.record()?;
-    archive_usable(result.files(), run);
-    run.set_data_after(
-        result.slot(),
-        result.paste_source().is_some() || refused_left(result.files()),
-    );
+    archive_all(result.files(), run);
+    run.set_data_after(result.slot(), result.paste_source().is_some());
     if let Some(from) = result.paste_source() {
         run.push(Task::Copy {
             from,
@@ -208,6 +204,8 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
                 superseded[superseded_count] = extra[superseded_count];
                 superseded_count += 1;
             }
+            // a file that cannot be read leaves the slot before the write: an archive that fails ends the run, and nothing is written
+            archive_files(files, false, run);
             run.push(Task::WriteLive(WriteLive {
                 to: target,
                 slot: slot as u8,
@@ -239,16 +237,22 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
     })
 }
 
-/// Does a file stay in the slot after `archive_usable`? The files that fail the checks are not archived. The data bit means that a `.dkp` file of the slot's number exists.
+/// Does a file that cannot be read stay in the slot after a save that writes nothing? The data bit means that a `.dkp` file of the slot's number exists.
 fn refused_left(files: &[SlotFile]) -> bool {
     files.iter().any(|file| file.head.is_err())
 }
 
-/// Every usable file of the slot goes to the archive.
-fn archive_usable(files: &[SlotFile], run: &mut TaskRun) {
+/// Every file of the slot goes to the archive: those that can be read first, so that one that cannot be moved holds none of them back.
+fn archive_all(files: &[SlotFile], run: &mut TaskRun) {
+    archive_files(files, true, run);
+    archive_files(files, false, run);
+}
+
+/// The files of the slot that can be read (`readable`), or that cannot, go to the archive.
+fn archive_files(files: &[SlotFile], readable: bool, run: &mut TaskRun) {
     let mut at = 0;
     while at < files.len() {
-        if files[at].head.is_ok() {
+        if files[at].head.is_ok() == readable {
             run.push(Task::Archive {
                 from: files[at].path,
                 to: None,

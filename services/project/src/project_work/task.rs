@@ -6,7 +6,8 @@ use crate::dkp::{self, Image, AREA, TOAST_SAVE_FAILED};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
 use dkrt_sdk::logk;
-use dkrt_sdk::{E_NOT_FOUND, OK};
+use dkrt_sdk::proto::E_FULL;
+use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG, OK};
 
 /// The most queued file operations of one piece of work.
 pub const TASK_MAX: usize = 9;
@@ -17,7 +18,7 @@ pub const TASK_MAX: usize = 9;
 pub enum Task {
     /// An unused entry of the list.
     Empty,
-    /// Move the file at `from` to the archive: write its copy (named by its own header), then remove `from`. `to` is the archive path, chosen at the first preparation and kept
+    /// Move the file at `from` to the archive: write its copy (named by its own header; by its file name when it cannot be read as a project), then remove `from`. `to` is the archive path, chosen at the first preparation and kept
     /// for every later one (a busy retry).
     Archive { from: Path, to: Option<Path> },
     /// Write the live image as `to` for slot `slot` with the record `record` and write counter `counter`; then remove its superseded copies (one job: a failed removal leaves the
@@ -43,6 +44,8 @@ pub enum Prepared {
     Skip,
     /// The store answered busy with this status while the task was prepared: the same task again later.
     Busy(i32),
+    /// A file that has to move or be copied cannot: the run ends with this status, so that nothing is written over it.
+    Failed(i32),
 }
 
 /// Where a file goes in the archive.
@@ -51,26 +54,25 @@ enum ArchiveTarget {
     Free(Path),
     /// A file of the same content (write counter and crc32) is archived already: the source only needs to go.
     Already,
-    /// All `ARCHIVE_COPIES_MAX` paths of the name and stamp hold other files.
+    /// All `ARCHIVE_COPIES_MAX` paths hold other files.
     Full,
     /// The store was busy answering a probe with this status.
     Busy(i32),
 }
 
-/// Choose the archive path for the file of `name` and `stamp` whose header identity is `source`: the first path of the name and stamp that holds no file; a file at a path
-/// with the source's content counts as the archive copy. A path is free only when the read says `E_NOT_FOUND`; a busy store is no answer (never "taken"); any other file or
+/// Choose the archive path for a file: the first of `path_of(1..)` that holds no file. With `source`, the header identity of a file that can be read, a file at a path with that
+/// content counts as the archive copy. A path is free only when the read says `E_NOT_FOUND`; a busy store is no answer (never "taken"); any other file or
 /// status means the path is taken, so a path is skipped, never replaced. A candidate counts as the archive copy only when the whole file passes `dkp::check` and has the source's identity (write
 /// counter and crc32): a header alone could match a truncated or corrupt copy, and the source would be removed. The probes read whole files into `buffer`, like every read of the device.
 fn archive_target<E: Env + ?Sized>(
     env: &mut E,
     buffer: &mut Image,
-    name: &[u8],
-    stamp: u32,
-    source: (u32, u32),
+    path_of: impl Fn(u32) -> Path,
+    source: Option<(u32, u32)>,
 ) -> ArchiveTarget {
     let mut copy = 1;
     while copy <= store_name::ARCHIVE_COPIES_MAX {
-        let path = store_name::archive_path_copy(name, stamp, copy);
+        let path = path_of(copy);
         let size = env.read(path.as_bytes(), &mut buffer.0);
         if size == E_NOT_FOUND {
             return ArchiveTarget::Free(path);
@@ -81,7 +83,7 @@ fn archive_target<E: Env + ?Sized>(
         if size >= 0
             && size as usize <= AREA
             && dkp::check(&buffer.0[..size as usize], env.device()).is_ok()
-            && dkp::identity(&buffer.0[..size as usize]) == source
+            && source == Some(dkp::identity(&buffer.0[..size as usize]))
         {
             return ArchiveTarget::Already;
         }
@@ -101,33 +103,41 @@ impl Task {
     ) -> Prepared {
         let mut spec = JobSpec::new();
         if let Task::Archive { from, to } = self {
-            let size = env.read(from.as_bytes(), &mut buffer.0);
-            if is_busy(size) {
-                return Prepared::Busy(size);
-            }
-            if size < 0 || size as usize > AREA {
-                return Prepared::Skip;
-            }
+            let size = match read_source(env, from, buffer) {
+                Ok(size) => size,
+                Err(status) => return no_source(status),
+            };
             if to.is_none() {
-                // an archive file is never replaced: a name and stamp that were archived before take the next free suffix; with no free one the file stays where it is
-                let head = dkp::head_of(&buffer.0);
-                let source = dkp::identity(&buffer.0[..size as usize]);
-                match archive_target(env, buffer, &head.name, head.stamp, source) {
+                // an archive file is never replaced: a name that was archived before takes the next free suffix
+                let readable = dkp::check(&buffer.0[..size], env.device()).is_ok();
+                let target = if readable {
+                    let head = dkp::head_of(&buffer.0);
+                    let source = dkp::identity(&buffer.0[..size]);
+                    let path_of =
+                        |copy| store_name::archive_path_copy(&head.name, head.stamp, copy);
+                    archive_target(env, buffer, path_of, Some(source))
+                } else {
+                    let path_of = |copy| {
+                        store_name::unread_path_copy(store_name::name_part(from.as_bytes()), copy)
+                    };
+                    archive_target(env, buffer, path_of, None)
+                };
+                match target {
                     ArchiveTarget::Free(path) => *to = Some(path),
                     ArchiveTarget::Already => {
                         spec.delete(*from);
                         return Prepared::Job(spec);
                     }
-                    ArchiveTarget::Full => return Prepared::Skip,
+                    // with no free path the file stays; one that cannot be read must not be written over
+                    ArchiveTarget::Full if readable => return Prepared::Skip,
+                    ArchiveTarget::Full => return Prepared::Failed(E_FULL),
                     ArchiveTarget::Busy(status) => return Prepared::Busy(status),
                 }
                 // the probes overwrote the buffer: the source again
-                let again = env.read(from.as_bytes(), &mut buffer.0);
-                if is_busy(again) {
-                    return Prepared::Busy(again);
-                }
-                if again != size {
-                    return Prepared::Skip;
+                match read_source(env, from, buffer) {
+                    Ok(again) if again == size => {}
+                    Ok(_) => return Prepared::Skip,
+                    Err(status) => return no_source(status),
                 }
             }
             let Some(path) = *to else {
@@ -158,25 +168,54 @@ impl Task {
             record,
         } = *self
         {
-            let size = env.read(from.as_bytes(), &mut buffer.0);
-            if is_busy(size) {
-                return Prepared::Busy(size);
+            let size = match read_source(env, &from, buffer) {
+                Ok(size) => size,
+                Err(status) => return no_source(status),
+            };
+            // a file that cannot be read is copied as it is
+            let mut len = size as u32;
+            if dkp::check(&buffer.0[..size], env.device()).is_ok() {
+                let mut head = dkp::head_of(&buffer.0);
+                head.slot = slot;
+                head.name = record.name;
+                head.name_len = store_name::trimmed_len_raw(&record.name) as u8;
+                head.stamp = record.stamp;
+                dkp::set_head(&mut buffer.0, &head);
+                dkp::seal(&mut buffer.0, 1);
+                len = head.used;
             }
-            if size < 0 || dkp::check(&buffer.0[..(size as usize).min(AREA)], env.device()).is_err()
-            {
-                return Prepared::Skip;
-            }
-            let mut head = dkp::head_of(&buffer.0);
-            head.slot = slot;
-            head.name = record.name;
-            head.name_len = store_name::trimmed_len_raw(&record.name) as u8;
-            head.stamp = record.stamp;
-            dkp::set_head(&mut buffer.0, &head);
-            dkp::seal(&mut buffer.0, 1);
-            spec.write(to, head.used);
+            spec.write(to, len);
             return Prepared::Job(spec);
         }
         Prepared::Skip
+    }
+}
+
+/// Read the file a task moves or copies into `buffer`: its size, or the status that says why there is none (`no_source`). A file above the buffer is `E_TOO_BIG`.
+fn read_source<E: Env + ?Sized>(
+    env: &mut E,
+    from: &Path,
+    buffer: &mut Image,
+) -> Result<usize, i32> {
+    let size = env.read(from.as_bytes(), &mut buffer.0);
+    if size < 0 {
+        Err(size)
+    } else if size as usize > AREA {
+        Err(E_TOO_BIG)
+    } else {
+        Ok(size as usize)
+    }
+}
+
+/// What preparing a task gives when its source was not read: a busy store asks again, a file that is gone is nothing to do, one the store cannot hand out whole (too big,
+/// damaged) fails the run.
+fn no_source(status: i32) -> Prepared {
+    if is_busy(status) {
+        Prepared::Busy(status)
+    } else if status == E_NOT_FOUND {
+        Prepared::Skip
+    } else {
+        Prepared::Failed(status)
     }
 }
 
