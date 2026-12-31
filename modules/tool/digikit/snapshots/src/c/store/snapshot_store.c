@@ -3,6 +3,7 @@
 #include "snapshot_store.h"
 
 #include <dk/core/status.h>
+#include <dk/core/text.h>
 
 #include "../way_back/way_back_code.h"
 
@@ -14,16 +15,8 @@ static uint8_t bytes[WAY_BACK_MAX];
 /* The letter and the number, as a key: `out` holds 12. */
 static const char *key_of(char letter, uint32_t number, char out[12])
 {
-    char digits[10];
-    int n = 0;
-    do {
-        digits[n++] = (char)('0' + number % 10u);
-        number /= 10u;
-    } while (number);
     out[0] = letter;
-    for (int i = 0; i < n; i++)
-        out[1 + i] = digits[n - 1 - i];
-    out[1 + n] = 0;
+    dk_text_utoa(out + 1, number);
     return out;
 }
 

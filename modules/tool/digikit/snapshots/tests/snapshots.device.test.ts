@@ -8,17 +8,18 @@ import { compareToGolden, mismatchesOf, readBoxes, readGolden } from '@digi/regr
 import { soundObjectAddress } from '@digi/regression/runtime/machine-list.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { createProject, loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
+import { createProject, loadPanelProject, savePanelProject, withSaveStall } from '@digi/regression/runtime/project-menus.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
-import { pollUntil } from '@digi/test-support';
+import { encoder, pollUntil } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { expect, test } from 'vitest';
 
 /**
  * Snapshots on the device: EDIT from the page makes two snapshots, YES + TRIG sets and puts off each in its own pattern, also after a project save and load, and a new project
- * has none. What the knobs, the lines and the refusals do are host tests and stories. What the firmware shows here: the knobs in the Sound of each pattern's kit, that
- * YES + TRIG reaches the module over the firmware's page, and the empty page of a new project.
+ * has none. What the knobs, the lines and the refusals do are host tests, the model test and stories. What the firmware shows here: the knobs in the Sound of each
+ * pattern's kit, that YES + TRIG reaches the module over the firmware's page and not over a question of the firmware, that the reload of a pattern is seen as new
+ * content, and the empty page of a new project.
  */
 const MODULE = 'digikit/snapshots';
 const DEBUG = 'digikit/debug';
@@ -148,6 +149,41 @@ cardRigs(
       await rt.session.expectNoFault('snapshots');
     });
 
+
+    test('a question of the firmware keeps YES, and a pattern that is reloaded ends the way back', async () => {
+      const modules = [DEBUG, MODULE];
+      const rt: TestRuntime = await run.load('snapshots-content', { modules, selection: modules.map((m) => moduleStorePath(run.device, m)), stableBlocks: 300 });
+      const { knob, reads, turn, viewKey, make, set } = steps(run, rt);
+      await savePanelProject(rt);
+      await viewKey('FLTR', 'the FILTER page');
+      await turn(40);
+      await make(1, 100, 40);
+
+      // the saved project asks before it is saved again; the YES that answers is no hold key of a snapshot
+      await rt.ui.tap('SETTINGS', { held: 'FUNC', until: { view: 'confirm' } });
+      const question = viewClassOf(run.device, 'confirm');
+      await withSaveStall(rt.session, () =>
+        rt.ui.tap('TRIG 1', { held: rt.session.key('YES'), until: { stack: (now) => now[0]?.vptr !== question, what: 'the question closes' } }),
+      );
+      expect(await knob(), 'no snapshot is set over a question').toBe(40 << 8);
+
+      await set(1, 100);
+      /* stock TEMP SAVE and, after more turns, the reload of the pattern: five knobs of the track get their saved values back */
+      const hash = await rt.session.frameHash();
+      await rt.ui.tap('YES', { held: rt.session.key('FUNC'), until: until(() => rt.session.frameHash(), 'the pattern is saved', (now) => now !== hash) });
+      await turn(55);
+      const sound = async () => (await emulatorRead(rt.session)(await soundObjectAddress(rt, run.device, 1), 0x14 + 2 * 64)).join(',');
+      for (const enc of ['ENC B', 'ENC C', 'ENC D', 'ENC E']) {
+        const before = await sound();
+        await rt.session.client.inputTurn(encoder(enc), 12);
+        await rt.ui.wait(until(sound, `${enc} turns a knob`, (now) => now !== before));
+      }
+      await rt.ui.tap('NO', { held: rt.session.key('FUNC'), until: reads(100, 'the pattern is reloaded') });
+      await turn(55);
+      // with the way back gone the key puts the snapshot on; with it, the key would put it off and leave 55
+      await set(1, 100);
+      await rt.session.expectNoFault('snapshots');
+    });
 
     test('a TRIG with YES held starts no note, and a plain TRIG does', async () => {
       const modules = [DEBUG, MODULE];

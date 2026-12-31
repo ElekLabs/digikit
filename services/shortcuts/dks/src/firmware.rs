@@ -41,10 +41,9 @@ fn question_on_top<C: CoreApi>(core: &C) -> bool {
             return false;
         };
         let words = dkrt_view_stack::DdrWords::new(p.ddr_base, p.ddr_bytes);
-        // SAFETY: a getter of the firmware's Brain and the vtables of three stock classes, resolved by the port file; in the UI task
+        // SAFETY: a getter of the firmware's Brain and the block vtables of two stock classes, resolved by the port file; in the UI task
         unsafe {
-            let cover = DevAddr::of_static(&shortcuts_cover_vptr).get();
-            let view = dkrt_view_stack::view_below_cover(shortcuts_brain(), &words, cover);
+            let view = dkrt_view_stack::view_over_overlays(shortcuts_brain(), &words);
             let block = view.wrapping_sub(CONTROL_BLOCK_BYTES);
             let class = dkrt_view_stack::Words::word_or_zero(&words, block);
             view != 0

@@ -191,12 +191,9 @@ fn a_list_that_runs_in_a_circle_ends() {
 }
 
 #[test]
-fn the_view_that_the_user_sees_is_the_one_right_below_the_cover() {
-    let brain = |classes: &[u32]| view_below_cover(BRAIN, &pages(classes), COVER);
-    // the views of `pages` are the same from the top down: the one below the cover is the second
-    assert_ne!(brain(&[COVER, OTHER, PAGE]), 0);
-    assert_eq!(brain(&[COVER, OTHER, PAGE]), brain(&[COVER, OTHER]));
-    assert_eq!(brain(&[OTHER, COVER, PAGE]), 0, "something over the cover");
-    assert_eq!(brain(&[COVER]), 0, "nothing below it");
-    assert_eq!(view_below_cover(0, &pages(&[COVER, PAGE]), COVER), 0);
+fn a_question_over_the_cover_is_the_view_on_top_below_the_overlays_of_modules() {
+    let views = [(0, OUR_NAME, false)];
+    let question = view_over_overlays(BRAIN, &named(&[OTHER, OTHER, COVER], &views));
+    assert_eq!(question, 0x8100);
+    assert_eq!(view_over_overlays(0, &named(&[COVER], &[])), 0);
 }

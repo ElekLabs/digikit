@@ -99,12 +99,13 @@ void snapshot_words_saved(uint8_t slot, int empty, header_line *out)
 /* "GO TO A01": bank A to H, pattern 1 to 16. */
 static void go_to(header_line *out, uint8_t slot, uint8_t pattern)
 {
-    const char name[4] = {(char)('A' + pattern / 16u), (char)('0' + (pattern % 16u + 1u) / 10u),
-                          (char)('0' + (pattern % 16u + 1u) % 10u), 0};
     begin(out, &dk_screen_icon_warn);
     uint32_t n = of_edit(out, slot);
     n = dk_text_append(out->words, sizeof out->words, n, "GO TO ");
-    dk_text_append(out->words, sizeof out->words, n, name);
+    const uint32_t number = pattern % 16u + 1u;
+    const char bank[3] = {(char)('A' + pattern / 16u), number < 10u ? '0' : 0, 0};
+    n = dk_text_append(out->words, sizeof out->words, n, bank);
+    add_number(out->words, sizeof out->words, n, number);
 }
 
 void snapshot_words_edit(const snapshot_words_edit_line *edit, header_line *out)

@@ -36,7 +36,7 @@ test('a list of knobs and its saved bytes, whole and broken', () => {
 }, 120_000);
 
 test('the key of a snapshot: on, off, a turned knob, another snapshot, another kit, what is not known', () => {
-  run('press-driver.c', sources(...CORE));
+  run('press-driver.c', [...sources(...CORE), TEXT]);
 }, 120_000);
 
 test('the page of the 16: the cursor, what each place holds, YES, the menu and the line', () => {

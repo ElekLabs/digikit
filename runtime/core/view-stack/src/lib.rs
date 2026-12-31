@@ -142,21 +142,14 @@ const MOST_VIEWS: usize = 32;
 /// The most base classes [`view_under`] follows from a class.
 const BASES: usize = 6;
 
-/// The view that the user sees: the one right below the view of the class `cover`, when that is on top; 0 for none. The overlays of modules
-/// ([`is_module_overlay`]) at the top of the stack do not count. A question of the firmware that is open is this view.
-pub fn view_below_cover(brain: u32, words: &impl Words, cover: u32) -> u32 {
-    let (mut node, sentinel) = under_overlays(brain, words);
-    let held = offset_of!(ViewStackNode, view) as u32;
-    let class_of =
-        |view: u32| words.word_or_zero(view.wrapping_add(offset_of!(View, vptr) as u32));
-    if brain == 0 || class_of(words.word_or_zero(node.wrapping_add(held))) != cover {
+/// The first view from the top that is no module's overlay ([`is_module_overlay`]); 0 for none. A popup or a question of the firmware that is open is this
+/// view: it is pushed above the cover of a page.
+pub fn view_over_overlays(brain: u32, words: &impl Words) -> u32 {
+    let (node, sentinel) = under_overlays(brain, words);
+    if brain == 0 || node == sentinel {
         return 0;
     }
-    node = words.word_or_zero(node.wrapping_add(offset_of!(ViewStackNode, prev) as u32));
-    if node == sentinel {
-        return 0;
-    }
-    words.word_or_zero(node.wrapping_add(held))
+    words.word_or_zero(node.wrapping_add(offset_of!(ViewStackNode, view) as u32))
 }
 
 /// The node of the first view from the top that is no module's overlay, and the list's sentinel.

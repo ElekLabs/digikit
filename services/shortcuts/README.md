@@ -55,7 +55,7 @@ Keys that count only for a time, such as YES and NO while a module edits over th
 
 While the firmware's confirm or choice window is on top, no binding that holds or presses YES or NO fires (`Precedence::keeps`): the question gets its answer. What
 is on top is read at the press of the hold key and kept for the chord, as the module page is. The window is known by the vtable of its `make_shared` block, which
-stands before the view under the help bubble (`dks/src/firmware.rs`).
+stands before the view on top (`dks/src/firmware.rs`).
 
 ## Limits
 
