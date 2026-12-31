@@ -74,7 +74,7 @@ export const TARGET_LEVELS = {
   'rust-tests-stock': {
     level: 'integration',
     gate: 'part',
-    note: 'the tests/stock_*.rs of a crate alone: what level `all` runs of rust-tests-integration when CI ran the rest',
+    note: 'the tests/stock_*.rs of a crate alone: what levels `all` and `integration` run of rust-tests-integration (patchkit affected) when CI ran the rest',
   },
   // e2e: firmware in the emulator
   'test-device': { level: 'e2e', note: 'parent of the per-file device runs' },
@@ -208,6 +208,7 @@ export const VITEST_PROJECTS = {
   'regression-host-integration': 'test-host-integration',
   'control-client-integration': 'test-host-integration',
   'web-wasm': 'test-wasm',
+  'web-integration': 'test-host-integration',
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',
   'module-pack-tests': 'test-host-integration',

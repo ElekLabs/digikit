@@ -45,6 +45,9 @@
             "reason": "loaded as a module that registers early; the remote module itself is not exercised"
           }
         ],
+        "sources": [
+          "runtime/core/tests/refusal/dkm-patch.ts"
+        ],
         "plusdrive": true
       }
     ]

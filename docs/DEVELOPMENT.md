@@ -48,33 +48,29 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 
 The UI layer check runs in `mise run lint`; alone it is `node tools/lint/ui-layers/check.mjs` (it needs `clang`). See [the design system](DESIGN-SYSTEM.md#rules-that-the-checks-enforce).
 
-## Review DSP reports in Workbench
+## Check a module's DSP
 
-After preparing the native rig as described in the [DSP quality guide](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks), run this from the checkout root.
+A machine or effect keeps its tests in `tests/dsp/*.dsp.ts` ([DSP test files](INSTRUMENTATION.md#dsp-test-files)).
+Run them with `pnpm nx:pilot run <module id>:test-dsp`.
+[Pins](INSTRUMENTATION.md#pins) are written by `dsp-motion --tests --pin`, and
+[recorded plays](INSTRUMENTATION.md#judge-recorded-plays) are judged by `dsp-motion --judge`.
 
-```sh
-mise run wb:cli -- module quality digikit/freqshift --emit json,html --out out/runs/shift-quality
-```
+On the desktop Workbench's **DSP** page, choose a machine or effect. **Run** (quick) or **Run full** measures it and runs
+its test files; while it runs, **Run** is **Cancel**. A failure opens in the drawer, with **Source** (effects only),
+**Output** and **Residual** to play, one at a time. **Open…** shows a stored result and **Export…** writes it as HTML or
+JSON. The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) says what the verdict means. The workspace keeps the
+chosen module.
 
-1. Open the desktop Workbench and choose **DSP → Open report folder**. Select `out/runs/shift-quality`, which contains `quality.json`.
-2. Expand a rig case and check to see its observed and expected values. In **Listening comparisons**, press Play and switch between A and B at the same playback position. The runner exports a repeatable comparison with each report. Use `--comparison PATH/TO/comparison.json` to add a previous comparison. Keep `quality-media/` with the report for WAV playback and the RMS envelope.
-3. For fresh results from a configured checkout, choose a machine or effect in the DSP module picker. **Run baseline (quick)** or **(full)** measures it and runs its [test files](INSTRUMENTATION.md#dsp-test-files). The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) says what the verdict means. For a machine, **Run rig report** also runs its `tests/rig/*.toml` cases. Use **Refresh modules** after adding a module. A result opens even when its checks fail.
-4. To install a built module, choose **Install .dkm in Transfer** and select the package and target in Transfer.
+To record a send effect from the selected target, a device or a DSP-enabled emulator, click **Record from target…**. In a
+scratch project with the transport stopped and recording off, prepare a sound on Track 1 and set the loaded effect as a
+send. For a device, choose its stereo **USB audio input** in the footer. Confirm the setup, set the Track 1 send to zero
+and click **Record Dry**. Keep the sound, set the send, and click **Record Wet**. **A · Dry** and **B · Wet** compare at
+the same position; **Save WAV** writes each take as a stereo 48 kHz float WAV. The same dialog runs the
+[target tests](MODULE-AUTHORING.md#test-a-module-in-an-emulator-fixture).
 
-Choose **Emulator** and click **Run target test** in **Target fixture** to boot a private
-card with the selected module, capture its firmware-routed audio, and audition the resulting
-WAVs. The fixture uses the loaded emulator's device profile or the device you choose in DSP.
-See [target fixtures and USB target tests](MODULE-AUTHORING.md#test-a-module-in-an-emulator-fixture).
-
-Selecting a module opens its newest report under `out/runs` when you have no report open for it. Use **Report** to select an earlier run. **Open report folder** can import a report from anywhere, and a saved session can restore its selected report.
-
-For **ASCEND**, **Run rig report** runs the shared FX baseline, then renders the configured percussion A/B. Open **Listening comparisons** to switch between takes at the same playback position, view the RMS plot, or save either WAV. The rig uses its own device profiles and seeded input. The target picker controls live audition and transfer. [Native rig CLI and preview configuration](INSTRUMENTATION.md#render-a-configured-preview-with-the-native-rig)
-
-During a native run, Workbench shows each phase and fills in case verdicts and nested measurements as they become available. Long cases show block progress. You can browse another module while the run continues and return to its live view. The new report opens for that module after the files are ready.
-
-For a firmware-routed audition, start the desktop with `mise run workbench`. Select a running DSP-enabled emulator or a MIDI device with Remote Control enabled. In a scratch project with the transport stopped and recording off, prepare a sound on Track 1 and configure the loaded effect as a send. Select the effect in **DSP**. For a MIDI target, choose its stereo **USB audio input**. Confirm the scratch setup, set the Track 1 send to zero, and click **Record Dry**. Keep the same sound, set the desired send amount on the target, then return to **DSP** and click **Record Wet**. Use **A · Dry** and **B · Wet** to compare at the same playback position. **Save WAV** exports each take as a stereo 48 kHz float WAV.
-
-To hear and see what a knob movement does to a module's output, [measure clicks and zipper noise](INSTRUMENTATION.md#measure-clicks-and-zipper-noise-while-a-knob-moves). The same baseline runs in the DSP tab (**Run baseline**): verdict per level, failures with plot and sound, and **Export…** to a self-contained HTML page. A module adds its own [DSP test files](INSTRUMENTATION.md#dsp-test-files).
+To hear and see what a knob movement does to a module's output, run the
+[DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module): a verdict for each level, failures with
+plot and sound, and **Export…** to a self-contained HTML page.
 
 ## Extract the firmware
 
@@ -208,7 +204,7 @@ disabled ("desktop only for now"). Headless: the control socket's `card.load {di
 
 **Log panel (desktop app).** The Instruments button in the title bar, or ⌘J (Ctrl+J on other systems), opens a panel with the events of this window: module reloads and builds, firmware loads, card changes, Transfer runs, emulator resets, and guest faults, stalls and DSP halts. Each entry has a time, a source, one line, and for long output (a compiler log) a ▸ button that shows it in full. The panel has a source filter, a "Show" level filter, "Copy" (the entries shown, with details) and "Clear". It keeps the last 500 entries in memory. It opens by itself for a failed reload or build and for a guest fault, stall or DSP halt; other errors show in the status bar ("2 errors"; a click opens the Log). The Log is a panel docked along the bottom of the window, full width: the page above it gets smaller, nothing is covered. Drag its top edge to change the height (double click resets it; the height is remembered). Metrics stays a small popover above the status bar. The app polls the controller for stalls and halts once a second, so they can show up to a second late.
 
-The Log records boot reports from the selected target while the window is visible, even with Follow off. The Emulator page shows the safe-mode or core-only reason for the running guest. On the DSP page, that reason explains why selected-target audition is unavailable, and the offline rig remains available.
+The Log records boot reports from the selected target while the window is visible, even with Follow off. The Emulator page shows the safe-mode or core-only reason for the running guest. On the DSP page, **Record from target…** shows that reason, and the baseline still runs.
 
 **MIDI Controller (desktop app).** MIDI for the selected target, the emulator or a device on a MIDI port. Open the dock (⌘J) and pick **MIDI**, or choose View › MIDI Controller (macOS). The bar names the target that is played (**To**). The messages go on the link that Transfer and Remote use for that target; no second port is opened.
 
@@ -242,7 +238,7 @@ To send from a DAW on macOS, turn on the IAC Driver (Audio MIDI Setup › Window
 - `tests/`: the Vitest project `workbench-core` (`pnpm nx:pilot run @digi/workbench-core:test-host`). The tests of the site-only and desktop-only code stay in the apps.
 - What stays in an app is the code that needs the app's platform: the site's WebMIDI, WebUSB, `browserWorkers()` (`apps/web/src/browser-workers.ts`, the only `new Worker`) and Astro pages; the desktop's `TauriHost` (`host/tauri-host.ts`, the only `invoke`), `createNativeRuntime` and its panels.
 - The apps do not import each other, and workbench-core imports no app (oxlint `no-restricted-imports`; `pnpm lint` fails it). Code that both need moves into workbench-core.
-- Nx: workbench-core is its own project. An edit in `src/` or `ui/` selects its own `test-host` and `typecheck`, the site's `check`, `test-host`, `test-wasm` and `build`, and the desktop's `typecheck` (the UI type check is part of it), `test-host` and `build:ui`; no cargo, wasm-build or device target. An edit in `tests/` selects only its own targets.
+- Nx: workbench-core is its own project. An edit in `src/` or `ui/` selects its own `test-host` and `typecheck`, the site's `check`, `test-host`, `test-host-integration`, `test-wasm` and `build`, and the desktop's `typecheck` (the UI type check is part of it), `test-host` and `build:ui`; no cargo, wasm-build or device target. An edit in `tests/` selects only its own targets.
 
 `createNodeHost(options)` (`src/node/node-host.ts`) is the `Host` for a command line, so a command runs the workbench's code over the same interfaces as the app: `fs` over `node:fs` (the rules of `local.rs`: one level, folders first, no dot files, no path outside the folder), `library` (`out/modules`), `ports.midi` and `ports.bulk` over the `dkmidi` and `dkbulk` bridge processes, `firmware.patchkitWasm` and `sampleWasm` from `apps/web/public`, and `rpc` over the control socket of a running emulator (`packages/control-client`). A command that needs a window or the app's own emulator session (a dialog, `library.services`, `emu.*`, `firmware.prepare`) fails with `NodeHostUnsupported`. `wb` (`tools/devtools/wb.mjs`) builds one: `wb ports` lists the MIDI ports through `host.ports.midi.ports()`, and the samples commands choose their backend from the device registry (`@digi/devices`, `[storage] samples`), as the desktop's Samples backend does. `wb samples put FILE --slot N` puts one WAV into numbered slot N of a device with sample slots and replaces what the slot holds; without `--slot` the lowest free slot is used and an occupied slot is never overwritten; `wb samples rm NAME` clears the slot that `wb samples ls` lists under that name. The paths follow the Samples pane's location model (`sampleLocations` and `resolveSamplePath` in `packages/dk-session/src/sample-locations.ts`): a device with one location (Digitakt II, Digitone II) takes paths as they are; a device with two or more (Syntakt: `stock-slots`, `digikit`) lists them for `wb samples ls` and starts every path at one: `wb samples ls digikit/test`, `wb samples put a.wav --folder digikit/test`, `wb samples put a.wav --folder stock-slots --slot 3`, `wb samples rm digikit/test`. A write to a read-only or unavailable location, an unknown location, and `--slot` outside `stock-slots` are refused; a location that applies after a restart says so. The digikit location needs the runtime's INFO, so it is absent with `--device ID`. Test it with temp folders and stand-in bridge programs (`tests/node-host.test.ts`).
 
@@ -303,6 +299,7 @@ Host tests can supply `fakeStoreOps` and `demoStore` from `target-ops/fake-store
 
 The Transfer pane, the Firmware page and the target selector keep no module-level state. `createTransferApp(env, { storage, sessions })` (`packages/workbench-core/src/transfer/app.ts`) builds one app from the environment (`TransferEnv`): `app.target` (selected target, its sessions and transports), `app.connection`, `app.jobs`, `app.state` (the Transfer page's signals), `app.backend` and `app.loadLibrary`. `createFirmwareApp(env, transferApp)` (`packages/workbench-core/src/firmware/app.ts`) adds `defaults` (default modules) and `state` (the flash). An entry point builds the apps once and wraps its pages in `<AppProvider app firmware>`; a component takes them with `useTransferApp()` or `useFirmwareApp()` and destructures what it uses. Code that is not a component takes the app (or the part it needs) as an argument.
 
+- Work that outlives a page is held by an owner that `createDesktopApps` makes (`recording`: "Record from target" on the DSP page, a job on the target; `speaker`: one DSP sound at a time). A page only shows it.
 - Desktop: `createDesktopApps(host)` in `apps/desktop/ui/src/desktop-app.ts`, called by `createWorkbenchEnvironment()`. Both the native and preview entry points call `mountWorkbench(createWorkbenchEnvironment)`, which renders at once and builds `WorkbenchShell` inside the app provider when the environment has resolved.
 - Desktop start, three rules: (1) the window paints before any script: `backgroundColor` in `tauri.conf.json` and the first-paint style in `ui/index.html` carry the default theme's ground. (2) `render()` runs synchronously with nothing awaited before it; async startup data (the edition) is a `createResource` inside `<Suspense fallback>` with an `<ErrorBoundary>` that shows the failure in the window, and nothing that boots exists until the resource resolves (`createWorkbenchEnvironment` resolves the edition before `createDesktopApps`). (3) Every user action that can take more than about 100 ms runs through `app.jobs.runJob` from its first instant, with `job.progress(undefined, text)` as the step text and `job.note` for a Log line per step (Choose file in `workspace.ts` is the pattern).
 - Site: `createWebTransferApp()` in `apps/web/src/transfer/web-env.ts` (Transfer) and `createWebFirmwareApp()` in `apps/web/src/firmware/web-env.ts` (Firmware), called by the Astro islands `WebTransfer.tsx` and `WebFirmware.tsx`.
@@ -320,7 +317,7 @@ What an app is given, so that a test gives something else:
 
 Code that needs a Web Worker takes a `WorkerFactory` (`apps/web/src/workers.ts`): `create(kind)` returns a `WorkerPort` (`postMessage`, `onmessage`, `onerror`, `addEventListener`, `terminate`) for the kind `runtime`, `dsp`, `cf` or `patch`. `browserWorkers()` is the browser's (`apps/web/src/browser-workers.ts`, the only `new Worker` in the apps; oxlint `no-restricted-globals` fails any other); `createFakeWorkers({ runtime: handler })` (`workers-fake.ts`) runs a function of the test instead of a thread: the handler gets each posted message and answers with `worker.reply(data)`; `made` and `posted` show what happened. A worker cannot be given the page's objects, so `patch-worker.ts`, `dsp-worker.ts` and `cf-worker.ts` build what they need from the URL or base in their start message.
 
-Wasm files come from a `WasmSource` (`packages/workbench-core/src/wasm-source.ts`): `bytes(name)` for `patchkit.wasm`, `emulator-core-sharc.wasm` and (desktop only) `dksample.wasm`. The site's is `fetchWasmSource(BASE)` (it also compiles while it downloads); the desktop's is `hostWasmSource(host)` (`desktop-wasm.ts`, over `Host.firmware`); a test gives `memoryWasmSource(files)` and `EMPTY_WASM`. `TransferEnv.wasm` is the Transfer pane's. Where real wasm is not the module under test, a test gives a stub of what it does: `PatchKitLike` (`patch/patchkit-core.ts`; `senderKit(wasm, create)` and `createWebFirmwareEnv({ createKit })` take one) and `NeedsLike` (`modules/dkneeds.ts`; `createFakeTransferApp` uses a stub). The tests that need the real wasm stay in `test-wasm` (`*.wasm.test.ts`).
+Wasm files come from a `WasmSource` (`packages/workbench-core/src/wasm-source.ts`): `bytes(name)` for `patchkit.wasm`, `emulator-core-sharc.wasm` and (desktop only) `dksample.wasm`. The site's is `fetchWasmSource(BASE)` (it also compiles while it downloads); the desktop's is `hostWasmSource(host)` (`desktop-wasm.ts`, over `Host.firmware`); a test gives `memoryWasmSource(files)` and `EMPTY_WASM`. `TransferEnv.wasm` is the Transfer pane's. Where real wasm is not the module under test, a test gives a stub of what it does: `PatchKitLike` (`patch/patchkit-core.ts`; `senderKit(wasm, create)` and `createWebFirmwareEnv({ createKit })` take one) and `NeedsLike` (`modules/dkneeds.ts`; `createFakeTransferApp` uses a stub). The tests that need the real wasm are in `test-host-integration` (`*.wasm.test.ts`), and in `test-wasm` (`*.stock.test.ts`) if they need a stock image too.
 
 `EmulatorRuntime` (`packages/workbench-core/src/runtime/runtime.ts`) has two implementations that share no code:
 
@@ -385,7 +382,7 @@ mise run tia:record            # test:all with coverage recording: slower than a
 mise run tia:explain -- --base SHA   # test impact analysis in shadow mode: the device runs the coverage map says the change since SHA reaches, with reasons; skips nothing (docs/TESTING.md "Test impact analysis")
 mise run test:fanout           # per file changed in 90 days: device runs a change selects by Nx and by the coverage map, weighted by churn, classed; runs nothing (docs/TESTING.md "Test impact analysis")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
-mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
+mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects, but what CI runs (-- --with-ci runs that too)
 mise run test:e2e             # level e2e: the device tests of the changed areas plus the basic device check
 pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
@@ -397,7 +394,6 @@ node tools/devtools/link_memory_equiv.mjs -- pnpm nx:pilot run <device test targ
 mise run module:check ID      # one module: conformance and its own tests
 mise run lfo:report -- digikit/lfo_shapes_1   # output report of an LFO shape module on the emulator: fit error per shape against its table, swing, verdict, SVG plots (sdk/templates/lfo-shape/README.md "Output report")
 pnpm nx:pilot run-many -t test-dsp-conformance             # cached machine and effect conformance on the SHARC-only rig
-DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/   # verdict, plot.png and wav files for the pinned cases (packages/sharc-rig-kit/README.md "Classifying a changed pin")
 node tools/devtools/rig_profile.ts digikit/shot --device dn2 --case sample/stereo-fwd-oneshot/note60   # `wb profile report` of one case on the rig: instructions per function and loop (packages/sharc-rig/README.md "SHARC-only rig")
 DIGI_COVERAGE=1 pnpm nx:pilot run <device test target> && node tools/devtools/coverage_report.ts dist/coverage   # which functions of our loaded code each device test runs, per module and per test (docs/TESTING.md "Guest coverage")
 mise run module:cost -- <author/name> [--device ID] [--run-dir DIR]   # what one voice of a module costs: rig instructions per block and sample, hottest functions and loops, and on the emulator of DIR the DSP rows and tiers (INSTRUMENTATION.md "Module cost")
@@ -405,7 +401,6 @@ mise run module:cost -- <author/name> [--device ID] [--run-dir DIR]   # what one
 
 For offline WAV and JSON exports, use `mise run wb:cli -- module render` and
 `mise run wb:cli -- audio compare`. See [Render and compare audio from the CLI](INSTRUMENTATION.md#render-and-compare-audio-from-the-cli).
-Use `mise run wb:cli -- module quality` to [report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks).
 To record the same stock Delay test case on a running emulator or a USB device,
 use [the DT2 stock Delay reference](INSTRUMENTATION.md#replay-the-dt2-stock-delay-reference).
 
@@ -890,7 +885,7 @@ The social card is one deterministic frame: the preview opens with `?about=1&abo
 The Firmware page (`?page=firmware&fwdev=dt2|dn2&fwstate=stock|runtime|noreply|none`) runs the real patchkit checks (`patchkit.wasm`) over a fake
 device that restarts after the last message. `node tools/devtools/firmware_shots.mjs --app desktop|web [--url URL] [--out DIR] [scene ...]` takes its
 pictures for the workbench (this preview) and for the site (`astro dev` or `astro preview`, with a fake Web MIDI port); the firmware shots need the stock files in `firmware/`. The Workbench preview prepares `patchkit.wasm` and the module bundle at startup.
-The same flash against an emulated device at OS UPGRADE: `os_upgrade_rig.py ... --exec` runs `apps/web/tests/firmware-emulator.wasm.test.ts` (finding 75).
+The same flash against an emulated device at OS UPGRADE: `os_upgrade_rig.py ... --exec` runs `apps/web/tests/firmware-emulator.stock.test.ts` (finding 75).
 
 To test pages against a running emulator, `node tools/devtools/emu_live.mjs --device dn2 --run-dir DIR`
 starts a daemon, `apps/desktop/ui/preview/live.vite.config.ts` serves the pages over it

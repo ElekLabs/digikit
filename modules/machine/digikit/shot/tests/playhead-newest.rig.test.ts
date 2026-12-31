@@ -12,7 +12,7 @@ const TRACK = 5;
 /** The pool entry both notes play (the SMP word is the entry << 8). */
 const ENTRY = 5;
 const FRAMES = 200;
-const SAMPLE = readFileSync(path.join(import.meta.dirname, 'rig/ref/pcm-1-2.i16'));
+const SAMPLE = readFileSync(path.join(import.meta.dirname, 'dsp/ref/pcm-1-2.i16'));
 const I16 = new DataView(SAMPLE.buffer, SAMPLE.byteOffset, SAMPLE.byteLength);
 const PLANES = Array.from({ length: SAMPLE.byteLength / 2 }, (_, i) => I16.getInt16(2 * i, true));
 

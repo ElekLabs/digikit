@@ -3,7 +3,6 @@ use super::super::{
     bundle::digest,
     bundle::read,
     document::{Document, Emulator, problem},
-    dsp,
     export_card::{card_files, export_card},
     replace_card::{Replacement, replace_card},
     working::Places,
@@ -143,21 +142,4 @@ pub(crate) async fn workspace_card_digest(
 ) -> Result<String, String> {
     let handle = host.handle.clone();
     run(move || digest(&handle, &card)).await
-}
-
-/// Copy a DSP report folder into the workspace's working folder and return its name there (`dsp/<digest>`); Save copies it into the folder.
-#[tauri::command]
-pub(crate) async fn workspace_copy_dsp_report(
-    dirs: State<'_, StateDirs>,
-    root: PathBuf,
-    module: String,
-    source: dsp::ReportSource,
-) -> Result<String, String> {
-    let dirs = dirs.inner().clone();
-    run(move || {
-        let working = places(&dirs, &root)?.working;
-        working.create()?;
-        dsp::copy(working.root(), &module, &source)
-    })
-    .await
 }

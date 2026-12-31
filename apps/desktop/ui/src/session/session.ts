@@ -4,12 +4,7 @@
 // refuse. The read side (what the menus, the notice strip and the dialogs show) and the calls firmware makes of the workspace (the start, a new
 // firmware, the ticks, the file watcher, a reset) are here too. Everything is built from `deps`: no module-level state, so a test gives fakes.
 import { createEffect, createMemo, createSignal } from 'solid-js';
-import {
-  isEmpty,
-  type DspReportSource,
-  type QuitDecision,
-  type WorkspaceHost,
-} from '@digi/workbench-core/host/workspace.ts';
+import { isEmpty, type QuitDecision, type WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import { createCloseGuard } from '@digi/workbench-core/jobs/close-guard.ts';
 import type { JobLogger, JobsApp, JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
@@ -406,8 +401,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
       }
     },
     /** The DSP selection of the DSP page: a refusal or a failure reaches the page as an error. */
-    saveDsp: async (module: string, source?: DspReportSource) => {
-      const result = await submit(source ? { kind: 'dspReport', module, source } : { kind: 'dspModule', module });
+    saveDsp: async (module: string) => {
+      const result = await submit({ kind: 'dspModule', module });
       if (result.kind === 'refused' && result.why === 'invalid') throw new Error(result.reason);
       if (result.kind === 'failed')
         throw result.error instanceof Error ? result.error : new Error(String(result.error));

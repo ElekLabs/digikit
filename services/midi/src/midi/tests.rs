@@ -1,8 +1,12 @@
-use super::calls::{Row, ABSENT, UNKNOWN, WORKS};
+use super::actions::{actions, Action};
+use super::fire::run_actions;
+use super::list::{Row, ABSENT, UNKNOWN, WORKS};
 use super::*;
 use crate::fake::{control, FakeFirmware};
 use crate::mappings::{Mapping, ACTION, CC, MODULE, NOTE, NRPN, STOCK};
+use crate::receive::Receiver;
 use crate::route::{route, Hit};
+use crate::source::Sources;
 use crate::stock_call::{limits, Set};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::profiles;
@@ -71,7 +75,7 @@ fn module_knob(core: &FakeCore, midi: &Midi<FakeFirmware>) {
     midi.host.sets.borrow_mut().insert(300, Set::Sound);
 }
 
-fn actions(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
+fn live_turns(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
     let mappings = midi.host.mappings;
     let mut from = 0;
     std::iter::from_fn(|| {
@@ -84,7 +88,7 @@ fn actions(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
 }
 
 fn codes(midi: &Midi<FakeFirmware>) -> Vec<u32> {
-    actions(midi).iter().map(|&(code, _)| code).collect()
+    live_turns(midi).iter().map(|&(code, _)| code).collect()
 }
 
 fn rows(core: &FakeCore, midi: &mut Midi<FakeFirmware>) -> Vec<Row> {
@@ -295,7 +299,7 @@ fn a_module_knob_follows_the_machine_of_its_track() {
     // one pass sees the other machine, the next looks the code up
     midi.refresh(&core);
     midi.refresh(&core);
-    assert_eq!(actions(&midi), [(300, 16)]);
+    assert_eq!(live_turns(&midi), [(300, 16)]);
 }
 
 #[test]
@@ -462,10 +466,19 @@ fn action_of(source: u8, number: u16) -> Mapping {
 
 /// One message as the MIDI task takes it.
 fn send(core: &FakeCore, midi: &Midi<FakeFirmware>, message: [u8; 3]) -> bool {
-    let limits = limits(core.device_id()).unwrap();
-    midi.host
-        .calls
-        .run(midi.host.mappings, &control(message), &midi.host, limits)
+    Receiver {
+        sources: &Sources::new(),
+        word: midi.host.word,
+        mappings: midi.host.mappings,
+        calls: midi.host.calls,
+    }
+    .receive(message, &midi.host, limits(core.device_id()))
+}
+
+/// One UI pass: the owner's tick, then the actions.
+fn pass(core: &FakeCore, midi: &mut Midi<FakeFirmware>) {
+    midi.tick(core, tick_phase::EARLY);
+    run_actions(midi.host.mappings, core);
 }
 
 /// A service with the action of `source` and `number` live.
@@ -496,9 +509,9 @@ fn a_note_runs_its_action_once_a_tick_and_takes_only_its_own_release() {
     assert!(send(&core, &midi, [0x90, 60, 0]), "velocity 0 releases");
     assert!(!send(&core, &midi, [0x80, 60, 0]));
     assert!(send(&core, &midi, [0x90, 60, 100]));
-    midi.tick(&core, tick_phase::EARLY);
+    pass(&core, &mut midi);
     assert_eq!(core.fired(), [(ACT, 0, true), (ACT, 0, false)]);
-    midi.tick(&core, tick_phase::EARLY);
+    pass(&core, &mut midi);
     assert_eq!(core.fired().len(), 2, "asked once");
     assert!(send(&core, &midi, [0x80, 60, 0]));
     assert!(!midi.host.calls.busy());
@@ -549,6 +562,69 @@ fn a_service_loaded_anew_does_not_take_the_release_of_a_note_of_the_one_before()
     assert!(!send(&core, &new, [0x80, 60, 0]));
 }
 
+/// A module goes and another one is there: the slot is dead, then live again.
+fn reload(core: &FakeCore, midi: &mut Midi<FakeFirmware>) {
+    Provider::<FakeCore>::let_go(midi, core);
+    midi.refresh(core);
+}
+
+#[test]
+fn a_note_held_over_a_reload_does_not_take_the_release_of_a_note_of_the_firmware() {
+    let (core, mut midi) = with_action(NOTE << 4, 60);
+    assert!(send(&core, &midi, [0x90, 60, 100]));
+    Provider::<FakeCore>::let_go(&mut midi, &core);
+    assert!(!send(&core, &midi, [0x80, 60, 0]));
+    // a note that the firmware plays
+    assert!(!send(&core, &midi, [0x90, 60, 100]));
+    midi.refresh(&core);
+    assert!(!send(&core, &midi, [0x80, 60, 0]), "it would hang");
+}
+
+#[test]
+fn a_hit_is_dropped_when_its_mapping_dies_before_the_pass() {
+    for gone in 0..3 {
+        let (core, mut midi) = with_action(NOTE << 4, 60);
+        assert!(send(&core, &midi, [0x90, 60, 100]));
+        let row = rows(&core, &mut midi)[0];
+        match gone {
+            0 => midi.delete(&core, &row).unwrap(),
+            1 => {
+                let other = Mapping {
+                    number: 61,
+                    ..row.mapping
+                };
+                midi.change(&core, &row, &other).unwrap();
+                midi.refresh(&core);
+            }
+            _ => reload(&core, &mut midi),
+        }
+        pass(&core, &mut midi);
+        assert_eq!(core.fired(), [], "{gone}");
+    }
+}
+
+/// An action may call the service, so the pass of the owner runs none: the file runs them when the owner is free.
+#[test]
+fn the_tick_of_the_owner_runs_no_action() {
+    let (core, mut midi) = with_action(NOTE << 4, 60);
+    assert!(send(&core, &midi, [0x90, 60, 100]));
+    midi.tick(&core, tick_phase::EARLY);
+    assert_eq!(core.fired(), []);
+}
+
+#[test]
+fn a_source_that_cannot_be_used_is_refused_for_the_source() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    for (source, number) in [(CC << 4, 98), (CC << 4, 128), (NRPN << 4, 127)] {
+        let m = Mapping {
+            source,
+            number,
+            ..mapping(STOCK, 0)
+        };
+        assert_eq!(midi.add(&core, &m), Err(E_CONTRACT), "{number}");
+    }
+}
+
 #[test]
 fn the_same_note_on_two_channels_is_two_sources() {
     let (core, mut midi) = with_action(NOTE << 4, 60);
@@ -568,7 +644,7 @@ fn a_control_runs_its_action_when_it_goes_up() {
         for &value in values {
             assert!(send(&core, &midi, [0xb0, 80, value]));
         }
-        midi.tick(&core, tick_phase::EARLY);
+        pass(&core, &mut midi);
         core.fired().len() / 2
     };
     assert_eq!(runs(&[0, 63]), 0);
@@ -597,14 +673,15 @@ fn an_nrpn_sets_the_knob_with_its_fine_data_and_in_its_range() {
     };
     midi.add(&core, &m).unwrap();
     midi.refresh(&core);
-    let sources = crate::source::Sources::new();
-    let limits = limits(core.device_id()).unwrap();
+    let sources = Sources::new();
     let set = |message| {
-        let control = sources.read(message)?;
-        let taken = midi
-            .host
-            .calls
-            .run(midi.host.mappings, &control, &midi.host, limits);
+        let receiver = Receiver {
+            sources: &sources,
+            word: midi.host.word,
+            mappings: midi.host.mappings,
+            calls: midi.host.calls,
+        };
+        let taken = receiver.receive(message, &midi.host, limits(core.device_id()));
         taken.then(|| midi.host.received.borrow().last().unwrap().2)
     };
     assert_eq!((set([0xb0, 99, 1]), set([0xb0, 98, 20])), (None, None));
@@ -615,4 +692,30 @@ fn an_nrpn_sets_the_knob_with_its_fine_data_and_in_its_range() {
     // another number: the data goes to the firmware
     set([0xb0, 98, 21]);
     assert_eq!(set([0xb0, 6, 1]), None);
+}
+
+#[test]
+fn the_actions_of_the_core_are_listed_from_any_of_them_on() {
+    let core = core(profiles::DT2.id);
+    let rows: Vec<_> = (0..3)
+        .map(|item| {
+            let mut row = dkrt_abi::binding::ActionRow::EMPTY;
+            row.target = TargetId::new(7, item);
+            row.label[0] = b'a' + item as u8;
+            row
+        })
+        .collect();
+    core.set_actions(&rows);
+    let none = Action {
+        target: TargetId::new(0, 0),
+        label: [0; 24],
+        module: [0; 32],
+    };
+    let mut out = [none; 4];
+    assert_eq!(actions(&core, 1, &mut out), Ok(2));
+    assert_eq!(
+        (out[0].target, out[1].target.item.0, out[1].label[0]),
+        (TargetId::new(7, 1), 2, b'c')
+    );
+    assert_eq!(actions(&core, 0, &mut out[..1]), Ok(1));
 }

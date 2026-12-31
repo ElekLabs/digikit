@@ -104,29 +104,22 @@ int32_t dk_midi_learn_action(const void *action)
     return status;
 }
 
-uint32_t dk_shortcuts_revision(void)
-{
-    return midi_fake.action_revision;
-}
-
-int32_t dk_shortcuts_list(uint32_t first, void *out, uint32_t max)
+int32_t dk_midi_actions(uint32_t first, void *out, uint32_t max)
 {
     uint32_t n = 0;
     for (uint32_t i = first; i < midi_fake.actions && n < max; i++)
-        ((dk_shortcut_entry *)out)[n++] = midi_fake.action[i];
+        ((dk_midi_action *)out)[n++] = midi_fake.action[i];
     return (int32_t)n;
 }
 
 void midi_fake_action(uint32_t module, const char *module_name, uint32_t action, const char *label)
 {
-    dk_shortcut_entry *e = &midi_fake.action[midi_fake.actions++];
+    dk_midi_action *e = &midi_fake.action[midi_fake.actions++];
     memset(e, 0, sizeof *e);
-    e->size = sizeof *e;
-    e->module = module;
-    e->action = action;
+    e->id = (dk_param_id){module, action};
     dk_text_copy(e->label, sizeof e->label, label);
     dk_text_copy(e->module_name, sizeof e->module_name, module_name);
-    midi_fake.action_revision++;
+    midi_fake.revision++;
 }
 
 int32_t dk_midi_names(const void *mapping, void *out)
@@ -167,7 +160,7 @@ const mapping_page_effects midi_fake_effects = {
     .source = {.revision = dk_midi_revision, .list = dk_midi_list},
     .remove = dk_midi_delete,
     .learn = dk_midi_learn_start,
-    .actions = {.revision = dk_shortcuts_revision, .list = dk_shortcuts_list},
+    .actions = {.revision = dk_midi_revision, .list = dk_midi_actions},
     .learn_action = midi_fake_learn_action,
     .blocks = midi_fake_blocks,
 };
@@ -231,9 +224,10 @@ void midi_fake_action_mapping(uint32_t slot, uint32_t kind, uint32_t number, uin
 
 void midi_fake_sample_actions(void)
 {
-    midi_fake_action(100, "MANTRA PLAYER", 1, "NEXT MANTRA");
-    midi_fake_action(100, "MANTRA PLAYER", 2, "RANDOM MANTRA");
-    midi_fake_action(200, "TRACK MANAGER", 1, "NEXT TRACK");
+    /* the names as a module writes them: the screens show them in capitals */
+    midi_fake_action(100, "Mantra player", 1, "Next mantra");
+    midi_fake_action(100, "Mantra player", 2, "Random mantra");
+    midi_fake_action(200, "Track manager", 1, "Next track");
     midi_fake_action_mapping(8, DK_MIDI_NOTE, 60, 100, 2);
 }
 

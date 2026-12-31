@@ -97,6 +97,9 @@ static void a_write_names_what_the_page_saw(void)
     assert(midi_fake.seen.slot == 1 && midi_fake.seen.mapping.code == FAKE_DECAY);
     midi_fake.refuse = DK_E_EXISTS;
     assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_EXISTS);
+    /* the service's word for a source that no mapping can have */
+    midi_fake.refuse = DK_E_CONTRACT;
+    assert(change(m, 30).refusal == MAPPINGS_Refusal_REFUSAL_SOURCE);
 }
 
 static void learn_is_the_services(void)
@@ -115,6 +118,13 @@ static void learn_is_the_services(void)
     memset(&reply, 0, sizeof reply);
     assert(mappings_learn(0, &ask, &reply) == 0);
     assert(reply.saved && reply.number == 74 && reply.track == 3 && !strcmp(reply.name, "CUTOFF"));
+    assert(reply.target >> 5 == DK_MIDI_STOCK);
+    /* LEARN of an action: the page is told that it is one, which has no track */
+    midi_fake_sample_actions();
+    midi_fake.learn.mapping = midi_fake.row[8].mapping;
+    memset(&reply, 0, sizeof reply);
+    assert(mappings_learn(0, &ask, &reply) == 0);
+    assert(reply.target >> 5 == DK_MIDI_ACTION && !strcmp(reply.name, "RANDOM MANTRA"));
     static const mappings_LearnStopRequest stop;
     assert(mappings_learn_stop(0, &stop, &wrote) == 0 && midi_fake.stops == 1);
     midi_fake.refuse = DK_E_BUSY;

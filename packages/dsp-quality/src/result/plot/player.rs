@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Player {
     pub(crate) label: String,
+    /// What was done to the sound, such as a gain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) note: Option<String>,
     pub(crate) src: String,
 }
 
@@ -12,8 +15,14 @@ impl Player {
     pub(super) fn new(label: &str, samples: &[f32]) -> Self {
         Self {
             label: label.into(),
+            note: None,
             src: format!("data:audio/wav;base64,{}", base64(&wav16(samples))),
         }
+    }
+
+    pub(super) fn noted(mut self, note: &str) -> Self {
+        self.note = Some(note.into());
+        self
     }
 }
 

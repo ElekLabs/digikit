@@ -70,7 +70,10 @@ learn_shows learn_steps_show(learn_steps *s, const dk_midi_learn *state, uint32_
         dk_midi_target_kind(&state->mapping) == DK_MIDI_ACTION)
         say(out, 0, 2, action);
     else if (state->stage == DK_MIDI_LEARN_CONTROL)
-        say(out, &dk_screen_icon_move, 2, "MOVE A CONTROL");
+        /* a knob follows a control that moves; an action is mostly a key or a pad */
+        say(out, &dk_screen_icon_move, 2,
+            dk_midi_target_kind(&state->mapping) == DK_MIDI_ACTION ? "SEND A NOTE OR CC"
+                                                                   : "MOVE A CONTROL");
     else if (state->reason && age < RESULT_BLOCKS)
         say(out, &dk_screen_icon_warn, 0, mapping_refusal_text(mapping_refusal_of(state->reason)));
     else if (state->slot != DK_MIDI_NO_SLOT && age < RESULT_BLOCKS)

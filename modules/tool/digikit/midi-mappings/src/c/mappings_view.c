@@ -3,7 +3,6 @@
 
 #include <dk/core/time.h>
 #include <dk/platform/midi.h>
-#include <dk/platform/shortcuts.h>
 
 #include "learn_view.h"
 #include "mapping_fill.h"
@@ -25,7 +24,7 @@ static const mapping_page_effects effects = {
     .source = {.revision = dk_midi_revision, .list = dk_midi_list},
     .remove = dk_midi_delete,
     .learn = learn_view_start,
-    .actions = {.revision = dk_shortcuts_revision, .list = dk_shortcuts_list},
+    .actions = {.revision = dk_midi_revision, .list = dk_midi_actions},
     .learn_action = learn_view_start_action,
     .blocks = dk_time_blocks,
 };

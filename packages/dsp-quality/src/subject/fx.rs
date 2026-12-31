@@ -29,6 +29,8 @@ impl FxSubject {
             default,
             grid: (hi - lo) / 127.0,
             stepped: false,
+            unit: 1.0,
+            stock_tune: false,
         };
         let mut knobs: Vec<Knob> = module
             .knobs()?
@@ -109,7 +111,7 @@ impl Subject for FxSubject {
                     }
                 }
             }
-            let block = rig.block(&input, None, false)?;
+            let block = rig.block(&input)?;
             if let Some(why) = block.implicit_failure {
                 return Err(format!("{} block {k}: {why}", self.process));
             }

@@ -4,7 +4,7 @@
 #include "action_list.h"
 #include "mapping_info.h"
 
-#define MAPPING_TEXT_BYTES DK_SHORTCUT_MODULE_BYTES
+#define MAPPING_TEXT_BYTES DK_MIDI_MODULE_BYTES
 
 /* The group of a mapping in the list: for a knob its track from 0 (16 is the FX track); for an action the id of its module, which is no track number; or
  * MAPPING_GROUP_UNKNOWN for a record that cannot be used. The groups come in this order: tracks, FX, modules, unknown. */

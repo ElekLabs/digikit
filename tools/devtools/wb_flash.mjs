@@ -3,9 +3,9 @@
 //     wb [--port SUB | --emu [--run-dir DIR]] flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run]
 //                                                  [--modules ID,...] [--library DIR] [--format json|text]
 //
-// The flash is the patchkit flash (`dist/patchkit-tools/patchkit-tools flash`, packages/patchkit-tools/src/flash_cli.rs: the same preflight, the same dry run that writes nothing, the
-// system package written and activated after the restart). When it succeeds, the setup after the flash is the workbench's Provisioner over this device's session
-// (packages/workbench-core/src/firmware/flash-setup.ts): the services on the card replaced by this checkout's build, the edition's default modules (digikit/debug
+// The flash is the patchkit flash (`dist/patchkit-tools/patchkit-tools flash`, packages/patchkit-tools/src/flash_cli.rs: the same preflight, the same dry run that writes nothing). It does
+// not write the system package here (`--package-out`): the Provisioner writes it after the card files. When the flash succeeds, the setup after the flash is the workbench's Provisioner over this device's session
+// (packages/workbench-core/src/firmware/flash-setup.ts): the services and digikit's modules on the card replaced by this checkout's build, the package written, the edition's default modules (digikit/debug
 // among them) and `--modules` uploaded and verified, one restart, and then INFO and MODULES confirm the new boot and that the modules are loaded. The modules are
 // the ones packed from this checkout (`dist/modules/<device>/`: `mise run flash` packs them first; `--library DIR` overrides). A restore (`--restore`) and a
 // dry run stop after the flash: a stock image has no runtime to set up.
@@ -13,11 +13,15 @@
 //
 // A hook for the shared log check (PR 1304): print the device's log through it here when it is on main (`logCheck(session)`), not a copy of its code.
 import { spawnSync } from 'node:child_process';
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { resolveEdition } from '../../packages/workbench-core/src/edition/host-edition.ts';
 import { setupAfterFlash } from '../../packages/workbench-core/src/firmware/flash-setup.ts';
+import { PatchKit } from '../../packages/workbench-core/src/patch/patchkit-core.ts';
+import { readSystemPackage } from '../../packages/workbench-core/src/runtime/system-package-source.ts';
+import { readBootSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { supportsIn } from '../../packages/workbench-core/src/library/manifest.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
@@ -43,7 +47,22 @@ export function flashArgs(firmware, opts, target) {
   return args;
 }
 
-export async function flashCommand({ host, root, firmware, opts, fail, connectReady, emuSocket }) {
+/** The boot selection of the target before the flash; unknown where no runtime answers. */
+async function selectionBefore(peek) {
+  try {
+    const link = await peek();
+    try {
+      await link.session.probe((q) => link.session.info(q));
+      return await readBootSelection(link.session);
+    } finally {
+      await link.close();
+    }
+  } catch (e) {
+    return { kind: 'unknown', why: String(e?.message ?? e) };
+  }
+}
+
+export async function flashCommand({ host, root, firmware, opts, fail, connectReady, peek, emuSocket }) {
   if (!firmware)
     fail('usage: wb flash FIRMWARE [--set NAME] [--restore] [--dry-run] [--yes] [--modules ID,...] [--library DIR]');
   const patchkit = path.join(root, 'dist/patchkit-tools/patchkit-tools');
@@ -55,10 +74,21 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
     : opts.emu
       ? ['--emulator', await emuSocket()]
       : ['--port', await exactPort(host, opts.port, fail)];
-  const flashed = spawnSync(patchkit, flashArgs(firmware, opts, target), { cwd: root, stdio: 'inherit' });
-  if (flashed.error) fail(`cannot run ${patchkit}: ${flashed.error.message}`, 1);
-  if (flashed.status !== 0) return flashed.status ?? 1;
-  if (dry || opts.restore) return 0;
+  const setUp = !dry && !opts.restore;
+  const before = setUp ? await selectionBefore(peek) : undefined;
+  const dir = setUp ? mkdtempSync(path.join(tmpdir(), 'wb-flash-')) : undefined;
+  const packageFile = dir && path.join(dir, 'system.bin');
+  let envelope;
+  try {
+    const args = [...flashArgs(firmware, opts, target), ...(packageFile ? ['--package-out', packageFile] : [])];
+    const flashed = spawnSync(patchkit, args, { cwd: root, stdio: 'inherit' });
+    if (flashed.error) fail(`cannot run ${patchkit}: ${flashed.error.message}`, 1);
+    if (flashed.status !== 0) return flashed.status ?? 1;
+    if (!setUp) return 0;
+    if (existsSync(packageFile)) envelope = new Uint8Array(readFileSync(packageFile));
+  } finally {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
 
   const emit = (e) => console.log(opts.format === 'text' ? eventText(e) : JSON.stringify(e));
   const say = (text) => console.log(`flash: ${text}`);
@@ -78,6 +108,13 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
       ...new Set([...edition.defaultModules(device), ...(opts.modules ? opts.modules.split(',').filter(Boolean) : [])]),
     ];
     const library = await loadHostLibrary(host.library, device, needs);
+    const kit = envelope && (await PatchKit.create(new Uint8Array(await host.firmware.patchkitWasm()), '{}'));
+    const systemPackage =
+      kit &&
+      (await readSystemPackage(
+        async () => envelope.buffer,
+        async (input) => kit.systemPackagePlan(input),
+      ));
     say(`setting up ${device}: ${ids.join(', ') || 'no modules'}`);
     const result = await setupAfterFlash({
       session,
@@ -86,6 +123,8 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
       modules: library.modules,
       deps: hostInstallDeps(library, needs),
       reader: needs,
+      systemPackage,
+      before,
       limits: opts.emu ? { bootTimeoutMs: 600_000, loadedTimeoutMs: 120_000 } : {},
       emit,
       log: (entry) => say(`${entry.level === 'error' ? 'error: ' : ''}${entry.text}`),
@@ -93,15 +132,17 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
     });
     if (!result.ok) {
       console.error(`wb: flash setup failed at ${result.step}: ${result.message}`);
+      const again = result.step === 'setup' ? `flash ${firmware}` : 'transfer install ID... --restart';
       console.error(
-        `wb: the flash is done and the device is usable; fix the cause and run: wb ${opts.emu ? '--emu' : `--port ${opts.port}`} transfer install ID... --restart`,
+        `wb: the flash is done and the device is usable; fix the cause and run: wb ${opts.emu ? '--emu' : `--port ${opts.port}`} ${again}`,
       );
       // the link of this run is the bridge opened after the flash: restartDevice (restart-device.ts) restarts and waits over that same session and does not look the port up
       // again, and dkmidi opens its port once (packages/dkmidi/src/main.rs), so a port that came back under another name is not found by this run
       if (!opts.emu) console.error('wb: if the device re-enumerated during the setup, reconnect and run: wb info');
       return 1;
     }
-    const { info, loaded, confirmed, replacedServices } = result;
+    const { info, loaded, confirmed, replacedServices, lines } = result;
+    for (const line of lines) say(line);
     say(`runtime ${info.runtime}, image ${info.fw_id ?? 'unknown'}; services replaced: ${replacedServices.length}`);
     say(`loaded: ${loaded.join(', ') || 'none'}`);
     say(`confirmed: ${confirmed.map((id) => `${id} loaded`).join(', ') || 'no modules asked for'}`);

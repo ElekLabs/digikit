@@ -3,6 +3,9 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// `dk_midi_actions`: Lists the actions of the loaded modules, which a mapping can run, from the `first`th on, in module load order. `dk_midi_revision` changes when the list can be different.
+pub type DkMidiActionsFn = unsafe extern "C" fn(first: u32, out: *mut u8, max: u32) -> i32;
+
 /// `dk_midi_add`: Adds a MIDI mapping for all projects. When a mapping with the same channel, CC number, track and knob is there already, it stays as it is, with its range. No other mapping is changed.
 pub type DkMidiAddFn = unsafe extern "C" fn(mapping: *const u8) -> i32;
 
@@ -33,5 +36,5 @@ pub type DkMidiListFn = unsafe extern "C" fn(first: u32, out: *mut u8, max: u32)
 /// `dk_midi_names`: Gives the names of the firmware knob of a mapping, as the firmware shows them. The names are pointers to the firmware's own texts. For a knob of a module, ask `dk_param_info` with `param`.
 pub type DkMidiNamesFn = unsafe extern "C" fn(mapping: *const u8, out: *mut u8) -> i32;
 
-/// `dk_midi_revision`: Gives a number that changes when the list of mappings can be different.
+/// `dk_midi_revision`: Gives a number that changes when the list of mappings, or of actions, can be different.
 pub type DkMidiRevisionFn = unsafe extern "C" fn() -> u32;

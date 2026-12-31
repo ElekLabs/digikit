@@ -29,13 +29,13 @@ fn disarm_drops_what_was_caught() {
 }
 
 #[test]
-fn numbers_of_rpn_and_mode_messages_are_not_caught() {
+fn numbers_of_mode_messages_are_not_caught() {
     let word = ControlWord::new();
-    for number in [100, 101, 120, 123, 127] {
+    for number in [120, 123, 127] {
         word.arm(false);
         assert!(!word.catch(&control([0xb0, number, 0])), "{number}");
     }
-    for number in [0, 5, 7, 37, 39, 95, 102, 119] {
+    for number in [0, 5, 6, 7, 38, 95, 96, 97, 102, 119] {
         word.arm(false);
         assert!(word.catch(&control([0xb0, number, 0])), "{number}");
     }

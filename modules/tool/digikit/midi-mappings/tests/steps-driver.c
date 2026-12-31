@@ -103,7 +103,7 @@ int main(void)
     state.mapping.target = dk_midi_target(DK_MIDI_ACTION, 0);
     change(DK_MIDI_LEARN_CONTROL, 0, DK_MIDI_NO_SLOT);
     shows(70 * SECOND, 1, "NEXT MANTRA", 0, 2);
-    shows(71 * SECOND, 1, "MOVE A CONTROL", &dk_screen_icon_move, 2);
+    shows(71 * SECOND, 1, "SEND A NOTE OR CC", &dk_screen_icon_move, 2);
     state.mapping.number = 60;
     state.mapping.source = dk_midi_source(DK_MIDI_NOTE, 0);
     change(DK_MIDI_LEARN_KNOB, 0, 3);

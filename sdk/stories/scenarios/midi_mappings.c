@@ -13,6 +13,7 @@
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_text.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_refusal.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/action_list.c"
+#include "../../../modules/tool/digikit/midi-mappings/src/c/grouped_rows.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_info.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_list.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_rows.c"
@@ -233,6 +234,10 @@ static void mm_learn_full(const dk_canvas *c)
 {
     mm_learn(c, -1, DK_MIDI_LEARN_KNOB, DK_E_TABLE_FULL, DK_MIDI_NO_SLOT, 0, 1);
 }
+static void mm_learn_refused_source(const dk_canvas *c)
+{
+    mm_learn(c, -1, DK_MIDI_LEARN_KNOB, DK_E_CONTRACT, DK_MIDI_NO_SLOT, 0, 1);
+}
 static void mm_learn_end(const dk_canvas *c)
 {
     mm_learn(c, -1, DK_MIDI_LEARN_KNOB, 0, DK_MIDI_NO_SLOT, 3 * 1500, 0);
@@ -258,21 +263,25 @@ static const dk_story mm_stories[] = {
     {"mappings-keys-4-menu", mm_keys_menu, 0, "RIGHT, DOWN: DELETE", DK_STORY_SCREEN},
     {"mappings-keys-5-deleted", mm_keys_deleted, 0, "YES: deleted", DK_STORY_SCREEN},
     {"mappings-keys-6-func-no", mm_keys_func_no, 0, "FUNC + NO: deleted", DK_STORY_SCREEN},
-    {"mappings-list-sources", mm_sources, 0, "actions under their module: NRPN and note",
+    {"mappings-module-list-sources", mm_sources, 0, "actions under their module: NRPN and note",
      DK_STORY_SCREEN},
-    {"mappings-learn-actions", mm_actions, 0, "LEARN ACTION: the actions by module",
+    {"mappings-module-learn-actions", mm_actions, 0, "LEARN ACTION: the actions by module",
      DK_STORY_SCREEN},
-    {"mappings-learn-actions-next", mm_actions_next, 0, "an action with a source", DK_STORY_SCREEN},
-    {"mappings-learn-actions-empty", mm_actions_empty, 0, "no loaded module has an action",
+    {"mappings-module-learn-actions-next", mm_actions_next, 0, "an action with a source",
      DK_STORY_SCREEN},
-    {"mappings-learn-action-1", mm_learn_action_name, 0, "the name of the picked action",
+    {"mappings-module-learn-actions-empty", mm_actions_empty, 0, "no loaded module has an action",
      DK_STORY_SCREEN},
-    {"mappings-learn-action-2", mm_learn_action_control, 0, "then the control", DK_STORY_SCREEN},
-    {"mappings-learn-action-3", mm_learn_action_saved, 0, "saved", DK_STORY_SCREEN},
+    {"mappings-module-learn-action-1", mm_learn_action_name, 0, "the name of the picked action",
+     DK_STORY_SCREEN},
+    {"mappings-module-learn-action-2", mm_learn_action_control, 0, "then the control",
+     DK_STORY_SCREEN},
+    {"mappings-module-learn-action-3", mm_learn_action_saved, 0, "saved", DK_STORY_SCREEN},
     {"mappings-learn-1", mm_learn_knob, 0, "LEARN waits for a knob", DK_STORY_SCREEN},
     {"mappings-learn-3", mm_learn_control, 0, "LEARN waits for a control", DK_STORY_SCREEN},
     {"mappings-learn-4-saved", mm_learn_saved, 0, "saved", DK_STORY_SCREEN},
     {"mappings-learn-refused", mm_learn_refused, 0, "a knob that cannot be mapped",
+     DK_STORY_SCREEN},
+    {"mappings-learn-refused-source", mm_learn_refused_source, 0, "a control that cannot be mapped",
      DK_STORY_SCREEN},
     {"mappings-learn-full", mm_learn_full, 0, "no room for another mapping", DK_STORY_SCREEN},
     {"mappings-learn-end-hint", mm_learn_end, 0, "where NO cannot blink: how to end LEARN",

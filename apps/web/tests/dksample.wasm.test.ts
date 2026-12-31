@@ -1,15 +1,10 @@
-// The WAV converter and the +Drive content hash (dksample.wasm, packages/dksample) and what the upload does with a file. Skips when dksample.wasm is not built
-// (`mise run wasm:patchkit` builds it).
+// The WAV converter and the +Drive content hash (dksample.wasm, packages/dksample) and what the upload does with a file.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Sample, isNative, prepareSlot, prepareUpload } from '@digi/dk-session/dksample';
 import { test } from 'vitest';
-import { readBytes } from './support/patchkit-env.ts';
+import { builtWasm, readBytes } from './support/patchkit-env.ts';
 
-const wasm = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'public/dksample.wasm');
-const skip = !existsSync(wasm);
+const wasm = builtWasm('dksample.wasm');
 
 /** A WAV: `bits` integer PCM (or 32-bit float with `float`), `ch` channels, `rate` Hz; sample i of channel c is `f(i, c)` in -1..1. */
 const wav = ({
@@ -56,7 +51,7 @@ const wav = ({
 };
 const sample = async () => Sample.create(readBytes(wasm));
 
-test.skipIf(skip)('the native file: header, big-endian PCM, trailer of zeros', async () => {
+test('the native file: header, big-endian PCM, trailer of zeros', async () => {
   const s = await sample();
   const c = s.convert(wav({ frames: 100 }));
   assert.equal(c.file.length, 0x40 + 200 + 16);
@@ -71,7 +66,7 @@ test.skipIf(skip)('the native file: header, big-endian PCM, trailer of zeros', a
   assert.deepEqual(c.info, { srcRate: 48000, channels: 1, srcFrames: 100, frames: 100, dataLen: 200 });
 });
 
-test.skipIf(skip)('stereo is interleaved and flagged; other widths and floats convert', async () => {
+test('stereo is interleaved and flagged; other widths and floats convert', async () => {
   const s = await sample();
   const st = s.convert(wav({ ch: 2, frames: 50, f: (_i: number, c: number) => (c ? 0.25 : -0.25) }));
   assert.equal(st.file[1], 1);
@@ -84,21 +79,21 @@ test.skipIf(skip)('stereo is interleaved and flagged; other widths and floats co
   }
 });
 
-test.skipIf(skip)('a 44.1 kHz WAV is resampled to 48 kHz', async () => {
+test('a 44.1 kHz WAV is resampled to 48 kHz', async () => {
   const s = await sample();
   const c = s.convert(wav({ rate: 44100, frames: 4410 }));
   assert.equal(c.info.frames, 4800);
   assert.equal(new DataView(c.file.buffer).getUint32(8), 48000);
 });
 
-test.skipIf(skip)('three channels and a broken file are refused', async () => {
+test('three channels and a broken file are refused', async () => {
   const s = await sample();
   assert.throws(() => s.convert(wav({ ch: 3 })), /not a usable WAV/);
   assert.throws(() => s.convert(Uint8Array.from(Buffer.from('RIFFxxxxWAVE'))), /not a usable WAV/);
   assert.throws(() => s.convert(new Uint8Array(0)), /not a usable WAV/);
 });
 
-test.skipIf(skip)("the content hash is the firmware's: the empty file and a card vector", async () => {
+test("the content hash is the firmware's: the empty file and a card vector", async () => {
   const s = await sample();
   assert.equal(s.hash(new Uint8Array(0)), 0x43fa243b); // hash of nothing, |1 (finding 44)
   assert.equal(s.hash(new Uint8Array(16)) & 1, 1);
@@ -106,7 +101,7 @@ test.skipIf(skip)("the content hash is the firmware's: the empty file and a card
   assert.notEqual(s.hash(Uint8Array.of(1, 2, 3)), s.hash(Uint8Array.of(1, 2, 4)));
 });
 
-test.skipIf(skip)('prepareUpload: a WAV is converted, a native file and any other file pass', async () => {
+test('prepareUpload: a WAV is converted, a native file and any other file pass', async () => {
   const s = await sample();
   const w = prepareUpload(s, 'Kick.WAV', wav({ frames: 10 }));
   assert.deepEqual([w.kind, w.name, w.bytes.length], ['converted', 'Kick', 0x40 + 20]);
@@ -127,7 +122,7 @@ test.skipIf(skip)('prepareUpload: a WAV is converted, a native file and any othe
   assert.equal(p.stored, t);
 });
 
-test.skipIf(skip)('a WAV becomes a slot image: header, mono big-endian samples, refused over the maximum', async () => {
+test('a WAV becomes a slot image: header, mono big-endian samples, refused over the maximum', async () => {
   const s = await sample();
   const format = { rate: 48000, channels: 1, bits: 16, byteOrder: 'big' as const, bytesMax: 0x7ffc0 };
   const p = prepareSlot(s, 'My Kick.wav', wav({ frames: 100 }), format);

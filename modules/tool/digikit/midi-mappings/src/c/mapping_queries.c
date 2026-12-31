@@ -1,16 +1,14 @@
-/* The handlers of the queries in workbench/midi_mappings.proto. They hold no state and no rule: the mappings and LEARN are the midi service's, the names and the state of
- * a mapping are those of the page on the device (mapping_info), and so are the reasons of a refusal (mapping_refusal). All run in the UI task. */
+/* The handlers of the queries of the list in workbench/midi_mappings.proto: List, Change and Delete. They hold no state and no rule: the mappings are the midi
+ * service's, the names and the state of a mapping are those of the page on the device (mapping_info), and so are the reasons of a refusal (mapping_refusal). All run in
+ * the UI task. */
 #include <dk/core/module.h>
 #include <dk/core/status.h>
-#include <dk/core/text.h>
 #include <dk/platform/midi.h>
-#include <dk/platform/shortcuts.h>
 
-#include "learn_view.h"
-#include "mappings_view.h"
 #include "mapping_info.h"
 #include "mapping_list.h"
 #include "mapping_refusal.h"
+#include "query_names.h"
 #include "workbench_queries.h"
 
 /* a page is what the reply's array holds */
@@ -32,25 +30,9 @@ _Static_assert((int)MAPPING_REFUSAL_NONE == MAPPINGS_Refusal_REFUSAL_NONE &&
                    (int)MAPPING_REFUSAL_UPDATE_DIGIKIT == MAPPINGS_Refusal_REFUSAL_UPDATE_DIGIKIT &&
                    (int)MAPPING_REFUSAL_NOT_SAVED == MAPPINGS_Refusal_REFUSAL_NOT_SAVED &&
                    (int)MAPPING_REFUSAL_CHANGED == MAPPINGS_Refusal_REFUSAL_CHANGED &&
-                   (int)MAPPING_REFUSAL_EXISTS == MAPPINGS_Refusal_REFUSAL_EXISTS,
+                   (int)MAPPING_REFUSAL_EXISTS == MAPPINGS_Refusal_REFUSAL_EXISTS &&
+                   (int)MAPPING_REFUSAL_SOURCE == MAPPINGS_Refusal_REFUSAL_SOURCE,
                "mapping_refusal follows the enum Refusal");
-_Static_assert(DK_MIDI_LEARN_OFF == MAPPINGS_Stage_STAGE_OFF &&
-                   DK_MIDI_LEARN_KNOB == MAPPINGS_Stage_STAGE_KNOB &&
-                   DK_MIDI_LEARN_CONTROL == MAPPINGS_Stage_STAGE_CONTROL,
-               "the stages of LEARN follow the enum Stage");
-
-/* The actions, read anew for each query that names one: a scratch list, not a state. */
-static const action_source actions_source = {.revision = dk_shortcuts_revision,
-                                             .list = dk_shortcuts_list};
-static action_list actions;
-
-/* A name into a text field of a reply; returns its length. */
-static uint32_t text(char *out, uint32_t capacity, const char *name)
-{
-    dk_text_copy(out, capacity, name);
-    return dk_text_len(out);
-}
-
 static void record_of(const dk_midi_mapping *m, mappings_Record *out)
 {
     out->source = m->source;
@@ -89,21 +71,21 @@ int32_t mappings_list(dk_module_ctx *ctx, const mappings_ListRequest *request,
     if (n < 0)
         return n;
     const uint32_t count = n > (int32_t)PAGE ? PAGE : (uint32_t)n;
-    action_list_open(&actions, &actions_source);
+    const action_list *actions = query_actions();
     for (uint32_t i = 0; i < count; i++) {
         const dk_midi_mapping *m = &rows[i].mapping;
         mappings_Mapping *out = &reply->mappings[i];
         mapping_info info;
-        mapping_info_read(&rows[i], &actions, &info);
+        mapping_info_read(&rows[i], actions, &info);
         if (dk_midi_target_kind(m) == DK_MIDI_ACTION) {
-            const char *module = action_list_module(&actions, m->param.module);
+            const char *module = action_list_module(actions, m->param.module);
             if (module)
-                out->module_len = text(out->module, sizeof out->module, module);
+                out->module_len = query_text(out->module, sizeof out->module, module);
         }
         out->slot = rows[i].slot;
         out->has_record = 1;
         record_of(m, &out->record);
-        out->name_len = text(out->name, sizeof out->name, info.name);
+        out->name_len = query_text(out->name, sizeof out->name, info.name);
         out->state = (int32_t)info.state;
     }
     reply->mappings_count = count;
@@ -138,47 +120,5 @@ int32_t mappings_delete(dk_module_ctx *ctx, const mappings_DeleteRequest *reques
         return DK_E_RANGE;
     const dk_midi_row seen = seen_of(request->slot, &request->seen);
     reply->refusal = (int32_t)mapping_refusal_of(dk_midi_delete(&seen));
-    return 0;
-}
-
-int32_t mappings_learn_start(dk_module_ctx *ctx, const mappings_LearnStartRequest *request,
-                             mappings_WriteReply *reply)
-{
-    (void)ctx;
-    (void)request;
-    reply->refusal = (int32_t)mapping_refusal_of(mappings_view_learn());
-    return 0;
-}
-
-int32_t mappings_learn_stop(dk_module_ctx *ctx, const mappings_LearnStopRequest *request,
-                            mappings_WriteReply *reply)
-{
-    (void)ctx;
-    (void)request;
-    reply->refusal = (int32_t)mapping_refusal_of(learn_view_stop());
-    return 0;
-}
-
-int32_t mappings_learn(dk_module_ctx *ctx, const mappings_LearnRequest *request,
-                       mappings_LearnReply *reply)
-{
-    (void)ctx;
-    (void)request;
-    dk_midi_learn state;
-    const int32_t r = dk_midi_learn_state(&state);
-    if (r != 0)
-        return r;
-    reply->stage = state.stage;
-    reply->refusal = (int32_t)mapping_refusal_of(state.reason);
-    reply->saved = state.slot != DK_MIDI_NO_SLOT;
-    reply->number = state.mapping.number;
-    reply->source = state.mapping.source;
-    reply->track = dk_midi_track(&state.mapping);
-    if (dk_midi_target_kind(&state.mapping) != 0) {
-        mapping_info info;
-        action_list_open(&actions, &actions_source);
-        mapping_info_name(&state.mapping, &actions, &info);
-        reply->name_len = text(reply->name, sizeof reply->name, info.name);
-    }
     return 0;
 }

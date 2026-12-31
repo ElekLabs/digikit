@@ -21,6 +21,7 @@
 #define MAPPINGS_Refusal_REFUSAL_NOT_SAVED 9
 #define MAPPINGS_Refusal_REFUSAL_CHANGED 10
 #define MAPPINGS_Refusal_REFUSAL_EXISTS 11
+#define MAPPINGS_Refusal_REFUSAL_SOURCE 12
 
 #define MAPPINGS_Stage_STAGE_OFF 0
 #define MAPPINGS_Stage_STAGE_KNOB 1
@@ -103,7 +104,7 @@ typedef struct {
 } mappings_LearnRequest;
 
 /* LearnReply */
-#define mappings_LearnReply_MAX_SIZE 75u
+#define mappings_LearnReply_MAX_SIZE 81u
 typedef struct {
     int32_t stage;
     int32_t refusal;
@@ -113,6 +114,7 @@ typedef struct {
     uint32_t name_len;
     uint32_t track;
     uint32_t source;
+    uint32_t target;
 } mappings_LearnReply;
 
 /* WriteReply */

@@ -59,6 +59,8 @@ enum Refusal {
   REFUSAL_CHANGED = 10;
   // Another mapping has this control and knob.
   REFUSAL_EXISTS = 11;
+  // No mapping can have this control.
+  REFUSAL_SOURCE = 12;
 }
 
 enum Stage {
@@ -144,6 +146,8 @@ message LearnReply {
   uint32 track = 6;
   // The source of that control, as Record.source.
   uint32 source = 7;
+  // What is selected or was last saved, as Record.target; 0 when there is nothing.
+  uint32 target = 8;
 }
 
 message WriteReply {

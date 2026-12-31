@@ -80,7 +80,7 @@ describe('the MIDI mappings page', () => {
     expect(device.mapping(0)).toBeDefined();
   });
 
-  it('says that the control sets the knob already', async () => {
+  it('says that the mapping exists already', async () => {
     const device = new SampleDevice([...sampleMappings, { ...sampleMappings[0]!, slot: 8, number: 20 }]);
     const host = open(device);
     await vi.waitFor(() => expect(rows(host)).toHaveLength(9));
@@ -88,7 +88,7 @@ describe('the MIDI mappings page', () => {
     button(edited(), 'Edit')!.click();
     type(edited(), 'number', 74);
     edited()!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    await vi.waitFor(() => expect(form(host)?.textContent).toContain('This control already sets this knob.'));
+    await vi.waitFor(() => expect(form(host)?.textContent).toContain('This mapping exists already.'));
     expect(device.mapping(8)).toMatchObject({ number: 20 });
   });
 
@@ -121,6 +121,10 @@ describe('the MIDI mappings page', () => {
     device.learn = { ...device.learn, stage: Stage.CONTROL, name: 'FILTER FREQUENCY' };
     await vi.waitFor(() => expect(host.textContent).toContain('Step 2 of 2'), { timeout: 5000 });
     expect(host.textContent).toContain('FILTER FREQUENCY, Track 1');
+    // an action has no knob and no track, and a key or a pad starts it
+    device.learn = { ...device.learn, name: 'MANTRA PAGE', target: 0x60, track: 0 };
+    await vi.waitFor(() => expect(host.textContent).toContain('Step 2 of 2: send a note or CC. Action: MANTRA PAGE.'), { timeout: 5000 });
+    expect(host.querySelector('[role=status]')!.textContent).not.toContain('Track 1');
     button(host, 'Stop')!.click();
     await vi.waitFor(() => expect(device.learn.stage).toBe(Stage.OFF));
   });

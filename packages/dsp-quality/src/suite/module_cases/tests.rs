@@ -14,7 +14,7 @@ fn of(name: &str, status: Status) -> (String, TestResult) {
 
 #[test]
 fn only_a_check_of_the_baseline_may_stay_unjudged() {
-    let passed = |results| ModuleCases { results }.passed();
+    let passed = |results| ModuleCases::of(results).passed();
     let mut check = of("check", Status::NotJudged);
     check.1.needs_baseline = true;
     assert!(passed(vec![of("a", Status::Pass), check]));

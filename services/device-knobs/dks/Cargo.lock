@@ -19,6 +19,14 @@ name = "dkrt-sdk"
 version = "0.1.0"
 
 [[package]]
+name = "dkrt-svc-device-knob-rows"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-svc-rows",
+]
+
+[[package]]
 name = "dkrt-svc-device-knobs"
 version = "0.1.0"
 dependencies = [
@@ -32,9 +40,9 @@ name = "dkrt-svc-device-knobs-dks"
 version = "0.1.0"
 dependencies = [
  "dkrt-sdk",
+ "dkrt-svc-device-knob-rows",
  "dkrt-svc-device-knobs",
  "dkrt-svc-rt",
- "dkrt-svc-device-knob-rows",
 ]
 
 [[package]]
@@ -52,12 +60,4 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
-]
-
-[[package]]
-name = "dkrt-svc-device-knob-rows"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-svc-rows",
 ]

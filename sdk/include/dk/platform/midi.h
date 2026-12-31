@@ -9,9 +9,11 @@
 
 #include <dk/platform/parameters.h>
 #include <dk/shared/handles.h>
+#include <dk/shared/limits.h>
 #include <stdint.h>
 
-/** The kind of a source: a control change. The numbers 6, 38 and 96 to 99 are parts of an NRPN and are no sources. */
+/** The kind of a source: a control change. The numbers 98 to 101 choose an NRPN or an RPN and are no sources. The numbers 6, 38, 96 and 97 are the data of that
+ * number, and sources while none is chosen on the channel. */
 #define DK_MIDI_CC 1
 /** The kind of a source: an NRPN. `number` is the NRPN number, MSB times 128 plus LSB. */
 #define DK_MIDI_NRPN 2
@@ -35,6 +37,8 @@
 #define DK_MIDI_LEARN_KNOB 1
 /** `dk_midi_learn::stage`: LEARN waits for a control of the MIDI controller. */
 #define DK_MIDI_LEARN_CONTROL 2
+/** The number of bytes of `dk_midi_action::module_name`, with its NUL. */
+#define DK_MIDI_MODULE_BYTES 32
 /** `dk_midi_learn::slot` when the last control did not save a mapping. */
 #define DK_MIDI_NO_SLOT 0xffu
 
@@ -48,6 +52,14 @@ struct dk_midi_mapping {
     uint16_t code;     /**< the firmware's code of a stock knob; 0 for a knob of a module */
     dk_param_id param; /**< the knob of a module; for a stock knob 0, or the value from the list */
 };
+
+/** One action of a loaded module, as `dk_midi_actions` gives it. */
+typedef struct dk_midi_action {
+    dk_param_id id;                    /**< what `dk_midi_mapping::param` of the action holds */
+    char label[DK_ACTION_LABEL_BYTES]; /**< the label of the action, ended by NUL */
+    char module_name
+        [DK_MIDI_MODULE_BYTES]; /**< the name of the module, or its `<author>/<name>` id when its file has none, ended by NUL */
+} dk_midi_action;
 
 /** One used slot, as `dk_midi_list` gives it. */
 struct dk_midi_row {
@@ -80,6 +92,7 @@ typedef struct dk_midi_knob_names {
 } dk_midi_knob_names;
 
 _Static_assert(sizeof(dk_midi_learn) == 28, "dk_midi_learn layout");
+_Static_assert(sizeof(dk_midi_action) == 64, "dk_midi_action layout");
 _Static_assert(sizeof(dk_midi_knob_names) == 3 * sizeof(char *), "dk_midi_knob_names layout");
 _Static_assert(sizeof(dk_midi_mapping) == 16, "dk_midi_mapping layout");
 _Static_assert(sizeof(dk_midi_row) == 20, "dk_midi_row layout");

@@ -56,7 +56,7 @@ pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i3
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 264] = [
+pub const IMPORT_NAMES: [&str; 265] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -307,6 +307,7 @@ pub const IMPORT_NAMES: [&str; 264] = [
     "dk_param_receive",
     "dk_device_knobs_first",
     "dk_device_knobs_live_kit",
+    "dk_midi_actions",
     "dk_midi_add",
     "dk_midi_change",
     "dk_midi_delete",
@@ -487,7 +488,7 @@ pub const BUILTIN_NAMES: [&str; 159] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 57] = [
+pub const PROVIDED: [(&str, &str); 58] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -531,6 +532,7 @@ pub const PROVIDED: [(&str, &str); 57] = [
     ("shortcuts", "dk_shortcuts_check"),
     ("device-knobs", "dk_device_knobs_first"),
     ("device-knobs", "dk_device_knobs_live_kit"),
+    ("midi", "dk_midi_actions"),
     ("midi", "dk_midi_add"),
     ("midi", "dk_midi_change"),
     ("midi", "dk_midi_delete"),

@@ -69,13 +69,15 @@ export function planProvision(rows: readonly TransferRow[], ids: readonly string
 
 /** The sentence that asks the user's OK. */
 export const provisionText = (needed: readonly ProvisionNeed[]) =>
-  `Workbench will install ${needed.map((n) => n.id).join(', ')} and restart the device.`;
+  `Install ${needed.map((n) => n.id).join(', ')} and restart the device.`;
 
 /** Installs what the plan lists, adds it to the boot selection with a restart, and checks that all of `ids` are current and loaded afterwards. */
 export async function provision(
   port: ProvisionPort,
   ids: readonly string[],
   needed: readonly ProvisionNeed[],
+  /** Ends it between two steps; a step that goes on ends by itself. */
+  signal?: AbortSignal,
 ): Promise<void> {
   const upload = needed.filter((n) => n.why !== 'not loaded').map((n) => n.id);
   if (upload.length) {
@@ -84,6 +86,7 @@ export async function provision(
     if (refused.length) throw new Error(`The service check refused ${refused.map((r) => r.module).join(', ')}.`);
     requireInstalled(result);
   }
+  signal?.throwIfAborted();
   const result = await port.addToBootSelection(needed.map((n) => n.path));
   if (result.failed.length) throw new Error(bootSelectionText(result));
   const after = planProvision(await port.rows(), ids);

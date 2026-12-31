@@ -1,12 +1,17 @@
 //! [`Sources`]: a MIDI message in; the control of a controller that it moves and its value out ([`Control`]). One reader for each kind of source: [`cc`], [`note`]
 //! and [`nrpn`]. Everything after this file (the routes, LEARN, the presses of an action) sees a `Control` only. It belongs to the MIDI task.
-use crate::mappings::{CC, NOTE, NRPN};
-
 mod cc;
 mod note;
 mod nrpn;
 
+use nrpn::Data;
 pub use nrpn::Nrpn;
+
+/// The kind of a source, the high nibble of `Mapping::source`: an empty slot, a control change, an NRPN, a note.
+pub const EMPTY: u8 = 0;
+pub const CC: u8 = 1;
+pub const NRPN: u8 = 2;
+pub const NOTE: u8 = 3;
 
 /// The value of a control.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,14 +37,14 @@ pub struct Control {
 /// Whether a mapping can have `number` as a source of the kind `kind`.
 pub fn number_fits(kind: u8, number: u16) -> bool {
     match kind {
-        CC => number <= 127 && !nrpn::is_part(number as u8),
+        CC => number <= 127 && !nrpn::is_selector(number as u8),
         NOTE => number <= 127,
         NRPN => nrpn::is_number(number),
         _ => false,
     }
 }
 
-/// What the MIDI task keeps of the messages before: the NRPN of each channel.
+/// What the MIDI task keeps of the messages before: the parameter number that is chosen on each channel.
 #[derive(Default)]
 pub struct Sources {
     nrpn: Nrpn,
@@ -50,7 +55,7 @@ impl Sources {
         Sources { nrpn: Nrpn::new() }
     }
 
-    /// `None` for a message that moves no control: it is no control change or note, or it is a part of an NRPN that only names the number.
+    /// `None` for a message that moves no control: it is no control change or note, it chooses a parameter number, or it is data that names no NRPN of ours.
     #[inline]
     pub fn read(&self, message: [u8; 3]) -> Option<Control> {
         let [status, first, second] = message;
@@ -58,8 +63,7 @@ impl Sources {
         let (kind, (number, value)) = match status >> 4 {
             0x8 => (NOTE, note::read(false, first, second)),
             0x9 => (NOTE, note::read(true, first, second)),
-            0xb if nrpn::is_part(first) => (NRPN, self.nrpn.read(channel, first, second)?),
-            0xb => (CC, cc::read(first, second)),
+            0xb => self.control_change(channel, first, second)?,
             _ => return None,
         };
         Some(Control {
@@ -67,6 +71,35 @@ impl Sources {
             number,
             value,
         })
+    }
+
+    #[inline]
+    fn control_change(&self, channel: u8, number: u8, value: u8) -> Option<(u8, (u16, Value))> {
+        if nrpn::is_selector(number) {
+            self.nrpn.select(channel, number, value);
+            return None;
+        }
+        if nrpn::is_data(number) {
+            match self.nrpn.data(channel, number, value) {
+                Data::Nrpn(number, value) => return Some((NRPN, (number, value))),
+                Data::Other => return None,
+                Data::Control => {}
+            }
+        }
+        self.nrpn.release(channel);
+        Some((CC, cc::read(number, value)))
+    }
+
+    /// LEARN took `control`. Of an NRPN, the data that follows it belongs to it: the firmware does not get it ([`keeps`](Sources::keeps)).
+    pub fn keep(&self, control: &Control) {
+        if control.kind() == NRPN {
+            self.nrpn.keep(control.source & 0xf);
+        }
+    }
+
+    /// Whether `control` is data of an NRPN that [`keep`](Sources::keep) took, with no other control change of its channel since.
+    pub fn keeps(&self, control: &Control) -> bool {
+        control.kind() == NRPN && self.nrpn.keeps(control.source & 0xf)
     }
 }
 

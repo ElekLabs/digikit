@@ -5,11 +5,11 @@ mod captured;
 mod conformance;
 mod declare;
 mod find;
-mod fixed_play;
 mod module_cases;
 mod module_run;
 mod own_cases;
 mod page;
+mod recorded_cases;
 mod stamp;
 
 use std::{
@@ -29,8 +29,9 @@ use crate::{
 pub use captured::write_captured;
 pub use declare::{Declaration, declare, stock};
 pub use find::source_digest;
-pub use module_cases::{ModuleCases, run_cases};
+pub use module_cases::{ModuleCases, Pinned, run_cases};
 pub use page::report_page;
+pub use recorded_cases::judge_cases;
 
 /// How a run is made.
 #[derive(Clone, Copy, Debug)]

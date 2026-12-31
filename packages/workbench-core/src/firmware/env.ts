@@ -79,7 +79,11 @@ export interface FirmwareEnv {
       device: string,
       ids: string[],
       progress: (p: DefaultProgress) => void,
-      opts?: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> },
+      opts?: {
+        signal?: AbortSignal;
+        stillBooting?: () => boolean | Promise<boolean>;
+        warn?: (text: string) => void;
+      },
     ): Promise<string[]>;
   };
 }

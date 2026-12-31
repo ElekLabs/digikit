@@ -28,7 +28,7 @@ path = "build/pluck-cf.dko.json"
 sources = ["src/module.c"]
 place = "cf.expansion"
 
-# tests/rig/equiv-note.toml pins the two-note DSP output on the rig for each device.
+# tests/dsp/pluck.dsp.ts pins the two-note DSP output on the rig for each device.
 [[object]]
 path = "build/pluck-dsp.dko.json"
 sources = ["src/dsp/pluck.s"]

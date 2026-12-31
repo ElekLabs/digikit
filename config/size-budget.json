@@ -50,8 +50,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/midi": {
-      "limit": 20480,
-      "reason": "2026-12-31: NRPN and note sources, actions as targets and LEARN of an action add about 3 KB; the service is loaded only while a module needs it"
+      "limit": 21504,
+      "reason": "2026-12-31: NRPN and note sources, actions as targets, their list and LEARN of an action add about 4 KB to the file; the service is loaded only while a module needs it"
     },
     "service/project": {
       "limit": 97280,
