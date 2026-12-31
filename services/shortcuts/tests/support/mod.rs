@@ -6,7 +6,9 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::{name_hash, Status};
+use dkrt_abi::shared::Shared;
 use dkrt_sdk::module_owner::ModuleOwner;
+use dkrt_svc_shortcuts::chords::KeyMode;
 use dkrt_svc_shortcuts::module_calls::{CaptureResult, Entry, CAPTURE_CLASH, CAPTURE_INACTIVE};
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
@@ -31,6 +33,9 @@ thread_local! {
     /// The page core/ui answers with now (a test thread has its own), and how many times it was asked.
     static TOP: Cell<Option<TopPage>> = const { Cell::new(None) };
     static ASKED: Cell<u32> = const { Cell::new(0) };
+    /// Whether the firmware's main page is on top (`KeyRoutine::main_page`), and the mode's cell of this test thread.
+    static MAIN_PAGE: Cell<bool> = const { Cell::new(true) };
+    static MODE: &'static Shared<KeyMode> = Box::leak(Box::new(Shared::new(KeyMode::new())));
 }
 
 impl FakeRoutine {
@@ -38,6 +43,11 @@ impl FakeRoutine {
     pub fn answer(page: Option<TopPage>) {
         TOP.set(page);
         ASKED.set(0);
+    }
+
+    /// A menu, a popup or a question is over the main page (`false`), or nothing is (`true`, the start).
+    pub fn show_main_page(on_top: bool) {
+        MAIN_PAGE.set(on_top);
     }
 
     /// How many times the service asked core/ui since `answer`.
@@ -54,6 +64,14 @@ impl KeyRoutine for FakeRoutine {
     fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
         ASKED.set(ASKED.get() + 1);
         TOP.get()
+    }
+
+    fn main_page<C: CoreApi>(_core: &C) -> bool {
+        MAIN_PAGE.get()
+    }
+
+    fn mode() -> &'static Shared<KeyMode> {
+        MODE.with(|m| *m)
     }
 }
 

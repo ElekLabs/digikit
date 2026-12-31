@@ -1,7 +1,7 @@
 [module]
 id = "core/services/shortcuts"
-# the version the file provides (PROVIDES), on the scale of the imports' `since`: the dk_shortcuts_* calls are since 0.13.2, dk_shortcuts_check since 0.13.3
-version = "0.13.4"
+# the version the file provides (PROVIDES), on the scale of the imports' `since`: the dk_shortcuts_* calls are since 0.13.2, dk_shortcuts_check since 0.13.3, the key mode since 0.13.5
+version = "0.13.5"
 name = "shortcuts service"
 category = "core"
 role = "service"
@@ -50,4 +50,10 @@ rows = 1
 path = "build/shortcuts.dko.json"
 sources = ["Cargo.toml"]
 place = "cf.expansion"
+
+[object.externs]
+# The Brain (its view stack) and the two classes that say the firmware's main page is on top (a mode takes keys only then).
+shortcuts_brain = "cf.view.fn.brain.instance"
+shortcuts_cover_vptr = "cf.view.site.help_bubble_view.vptr"
+shortcuts_page_vptr = "cf.view.site.parameter_page_view.vptr"
 

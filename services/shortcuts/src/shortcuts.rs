@@ -6,7 +6,7 @@
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
 use crate::bindings::{Binding, KeyBindings};
 pub use crate::chords::Verdict;
-use crate::chords::{ChordMatcher, KeyFlags, Precedence};
+use crate::chords::{ChordMatcher, KeyFlags, ModePress, Precedence};
 use crate::key_range::KeyRange;
 use crate::page::TopPage;
 use crate::pending_calls::PendingCalls;
@@ -16,7 +16,7 @@ use core::mem::MaybeUninit;
 use dkrt_abi::binding::ActionInfo;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::provider::{Provider, Status, Ticker};
+use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::OK;
 
@@ -124,13 +124,45 @@ impl<R: KeyRoutine> Shortcuts<R> {
             return Verdict::Pass;
         };
         let key = p.logical_key(code);
+        let class = KeyFlags::classify(&p, flags);
+        if self.mode_takes(core, key, class) {
+            return Verdict::Swallow;
+        }
         self.on_key(
             &p,
             code,
-            KeyFlags::classify(&p, flags),
+            class,
             || R::top_page(core),
             |page| Precedence::at_press(core, &p, page, key, flags),
         )
+    }
+
+    /// The mode's part of a key event: whether the mode takes this press. A taken key is held for the bindings but fires none, and its release queues the mode's call
+    /// (`on_key` still sees that release). With a capture waiting, the key is the capture's.
+    fn mode_takes<C: CoreApi>(&mut self, core: &C, key: u32, flags: u32) -> bool {
+        if key == 0 || flags & KeyFlags::REPEAT != 0 {
+            return false;
+        }
+        let mode = R::mode();
+        if flags & KeyFlags::RELEASE != 0 {
+            if let Some(call) = mode.with(core, |m| m.release(key)) {
+                self.pending.defer_key(call);
+            }
+            return false;
+        }
+        // the screen is read only for a key that a mode has
+        if self.chords.capturing() || !mode.with(core, |m| m.has(key)) {
+            return false;
+        }
+        let main_page = R::main_page(core);
+        let ModePress::Taken(call) = mode.with(core, |m| m.press(key, main_page)) else {
+            return false;
+        };
+        self.chords.hold(key, &self.bindings, || R::top_page(core));
+        if let Some(call) = call {
+            self.pending.defer_key(call);
+        }
+        true
     }
 
     /// One key event of the panel: `code` is the device's panel code, `flags` are [`key_flags`]. A code that no logical key of the device has passes.
@@ -197,6 +229,11 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
         // SAFETY: every field of `Shortcuts` is valid as zero bytes (integers, `None` callbacks, null pointers, the closed gate, a marker).
         unsafe { slot.as_mut_ptr().write_bytes(0, 1) };
         subscribe::<C, R>(core)
+    }
+
+    /// A module that goes, at an unload or before a reload, takes its mode with it.
+    fn detach(&mut self, core: &C, consumer: ConsumerId) {
+        R::mode().with(core, |m| m.end(consumer.get()));
     }
 }
 

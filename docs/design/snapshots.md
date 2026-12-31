@@ -72,18 +72,15 @@ and `off`. One binding, YES + the key group TRIG, serves all of them.
   list can show one line for each number; the number in the track bits of the mapping's target byte, which are 0 for an action today (5 bits: 32 numbers); and
   the midi service firing the action with that number as `index`. A mapping saved today reads as number 0, the first one.
 
-## EDIT takes YES and NO: a mode of the module (to build)
+## EDIT takes YES and NO: a key mode
 
-The EDIT line is drawn over the firmware's page, and a view over that page gets no keys. So `services/shortcuts`, which sees each key before the firmware, gets a
-**mode**: a module declares actions and bindings that count only in a named mode, in the same tables as all others (the action's `scope` is the mode's name), and
-begins and ends the mode.
+The EDIT line is drawn over the firmware's page, and a view over that page gets no keys. So `services/shortcuts`, which sees each key before the firmware, has a
+**mode** ([README](../../services/shortcuts/README.md)): a module gives it a constant table of keys and calls, and ends it. The keys of a mode are not actions, so no
+list shows them, MIDI cannot operate them and they cost none of the 16 actions. The service takes them only while the firmware's main page is on top, so a menu, a
+popup, a question and every module page keep YES and NO.
 
-- One mode at a time; a second begin by another module is refused. It ends when its module unloads or is loaded anew.
-- While it is on, its bindings come before all global ones for the same keys, and take the press and the release.
-- It takes no key unless the firmware's parameter page is on top (the view under the help bubble, as LEARN of the midi service asks): a menu, a popup, a question
-  and every module page keep YES and NO.
-- YES saves at its release, and only if no TRIG was pressed while it was down; a snapshot's action is refused while EDIT is on. So YES + TRIG saves nothing.
-- A list of actions shows a mode's action as it shows a page's: it acts only in one place.
+A taken YES is still the hold key of YES + TRIG. EDIT's choice, so that YES + TRIG never saves by accident: **YES saves at its release, and only if no snapshot
+action came while it was down**; the snapshot's action is refused while EDIT is on.
 
 Follow-up: LEARN's own handling of NO can move to such a mode.
 

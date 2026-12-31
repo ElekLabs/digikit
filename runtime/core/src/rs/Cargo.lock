@@ -43,8 +43,8 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 name = "dk-service-declarations"
 version = "0.1.0"
 dependencies = [
- "dkrt-svc-fx-dks",
  "dkrt-svc-device-knobs-dks",
+ "dkrt-svc-fx-dks",
  "dkrt-svc-lfo-dks",
  "dkrt-svc-local-count-dks",
  "dkrt-svc-machines-dks",
@@ -216,6 +216,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-device-knob-rows"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-svc-rows",
+]
+
+[[package]]
+name = "dkrt-svc-device-knobs"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-svc-device-knob-rows",
+]
+
+[[package]]
+name = "dkrt-svc-device-knobs-dks"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+ "dkrt-svc-device-knob-rows",
+ "dkrt-svc-device-knobs",
+ "dkrt-svc-rt",
+]
+
+[[package]]
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
@@ -236,25 +263,6 @@ dependencies = [
  "dkrt-svc-bitmap",
  "dkrt-svc-fx",
  "dkrt-svc-rt",
-]
-
-[[package]]
-name = "dkrt-svc-device-knobs"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
- "dkrt-svc-device-knob-rows",
-]
-
-[[package]]
-name = "dkrt-svc-device-knobs-dks"
-version = "0.1.0"
-dependencies = [
- "dkrt-sdk",
- "dkrt-svc-device-knobs",
- "dkrt-svc-rt",
- "dkrt-svc-device-knob-rows",
 ]
 
 [[package]]
@@ -336,9 +344,9 @@ version = "0.1.0"
 dependencies = [
  "dkfw",
  "dkrt-sdk",
+ "dkrt-svc-device-knob-rows",
  "dkrt-svc-midi",
  "dkrt-svc-rt",
- "dkrt-svc-device-knob-rows",
  "dkrt-view-stack",
 ]
 
@@ -432,14 +440,7 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-svc-shortcuts",
-]
-
-[[package]]
-name = "dkrt-svc-device-knob-rows"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-svc-rows",
+ "dkrt-view-stack",
 ]
 
 [[package]]

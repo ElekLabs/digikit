@@ -101,12 +101,7 @@ impl ChordMatcher {
         ask: impl FnOnce() -> Option<TopPage>,
         rule: impl FnOnce(Option<TopPage>) -> Precedence,
     ) -> (Verdict, Fires) {
-        let mut others = self.held;
-        others.release(key);
-        if table.starts(key) && !table.hold_down(|k| others.is_held(k)) {
-            self.scope.end();
-        }
-        self.held.press(key);
+        self.down(key, table);
         let held = self.held;
         let completes = table.completes(key, |k| held.is_held(k));
         if completes || table.starts(key) {
@@ -136,6 +131,25 @@ impl ChordMatcher {
             }
         }
         (Verdict::Pass, Fires::NONE)
+    }
+
+    /// `key` is down now; a hold key with no other hold key down ends the scope of an earlier chord.
+    fn down(&mut self, key: u32, table: &KeyBindings) {
+        let mut others = self.held;
+        others.release(key);
+        if table.starts(key) && !table.hold_down(|k| others.is_held(k)) {
+            self.scope.end();
+        }
+        self.held.press(key);
+    }
+
+    /// A new press of `key` that another rule took (the mode of a module): no binding fires for it, but it is held, so a binding with `key` as its hold key completes
+    /// with a later press.
+    pub fn hold(&mut self, key: u32, table: &KeyBindings, ask: impl FnOnce() -> Option<TopPage>) {
+        self.down(key, table);
+        if table.starts(key) {
+            self.scope.decide(ask);
+        }
     }
 
     /// Whether a capture waits: the next key press is `press_captured`'s, not `press`'s.

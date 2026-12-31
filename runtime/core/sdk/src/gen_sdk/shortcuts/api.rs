@@ -20,3 +20,9 @@ pub type DkShortcutsCaptureCancelFn = unsafe extern "C" fn();
 
 /// `dk_shortcuts_check`: Tells what a capture would find out about keys, for keys that you give. It does not start a capture and it changes nothing.
 pub type DkShortcutsCheckFn = unsafe extern "C" fn(module: u32, action: u32, hold: u32, press: u32, out: *mut u8) -> i32;
+
+/// `dk_shortcuts_mode_begin`: Begins the key mode of your module: the keys of the table count until the mode ends. They are not actions and no list shows them. While the firmware's main page is on top, they operate nothing else; a menu, a popup, a question and a module page keep them. A second call gives the table anew.
+pub type DkShortcutsModeBeginFn = unsafe extern "C" fn(keys: *const u8, count: u32, arg: *mut u8) -> i32;
+
+/// `dk_shortcuts_mode_end`: Ends the key mode of your module. For the mode of another module, or with no mode, the call does nothing. An unload and a reload of your module end the mode too.
+pub type DkShortcutsModeEndFn = unsafe extern "C" fn();

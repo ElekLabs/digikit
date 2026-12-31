@@ -1,14 +1,16 @@
 //! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row from start to stop, started as the runtime starts
 //! it (the handle only inside `start_in`) over the fake table, beside the row another service holds. What it lists and captures is the crate's own tests.
-use dkrt_test_support::contract::Work;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
+use dkrt_abi::shared::Shared;
+use dkrt_svc_shortcuts::chords::KeyMode;
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
 use dkrt_test_support::contract::locked;
+use dkrt_test_support::contract::Work;
 use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder, SERVICE_PACKAGE};
 
 const ROUTINE: u32 = 0x4012_3450;
@@ -23,6 +25,15 @@ impl KeyRoutine for Routine {
 
     fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
         None
+    }
+
+    fn main_page<C: CoreApi>(_core: &C) -> bool {
+        false
+    }
+
+    fn mode() -> &'static Shared<KeyMode> {
+        static MODE: Shared<KeyMode> = Shared::new(KeyMode::new());
+        &MODE
     }
 }
 

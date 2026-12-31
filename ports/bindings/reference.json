@@ -24447,7 +24447,8 @@
       "subsystem": "view",
       "users": [
         "core/digikit-menu",
-        "core/services/midi"
+        "core/services/midi",
+        "core/services/shortcuts"
       ],
       "was": [
         "cf.menu.fn.brain",

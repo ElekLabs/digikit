@@ -1,9 +1,12 @@
-//! What the file reads of the firmware: the routine's device address and, through core/ui's info table, the module page on top.
+//! What the file reads of the firmware: the routine's device address, through core/ui's info table the module page on top, and whether the main page is on top. It also holds
+//! the cell of the key mode.
 use super::hooks::dk_shortcuts_key;
 use dkheader::name_hash;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::iw;
+use dkrt_abi::shared::Shared;
+use dkrt_svc_shortcuts::chords::KeyMode;
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::KeyRoutine;
@@ -11,12 +14,48 @@ use dkrt_svc_shortcuts::subscription::KeyRoutine;
 /// The owner object of the service file: the service over this file's key routine.
 pub type Owner = Shortcuts<FileRoutine>;
 
+/// The key mode that is on (`.bss`: all zero is no mode).
+pub static DK_MODE: Shared<KeyMode> = Shared::new(KeyMode::new());
+
+#[cfg(target_arch = "m68k")]
+extern "C" {
+    fn shortcuts_brain() -> u32;
+    /// The vtables of `HelpBubbleView` and `ParameterPageView`.
+    static shortcuts_cover_vptr: u8;
+    static shortcuts_page_vptr: u8;
+}
+
 /// The file's key function as the address the service puts in the table `key_subscribers`.
 pub struct FileRoutine;
 
 impl KeyRoutine for FileRoutine {
     fn address() -> u32 {
         DevAddr::of_code(dk_shortcuts_key as *const ()).get()
+    }
+
+    fn mode() -> &'static Shared<KeyMode> {
+        &DK_MODE
+    }
+
+    fn main_page<C: CoreApi>(core: &C) -> bool {
+        #[cfg(target_arch = "m68k")]
+        {
+            let Some(p) = dkrt_abi::platform::DeviceProfile::by_id(core.device_id()) else {
+                return false;
+            };
+            let words = dkrt_view_stack::DdrWords::new(p.ddr_base, p.ddr_bytes);
+            // SAFETY: a getter of the firmware's Brain and the vtables of two stock classes, resolved by the port file; in the UI task
+            unsafe {
+                let cover = DevAddr::of_static(&shortcuts_cover_vptr).get();
+                let page = DevAddr::of_static(&shortcuts_page_vptr).get();
+                dkrt_view_stack::view_under(shortcuts_brain(), &words, cover, page) != 0
+            }
+        }
+        #[cfg(not(target_arch = "m68k"))]
+        {
+            let _ = core;
+            false
+        }
     }
 
     fn top_page<C: CoreApi>(core: &C) -> Option<TopPage> {

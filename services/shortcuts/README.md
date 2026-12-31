@@ -4,7 +4,7 @@ A service of the digikit runtime that owns the key bindings of modules' actions.
 
 ## Owns
 
-The held keys, the active binding and a waiting capture (`ChordMatcher`), the one table of key bindings derived from the core's lists (`KeyBindings`), and the calls the key events decided on
+The held keys, the active binding and a waiting capture (`ChordMatcher`), the key mode of one module (`KeyMode`), the one table of key bindings derived from the core's lists (`KeyBindings`), and the calls the key events decided on
 and the UI pass has not made (`PendingCalls`). It has no record kind, no setting and keeps nothing for a module.
 
 ## Offers
@@ -38,6 +38,19 @@ checks the tables (the one reader, `runtime/core/src/rs/src/package/bindings/`; 
 and a press range: one logical key or a group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not
 panel codes; a key group is resolved by the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`).
 
+## The key mode
+
+Keys that count only for a time, such as YES and NO while a module edits over the firmware's page: `dk_shortcuts_mode_begin` with a constant table of keys and calls,
+`dk_shortcuts_mode_end` (`<dk/platform/shortcuts.h>`, since 0.13.5). They are not actions: no list shows them and no other source operates them.
+
+- One mode at a time; a second module is refused (`DK_E_BUSY`). The service ends it when its module unloads or is loaded anew.
+- While it is on, the service takes each key of the table from press to release, before every binding, and only while the firmware's main page is on top (the parameter
+  page under the help bubble, `dkrt_view_stack::view_under`, the rule of LEARN of the midi service): a menu, a popup, a question and a module page keep the key. A
+  module's overlay (not opaque) does not count. All other keys go their way.
+- A taken key is still held for the bindings, so it can be the hold key of a combination: with YES in the mode, YES + TRIG fires its action.
+- The calls wait for the UI pass in the same queue as the actions, so the module hears keys and actions in order.
+- The mode is a cell of its own (`Shared<KeyMode>`), not a field of the owner: a module begins and ends it also from a call that the service fired.
+
 ## Limits
 
 All loaded modules together declare at most `[limits.max] shortcut_bindings` (16) default key bindings and `shortcut_actions` (32) actions; the runtime core refuses a module past either at its
@@ -47,7 +60,8 @@ load, and the service's table and list hold that many. 16 calls wait for the UI 
 ## Firmware
 
 No hook and no patch. The routine the platform's key walk calls (`dks/src/hooks.rs`) reads the words of the firmware's `KeyEvent` (`cf.input.site.key_event_walk`,
-`ports/fw/input.toml`), and `dks/src/firmware.rs` asks core/ui for the module page on top (`ui_scope_info`).
+`ports/fw/input.toml`), and `dks/src/firmware.rs` asks core/ui for the module page on top (`ui_scope_info`), and for the key
+mode it reads the view stack of the Brain with the classes of the help bubble and the parameter page (`[object.externs]` of `dks/module.toml`).
 
 ## Needs
 
@@ -63,6 +77,7 @@ src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (
 src/bindings/     `KeyBindings` (the derived table: `refresh` reads it again from the core, `bind`; the first owner of clashing keys keeps the binding; the UI pass fires a binding's action with `CoreApi::fire`)
 src/module_calls/ the calls a module makes (`dk_shortcuts_*`, `<dk/platform/shortcuts.h>`): typed structs, the UI task check and the size check; `listing.rs` is the list of actions as it is now (`entry.rs`: each under its module's name, with whether it takes a key group); `check_result.rs` answers `dk_shortcuts_check`, which gives what a capture would find about keys without one (`key_verdict.rs` is that rule for both); `capture.rs` lets only the
                   module whose page is on top capture, and only that module reads or ends the capture
+src/chords/key_mode.rs `KeyMode` (the pure decision: what a press and a release are to the mode)
 src/pending_calls.rs  `PendingCalls`: the calls that wait for the UI pass (`defer` in the key hook, `run` in the pass)
 src/core_lists.rs, src/paged.rs  the core's lists of actions and key bindings, a few rows at a time
 src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `follow`), `Capture` (the next chord, taken instead of fired while it waits: `start`, `cancel`; one chord or `NO` ends it; the matcher owns it), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)

@@ -5,7 +5,8 @@ use crate::package::bindings::module_calls::{dk_bindings_rebind, dk_bindings_res
 use crate::package::boot_idx;
 use crate::package::core_api::REAL_CORE;
 use crate::package::handlers::test_seams::{
-    CaptureResult, CheckResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
+    CaptureResult, CheckResult, Entry, KeyMode, KeyRoutine, Shared, Shortcuts, TopPage,
+    MARK_CHANGED,
 };
 use crate::package::lifecycle::Rt;
 use crate::package::reload::Change;
@@ -139,6 +140,15 @@ impl KeyRoutine for NoPage {
 
     fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
         None
+    }
+
+    fn main_page<C: CoreApi>(_core: &C) -> bool {
+        false
+    }
+
+    fn mode() -> &'static Shared<KeyMode> {
+        static MODE: Shared<KeyMode> = Shared::new(KeyMode::new());
+        &MODE
     }
 }
 
@@ -301,6 +311,15 @@ impl KeyRoutine for ItsPage {
 
     fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
         Some(TopPage::new(ModuleOwner::of_record(0)?, 1, 0, 0, false))
+    }
+
+    fn main_page<C: CoreApi>(_core: &C) -> bool {
+        false
+    }
+
+    fn mode() -> &'static Shared<KeyMode> {
+        static MODE: Shared<KeyMode> = Shared::new(KeyMode::new());
+        &MODE
     }
 }
 
