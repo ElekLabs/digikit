@@ -4,13 +4,14 @@
 //! Two tasks read it. The MIDI task only reads, and it can preempt the UI task, never the other way round. So every change takes the slot dead with one store (`live`),
 //! writes it, and leaves it dead: the UI tick makes it live again when it has found the knob. The MIDI task sees a whole record or none.
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicU16, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU16, Ordering};
 
 mod presses;
 mod record;
 mod store;
 
 pub use crate::source::{CC, EMPTY, NOTE, NRPN};
+pub use presses::Presses;
 pub use record::{Mapping, ACTION, MODULE, STOCK};
 
 /// The most mappings.
@@ -27,9 +28,8 @@ pub struct Mappings {
     records: UnsafeCell<[Mapping; SLOTS]>,
     /// `code << 7 | machine`, 0 for a dead slot (no code is 0). Not saved.
     live: [AtomicU16; SLOTS],
-    /// The state of an action's source in each slot, see `presses.rs`. Not saved.
-    pressed: [AtomicU8; SLOTS],
-    fired: [AtomicU8; SLOTS],
+    /// What the sources of the actions do now. Not saved.
+    presses: Presses,
 }
 
 // SAFETY: one writer (the UI task), and the reader that can preempt it reads a record only while its slot is live, which no write leaves it
@@ -40,8 +40,7 @@ impl Mappings {
         Mappings {
             records: UnsafeCell::new([Mapping::NONE; SLOTS]),
             live: [const { AtomicU16::new(0) }; SLOTS],
-            pressed: [const { AtomicU8::new(0) }; SLOTS],
-            fired: [const { AtomicU8::new(0) }; SLOTS],
+            presses: Presses::new(),
         }
     }
 
@@ -84,10 +83,18 @@ impl Mappings {
         self.live[slot & (SLOTS - 1)].load(Ordering::Acquire)
     }
 
-    /// Make `slot` live or dead (word 0), with one store.
+    /// Make `slot` live or dead (word 0), with one store. A mapping that dies, however it does, takes its presses with it.
     #[inline(always)]
     pub fn set_live(&self, slot: usize, word: u16) {
         self.live[slot & (SLOTS - 1)].store(word, Ordering::SeqCst);
+        // after the store: the MIDI task presses no dead slot
+        if word == 0 {
+            self.presses.end(slot);
+        }
+    }
+
+    pub fn presses(&self) -> &Presses {
+        &self.presses
     }
 
     /// The word of a live slot; 0 for a code that does not fit, which stays dead.
@@ -117,7 +124,6 @@ impl Mappings {
     #[inline(never)]
     fn write(&self, slot: usize, record: &Mapping) {
         self.set_live(slot, 0);
-        self.forget(slot);
         // SAFETY: the UI task, and the slot is dead
         unsafe {
             self.at(slot)

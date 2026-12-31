@@ -12,7 +12,8 @@
 #include <dk/shared/limits.h>
 #include <stdint.h>
 
-/** The kind of a source: a control change. The numbers 6, 38 and 96 to 99 are parts of an NRPN and are no sources. */
+/** The kind of a source: a control change. The numbers 98 to 101 choose an NRPN or an RPN and are no sources. The numbers 6, 38, 96 and 97 are the data of that
+ * number, and sources while none is chosen on the channel. */
 #define DK_MIDI_CC 1
 /** The kind of a source: an NRPN. `number` is the NRPN number, MSB times 128 plus LSB. */
 #define DK_MIDI_NRPN 2

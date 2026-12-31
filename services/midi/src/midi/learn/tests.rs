@@ -255,7 +255,7 @@ fn a_pair_that_is_learned_again_keeps_the_range_it_has() {
         read(&core, midi)
     };
     let slot = usize::from(learn(&mut midi).slot);
-    let mut row = [crate::midi::calls::Row {
+    let mut row = [crate::midi::list::Row {
         mapping: crate::mappings::Mapping::NONE,
         slot: 0,
         state: 0,

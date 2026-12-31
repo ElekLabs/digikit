@@ -1,5 +1,6 @@
-//! [`Midi`]: the service's shell, its state in the UI task, its start and stop and its tick. The tick loads the mappings once, keeps their slots live (`refresh.rs`)
-//! and runs the actions that were asked for (`fire.rs`). The MIDI task never comes here: it has its [`Receiver`](crate::receive::Receiver).
+//! [`Midi`]: the service's shell, its state in the UI task, its start and stop and its tick. The tick loads the mappings once and keeps their slots live
+//! (`refresh.rs`). The actions that were asked for run outside the owner (`fire.rs`). The MIDI task never comes here: it has its
+//! [`Receiver`](crate::receive::Receiver).
 use crate::control_word::ControlWord;
 use crate::held_keys::HeldKeys;
 use crate::learn::Learn;
@@ -17,10 +18,12 @@ use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
 pub(crate) mod actions;
+pub(crate) mod bind;
 pub(crate) mod calls;
-mod fire;
+pub(crate) mod fire;
 mod knob;
 mod learn;
+pub(crate) mod list;
 mod refresh;
 
 /// The service file's part: its two statics, which the MIDI task shares, and the firmware.
@@ -142,7 +145,6 @@ impl<C: CoreApi, H: Host> Ticker<C> for Midi<H> {
         if phase == tick_phase::EARLY {
             self.learn_tick(core);
             self.refresh(core);
-            self.fire(core);
         }
     }
 }

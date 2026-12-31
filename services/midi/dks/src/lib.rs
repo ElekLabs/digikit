@@ -10,6 +10,7 @@ pub mod firmware;
 mod gen_exports;
 pub mod hooks;
 mod panel;
+mod tick;
 
 pub use firmware::{Fw, Owner};
 
@@ -26,4 +27,5 @@ dkrt_svc_rt::service!(
         ("cf.midi.hook.note_off_word", 4, hooks::note_off_leaf)
     ],
     exports = gen_exports::exports(),
+    tick = tick::actions
 );

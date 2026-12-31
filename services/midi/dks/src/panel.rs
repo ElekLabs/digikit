@@ -2,7 +2,6 @@
 use crate::device::DevicePanel;
 use crate::firmware::Fw;
 #[cfg(target_arch = "m68k")]
-#[cfg(target_arch = "m68k")]
 use dkfw::view::ParameterPageView;
 use dkrt_svc_midi::held_keys::KeyIds;
 use dkrt_svc_midi::panel::Panel;

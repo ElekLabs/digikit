@@ -33,10 +33,13 @@ impl Receiver<'_> {
         };
         // the control that LEARN waits for does nothing else
         if self.word.catch(&control) {
+            self.sources.keep(&control);
             return true;
         }
+        // what follows that control is ours too, while its mapping acts or not yet
+        let kept = self.sources.keeps(&control);
         let Some(limits) = limits else {
-            return false;
+            return kept;
         };
         let (mut from, mut taken, mut calling) = (0, false, false);
         // no mapping: the message leaves at once
@@ -49,14 +52,16 @@ impl Receiver<'_> {
                     }
                     taken |= deliver(firmware, limits, &turn);
                 }
-                Hit::Press { down, note } => taken |= self.mappings.press(slot, down, note),
+                Hit::Press { down, note } => {
+                    taken |= self.mappings.presses().press(slot, down, note)
+                }
             }
             from = slot + 1;
         }
         if calling {
             self.calls.end();
         }
-        taken
+        taken || kept
     }
 }
 

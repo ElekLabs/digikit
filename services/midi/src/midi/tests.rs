@@ -1,5 +1,6 @@
 use super::actions::{actions, Action};
-use super::calls::{Row, ABSENT, UNKNOWN, WORKS};
+use super::fire::run_actions;
+use super::list::{Row, ABSENT, UNKNOWN, WORKS};
 use super::*;
 use crate::fake::{control, FakeFirmware};
 use crate::mappings::{Mapping, ACTION, CC, MODULE, NOTE, NRPN, STOCK};
@@ -474,6 +475,12 @@ fn send(core: &FakeCore, midi: &Midi<FakeFirmware>, message: [u8; 3]) -> bool {
     .receive(message, &midi.host, limits(core.device_id()))
 }
 
+/// One UI pass: the owner's tick, then the actions.
+fn pass(core: &FakeCore, midi: &mut Midi<FakeFirmware>) {
+    midi.tick(core, tick_phase::EARLY);
+    run_actions(midi.host.mappings, core);
+}
+
 /// A service with the action of `source` and `number` live.
 fn with_action(source: u8, number: u16) -> (FakeCore, Midi<FakeFirmware>) {
     let (core, mut midi) = (core(profiles::DT2.id), midi());
@@ -502,9 +509,9 @@ fn a_note_runs_its_action_once_a_tick_and_takes_only_its_own_release() {
     assert!(send(&core, &midi, [0x90, 60, 0]), "velocity 0 releases");
     assert!(!send(&core, &midi, [0x80, 60, 0]));
     assert!(send(&core, &midi, [0x90, 60, 100]));
-    midi.tick(&core, tick_phase::EARLY);
+    pass(&core, &mut midi);
     assert_eq!(core.fired(), [(ACT, 0, true), (ACT, 0, false)]);
-    midi.tick(&core, tick_phase::EARLY);
+    pass(&core, &mut midi);
     assert_eq!(core.fired().len(), 2, "asked once");
     assert!(send(&core, &midi, [0x80, 60, 0]));
     assert!(!midi.host.calls.busy());
@@ -555,6 +562,69 @@ fn a_service_loaded_anew_does_not_take_the_release_of_a_note_of_the_one_before()
     assert!(!send(&core, &new, [0x80, 60, 0]));
 }
 
+/// A module goes and another one is there: the slot is dead, then live again.
+fn reload(core: &FakeCore, midi: &mut Midi<FakeFirmware>) {
+    Provider::<FakeCore>::let_go(midi, core);
+    midi.refresh(core);
+}
+
+#[test]
+fn a_note_held_over_a_reload_does_not_take_the_release_of_a_note_of_the_firmware() {
+    let (core, mut midi) = with_action(NOTE << 4, 60);
+    assert!(send(&core, &midi, [0x90, 60, 100]));
+    Provider::<FakeCore>::let_go(&mut midi, &core);
+    assert!(!send(&core, &midi, [0x80, 60, 0]));
+    // a note that the firmware plays
+    assert!(!send(&core, &midi, [0x90, 60, 100]));
+    midi.refresh(&core);
+    assert!(!send(&core, &midi, [0x80, 60, 0]), "it would hang");
+}
+
+#[test]
+fn a_hit_is_dropped_when_its_mapping_dies_before_the_pass() {
+    for gone in 0..3 {
+        let (core, mut midi) = with_action(NOTE << 4, 60);
+        assert!(send(&core, &midi, [0x90, 60, 100]));
+        let row = rows(&core, &mut midi)[0];
+        match gone {
+            0 => midi.delete(&core, &row).unwrap(),
+            1 => {
+                let other = Mapping {
+                    number: 61,
+                    ..row.mapping
+                };
+                midi.change(&core, &row, &other).unwrap();
+                midi.refresh(&core);
+            }
+            _ => reload(&core, &mut midi),
+        }
+        pass(&core, &mut midi);
+        assert_eq!(core.fired(), [], "{gone}");
+    }
+}
+
+/// An action may call the service, so the pass of the owner runs none: the file runs them when the owner is free.
+#[test]
+fn the_tick_of_the_owner_runs_no_action() {
+    let (core, mut midi) = with_action(NOTE << 4, 60);
+    assert!(send(&core, &midi, [0x90, 60, 100]));
+    midi.tick(&core, tick_phase::EARLY);
+    assert_eq!(core.fired(), []);
+}
+
+#[test]
+fn a_source_that_cannot_be_used_is_refused_for_the_source() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    for (source, number) in [(CC << 4, 98), (CC << 4, 128), (NRPN << 4, 127)] {
+        let m = Mapping {
+            source,
+            number,
+            ..mapping(STOCK, 0)
+        };
+        assert_eq!(midi.add(&core, &m), Err(E_CONTRACT), "{number}");
+    }
+}
+
 #[test]
 fn the_same_note_on_two_channels_is_two_sources() {
     let (core, mut midi) = with_action(NOTE << 4, 60);
@@ -574,7 +644,7 @@ fn a_control_runs_its_action_when_it_goes_up() {
         for &value in values {
             assert!(send(&core, &midi, [0xb0, 80, value]));
         }
-        midi.tick(&core, tick_phase::EARLY);
+        pass(&core, &mut midi);
         core.fired().len() / 2
     };
     assert_eq!(runs(&[0, 63]), 0);

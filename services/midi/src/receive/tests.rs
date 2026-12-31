@@ -128,3 +128,32 @@ fn a_mapped_control_in_the_middle_of_an_nrpn_leaves_both_as_they_are() {
         .collect();
     assert_eq!(sets, [(0, 64), (1, 100)]);
 }
+
+#[test]
+fn what_follows_a_learned_nrpn_stays_with_us_to_the_end_of_its_data() {
+    let firmware = FakeFirmware::default();
+    let task = Task::new(&firmware);
+    firmware.word.arm(false);
+    let stream = [[0xb0, 99, 1], [0xb0, 98, 20], [0xb0, 6, 5], [0xb0, 38, 6]];
+    assert_eq!(passed(&task, &stream), stream[..2]);
+    assert_eq!(firmware.word.take(), Some((NRPN << 4, 1 << 7 | 20)));
+    // further data of the number, with no mapping that is live yet
+    assert!(task.send([0xb0, 38, 7]) && task.send([0xb0, 6, 8]));
+    // LEARN waits for the next knob's control: the same control can be it again
+    firmware.word.arm(false);
+    assert!(task.send([0xb0, 6, 9]));
+    assert_eq!(firmware.word.take(), Some((NRPN << 4, 1 << 7 | 20)));
+    // the next number is the firmware's again
+    let next = [[0xb0, 99, 1], [0xb0, 98, 21], [0xb0, 6, 5], [0xb0, 38, 6]];
+    assert_eq!(passed(&task, &next), next);
+}
+
+#[test]
+fn another_control_ends_what_belongs_to_a_learned_nrpn() {
+    let firmware = FakeFirmware::default();
+    let task = Task::new(&firmware);
+    firmware.word.arm(false);
+    passed(&task, &[[0xb0, 99, 1], [0xb0, 98, 20], [0xb0, 6, 5]]);
+    assert!(!task.send([0xb0, 74, 1]));
+    assert!(!task.send([0xb0, 38, 6]));
+}
