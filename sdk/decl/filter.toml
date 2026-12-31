@@ -1,0 +1,48 @@
+# The contract of a filter's DSP code (docs/design/filters.md section 5): its numbers, its descriptor and its two entry points.
+# `patchkit gen` writes sdk/dsp/contract/dk_filter.inc and sdk/include/dk/filters/gen/{filter.h,filter_consts.h} from this table.
+# Do not include dk_filter.inc with dk_machine.inc or dk_fx.inc (DK_BLOCK and DK_LEVEL_BOUND_BITS are in each).
+[filter]
+consts = [
+    { name = "DK_FILTER_V1", value = 1, doc = "The version of the filter contract." },
+    { name = "DK_BLOCK", value = 32, doc = "The number of samples in one `process` call, at 48 kHz." },
+    { name = "DK_FILTER_OK", value = 0, doc = "`process` wrote the block. A negative result is a fault." },
+    { name = "DK_FILTER_CLEAR_AT_NOTE", value = 1, doc = "A bit of `flags`: the state is also zeroed at each note-on." },
+    { name = "DK_LEVEL_BOUND_BITS", value = 1090519040, doc = "A sample with a value above DK_LEVEL_BOUND is a fault. That is 18 dB above full scale." }, # 8.0f
+    { name = "DK_FILTER_MAGIC", value = 1145783884, doc = "The first word of `dk_filter_desc`, 'DKFL'." }, # 'DKFL' = 0x444b464c
+]
+desc = [
+    "magic", "contract", "flags", "coef_bytes", "state_bytes", "max_call_depth", "stack_bytes",
+] # struct dk_filter_desc, DK_FILTER_DESC_*
+
+# The typed C view of sdk/include/dk/filters/gen/filter.h (as [machine.c]).
+[filter.c]
+intro = "A filter processes one channel of one voice, one block at a time, where the stock filter would run. Use this contract to write that code in SHARC+ assembly. The constants are in <dk/filters/gen/filter_consts.h> and sdk/dsp/contract/dk_filter.inc."
+desc_doc = "The description of a filter. Each filter has one, in read-only data, under the symbol `<x>_desc`. It has no function pointers."
+rules = '''Entry points (`<x>_coef` and `<x>_process`). The caller enters as the machine adapter enters a machine: `I13 = return address;
+   JUMP (M13, I12)`, with M5 = 0, M6 = 1, M7 = -1, M13 = 0, M14 = 1, M15 = -1, L0-L5 = 0 and MODE1 with SIMD off. The filter returns
+   with `JUMP (M13, I13)`. Arguments in R4, R8, R12 and R14, in this order.
+
+   The caller promises:
+   - `coef` is `coef_bytes` and `state` is `state_bytes`, both 8-byte aligned. `coef` belongs to one voice, `state` to one voice
+     and one channel. Both stay from block to block.
+   - Both are zeroed when the voice takes a new filter, and after a block in which the voice had no filter. With
+     DK_FILTER_CLEAR_AT_NOTE the state (not `coef`) is also zeroed at each note-on.
+   - For each block `coef` runs one time for each voice, then `process` one time for each channel of the voice.
+   - `block` is DK_BLOCK floats. It can be in any data memory, so use no SIMD access on it.
+
+   The filter promises:
+   - Every output sample is finite and at most DK_LEVEL_BOUND in size, for any finite input inside that bound and any knob values.
+   - It writes only `coef`, `state`, `block`, its own data and `stack_bytes` below I7.'''
+desc = [
+    "u32 magic // DK_FILTER_MAGIC",
+    "u32 contract // DK_FILTER_V1",
+    "u32 flags // DK_FILTER_CLEAR_AT_NOTE or 0",
+    "u32 coef_bytes // the bytes of the coefficient block of one voice, a multiple of 4",
+    "u32 state_bytes // the bytes of the state of one voice and channel, a multiple of 4",
+    "u32 max_call_depth // the number of nested CALLs of the filter",
+    "u32 stack_bytes // the number of bytes of data stack of the filter",
+]
+fns = [
+    "void filter_coef(void *coef, float cutoff, float k1, float k2) // Makes the coefficients of the next block. `cutoff` is the stock cutoff, 0.0 to 1.0, with the filter envelope and the key tracking already in it. `k1` and `k2` are the values of the second and third filter knobs, 0.0 to 1.0.",
+    "i32 filter_process(const void *coef, void *state, float *block, u32 samples) // Filters `block` in place. `samples` is DK_BLOCK. Returns DK_FILTER_OK, or a negative number for a fault.",
+]

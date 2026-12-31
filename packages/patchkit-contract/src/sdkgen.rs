@@ -50,6 +50,12 @@ pub const PY_OUT: &str = "tools/device/dklog_kinds.py";
 pub const INC_OUT: &str = "sdk/dsp/contract/dk_machine.inc";
 /// The generated SHARC+ include of the FX contract, relative to the repository root.
 pub const FX_INC_OUT: &str = "sdk/dsp/contract/dk_fx.inc";
+/// The generated SHARC+ include of the filter contract, relative to the repository root.
+pub const FILTER_INC_OUT: &str = "sdk/dsp/contract/dk_filter.inc";
+/// The generated C header of the filter contract's numbers, relative to the repository root.
+pub const C_FILTER_OUT: &str = "sdk/include/dk/filters/gen/filter_consts.h";
+/// The generated C header of the filter contract's descriptor and entry points, relative to the repository root.
+pub const C_FILTER_VIEW_OUT: &str = "sdk/include/dk/filters/gen/filter.h";
 /// The generated C header of the machine contract's numbers, relative to the repository root.
 pub const C_MACHINE_OUT: &str = "sdk/include/dk/machines/gen/machine_consts.h";
 /// The generated C header of the FX contract's numbers, relative to the repository root.
@@ -130,6 +136,7 @@ struct Sdk {
     input: InputToml,
     machine: Machine,
     fx: Fx,
+    filter: Filter,
     log: Log,
     spans: Spans,
     protocol: Protocol,
@@ -331,7 +338,7 @@ struct Handle {
 #[serde(deny_unknown_fields)]
 pub struct CView {
     /// The input struct's fields; the names equal the contract's name list in order.
-    #[serde(alias = "voice_in", alias = "fx_in")]
+    #[serde(default, alias = "voice_in", alias = "fx_in")]
     pub input: Vec<String>,
     /// The descriptor struct's fields; the names equal the contract's name list in order.
     pub desc: Vec<String>,
@@ -1313,6 +1320,17 @@ pub struct Fx {
     pub c: CView,
 }
 
+/// The filter contract's numbers: `[filter]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Filter {
+    consts: Vec<MachineConst>,
+    /// Field names of `struct dk_filter_desc` in order (each field is 4 bytes).
+    desc: Vec<String>,
+    /// The typed view that `sdk/include/dk/filters/gen/filter.h` is written from. A filter has no input struct.
+    c: CView,
+}
+
 /// `[fx]` of a `sdk/decl` text (for the header test).
 pub fn fx(text: &str) -> Result<Fx> {
     Ok(parse(text)?.fx)
@@ -2048,48 +2066,64 @@ fn python(sdk: &Sdk) -> Result<String> {
     Ok(s)
 }
 
-/// `sdk/dsp/contract/dk_machine.inc`: `#define` lines, decimal values (the assembler upper-cases macro text, which breaks `0x` literals).
-fn machine_inc(sdk: &Sdk) -> String {
-    let m = &sdk.machine;
+/// A contract's SHARC+ include: `#define` lines, decimal values (the assembler upper-cases macro text, which breaks `0x`
+/// literals), then the byte and word offsets of each struct (`<prefix>_IN_*`, `<prefix>_DESC_*`).
+fn contract_inc(
+    note: &str,
+    consts: &[MachineConst],
+    prefix: &str,
+    structs: &[(&str, &[String])],
+) -> String {
     let mut s = format!(
-        "// {HEADER}\n// Decimal values: the assembler upper-cases macro text, which breaks `0x` literals after `+`.\n// The C view is sdk/include/dk/machines/gen/machine.h.\n"
+        "// {HEADER}\n// Decimal values: the assembler upper-cases macro text, which breaks `0x` literals after `+`.\n// {note}\n"
     );
-    for c in &m.consts {
+    for c in consts {
         let _ = writeln!(s, "#define {} {}", c.name, c.value);
     }
-    for (prefix, fields) in [("IN", &m.voice_in), ("DESC", &m.desc)] {
+    for (kind, fields) in structs {
         for (i, f) in fields.iter().enumerate() {
-            let _ = writeln!(s, "#define DK_{prefix}_{} {}", f.to_uppercase(), i * 4);
+            let _ = writeln!(s, "#define {prefix}_{kind}_{} {}", f.to_uppercase(), i * 4);
         }
-        let _ = writeln!(s, "#define DK_{prefix}_BYTES {}", fields.len() * 4);
+        let _ = writeln!(s, "#define {prefix}_{kind}_BYTES {}", fields.len() * 4);
         for (i, f) in fields.iter().enumerate() {
-            let _ = writeln!(s, "#define DK_{prefix}_W_{} {i}", f.to_uppercase());
+            let _ = writeln!(s, "#define {prefix}_{kind}_W_{} {i}", f.to_uppercase());
         }
-        let _ = writeln!(s, "#define DK_{prefix}_WORDS {}", fields.len());
+        let _ = writeln!(s, "#define {prefix}_{kind}_WORDS {}", fields.len());
     }
     s
 }
 
-/// `sdk/dsp/contract/dk_fx.inc`: the same form as `dk_machine.inc` (`DK_FX_IN_*`, `DK_FX_DESC_*`).
+/// `sdk/dsp/contract/dk_machine.inc`.
+fn machine_inc(sdk: &Sdk) -> String {
+    let m = &sdk.machine;
+    contract_inc(
+        "The C view is sdk/include/dk/machines/gen/machine.h.",
+        &m.consts,
+        "DK",
+        &[("IN", &m.voice_in), ("DESC", &m.desc)],
+    )
+}
+
+/// `sdk/dsp/contract/dk_fx.inc`.
 fn fx_inc(sdk: &Sdk) -> String {
     let m = &sdk.fx;
-    let mut s = format!(
-        "// {HEADER}\n// Decimal values: the assembler upper-cases macro text, which breaks `0x` literals after `+`.\n// The C view is sdk/include/dk/fx/gen/fx.h. Do not include it together with dk_machine.inc (DK_BLOCK is in both).\n"
-    );
-    for c in &m.consts {
-        let _ = writeln!(s, "#define {} {}", c.name, c.value);
-    }
-    for (prefix, fields) in [("IN", &m.fx_in), ("DESC", &m.desc)] {
-        for (i, f) in fields.iter().enumerate() {
-            let _ = writeln!(s, "#define DK_FX_{prefix}_{} {}", f.to_uppercase(), i * 4);
-        }
-        let _ = writeln!(s, "#define DK_FX_{prefix}_BYTES {}", fields.len() * 4);
-        for (i, f) in fields.iter().enumerate() {
-            let _ = writeln!(s, "#define DK_FX_{prefix}_W_{} {i}", f.to_uppercase());
-        }
-        let _ = writeln!(s, "#define DK_FX_{prefix}_WORDS {}", fields.len());
-    }
-    s
+    contract_inc(
+        "The C view is sdk/include/dk/fx/gen/fx.h. Do not include it together with dk_machine.inc (DK_BLOCK is in both).",
+        &m.consts,
+        "DK_FX",
+        &[("IN", &m.fx_in), ("DESC", &m.desc)],
+    )
+}
+
+/// `sdk/dsp/contract/dk_filter.inc`.
+fn filter_inc(sdk: &Sdk) -> String {
+    let m = &sdk.filter;
+    contract_inc(
+        "The C view is sdk/include/dk/filters/gen/filter.h. Do not include it with dk_machine.inc or dk_fx.inc (DK_BLOCK is in each).",
+        &m.consts,
+        "DK_FILTER",
+        &[("DESC", &m.desc)],
+    )
 }
 
 /// The column limit of the C sources (.clang-format).
@@ -2120,6 +2154,7 @@ fn enum_doc(ty: &str) -> &'static str {
         "dk_status" => "What the `render` call of a machine returns.",
         "dk_param_kind" => "How a machine reads the knob word of a parameter.",
         "dk_fx_status" => "What the `process` call of an effect returns.",
+        "dk_filter_status" => "What the `process` call of a filter returns.",
         _ => unreachable!("an enum with no doc: {ty}"),
     }
 }
@@ -2134,7 +2169,7 @@ fn c_consts(
     consts: &[MachineConst],
     enums: &[(&str, fn(&str) -> bool)],
     prefix: &str,
-    structs: [(&str, &[String]); 2],
+    structs: &[(&str, &[String])],
 ) -> String {
     let mut s = format!(
         "/**\n * @file {file}\n *\n * {purpose} */\n/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n"
@@ -2434,7 +2469,7 @@ fn machine_consts_h(sdk: &Sdk) -> String {
             ("dk_param_kind", is_param_kind),
         ],
         "DK_",
-        [("IN", m.voice_in.as_slice()), ("DESC", m.desc.as_slice())],
+        &[("IN", m.voice_in.as_slice()), ("DESC", m.desc.as_slice())],
     )
 }
 
@@ -2448,8 +2483,26 @@ fn fx_consts_h(sdk: &Sdk) -> String {
         &m.consts,
         &[("dk_fx_status", is_fx_status)],
         "DK_FX_",
-        [("IN", m.fx_in.as_slice()), ("DESC", m.desc.as_slice())],
+        &[("IN", m.fx_in.as_slice()), ("DESC", m.desc.as_slice())],
     )
+}
+
+/// `sdk/include/dk/filters/gen/filter_consts.h`: the numbers of `sdk/include/dk/filters/gen/filter.h`.
+fn filter_consts_h(sdk: &Sdk) -> String {
+    let m = &sdk.filter;
+    c_consts(
+        "dk/filters/gen/filter_consts.h",
+        "These are the constants of the filter contract: limits, result codes and struct offsets.",
+        "DK_GEN_FILTER_CONSTS_H",
+        &m.consts,
+        &[("dk_filter_status", is_filter_status)],
+        "DK_FILTER_",
+        &[("DESC", m.desc.as_slice())],
+    )
+}
+
+fn is_filter_status(n: &str) -> bool {
+    n == "DK_FILTER_OK"
 }
 
 fn is_machine_status(n: &str) -> bool {
@@ -2986,11 +3039,17 @@ fn fx_view(sdk: &Sdk) -> Result<View> {
     c_view("[fx.c]", &m.c, &m.fx_in, &m.desc, &["dk_fx_in"])
 }
 
+fn filter_view(sdk: &Sdk) -> Result<View> {
+    let m = &sdk.filter;
+    c_view("[filter.c]", &m.c, &[], &m.desc, &[])
+}
+
 /// Everything that `render` reads from the tables of this part, checked once at the parse.
 fn check_views(sdk: &Sdk) -> Result<()> {
     imports(sdk)?;
     machine_view(sdk)?;
     fx_view(sdk)?;
+    filter_view(sdk)?;
     Ok(())
 }
 
@@ -3105,7 +3164,7 @@ fn view_h(
     file: &str,
     purpose: &str,
     consts_h: &str,
-    structs: [(&str, &str, &[CField]); 2],
+    structs: &[(&str, &str, &[CField])],
     fns: &[(String, Sig, String)],
     c: &CView,
     regs: &str,
@@ -3119,9 +3178,10 @@ fn view_h(
         s,
         "#ifndef {guard}\n#define {guard}\n\n#include <stdint.h>\n#include <{consts_h}>\n\n"
     );
-    for (i, (name, comment, fields)) in structs.into_iter().enumerate() {
-        let comment = match (&c.desc_doc, i) {
-            (Some(d), 1) => d.trim(),
+    for (i, &(name, comment, fields)) in structs.iter().enumerate() {
+        // the descriptor is the last struct of a view
+        let comment = match (&c.desc_doc, i + 1 == structs.len()) {
+            (Some(d), true) => d.trim(),
             _ => comment,
         };
         c_struct(&mut s, name, comment, fields);
@@ -3151,7 +3211,7 @@ fn machine_h(sdk: &Sdk) -> Result<String> {
         "dk/machines/gen/machine.h",
         "The machine contract, version DK_MACHINE_V1, is the data and the entry points of a machine.",
         "dk/machines/gen/machine_consts.h",
-        [
+        &[
             (
                 "dk_voice_in",
                 "The input of one call of a machine.",
@@ -3177,12 +3237,27 @@ fn fx_h(sdk: &Sdk) -> Result<String> {
         "dk/fx/gen/fx.h",
         "The effect contract, version DK_FX_V1, is the data and the entry point of an effect.",
         "dk/fx/gen/fx_consts.h",
-        [
+        &[
             ("dk_fx_in", "The input of one call of an effect.", &v.input),
             ("dk_fx_desc", "one per module in read-only data", &v.desc),
         ],
         &v.fns,
         &sdk.fx.c,
+        &register_comment(sdk),
+    ))
+}
+
+/// `sdk/include/dk/filters/gen/filter.h`: the descriptor and the entry points of the filter contract.
+fn filter_h(sdk: &Sdk) -> Result<String> {
+    let v = filter_view(sdk)?;
+    Ok(view_h(
+        "DK_GEN_FILTER_H",
+        "dk/filters/gen/filter.h",
+        "The filter contract, version DK_FILTER_V1, is the data and the entry points of a filter.",
+        "dk/filters/gen/filter_consts.h",
+        &[("dk_filter_desc", "one per filter in read-only data", &v.desc)],
+        &v.fns,
+        &sdk.filter.c,
         &register_comment(sdk),
     ))
 }
@@ -3316,7 +3391,7 @@ fn registers_md(sdk: &Sdk) -> String {
     let mut s = format!(
         "<!-- {HEADER} -->\n\n# DSP register contract\n\n\
          The one register contract for module DSP code, on both devices. The table is `[dsp.registers]` in `sdk/sdk.toml`.\n\
-         `patchkit gen` writes this file, the rule comments of `sdk/include/dk/machines/gen/machine.h` and `fx.h`, and `packages/dksharc/src/rules_table.rs`.\n\
+         `patchkit gen` writes this file, the rule comments of `sdk/include/dk/machines/gen/machine.h`, `fx.h` and `filter.h`, and `packages/dksharc/src/rules_table.rs`.\n\
          The check in `dksharc::rules` runs in `patchkit build` for module code. It only warns for now.\n\n\
          | Class | Registers | Rule |\n| --- | --- | --- |\n"
     );
@@ -3574,6 +3649,9 @@ pub fn render(
         (PY_OUT.to_string(), python(&sdk)?),
         (INC_OUT.to_string(), machine_inc(&sdk)),
         (FX_INC_OUT.to_string(), fx_inc(&sdk)),
+        (FILTER_INC_OUT.to_string(), filter_inc(&sdk)),
+        (C_FILTER_OUT.to_string(), filter_consts_h(&sdk)),
+        (C_FILTER_VIEW_OUT.to_string(), filter_h(&sdk)?),
         (C_MACHINE_OUT.to_string(), machine_consts_h(&sdk)),
         (C_FX_OUT.to_string(), fx_consts_h(&sdk)),
         (C_LIMITS_OUT.to_string(), limits_h(&sdk)),
