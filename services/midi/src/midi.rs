@@ -6,13 +6,13 @@ use crate::learn::Learn;
 use crate::mappings::{Mapping, Mappings, ACTION, ANY_MACHINE, MODULE, SLOTS, STOCK};
 use crate::panel::Panel;
 use crate::stock_call::{limits, Firmware, StockCall};
-use crate::stock_knob::{self, StockRow};
 use dkrt_abi::binding::{ActionInfo, TargetId};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME, OK};
+use dkrt_svc_stock_knob::{self as stock_knob, StockRow};
 
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
@@ -114,7 +114,7 @@ impl<H: Host> Midi<H> {
                 {
                     Mappings::word(
                         u32::from(m.code),
-                        stock_knob::machine(row, limits.stock_machine_types),
+                        stock_knob::machine(row, limits.stock_machine_types).unwrap_or(ANY_MACHINE),
                     )
                 }
                 _ => 0,

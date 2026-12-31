@@ -16,10 +16,10 @@ fn another_row_at_the_code_changes_the_check() {
 
 #[test]
 fn a_row_of_a_stock_machine_needs_that_machine() {
-    assert_eq!(machine(&ROW, 7), 2);
+    assert_eq!(machine(&ROW, 7), Some(2));
     let mut filter = ROW;
     filter[0] = 7;
-    assert_eq!(machine(&filter, 7), ANY_MACHINE);
+    assert_eq!(machine(&filter, 7), None);
     filter[0] = u32::MAX;
     assert!(!is_knob(&filter));
 }

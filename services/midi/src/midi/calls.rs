@@ -2,12 +2,12 @@
 use super::{Host, Midi};
 use crate::mappings::{Mapping, ACTION, ANY_MACHINE, MAX_CODE, SLOTS, STOCK};
 use crate::stock_call::limits;
-use crate::stock_knob::{self, StockNames, StockRow};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE, E_UNMAPPABLE};
+use dkrt_svc_stock_knob::{self as stock_knob, StockNames, StockRow};
 
 /// `Row::state`: a message of the source sets the knob now; the knob is not there now; this version cannot use the record.
 pub const WORKS: u8 = 1;
