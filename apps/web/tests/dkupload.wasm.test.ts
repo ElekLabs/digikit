@@ -40,15 +40,18 @@ test('overlapping requests both succeed; a quick INFO to a silent device fails a
   assert.deepEqual(list, []);
   const dk = await Dk.create(readBytes(wasm));
   let sends = 0;
+  const waits: number[] = [];
   const silent = {
     send: () => void sends++,
-    recv: (ms: number) => new Promise<null>((r) => setTimeout(() => r(null), ms)),
+    recv: (ms: number) => {
+      waits.push(ms);
+      return new Promise<null>((r) => setTimeout(() => r(null), ms));
+    },
   };
   const quiet = new DkClient(dk, silent, { timeoutMs: 5000, retries: 2 });
-  const t0 = Date.now();
   await assert.rejects(quiet.info(true), (e: unknown) => e instanceof DkError && e.kind === 'timeout');
   assert.equal(sends, 1, 'no retries');
-  assert.ok(Date.now() - t0 < 1500, 'about 1 s, not 15 s');
+  assert.ok(waits.length > 0 && Math.max(...waits) <= 1000, `waits 1 s, not 5 s: ${waits.join(', ')} ms`);
 });
 
 test('lost reply and lost request are retried', async () => {
