@@ -30,7 +30,9 @@ static int32_t write_place(const snapshots_calls *calls, uint8_t slot, const kno
 {
     const int32_t r =
         knobs ? snapshot_store_keep(calls, slot, knobs) : snapshot_store_clear(calls, slot);
-    return r != 0 || !kit ? r : snapshots_carry_out(calls, kit, &work.plan);
+    if (r != 0 || !kit)
+        return r;
+    return snapshots_carry_out(calls, kit, &work.plan) != 0 ? SAVED_PLACE_STILL_ON : 0;
 }
 
 static int32_t change(const snapshots_calls *calls, uint8_t slot, const saved_place_seen *seen,

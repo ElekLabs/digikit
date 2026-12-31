@@ -118,7 +118,27 @@ int main(void)
     chord(DK_KEY_PLAY);
     assert(mark_of(4) == 0);
 
+    /* the place is written and the way back takes no write: the line says what is true */
+    send(DK_KEY_NO, DK_INPUT_FLAG_DOWN);
+    send(DK_KEY_NO, 0);
+    store(3, 3, 4);
+    snapshot_screens_follow(&screens, &fake_calls);
+    assert(snapshots_press(&fake_calls, 3).said == SNAPSHOTS_ON);
+    snapshot_screens_open(&screens, &fake_calls);
+    fake.refuse_way_back = DK_E_SET_FULL;
+    chord(DK_KEY_PLAY);
+    fake.refuse_way_back = 0;
+    char line[SNAPSHOT_LINE_BYTES];
+    snapshot_page_line(&screens.page, line);
+    assert(!strcmp(line, "SNAPSHOT 3 STILL ON"));
+    /* the place is empty, no knob moved, and the key of the snapshot gives the user's own values back */
+    assert(mark_of(3) == 0 && fake.values[3][0] == 300 && fake.values[4][0] == 400);
+    assert(snapshots_press(&fake_calls, 3).said == SNAPSHOTS_OFF);
+    assert(!fake.values[3][0] && !fake.values[4][0]);
+
     /* a snapshot's key on the opened screen: its heading says what it did */
+    store(3, 3, 4);
+    snapshot_screens_open(&screens, &fake_calls);
     tap(DK_KEY_TRIG(3));
     tap(DK_KEY_YES);
     const snapshots_answer answer = {SNAPSHOTS_ON, 3, 0, 0};

@@ -299,6 +299,7 @@ enum op {
     MODULE_IN,
     MACHINE,
     BUSY_PLACE,
+    FAIL_SECOND,
     BUSY_STORE,
     BAD_STORE,
     BUSY_KNOBS,
@@ -353,6 +354,7 @@ static const char *const names[OPS] = {
     "module loaded",
     "machine changed",
     "busy place",
+    "a second write fails",
     "busy settings",
     "way back unreadable",
     "busy knobs",
@@ -385,7 +387,7 @@ static const char *const change_names[CHANGES] = {"remove", "copy", "paste", "cl
 static const char *const met_names[METS] = {
     "a snapshot that is on", "a snapshot that is on in another pattern", "a snapshot that is off",
     "an empty place", "a place that an EDIT holds in another pattern"};
-static long met_count[CHANGES][METS], last_knob_count;
+static long met_count[CHANGES][METS], last_knob_count, still_on_count;
 
 /* Whether the knob may be judged now: it is there, no write of it failed, and no way back gave way for it. */
 static int judged(uint32_t track, uint32_t item)
@@ -769,14 +771,21 @@ static void remove_knob(enum op op, uint8_t slot, int disturbed, const world_pro
         unchanged(before, 0, 0, "REMOVE with nothing to remove changed a knob");
         return;
     }
-    if (a.said != SUBJECT_DONE) {
+    /* the place changed and the way back took no write: only for a snapshot that is on, and no knob moves */
+    const int stays = a.said == SUBJECT_STILL_ON;
+    if (stays && (!disturbed || !on))
+        fail("STILL ON with nothing that could cause it");
+    if (a.said != SUBJECT_DONE && !stays) {
         fail("nothing happened at REMOVE");
         return;
     }
+    still_on_count += stays;
     met_count[CHANGE_REMOVE][was]++;
     now.snap[slot][t][item] = NONE;
     last_knob_count += last;
-    if (on && last) {
+    if (stays) {
+        unchanged(before, 0, 0, "STILL ON changed a knob");
+    } else if (on && last) {
         is_off();
     } else if (on) {
         /* that knob alone goes back */
@@ -815,10 +824,14 @@ static void change_place(enum op op, int change, uint8_t slot, int disturbed,
         unchanged(before, 0, 0, "a change of the page with nothing to do changed a knob");
         return;
     }
-    if (a.said != SUBJECT_DONE) {
+    const int stays = a.said == SUBJECT_STILL_ON;
+    if (stays && (!disturbed || !on || change == CHANGE_COPY))
+        fail("STILL ON with nothing that could cause it");
+    if (a.said != SUBJECT_DONE && !stays) {
         fail("nothing happened at COPY, PASTE or CLEAR");
         return;
     }
+    still_on_count += stays;
     met_count[change][was]++;
     if (change == CHANGE_COPY) {
         memcpy(copied, now.snap[slot], sizeof copied);
@@ -829,7 +842,7 @@ static void change_place(enum op op, int change, uint8_t slot, int disturbed,
             memcpy(now.snap[slot], copied, sizeof copied);
         else
             memset(now.snap[slot], 0xff, sizeof now.snap[slot]);
-        if (on)
+        if (on && !stays)
             is_off();
         else
             unchanged(before, 0, 0, "a change of a snapshot that is off changed a knob");
@@ -925,15 +938,19 @@ static void new_project(void)
 static void apply(enum op op)
 {
     const int k = w.kit;
-    const int fault = w.busy_store || w.busy_knobs || w.bad_store || w.fail_write || w.busy_place;
-    const int key_fault =
-        w.busy_store || w.busy_knobs || w.bad_store || w.full || w.no_memory || w.busy_place;
+    const int fault = w.busy_store || w.busy_knobs || w.bad_store || w.fail_write || w.busy_place ||
+                      w.fail_second;
+    const int key_fault = w.busy_store || w.busy_knobs || w.bad_store || w.full || w.no_memory ||
+                          w.busy_place || w.fail_second;
     trail[trail_n++] = names[op];
     ran_count[op]++;
     if (tracing)
         printf("  > %s\n", names[op]);
     static world_project before;
     before = w.live;
+    /* the second write fails under a change of the page only: what EDIT does then is an open point of the design */
+    if (op < REMOVE1 || op > SNAP_CLEAR3)
+        w.fail_second = w.fail_second && op == FAIL_SECOND;
     switch (op) {
     case PRESS1:
     case PRESS2:
@@ -1043,6 +1060,10 @@ static void apply(enum op op)
     case BUSY_PLACE:
         w.busy_place = 1;
         break;
+    case FAIL_SECOND:
+        w.fail_second = 1;
+        w.writes = 0;
+        break;
     case BUSY_STORE:
         w.busy_store = 2;
         break;
@@ -1113,7 +1134,7 @@ static void step(enum op op)
     if (op == QUEUED)
         return;
     /* a busy call is one moment; a full project and no memory also meet the passes after the operation */
-    w.busy_store = w.bad_store = w.busy_knobs = w.fail_write = w.busy_place = 0;
+    w.busy_store = w.bad_store = w.busy_knobs = w.fail_write = w.busy_place = w.fail_second = 0;
     passes(PASSES);
     w.full = w.no_memory = 0;
     if (broken_run)
@@ -1192,7 +1213,8 @@ static void finish(void)
     w.unloaded = 0;
     w.recording = 0;
     w.queued = -1;
-    w.busy_store = w.bad_store = w.busy_knobs = w.full = w.no_memory = w.fail_write = 0;
+    w.busy_store = w.bad_store = w.busy_knobs = w.full = w.no_memory = w.fail_write =
+        w.fail_second = w.busy_place = 0;
     end_count[edit.slot         ? (w.kit == edit.kit ? END_EDITING : END_AWAY)
               : subject_broke() ? END_BROKE
               : subject_on()    ? END_ON
@@ -1315,8 +1337,9 @@ int main(int argc, char **argv)
             /* only PASTE can succeed on an empty place */
             never += !met_count[c][k] && !(k == MET_EMPTY && c != CHANGE_PASTE);
         }
-    printf("  REMOVE of the last knob %ld\n", last_knob_count);
-    never += !last_knob_count;
+    printf("  REMOVE of the last knob %ld, a change that left the snapshot on %ld\n",
+           last_knob_count, still_on_count);
+    never += !last_knob_count + !still_on_count;
     for (int op = REMOVE1; op <= SNAP_CLEAR3; op++)
         never += !done_count[op];
     printf("  EDIT ended by a new sound %ld, with more than 48 knobs %ld\n", new_sound_ends,

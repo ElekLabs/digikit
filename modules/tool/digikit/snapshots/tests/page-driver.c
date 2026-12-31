@@ -103,7 +103,7 @@ int main(void)
     tap(&page, DK_KEY_YES);
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_EDIT);
     tap(&page, DK_KEY_YES);
-    snapshot_page_chord(&page, 5);
+    snapshot_page_set_by_trig(&page, 5);
     assert(page.cursor == 5 && lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN);
     /* a release with no press: the key that opened the page */
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN);
@@ -121,7 +121,7 @@ int main(void)
     tap(&page, DK_KEY_DOWN);
     tap(&page, DK_KEY_DOWN);
     tap(&page, DK_KEY_YES);
-    snapshot_page_chord(&page, 5);
+    snapshot_page_set_by_trig(&page, 5);
     assert(!page.menu.open && lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_TAKEN);
     tap(&page, DK_KEY_YES);
     assert(lift(&page, DK_KEY_YES) == SNAPSHOT_PAGE_OPEN);

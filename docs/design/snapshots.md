@@ -86,8 +86,7 @@ The runtime calls sit behind one table (`device/calls.h`) that a host test repla
 | `store` | the snapshots and way backs in the project's settings | |
 | `snapshot` | on and off; `work`, the one set of working lists | |
 | `edit` | the EDIT, the values of knobs as it saw them, its session (keys and passes) and the device view | |
-| `keys` | the key of a snapshot, and the timer between keys (it puts back what waits) | |
-| `keys` | also FUNC + REC, STOP and PLAY: on a screen of the module they never reach the firmware, press and release (`clip_keys`) | |
+| `keys` | the key of a snapshot, and the timer between keys (it puts back what waits); `clip_keys`: FUNC + REC, STOP and PLAY never reach the firmware from a screen of the module, press and release | |
 | `opened` | an opened snapshot: its keys, its rows by track, the name and value of a knob | |
 | `menu`, `copy` | the rows of a side panel; what COPY keeps | |
 | `page`, `line` | the page of the 16 (with the rows of its menu), `snapshot_screens` (which screen a key goes to and what follows it) and the line over the firmware's page | |
@@ -116,7 +115,8 @@ other one is pure.
 `snapshot/saved_place` owns REMOVE, PASTE and CLEAR. Each names what the screen showed: the project (its slot and name) and the whole place (a stamp of its
 bytes). When either is another now, it is refused and nothing changes. The open view reads again when the pattern, the project or the opened place changes.
 
-- All three decide what the knobs get first, then write the place, then the knobs: a project that takes no write leaves the places and the knobs as they were.
+- All three decide what the knobs get first, then write the place, then the way back and the knobs: a refused write of the place leaves all as it was. A way back
+  that takes no write after the place was changed is no refusal: the screen says `SNAPSHOT n STILL ON`, no knob is written, and the key gives the values back.
 - **CLEAR and PASTE** of the snapshot that is on in this pattern put it off. Another pattern where that number is on keeps its way back, and off there restores by rule A.
 - **REMOVE** of a knob of the snapshot that is on gives that knob alone its value from before, by the way back's rule. The last knob leaves the place empty and
   puts the snapshot off. A knob that is not there now stays in the way back and goes back later.
@@ -184,8 +184,8 @@ takes no snapshot.
 One set of working lists (`snapshot/work`) serves every key and pass; the module has about 8.6 KB of static memory. EDIT holds the values of all knobs of all
 tracks in the module arena.
 
-The module file is 37.4 KB, the same on the three devices [D, 1 January]; it was 21.4 KB before the opened snapshot and the changes. Of the 15.9 KB more: code
-12.2 (the SDK's detail list and its parts 4.7, the opened snapshot 3.7, REMOVE, COPY, PASTE and CLEAR with the screens' keys 3.8), relocations 2.7, texts and
+The module file is 37.5 KB, the same on the three devices [D, 1 January]; it was 21.4 KB before the opened snapshot and the changes. Of the 16.1 KB more: code
+12.3 (the SDK's detail list and its parts 4.7, the opened snapshot 3.7, REMOVE, COPY, PASTE and CLEAR with the screens' keys 3.9), relocations 2.7, texts and
 tables 0.8, imports 0.3. Nothing is in it twice. `config/size-budget.json` has no limit for a module, and only who uses the module loads it.
 
 **Follow-up:** the detail list, the scroll text and the key caps (4.7 KB with their parts) are compiled into two modules now, `midi-mappings` and this one. From
@@ -239,5 +239,7 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 ## Open points
 
+- **EDIT under a store that takes one write and refuses the next** (found by the model, not seen on a device): YES saves the snapshot and then cannot write the way
+  back: it says it was refused, though the snapshot is saved; YES again saves and ends.
 - The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
   module shows such a value there.

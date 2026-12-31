@@ -8,6 +8,9 @@ typedef struct yes_key {
 
 static inline void yes_key_press(yes_key *k)
 {
+    /* a repeat of a held YES is no new press */
+    if (k->down)
+        return;
     k->down = 1;
     k->used = 0;
 }

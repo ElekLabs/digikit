@@ -46,7 +46,7 @@ void opened_snapshot_load(opened_snapshot *opened, const snapshots_calls *calls)
 /* One event of the keys and turns. */
 opened_answer opened_snapshot_key(opened_snapshot *opened, const dk_input_event *e);
 /* A snapshot's key (YES + TRIG) came: the YES that is held is no YES of this screen. */
-void opened_snapshot_chord(opened_snapshot *opened);
+void opened_snapshot_set_by_trig(opened_snapshot *opened);
 /* Shows `words` in place of the heading until the next key; 0 clears it. */
 void opened_snapshot_say(opened_snapshot *opened, const char *words);
 /* The row of the cursor. */

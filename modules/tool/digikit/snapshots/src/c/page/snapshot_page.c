@@ -14,11 +14,10 @@ void snapshot_page_load(snapshot_page *page, const snapshots_calls *calls)
 {
     page->saved = 0;
     page->broken = 0;
-    page->project = calls->project();
     for (uint8_t slot = 1; slot <= SNAPSHOTS; slot++) {
         const int32_t r = snapshot_store_load(calls, slot, &work.snapshot);
         page->knobs[slot - 1] = work.snapshot.count;
-        snapshot_store_mark(calls, slot, &page->mark[slot - 1]);
+        saved_place_see(calls, slot, &page->seen[slot - 1]);
         if (work.snapshot.count)
             page->saved |= (uint16_t)(1u << (slot - 1));
         if (r != 0)
@@ -43,7 +42,7 @@ void snapshot_page_say(snapshot_page *page, const char *words)
     dk_text_copy(page->said, sizeof page->said, words ? words : "");
 }
 
-void snapshot_page_chord(snapshot_page *page, uint8_t slot)
+void snapshot_page_set_by_trig(snapshot_page *page, uint8_t slot)
 {
     yes_key_used(&page->yes);
     page->cursor = slot;
@@ -98,7 +97,7 @@ static __attribute__((noinline)) enum snapshot_page_answer menu_key(snapshot_pag
     return item < 0 ? SNAPSHOT_PAGE_TAKEN : (enum snapshot_page_answer)answers[item];
 }
 
-void snapshot_page_chorded(snapshot_page *page)
+void snapshot_page_clip_keys(snapshot_page *page)
 {
     page->menu.open = 0;
     page->said[0] = 0;
@@ -142,9 +141,7 @@ enum snapshot_page_answer snapshot_page_key(snapshot_page *page, const dk_input_
     if (key == DK_KEY_NO)
         return SNAPSHOT_PAGE_CLOSE;
     if (key == DK_KEY_YES) {
-        /* a repeat of a held YES is no new press */
-        if (!page->yes.down)
-            yes_key_press(&page->yes);
+        yes_key_press(&page->yes);
     } else if (key == DK_KEY_RIGHT) {
         open_menu(page);
     } else if (!cursor_key(page, key)) {
@@ -158,7 +155,7 @@ void snapshot_page_answered(snapshot_page *page, const snapshots_calls *calls,
                             const snapshots_answer *answer)
 {
     snapshot_page_load(page, calls);
-    snapshot_page_chord(page, answer->slot);
+    snapshot_page_set_by_trig(page, answer->slot);
     /* on and off show in the line of the place; what the line cannot say is said in its place */
     if (answer->missing || answer->said == SNAPSHOTS_EMPTY || answer->said == SNAPSHOTS_BROKEN ||
         answer->said == SNAPSHOTS_REFUSED) {

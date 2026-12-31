@@ -31,9 +31,10 @@ static struct {
         uint8_t bytes[1024];
         uint32_t len;
     } settings[20];
-    int32_t refuse;       /* what a save answers */
-    int32_t refuse_place; /* what a save or removal of a snapshot answers */
-    int full;             /* a full project: no save that takes more room */
+    int32_t refuse;          /* what a save answers */
+    int32_t refuse_place;    /* what a save or removal of a snapshot answers */
+    int32_t refuse_way_back; /* what a save or removal of a way back answers */
+    int full;                /* a full project: no save that takes more room */
     int no_memory;
     int blocks; /* blocks of the arena that are not freed */
     int sets;
@@ -98,6 +99,8 @@ static int32_t fake_save(const char *key, const void *value, uint32_t len)
         return fake.refuse;
     if (fake.refuse_place && key[0] == 's')
         return fake.refuse_place;
+    if (fake.refuse_way_back && key[0] == 'w')
+        return fake.refuse_way_back;
     int at = find(key);
     if (fake.full && (at < 0 || len > fake.settings[at].len))
         return DK_E_SET_FULL;
@@ -118,6 +121,8 @@ static int32_t fake_remove(const char *key)
         return fake.refuse;
     if (fake.refuse_place && key[0] == 's')
         return fake.refuse_place;
+    if (fake.refuse_way_back && key[0] == 'w')
+        return fake.refuse_way_back;
     memset(&fake.settings[at], 0, sizeof fake.settings[at]);
     return 0;
 }

@@ -169,6 +169,8 @@ subject_answer subject_remove(uint8_t slot, uint32_t item, uint32_t track)
     dk_focus_list_select(&opened->focus, opened->list, &rows, (uint32_t)row);
     tap(DK_KEY_RIGHT, 0);
     tap(DK_KEY_YES, 0);
+    if (strstr(opened->said, "STILL ON"))
+        return said(SUBJECT_STILL_ON, 0);
     return said(opened->said[0] ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
 }
 
@@ -183,6 +185,8 @@ static subject_answer change(uint8_t slot, uint32_t key, const char *did)
     const char *line = screens.page.said;
     if (!line[0] || !strcmp(line, "NOTHING TO PASTE"))
         return said(SUBJECT_NOTHING, 0);
+    if (strstr(line, "STILL ON"))
+        return said(SUBJECT_STILL_ON, 0);
     return said(strncmp(line, did, strlen(did)) ? SUBJECT_REFUSED : SUBJECT_DONE, 0);
 }
 

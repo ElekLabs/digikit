@@ -45,8 +45,10 @@ typedef struct world {
     int busy_store; /* loads of the settings answer busy */
     int bad_store;  /* loads of a way back give bytes that do not decode */
     int busy_knobs;
-    int busy_place; /* the save or removal of a snapshot answers busy */
-    int full;       /* saves are refused */
+    int busy_place;  /* the save or removal of a snapshot answers busy */
+    int fail_second; /* the second write of a setting answers busy, once */
+    int writes;      /* of settings, while `fail_second` is set */
+    int full;        /* saves are refused */
     int no_memory;
     int blocks;
     /* every write of a knob goes to the oracle first */

@@ -162,7 +162,7 @@ static void menu_and_empty(void)
     /* a snapshot's key while YES is held in the menu: nothing is removed */
     press(DK_KEY_RIGHT);
     press(DK_KEY_YES);
-    opened_snapshot_chord(&opened);
+    opened_snapshot_set_by_trig(&opened);
     assert(release(DK_KEY_YES) == OPENED_TAKEN);
     assert(saved_place_remove(&fake_calls, 3, &opened.seen, &opened.target) == 0);
     /* done: the place is not the one that was seen, so a repeat changes nothing */
@@ -192,7 +192,7 @@ static void menu_and_empty(void)
     assert(press(DK_KEY_YES) == OPENED_TAKEN);
     assert(release(DK_KEY_YES) == OPENED_EDIT);
     press(DK_KEY_YES);
-    opened_snapshot_chord(&opened);
+    opened_snapshot_set_by_trig(&opened);
     assert(release(DK_KEY_YES) == OPENED_TAKEN);
     assert(press(DK_KEY_NO) == OPENED_BACK);
 }

@@ -65,8 +65,11 @@ static void remove_knob(snapshot_screens *screens, const snapshots_calls *calls)
     opened_snapshot *opened = &screens->opened;
     const int32_t r = saved_place_remove(calls, opened->slot, &opened->seen, &opened->target);
     load(screens, calls);
-    if (r != 0)
-        opened_snapshot_say(opened, snapshot_words_refusal(r));
+    if (r == 0)
+        return;
+    char words[SNAPSHOT_LINE_BYTES];
+    snapshot_words_change("REMOVE", opened->slot, r, words, sizeof words);
+    opened_snapshot_say(opened, words);
 }
 
 static screens_what opened_key(snapshot_screens *screens, const snapshots_calls *calls,
@@ -108,7 +111,7 @@ screens_answer snapshot_screens_key(snapshot_screens *screens, const snapshots_c
     if (clip_keys_take(&screens->chords, e, &asked)) {
         /* an opened snapshot has no copy, paste or clear */
         if (asked != CLIP_NONE && !screens->opened.slot) {
-            snapshot_page_chorded(&screens->page);
+            snapshot_page_clip_keys(&screens->page);
             answer.what =
                 page_did(screens, calls, view, (enum snapshot_page_answer)asked_of[asked]);
         }
@@ -134,7 +137,7 @@ void snapshot_screens_answered(snapshot_screens *screens, const snapshots_calls 
     /* the list shows no on or off: the heading says what the key did */
     header_line line;
     snapshot_words_answer(answer, &line);
-    opened_snapshot_chord(&screens->opened);
+    opened_snapshot_set_by_trig(&screens->opened);
     opened_snapshot_load(&screens->opened, calls);
     opened_snapshot_say(&screens->opened, line.words);
 }

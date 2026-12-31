@@ -89,7 +89,7 @@ void opened_snapshot_say(opened_snapshot *opened, const char *words)
     dk_text_copy(opened->said, sizeof opened->said, words ? words : "");
 }
 
-void opened_snapshot_chord(opened_snapshot *opened)
+void opened_snapshot_set_by_trig(opened_snapshot *opened)
 {
     yes_key_used(&opened->yes);
     opened->menu.open = 0;
@@ -161,8 +161,7 @@ static opened_answer empty_key(opened_snapshot *opened, const dk_input_event *e)
     if (e->control == DK_KEY_YES) {
         if (!down)
             return yes_key_release(&opened->yes) && !opened->broken ? OPENED_EDIT : OPENED_TAKEN;
-        if (!opened->yes.down)
-            yes_key_press(&opened->yes);
+        yes_key_press(&opened->yes);
         return OPENED_TAKEN;
     }
     if (down && e->control == DK_KEY_NO)

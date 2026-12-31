@@ -5,6 +5,8 @@
 #include <dk/core/text.h>
 #include <dk/design/screen_icons.h>
 
+#include "../snapshot/saved_place.h"
+
 const char *snapshot_words_refusal(int32_t status)
 {
     static const struct {
@@ -90,11 +92,18 @@ void snapshot_words_max(uint8_t slot, header_line *out)
     dk_text_append(out->words, sizeof out->words, n, "MAX 48 KNOBS");
 }
 
-void snapshot_words_change(const char *did, uint8_t slot, char *out, uint32_t cap)
+void snapshot_words_change(const char *did, uint8_t slot, int32_t status, char *out, uint32_t cap)
 {
-    uint32_t n = dk_text_append(out, cap, 0, did);
-    n = dk_text_append(out, cap, n, " SNAPSHOT ");
-    add_number(out, cap, n, slot);
+    const int on = status == SAVED_PLACE_STILL_ON;
+    if (status != 0 && !on) {
+        dk_text_copy(out, cap, snapshot_words_refusal(status));
+        return;
+    }
+    uint32_t n = dk_text_append(out, cap, 0, on ? "" : did);
+    n = dk_text_append(out, cap, n, on ? "SNAPSHOT " : " SNAPSHOT ");
+    n = add_number(out, cap, n, slot);
+    if (on)
+        dk_text_append(out, cap, n, " STILL ON");
 }
 
 void snapshot_words_saved(uint8_t slot, int empty, header_line *out)

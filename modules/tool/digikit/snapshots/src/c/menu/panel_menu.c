@@ -38,8 +38,7 @@ int panel_menu_key(panel_menu *menu, uint32_t key, int down)
     if (key == DK_KEY_YES) {
         if (!down)
             return yes_key_release(&menu->yes) ? panel_menu_pick(menu) : -1;
-        if (!menu->yes.down)
-            yes_key_press(&menu->yes);
+        yes_key_press(&menu->yes);
         return -1;
     }
     if (!down)

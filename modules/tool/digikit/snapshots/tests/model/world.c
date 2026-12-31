@@ -88,8 +88,19 @@ int32_t world_load(const char *key, void *out, uint32_t cap)
     return (int32_t)s->len;
 }
 
+/* 1 for the write that `fail_second` hits. */
+static int second_write(void)
+{
+    if (!w.fail_second || ++w.writes != 2)
+        return 0;
+    w.fail_second = 0;
+    return 1;
+}
+
 int32_t world_save(const char *key, const void *value, uint32_t len)
 {
+    if (second_write())
+        return DK_E_BUSY;
     if (w.busy_place && key[0] == 's')
         return DK_E_BUSY;
     world_setting *s = find(key);
@@ -109,6 +120,8 @@ int32_t world_save(const char *key, const void *value, uint32_t len)
 
 int32_t world_remove(const char *key)
 {
+    if (second_write())
+        return DK_E_BUSY;
     if (w.busy_place && key[0] == 's')
         return DK_E_BUSY;
     world_setting *s = find(key);
