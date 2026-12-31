@@ -3,8 +3,6 @@
 
 #include <dk/ui/gen/imports.h>
 
-#include "header_screen.h"
-
 #define NOTE_TICKS (1000 / HEADER_TICK_MS)
 
 static struct {
@@ -46,14 +44,14 @@ static void show(void)
         g.state = VIEW_OPEN;
 }
 
+static void tick(void *arg);
+
 static void stop(void)
 {
     if (g.running)
-        dk_ui_tick(g.ui, 0, 0, 0);
+        dk_ui_tick(g.ui, tick, 0, 0);
     g.running = 0;
 }
-
-static void tick(void *arg);
 
 static void run(void)
 {

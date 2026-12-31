@@ -2,7 +2,7 @@
 #ifndef DK_SNAPSHOTS_WORDS_H
 #define DK_SNAPSHOTS_WORDS_H
 #include "edit.h"
-#include "header_line.h"
+#include "header_screen.h"
 
 /* Why something was refused. */
 const char *snapshot_words_refusal(int32_t status);

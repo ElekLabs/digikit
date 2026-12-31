@@ -87,7 +87,7 @@ static const dk_story sn_stories[] = {
     {"snapshots-page", sn_on, 0, "3 is on in this pattern; a dotted place is empty",
      DK_STORY_SCREEN},
     {"snapshots-page-empty-slot", sn_empty_slot, 0, "the cursor on an empty one", DK_STORY_SCREEN},
-    {"snapshots-page-none", sn_none, 0, "no snapshot yet", DK_STORY_SCREEN},
+    {"snapshots-page-none", sn_none, 0, "no snapshot yet", DK_STORY_SCREEN | DK_STORY_BOXES},
     {"snapshots-page-menu", sn_menu, 0, "RIGHT: the menu", DK_STORY_SCREEN},
     {"snapshots-page-broke", sn_broke, 0, "an EDIT broke off", DK_STORY_SCREEN},
     {"snapshots-refuse-project", sn_project, 0, "the project was never saved", DK_STORY_SCREEN},

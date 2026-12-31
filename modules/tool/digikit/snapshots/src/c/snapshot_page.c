@@ -51,6 +51,20 @@ static void step(snapshot_page *page, int32_t by)
     page->cursor = (uint8_t)(at < 1 ? 1 : at > SNAPSHOTS ? SNAPSHOTS : at);
 }
 
+/* TRIG, UP and DOWN. A function of its own: with all keys in one chain the compiler builds a jump table, which a module may not hold. */
+static __attribute__((noinline)) int cursor_key(snapshot_page *page, uint32_t key)
+{
+    if (key >= DK_KEY_TRIG(1) && key <= DK_KEY_TRIG(SNAPSHOTS))
+        page->cursor = (uint8_t)(key - DK_KEY_TRIG(1) + 1);
+    else if (key == DK_KEY_UP)
+        step(page, -1);
+    else if (key == DK_KEY_DOWN)
+        step(page, 1);
+    else
+        return 0;
+    return 1;
+}
+
 /* The menu takes every key: YES picks its one row, NO and LEFT close it. */
 static enum snapshot_page_answer menu_key(snapshot_page *page, uint32_t key)
 {
@@ -93,13 +107,7 @@ enum snapshot_page_answer snapshot_page_key(snapshot_page *page, const dk_input_
             yes_key_press(&page->yes);
     } else if (key == DK_KEY_RIGHT) {
         page->menu = 1;
-    } else if (key >= DK_KEY_TRIG(1) && key <= DK_KEY_TRIG(SNAPSHOTS)) {
-        page->cursor = (uint8_t)(key - DK_KEY_TRIG(1) + 1);
-    } else if (key == DK_KEY_UP) {
-        step(page, -1);
-    } else if (key == DK_KEY_DOWN) {
-        step(page, 1);
-    } else {
+    } else if (!cursor_key(page, key)) {
         return SNAPSHOT_PAGE_PASS;
     }
     page->said[0] = 0;

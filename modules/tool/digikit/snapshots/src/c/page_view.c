@@ -42,7 +42,7 @@ static void tick(void *arg)
 }
 
 /* EDIT goes on over the firmware's page. A project that was never saved says so here; another refusal over the page below. */
-static void edit(void)
+static void begin_edit(void)
 {
     const int32_t r = edit_view_begin(g.page.cursor);
     if (r == DK_E_SET_OFF) {
@@ -75,7 +75,7 @@ static int32_t input(void *arg, const dk_input_event *e)
     else if (answer == SNAPSHOT_PAGE_SET)
         slot_key(g.page.cursor);
     else if (answer == SNAPSHOT_PAGE_EDIT)
-        edit();
+        begin_edit();
     else if (answer == SNAPSHOT_PAGE_PUT_BACK)
         put_back();
     return takes || answer != SNAPSHOT_PAGE_PASS;

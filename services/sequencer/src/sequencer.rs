@@ -162,8 +162,8 @@ impl<P: PassCounters + TrigStateHome, const DEVICE: u32> Sequencer<P, DEVICE> {
     }
 
     /// The selected pattern, 0 (A01) to 127 (`SelectedPattern`).
-    pub fn selected_pattern<P: SelectedPattern>(&self) -> Result<u32, Status> {
-        P::index()
+    pub fn selected_pattern<S: SelectedPattern>(&self) -> Result<u32, Status> {
+        S::index()
     }
 
     /// The step `track` plays now, 0 to its length - 1 as the step masks index it (`Playhead`). `E_RANGE` for a track the device lacks, `E_STATE` while the transport is stopped, else the errors of `track_length`.

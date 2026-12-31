@@ -5,7 +5,7 @@
 #define DK_SNAPSHOTS_HEADER_VIEW_H
 #include <dk/platform/ui.h>
 
-#include "header_line.h"
+#include "header_screen.h"
 
 #define HEADER_TICK_MS 50
 

@@ -7,22 +7,21 @@
 
 const char *snapshot_words_refusal(int32_t status)
 {
-    switch (status) {
-    case DK_E_SET_OFF:
-        return "SAVE PROJECT FIRST";
-    case DK_E_SET_FULL:
-        return "PROJECT FULL";
-    case DK_E_DECL_FULL:
-        return "TOO MANY KNOBS";
-    case DK_E_STATE:
-        return "STOP RECORDING FIRST";
-    case DK_E_NOMEM:
-        return "NO MEMORY";
-    case DK_E_BUSY:
-        return "BUSY, TRY AGAIN";
-    default:
-        return "CANNOT DO THAT";
-    }
+    static const struct {
+        int32_t status;
+        const char *words;
+    } refusals[] = {
+        {DK_E_SET_OFF, "SAVE PROJECT FIRST"},
+        {DK_E_SET_FULL, "PROJECT FULL"},
+        {DK_E_DECL_FULL, "TOO MANY KNOBS"},
+        {DK_E_STATE, "STOP RECORDING FIRST"},
+        {DK_E_NOMEM, "NO MEMORY"},
+        {DK_E_BUSY, "BUSY, TRY AGAIN"},
+    };
+    for (uint32_t i = 0; i < sizeof refusals / sizeof refusals[0]; i++)
+        if (refusals[i].status == status)
+            return refusals[i].words;
+    return "CANNOT DO THAT";
 }
 
 static uint32_t add_number(char *out, uint32_t cap, uint32_t n, uint32_t value)
@@ -64,29 +63,22 @@ void snapshot_words_warn(const char *words, header_line *out)
 void snapshot_words_answer(const snapshots_answer *answer, header_line *out)
 {
     begin(out, 0);
-    switch (answer->said) {
-    case SNAPSHOTS_ON:
-        if (!answer->missing) {
-            of_slot(out, answer->slot, " ON");
-            return;
-        }
-        begin(out, &dk_screen_icon_warn);
-        uint32_t n = add_number(out->words, sizeof out->words, 0, answer->missing);
-        dk_text_append(out->words, sizeof out->words, n,
-                       answer->missing == 1 ? " KNOB NOT LOADED" : " KNOBS NOT LOADED");
-        return;
-    case SNAPSHOTS_OFF:
-        of_slot(out, answer->slot, " OFF");
-        return;
-    case SNAPSHOTS_EMPTY:
+    if (answer->said == SNAPSHOTS_REFUSED) {
+        snapshot_words_warn(snapshot_words_refusal(answer->status), out);
+    } else if (answer->said == SNAPSHOTS_EMPTY) {
         of_slot(out, answer->slot, " EMPTY");
-        return;
-    case SNAPSHOTS_BROKEN:
+    } else if (answer->said == SNAPSHOTS_BROKEN) {
         out->icon = &dk_screen_icon_warn;
         of_slot(out, answer->slot, ": CANNOT READ");
-        return;
-    default:
-        snapshot_words_warn(snapshot_words_refusal(answer->status), out);
+    } else if (answer->said == SNAPSHOTS_OFF) {
+        of_slot(out, answer->slot, " OFF");
+    } else if (!answer->missing) {
+        of_slot(out, answer->slot, " ON");
+    } else {
+        out->icon = &dk_screen_icon_warn;
+        const uint32_t n = add_number(out->words, sizeof out->words, 0, answer->missing);
+        dk_text_append(out->words, sizeof out->words, n,
+                       answer->missing == 1 ? " KNOB NOT LOADED" : " KNOBS NOT LOADED");
     }
 }
 
