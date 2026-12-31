@@ -83,6 +83,7 @@ const execFileStatus = (command, args, options) =>
  */
 export const devicePlan = ({
   pairs,
+  runs = pairs, // what the gate runs, for the preflight
   primary,
   projects,
   facts,
@@ -92,7 +93,7 @@ export const devicePlan = ({
     p.project === DEVICE_CHECK_BASIC.project || (deviceOfLeaf(p.target) && deviceOfLeaf(p.target) !== primary);
   const now = pairs.filter((p) => !other(p));
   const later = pairs.filter(other);
-  const { deviceRuns, problems } = preflight(pairs.map(idOf), configsOf(projects), facts);
+  const { deviceRuns, problems } = preflight(runs.map(idOf), configsOf(projects), facts);
   return {
     now: now.length ? commandOf(now, projects) : '',
     nowRuns: now.filter((p) => p.target.startsWith('test-device')).length,
@@ -206,8 +207,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       : { status: 0, stdout: '', stderr: '' };
   for (const line of commitReport(ahead, lint.status ?? 1, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
   const projects = loadProjects(root);
+  const { pairs, runs } = selectTasks(root, projects, { base });
   const plan = devicePlan({
-    pairs: selectTasks(root, projects, { base }).pairs,
+    pairs,
+    runs,
     primary: primaryDevice(root),
     projects,
     facts: workspaceFacts(root, projects),

@@ -26,6 +26,23 @@ const deviceTests = (projects) =>
     ),
   );
 
+/**
+ * The runs of the basic device check in a gate: a run on another device is left out when the same test runs on the primary device
+ * (a record with `everyDevice` keeps all). A changed product file of `deviceData`, or `allDevices`, keeps every run.
+ */
+export const basicRunsOf = ({ projects, runs, changed, deviceData, primary, allDevices = false }) => {
+  const product = changed.filter((file) => !file.endsWith('.md') && !isTestCode(file));
+  if (allDevices || product.some((file) => deviceData.some((glob) => matchesGlob(file, glob)))) return runs;
+  const every = new Set(
+    deviceTests(projects).flatMap((t) => (t.everyDevice ? t.targets.map((target) => `${t.project}:${target}`) : [])),
+  );
+  const all = new Set(runs);
+  return runs.filter((id) => {
+    const device = deviceOfLeaf(id);
+    return !device || device === primary || every.has(id) || !all.has(`${id.slice(0, -device.length)}${primary}`);
+  });
+};
+
 const E2E = gateTestTargets().filter((target) => levelNameOf('', target) === 'e2e'); // suites run whole
 /** `{ tests: [{ project, file, dsp, targets, why }], basic: [why], conformance, suites: [{ id, why }] }`, each why `{ rule, file }`. */
 export const selectDeviceTests = ({ projects, changed, areas, shared, parts = {}, primary, allDevices = false }) => {
