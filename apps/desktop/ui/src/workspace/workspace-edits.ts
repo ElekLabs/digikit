@@ -62,8 +62,8 @@ export function withDsp(doc: WorkspaceDocument, dsp: boolean): WorkspaceDocument
 }
 
 /** The DSP project: the module, and its report folder (the same module keeps the folder it had when none is given). */
-export function withDspModule(doc: WorkspaceDocument, module: string, reportFolder?: string): WorkspaceDocument {
-  const folder = reportFolder ?? (doc.dsp?.module === module ? doc.dsp.reportFolder : undefined);
+export function withDspModule(doc: WorkspaceDocument, module: string): WorkspaceDocument {
+  const folder = doc.dsp?.module === module ? doc.dsp.reportFolder : undefined;
   return { ...doc, dsp: { module, ...(folder !== undefined && { reportFolder: folder }) } };
 }
 

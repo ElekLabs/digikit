@@ -11,7 +11,9 @@ export default function Matrix(props: { report: Report; open(outcome: Outcome): 
           <table class="dr-matrix">
             <thead>
               <tr>
-                <th scope="col">Parameter</th>
+                <th scope="col">
+                  <span class="dr-hidden">Parameter</span>
+                </th>
                 <For each={table().columns}>{(column) => <th scope="col">{column.check ?? column.id}</th>}</For>
               </tr>
             </thead>

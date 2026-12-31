@@ -10,7 +10,11 @@ import { sha256Hex } from '../runtime/local-inputs.ts';
 import type { TransferApp } from '../transfer/app.ts';
 import type { DefaultModulesApp } from './default-modules-state.ts';
 import type { FirmwareEnv } from './env.ts';
-import { provision, type ProvisionTarget } from './provisioner.ts';
+import { CardFilesError, provision, type ProvisionTarget } from './provisioner.ts';
+import { cardUpdateLines } from './card-update.ts';
+import type { InstallOutcome } from './module-installer.ts';
+import { selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
+import { eventText, type TransferEvent } from '../transfer/transfer-core.ts';
 import {
   IDLE,
   deviceNameOf,
@@ -241,6 +245,20 @@ export function createFirmwareState({
         controller = new AbortController();
         const { signal } = controller;
         const initialBinding = transfer.target.bindSession();
+        const where = emulator ? 'emulator' : 'device';
+        let selected: BootSelection | undefined;
+        /** What the result says of the modules: those the boot did not load, and the entries the update did not keep. */
+        const reportModules = async (lines: string[]) => {
+          const lost =
+            selected?.kind === 'known'
+              ? selectionLostText(selected, await transfer.backend.bootSelection(where))
+              : undefined;
+          for (const text of [await transfer.backend.notLoaded(where), lost]) {
+            if (!text) continue;
+            lines.push(text);
+            log({ level: 'error', text });
+          }
+        };
         let committed = false;
         const startedMs = performance.now();
         if (emulator)
@@ -273,6 +291,7 @@ export function createFirmwareState({
         };
         try {
           const pkg = leavesRuntime(p) ? await env.systemPackage?.() : undefined;
+          if (leavesRuntime(p)) selected = await transfer.backend.bootSelection(where);
           initialBinding.check();
           signal.throwIfAborted();
           if (prepared() !== prep || route() !== flashRoute || choosing !== fileChoice)
@@ -295,7 +314,7 @@ export function createFirmwareState({
                 });
               try {
                 initialBinding.check();
-                await provision(
+                const done = await provision(
                   provisionTarget(p.device, 'emulator', {
                     check: initialBinding.check,
                     session: () => initialBinding.session(),
@@ -314,8 +333,10 @@ export function createFirmwareState({
                     defaults: true,
                   },
                 );
+                flashed.lines.push(...done.cardLines, ...defaultWarnings(done.defaults));
+                await reportModules(flashed.lines);
               } catch (e) {
-                notePackageFailure(flashed, errorText(e));
+                notePackageFailure(flashed, e);
               }
             }
             setRun(flashed);
@@ -334,7 +355,7 @@ export function createFirmwareState({
             const binding = transfer.target.bindSession();
             if (binding.target.kind !== 'midi' || binding.target.port !== ops.port)
               throw new Error('The selected target changed.');
-            await provision(
+            const done = await provision(
               provisionTarget(p.device, 'device', {
                 check: binding.check,
                 session: () => binding.session(),
@@ -356,13 +377,14 @@ export function createFirmwareState({
                 defaults: true,
               },
             );
+            flashed.lines.push(...done.cardLines, ...defaultWarnings(done.defaults));
+            await reportModules(flashed.lines);
+            setRun(flashed);
           } catch (e) {
-            const detail = signal.aborted
-              ? 'Setup was stopped. The package may already be on the card.'
-              : e instanceof Error
-                ? e.message
-                : String(e);
-            notePackageFailure(flashed, detail);
+            notePackageFailure(
+              flashed,
+              signal.aborted ? 'Setup was stopped. The package may already be on the card.' : e,
+            );
             setRun(flashed);
           }
           return flashed;
@@ -436,11 +458,16 @@ export function createFirmwareState({
       );
   }
 
-  function notePackageFailure(flashed: Extract<FlashState, { phase: 'done' }>, detail: string): void {
-    const message = `System package setup failed. ${detail} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise check the device and restart it.`;
+  function notePackageFailure(flashed: Extract<FlashState, { phase: 'done' }>, e: unknown): void {
+    const message =
+      e instanceof CardFilesError
+        ? `${e.message} The system package was not written. Open Transfer and press Install System Package.`
+        : `System package setup failed. ${errorText(e)} If the target is still core-only, choose Transfer → Modules → Install System Package. Otherwise check the device and restart it.`;
     flashed.lines.push(message);
     env.log({ level: 'error', text: message });
   }
+
+  const defaultWarnings = (outcome: InstallOutcome): string[] => (outcome.kind === 'done' ? outcome.warnings : []);
 
   const packageLine = (changed: boolean): string =>
     changed ? 'System package verified and active.' : 'System package already active.';
@@ -453,6 +480,11 @@ export function createFirmwareState({
   ): ProvisionTarget => ({
     progress: () => {},
     refreshServices: (stop) => transfer.backend.refreshServices(device, () => {}, where, stop),
+    updateCardFiles: async (pkg, progress) => {
+      const note = (text: string) => progress(undefined, text);
+      const onEvent = (e: TransferEvent) => note(eventText(e));
+      return cardUpdateLines(await transfer.backend.updateCardFiles(pkg, onEvent, where, note, own.signal));
+    },
     log: env.log,
     controllerStatus: where === 'emulator' ? env.emulatorFlash?.status : undefined,
     ...own,

@@ -440,17 +440,19 @@ test('a boot selection keeps the old entries, adds without duplicates and refuse
     restart: async () => {},
     waitForRestart: async () => [{ name: 'debug.dkm' }],
   };
-  const r = await addToBootSelection(s as never, ['modules/ascend.dkm'], {}).catch((e) => e);
-  expect(selected[0]).toEqual(['modules/debug.dkm', 'modules/ascend.dkm']);
+  // ascend is selected and refused: it stays as it is, nothing is written
+  const r = await addToBootSelection(s as never, ['modules/ascend.dkm'], {});
+  expect(selected).toEqual([]);
+  expect(r.failed).toEqual([
+    { path: 'modules/ascend.dkm', reason: expect.stringContaining('Something the module needs is missing') },
+  ]);
+  await addToBootSelection(s as never, ['modules/x.dkm'], {});
+  expect(selected).toEqual([['modules/debug.dkm', 'modules/ascend.dkm', 'modules/x.dkm']]);
   const lost = { ...s, list: async () => [{ path: 'modules/ascend.dkm' }] };
-  await expect(addToBootSelection(lost as never, ['modules/x.dkm'], {})).rejects.toThrow(
-    /can't read the boot selection exactly: debug.dkm/,
+  await expect(addToBootSelection(lost as never, ['modules/y.dkm'], {})).rejects.toThrow(
+    /debug\.dkm is not on the card/,
   );
   expect(selected).toHaveLength(1);
-  if (!(r instanceof Error))
-    expect(r.failed).toEqual([
-      { path: 'modules/ascend.dkm', reason: expect.stringContaining('Something the module needs is missing') },
-    ]);
 });
 
 test('a module that did not compile is told with its log, leaves the steps, and an install of only such modules is an error', () => {

@@ -24,6 +24,7 @@ export function blocks(text: string): number {
 export const hertz = (text: string): number => number(text, { Hz: 1, kHz: 1000 }, 'a frequency');
 export const decibels = (text: string): number => number(text, { dB: 1 }, 'a level');
 export const dbfs = (text: string): number => number(text, { dBFS: 1 }, 'a level in dBFS');
+export const cents = (text: string): number => number(text, { cent: 1 }, 'an interval');
 export const share = (text: string): number => number(text, { '%': 0.01 }, 'a share');
 
 const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };

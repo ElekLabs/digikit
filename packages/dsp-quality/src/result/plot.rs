@@ -107,6 +107,24 @@ fn joined(ranges: impl IntoIterator<Item = Range<usize>>) -> Vec<Range<usize>> {
     out
 }
 
+/// The sounds of one channel of a take over `part`: what went in, what came out and what the movement added.
+fn players(take: &Take, channel: usize, part: &Range<usize>) -> Vec<Player> {
+    let loud: Vec<f32> = take.residuals[channel][part.clone()]
+        .iter()
+        .map(|v| v * 10.0)
+        .collect();
+    let mut players = Vec::new();
+    if let Some(input) = &take.input {
+        players.push(Player::new("Source", &input[part.clone()]));
+    }
+    players.push(Player::new(
+        "Output",
+        &take.recording.channels[channel][part.clone()],
+    ));
+    players.push(Player::new("Residual", &loud).noted("+20 dB"));
+    players
+}
+
 /// The plot of one failed knob check of a row. The lane shows what the check measures (click: the largest residual value;
 /// zipper: the residual level over 20 ms; dropout: the output level against the quietest rest).
 pub(crate) fn fault_plot(row: &Row, expected: &Expectation, take: &Take) -> Plot {
@@ -166,13 +184,6 @@ pub(crate) fn fault_plot(row: &Row, expected: &Expectation, take: &Take) -> Plot
         .max_by(|a, b| badness(*a.1).total_cmp(&badness(*b.1)))
         .map_or(0, |(bin, _)| (bin.start + bin.end) / 2);
     let part = excerpt(signal.len(), worst);
-    let loud: Vec<f32> = left.iter().map(|v| v * 10.0).collect();
-    let mut players = Vec::new();
-    if let Some(still) = take.still.get(row.channel) {
-        players.push(Player::new("Knob held", &still[part.clone()]));
-    }
-    players.push(Player::new("Knob moving", &signal[part.clone()]));
-    players.push(Player::new("Residual +20 dB", &loud[part.clone()]));
     let knob = all
         .iter()
         .map(|bin| {
@@ -191,7 +202,7 @@ pub(crate) fn fault_plot(row: &Row, expected: &Expectation, take: &Take) -> Plot
         }),
         marks: marks.iter().map(seconds).collect(),
         excerpt: seconds(&part),
-        players,
+        players: players(take, row.channel, &part),
     }
 }
 
@@ -212,3 +223,6 @@ pub(crate) fn sound_plot(evidence: &Evidence) -> Option<Plot> {
         players: vec![Player::new("Output", &channel[part.clone()])],
     })
 }
+
+#[cfg(test)]
+mod tests;

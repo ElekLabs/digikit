@@ -13,7 +13,7 @@ import {
   type ServiceRefusal,
 } from './services.ts';
 import type { DkInfoFull, DkService } from '@digi/dk-session';
-import type { InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
+import type { BuiltModule, InstallDeps, Emit, InstallableModule, LibraryModule } from './transfer-types.ts';
 import {
   requireRuntime,
   listModules,
@@ -23,9 +23,11 @@ import {
   listPorts,
   readStoreFile,
   headerWithKeys,
+  putCardFile,
 } from './card-store.ts';
 import { cardHeader, matchCard, type CardFile } from './match-card.ts';
 import { longPathOf, resolveModules } from './install-plan.ts';
+import { isBuilt } from './library-module.ts';
 import { planMigration, applyMigration, type Migration } from './migration.ts';
 import { cardFacts } from './card-facts.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
@@ -60,7 +62,7 @@ export function uploadProgress(
 async function warnAboutKeys(
   s: DkSession,
   reader: HeaderReader,
-  modules: InstallableModule[],
+  modules: (InstallableModule & BuiltModule)[],
   library: LibraryModule[],
   have: Map<string, { path: string; size: number; hash: string }>,
   selected: Set<string>,
@@ -75,6 +77,7 @@ async function warnAboutKeys(
   }
   const loaded = [...matchCard(files, library)].flatMap(([path, match]) =>
     (match.kind === 'module' || match.kind === 'secondCopy') &&
+    isBuilt(match.module) &&
     have.get(path)?.hash === match.module.hash &&
     have.get(path)?.size === match.module.file_size
       ? [match.module]
@@ -96,6 +99,25 @@ async function warnAboutKeys(
   }
 }
 
+/** VERIFY the file at `path` when the runtime can: the device hashes it from a fresh read of the card; a mismatch is an error. */
+export async function verifyStored(
+  s: DkSession,
+  info: DkInfoFull,
+  file: { id: string; path: string; hash: string; kind?: 'service' },
+  emit: Emit,
+): Promise<void> {
+  if (!hasCap(info, 'VERIFY')) return;
+  const { id, path, hash, kind } = file;
+  const got = await s.verify(path);
+  const ok = got === hash;
+  emit({ event: 'verify', id, path, ok, ...(kind ? { kind } : {}) });
+  if (!ok)
+    throw new DkError({
+      error: `${path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
+      kind: 'verify',
+    });
+}
+
 /**
  * The services that run now, by the hash of their name: the runtime's own list (MODULES with the services flag), needed by a loaded module or not. Empty when the runtime does
  * not list services (a host then cannot tell, and treats none as running), or runs without its system package (nothing is loaded then).
@@ -112,6 +134,7 @@ async function runningServices(s: DkSession, info: DkInfoFull): Promise<Map<numb
  */
 async function uploadProviders(
   s: DkSession,
+  reader: HeaderReader,
   info: DkInfoFull,
   order: ServiceFile[],
   port: PortFile | null,
@@ -121,7 +144,6 @@ async function uploadProviders(
     ...(port ? [{ id: port.stem, path: port.path, bytes: port.bytes }] : []),
     ...order.map((f) => ({ id: f.stem, path: servicePath(f.stem), bytes: f.bytes })),
   ];
-  const canVerify = hasCap(info, 'VERIFY');
   const onCard = new Map([...(await listServices(s, info)), ...(await listPorts(s, info))].map((c) => [c.path, c]));
   let running: Map<number, DkService> | undefined;
   for (const f of files) {
@@ -144,17 +166,8 @@ async function uploadProviders(
       }
     }
     emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
-    await s.put(f.path, f.bytes, uploadProgress(emit, f.id, f.bytes.length, 'service'));
-    if (canVerify) {
-      const got = await s.verify(f.path);
-      const ok = got === hash;
-      emit({ event: 'verify', id: f.id, kind: 'service', path: f.path, ok });
-      if (!ok)
-        throw new DkError({
-          error: `${f.path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
-          kind: 'verify',
-        });
-    }
+    await putCardFile(s, reader, f.path, f.bytes, uploadProgress(emit, f.id, f.bytes.length, 'service'));
+    await verifyStored(s, info, { id: f.id, path: f.path, hash, kind: 'service' }, emit);
   }
 }
 
@@ -177,15 +190,16 @@ export async function ensureNeededServices(
   }
   const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
   for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
-  if (plan.order.length || plan.port) await uploadProviders(s, info, plan.order, plan.port, emit);
+  if (plan.order.length || plan.port) await uploadProviders(s, reader, info, plan.order, plan.port, emit);
   return plan.refused;
 }
 
 /** Put one module at its path (not when the card has the same file hash: a `skip` event) and VERIFY it. Answers whether bytes were sent. */
 async function putModule(
   s: DkSession,
+  reader: HeaderReader,
   info: DkInfoFull,
-  m: InstallableModule,
+  m: InstallableModule & BuiltModule,
   have: Map<string, { size: number; hash: string }>,
   emit: Emit,
 ): Promise<boolean> {
@@ -194,59 +208,9 @@ async function putModule(
   const there = have.get(m.path);
   const same = !!there && there.size === m.file_size && there.hash === m.hash;
   if (same) emit({ event: 'skip', id, reason: 'same hash on the card' });
-  else await s.put(m.path, m.bytes, uploadProgress(emit, id, m.file_size));
-  if (hasCap(info, 'VERIFY')) {
-    const got = await s.verify(m.path);
-    const ok = got === m.hash;
-    emit({ event: 'verify', id, path: m.path, ok });
-    if (!ok)
-      throw new DkError({
-        error: `${m.path}: the device reads back hash ${got.slice(0, 8)}, expected ${m.hash.slice(0, 8)}: the card did not keep the file`,
-        kind: 'verify',
-      });
-  }
+  else await putCardFile(s, reader, m.path, m.bytes, uploadProgress(emit, id, m.file_size));
+  await verifyStored(s, info, { id, path: m.path, hash: m.hash }, emit);
   return !same;
-}
-
-/**
- * New builds over module files that the card holds at the same path, with the services and port file they need. Nothing else is written: no file is
- * added, moved or deleted and the selection is not read or written, so it also works while the runtime runs without its system package. A module the
- * service check refuses, or whose path is not on the card, keeps its file. `check` throws to stop between two writes. Answers the ids that were put.
- */
-export async function replaceInPlace(
-  s: DkSession,
-  reader: HeaderReader,
-  builds: { ids: string[]; library: LibraryModule[]; deps: InstallDeps | undefined },
-  emit: Emit,
-  check: () => void,
-): Promise<string[]> {
-  const { ids, library, deps } = builds;
-  const info = await s.info();
-  requireRuntime(info);
-  const by = new Map(library.map((m) => [m.id, m]));
-  const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));
-  let going = ids.flatMap((id) => {
-    const m = by.get(id);
-    return m && m.group !== null && have.has(m.path) ? [m] : [];
-  });
-  if (deps && going.length) {
-    const plan = resolveModules(
-      reader,
-      going.map((m) => m.id),
-      by,
-      deps,
-      deps.runtimeIdentity(info),
-    );
-    for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
-    going = going.filter((m) => !plan.refused.some((r) => r.module === m.id));
-    check();
-    if (going.length && (plan.order.length || plan.port)) await uploadProviders(s, info, plan.order, plan.port, emit);
-  }
-  for (const m of going) {
-    check();
-    await putModule(s, info, m, have, emit);
-  }
-  return going.map((m) => m.id);
 }
 
 /**
@@ -278,7 +242,7 @@ export async function install(
 }> {
   const info = await s.info();
   requireRuntime(info);
-  const by = new Map(library.map((m) => [m.id, m]));
+  const by = new Map(library.filter(isBuilt).map((m) => [m.id, m]));
   const missing = ids.filter((i) => !by.has(i));
   if (missing.length)
     throw new DkError({
@@ -339,7 +303,7 @@ export async function install(
   }
   await applyMigration(s, info, migration, emit);
   emit({ event: 'start', device: info.port, modules: ids });
-  if (deps && (order.length || port)) await uploadProviders(s, info, order, port, emit);
+  if (deps && (order.length || port)) await uploadProviders(s, reader, info, order, port, emit);
   const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));
   // the modules of the device's selection (the next boot loads them together with the new file): LOADS names them by file name
   const selected = new Set(hasCap(info, 'LOADS') ? (await s.loadStates()).map((x) => x.name) : []);
@@ -347,7 +311,7 @@ export async function install(
   const uploaded: string[] = [];
   const onCard: string[] = [];
   for (const m of going) {
-    if (await putModule(s, info, m, have, emit)) uploaded.push(m.id);
+    if (await putModule(s, reader, info, m, have, emit)) uploaded.push(m.id);
     else onCard.push(m.id);
   }
   if (deps && canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
@@ -388,16 +352,8 @@ export async function refreshServices(
     const hash = fileHashHex(bytes);
     if (c.size === bytes.length && c.hash === hash) continue;
     emit({ event: 'upload', id: f.id, kind: 'service', path: c.path, bytes: bytes.length });
-    await s.put(c.path, bytes, uploadProgress(emit, f.id, bytes.length, 'service'));
-    if (hasCap(info, 'VERIFY')) {
-      const got = await s.verify(c.path);
-      emit({ event: 'verify', id: f.id, kind: 'service', path: c.path, ok: got === hash });
-      if (got !== hash)
-        throw new DkError({
-          error: `${c.path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
-          kind: 'verify',
-        });
-    }
+    await putCardFile(s, reader, c.path, bytes, uploadProgress(emit, f.id, bytes.length, 'service'));
+    await verifyStored(s, info, { id: f.id, path: c.path, hash, kind: 'service' }, emit);
     replaced.push(c.path);
   }
   // and the stale ones go: no module on the card needs them

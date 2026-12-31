@@ -19,7 +19,7 @@ mod verdict;
 mod tests;
 
 pub(crate) use expectation::{Exempt, Expectation, Expectations};
-pub use format::{Look, emit, read_set};
+pub use format::{Format, Look, emit, read_set};
 pub(crate) use judge::judged;
 pub(crate) use level::Level;
 pub(crate) use measurement::{Measurement, State, of_conformance, of_reading, of_row};

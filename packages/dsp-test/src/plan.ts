@@ -1,6 +1,9 @@
 // The shape of a test plan (`dk.dsp-plan/1`): plain data that a test file makes and a runner plays and measures.
 // Rust reads it (packages/dsp-quality/src/plan); `tests/fixtures/dsp-plan/all.plan.json` holds the two shapes together.
 
+import type { Event } from './event.ts';
+import type { PoolState, Sample } from './sample.ts';
+
 export const PLAN_SCHEMA = 'dk.dsp-plan/1';
 
 /** What one module needs on one device. */
@@ -43,6 +46,14 @@ export interface PlayCase {
   play: Input;
   steps: Step[];
   checks: SignalCheck[];
+  /** The pool of a machine that plays samples, as the voice finds it at the first block. */
+  samples?: Load[];
+  /** The track whose playhead the machine publishes. */
+  playheadOn?: number;
+  /** The track of the voice; 0 when absent. */
+  track?: number;
+  /** Why the module's device cannot run the case. It is then not played. */
+  notRun?: string;
 }
 
 /** A span of a play. */
@@ -54,21 +65,30 @@ export interface Step {
   mix?: number;
   /** The parameter with this index takes a new value in each block. */
   each?: { index: number; values: number[] };
+  /** What happens to a machine's voice at the start of the step; without it a note holds. */
+  event?: Event;
+}
+
+/** A sample in a slot of the pool. */
+export interface Load extends Sample {
+  slot: number;
+  state?: PoolState;
+  followedBy?: Sample;
 }
 
 export type Sound =
   | { kind: 'sine'; hz: number; dbfs: number }
   | { kind: 'sine'; hz: number; amp: number }
   | { kind: 'chord' }
-  | { kind: 'note'; note: number }
+  | { kind: 'note'; note: number; velocity?: number }
   | { kind: 'sineSample'; hz: number };
 
 /** An input of an effect that is only for a play with fixed values. */
 export type FileInput =
   { kind: 'recording'; file: string } | { kind: 'squareNoise'; amp: number } | { kind: 'unrepeating' };
 
-/** What a play with fixed values feeds an effect. */
-export type Input = Extract<Sound, { kind: 'sine' }> | FileInput;
+/** What a play with fixed values feeds a module: an effect its input, a machine its first note. */
+export type Input = Extract<Sound, { kind: 'sine' | 'note' }> | FileInput;
 
 /** A part of the course of a knob. Positions are 0 (minimum) to 1 (maximum), durations are seconds. */
 export type Segment =
@@ -122,4 +142,11 @@ export type SignalCheck =
   | ({ kind: 'matches-table'; file: string; atol: number } & Looks)
   | ({ kind: 'scales-input'; gain: number; rel_peak: number } & Looks)
   | ({ kind: 'same-channels' } & Looks)
+  | ({ kind: 'level'; amp: number; tol: number } & Looks)
+  | ({ kind: 'same-as' } & Looks)
+  | ({ kind: 'differs' | 'repeats'; other: [number, number] } & Looks)
+  | ({ kind: 'pitch-hz'; expect?: number; note?: number; cents: number; skip_periods?: number } & Looks)
+  | { kind: 'voice-ends'; after: number; within: number }
+  | ({ kind: 'cursor'; index: number; equals: number } & Looks)
+  | ({ kind: 'playhead'; is: 'reading' | 'off'; slot?: number } & Looks)
   | { kind: 'instructions'; of: 'first' | 'idle' | 'steady'; max: number };

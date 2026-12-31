@@ -1,5 +1,6 @@
 // Builds `dsp-motion`, which runs the DSP test files of the modules, into dist/bin/dsp-motion with dist/bytes/dsp-motion.sha256
 // (the cache key of the tasks that run it), and writes the SHARC core libraries it loads to dist/dsp-motion/cores.json.
+// `--no-cores` builds the program alone, for judging recordings, which needs no core (and no firmware).
 import { copyFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -21,9 +22,11 @@ env.CARGO_TARGET_DIR = target;
 
 const cargo = ['cargo', 'build', '--release', '-p', 'dsp-quality', '--bin', 'dsp-motion', '--locked', '--offline'];
 run('node', [join(ROOT, 'tools/nx/rust-env.mjs'), '--', ...cargo], env);
-mkdirSync(join(ROOT, 'dist', 'dsp-motion'), { recursive: true });
-const cores = join(ROOT, 'dist', 'dsp-motion', 'cores.json');
-run('uv', ['run', 'python', '-m', 'tools.devtools.verify_build', 'cores', '--env-out', cores], process.env);
+if (!process.argv.includes('--no-cores')) {
+  mkdirSync(join(ROOT, 'dist', 'dsp-motion'), { recursive: true });
+  const cores = join(ROOT, 'dist', 'dsp-motion', 'cores.json');
+  run('uv', ['run', 'python', '-m', 'tools.devtools.verify_build', 'cores', '--env-out', cores], process.env);
+}
 
 // copy, then rename: a running process keeps the old file
 const bin = join(ROOT, 'dist', 'bin');

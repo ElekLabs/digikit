@@ -2,6 +2,7 @@
 // firmware the workspace will boot. The page works out WHAT (the system package, the services, the port file, the modules and their selection); the host
 // writes the files into the card it builds. A module the page compiled has no file in the host's library: it is kept there first (`library.storeModule`),
 // so the plan names a file the host can read. A plan that cannot be made leaves the card as it is: its after-boot install runs and says why it fails.
+import { isBuilt } from '@digi/workbench-core/modules/library-module.ts';
 import { buildLibrary } from '@digi/workbench-core/firmware/default-modules-session.ts';
 import { cardRequest, planCard } from '@digi/workbench-core/firmware/card-plan.ts';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
@@ -51,7 +52,7 @@ export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
       const anyStored = (): boolean => stored;
       const library = await Promise.all(
         built.library.map(async (m) => {
-          if (!ids.includes(m.id) || m.entry || built.failures[m.id] !== undefined || m.bytes.length === 0) return m;
+          if (!ids.includes(m.id) || m.entry || built.failures[m.id] !== undefined || !isBuilt(m)) return m;
           await deps.library.storeModule(device, m.id, m.bytes);
           stored = true;
           return { ...m, entry: `${m.id}.dkm` };

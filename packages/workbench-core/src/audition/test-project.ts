@@ -346,11 +346,53 @@ export class TestProject {
   }
 }
 
+/** What the connected device shows: which unit it is and its saved projects. */
+export interface SeenProjects {
+  device: string;
+  identity: string;
+  unit: string;
+  current: number;
+  slots: readonly SlotEntry[];
+}
+
+/** Whether the user has loaded a saved project since the run that left `record`: there is nothing to offer then. */
+export function loadedSince(
+  record: Pick<TestProjectRecord, 'device' | 'identity' | 'unit' | 'slots' | 'testSlot'>,
+  seen: SeenProjects,
+): boolean {
+  return (
+    record.device === seen.device &&
+    record.identity === seen.identity &&
+    seen.current >= 0 &&
+    seen.current !== record.testSlot &&
+    sameUnit(record, seen.unit, seen.slots)
+  );
+}
+
+/** `loadedSince` on the connected device; false where its firmware has no `[project_flow]` facts. */
+export async function projectLoadedSince(
+  session: DkSession,
+  devices: Registry,
+  record: TestProjectRecord,
+): Promise<boolean> {
+  const info = await session.info();
+  const profile = devices.devices.find(({ id }) => info.port === id || info.port.startsWith(id + '-'));
+  const project = profile && (await currentProject(session, devices));
+  if (!project) return false;
+  return loadedSince(record, {
+    device: profile.id,
+    identity: `${info.fw_id}/${info.image_id}`,
+    unit: unitOf(info),
+    current: project.slot,
+    slots: project.slots,
+  });
+}
+
 /** The project the connected device has loaded (slot -1: none) with its name from the slot table, read by PEEK; undefined when the running firmware has no `[project_flow]` facts. */
 export async function currentProject(
   session: DkSession,
   devices: Registry,
-): Promise<{ slot: number; name?: string } | undefined> {
+): Promise<{ slot: number; name?: string; slots: SlotEntry[] } | undefined> {
   const info = await session.info();
   const profile = devices.devices.find(({ id }) => info.port === id || info.port.startsWith(id + '-'));
   const version = profile?.firmware.find((f) => info.fw_id && f.sha256.startsWith(info.fw_id))?.version;
@@ -361,7 +403,7 @@ export async function currentProject(
   const pointer = await session.peek(facts.mmcfsPointer, 4);
   const base = new DataView(pointer.buffer, pointer.byteOffset, pointer.byteLength).getUint32(0);
   const entries = parseSlotTable(await session.peek(base + table.offset, table.count * table.stride), table);
-  return { slot, name: entries.find((entry) => entry.slot === slot)?.name };
+  return { slot, name: entries.find((entry) => entry.slot === slot)?.name, slots: entries };
 }
 
 /**

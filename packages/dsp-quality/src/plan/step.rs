@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::Event;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Step {
@@ -13,6 +15,8 @@ pub(crate) struct Step {
     pub(crate) mix: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) each: Option<Each>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) event: Option<Event>,
 }
 
 /// A parameter that takes a new value in each block of the step.

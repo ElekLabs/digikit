@@ -34,6 +34,21 @@ export function systemPackageReads(info: DkInfoFull, { requireCurrentLayout = fa
   };
 }
 
+/**
+ * Whether the card holds another system package than `pkg`, on a runtime that `pkg` is for: also while the old package still runs, so that it can be
+ * installed without a flash. From the LIST hash; nothing is read from the file. A runtime of another version needs a flash first: not offered.
+ */
+export async function packageNotCurrent(
+  session: Pick<DkSession, 'list'>,
+  info: DkInfoFull,
+  pkg: { runtime: number; bytes: Uint8Array },
+): Promise<boolean> {
+  if (info.runtime !== pkg.runtime) return false;
+  const files = await session.list(hasCap(info, 'FOLDERS') ? SYSTEM_PACKAGE_PATH : undefined);
+  const held = files.find((e) => e.path === SYSTEM_PACKAGE_PATH);
+  return !held || held.size !== pkg.bytes.length || held.hash !== fileHashHex(pkg.bytes);
+}
+
 /** Target-bound card operations for the trusted package bytes. */
 export function systemPackageStore(
   session: Pick<DkSession, 'list' | 'verify' | 'put'>,

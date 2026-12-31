@@ -30,7 +30,7 @@ pub(super) fn run(
     };
     let mut observer = Observer::new(Some(&mut sink));
     if module.is_machine() {
-        machine::report::conformance(module, device, &mut observer)
+        machine::conformance(module, device, &mut observer)
     } else {
         let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
         baseline::run(&built, core(device)?, module, device, &mut observer)

@@ -60,7 +60,7 @@ sample_records = "_mo_pool"
   write(
     'zz/build/gen/gallery.json',
     JSON.stringify({
-      machines: [{ devices: { dt2: { knobs: [{ param: 'decay' }, { stock: 202 }, { param: 'unknown' }, 'x'] } } }],
+      machines: [{ devices: { dt2: { knobs: [{ stock: 202 }, { param: 'decay' }, { param: 'unknown' }, 'x'] } } }],
       params: { dt2: [{ id: 'decay', min: 16, max: 1000, default: 500, latched_word: 2 }] },
     }),
   );
@@ -135,8 +135,8 @@ describe('machineSpec', () => {
     expect([s.noteOn, s.desc]).toEqual(['_mo_note_on', '_mo_desc']);
     expect(s.sources).toEqual([path.join(root, 'zz/src/dsp/mo.s')]); // the C source of the object is no DSP source
     expect(s.params).toEqual([
-      { id: 'decay', knob: 0, lo: 16, hi: 1000, default: 500, stock: false, latchedWord: 2 },
-      { id: 'tune', knob: 1, lo: 0, hi: 0x7f00, default: 0x4000, stock: true, latchedWord: null }, // the stock TUNE knob
+      { id: 'tune', knob: 0, lo: 0, hi: 0x7f00, default: 0x4000, stock: true, latchedWord: null }, // the stock TUNE knob
+      { id: 'decay', knob: 1, lo: 16, hi: 1000, default: 500, stock: false, latchedWord: 2 },
     ]);
     expect(s.machineType).toBe(16); // a run-time machine takes the first number of the run-time range
     expect([s.fixtures, s.sampleRecords]).toEqual([['sample-pool'], '_mo_pool']);

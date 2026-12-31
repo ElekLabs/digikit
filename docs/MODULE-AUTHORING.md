@@ -27,7 +27,7 @@ See [the effect declaration](#54-declaring-an-effect) and the
 [DSP SDK kernels](../sdk/dsp/README.md).
 
 Use the narrowest test that can observe the change. Start with a host test for
-math or control mapping, then a rig case for the real DSP words and samples.
+math or control mapping, then a test-file case for the real DSP words and samples.
 Keep device scenarios for integration the rig cannot prove.
 
 ```sh
@@ -37,15 +37,14 @@ mise run module:check -- digikit/freqshift
 ```
 
 The first runs the shared DSP contract checks, including bounded output and
-cost. The second runs the module's own named sound cases. `module:new`
-gives machines and effects a `tests/rig.rig.test.ts` entry and a starter
-case for the template's sine voice (`tests/rig/`) or gain effect (`tests/dsp/`). Before
-accepting the results, replace the starter expectations with deterministic
-cases and tolerances for what your DSP is designed to do. Use the generated
-`rigSuite(import.meta.dirname)` entry to run them.
-Use the [test-file guide](INSTRUMENTATION.md#dsp-test-files) and the
-[FREQ SHIFT test file](../modules/fx/digikit/freqshift/tests/dsp/shift.dsp.ts) for an effect, the
-[sound-check guide](../packages/sharc-rig-kit/README.md#sound-checks) for a machine.
+cost. The second runs the module's own test files (`tests/dsp/*.dsp.ts`).
+`module:new` gives a machine or effect a `tests/rig.rig.test.ts` entry and a
+starter test file for the template's sine voice or gain effect. Before you
+accept the results, replace the starter expectations with deterministic cases
+and tolerances for what your DSP must do. Use the
+[test-file guide](INSTRUMENTATION.md#dsp-test-files), the
+[FREQ SHIFT test file](../modules/fx/digikit/freqshift/tests/dsp/shift.dsp.ts) for an effect and the
+[PLUCK test file](../modules/machine/digikit/pluck/tests/dsp/pluck.dsp.ts) for a machine.
 `module:check` is the final module check and may boot an emulator. Check
 both DT2 and DN2 for a module that ships on both.
 
@@ -95,13 +94,10 @@ a sustained bass or lead phrase for a pitched machine. Choose material that
 makes the expected effect easy to hear. [ITU-R BS.1116](https://www.itu.int/rec/R-REC-BS.1116/en)
 
 The shared conformance inputs live in `packages/sharc-rig-kit/src/fx-baseline.toml` and
-`packages/sharc-rig-kit/src/machine-baseline.toml`. An effect puts its stimuli and expectations in
-`tests/dsp/*.dsp.ts`, a machine in `tests/rig/*.toml`. Each step holds values for a number of
-32-sample DSP blocks, and each check measures the output against a bound or a reference table.
-**Run rig report** and `wb module quality` run the baseline and the TOML cases, and include a default
-listening comparison.
-Use `tests/listening.toml` when a different scene or FX settings make the module easier to hear.
-[Quality report workflow](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
+`packages/sharc-rig-kit/src/machine-baseline.toml`. A module puts its own stimuli and expectations in
+`tests/dsp/*.dsp.ts`. Each step holds values for a time, and each check measures the output against a
+bound or a reference table. The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) measures
+knob movements and runs the test files.
 
 - **Send FX.** Use the `send/percussion` example above with amount `0` for A
   and a representative active amount for B. Keep the device, source and DSP
@@ -156,31 +152,12 @@ checks where they fit and inspect waveforms or spectra for the remaining probes.
 | Nonlinear | Low and high level tones, a two-tone input or a high-frequency sweep. Check gain, harmonic and intermodulation products, and aliasing from hard edges. [Clipping and aliasing examples](https://research.spa.aalto.fi/publications/papers/dafx16-blamp/) |
 | Delay, reverb or dynamics | An isolated hit and silence for delay timing, feedback and decay. Use a level step or repeated hits for attack, release and pumping. |
 
-Run the quality report after defining the module's expectations. For the
-comparison above, add its saved comparison file to the report.
-
-```sh
-mise run wb:cli -- module quality digikit/freqshift --out "$run/quality" \
-  --comparison "$run/compare/comparison.json" --emit json,markdown,html
-```
-
-Review `quality.md` and keep it with `quality.json`. The report records
-the declarative checks' observed values, expected tolerances and results.
-Repeat `--comparison FILE` to link the second source or additional route
-comparisons. Keep `quality.html` and `quality-media/` beside the report when
-moving it. In Workbench, go to **DSP**, choose **Open report folder** and
-select the output folder. With a saved workspace open and the report's module
-selected, choose **Save to workspace** to keep the report with that workspace.
-Keep the shared conformance result and listening notes with the report.
-[Report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
+Keep the shared conformance result and your listening notes with the WAVs.
 
 ### Test a module in an emulator fixture
 
-In desktop Workbench, choose **Emulator**, select the module in **DSP**, and click
-**Run target test** under **Target fixture**. If an emulator is unloaded, choose the
-device profile there. The fixture boots an isolated sparse card with the module and
-its dependencies, then sets up Track 1. Workbench plays the two captured WAVs in the
-fixture panel and displays the report folder.
+The fixture boots an isolated sparse card with the module and its dependencies, then sets up Track 1.
+It runs from the command line (below); the Workbench's DSP page does not offer it.
 
 Send effects use the same source and change its send from zero to the test amount.
 A master effect compares the same source across two boots, with the effect active in
@@ -199,7 +176,7 @@ mise run wb:cli -- module fixture-test digikit/ascend --device dn2 \
 ```
 
 The output directory contains `target-test.json` and the completed WAV takes.
-The command runs the same native fixture core as the desktop DSP page: the NodeHost
+The command runs the native fixture core: the NodeHost
 (`packages/workbench-core/src/node/fixture-port.ts`) starts the `dsp-fixture` binary (`DIGI_DSP_FIXTURE_BIN`, else a
 release build on demand, `tools/devtools/fixture_launch.ts`) and drives it over stdio. A failed run also leaves
 `failure.oled`, the screen at the failure. The core reserves its own folder under `out/runs/dsp-target-*`; `--out` receives a copy of that folder
@@ -219,11 +196,11 @@ and loads your original project again at the end. The journal of the run is kept
 offers **Restore original project N now** at the next start. The `wb ... target-test --prepared` command still takes a project you prepared
 (stopped, recording off, Track 1's FX send page open with the effect on encoder A, one repeatable sound).
 
-In Workbench, choose the target and the effect under **DSP**. Select the module scenario in
-**Selected target audition**, use the default send test, or open a TOML file with **Open script…**. Enter the test slot and the slot
-of your original project (**Read from log** fills it from the runtime log when the log has one), tick **I have saved my current project**
-and click **Run target test**. The report shows the observed send amounts and audio checks. Use
-**Save target report** and the WAV controls to keep the evidence.
+In Workbench, choose the effect on the **DSP** page and click **Record from target…**. It records the selected target,
+a device or the emulator. Under **Target test**, use the default send test or open a TOML file with **Open Script…**,
+tick **Save project … first** and click **Run Target Test**. The test can keep its project (**Keep the test project**).
+The report shows the observed send amounts and audio checks. Use **Save Target Report** and **Save WAV** to keep the
+evidence.
 
 Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
 dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.
@@ -231,7 +208,7 @@ Between the verify and the first `check`, a `set-param` step sets any other Soun
 (`track` 1 to 16, `encoder` 0 to 7, `word` 0 to 255, `shift` (default 8: the value is the raw word `>> shift`), `value`).
 It turns the encoder and reads the word back through the parameter observer until it is exact (`ParamSetter`, the loop `set-send` plays), and fails with the value it
 reached otherwise. It does not navigate: the panel must be on the page of the encoder, and the value is not restored when the run ends (the send is).
-A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks): `kind` and its fields), evaluated
+A `check` step is a check of the rig's vocabulary (`kind` and its fields, listed below), evaluated
 natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
 `take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
 `tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from
@@ -1066,7 +1043,9 @@ the same). The conformance suite plays one case of each machine a second time ov
 machine that plays pool samples, the first sample case), and the two outputs must be equal. The other cases run once, over NaN words. So
 a flag or an index there can pass the other cases.
 
-The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
+Each case of a machine's [test file](INSTRUMENTATION.md#dsp-test-files) also plays twice, over two contents of the voice memory.
+
+The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/dsp/sine.dsp.ts` ([DSP test files](INSTRUMENTATION.md#dsp-test-files)).
 
 
 ### 7.2 Effect (`<dk/fx/gen/fx.h>`)

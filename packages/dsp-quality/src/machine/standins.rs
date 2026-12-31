@@ -33,7 +33,10 @@ pub(super) fn initial_pokes(
         pokes.push((nw(SLOTS) + 1, pc("_dv_unpack_run")?));
     }
     for p in &spec.params {
-        if !p.stock && p.lo <= p.hi && p.hi <= 0xffff {
+        if let Some(knob) = p.voice_knob {
+            // clamped to the default alone, as the machines service declares it
+            pokes.push((nw(TABLE) + 2 + knob, p.default | (p.default << 16)));
+        } else if !p.stock && p.lo <= p.hi && p.hi <= 0xffff {
             pokes.push((nw(TABLE) + 2 + p.knob, p.lo | (p.hi << 16)));
         }
     }

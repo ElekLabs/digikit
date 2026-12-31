@@ -1,11 +1,12 @@
 // The store path of a packed module (`moduleStorePathOf`, packages/test-support): the folder comes from the group patchkit.wasm decodes from the header's records. The expected
-// folders are what the reader this replaced (a private KEYS-group reader) gave for the same files. Skips when patchkit.wasm is not built.
+// folders are what the reader this replaced (a private KEYS-group reader) gave for the same files.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { test } from 'vitest';
 import { moduleStorePathOf } from '@digi/test-support';
 import { dkm } from './support/dkm.ts';
-import { wasmPath } from './support/patchkit-env.ts';
+import { builtWasm } from './support/patchkit-env.ts';
+
+builtWasm('patchkit.wasm');
 
 const CASES: [string, Uint8Array, string][] = [
   ['machine', dkm('a', { machine: 2 }), 'machine'],
@@ -23,7 +24,7 @@ const UNKNOWN: [string, Uint8Array][] = [
   ['newer table', dkm('i', { machine: 1, tableVersion: 5 })],
 ];
 
-test.skipIf(!existsSync(wasmPath))('the store path folder follows the group of the decoded header', () => {
+test('the store path folder follows the group of the decoded header', () => {
   for (const [name, bytes, folder] of CASES) {
     const path = moduleStorePathOf('digikit/x', bytes);
     assert.equal(path, `modules/${folder}/digikit-x.dkm`, name);

@@ -15,6 +15,8 @@ pub(crate) enum Sound {
     Chord,
     Note {
         note: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        velocity: Option<u32>,
     },
     SineSample {
         hz: f64,

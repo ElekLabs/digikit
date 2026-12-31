@@ -497,7 +497,7 @@ in, checks the image and offers it as a download, flashes it over Web MIDI, or r
 starts the patched image in the browser core (screen and controls, no DSP audio yet). Machines and effects are installed over USB on
 `/transfer/`. The page reads module.toml at build time. `patchkit.wasm` reads
 `public/modules/bundle.json`, which `apps/web/scripts/gen-modules.mjs` generates from the committed `modules/` and
-`ports/` (never from `out/`). `patchkit.wasm` produces the same bytes as the command line (`apps/web/tests/patchkit.wasm.test.ts`). The
+`ports/` (never from `out/`). `patchkit.wasm` produces the same bytes as the command line (`apps/web/tests/patchkit.stock.test.ts`). The
 first `pnpm dev` in a fresh tree compiles the browser cores and takes several minutes. Use desktop Workbench or
 the native Patchkit CLI for system package setup and core-only recovery. The browser's firmware flow ends after the flash.
 
@@ -993,10 +993,13 @@ Options: `--set`, `--route`, `--chunk`, `--restore`, `--yes` and `--dry-run` go 
 (`digikit/debug` and `digikit/remote` in the developer edition); `--library DIR` reads the built `.dkm`, `.dks` and `.dkport` files from `DIR/<device>/` (default
 `dist/modules/<device>/`, what `mise run flash` just packed from this checkout, so a flash never installs an older build; ids named with `--modules` need their own `nx run ID:pack`); `--format text` prints the Transfer lines. `--port` is a part of the port name, as for every `wb` command.
 
-The steps: (1) `patchkit flash`, which sends the image, writes and activates the system package and confirms the new boot; (2) the services on the card are replaced by this
-checkout's build; (3) each default module is uploaded and verified; (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
-included, is loaded. A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable, and
-`wb transfer install ID... --restart` (with `--port NAME` or `--emu`) repeats the setup. A restore and a dry run stop after step 1.
+The steps: (1) `patchkit flash --package-out`, which sends the image and confirms the new boot but writes no system package; (2) the services, the port file and
+digikit's modules on the card go to this checkout's build, and then the system package is written and activated; (3) each default module is uploaded and verified
+and added to the boot selection (every entry stays); (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
+included, is loaded. It prints `Card files updated: N.`, `Not updated: ...` and, when an entry of the selection before the flash is gone, `No longer selected: ...`.
+A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable. When the card files or the
+package failed, run the same `wb flash` again; when a default module failed, `wb transfer install ID... --restart` (with `--port NAME` or `--emu`) repeats that
+part. A restore and a dry run stop after step 1.
 
 `--chunk N` sets the stream bytes per chunk (the largest size a real device takes is not known). It prints the checks and the steps for the device (power
 adapter, the cable stays in), asks once, and sends. With `--route menu` it prints the old steps (SETTINGS > SYSTEM > OS UPGRADE until WAITING FOR SYSEX),
@@ -1013,8 +1016,8 @@ after that the button is gone. Flash is on only when every check
 passed and the device is the image's model. A small link, "Use the OS UPGRADE menu instead", brings back the old flow (the box "The device shows WAITING FOR
 SYSEX", paced sending, six steps). The page code is `apps/web/src/firmware/` (rules in `firmware-core.ts`, the runs in `firmware-flow.ts`); the checks, the
 2 ms sender and the RPC state machine (`patchkit::flash_rpc::RpcFlash`) are the Rust ones (`patchkit.wasm` in the browser and in the workbench).
-Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.wasm.test.ts` (the wasm image equals `patchkit-tools flash --save`), the
-state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emulator.wasm.test.ts`, which runs the page's flash against an emulated device
+Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.stock.test.ts` (the wasm image equals `patchkit-tools flash --save`), the
+state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emulator.stock.test.ts`, which runs the page's flash against an emulated device
 (`tools/emulator/os_upgrade_rig.py ... --rpc --exec`, finding 75). Screenshots of both apps: `node tools/devtools/firmware_shots.mjs --app web|desktop`.
 
 **Flashing with Transfer** (Em's description of the Transfer route; the screens were not checked here):

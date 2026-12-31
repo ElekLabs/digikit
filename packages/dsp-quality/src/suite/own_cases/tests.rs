@@ -37,9 +37,9 @@ fn statuses(
     let control = Control::new();
     let measured: [Measurement; 0] = [];
     let play = |case: &PlayCase| match case.name.as_str() {
-        "bad" => Ok(vec!["peak: too loud".to_owned()]),
+        "bad" => Ok((Status::Fail, vec!["peak: too loud".to_owned()])),
         "cannot" => Err("no core".to_owned()),
-        _ => Ok(Vec::new()),
+        _ => Ok((Status::Pass, Vec::new())),
     };
     OwnCases {
         module: "a/b",

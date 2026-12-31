@@ -1,6 +1,6 @@
 //! The power spectrum of a stretch, split into tones and the rest (THD+N and aliasing, 0 to 24 kHz, unweighted).
 
-use crate::spectrum::fft;
+use crate::spectrum::power;
 
 const SIZE: usize = 32_768;
 /// Bins on each side that belong to a tone under the window (the main lobe of the window is 4 bins on each side).
@@ -16,23 +16,13 @@ impl Spectrum {
     /// Of the first 0.68 s of `x`; `None` when `x` is shorter or silent.
     pub fn of(x: &[f32]) -> Option<Self> {
         let part = x.get(..SIZE)?;
-        let real: Vec<f64> = part
-            .iter()
-            .enumerate()
-            .map(|(n, &v)| {
-                let t = std::f64::consts::TAU * n as f64 / (SIZE - 1) as f64;
-                let w = WINDOW[0] - WINDOW[1] * t.cos() + WINDOW[2] * (2.0 * t).cos()
-                    - WINDOW[3] * (3.0 * t).cos();
-                w * f64::from(v)
-            })
-            .collect();
-        let (r, i) = fft(&real, &vec![0.0; SIZE], false);
-        let mut power: Vec<f64> = r
-            .iter()
-            .zip(i)
-            .take(SIZE / 2)
-            .map(|(r, i)| r * r + i * i)
-            .collect();
+        let windowed = part.iter().enumerate().map(|(n, &v)| {
+            let t = std::f64::consts::TAU * n as f64 / (SIZE - 1) as f64;
+            let w = WINDOW[0] - WINDOW[1] * t.cos() + WINDOW[2] * (2.0 * t).cos()
+                - WINDOW[3] * (3.0 * t).cos();
+            w * f64::from(v)
+        });
+        let mut power = power(windowed, SIZE);
         // DC is measured apart
         power[..LOBE].fill(0.0);
         (power.iter().sum::<f64>() > 1e-9).then_some(Self { power })
