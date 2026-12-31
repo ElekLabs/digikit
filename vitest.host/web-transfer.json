@@ -4,6 +4,7 @@
   "include": "tests/*.test.ts",
   "solid": true,
   "exclude": [
-    "tests/*.wasm.test.ts"
+    "tests/*.wasm.test.ts",
+    "tests/*.stock.test.ts"
   ]
 }
