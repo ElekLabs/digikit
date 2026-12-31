@@ -1,16 +1,19 @@
-// `wb transfer update`: the update without a flash, and `--back`, the way back. The step is the Transfer page's own (package-update.ts).
+// `wb transfer update`: the update without a flash; `--back`, the way back; `--remove-old`, Remove Old Files. The steps are the Transfer page's own.
 //
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update [--library DIR]
 //     wb (--port SUB | --emu [--run-dir DIR]) transfer update --back
+//     wb (--port SUB | --emu [--run-dir DIR]) transfer update --remove-old
 //
 // The package is this checkout's (`patchkit-tools syspkg envelope`), the card files come from the modules packed from this checkout (`dist/modules/<device>/`;
-// `--library DIR` overrides). The old system package and the old card files stay on the card until the new package runs.
+// `--library DIR` overrides). The old system package and the old card files stay on the card until the new package runs and
+// the selected modules have loaded, or `--remove-old`.
 // A step that is refused or fails ends the command (exit 1) with its reason; the same command again completes the update.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { updateCardFiles } from '../../packages/workbench-core/src/firmware/card-update.ts';
+import { removeOldFiles } from '../../packages/workbench-core/src/firmware/package-remove.ts';
 import { restorePackage } from '../../packages/workbench-core/src/firmware/package-restore.ts';
 import { updatePackage } from '../../packages/workbench-core/src/firmware/package-update.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
@@ -47,8 +50,9 @@ export async function updateCommand({ host, root, session, opts, fail }) {
   const progress = (_fraction, text) => say(text);
   const on = { session, check: () => {}, progress };
   try {
-    if (opts.back) {
-      for (const line of (await restorePackage(on)).lines) say(line);
+    if (opts.back || opts.removeOld) {
+      const step = opts.back ? restorePackage(on) : removeOldFiles(on);
+      for (const line of (await step).lines) say(line);
       return 0;
     }
     const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
@@ -72,8 +76,10 @@ export async function updateCommand({ host, root, session, opts, fail }) {
     return done.flashNeeded === undefined ? 0 : 1;
   } catch (e) {
     console.error(`wb: ${e.message}`);
-    if (e.name === 'PackageNotStartedError')
-      console.error('wb: to put the old system package back: transfer update --back');
+    if (e.name === 'PackageNotStartedError') {
+      const next = e.back ? 'transfer update --back' : 'transfer update';
+      console.error(`wb: restart the device, then run: ${next}`);
+    }
     return 1;
   }
 }

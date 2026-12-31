@@ -1,6 +1,7 @@
-// The system package jobs of the Transfer page on the selected target: what is offered, the install and the way back. It binds the target, runs an
-// emulator job as one, and gives the steps (firmware/package-update.ts, package-restore.ts) what the app has. The page shows and asks.
+// The system package jobs of the Transfer page on the selected target: what is offered, the install, the way back and the removal of old files. It binds the target, runs an
+// emulator job as one, and gives the steps (firmware/package-update.ts, package-restore.ts, package-remove.ts) what the app has. The page shows and asks.
 import type { PackageOffer } from '../firmware/package-offer.ts';
+import { removeOldFiles } from '../firmware/package-remove.ts';
 import { restorePackage } from '../firmware/package-restore.ts';
 import { PackageNotStartedError, updatePackage } from '../firmware/package-update.ts';
 import type { TransferApp } from './app.ts';
@@ -66,12 +67,15 @@ export function createPackageJobs(app: TransferApp) {
           });
         } catch (e) {
           if (!(e instanceof PackageNotStartedError)) throw e;
-          throw new Error(`${e.message} Press Put Old System Package Back.`, { cause: e });
+          const button = e.back ? 'Put Old System Package Back' : 'Install System Package';
+          throw new Error(`${e.message} Restart the device. Then press ${button}.`, { cause: e });
         }
       }),
     putBack: () =>
       onTarget('Putting the old system package back', async ({ binding, signal }) =>
         restorePackage({ session: await binding.session(), check: binding.check, signal, progress }),
       ),
+    removeOld: () =>
+      onTarget('Removing the old files', async ({ binding }) => removeOldFiles({ session: await binding.session() })),
   };
 }

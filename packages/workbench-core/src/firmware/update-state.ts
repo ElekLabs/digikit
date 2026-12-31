@@ -1,28 +1,40 @@
-// What an update has left on the card, and the next moves that follow from it. Pure: the card and the running package in, a state or a list of
-// renames out. update-record.ts reads the card and does the moves; package-update.ts and package-restore.ts give the order.
-import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
+// The rules of the update without a flash, all of them here and pure: what the record says, what the card holds, what runs and what has loaded go in;
+// a state, an offer or a list of moves comes out. update-record.ts reads the card and does the moves. The rules are in
+// docs/design/update-without-flash.md:
+//   A. A file is deleted only when the record names it and the file that takes its place is on the card. Any other file is saved under another name.
+//   B. A kept file whose place is empty goes back before anything else.
+//   C. Old files go when the new package runs and the selected modules have loaded, or when the user says so.
+//   D. The old package is one that has run.
+import { SYSTEM_PACKAGE_PATH as PACKAGE } from '../runtime/system-package.ts';
+import { createCardMoves, type Card, type Move } from './card-moves.ts';
 
-/** The record of an update that has begun. It is on the card from before the first change until the new package runs. */
+/** One path of the card that an update changes. */
+export interface Entry {
+  /** The file that was there before. It is kept until the new one works. */
+  old?: string;
+  /** The files that an update wrote or brought there. */
+  ours: string[];
+  /** The file that stood there when the card step ended, or when the user said to remove the old ones: it takes the place of `old`. */
+  placed?: string;
+}
+
+/** The record of an update that has begun. The system package is the entry at its path; its `old` is the way back. */
 export interface Begun {
-  /** The content hash (as LIST gives it) of the old system package: the one that is known to run. */
-  from: string;
-  /** The content hash of the new one. */
+  /** The content hash (as LIST gives it) of the system package that the update brings. */
   to: string;
-  /** The card files that the update replaces. */
-  files: string[];
+  files: Record<string, Entry>;
 }
 
 export const RECORD_PATH = 'digikit/update';
 /** The new system package, until it takes the live path. */
 export const STAGED_PACKAGE = 'digikit/update-new/system.dksp';
+const OLD = 'digikit/update-old/';
+const NEW = 'digikit/update-new/';
+const name = (path: string): string => (path === PACKAGE ? 'system.dksp' : path);
+const placeOf = (kept: string): string => (kept === 'system.dksp' ? PACKAGE : kept);
 /** Where the old file of `path` is kept. */
-export const oldPath = (path: string): string => `digikit/update-old/${relative(path)}`;
-/** Where a file of the update goes when the old one comes back. */
-export const asidePath = (path: string): string => `digikit/update-new/${relative(path)}`;
-const relative = (path: string): string => (path === SYSTEM_PACKAGE_PATH ? 'system.dksp' : path);
-
-/** The files of the card by path, with their content hash. */
-export type Card = ReadonlyMap<string, string>;
+export const oldPath = (path: string): string => `${OLD}${name(path)}`;
+const newPath = (path: string): string => `${NEW}${name(path)}`;
 
 /** What the device runs: undefined `hash` for a package that does not say, `support` false for a core without a package. */
 export interface Running {
@@ -30,75 +42,172 @@ export interface Running {
   hash?: string;
 }
 
-/**
- * - `none`: no update has begun;
- * - `complete`: the new package runs, only the old files and the record are left to remove;
- * - `stale`: the card has another package now, not from this update;
- * - `pending`: not complete. It goes on, or the way back is taken.
- */
-export type UpdateState = 'none' | 'complete' | 'stale' | 'pending';
+/** A package too old to say its hash was started from the file on the card, as far as anyone can tell. */
+const runningHash = (card: Card, running: Running): string | undefined =>
+  running.hash ?? (running.support ? card.get(PACKAGE) : undefined);
 
-export function updateState(begun: Begun | undefined, card: Card, running: Running): UpdateState {
+const oldPackage = (begun: Begun | undefined): string | undefined => begun?.files[PACKAGE]?.old;
+
+const onCard = (card: Card, hash: string | undefined): boolean =>
+  hash !== undefined && (card.get(PACKAGE) === hash || card.get(oldPath(PACKAGE)) === hash);
+
+/** `complete`: the new package runs and all has loaded, so the old files can go. `open`: it goes on, or the way back or the removal is taken. */
+export type UpdateState = 'none' | 'complete' | 'open';
+
+export function updateState(begun: Begun | undefined, running: Running, loaded: boolean): UpdateState {
   if (!begun) return 'none';
-  if (running.hash === begun.to) return 'complete';
-  const live = card.get(SYSTEM_PACKAGE_PATH);
-  if (live === undefined || live === begun.from || live === begun.to) return 'pending';
-  // another package on the live path: an update with a new target replaces it, and keeps the old one while it does
-  return running.hash === live || !card.has(oldPath(SYSTEM_PACKAGE_PATH)) ? 'stale' : 'pending';
+  return running.hash === begun.to && loaded ? 'complete' : 'open';
 }
 
-/** Whether the old system package is there to come back. */
 export const hasWayBack = (begun: Begun, card: Card): boolean =>
-  card.get(SYSTEM_PACKAGE_PATH) === begun.from || card.has(oldPath(SYSTEM_PACKAGE_PATH));
+  begun.to !== oldPackage(begun) && onCard(card, oldPackage(begun));
 
-/** One change of the card. A rename needs a free target, so a `delete` comes first where one is there. */
-export type Move = { delete: string } | { rename: string; to: string };
-
-const take = (card: Card, from: string, to: string): Move[] => [
-  ...(card.has(to) ? [{ delete: to }] : []),
-  { rename: from, to },
-];
-
-/** Before the card files are planned again: a file that was kept and not yet replaced goes back, so the plan sees it. */
-export const unkeepMoves = (begun: Begun, card: Card): Move[] =>
-  begun.files.filter((p) => !card.has(p) && card.has(oldPath(p))).map((p) => ({ rename: oldPath(p), to: p }));
-
-/** Keep the old files of `paths`. An old file that is kept already stays: what is at its path now is from an attempt of this update. */
-export const keepMoves = (paths: readonly string[], card: Card): Move[] =>
-  paths.filter((p) => card.has(p) && !card.has(oldPath(p))).map((p) => ({ rename: p, to: oldPath(p) }));
-
-/** The staged package to the live path. The old one (`from`) is kept; without a record there is nothing to keep. */
-export function swapMoves(begun: Begun | undefined, card: Card): Move[] {
-  const live = card.get(SYSTEM_PACKAGE_PATH);
-  const old = oldPath(SYSTEM_PACKAGE_PATH);
-  const out: Move[] = [];
-  if (live !== undefined)
-    out.push(
-      begun?.from === live && !card.has(old)
-        ? { rename: SYSTEM_PACKAGE_PATH, to: old }
-        : { delete: SYSTEM_PACKAGE_PATH },
-    );
-  out.push({ rename: STAGED_PACKAGE, to: SYSTEM_PACKAGE_PATH });
-  return out;
+/** What a user can do about an update that is on the card. */
+export function choices(begun: Begun | undefined, card: Card, running: Running) {
+  if (!begun) return { incomplete: false, back: false, remove: false };
+  const runs = runningHash(card, running);
+  return {
+    incomplete: running.hash !== begun.to,
+    back: hasWayBack(begun, card),
+    // another package than the old one runs from the card: the user can keep it
+    remove: running.support && runs !== oldPackage(begun) && runs === card.get(PACKAGE),
+  };
 }
 
-/** The moves of the way back for one path: the file of the update aside, the old one to its place. Nothing when no old one is kept. */
-function backMoves(path: string, card: Card): Move[] {
-  const old = oldPath(path);
-  if (!card.has(old)) return [];
-  return [...(card.has(path) ? take(card, path, asidePath(path)) : []), { rename: old, to: path }];
+/** The record of an update to `to`. The old package of an open update stays the way back while it is on the card; else it is what runs. */
+export function beginRecord(held: Begun | undefined, to: string, card: Card, running: Running): Begun {
+  const kept = oldPackage(held);
+  const old = onCard(card, kept) ? kept : runningHash(card, running);
+  const ours = [...new Set([...(held?.files[PACKAGE]?.ours ?? []), to])];
+  return { to, files: { ...held?.files, [PACKAGE]: { old, ours } } };
+}
+
+/** B: each kept file whose place is empty goes back. */
+export function healMoves(card: Card): Move[] {
+  const moves = createCardMoves(card);
+  for (const path of card.keys()) {
+    if (!path.startsWith(OLD)) continue;
+    const place = placeOf(path.slice(OLD.length));
+    if (moves.at(place) === undefined) moves.rename(path, place);
+  }
+  return [...moves.list()];
+}
+
+/** Before the card files at `paths` are written: keep each file that is not ours; save the one that is in the way of a file already kept. */
+export function keepStep(begun: Begun, paths: readonly string[], card: Card): { begun: Begun; moves: Move[] } {
+  const files = { ...begun.files };
+  const moves = createCardMoves(card);
+  for (const path of paths) {
+    const there = card.get(path);
+    const entry = files[path] ?? { ours: [] };
+    // a file of an update is written over: its place is taken by the next one
+    if (there === undefined || entry.ours.includes(there)) continue;
+    const old = oldPath(path);
+    if (moves.at(old) !== undefined && moves.at(old) !== entry.old) moves.save(old, name(path));
+    if (moves.at(old) !== undefined) moves.save(path, name(path));
+    else {
+      moves.rename(path, old);
+      files[path] = { ...entry, old: there };
+    }
+  }
+  return { begun: { ...begun, files }, moves: [...moves.list()] };
+}
+
+/** The files that stand at the paths of the record now take the places of the old ones. */
+export function placed(begun: Begun, card: Card): Begun {
+  const files: Begun['files'] = {};
+  for (const [path, entry] of Object.entries(begun.files)) files[path] = { ...entry, placed: card.get(path) };
+  return { ...begun, files };
+}
+
+/** After the card step: what it wrote is ours. */
+export function wroteRecord(begun: Begun, written: readonly string[], card: Card): Begun {
+  const files = { ...begun.files };
+  for (const path of written) {
+    const entry = files[path] ?? { ours: [] };
+    files[path] = { ...entry, ours: [...new Set([...entry.ours, card.get(path)!])] };
+  }
+  const system = begun.files[PACKAGE]!;
+  return { ...begun, files: { ...placed({ ...begun, files }, card).files, [PACKAGE]: system } };
+}
+
+/** The staged path, free for the new package. */
+export function stageMoves(begun: Begun, card: Card): Move[] {
+  const moves = createCardMoves(card);
+  const there = card.get(STAGED_PACKAGE);
+  if (there !== undefined && !begun.files[PACKAGE]!.ours.includes(there)) moves.save(STAGED_PACKAGE, 'system.dksp');
+  return [...moves.list()];
+}
+
+/** The staged package to the live path. The old one is kept. */
+export function swapMoves(begun: Begun | undefined, card: Card): Move[] {
+  const moves = createCardMoves(card);
+  const live = card.get(PACKAGE);
+  const old = oldPath(PACKAGE);
+  const entry = begun?.files[PACKAGE];
+  if (live !== undefined) {
+    if (live === entry?.old) {
+      if (moves.at(old) !== undefined && moves.at(old) !== live) moves.save(old, name(PACKAGE));
+      if (moves.at(old) === undefined) moves.rename(PACKAGE, old);
+      else moves.delete(PACKAGE);
+    } else if (entry?.ours.includes(live)) moves.delete(PACKAGE);
+    else moves.save(PACKAGE, name(PACKAGE));
+  }
+  moves.rename(STAGED_PACKAGE, PACKAGE);
+  return [...moves.list()];
 }
 
 /** The way back: the system package first, because it starts the device; then each card file on its own, so one failure stops no other. */
 export function wayBackMoves(begun: Begun, card: Card): { package: Move[]; files: { path: string; moves: Move[] }[] } {
+  const back = (path: string): Move[] => {
+    const moves = createCardMoves(card);
+    const old = oldPath(path);
+    const there = card.get(path);
+    if (!card.has(old) || there === card.get(old)) return [];
+    if (there !== undefined) {
+      if (begun.files[path]?.ours.includes(there) && !card.has(newPath(path))) moves.rename(path, newPath(path));
+      else moves.save(path, name(path));
+    }
+    moves.rename(old, path);
+    return [...moves.list()];
+  };
   return {
-    package: card.get(SYSTEM_PACKAGE_PATH) === begun.from ? [] : backMoves(SYSTEM_PACKAGE_PATH, card),
-    files: begun.files.map((path) => ({ path, moves: backMoves(path, card) })).filter((f) => f.moves.length > 0),
+    package: card.get(PACKAGE) === oldPackage(begun) ? [] : back(PACKAGE),
+    files: Object.keys(begun.files)
+      .filter((path) => path !== PACKAGE)
+      .map((path) => ({ path, moves: back(path) }))
+      .filter((f) => f.moves.length > 0),
   };
 }
 
-/** What is left of an update, removed; the record last. */
-export function cleanupMoves(card: Card): Move[] {
-  const left = [...card.keys()].filter((p) => p.startsWith('digikit/update-'));
-  return [...left, ...(card.has(RECORD_PATH) ? [RECORD_PATH] : [])].map((p) => ({ delete: p }));
+/** The paths whose file `cleanupMoves` counts on: the caller reads them from the card before it believes the listing. */
+export const takenPlaces = (card: Card): string[] =>
+  [...card.keys()].flatMap((path) => {
+    const folder = [OLD, NEW].find((f) => path.startsWith(f));
+    const place = folder && placeOf(path.slice(folder.length));
+    return place && card.has(place) ? [place] : [];
+  });
+
+/**
+ * What is left of an update: deleted where rule A allows it, else saved. The system package goes first, so that no way back is offered once any old
+ * file is gone; the record goes last.
+ */
+export function cleanupMoves(begun: Begun, card: Card): Move[] {
+  const moves = createCardMoves(card);
+  const left = [...card.keys()].filter((p) => p.startsWith(OLD) || p.startsWith(NEW));
+  const system = (p: string) => (p.endsWith('/system.dksp') ? 0 : 1);
+  for (const path of left.toSorted((a, b) => system(a) - system(b))) {
+    const kept = path.startsWith(OLD);
+    const place = placeOf(path.slice(kept ? OLD.length : NEW.length));
+    const entry = begun.files[place];
+    const hash = card.get(path)!;
+    const there = card.get(place);
+    const taken = there !== undefined && (there === entry?.placed || !!entry?.ours.includes(there));
+    const ours = kept ? hash === entry?.old && taken : !!entry?.ours.includes(hash) && there !== undefined;
+    // a second copy of the file in place loses nothing
+    if (ours || hash === there) moves.delete(path);
+    else moves.save(path, name(place));
+  }
+  if (card.has(RECORD_PATH)) moves.delete(RECORD_PATH);
+  return [...moves.list()];
 }

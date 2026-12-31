@@ -1,24 +1,30 @@
-// The owner of what an update keeps on the card: the record, the staged package and the old files (update-state.ts says which paths and which
-// moves). Everything is on the card, so any Workbench and the command line can go on with an update or take the way back. It needs only what the
-// flashed core does without a system package: LIST, READ, writes, DELETE and RENAME.
-import { fileHashHex, storeSpace, type DkInfoFull, type DkSession } from '@digi/dk-session';
-import { listModules, listPorts, listServices, readStoreFile } from '../modules/card-store.ts';
-import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
+// The owner of what an update keeps on the card: the record, the staged package, the old files and the saved ones. update-state.ts holds the rules;
+// this reads the card, writes the record and does the moves. Everything is on the card, so any Workbench can go on with an update or take the way
+// back. It needs only what the flashed core does without a system package: LIST, READ, writes, DELETE and RENAME.
+import { fileHashHex, hasCap, storeSpace, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import { isDamagedRead, listModules, listPorts, listServices, readStoreFile } from '../modules/card-store.ts';
 import { freeText } from '../transfer/transfer-core.ts';
+import { isSaved, type Card, type Move } from './card-moves.ts';
 import {
+  beginRecord,
   cleanupMoves,
-  keepMoves,
+  healMoves,
+  keepStep,
+  placed,
   RECORD_PATH,
   STAGED_PACKAGE,
+  stageMoves,
   swapMoves,
-  unkeepMoves,
+  takenPlaces,
+  wroteRecord,
   type Begun,
-  type Card,
-  type Move,
+  type Running,
 } from './update-state.ts';
 
 export function createUpdateRecord(session: DkSession) {
-  async function card(): Promise<Card> {
+  const saved: string[] = [];
+
+  async function card(): Promise<Map<string, string>> {
     return new Map((await session.list()).map((e) => [e.path, e.hash]));
   }
 
@@ -27,37 +33,65 @@ export function createUpdateRecord(session: DkSession) {
     return JSON.parse(new TextDecoder().decode(await readStoreFile(session, RECORD_PATH))) as Begun;
   }
 
+  const write = (begun: Begun) => session.put(RECORD_PATH, new TextEncoder().encode(JSON.stringify(begun)));
+
   async function run(moves: readonly Move[]): Promise<void> {
     for (const move of moves)
       if ('delete' in move) await session.delete(move.delete);
-      else await session.rename(move.rename, move.to);
+      else {
+        await session.rename(move.rename, move.to);
+        if (isSaved(move.to)) saved.push(move.to);
+      }
   }
 
-  const write = (begun: Begun) => session.put(RECORD_PATH, new TextEncoder().encode(JSON.stringify(begun)));
+  /** The listing, with each file that a delete counts on read back from the card. */
+  async function verified(): Promise<Card> {
+    const now = await card();
+    if (!hasCap(await session.info(), 'VERIFY')) return now;
+    for (const path of takenPlaces(now))
+      try {
+        now.set(path, await session.verify(path));
+      } catch (e) {
+        if (!isDamagedRead(e)) throw e;
+        now.delete(path);
+      }
+    return now;
+  }
+
+  async function change(rule: (begun: Begun, now: Card) => Begun): Promise<void> {
+    const begun = await read();
+    if (begun) await write(rule(begun, await card()));
+  }
 
   return {
     card,
     read,
     run,
-    /** Put back each file that was kept and not yet replaced. */
-    async unkeep(): Promise<void> {
-      const begun = await read();
-      if (begun) await run(unkeepMoves(begun, await card()));
+    /** The names of the files that were saved and not deleted, so far. */
+    saved: (): readonly string[] => saved,
+    /** Put each kept file back whose place is empty. Before anything else is done with an update. */
+    async heal(): Promise<void> {
+      await run(healMoves(await card()));
     },
-    /**
-     * Before the card files at `paths` are replaced by an update to the package `to`: write the record, then keep the old files. A record that is
-     * there keeps its `from`. Without one, `from` is the card's package when the device runs it (`runs`); else there is nothing to come back to.
-     */
-    async keep(to: string, paths: readonly string[], runs: boolean): Promise<void> {
-      const held = await read();
-      const now = await card();
-      const from = held?.from ?? (runs ? now.get(SYSTEM_PACKAGE_PATH) : undefined);
-      if (from === undefined || from === to) return;
-      await write({ from, to, files: [...new Set([...(held?.files ?? []), ...paths])] });
-      await run(keepMoves(paths, now));
+    /** Write the record of an update to the package `to`, before its first change of the card. */
+    async begin(to: string, running: Running): Promise<Begun> {
+      const begun = beginRecord(await read(), to, await card(), running);
+      await write(begun);
+      return begun;
     },
+    /** Keep the old files at `paths`: the record first, then the renames. */
+    async keep(paths: readonly string[]): Promise<void> {
+      const step = keepStep((await read())!, paths, await card());
+      await write(step.begun);
+      await run(step.moves);
+    },
+    /** The card step ended: what it wrote is the update's, and what stands at each path takes the old file's place. */
+    wrote: (written: readonly string[]) => change((begun, now) => wroteRecord(begun, written, now)),
+    /** The user keeps what is on the card. */
+    confirm: () => change(placed),
     /** Upload the new package beside the live one; nothing is sent when it is there already. */
     async stage(bytes: Uint8Array, onProgress?: (sent: number, total: number) => void): Promise<void> {
+      await run(stageMoves((await read())!, await card()));
       if ((await card()).get(STAGED_PACKAGE) !== fileHashHex(bytes))
         await session.put(STAGED_PACKAGE, bytes, onProgress);
     },
@@ -70,10 +104,12 @@ export function createUpdateRecord(session: DkSession) {
       await run(swapMoves(await read(), await card()));
     },
     /**
-     * Before anything is written: the card holds the old and the new files side by side. The new card files are not known yet, so the room asked
-     * for is that of the files that are there, with a quarter for growth.
+     * Before an update writes its first file: the card holds the old and the new files side by side. The new card files are not known yet, so the
+     * room asked for is that of the files that are there, with a quarter for growth. An update that goes on has most of them; each write asks for
+     * its own room.
      */
     async requireRoom(info: DkInfoFull, bytes: Uint8Array): Promise<void> {
+      if ((await read())?.to === fileHashHex(bytes)) return;
       const held = [
         ...(await listModules(session, info)),
         ...(await listServices(session, info)),
@@ -84,10 +120,15 @@ export function createUpdateRecord(session: DkSession) {
       if (need > free)
         throw new Error(`Not enough card space. ${freeText(need - free)} more is necessary. Nothing was changed.`);
     },
-    /** Remove the old files and the record: the update is complete, or the way back is. */
+    /** Remove the old files and the record: the update is complete, the way back is, or the user keeps what is there. */
     async clear(): Promise<void> {
-      await run(cleanupMoves(await card()));
+      const begun = await read();
+      if (begun) await run(cleanupMoves(begun, await verified()));
     },
   };
 }
 export type UpdateRecord = ReturnType<typeof createUpdateRecord>;
+
+/** For a person: the files that were not deleted. */
+export const savedLines = (record: UpdateRecord): string[] =>
+  record.saved().length ? [`Not deleted, now on the card as: ${record.saved().join(', ')}.`] : [];

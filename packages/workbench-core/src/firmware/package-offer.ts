@@ -4,7 +4,7 @@ import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import { packageNotCurrent } from '../runtime/system-package.ts';
 import { readRunning } from './running-package.ts';
 import { createUpdateRecord } from './update-record.ts';
-import { hasWayBack, updateState } from './update-state.ts';
+import { choices } from './update-state.ts';
 
 export interface PackageOffer {
   /**
@@ -13,18 +13,24 @@ export interface PackageOffer {
    * package than this Workbench brings.
    */
   install?: 'no-support' | 'incomplete' | 'other';
-  /** Put Old System Package Back: an update is not complete and the old package is on the card. */
+  /** Put Old System Package Back: the old package of an open update is on the card. */
   back: boolean;
+  /** Remove Old Files: another package than the old one runs, and the user can keep it. */
+  remove: boolean;
 }
 
 export async function packageOffer(session: DkSession, pkg: Pick<SystemPackage, 'bytes'>): Promise<PackageOffer> {
   const record = createUpdateRecord(session);
   const { info, running } = await readRunning(session);
-  const begun = await record.read();
-  const card = await record.card();
-  const pending = updateState(begun, card, running) === 'pending';
+  const { incomplete, back, remove } = choices(await record.read(), await record.card(), running);
   const other = await packageNotCurrent(session, info, pkg);
   const notRunning = !other && running.hash !== fileHashHex(pkg.bytes);
-  const install = !running.support ? 'no-support' : pending || notRunning ? 'incomplete' : other ? 'other' : undefined;
-  return { install, back: pending && !!begun && hasWayBack(begun, card) };
+  const install = !running.support
+    ? 'no-support'
+    : incomplete || notRunning
+      ? 'incomplete'
+      : other
+        ? 'other'
+        : undefined;
+  return { install, back, remove };
 }

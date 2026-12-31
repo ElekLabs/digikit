@@ -5,7 +5,7 @@ import { errorText } from '@digi/error-text';
 import { activateSystemPackage } from '../runtime/activate-system-package.ts';
 import type { Activation } from './package-update.ts';
 import { readRunning } from './running-package.ts';
-import { createUpdateRecord } from './update-record.ts';
+import { createUpdateRecord, savedLines } from './update-record.ts';
 import { hasWayBack, wayBackMoves } from './update-state.ts';
 
 export interface PackageRestoreInput extends Activation {
@@ -15,6 +15,7 @@ export interface PackageRestoreInput extends Activation {
 export async function restorePackage(input: PackageRestoreInput): Promise<{ lines: string[] }> {
   const { session, check, signal } = input;
   const record = createUpdateRecord(session);
+  await record.heal();
   const { info } = await readRunning(session);
   const begun = await record.read();
   if (!begun || !hasWayBack(begun, await record.card()))
@@ -52,7 +53,10 @@ export async function restorePackage(input: PackageRestoreInput): Promise<{ line
   );
   const active = 'The old system package is active again.';
   // the record stays while a file is left, so the way back can be taken again
-  if (left.length) return { lines: [active, `Not put back: ${left.join(', ')}. Run the way back again.`] };
+  if (left.length) {
+    const again = `Not put back: ${left.join(', ')}. Press Put Old System Package Back again.`;
+    return { lines: [active, again, ...savedLines(record)] };
+  }
   await record.clear();
-  return { lines: [active] };
+  return { lines: [active, ...savedLines(record)] };
 }

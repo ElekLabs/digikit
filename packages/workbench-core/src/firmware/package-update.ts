@@ -1,8 +1,8 @@
-// The update without a flash: one step that can be run again after any stop, by any Workbench. The same step for the Transfer page (desktop app
-// and site) and for `wb transfer update`. This file owns its order: the install rule (the planner of the package), the new package staged beside
-// the live one, the record and the old files (update-record.ts), the card files (card-update.ts), the swap, one restart. The boot selection is not
-// written.
-import { fileHashHex, type DkInfoFull, type DkSession } from '@digi/dk-session';
+// The update without a flash: one step that can be run again after any stop, by any Workbench. The step of the Transfer page (desktop app and
+// site). This file owns its order: kept files back in their places, the install rule (the planner of the package), the record, the new package
+// staged beside the live one, the card files (card-update.ts), the swap, one restart. The old files go when the new package and the selected
+// modules work (update-state.ts). The boot selection is not written.
+import { fileHashHex, poll, PollTimeout, type DkInfoFull, type DkSession, type ModuleState } from '@digi/dk-session';
 import {
   activateSystemPackage,
   CardFilesError,
@@ -13,14 +13,16 @@ import {
 import { notLoadedText, readBootSelection, selectionLostText } from '../transfer/boot-selection.ts';
 import { cardUpdateLines, type CardUpdateResult } from './card-update.ts';
 import { readRunning } from './running-package.ts';
-import { createUpdateRecord } from './update-record.ts';
-import { updateState } from './update-state.ts';
+import { createUpdateRecord, savedLines, type UpdateRecord } from './update-record.ts';
+import { hasWayBack, updateState, type Running } from './update-state.ts';
 
-/** The new package is on the card and the device did not start it: the way back is offered. The caller says how to take it. */
+/** The new package is on the card and the device did not start it. `back`: the old one is on the card too. The caller says what to do. */
 export class PackageNotStartedError extends Error {
   override name = 'PackageNotStartedError';
-  constructor(cause?: unknown) {
+  readonly back: boolean;
+  constructor(back: boolean, cause?: unknown) {
     super('The new system package did not start.', { cause });
+    this.back = back;
   }
 }
 
@@ -49,18 +51,49 @@ export interface PackageUpdateResult {
 /** On the card and verified, but not running: a run that stopped before the restart, here or with another Workbench. */
 const RESTART_AGAIN: readonly SystemPackageAction[] = ['restart', 'wait_for_boot', 'confirm_support'];
 
+/** How long a boot may take to load the selected modules. */
+const LOAD_MS = 90_000;
+/** The LOADS result of a module that is still loading. */
+const LOADING = 1;
+
+/** The boot selection when no module of it is loading any more; undefined when one still is after `LOAD_MS`. */
+async function settledLoads(session: DkSession): Promise<ModuleState[] | undefined> {
+  try {
+    return await poll(
+      session.clock,
+      () => session.loadStates(),
+      (states) => states.every((m) => m.result !== LOADING),
+      { withinMs: LOAD_MS, intervalMs: session.clock.pollMs ?? 400, message: 'The modules did not finish loading.' },
+    );
+  } catch (e) {
+    if (e instanceof PollTimeout) return undefined;
+    throw e;
+  }
+}
+
+/** Remove the old files when the new package runs and every selected module has loaded. */
+async function finish(session: DkSession, record: UpdateRecord, running: Running): Promise<void> {
+  const begun = await record.read();
+  if (!begun || running.hash !== begun.to) return;
+  const loaded = !!(await settledLoads(session))?.every((m) => m.result === 0);
+  if (updateState(begun, running, loaded) === 'complete') await record.clear();
+}
+
 export async function updatePackage(input: PackageUpdateInput): Promise<PackageUpdateResult> {
   const { session, pkg, signal, check } = input;
   const record = createUpdateRecord(session);
   const to = fileHashHex(pkg.bytes);
-  const first = await readRunning(session);
-  const { info, running } = first;
-  const runs = running.support;
-  const state = updateState(await record.read(), await record.card(), running);
-  if (state === 'complete' || state === 'stale') await record.clear();
+  await record.heal();
+  const { info, running } = await readRunning(session);
+  await finish(session, record, running);
   const selected = await readBootSelection(session);
   let card: CardUpdateResult | undefined;
   let changed: boolean;
+  // what a failed restart has to say; set by the callbacks of the activation
+  const attempt = { back: false, restarted: false };
+  const begin = async () => {
+    attempt.back = hasWayBack(await record.begin(to, running), await record.card());
+  };
   try {
     changed = await activateSystemPackage(
       session,
@@ -74,17 +107,18 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
       {
         ...input,
         // without module support the same step is the recovery of the package
-        repair: !runs,
+        repair: !running.support,
+        restarting: () => void (attempt.restarted = true),
         cardFiles: async () => {
-          await record.unkeep();
-          // the record first: from here on, any Workbench sees that an update is not complete
-          await record.keep(to, [], runs);
-          card = await input.updateCardFiles((paths) => record.keep(to, paths, runs));
+          await begin();
+          card = await input.updateCardFiles((paths) => record.keep(paths));
+          await record.wrote(card.written);
           check();
         },
         staged: {
           put: async (onProgress) => {
             await record.requireRoom(info, pkg.bytes);
+            await begin();
             await record.stage(pkg.bytes, onProgress);
           },
           verify: () => record.verifyStaged(pkg.bytes),
@@ -92,23 +126,21 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
         },
       },
     );
-    if (changed && (await readRunning(session)).running.hash !== to) throw new PackageNotStartedError();
+    if (changed && (await readRunning(session)).running.hash !== to) throw new PackageNotStartedError(attempt.back);
   } catch (e) {
     signal?.throwIfAborted();
     if (e instanceof FlashNeededError) return refused(e, info);
-    if (e instanceof CardFilesError) throw e;
-    const down = await readRunning(session)
-      .then(async (now) => !now.running.support && !!(await record.read()))
-      .catch(() => false);
-    throw down ? new PackageNotStartedError(e) : e;
+    if (e instanceof CardFilesError || e instanceof PackageNotStartedError) throw e;
+    // a package that hangs gives no better answer than a timeout: the way back is named all the same
+    throw attempt.restarted ? new PackageNotStartedError(attempt.back, e) : e;
   }
-  // nothing was written and an update is not complete: this Workbench brings the old package, and the old files stay for the way back
-  if (changed || state !== 'pending') await record.clear();
-  if (!changed) return { changed, lines: ['The system package is already active.'] };
+  await finish(session, record, (await readRunning(session)).running);
+  if (!changed) return { changed, lines: ['The system package is already active.', ...savedLines(record)] };
   const failed = notLoadedText(await session.loadStates());
   const lost = selectionLostText(selected, await readBootSelection(session));
-  const lines = [...(card ? cardUpdateLines(card) : []), ...[failed, lost].filter((l) => l !== undefined)];
-  return { changed, lines: [...lines, 'System package verified and active.'] };
+  const kept = (await record.read()) ? 'The old files are still on the card.' : undefined;
+  const lines = [...(card ? cardUpdateLines(card) : []), ...[failed, lost, kept].filter((l) => l !== undefined)];
+  return { changed, lines: [...lines, ...savedLines(record), 'System package verified and active.'] };
 }
 
 /** The refusal, with the id of the device's image: the word that names a proven image in syspkg/cores.toml. */
