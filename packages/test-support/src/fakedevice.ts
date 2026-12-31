@@ -16,7 +16,7 @@ import { CAP, CMD, LIMIT_KIND, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/ge
 
 export const cs = (s: string): Uint8Array => concat(Buffer.from(s), Uint8Array.of(0));
 
-export const ST = { E_BUSY: -12, E_STATE: -53, E_NOFILE: -59, E_HASH: -56, E_FULL: -52, E_OFFSET: -54 };
+export const ST = { E_BUSY: -12, E_STATE: -53, E_NOFILE: -59, E_HASH: -56, E_FULL: -52, E_OFFSET: -54, E_LENGTH: -55 };
 
 type LogEvent = { seq: number; kind: number; flags: number; args: number[] };
 type Staged = { path: string; size: number; sha: Uint8Array; data: Uint8Array; last: number };
@@ -245,6 +245,9 @@ export class FakeDevice implements DkTransport {
         if (!f) return err(ST.E_NOFILE);
         const dv = new DataView(body.buffer, body.byteOffset);
         const off = dv.getUint32(at);
+        // as the runtime: a read of nothing, or from the end on (every read of an empty file), is refused
+        if (dv.getUint32(at + 4) === 0) return err(ST.E_LENGTH);
+        if (off >= f.length) return err(ST.E_OFFSET);
         const len = Math.min(dv.getUint32(at + 4), 768, f.length - off);
         return ok(concat(be32(f.length), f.subarray(off, off + len)));
       }

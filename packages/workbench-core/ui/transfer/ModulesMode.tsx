@@ -3,10 +3,12 @@
 // modules for the device (the bundled WebAssembly compiler), then uploads and verifies each ticked module on the card; that is all. The device's selection is the device's own: the user selects the module
 // in MODULES on the device, then applies and restarts there. Restart only restarts the device and reports what loaded. Delete removes the
 // ticked files from the card; a loaded module stays loaded until the restart.
-import { Show, createSignal, type JSX } from 'solid-js';
+import { Show, createResource, createSignal, type JSX } from 'solid-js';
 import { type PageCtx } from './TransferParts.tsx';
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package.ts';
+import { cardUpdateLines } from '../../src/firmware/card-update.ts';
+import { CardFilesError } from '../../src/firmware/provisioner.ts';
 import { noteActivity } from '../../src/transfer/activity.ts';
 import ModuleFilesArea from './ModuleFilesArea.tsx';
 import type { ModuleFileClient } from '@digi/module-ui';
@@ -25,6 +27,7 @@ import {
   type TransferEvent,
   type TransferRow,
 } from '../../src/transfer/transfer-core.ts';
+import { settled } from '../settled.ts';
 import './target-select.css';
 
 /** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). */
@@ -35,21 +38,40 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
   const { browsing, lastView, jobProgress, progress, setLog, setProgress, setVerified, verified } = app.state;
   const coreOnly = () => lastView()?.coreOnly === true && !browsing();
   const systemPackage = env.extras?.systemPackage;
+  // read again after each listing of the card: the offer follows what the card holds
+  const [outdated] = createResource(
+    () => (browsing() ? undefined : lastView()),
+    async () => (systemPackage ? app.backend.packageNotCurrent(await systemPackage()).catch(() => false) : false),
+  );
+  const offerPackage = () => coreOnly() || (!browsing() && settled(outdated) === true);
   const emulatorBusy = () => app.target.target().kind === 'emulator' && app.jobs.busy('emulator');
 
-  const installSystemPackage = () =>
+  // `repair` is for a target with no module support; with the old package running it is a plain install
+  const installSystemPackage = (repair: boolean) =>
     run('Installing system package', async () => {
-      if (!systemPackage || !coreOnly()) return;
+      if (!systemPackage) return;
       setLog([]);
       setProgress(undefined);
       const binding = app.target.bindSession();
+      let lines: string[] = [];
       const install = async () => {
         const pkg = await systemPackage();
         const controller = new AbortController();
         const unbind = binding.beforeLeave(async () => controller.abort());
         try {
           await activateSystemPackage(await binding.session(), pkg, {
-            repair: true,
+            repair,
+            beforeWrite: async () => {
+              const where = binding.target.kind === 'emulator' ? 'emulator' : 'device';
+              const note = (text: string) => jobProgress(undefined, text);
+              const onEvent = (e: TransferEvent) => note(eventText(e));
+              try {
+                const done = await app.backend.updateCardFiles(pkg, onEvent, where, note, controller.signal);
+                lines = cardUpdateLines(done);
+              } catch (e) {
+                throw new CardFilesError(e);
+              }
+            },
             check: binding.check,
             signal: controller.signal,
             progress: jobProgress,
@@ -61,7 +83,8 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
       if (binding.target.kind === 'emulator')
         await app.jobs.runJob('Installing system package', { group: 'emulator' }, install);
       else await install();
-      setLog(['System package verified and active.']);
+      const failed = await app.backend.notLoaded(binding.target.kind === 'emulator' ? 'emulator' : 'device');
+      setLog([...lines, 'System package verified and active.', ...(failed ? [failed] : [])]);
     });
 
   const onEvent = (e: TransferEvent) => {
@@ -138,10 +161,10 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
 
   return (
     <>
-      <Show when={coreOnly()}>
+      <Show when={offerPackage()}>
         <div class="err" role="status">
           <span class="msg">
-            Module support not found.
+            {coreOnly() ? 'Module support not found.' : 'The system package on the card is not current.'}
             <Show when={systemPackage}> Install the system package.</Show>
           </span>
           <Show when={systemPackage}>
@@ -149,7 +172,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
               type="button"
               class="act small"
               disabled={!!busy() || emulatorBusy()}
-              onClick={() => void installSystemPackage()}
+              onClick={() => void installSystemPackage(coreOnly())}
             >
               Install System Package
             </button>

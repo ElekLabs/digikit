@@ -24,7 +24,7 @@ import {
 } from './services.ts';
 import { checkCardFile, serviceRefusalOf, type Compatibility } from '../library/compatibility.ts';
 import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
-import { headerInfo } from './library-module.ts';
+import { headerInfo, isBuilt } from './library-module.ts';
 import { cardHeader, matchCard } from './match-card.ts';
 import { isStale } from './stale-modules.ts';
 import { loadsName } from './loads-name.ts';
@@ -105,7 +105,7 @@ function serviceRefs(
       });
     }
   };
-  visit(readNeeds(reader, m.bytes));
+  if (isBuilt(m)) visit(readNeeds(reader, m.bytes));
   return out;
 }
 
@@ -264,7 +264,7 @@ export function mergeView(
       ...(cardVersion && cardVersion.localeCompare(m.version, undefined, { numeric: true }) > 0
         ? { card_newer: true }
         : {}),
-      ...(have && !m.uncompiled && checkCardFile(reader, m.bytes, deviceRuntime).kind === 'refused'
+      ...(have && isBuilt(m) && checkCardFile(reader, m.bytes, deviceRuntime).kind === 'refused'
         ? { library_old: true }
         : {}),
       ...(have ? cardServices(have.path) : {}),

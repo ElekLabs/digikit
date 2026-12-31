@@ -1008,6 +1008,8 @@ if (SPANS) {
     opts,
     fail,
     connectReady,
+    // one look at the target as it is: a stock device answers nothing, which the caller takes as unknown
+    peek: () => (opts.emu ? connectEmu() : connect()),
     emuSocket: async () => {
       const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
       const sock = readSocket(path.resolve(root, opts['run-dir'] ?? 'out/native/run'));

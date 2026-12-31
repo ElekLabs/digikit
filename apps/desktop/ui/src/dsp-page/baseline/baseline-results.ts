@@ -1,29 +1,9 @@
-// The owner of the DSP baseline in the app: the run that is going on, the result shown for each module and the failure that
-// is open. Components only display what it holds.
+// The owner of the baseline results on view: one for each module, the failure that is open and the page's notice.
 import { batch, createSignal } from 'solid-js';
 import { errorText } from '@digi/error-text';
 import { SCHEMA, type Outcome, type Report, type ReportSet } from '@digi/workbench-core/ui/dsp-report/result.ts';
-import type { DspBaselineHost, DspBaselineProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import type { DspBaselineHost } from '@digi/workbench-core/host/dsp-quality.ts';
 import type { Planner } from './planner';
-
-/** A job that goes on: it declares the module, then runs its plans. */
-export interface BaselineJob {
-  phase: 'declaring' | 'running' | 'cancelling';
-  module: string;
-  job: string;
-  progress?: DspBaselineProgress;
-}
-
-export type BaselineRun =
-  | { phase: 'idle' }
-  | BaselineJob
-  | { phase: 'done'; module: string }
-  | { phase: 'failed'; module: string; message: string }
-  | { phase: 'cancelled'; module: string };
-
-/** The job of a run; undefined when none goes on. */
-export const jobOf = (run: BaselineRun): BaselineJob | undefined =>
-  run.phase === 'declaring' || run.phase === 'running' || run.phase === 'cancelling' ? run : undefined;
 
 /** How a shown result compares with the module as it is now. */
 export type Freshness = { state: 'current' | 'outdated' } | { state: 'unknown'; why: string };
@@ -52,12 +32,11 @@ export const exportName = (report: Report) =>
     .filter(Boolean)
     .join('-');
 
-export function createBaselineRuns(
-  port: DspBaselineHost,
+export function createBaselineResults(
+  port: Pick<DspBaselineHost, 'load' | 'digest' | 'declare' | 'open' | 'export'>,
   look: () => { theme: string; palette: string },
   plan: Planner,
 ) {
-  const [run, setRun] = createSignal<BaselineRun>({ phase: 'idle' });
   const [results, setResults] = createSignal(new Map<string, ShownResult>());
   const [open, setOpen] = createSignal<{ module: string; outcome: Outcome }>();
   const [notice, setNotice] = createSignal('');
@@ -68,15 +47,6 @@ export function createBaselineRuns(
       // a new result has its own failures
       setOpen((held) => (held?.module === module ? undefined : held));
     });
-  const attempt = async (what: string, work: () => Promise<void>) => {
-    setNotice('');
-    try {
-      await work();
-    } catch (cause) {
-      setNotice(`${what}: ${errorText(cause)}`);
-    }
-  };
-
   const failed = (what: string, cause: unknown) => setNotice(`${what}: ${errorText(cause)}`);
 
   const forget = (module: string) =>
@@ -124,9 +94,9 @@ export function createBaselineRuns(
   }
 
   return {
-    run,
     notice,
-    result: (module: string) => results().get(module),
+    say: setNotice,
+    of: (module: string) => results().get(module),
     /** The open failure with the result it is of. */
     selected() {
       const held = open();
@@ -137,6 +107,10 @@ export function createBaselineRuns(
 
     load,
 
+    /** Keeps the result of a run that ended. */
+    keep: (module: string, json: string) =>
+      keep(module, { report: parseResult(json, module), json, freshness: { state: 'current' } }),
+
     /** Puts an opened file away and shows the module's stored result. */
     closeFile(module: string) {
       if (!results().get(module)?.file) return;
@@ -144,61 +118,18 @@ export function createBaselineRuns(
       return load(module);
     },
 
-    /** Declares the module and runs its plans as one job. */
-    async start(module: string, quick: boolean) {
-      if (jobOf(run())) return;
-      const job = crypto.randomUUID();
-      // read after each await: a cancel changes it meanwhile
-      const cancelling = () => jobOf(run())?.phase === 'cancelling';
-      setNotice('');
-      setRun({ phase: 'declaring', module, job });
-      try {
-        const declared = await port.declare(module, quick, job);
-        if (cancelling()) return void setRun({ phase: 'cancelled', module });
-        const plans = plan(declared, quick);
-        setRun({ phase: 'running', module, job });
-        const json = await port.run(job, module, quick, plans, (progress) =>
-          setRun((held) => {
-            const going = jobOf(held);
-            return going ? { ...going, progress } : held;
-          }),
-        );
-        keep(module, { report: parseResult(json, module), json, freshness: { state: 'current' } });
-        setRun({ phase: 'done', module });
-      } catch (cause) {
-        const message = errorText(cause);
-        setRun(
-          cancelling() || message.includes('cancelled')
-            ? { phase: 'cancelled', module }
-            : { phase: 'failed', module, message },
-        );
-      }
-    },
-
-    /** Stops the job that goes on, in any phase of it. */
-    cancel() {
-      const going = jobOf(run());
-      if (!going || going.phase === 'cancelling') return;
-      setRun({ ...going, phase: 'cancelling' });
-      return attempt('Cancel failed', () => port.cancel(going.job));
-    },
-
     /** Shows a result file; the module it is of. */
     async openFile() {
-      let module: string | undefined;
-      await attempt('The result did not open', async () => {
+      setNotice('');
+      try {
         const opened = await port.open();
         if (opened === null) return;
         const report = parseResult(opened.json);
-        module = report.module;
-        keep(module, {
-          report,
-          json: opened.json,
-          freshness: { state: 'current' },
-          file: opened.name,
-        });
-      });
-      return module;
+        keep(report.module, { report, json: opened.json, freshness: { state: 'current' }, file: opened.name });
+        return report.module;
+      } catch (cause) {
+        failed('The result did not open', cause);
+      }
     },
 
     async export(module: string, format: ExportFormat) {
@@ -215,4 +146,4 @@ export function createBaselineRuns(
   };
 }
 
-export type BaselineRuns = ReturnType<typeof createBaselineRuns>;
+export type BaselineResults = ReturnType<typeof createBaselineResults>;

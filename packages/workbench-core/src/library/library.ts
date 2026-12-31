@@ -3,7 +3,8 @@
 // The desktop app and the site share this code; what differs is behind the arguments (sources, blob store, compiler, reader).
 import type { BlobStore } from '../blob-store.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
-import { PORT_EXT, SERVICE_EXT, headerInfo, libraryModule, type LibraryModule } from '../modules/dktransfer.ts';
+import type { BuiltModule } from '../modules/transfer-types.ts';
+import { PORT_EXT, SERVICE_EXT, headerInfo, libraryModule } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
 import { sha256Hex } from '../runtime/local-inputs.ts';
 import { buildKey, createBuildCache } from './build-cache.ts';
@@ -65,7 +66,7 @@ export interface Library {
    * The `.dkm` of an entry for the target's device: a built file as it is; a package or folder compiled by the compiler (from the build cache when the same
    * package was built for this device, runtime, SDK and toolchain before). Throws `CompileError` with the toolchain's log when it does not build.
    */
-  compile(entry: LibraryEntry, target: LibraryTarget, note?: Note, signal?: AbortSignal): Promise<LibraryModule>;
+  compile(entry: LibraryEntry, target: LibraryTarget, note?: Note, signal?: AbortSignal): Promise<BuiltModule>;
   /** The size of the `.dkm` of the last build of a module for the device (the cached build), or undefined until it was compiled. */
   compiledSize(device: string, id: string): Promise<number | undefined>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */

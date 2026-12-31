@@ -3,5 +3,11 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["*.test.ts", "*/*.test.ts", "*/*/*.test.ts", "preview/preview.ts", "../src/dsp/tests-module.d.ts"]
+  "include": [
+    "*.test.ts",
+    "*/*.test.ts",
+    "*/*/*.test.ts",
+    "preview/preview.ts",
+    "../src/dsp-page/baseline/tests-module.d.ts"
+  ]
 }

@@ -1,5 +1,6 @@
 // A button that opens a menu in a popover below it. Escape or a chosen item closes it and returns focus to the button.
-import { createSignal, createUniqueId, type JSX } from 'solid-js';
+import { createSignal, createUniqueId, type Component, type JSX } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import Menu from './Menu.tsx';
 import type { MenuItem } from './menu-item.ts';
 import Popover from './Popover.tsx';
@@ -19,6 +20,8 @@ export default function MenuButton(props: {
   label: string;
   title?: string;
   class?: string;
+  /** What draws the button: a control that passes its attributes to a `<button>` (the design system's `Button`). */
+  as?: Component<JSX.ButtonHTMLAttributes<HTMLButtonElement>>;
   /** The button does nothing (a target locked by a running job). */
   disabled?: boolean;
   api?: (api: MenuButtonApi) => void;
@@ -43,9 +46,10 @@ export default function MenuButton(props: {
   props.api?.({ open: () => show(false), close });
   return (
     <>
-      <button
+      <Dynamic
+        component={props.as ?? 'button'}
         type="button"
-        ref={(el) => {
+        ref={(el: HTMLButtonElement) => {
           button = el;
           el.setAttribute('popovertarget', popoverId);
           el.setAttribute('popovertargetaction', 'toggle');
@@ -57,8 +61,8 @@ export default function MenuButton(props: {
         aria-label={props.label}
         aria-haspopup="menu"
         aria-expanded={open()}
-        onClick={(e) => (keyboardOpen = e.detail === 0)}
-        onKeyDown={(e) => {
+        onClick={(e: MouseEvent) => (keyboardOpen = e.detail === 0)}
+        onKeyDown={(e: KeyboardEvent) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
             show(true);
@@ -66,7 +70,7 @@ export default function MenuButton(props: {
         }}
       >
         {props.children}
-      </button>
+      </Dynamic>
       <Popover
         id={popoverId}
         open={open()}

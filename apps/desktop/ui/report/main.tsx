@@ -4,6 +4,7 @@ import { For, createSignal } from 'solid-js';
 import { Select } from '@digi/module-ui/ui';
 import { render } from 'solid-js/web';
 import ReportView from '@digi/workbench-core/ui/dsp-report/ReportView.tsx';
+import { createSoundPlayer } from '@digi/workbench-core/ui/dsp-report/sound-player.ts';
 import type { ReportSet } from '@digi/workbench-core/ui/dsp-report/result.ts';
 import { palettes, themes } from '../src/appearance';
 import '@fontsource-variable/archivo';
@@ -12,6 +13,8 @@ import './styles.css';
 
 const data = JSON.parse(document.getElementById('dsp-report-data')!.textContent) as ReportSet;
 const root = document.documentElement;
+
+const player = createSoundPlayer();
 
 /** A select that sets one of the page's two look attributes. */
 function Look(props: { label: string; name: 'theme' | 'palette'; choices: Record<string, string> }) {
@@ -43,12 +46,12 @@ render(
   () => (
     <>
       <header class="page-bar">
-        <h1>DSP baseline</h1>
+        <h1>DSP</h1>
         <Look label="Theme" name="theme" choices={themes} />
         <Look label="Palette" name="palette" choices={palettes} />
       </header>
       <For each={data.reports} fallback={<p>No result in this file.</p>}>
-        {(report) => <ReportView report={report} />}
+        {(report) => <ReportView report={report} player={player} />}
       </For>
     </>
   ),

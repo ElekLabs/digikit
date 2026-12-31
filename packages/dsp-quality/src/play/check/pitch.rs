@@ -3,7 +3,7 @@
 use super::{Check, Trace, number};
 use crate::{
     play::FS,
-    spectrum::{fft, hann},
+    spectrum::{Complex64, fft, hann, ifft},
 };
 use serde_json::{Value, json};
 
@@ -59,19 +59,22 @@ fn crossings(samples: &[f64]) -> Result<f64, String> {
 
 fn bandpass(samples: &[f64], guess: f64) -> Result<f64, String> {
     let n = samples.len();
-    let windowed: Vec<_> = samples.iter().zip(hann(n)).map(|(&v, w)| v * w).collect();
-    let (mut real, mut imag) = fft(&windowed, &vec![0.0; n], false);
-    for k in 0..n {
+    let mut bins: Vec<_> = samples
+        .iter()
+        .zip(hann(n))
+        .map(|(&v, w)| Complex64::from(v * w))
+        .collect();
+    fft(&mut bins);
+    for (k, bin) in bins.iter_mut().enumerate() {
         let hz = k.min(n - k) as f64 * FS / n as f64;
         if !(hz >= 0.7 * guess && hz <= 1.3 * guess) {
-            real[k] = 0.0;
-            imag[k] = 0.0;
+            *bin = Complex64::ZERO;
         }
     }
-    let (wave, _) = fft(&real, &imag, true);
-    let trimmed: Vec<_> = wave[n / 10..n - n / 10]
+    ifft(&mut bins);
+    let trimmed: Vec<_> = bins[n / 10..n - n / 10]
         .iter()
-        .map(|&v| v / n as f64)
+        .map(|bin| bin.re / n as f64)
         .collect();
     let t = upward(&trimmed);
     if t.len() < 3 {

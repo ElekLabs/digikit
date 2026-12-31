@@ -50,6 +50,7 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
       installer: { run: async () => ({ kind: 'skipped' as const }) },
       ticked: () => [],
       refreshServices: async () => [],
+      updateCardFiles: async () => [],
       logWriter,
       pollAudio: async () => {},
       pollHealth: async () => {},

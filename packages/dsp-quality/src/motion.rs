@@ -12,6 +12,8 @@ mod wire;
 
 pub(crate) use captured::{Captured, Noise, excluded, worst};
 pub(crate) use course::Course;
+#[cfg(test)]
+pub(crate) use recording::Recording;
 pub use path::ParameterPath;
 pub(crate) use row::Row;
 pub(crate) use run::{Plan, Take, run, take};

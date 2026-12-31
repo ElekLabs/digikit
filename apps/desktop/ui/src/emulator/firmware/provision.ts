@@ -33,16 +33,8 @@ export interface ProvisioningDeps {
   jobs: Pick<JobsApp, 'runJob'>;
   installer: Pick<ModuleInstaller, 'run'>;
   refreshServices: (device: string, signal?: AbortSignal) => Promise<string[]>;
-  /** The card's modules that the runtime of the package will refuse (`replaceStaleModules`); absent where the app has none. */
-  cardModules?: {
-    compilerReady(): boolean;
-    replaceStale(
-      device: string,
-      runtime: number,
-      signal: AbortSignal,
-      line: (text: string) => void,
-    ): Promise<{ replaced: string[]; compileSeconds?: number; unread?: string }>;
-  };
+  /** The card files to the version of `pkg`, before it is written; answers the lines of the result (`cardUpdateLines`). */
+  updateCardFiles(pkg: SystemPackage, signal: AbortSignal, line: (text: string) => void): Promise<string[]>;
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   controllerStatus(): Promise<object>;
   cancelControllerJob(): void;
@@ -53,37 +45,6 @@ export interface ProvisioningDeps {
 
 export function createProvisioning(deps: ProvisioningDeps) {
   const { logInput } = deps.logWriter;
-
-  /**
-   * Before the restart for the system package: one restart then loads the package, the services and the rebuilt modules. A compiler that is still
-   * building is not waited for: the modules stay as they are, for the notice after the boot.
-   */
-  async function updateModules(
-    cardModules: NonNullable<ProvisioningDeps['cardModules']>,
-    device: string,
-    runtime: number,
-    signal: AbortSignal,
-    log: ProvisionTarget['log'],
-    line: (text: string) => void,
-  ) {
-    if (!cardModules.compilerReady()) {
-      log({
-        level: 'info',
-        text: 'The module compiler is not built yet: any outdated card modules are left for Update Card Modules.',
-      });
-      return;
-    }
-    const { replaced, compileSeconds, unread } = await cardModules.replaceStale(device, runtime, signal, line);
-    if (unread)
-      log({
-        level: 'info',
-        text: `The card's boot selection could not be read, so no card module was updated before the restart: ${unread}`,
-      });
-    if (compileSeconds !== undefined)
-      log({ level: 'info', text: `The restart waited ${compileSeconds.toFixed(1)} s for card modules to compile.` });
-    if (replaced.length)
-      log({ level: 'info', text: `card modules updated before the restart: ${replaced.join(', ')}` });
-  }
 
   async function setup(wanted: Setup, run: AbortSignal, job: JobHandle): Promise<Provisioned> {
     let failed: { what: string; reason: string; fix?: string } | undefined;
@@ -111,12 +72,8 @@ export function createProvisioning(deps: ProvisioningDeps) {
           controllerStatus: async () => (await deps.controllerStatus()) ?? {},
           session: () => deps.systemPackage!.session(),
           refreshServices: () => deps.refreshServices(wanted.device, stopSignal),
-          updateCardModules:
-            deps.cardModules &&
-            ((runtime, progress) =>
-              updateModules(deps.cardModules!, wanted.device, runtime, stopSignal, log, (text) =>
-                progress(undefined, text),
-              )),
+          updateCardFiles: (pkg, progress) =>
+            deps.updateCardFiles(pkg, stopSignal, (text) => progress(undefined, text)),
           log,
           packageStep: (work) =>
             deps.jobs.runJob('Installing system package', { group: 'target', cancel }, (j) => work(j.progress)),

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { DspBaselineHost } from '@digi/workbench-core/host/dsp-quality.ts';
-import { createBaselineRuns } from '../../src/dsp/baseline-runs';
+import { createBaseline } from '../../src/dsp-page/baseline/baseline';
 
 const result = (version: string) =>
   JSON.stringify({
@@ -18,20 +18,20 @@ test('a file is shown under its name until it is closed, then the stored result 
     open: async () => ({ name: 'old.json', json: result('file') }),
     export: async () => null,
   };
-  const runs = createBaselineRuns(
+  const baseline = createBaseline(
     port,
     () => ({ theme: 'digikit', palette: 'lavender' }),
     () => [],
   );
   const shown = () => {
-    const held = runs.result('a/b');
+    const held = baseline.results.of('a/b');
     return [held?.report.version, held?.file, held?.freshness.state];
   };
-  await runs.load('a/b');
-  expect(await runs.openFile()).toBe('a/b');
-  await runs.load('a/b');
+  await baseline.results.load('a/b');
+  expect(await baseline.results.openFile()).toBe('a/b');
+  await baseline.results.load('a/b');
   expect(shown()).toEqual(['file', 'old.json', 'current']);
-  await runs.closeFile('a/b');
+  await baseline.results.closeFile('a/b');
   expect(shown()).toEqual(['stored', undefined, 'outdated']);
 });
 
@@ -47,16 +47,16 @@ test('a stored result is outdated when the plans of its kind of run give another
     open: async () => null,
     export: async () => null,
   };
-  const runs = createBaselineRuns(
+  const baseline = createBaseline(
     port,
     () => ({ theme: 'digikit', palette: 'lavender' }),
     () => [],
   );
-  await runs.load('a/b');
-  expect(runs.result('a/b')?.freshness).toEqual({ state: 'current' });
+  await baseline.results.load('a/b');
+  expect(baseline.results.of('a/b')?.freshness).toEqual({ state: 'current' });
   stamp = 'now';
-  await runs.load('a/b');
-  expect(runs.result('a/b')?.freshness).toEqual({ state: 'outdated' });
+  await baseline.results.load('a/b');
+  expect(baseline.results.of('a/b')?.freshness).toEqual({ state: 'outdated' });
   expect(asked).toEqual([true, true]);
 });
 
@@ -72,20 +72,20 @@ test('a cancel while the module is declared ends the job: nothing is run, and th
     open: async () => null,
     export: async () => null,
   };
-  const runs = createBaselineRuns(
+  const baseline = createBaseline(
     port,
     () => ({ theme: 'digikit', palette: 'lavender' }),
     () => [],
   );
-  const first = runs.start('a/b', true);
-  await runs.cancel();
+  const first = baseline.run.start('a/b', true);
+  await baseline.run.cancel();
   declared();
   await first;
-  expect([runs.run().phase, calls]).toEqual(['cancelled', ['cancel']]);
-  const second = runs.start('a/b', true);
+  expect([baseline.run.state().phase, calls]).toEqual(['cancelled', ['cancel']]);
+  const second = baseline.run.start('a/b', true);
   declared();
   await second;
-  expect([runs.run().phase, calls]).toEqual(['done', ['cancel', 'run']]);
+  expect([baseline.run.state().phase, calls]).toEqual(['done', ['cancel', 'run']]);
 });
 
 test('a stored result opens when its module cannot be declared any more, and says that it cannot be compared', async () => {
@@ -107,12 +107,12 @@ test('a stored result opens when its module cannot be declared any more, and say
     open: async () => null,
     export: async () => null,
   };
-  const runs = createBaselineRuns(
+  const baseline = createBaseline(
     port,
     () => ({ theme: 'digikit', palette: 'lavender' }),
     () => [],
   );
-  await runs.load('a/b');
-  const held = runs.result('a/b');
+  await baseline.results.load('a/b');
+  const held = baseline.results.of('a/b');
   expect([held?.report.version, held?.freshness]).toEqual(['stored', { state: 'unknown', why: 'no build' }]);
 });

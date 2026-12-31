@@ -68,13 +68,16 @@ export async function closeTab(port, { cdp, id }) {
   await fetch(`http://127.0.0.1:${port}/json/close/${id}`).catch(() => {});
 }
 
-/** Start headless Chromium on `port`: `{ process, stop() }`; `stop` kills only this Chromium and removes its profile. */
+/** Start headless Chromium on `port`: `{ process, stop() }`; `stop` kills only this Chromium and removes its profile. The Chromium
+ * also ends with the process that started it, however that ends (a signal, an error, SIGKILL): it holds a debugging pipe to that
+ * process and closes itself when the pipe does. */
 export function launchChrome(port, preferred) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-shots-'));
   const proc = spawn(
     chromePath(preferred),
     [
       '--headless=new',
+      '--remote-debugging-pipe',
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       '--no-first-run',
@@ -82,8 +85,13 @@ export function launchChrome(port, preferred) {
       '--hide-scrollbars=false',
       'about:blank',
     ],
-    { stdio: 'ignore' },
+    // 3 and 4 are the pipe: nothing is sent over it, it is open as long as this process is
+    { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
   );
+  for (const pipe of [proc.stdio[3], proc.stdio[4]]) {
+    pipe.on('error', () => {});
+    pipe.unref();
+  }
   return {
     process: proc,
     async stop() {

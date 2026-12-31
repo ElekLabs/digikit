@@ -13,7 +13,7 @@ use crate::{
     measure::{FLOOR_DB, difference, rms},
     parallel::in_order,
     plan::MoveCase,
-    subject::{Drive, Stimulus, Subject},
+    subject::{Drive, Kind, Stimulus, Subject},
 };
 
 /// What a run covers.
@@ -31,6 +31,8 @@ pub(crate) struct Plan<'a> {
 pub(crate) struct Take {
     pub(crate) recording: Recording,
     pub(crate) still: Vec<Vec<f32>>,
+    /// The input of an effect; a machine has none.
+    pub(crate) input: Option<Vec<f32>>,
     pub(crate) residuals: Vec<Vec<f32>>,
 }
 
@@ -97,6 +99,11 @@ fn render(subject: &dyn Subject, path: ParameterPath, job: Job) -> Result<Take, 
     };
     let channels = render(&values)?;
     let still = render(&held)?;
+    let input = (subject.kind() == Kind::Effect).then(|| {
+        (0..course.blocks() * BLOCK)
+            .map(|n| stimulus.input(n))
+            .collect()
+    });
     let recording = Recording {
         channels,
         onsets: Course::onsets(&triggers),
@@ -108,6 +115,7 @@ fn render(subject: &dyn Subject, path: ParameterPath, job: Job) -> Result<Take, 
         residuals: recording.residuals(),
         recording,
         still,
+        input,
     })
 }
 
