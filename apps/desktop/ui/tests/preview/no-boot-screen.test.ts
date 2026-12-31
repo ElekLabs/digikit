@@ -116,7 +116,7 @@ test('the DSP recording dialog loads and switches input while the page stays mou
       // once the panel's data is in, a change keeps it on screen
       if (window.__loaded) {
         const text = document.querySelector('[aria-label="Target test"]')?.textContent ?? '';
-        if (text.includes('Current project: …') || !text.includes('An earlier run left')) window.__seen.push('panel content');
+        if (text.includes('Reading your project…') || !text.includes('An earlier run left')) window.__seen.push('panel content');
       }
       for (const record of records) {
         for (const node of record.addedNodes)
@@ -141,11 +141,11 @@ test('the DSP recording dialog loads and switches input while the page stays mou
       [],
     );
   };
-  const loaded = `${ready} && !${panel}.textContent.includes('Checking device modules') && !${panel}.textContent.includes('Current project: …')`;
+  const loaded = `${ready} && !${panel}.textContent.includes('Checking modules') && !${panel}.textContent.includes('Reading your project…')`;
   await until(loaded);
   await p.eval('window.__loaded = true');
   await p.click(restore);
-  await until(`${panel}?.textContent.includes('Did not restore the original project')`);
+  await until(`${panel}?.textContent.includes('Did not load your project')`);
   await until(loaded);
   await p.eval('window.__loaded = false');
 
