@@ -140,9 +140,10 @@ Big-endian, version 1, header 42 bytes.
   - Later: filter choices.
 - Codec: `dkrt_sdk::settings` encode and decode take magic, header length and size limit as parameters; its vectors (`runtime/core/vectors/settings-vectors.json`) stay, with new `.dkp` vectors.
 - Two 16-byte aligned images of `dkp::AREA` bytes in RAM: the live image and the write buffer, which holds the frozen copy while a job writes it. The create size is `used`; the store pads the tail sector (`files.h:61-62`).
-- A scan finds for a slot no file, a readable one or an unreadable one: above `dkp::AREA`, damaged, another version or another device (`project_work/scan.rs`, `probe_file`).
+- A scan finds for a slot no file, a readable one or an unreadable one: above `dkp::AREA`, damaged, another version or another device (`project_work/scan.rs`, `probe_file`). Any other read error says nothing about the file: the scan is tried again as for a busy store, then `PROJECT DATA NOT READ`.
+- A write replaces a file only when it holds what the project loaded from it or wrote to it (write counter and crc32, `BoundView::seen`). Every other file at the target path (unreadable at the load, not listed by the scan, new since) goes to the archive first; if it cannot, nothing is written.
 - An unreadable file is not used (`PROJECT_IGNORED`, one `PROJECT DATA IGNORED` at the load) and never written over. A save of data, a clear and a paste first move it to `projects/archive/<name>-unread.dkp` (`-2` to `-9` follow), named from its file name. A paste with no readable source copies an unreadable file of the same name unchanged.
-- The store has no rename and reads a file whole, so a file above the buffer (or with damaged store data) cannot be moved or copied. Such a file, and any with no free archive name, stays: the save shows `PROJECT DATA NOT SAVED` and a paste copies nothing.
+- The store has no rename and reads a file whole, so a file above the buffer (or with damaged store data) cannot be moved or copied. Such a file, and any with no free archive name, stays: a save, a clear or a paste shows `PROJECT DATA NOT SAVED` and writes nothing. To move it by hand: [service README](../../services/project/README.md).
 
 ### Versions and migration
 

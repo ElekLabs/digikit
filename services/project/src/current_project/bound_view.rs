@@ -13,6 +13,9 @@ pub struct BoundView {
     pub has_data: bool,
     /// The bytes of the image's file.
     pub used: u32,
+    /// The write counter and crc32 in the image's header: of the file it was loaded from, or of the last bytes frozen for a write (which a failed removal may have left
+    /// written without `file` knowing).
+    pub sealed: (u32, u32),
 }
 
 impl BoundView {
@@ -28,6 +31,12 @@ impl BoundView {
             dirty: true,
             ..self
         }
+    }
+
+    /// The contents the project has seen (`dkp::identity`): a file that holds another one is never written over.
+    pub fn seen(&self) -> [(u32, u32); 2] {
+        let file = self.file.map(|file| (file.head.counter, file.head.crc));
+        [self.sealed, file.unwrap_or(self.sealed)]
     }
 
     /// Does the file the image came from carry the slot, stamp and name of the firmware's `record`?

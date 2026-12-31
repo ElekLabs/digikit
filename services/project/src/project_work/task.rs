@@ -7,10 +7,20 @@ use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
 use dkrt_sdk::logk;
 use dkrt_sdk::proto::E_FULL;
-use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG, OK};
+use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_TOO_BIG, OK};
 
 /// The most queued file operations of one piece of work.
 pub const TASK_MAX: usize = 9;
+
+/// Why a file goes to the archive.
+#[derive(Clone, Copy)]
+pub enum Moving {
+    /// It does not belong to its slot any more.
+    Out,
+    /// It is at the path that is written next. It stays only when it holds one of these contents (`dkp::identity`): what the project loaded or wrote. No other file is
+    /// written over.
+    InTheWay([(u32, u32); 2]),
+}
 
 /// A queued file operation of one piece of work.
 #[derive(Clone, Copy)]
@@ -20,7 +30,11 @@ pub enum Task {
     Empty,
     /// Move the file at `from` to the archive: write its copy (named by its own header; by its file name when it cannot be read as a project), then remove `from`. `to` is the archive path, chosen at the first preparation and kept
     /// for every later one (a busy retry).
-    Archive { from: Path, to: Option<Path> },
+    Archive {
+        from: Path,
+        to: Option<Path>,
+        why: Moving,
+    },
     /// Write the live image as `to` for slot `slot` with the record `record` and write counter `counter`; then remove its superseded copies (one job: a failed removal leaves the
     /// project unsaved).
     WriteLive(WriteLive),
@@ -102,7 +116,7 @@ impl Task {
         buffer: &mut Image,
     ) -> Prepared {
         let mut spec = JobSpec::new();
-        if let Task::Archive { from, to } = self {
+        if let Task::Archive { from, to, why } = self {
             let size = match read_source(env, from, buffer) {
                 Ok(size) => size,
                 Err(status) => return no_source(status),
@@ -110,6 +124,13 @@ impl Task {
             if to.is_none() {
                 // an archive file is never replaced: a name that was archived before takes the next free suffix
                 let readable = dkp::check(&buffer.0[..size], env.device()).is_ok();
+                let mut in_the_way = false;
+                if let Moving::InTheWay(seen) = *why {
+                    if readable && seen.contains(&dkp::identity(&buffer.0[..size])) {
+                        return Prepared::Skip;
+                    }
+                    in_the_way = true;
+                }
                 let target = if readable {
                     let head = dkp::head_of(&buffer.0);
                     let source = dkp::identity(&buffer.0[..size]);
@@ -128,15 +149,16 @@ impl Task {
                         spec.delete(*from);
                         return Prepared::Job(spec);
                     }
-                    // with no free path the file stays; one that cannot be read must not be written over
-                    ArchiveTarget::Full if readable => return Prepared::Skip,
+                    // with no free path the file stays; one that cannot be read, or that a write would replace, ends the run
+                    ArchiveTarget::Full if readable && !in_the_way => return Prepared::Skip,
                     ArchiveTarget::Full => return Prepared::Failed(E_FULL),
                     ArchiveTarget::Busy(status) => return Prepared::Busy(status),
                 }
                 // the probes overwrote the buffer: the source again
                 match read_source(env, from, buffer) {
                     Ok(again) if again == size => {}
-                    Ok(_) => return Prepared::Skip,
+                    // it changed between the two reads: the task again
+                    Ok(_) => return Prepared::Busy(E_BUSY),
                     Err(status) => return no_source(status),
                 }
             }
@@ -241,6 +263,8 @@ pub struct TaskRun {
     save_end: Option<SaveEnd>,
     /// The status that ended the run: `OK`, or the last status of a write that gave up.
     result: i32,
+    /// A run that is no save: the user is told when it ends refused (a clear, a paste).
+    tells: bool,
     /// What the run leaves in the store for the data index: the slot, and 0 for none, 1 for no file, 2 for a file.
     data_slot: u32,
     data_state: u8,
@@ -254,6 +278,7 @@ impl TaskRun {
             at: 0,
             save_end: None,
             result: OK,
+            tells: false,
             data_slot: 0,
             data_state: 0,
         }
@@ -265,6 +290,7 @@ impl TaskRun {
         self.at = 0;
         self.save_end = None;
         self.result = OK;
+        self.tells = false;
         self.data_state = 0;
     }
 
@@ -291,6 +317,11 @@ impl TaskRun {
     /// The run is a save: log SAVED with these facts when it ended.
     pub fn set_save_end(&mut self, end: SaveEnd) {
         self.save_end = Some(end);
+    }
+
+    /// The run is a clear or a paste: a refusal is told as a save's is.
+    pub fn tell_refusal(&mut self) {
+        self.tells = true;
     }
 
     pub fn finished(&self) -> bool {
@@ -334,10 +365,10 @@ impl TaskRun {
                 logk::PROJECT_SAVED,
                 [end.slot, end.bytes, end.counter, self.result as u32, ms],
             );
-            if self.result != OK {
-                // the file was not written, or not cleaned up: the project stays unsaved, and a load after this may replace it
-                env.toast(TOAST_SAVE_FAILED);
-            }
+        }
+        // the file was not written, moved or cleaned up: after a save the project stays unsaved, and a load after this may replace it
+        if self.result != OK && (self.save_end.is_some() || self.tells) {
+            env.toast(TOAST_SAVE_FAILED);
         }
     }
 
