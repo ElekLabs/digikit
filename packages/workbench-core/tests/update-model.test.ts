@@ -95,7 +95,7 @@ function world(hashlessA: boolean): World {
 }
 
 /** A new package runs: only a reported hash says so. */
-const newRuns = ({ dev, brought }: World) => brought.has(reports(dev) ?? '');
+const newRuns = (w: World) => w.brought.has(reports(w.dev) ?? '');
 
 /** What the user may keep: another package than the old one, which says which it is. */
 const keptRuns = ({ dev, old, to }: World) => !!reports(dev) && (to === old || reports(dev) !== old);
