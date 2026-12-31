@@ -51,7 +51,7 @@ typedef struct dk_action_def {
     const char *label; /**< the text that a list shows, 1 to 23 printable characters */
     uint32_t kind;     /**< DK_ACTION_TRIGGER */
     uint32_t
-        count; /**< 0 or 1: a plain action. n: the action has the numbers 0 to n - 1, and `index` is the number. A key group of the action has at most n keys. Since runtime 0.21.9 */
+        count; /**< 0 or 1: a plain action. n: the action has the numbers 0 to n - 1, and `index` is the number. A key group of the action has at most n keys. Since runtime 0.21.10 */
     uint32_t reserved_b;       /**< 0 */
     dk_action_trigger_fn *on;  /**< runs at the press */
     dk_action_trigger_fn *off; /**< runs at the release, or NULL */

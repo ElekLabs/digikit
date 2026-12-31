@@ -133,7 +133,7 @@ and `off`. One binding, YES + the key group TRIG, serves all of them.
 
 - The packer refuses a key group with more keys than the action has numbers. The package's `fire` refuses a number outside (`DK_E_RANGE`), so a key group that
   the user chose, or a later source, cannot reach the module with another number.
-- A module with a numbered action needs runtime 0.21.9: an older runtime reads the word as reserved and would refuse the module with `E_FORMAT`.
+- A module with a numbered action needs runtime 0.21.10: an older runtime reads the word as reserved and would refuse the module with `E_FORMAT`.
 - Later, MIDI MAPPINGS shows "SNAPSHOT 1" to "SNAPSHOT 16" as targets (after PR #1674). It needs: `count` in the rows of `CoreApi::actions` (`ActionRow`), so the
   list can show one line for each number; the number in the track bits of the mapping's target byte, which are 0 for an action today (5 bits: 32 numbers); and
   the midi service firing the action with that number as `index`. A mapping saved today reads as number 0, the first one.
