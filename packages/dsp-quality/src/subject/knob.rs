@@ -6,6 +6,8 @@ const MOST_CHOICES: f64 = 16.0;
 #[derive(Clone, Debug)]
 pub(crate) struct Knob {
     pub(crate) name: String,
+    /// The name on the screen, where a declaration has one.
+    pub(crate) short: Option<String>,
     pub(crate) lo: f64,
     pub(crate) hi: f64,
     pub(crate) default: f64,
@@ -13,6 +15,10 @@ pub(crate) struct Knob {
     pub(crate) grid: f64,
     /// Nothing declares this yet: see [`Knob::chooses`].
     pub(crate) stepped: bool,
+    /// Words for one step of the knob as a test file writes it: 256 for a machine, 1 for an effect.
+    pub(crate) unit: f64,
+    /// It is on the TUNE knob of the device.
+    pub(crate) stock_tune: bool,
 }
 
 impl Knob {

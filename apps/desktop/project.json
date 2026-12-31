@@ -1,7 +1,8 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "@digi/desktop",
-  "tags": ["integration-local"],
+  "tags": ["integration-local", "test-local"],
+  "description": "integration-local: its preview needs a browser. test-local: CI is Linux and the app has macOS code; tests/preview/titlebar-clicks skips a control it does not find.",
   "implicitDependencies": ["@digi/workbench-core", "@digi/dk-session", "digiemu-desktop", "dkui-host", "dkprof"],
   "namedInputs": {
     "desktopPackages": [
@@ -30,9 +31,12 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/signal",
+            "@digi/dsp-test",
             "control-client"
           ]
         },
+        "{workspaceRoot}/packages/script-lang/src/**/*",
+        { "dependentTasksOutputFiles": "dist/script-vm-wasm/**/*.wasm", "transitive": false },
         "jsToolchain",
         "desktopPackages",
         "{workspaceRoot}/modules/*/*/*/module.toml",
@@ -41,8 +45,12 @@
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/devices/calibration/**/*",
-        "{workspaceRoot}/modules/*/*/*/calibration.toml"
+        "{workspaceRoot}/modules/*/*/*/calibration.toml",
+        "{workspaceRoot}/modules/*/*/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/sdk/templates/*/tests/dsp/*.dsp.ts",
+        "{workspaceRoot}/tests/fixtures/modules/*/tests/dsp/*.dsp.ts"
       ],
+      "dependsOn": [{ "projects": ["script-vm-wasm"], "target": "wasm" }],
       "outputs": ["{projectRoot}/ui/dist"]
     },
     "dsp-report": {
@@ -77,6 +85,10 @@
       "executor": "nx:noop",
       "description": "What the Workbench reads besides the toolchain: patchkit wasm, port files, every production service (the projects tagged release-service, from role service in module.toml) and the system package with its parts (`core/runtime:package`: the host's package setup reads them).",
       "dependsOn": [
+        {
+          "projects": ["script-vm-wasm"],
+          "target": "wasm"
+        },
         {
           "projects": ["@digi/web"],
           "target": "patchkit-wasm"
@@ -160,6 +172,7 @@
       "description": "The module packs and wasm files the UI preview serves (dist/workbench-preview; the mise task wb:preview-assets).",
       "dependsOn": [
         { "projects": ["@digi/web"], "target": "patchkit-wasm" },
+        { "projects": ["script-vm-wasm"], "target": "wasm" },
         { "projects": ["dkprof"], "target": "wasm" }
       ],
       "options": { "command": "node apps/web/scripts/gen-modules.mjs --workbench-preview", "cwd": "." }
@@ -186,6 +199,7 @@
       "inputs": [
         "{workspaceRoot}/modules/*/*/*/workbench/**/*",
         "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
+        "{workspaceRoot}/packages/script-lang/src/**/*",
         "source",
         {
           "input": "production",
@@ -195,6 +209,7 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/signal",
+            "@digi/dsp-test",
             "control-client"
           ]
         },

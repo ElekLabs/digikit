@@ -5,8 +5,8 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-// @ts-expect-error test-subset.mjs is untyped JavaScript
-import { loadProjects as untypedProjects } from './test-subset.mjs';
+// @ts-expect-error gate-selection.mjs is untyped JavaScript
+import { loadProjects as untypedProjects } from './gate-selection.mjs';
 import type { Reason, SelectedRun } from './tia/select.ts';
 import { isOk, shadowSelection } from './tia/shadow.ts';
 

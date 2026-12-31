@@ -82,8 +82,8 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 
 
 - `tests/pages.test.ts`: C host test of the pages and the pool view (`tests/pages-host.c`). The SDK widget and region tests live in `sdk/tests` (run by `sdk:test-host`).
-- `tests/rig/shot.toml`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter, against reference tables of a float32 model (SMP picks the record).
-- the peer voice host test (`tests/voice-*.test.ts`): the same case table on the peer voice, compiled for the host (`tests/voice-host.c` plays a script of pool entries, parameters and notes and prints the blocks). The case planes serve as the mono entry (the left plane; the fold of the store is the store's own test) and the output is compared with the left reference tables (largest difference about 1.3e-7; the allowance is 5e-7, because the peer voice computes in fixed point). Not run on the peer voice: the cursor and instruction checks (SHARC state words and counts), the right channel and the case that closes an entry through the SHARC control words.
+- `tests/dsp/shot.dsp.ts` and `playback.dsp.ts`: the one case table of both voices. The SHARC voice runs it on the SHARC-only rig through the real adapter (`digikit/shot:test-dsp`), against reference tables of a float32 model (SMP picks the record).
+- `tests/shot-peer-voice.integration.test.ts`: the same cases on the peer voice, compiled for the host (`tests/voice-host.c` plays a script of pool entries, parameters and notes) and judged by `dsp-motion --judge`. The sample planes serve as the mono entry (the left plane; the fold of the store is the store's own test) and the output is compared with the left tables within 5e-7, because the peer voice computes in fixed point. A recording does not show the read position, the playhead or the cost, and the case that closes an entry through the SHARC control words is not run.
 - `tests/shot-user-samples.device.test.ts`, `tests/shot-{pool-planes,stereo-audio,supersede}.device.test.ts`: the pool API, the stereo output and an SMP phase on the emulator.
 
 ```sh

@@ -34,7 +34,8 @@
     "@digi/devices": "workspace:*",
     "@digi/module-ui": "workspace:*",
     "@digi/workbench-core": "workspace:*",
-    "@digi/signal": "workspace:*"
+    "@digi/signal": "workspace:*",
+    "@digi/dsp-test": "workspace:*"
   },
   "type": "module",
   "nx": {

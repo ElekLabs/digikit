@@ -10,6 +10,8 @@ pub(crate) enum Status {
     Pass,
     Fail,
     NotJudged,
+    /// A case that the device cannot run; the case says why.
+    NotRun,
     Stepped,
     Pitch,
     Exempt,
@@ -42,10 +44,10 @@ pub(crate) struct Outcome {
     pub(crate) no_reference: bool,
 }
 
-/// An outcome with its device and the index of the measurement that it judges.
+/// An outcome with its device and the index of the measurement that it judges; no index for a bound that has none.
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {
     pub(crate) outcome: Outcome,
-    pub(crate) source: usize,
+    pub(crate) source: Option<usize>,
     pub(crate) device: String,
 }

@@ -1,14 +1,7 @@
-// The calls `test:subset` makes of a selection (test-subset.mjs), the files it reads as changed, and the object check of a gate run.
+// The calls the gate makes of a selection (gate-selection.mjs), the files it reads as changed, and the object check of a gate run.
 import { describe, expect, it } from 'vitest';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
-import {
-  changedFiles,
-  excludingDependencies,
-  invocations,
-  prebuildPairs,
-  taskListProblems,
-  withBasicDeviceRuns,
-} from '../test-subset.mjs';
+import { changedFiles, invocations } from '../gate-selection.mjs';
 
 describe('changedFiles', () => {
   const git = (_root, ...args) =>
@@ -53,46 +46,6 @@ describe('committed objects during a gate run', () => {
     const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
     expect(message).toContain('runtime/core/build/runtime.dko.json');
     expect(message).toContain('build --tree runtime');
-  });
-});
-
-describe('prebuildPairs', () => {
-  const projects = [
-    { name: 'plusdrive-format', targets: ['cli', 'test'] },
-    { name: 'daemons', targets: ['build'] },
-    { name: 'app', targets: ['test-device', 'cli'] },
-  ];
-  const pairs = [{ project: 'app', target: 'test-device' }];
-  it('is the task graph minus the selected tasks, as project and target pairs', () => {
-    const ids = ['app:test-device', 'plusdrive-format:cli', 'daemons:build', 'daemons:build', 'app:cli'];
-    expect(prebuildPairs(ids, pairs, projects)).toEqual([
-      { project: 'plusdrive-format', target: 'cli' },
-      { project: 'daemons', target: 'build' },
-      { project: 'app', target: 'cli' },
-    ]);
-  });
-  it('leaves out ids of a target the project does not define', () => {
-    expect(prebuildPairs(['daemons:nope', 'daemons:build:production'], [], projects)).toEqual([]);
-  });
-  it('builds exact Nx calls; the device run repeats the selection with dependencies excluded', () => {
-    const deps = prebuildPairs(['plusdrive-format:cli', 'daemons:build'], [], projects);
-    expect(invocations(deps, projects)).toEqual([['run-many', '-t', 'cli,build', '-p', 'plusdrive-format,daemons']]);
-    expect(excludingDependencies(invocations(pairs, projects))).toEqual([
-      ['run-many', '-t', 'test-device', '-p', 'app', '--excludeTaskDependencies'],
-    ]);
-  });
-});
-
-describe('withBasicDeviceRuns', () => {
-  it('replaces the basic device check aggregate by its device runs, once each', () => {
-    const pairs = [
-      { project: 'a', target: 'test-device--x--d1' },
-      { project: 'gate-device-check-basic', target: 'device' },
-    ];
-    expect(withBasicDeviceRuns(pairs, ['a:test-device--x--d1', 'b:test-device--x--d1'])).toEqual([
-      { project: 'a', target: 'test-device--x--d1' },
-      { project: 'b', target: 'test-device--x--d1' },
-    ]);
   });
 });
 
@@ -143,37 +96,5 @@ describe('invocations of a device selection', () => {
       for (const n of ps.split(','))
         for (const t of ts.split(',')) if (projects.find((x) => x.name === n).targets.includes(t)) ran.add(`${n}:${t}`);
     expect([...ran].toSorted()).toEqual(pairs.map((p) => `${p.project}:${p.target}`).toSorted());
-  });
-});
-
-describe('taskListProblems', () => {
-  const pairs = [{ project: 'core/runtime-tests', target: 'test-device--reload--dn2' }];
-  it('is empty when the graph is the selection', () => {
-    expect(taskListProblems(['core/runtime-tests:test-device--reload--dn2'], pairs)).toEqual({
-      extra: [],
-      missing: [],
-    });
-  });
-  it('names an unselected task and a missing one', () => {
-    expect(taskListProblems(['core/runtime-machines-tests:test-device--dn2'], pairs)).toEqual({
-      extra: ['core/runtime-machines-tests:test-device--dn2'],
-      missing: ['core/runtime-tests:test-device--reload--dn2'],
-    });
-  });
-});
-
-describe('taskListProblems on the real graph shape', () => {
-  const ids = [
-    'emulator-checkpoint-tests:test-device--ev',
-    'emulator-reply-tests:test-device--ev',
-    'core/digikit-menu-memory-tests:test-device--ev',
-  ];
-  const pairs = ids.map((id) => ({ project: id.split(':')[0], target: id.split(':')[1] }));
-  it('passes for the selection itself', () => {
-    expect(taskListProblems(ids, pairs)).toEqual({ extra: [], missing: [] });
-  });
-  it('names a dropped target as missing and an added one as extra', () => {
-    expect(taskListProblems(ids, pairs.slice(1))).toEqual({ extra: [ids[0]], missing: [] });
-    expect(taskListProblems(ids.slice(1), pairs)).toEqual({ extra: [], missing: [ids[0]] });
   });
 });

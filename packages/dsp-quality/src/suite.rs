@@ -3,9 +3,13 @@
 mod assemble;
 mod captured;
 mod conformance;
+mod declare;
 mod find;
+mod module_cases;
 mod module_run;
+mod own_cases;
 mod page;
+mod recorded_cases;
 mod stamp;
 
 use std::{
@@ -19,11 +23,15 @@ use crate::{
     motion::ParameterPath,
     output::publish,
     parallel::in_order,
+    plan::TestPlan,
     result::{Look, Report, ReportSet, emit},
 };
 pub use captured::write_captured;
+pub use declare::{Declaration, declare, stock};
 pub use find::source_digest;
+pub use module_cases::{ModuleCases, Pinned, run_cases};
 pub use page::report_page;
+pub use recorded_cases::judge_cases;
 
 /// How a run is made.
 #[derive(Clone, Copy, Debug)]
@@ -48,17 +56,22 @@ impl Default for BaselineOptions {
     }
 }
 
-/// Run the baseline over `ids` (all machines and effects when empty). An error when a named module cannot be loaded or the
-/// run is cancelled; what stops one device is part of that module's result.
+/// Run `plans` (made from the declarations of `declare`) over `ids` (all machines and effects when empty). An error when a
+/// named module cannot be loaded, a plan is missing or the run is cancelled; what stops one device is part of that module's
+/// result.
 pub fn run_baseline(
     root: &Path,
     ids: &[String],
+    plans: &[TestPlan],
     options: BaselineOptions,
     control: &Control,
 ) -> Result<Vec<Report>, String> {
+    if plans.iter().any(|plan| plan.quick != options.quick) {
+        return Err("The test plan is not of this kind of run: quick or full.".into());
+    }
     let found = find::modules(root, ids)?;
     in_order(options.modules, &found, |module| {
-        module_run::run(module, options, control)
+        module_run::run(module, plans, options, control)
     })
 }
 

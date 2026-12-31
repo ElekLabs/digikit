@@ -50,8 +50,9 @@ import { holdReload } from './startup/held-reload';
 import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
 import { cardRows, compileStaleModules, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
-import { eventText, hasLogLine } from '@digi/workbench-core/transfer/transfer-core.ts';
+import { eventText, hasLogLine, type TransferEvent } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { logTransferEvent } from '@digi/workbench-core/transfer/event-log.ts';
+import { cardUpdateLines } from '@digi/workbench-core/firmware/card-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { firmwareReady, modulesLoaded } from './emulator/modules-loaded';
 import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
@@ -93,6 +94,7 @@ import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
 import BaselineDrawer from './dsp/BaselineDrawer';
 import { createBaselineRuns } from './dsp/baseline-runs';
+import { planRun } from './dsp/planner';
 import { deferredView } from './layout/deferred-view';
 import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
@@ -315,18 +317,11 @@ export default function WorkbenchShell(
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
-    cardModules: {
-      compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
-      replaceStale: (on, version, stop, line) =>
-        app.backend.replaceStaleModules(
-          on,
-          version,
-          (e) => {
-            if (hasLogLine(e)) logTransferEvent(app, e, line);
-          },
-          line,
-          stop,
-        ),
+    updateCardFiles: async (pkg, stop, line) => {
+      const onEvent = (e: TransferEvent) => {
+        if (hasLogLine(e)) logTransferEvent(app, e, line);
+      };
+      return cardUpdateLines(await app.backend.updateCardFiles(pkg, onEvent, 'emulator', line, stop));
     },
     logWriter,
     showSnapshot: (snapshot) => live?.show(snapshot),
@@ -655,7 +650,11 @@ export default function WorkbenchShell(
   const baselinePort = untrack(() => props.host.dspQuality?.baseline);
   const baseline =
     baselinePort &&
-    createBaselineRuns(baselinePort, () => ({ theme: props.appearance.theme(), palette: props.appearance.palette() }));
+    createBaselineRuns(
+      baselinePort,
+      () => ({ theme: props.appearance.theme(), palette: props.appearance.palette() }),
+      planRun,
+    );
   const midi = createMidiInstrument({
     host: untrack(() => props.host),
     storage: app.storage,
@@ -1199,7 +1198,6 @@ export default function WorkbenchShell(
                   workspace={workspace?.dspWorkspace()}
                   workspaceBusy={workspace?.occupied()}
                   saveDsp={workspace?.saveDsp}
-                  openTransfer={() => setPage('transfer')}
                 />
                 <Show when={page() === 'transfer'}>
                   <TransferPage

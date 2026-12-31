@@ -21,31 +21,40 @@ use dkrt_svc_machines::native_page::{
 };
 use dkrt_svc_rt::{ImportCore, Outside};
 
-/// The selected page and the list of pages of the machine page's view (`ParameterPageView`, the same on every device). A host build has no firmware view and reads
-/// neither; the owner crate's tests compile this file without the firmware's bindings.
+/// The track reference, the selected page and the list of pages of the machine page's view (`ParameterPageView`, the same on every device). A host build has no
+/// firmware view and reads none of them; the owner crate's tests compile this file without the firmware's bindings.
 #[cfg(target_arch = "m68k")]
 mod page_list {
     use core::mem::offset_of;
     use dkfw::view::ParameterPageView;
+    pub const TRACK_REF: usize = offset_of!(ParameterPageView, track_ref);
     pub const PAGE: usize = offset_of!(ParameterPageView, page_index);
     pub const BEGIN: usize = offset_of!(ParameterPageView, pages_begin);
     pub const END: usize = offset_of!(ParameterPageView, pages_end);
 }
 #[cfg(not(target_arch = "m68k"))]
 mod page_list {
+    pub const TRACK_REF: usize = 0;
     pub const PAGE: usize = 0;
     pub const BEGIN: usize = 0;
     pub const END: usize = 0;
 }
-pub(crate) use page_list::{BEGIN as VIEW_PAGES_BEGIN, END as VIEW_PAGES_END, PAGE as VIEW_PAGE};
-/// The other offsets of that view: the browser's sounds, the track reference and the sounds of the kit.
+pub(crate) use page_list::{
+    BEGIN as VIEW_PAGES_BEGIN, END as VIEW_PAGES_END, PAGE as VIEW_PAGE,
+    TRACK_REF as VIEW_TRACK_REF,
+};
+/// The other offsets of that view: the browser's sounds and the sounds of the kit.
 const VIEW_LIBRARY: usize = 0x68;
-const VIEW_TRACK_REF: usize = 0x74;
 pub(crate) const VIEW_SOUNDS: usize = 0x78;
 /// Offsets in the encoder event: the 1-based encoder, the detents and the coarse byte.
 const EV_CONTROL: usize = 0xc;
 const EV_DELTA: usize = 0x10;
 const EV_COARSE: usize = 0x14;
+
+/// The page's track reference of `view`: the argument of the firmware's `view_track`, which is asked outside the owner.
+pub(crate) unsafe fn track_ref(view: *const u8) -> usize {
+    word(view, VIEW_TRACK_REF) as usize
+}
 
 pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
     read_volatile(base.add(off) as *const u32)

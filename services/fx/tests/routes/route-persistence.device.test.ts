@@ -37,7 +37,7 @@ async function storedRoute(runtime: TestRuntime, artifacts: string, tag: string)
 }
 
 // The route gain maths (dry, send and master levels after a pick) is proven on the SHARC rig (runtime/platform/fx/tests/fx-send.rig.test.ts; the
-// master 0.5 x dry in tests/fixtures/modules/dyn-fx-gain/tests/rig/gain.toml). This file asserts what the ColdFire and the firmware show (the route
+// master 0.5 x dry in tests/fixtures/modules/dyn-fx-gain/tests/dsp/law.dsp.ts). This file asserts what the ColdFire and the firmware show (the route
 // words, the lists, the store, the pages) on the link responder.
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route persistence, rows`, () => {

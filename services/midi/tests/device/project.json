@@ -6,6 +6,18 @@
   "metadata": {
     "runtimeAcceptance": [
       {
+        "files": ["midi-learn.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "link",
+        "firmwareOnly": "the firmware's key walk, its view stack and the pages' own code and track functions: LEARN takes the push of a data knob on a stock page and on a module's page before the firmware sees it, finds the knob behind it, and leaves the keys to the firmware again after a tap of NO (the lifecycle, the keys and the refusals are host tests)",
+        "modules": ["test/midi-user", "core/services/midi", "core/services/machines", "test/sine", "digikit/debug"],
+        "plusdrive": true,
+        "incidental": [
+          { "module": "digikit/debug", "reason": "loaded for its debug service (the log of a failing run)" },
+          { "module": "core/services/machines", "reason": "owns the knobs of the module machine; its own behaviour is not asserted here" }
+        ]
+      },
+      {
         "files": ["midi-map.device.test.ts"],
         "devices": ["dt2", "dn2", "st"],
         "dsp": "link",

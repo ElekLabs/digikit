@@ -3,6 +3,9 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM"],
     "types": ["node"],
+    // the update test runs the workbench's setup after a flash, whose types reach its UI and its asset imports
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js",
     "paths": {
       "@digi/regression/*": ["./*"],
       "@digi/test-support": ["../../packages/test-support/src/index.ts"],
@@ -26,6 +29,7 @@
     }
   },
   "include": [
+    "../../packages/workbench-core/src/env.d.ts",
     "*.ts",
     "dt2",
     "runtime",
@@ -47,6 +51,7 @@
     "../../modules/**/tests/dkp-spans.test.ts",
     "../../modules/**/tests/project-file.test.ts",
     "../../modules/**/tests/project-text.test.ts",
+    "../../modules/**/tests/script-*.test.ts",
     "../../modules/**/tests/**/*.rig.test.ts",
     "../../runtime/**/tests/**/*.rig.test.ts",
     "../../services/**/tests/**/*.rig.test.ts",

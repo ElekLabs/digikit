@@ -53,7 +53,7 @@ const cardOf = (machines: readonly string[]) => {
 // Legs of one flow. `pages` asserts what the ColdFire and the firmware show (the page list, the strings, the kit and row words, the stock pixels and
 // the removal) on the link responder; the PCM legs assert the one thing only the DSP's audio shows here: stock FX audio unchanged by writes to the free kit
 // indices, and with `removalPcm` also the stock audio after the effect is removed (equal to the stock capture, bit for bit from the onset; there is no DSP effect path left, so
-// only the DSP's audio shows that the removal leaves the stock path alone). The gain law of the effect (checks a to e: default, knob, MIX 0, 0.5 and 1) is the SHARC rig's (tests/fixtures/modules/dyn-fx-gain/tests/rig/gain.toml).
+// only the DSP's audio shows that the removal leaves the stock path alone). The gain law of the effect (checks a to e: default, knob, MIX 0, 0.5 and 1) is the SHARC rig's (tests/fixtures/modules/dyn-fx-gain/tests/dsp/law.dsp.ts).
 // The device test files pick the legs and, through their records' `devices`, the halves that run them.
 export interface Leg {
   readonly name: string;

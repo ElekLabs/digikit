@@ -99,7 +99,7 @@ description = "Build a device's ready snapshot from the .syx alone: mise run emu
 
 ["wb:preview-assets"]
 hide = true
-depends = ["wasm:patchkit", "wasm:dkprof"]
+depends = ["wasm:patchkit", "wasm:dkprof", "wasm:script-vm"]
 run = "node apps/web/scripts/gen-modules.mjs --workbench-preview"
 
 ["wb:preview"]
@@ -108,7 +108,7 @@ run = "pnpm --filter @digi/desktop exec vite --config ui/preview/vite.config.ts"
 description = "Open the Workbench in a browser (http://127.0.0.1:5199/) with simulated devices and files; the state is in the address (?dev=ok|empty|noreply|error|slow&folder=files|empty|none&speed=3&mode=modules|samples&mkdir=0|1); screenshots: node tools/devtools/ui_shots.mjs"
 
 ["wb:preview:real"]
-depends = ["wasm:patchkit", "wasm:dkprof"]
+depends = ["wasm:patchkit", "wasm:dkprof", "wasm:script-vm"]
 run = [
   "node apps/web/scripts/gen-modules.mjs --workbench-preview --real-packs",
   "pnpm --filter @digi/desktop exec vite --config ui/preview/vite.config.ts",
@@ -137,6 +137,10 @@ description = "Build only the browser emulator core (WASM); the coupled core goe
 run = "pnpm nx:pilot run @digi/web:patchkit-wasm"
 description = "Build apps/web/public/patchkit.wasm (the patch tool; its `pk_needs` is the Transfer page's needs reader), dkupload.wasm and dksample.wasm through the cached Nx target (replayed when the inputs are unchanged)"
 
+["wasm:script-vm"]
+run = "pnpm nx:pilot run script-vm-wasm:wasm"
+description = "Build the generator language's interpreter as wasm, which mantra's script editor carries in its page"
+
 ["wasm:dkprof"]
 run = "node tools/nx/wasm.mjs --dkprof-only"
 description = "Build only apps/web/public/dkprof.wasm, the profile, address lookup and module analysis code that `wb` (tools/devtools/wb.mjs) loads for its profile, addrmap and module commands"
@@ -164,10 +168,6 @@ description = "Build the dkbulk USB bulk bridge and uploader (packages/dkbulk) i
 ["dkaudio:build"]
 run = "node tools/nx/rust-env.mjs -- cargo build -p dkaudio --release --locked --offline"
 description = "Build the Workbench USB audio capture bridge"
-
-["dsp-quality:build"]
-run = "node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline"
-description = "Build the native offline DSP quality CLI used by wb module quality"
 
 ["wb:cli"]
 env = { DIGI_WB_MISE = "1" }
@@ -291,7 +291,7 @@ description = "Merge gate against DIGI_GATE_BASE (default origin/main): every af
 
 ["test:plan"]
 run = "node tools/nx/gate.mjs --level all --explain"
-description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
+description = "Explain the test selection of a level (default all: affected plan, then the device selection with the reason of each pick); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
 ["tia:explain"]
 run = "node tools/nx/tia-explain.ts"
@@ -311,10 +311,6 @@ description = "Test ledger: every test case of the repo (Vitest list mode; Rust 
 ["test:fresh"]
 run = "node tools/nx/fresh-proof.mjs"
 description = "Fresh proof: run named device runs (-- PROJECT:TARGET ...) for real, bypassing their cached passes, by salting only their keys (DIGI_FRESH_PROOF). For a foundation change that alters behaviour specific tests rely on; docs/TESTING.md Foundations"
-
-["test:subset"]
-run = "node tools/nx/test-subset.mjs"
-description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic (which holds gate-smoke) and the emulator suites: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"

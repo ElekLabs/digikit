@@ -586,6 +586,13 @@ struct Entry {
     key_labels: BTreeMap<String, String>,
     /// The key id of encoder A's push (`[input.click] first_encoder`); 0: the device names none.
     click_first: u64,
+    /// The panel code of each key, by the name of `[keys] order`: what `dk_input_key` takes, from the key table of the device (`<device>-leds.toml`). The ids of
+    /// `[input.keys]` are those of the firmware's key events and need not match. Empty without the table.
+    panel_codes: BTreeMap<String, u64>,
+    /// The names of `[keys] order` of the keys that have a light, from the same table.
+    lit_keys: Vec<String>,
+    /// The id the firmware's LED calls take for NO, from the same table; 0: it has none.
+    no_led: u64,
     fx: FxF,
     rows: RowsF,
     profile: ProfileF,
@@ -1089,7 +1096,10 @@ impl Facts {
                         input,
                         keys,
                         click_first,
+                        no_led: 0,
+                        lit_keys: Vec::new(),
                         key_labels,
+                        panel_codes: BTreeMap::new(),
                         fx,
                         rows,
                         profile: profile_facts(&short, models.by_device.get(&short))?,
@@ -1140,18 +1150,38 @@ impl Facts {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn from_dir(dir: &std::path::Path) -> Result<Facts> {
         let mut texts = vec![];
+        let mut paths = vec![];
         if let Ok(rd) = std::fs::read_dir(dir) {
-            let mut paths: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+            paths = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
             paths.sort();
-            for p in paths {
-                if p.extension().is_some_and(|e| e == "toml") {
-                    texts.push(
-                        std::fs::read_to_string(&p).map_err(|e| err!("{}: {e}", p.display()))?,
-                    );
-                }
+        }
+        paths.retain(|p| p.extension().is_some_and(|e| e == "toml"));
+        for p in &paths {
+            texts.push(std::fs::read_to_string(p).map_err(|e| err!("{}: {e}", p.display()))?);
+        }
+        let mut facts = Facts::from_texts(texts.iter().map(|s| s.as_str()))?;
+        // a device file's LED table is its sidecar `<name>-leds.toml`, which names no device itself
+        for (path, text) in paths.iter().zip(&texts) {
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            let Some(at) = paths.iter().position(|p| {
+                p.file_stem()
+                    .is_some_and(|s| *s.to_string_lossy() == format!("{stem}-leds"))
+            }) else {
+                continue;
+            };
+            let table: toml::Table = toml::from_str(text)?;
+            let short = table
+                .get("device")
+                .and_then(|d| d.get("short"))
+                .and_then(|s| s.as_str());
+            if let Some(device) = short.and_then(|short| facts.docs.get_mut(short)) {
+                device.no_led = crate::led_table::led_id(&texts[at], "NO")?;
+                let keys = crate::led_table::panel_keys(&texts[at])?;
+                device.panel_codes = keys.codes;
+                device.lit_keys = keys.lit;
             }
         }
-        Facts::from_texts(texts.iter().map(|s| s.as_str()))
+        Ok(facts)
     }
 }
 
@@ -2751,11 +2781,22 @@ pub fn keys_h(facts: &Facts) -> Result<String> {
 }
 
 /// `sdk/include/dk/shared/key_labels.h`: `dk_key_label`, from the `[input.key_labels]` of every device file, one `if` for each key and label with the numbers of
-/// the devices that print it.
+/// the devices that print it. And `dk_key_has_light` and `dk_key_code`, from the key tables of the devices (`*-leds.toml`).
 pub fn key_labels_h(facts: &Facts) -> String {
     let mut rows: BTreeMap<(usize, &str), Vec<u64>> = BTreeMap::new();
     let order = crate::sdkgen::key_order();
+    let mut lit: BTreeMap<usize, Vec<u64>> = BTreeMap::new();
+    let mut codes: BTreeMap<(usize, u64), Vec<u64>> = BTreeMap::new();
     for e in facts.docs.values() {
+        for (name, code) in &e.panel_codes {
+            if let Some(i) = order.iter().position(|n| n == name) {
+                codes.entry((i, *code)).or_default().push(e.digikit.id);
+            }
+        }
+        let led_keys = e.lit_keys.iter();
+        for i in led_keys.filter_map(|name| order.iter().position(|n| n == name)) {
+            lit.entry(i).or_default().push(e.digikit.id);
+        }
         for (name, label) in &e.key_labels {
             if let Some(i) = order.iter().position(|n| n == name) {
                 rows.entry((i, label)).or_default().push(e.digikit.id);
@@ -2763,7 +2804,7 @@ pub fn key_labels_h(facts: &Facts) -> String {
         }
     }
     let mut s = String::from(
-        "/**\n * @file dk/shared/key_labels.h\n *\n * The names that a panel prints on the keys, where they are not the names of <dk/shared/keys.h>. */\n/* Generated by `patchkit gen` from the device files ([input.key_labels]). Do not edit. */\n#ifndef DK_GEN_KEY_LABELS_H\n#define DK_GEN_KEY_LABELS_H\n\n#include <dk/shared/keys.h>\n\n/**\n * Gives what the panel of a device prints on a key, where that is not the name of the key. Use it in text that the user reads.\n *\n * @param device the device number, from `dk_module_ctx_device`\n * @param key a DK_KEY_* number\n * @return the printed name, or 0 when the panel prints the name of the key\n */\nstatic inline const char *dk_key_label(uint32_t device, dk_key key)\n{\n",
+        "/**\n * @file dk/shared/key_labels.h\n *\n * What differs between the panels of the devices. It has the printed key names that differ from <dk/shared/keys.h>. It also has the key lights and the key codes. */\n/* Generated by `patchkit gen` from the device files ([input.key_labels] and the key tables *-leds.toml). Do not edit. */\n#ifndef DK_GEN_KEY_LABELS_H\n#define DK_GEN_KEY_LABELS_H\n\n#include <dk/shared/keys.h>\n\n/**\n * Gives what the panel of a device prints on a key, where that is not the name of the key. Use it in text that the user reads.\n *\n * @param device the device number, from `dk_module_ctx_device`\n * @param key a DK_KEY_* number\n * @return the printed name, or 0 when the panel prints the name of the key\n */\nstatic inline const char *dk_key_label(uint32_t device, dk_key key)\n{\n",
     );
     for ((i, label), mut ids) in rows {
         ids.sort_unstable();
@@ -2775,7 +2816,35 @@ pub fn key_labels_h(facts: &Facts) -> String {
             devices.join(" || ")
         );
     }
-    s.push_str("    (void)device;\n    (void)key;\n    return 0;\n}\n\n#endif /* DK_GEN_KEY_LABELS_H */\n");
+    s.push_str(
+        "    (void)device;\n    (void)key;\n    return 0;\n}\n\n/**\n * Tells whether the panel of a device can light a key.\n *\n * @param device the device number, from `dk_module_ctx_device`\n * @param key a DK_KEY_* number\n * @return 1 when the key has a light, or 0\n */\nstatic inline int dk_key_has_light(uint32_t device, dk_key key)\n{\n",
+    );
+    for (i, mut ids) in lit {
+        ids.sort_unstable();
+        let devices: Vec<String> = ids.iter().map(|id| format!("device == {id}")).collect();
+        let _ = writeln!(
+            s,
+            "    if (key == DK_KEY_{} && ({}))\n        return 1;",
+            order[i],
+            devices.join(" || ")
+        );
+    }
+    s.push_str(
+        "    (void)device;\n    (void)key;\n    return 0;\n}\n\n/**\n * Gives the code of a key of a device's panel, for `dk_input_key` (<dk/platform/input.h>).\n *\n * @param device the device number, from `dk_module_ctx_device`\n * @param key a DK_KEY_* number\n * @return the panel code, or 0 when the panel has no key of that name\n */\nstatic inline uint32_t dk_key_code(uint32_t device, dk_key key)\n{\n",
+    );
+    for ((i, code), mut ids) in codes {
+        ids.sort_unstable();
+        let devices: Vec<String> = ids.iter().map(|id| format!("device == {id}")).collect();
+        let _ = writeln!(
+            s,
+            "    if (key == DK_KEY_{} && ({}))\n        return {code};",
+            order[i],
+            devices.join(" || ")
+        );
+    }
+    s.push_str(
+        "    (void)device;\n    (void)key;\n    return 0;\n}\n\n#endif /* DK_GEN_KEY_LABELS_H */\n",
+    );
     s
 }
 
@@ -3199,6 +3268,33 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     }
     format!(
         "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
+    )
+}
+
+/// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (the LED table of the
+/// device; 0: none) and the cached DDR window that the view stack is read in. A device without the two keys has no entry.
+fn rust_midi_panel(module: &str, facts: &Facts, devs: &[&String]) -> String {
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        let no = e.keys.get("NO").copied().unwrap_or(0);
+        if e.click_first == 0 || no == 0 {
+            continue;
+        }
+        let _ = writeln!(
+            body,
+            "    DevicePanel {{\n        device: {},\n        first_push: {},\n        no_key: {no},\n        no_led: {},\n        ddr_base: {},\n        ddr_bytes: {},\n    }},",
+            e.digikit.id,
+            e.click_first,
+            e.no_led,
+            hex(e.board.ddr_cached_base as i64),
+            hex(e.board.ddr_bytes as i64)
+        );
+        n += 1;
+    }
+    format!(
+        "// {module}: {NOTE}.\n// The facts of each device file that LEARN of the midi service reads.\n\nuse super::DevicePanel;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DevicePanel; {n}] = [\n{body}];\n"
     )
 }
 
@@ -3650,6 +3746,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_service_device(module, facts, &devs)));
+            }
+            "rust-midi-panel" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-midi-panel` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_midi_panel(module, facts, &devs)));
             }
             "rust-feel-rows" => {
                 if g.path.contains("{dev}") {

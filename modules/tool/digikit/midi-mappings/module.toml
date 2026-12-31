@@ -1,0 +1,45 @@
+[module]
+id = "digikit/midi-mappings"
+version = "0.1.0"
+name = "MIDI Mappings"
+category = "tools"
+type = "tool"
+author = "digikit"
+status = "experimental"
+summary = "The MIDI mappings in the DIGIKIT menu: LEARN a control for a knob, see the list and delete mappings."
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# A run-time module (`.dkm`), built from C. `dk_module_menu_row` is its DIGIKIT menu row. Its calls of the midi service (dk_midi_*) make the service a need of the module.
+# Pure parts with host tests (tests/logic.hostc.test.ts): mapping_text, mapping_refusal, mapping_info, mapping_list, mapping_rows, the panels, mapping_page and
+# learn_steps. mapping_fill.c and the two *_screen.c files draw (the stories run them, sdk/stories/scenarios/midi_mappings.c); mappings_view.c and learn_view.c join
+# them to the views; mapping_queries.c answers the Workbench page.
+[[object]]
+path = "build/midi-mappings.dko.json"
+sources = [
+  "src/c/midi_mappings.c",
+  "src/c/mappings_view.c",
+  "src/c/menu_exit.c",
+  "src/c/mapping_fill.c",
+  "src/c/mapping_screen.c",
+  "src/c/mapping_page.c",
+  "src/c/mapping_menu.c",
+  "src/c/group_filter.c",
+  "src/c/panel_cursor.c",
+  "src/c/mapping_rows.c",
+  "src/c/mapping_list.c",
+  "src/c/mapping_info.c",
+  "src/c/mapping_text.c",
+  "src/c/mapping_refusal.c",
+  "src/c/learn_view.c",
+  "src/c/learn_screen.c",
+  "src/c/learn_steps.c",
+  "src/c/mapping_queries.c",
+]
+place = "cf.expansion"

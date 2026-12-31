@@ -76,3 +76,116 @@ fn the_ddr_window_reads_aligned_words_inside_it_and_refuses_the_rest() {
         assert_eq!(ddr.word(outside), None, "{outside:#x}");
     }
 }
+
+const COVER: u32 = 0x100;
+const PAGE: u32 = 0x200;
+const SUBPAGE: u32 = 0x300;
+const OTHER: u32 = 0x400;
+
+/// A stack of views of these classes from the top down. `SUBPAGE` derives from a class that derives from `PAGE`.
+fn pages(classes: &[u32]) -> Memory {
+    let mut m = Memory::default();
+    for (vtable, info) in [(COVER, 0x10), (PAGE, 0x20), (SUBPAGE, 0x30), (OTHER, 0x40)] {
+        m.0.insert(vtable - 4, info);
+    }
+    m.0.insert(0x30 + 8, 0x50);
+    m.0.insert(0x50 + 8, 0x20);
+    let mut node = SENTINEL;
+    for (i, &class) in classes.iter().enumerate() {
+        let next = 0x2000 + 0x100 * i as u32;
+        let view = 0x8000 + 0x100 * i as u32;
+        m.0.insert(node + PREV, next);
+        m.0.insert(next + NODE_VIEW, view);
+        m.0.insert(view, class);
+        node = next;
+    }
+    m.0.insert(node + PREV, SENTINEL);
+    m
+}
+
+fn under(classes: &[u32]) -> u32 {
+    view_under(BRAIN, &pages(classes), COVER, PAGE)
+}
+
+#[test]
+fn the_view_is_below_the_cover_whatever_rests_between_them() {
+    assert_eq!(under(&[COVER, OTHER, PAGE, OTHER]), 0x8200);
+    assert_eq!(under(&[COVER, OTHER, OTHER, PAGE]), 0x8300);
+}
+
+#[test]
+fn a_class_derives_from_its_base_through_the_typeinfo_chain() {
+    assert_eq!(under(&[COVER, SUBPAGE]), 0x8100);
+    assert_eq!(view_under(BRAIN, &pages(&[COVER, PAGE]), COVER, SUBPAGE), 0);
+}
+
+#[test]
+fn anything_over_the_cover_means_none() {
+    assert_eq!(under(&[OTHER, COVER, PAGE]), 0);
+    assert_eq!(under(&[]), 0);
+    assert_eq!(under(&[COVER, OTHER]), 0, "no page at all");
+    assert_eq!(view_under(0, &pages(&[COVER, PAGE]), COVER, PAGE), 0);
+}
+
+/// Where the text "dkview" is, not on a word, and another text.
+const OUR_NAME: u32 = 0x9002;
+const STOCK_NAME: u32 = 0x9100;
+
+/// [`pages`] with view `i` (from the top) named `name` and opaque or not.
+fn named(classes: &[u32], views: &[(usize, u32, bool)]) -> Memory {
+    let mut m = pages(classes);
+    m.0.insert(0x9000, u32::from_be_bytes(*b"..dk"));
+    m.0.insert(0x9004, u32::from_be_bytes(*b"view"));
+    m.0.insert(0x9008, 0);
+    m.0.insert(STOCK_NAME, u32::from_be_bytes(*b"Popu"));
+    for &(i, name, opaque) in views {
+        let view = 0x8000 + 0x100 * i as u32;
+        m.0.insert(view + 0x28, name);
+        m.0.insert(view + 0x14, u32::from_be_bytes([1, 0, u8::from(opaque), 0]));
+    }
+    m
+}
+
+fn under_named(classes: &[u32], views: &[(usize, u32, bool)]) -> u32 {
+    view_under(BRAIN, &named(classes, views), COVER, PAGE)
+}
+
+#[test]
+fn a_transparent_view_of_a_module_is_known_by_its_name_and_its_opaque_byte() {
+    let m = named(&[OTHER], &[(0, OUR_NAME, false)]);
+    assert!(is_module_overlay(0x8000, &m));
+    assert!(!is_module_overlay(
+        0x8000,
+        &named(&[OTHER], &[(0, OUR_NAME, true)])
+    ));
+    assert!(!is_module_overlay(
+        0x8000,
+        &named(&[OTHER], &[(0, STOCK_NAME, false)])
+    ));
+    assert!(!is_module_overlay(0x8000, &pages(&[OTHER])), "no name");
+    assert!(!is_module_overlay(0, &m));
+}
+
+#[test]
+fn the_overlays_of_modules_over_the_cover_do_not_hide_the_page() {
+    let overlay = (0, OUR_NAME, false);
+    assert_eq!(under_named(&[OTHER, COVER, PAGE], &[overlay]), 0x8200);
+    let two = [overlay, (1, OUR_NAME, false)];
+    assert_eq!(under_named(&[OTHER, OTHER, COVER, PAGE], &two), 0x8300);
+}
+
+#[test]
+fn a_page_of_a_module_and_a_popup_of_the_firmware_over_the_cover_hide_it() {
+    let full = (0, OUR_NAME, true);
+    assert_eq!(under_named(&[OTHER, COVER, PAGE], &[full]), 0);
+    let popup = [(0, STOCK_NAME, false), (1, OUR_NAME, false)];
+    assert_eq!(under_named(&[OTHER, OTHER, COVER, PAGE], &popup), 0);
+}
+
+#[test]
+fn a_list_that_runs_in_a_circle_ends() {
+    let mut m = pages(&[COVER, OTHER, OTHER]);
+    // the third node leads back to the second: the sentinel is never reached again
+    m.0.insert(0x2200 + PREV, 0x2100);
+    assert_eq!(view_under(BRAIN, &m, COVER, PAGE), 0);
+}

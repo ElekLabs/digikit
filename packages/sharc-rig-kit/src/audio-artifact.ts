@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import {
   closeSync,
   constants,
-  existsSync,
   fstatSync,
   mkdirSync,
   openSync,
@@ -17,7 +16,6 @@ import { audioChannel, comparePcm, summarizeAudio, type AudioPcm, type AudioSumm
 import { parseWave, wavBytes } from '@digi/signal';
 import { plotPng, writePng } from './plot.ts';
 import type { RenderedCase } from './render-case.ts';
-import { errorText } from '@digi/error-text';
 
 const RENDER_SCHEMA = 'dk.audio-render/1';
 const COMPARE_SCHEMA = 'dk.audio-compare/1';
@@ -285,104 +283,4 @@ function parseAudioComparison(bytes: Buffer): AudioComparison {
 
 export function readAudioComparison(file: string): AudioComparison {
   return parseAudioComparison(readEvidence(file, evidenceJsonLimit));
-}
-
-export interface ComparisonMedia {
-  save(
-    file: string,
-    media: { kind: 'json' | 'png' | 'wav'; sha256?: string; sibling?: boolean; bytes?: Buffer },
-  ): string | undefined;
-  unavailable(message: string): void;
-}
-
-function localReference(file: string): string {
-  if (
-    !file ||
-    Array.from(file).some((character) => character.charCodeAt(0) < 32) ||
-    /^[a-z][a-z\d+.-]*:/i.test(file) ||
-    /^[\\/]{2}/.test(file)
-  )
-    throw new Error(`Expected a local file reference: ${file}`);
-  return file;
-}
-
-/** Locate saved evidence, optionally collecting portable copies of its media. */
-export function audioComparisonLinks(file: string, out: string, media?: ComparisonMedia) {
-  if (!wellFormed(file)) throw new Error('Comparison path contains ill-formed Unicode.');
-  const bytes = readEvidence(file, evidenceJsonLimit);
-  const doc = parseAudioComparison(bytes);
-  const dir = path.dirname(path.resolve(file));
-  const link = (target: string) => path.relative(out, path.resolve(dir, target));
-  const source = (input: AudioComparison['baseline'], label: string): { file: string; wav?: string } => {
-    const relative = input.file;
-    const artifact = path.resolve(dir, relative);
-    const reference = { file: link(artifact) };
-    try {
-      if (media) {
-        localReference(relative);
-        if (input.wavSha256 === null) {
-          media.unavailable(
-            `${label} had no WAV at comparison time. Render with --emit wav,json and regenerate the comparison.`,
-          );
-          return reference;
-        }
-      }
-      if (!isRenderManifest(artifact)) {
-        const wav = media
-          ? media.save(artifact, { kind: 'wav', sha256: input.wavSha256 ?? undefined })
-          : link(artifact);
-        if (wav && media && !input.wavSha256)
-          media.unavailable(`${label} WAV has no recorded hash. Regenerate the comparison to verify its provenance.`);
-        return wav ? { ...reference, wav } : reference;
-      }
-      if (!media && !existsSync(artifact)) return reference;
-      const { wav } = readManifest(artifact);
-      if (wav) {
-        const target = manifestWavPath(artifact, wav.file);
-        if (!media) return { ...reference, wav: link(target) };
-        if (input.wavSha256 && wav.sha256 !== input.wavSha256)
-          throw new Error(
-            'Render WAV hash changed since comparison. Restore the original render or regenerate the comparison.',
-          );
-        const saved = media.save(target, { kind: 'wav', sha256: input.wavSha256 ?? wav.sha256, sibling: true });
-        if (saved) {
-          if (!input.wavSha256)
-            media.unavailable(
-              `${label} WAV has no recorded comparison hash. Regenerate the comparison to verify its provenance.`,
-            );
-          return { ...reference, wav: saved };
-        }
-      } else {
-        media?.unavailable(
-          input.wavSha256
-            ? `${label} WAV recorded by the comparison is unavailable. Restore the original render or regenerate the comparison.`
-            : `${label} has no WAV. Render with --emit wav,json to enable playback.`,
-        );
-      }
-      return reference;
-    } catch (error) {
-      if (!media) throw error;
-      media.unavailable(`${label} WAV: ${errorText(error)}`);
-      return reference;
-    }
-  };
-  const plots = doc.plots.flatMap((plot, index) => {
-    if (!media) return [link(plot)];
-    try {
-      const saved = media.save(path.resolve(dir, localReference(plot)), {
-        kind: 'png',
-        sha256: doc.plotSha256?.[index],
-      });
-      return saved ? [saved] : [];
-    } catch (error) {
-      media.unavailable(`Plot: ${errorText(error)}`);
-      return [];
-    }
-  });
-  return {
-    file: media?.save(path.resolve(file), { kind: 'json', bytes }) ?? link(path.resolve(file)),
-    baseline: source(doc.baseline, 'Baseline'),
-    candidate: source(doc.candidate, 'Candidate'),
-    plots,
-  };
 }

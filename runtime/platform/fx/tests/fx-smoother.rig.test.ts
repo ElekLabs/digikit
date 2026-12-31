@@ -3,7 +3,19 @@
  * words of a row that a module and the blends get, block by block.
  */
 import { describe, expect, it } from 'vitest';
-import { CONTROL, FxRig, MIX, P0, ROUTE_SEND, f2w, w2f, type FxBlock, type Row } from '@digi/sharc-rig-kit';
+import {
+  BLOCKS_BEFORE,
+  CONTROL,
+  FxRig,
+  MIX,
+  P0,
+  PyRandom,
+  ROUTE_SEND,
+  f2w,
+  w2f,
+  type FxBlock,
+  type Row,
+} from '@digi/sharc-rig-kit';
 import { AMOUNTS, EFFECTS, clean, f32, load } from './fx-send-model.ts';
 
 const DEVICES = ['dt2', 'dn2'] as const;
@@ -175,6 +187,44 @@ describe.each(DEVICES)('the smoother of the effect knobs (%s)', (device) => {
       device,
     ),
   );
+
+  it('gives the same words and output from every start, after any count of blocks', async () => {
+    // a turn in the first block's state, then a glide: what a start gives the module and the blend
+    const play = async (rig: FxRig): Promise<number[]> => {
+      const seen: number[] = [];
+      for (let n = 0; n < 6; n++) {
+        if (n === 2) {
+          set(rig, 0, 1);
+          rig.setRowWord(0, MIX, f2w(0.5));
+        }
+        const b = await run(rig, 'friendly');
+        seen.push(...b.master, await held(rig, 0), await held(rig, 9));
+      }
+      return seen;
+    };
+    const fresh = () => {
+      set(rig, 0, 0);
+      rig.setRowWord(0, MIX, f2w(1));
+    };
+    const rig = await FxRig.open([{ ...HALF }], { sources: EFFECTS, device });
+    const other = await FxRig.open([{ ...HALF }], { sources: EFFECTS, device, blocksBefore: BLOCKS_BEFORE });
+    try {
+      const first = await play(rig);
+      // switched off in the middle of the glide
+      rig.setEnabled(0, false);
+      await blocks(rig, 1);
+      fresh();
+      rig.setEnabled(0, true);
+      expect(await play(rig), 'after off and on').toEqual(first);
+      // the smoother's state holds the words of an earlier effect
+      const rng = new PyRandom(1);
+      for (let k = 0; k < 24; k++) other.poke(other.built.data._fxsm! / 4 + k, rng.randRange(0, 2 ** 31));
+      expect(await play(other), 'over other words in memory').toEqual(first);
+    } finally {
+      await rig.close();
+      await other.close();
+    }
+  });
 
   // _te_half on a DC of 1: dry 1, wet 0.5, so the master is 1 - 0.5 w for the weight w of the sample
   it(

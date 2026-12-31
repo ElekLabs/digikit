@@ -18,6 +18,7 @@ use crate::{
     },
     progress::{CasePlan, Observer, case_id},
     py_random::PyRandom,
+    rule::{ANY_START, START_SEED},
     source::read,
 };
 use matrix::{Case, Kind, Row, SampleSetup};
@@ -70,7 +71,11 @@ impl BaselineCases {
                 tap: Some(TAP.into()),
                 total_blocks: Some(case.blocks),
                 check_names: match case.kind {
-                    Kind::Voice(_) => vec![HEALTH.into(), OUTPUT.into(), BUDGET.into()],
+                    Kind::Voice(_) => [HEALTH, OUTPUT, BUDGET]
+                        .into_iter()
+                        .chain(case.any_start.then_some(ANY_START))
+                        .map(str::to_owned)
+                        .collect(),
                     Kind::Poly { .. } => vec![OWNERSHIP.into()],
                 },
             })
@@ -117,15 +122,33 @@ fn id(device: &str, index: usize) -> String {
     case_id(&format!("{FILE}@{device}"), index)
 }
 
+/// Play the case; a case marked for it plays again over other words in the reserved memory.
 fn evaluate(
     case: &Case,
     spec: &MachineSpec,
     built: &MachineBuild,
     core: &'static GenCore,
     budget: &Budget,
+    progress: impl FnMut(usize),
+) -> Result<Trace, String> {
+    let mut trace = play(case, spec, built, core, budget, None, progress)?;
+    if case.any_start && trace.passed() {
+        let fill = Some(START_SEED as u32);
+        trace.compare(play(case, spec, built, core, budget, fill, |_| {})?);
+    }
+    Ok(trace)
+}
+
+fn play(
+    case: &Case,
+    spec: &MachineSpec,
+    built: &MachineBuild,
+    core: &'static GenCore,
+    budget: &Budget,
+    fill_seed: Option<u32>,
     mut progress: impl FnMut(usize),
 ) -> Result<Trace, String> {
-    let mut rig = MachineRig::open(core, spec, built, 0, None)?;
+    let mut rig = MachineRig::open(core, spec, built, 0, fill_seed)?;
     let mut trace = Trace::default();
     match &case.kind {
         Kind::Voice(voice) => {

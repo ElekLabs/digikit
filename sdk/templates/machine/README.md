@@ -12,7 +12,7 @@ and Transfer installs it. `requires = []` is right: it names patched-in core mod
 
 ```sh
 mise run module:check -- __ID__    # build and conformance check on both devices
-pnpm nx:pilot run __ID__:test-dsp  # check the pitch and level in tests/rig/sine.toml
+pnpm nx:pilot run __ID__:test-dsp  # check the pitch and level in tests/dsp/sine.dsp.ts
 mise run module:pack -- __ID__ --device dt2     # make the .dkm (or --device dn2)
 mise run dk:run -- __ID__ --emu --seconds 10    # run in the running emulator (mise run workbench)
 ```

@@ -104,6 +104,16 @@ const tsBuiltins = [
   '',
 ].join('\n');
 
+// read from the grammar, so that the editor and the parser use the same words
+const reserved = /^\s*keyword = \(([^)]*)\)/m.exec(read('packages/script-lang/src/grammar.ohm'));
+if (!reserved) throw new Error('grammar.ohm: no keyword rule');
+const tsWords = [
+  `// ${HEADER}`,
+  '/** The reserved words. */',
+  `export const KEYWORDS: readonly string[] = ${JSON.stringify([...reserved[1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]))};`,
+  '',
+].join('\n');
+
 const rsIsa = [
   `// ${HEADER}`,
   '// The instruction set and the limits of a script; see packages/script-lang/decl/isa.toml.',
@@ -176,6 +186,7 @@ function emit(path: string, text: string) {
 emit('packages/script-lang/src/gen/isa.ts', tsIsa);
 emit('packages/script-lang/src/gen/limits.ts', tsLimits);
 emit('packages/script-lang/src/gen/builtins.ts', tsBuiltins);
+emit('packages/script-lang/src/gen/words.ts', tsWords);
 emit('packages/script-lang/src/gen/errors.ts', tsErrors);
 emit('packages/script-lang/src/gen/grammar.ts', tsGrammar);
 emit('packages/script-vm/src/isa.rs', rsIsa);

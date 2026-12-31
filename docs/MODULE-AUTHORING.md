@@ -27,7 +27,7 @@ See [the effect declaration](#54-declaring-an-effect) and the
 [DSP SDK kernels](../sdk/dsp/README.md).
 
 Use the narrowest test that can observe the change. Start with a host test for
-math or control mapping, then a rig case for the real DSP words and samples.
+math or control mapping, then a test-file case for the real DSP words and samples.
 Keep device scenarios for integration the rig cannot prove.
 
 ```sh
@@ -37,15 +37,14 @@ mise run module:check -- digikit/freqshift
 ```
 
 The first runs the shared DSP contract checks, including bounded output and
-cost. The second runs the module's own named sound cases. `module:new`
-gives machines and effects a `tests/rig.rig.test.ts` entry and a starter
-case in `tests/rig/` for the template's sine voice or gain effect. Before
-accepting the results, replace the starter expectations with deterministic
-cases and tolerances for what your DSP is designed to do. Use the generated
-`rigSuite(import.meta.dirname)` entry to run the cases in that folder.
-Use the [sound-check guide](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml) and the
-[FREQ SHIFT cases](../modules/fx/digikit/freqshift/tests/rig/freqshift.toml)
-as starting points.
+cost. The second runs the module's own test files (`tests/dsp/*.dsp.ts`).
+`module:new` gives a machine or effect a `tests/rig.rig.test.ts` entry and a
+starter test file for the template's sine voice or gain effect. Before you
+accept the results, replace the starter expectations with deterministic cases
+and tolerances for what your DSP must do. Use the
+[test-file guide](INSTRUMENTATION.md#dsp-test-files), the
+[FREQ SHIFT test file](../modules/fx/digikit/freqshift/tests/dsp/shift.dsp.ts) for an effect and the
+[PLUCK test file](../modules/machine/digikit/pluck/tests/dsp/pluck.dsp.ts) for a machine.
 `module:check` is the final module check and may boot an emulator. Check
 both DT2 and DN2 for a module that ships on both.
 
@@ -95,13 +94,10 @@ a sustained bass or lead phrase for a pitched machine. Choose material that
 makes the expected effect easy to hear. [ITU-R BS.1116](https://www.itu.int/rec/R-REC-BS.1116/en)
 
 The shared conformance inputs live in `packages/sharc-rig-kit/src/fx-baseline.toml` and
-`packages/sharc-rig-kit/src/machine-baseline.toml`. Put your module's stimuli and expectations
-in `tests/rig/*.toml`. Each `[[case.step]]` sets inputs for a number of 32-sample DSP blocks.
-Each `[[case.check]]` measures the captured output against a threshold, a reference table, or
-a PCM pin. A block range in a check selects the measurement window within the capture.
-**Run rig report** and `wb module quality` run both suites and include a default listening comparison.
-Use `tests/listening.toml` when a different scene or FX settings make the module easier to hear.
-[Quality report workflow](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
+`packages/sharc-rig-kit/src/machine-baseline.toml`. A module puts its own stimuli and expectations in
+`tests/dsp/*.dsp.ts`. Each step holds values for a time, and each check measures the output against a
+bound or a reference table. The [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module) measures
+knob movements and runs the test files.
 
 - **Send FX.** Use the `send/percussion` example above with amount `0` for A
   and a representative active amount for B. Keep the device, source and DSP
@@ -114,7 +110,7 @@ Use `tests/listening.toml` when a different scene or FX settings make the module
   or replay a fixed project in the emulator and capture its master WAV.
   The CLI's `send/*` scenes exercise the send hook. Its other FX renders
   use named conformance cases on the master insert.
-  [Stereo rig inputs and MIX](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml)
+  [Inputs and MIX of a test file](INSTRUMENTATION.md#a-play-with-fixed-values)
 - **Machine.** Compare the backing alone with the same backing plus the new
   part. Keep a solo render and fix note timing, pitches, velocities and
   parameters across repeated comparisons. Mix a solo rig render over the
@@ -156,23 +152,7 @@ checks where they fit and inspect waveforms or spectra for the remaining probes.
 | Nonlinear | Low and high level tones, a two-tone input or a high-frequency sweep. Check gain, harmonic and intermodulation products, and aliasing from hard edges. [Clipping and aliasing examples](https://research.spa.aalto.fi/publications/papers/dafx16-blamp/) |
 | Delay, reverb or dynamics | An isolated hit and silence for delay timing, feedback and decay. Use a level step or repeated hits for attack, release and pumping. |
 
-Run the quality report after defining the module's expectations. For the
-comparison above, add its saved comparison file to the report.
-
-```sh
-mise run wb:cli -- module quality digikit/freqshift --out "$run/quality" \
-  --comparison "$run/compare/comparison.json" --emit json,markdown,html
-```
-
-Review `quality.md` and keep it with `quality.json`. The report records
-the declarative checks' observed values, expected tolerances and results.
-Repeat `--comparison FILE` to link the second source or additional route
-comparisons. Keep `quality.html` and `quality-media/` beside the report when
-moving it. In Workbench, go to **DSP**, choose **Open report folder** and
-select the output folder. With a saved workspace open and the report's module
-selected, choose **Save to workspace** to keep the report with that workspace.
-Keep the shared conformance result and listening notes with the report.
-[Report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
+Keep the shared conformance result and your listening notes with the WAVs.
 
 ### Test a module in an emulator fixture
 
@@ -231,7 +211,7 @@ Between the verify and the first `check`, a `set-param` step sets any other Soun
 (`track` 1 to 16, `encoder` 0 to 7, `word` 0 to 255, `shift` (default 8: the value is the raw word `>> shift`), `value`).
 It turns the encoder and reads the word back through the parameter observer until it is exact (`ParamSetter`, the loop `set-send` plays), and fails with the value it
 reached otherwise. It does not navigate: the panel must be on the page of the encoder, and the value is not restored when the run ends (the send is).
-A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
+A `check` step is a check of the rig's vocabulary (`kind` and its fields, listed below), evaluated
 natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
 `take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
 `tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from
@@ -1062,7 +1042,14 @@ Registers:
 Memory: your code may write `in->out`, its own voice's state, its data stack (`stack_bytes`) and the data and bss of its own object. Data and bss
 are shared by all voices. State that differs per voice goes in `state`. The conformance suite records every store and fails on any other.
 
-The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
+`.PKBSS` memory holds no known words when your module loads: the runtime does not clear it (see "Memory of an effect" in 7.2; the rule is
+the same). The conformance suite plays one case of each machine a second time over other words in that memory (the long note; for a
+machine that plays pool samples, the first sample case), and the two outputs must be equal. The other cases run once, over NaN words. So
+a flag or an index there can pass the other cases.
+
+Each case of a machine's [test file](INSTRUMENTATION.md#dsp-test-files) also plays twice, over two contents of the voice memory.
+
+The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/dsp/sine.dsp.ts` ([DSP test files](INSTRUMENTATION.md#dsp-test-files)).
 
 
 ### 7.2 Effect (`<dk/fx/gen/fx.h>`)
@@ -1076,7 +1063,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
 - `in->out` is the output block of 64 floats. Write all of them.
 - `params` holds `DK_FX_MAX_PARAMS` (8) words. Knob i is word p_i and arrives as a float. A page has at most 7 knobs, so p7 is free for a constant.
   `n_params` in the `desc` must cover your knobs.
-- The runtime reserves `state_bytes` and passes the address in R4. It zeroes the state when the effect switches on.
+- The runtime reserves `state_bytes` and passes the address in R4. It zeroes the state each time the effect starts.
 - The registers and the entry convention are the same as for a machine.
 - A fault, a sample that is not finite or a sample louder than 8.0 makes the block play dry. 8 faults in 1500 blocks switch the effect off.
 - MIX, the route and the send amounts belong to the framework. Do not assume you are last in the chain. Write the wet signal only.
@@ -1084,9 +1071,8 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   effects stay inserts.
 
 - Arguments: `R4` = state, `R8` = `dk_fx_in` (words: 0 `in`, 1 `out`, 2 `block`), `R12` = `params`. The result is in `R0`.
-- Switching on or off is a linear crossfade over one block that the adapter makes. While the effect is off it is not called, so a tail (reverb,
-  delay) freezes.
-- Data stack: `stack_bytes` below `I7`. Write nothing outside your own data. Include `dk_fx.inc`, not together with `dk_machine.inc`.
+- Switching on or off is a linear crossfade over one block that the adapter makes. While the effect is off it is not called.
+- Data stack: `stack_bytes` below `I7`. Include `dk_fx.inc`, not together with `dk_machine.inc`.
 - The runtime reserves the state behind your image. There is no state symbol. A page needs no ColdFire code beyond `init`.
 - Values arrive in `params` as the float `min + (max - min) * raw / 0x7f00`, one user-interface pass after a turn. At load every word is its knob's
   `def`. Choose the range so that a turn is audible.
@@ -1119,6 +1105,36 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   float32 reference model: `modules/fx/digikit/freqshift`.
 - The instruction budget of the conformance suite is `patchkit budget` (about 31,000 for the effect today, 900 for the adapter). Read it
   from the report in `dist/conformance-rig`. The worst call it measures is written as `"fx.cost"`.
+
+#### Memory of an effect
+
+An effect starts when it is loaded, when it is switched on again, and in the block after a fault. A change of route loads it again.
+A new kit does not start it: it goes on.
+
+| Memory | At a start it holds |
+| --- | --- |
+| The state (`state_bytes`) | Zeros, at every start. |
+| Data (`.VAR`, `.PKDATA`) | The values of your file after a load. After off and on: the last values that your effect wrote. |
+| Reserved memory (`.PKBSS`) | No known words. The runtime does not clear it: after a load it can hold the words of another module, and after off and on yours. |
+
+Your effect can start again with old audio, an old index or an old "ready" flag still there. So:
+
+- Keep what must start at zero in the state.
+- `in->block` is not a sign of a start. It counts the blocks of the effect chain and only goes up: a load, or off and on, does not set it
+  to 0. The sign of a start is the zeroed state: keep a "ready" word there, and build or clear what you need while it is 0.
+- Do not play `.PKBSS` or data that this start did not write. A delay counts in its state how much of its line it wrote, and reads
+  nothing older. So a tail does not come back after off and on.
+
+#### The rules that the conformance suite checks
+
+These rules give the level **Safe** of the [DSP baseline](INSTRUMENTATION.md#dsp-baseline-of-a-module). Each block of each case:
+
+- `process` returns, and the registers that the stock code expects come back.
+- The guard does not act: the result is not negative, and each output sample is finite and at most 8.0 in magnitude.
+- The effect writes only its output block, its declared state, its stack and its own data and `.PKBSS`. A write one word after
+  `state_bytes` fails.
+- The call costs at most the instruction budget.
+- The output is the same from every start: after a load, after off and on, and over the words of an earlier module in `.PKBSS`.
 
 
 ### 7.3 Entry point and services (`<dk/core/module.h>`)

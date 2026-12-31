@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    expectation::Expectations, measurement::Measurement, outcome::Outcome, plot::Plot,
-    reference::Reference, verdict::Verdict,
+    expectation::Expectations, measurement::Measurement, module_test::TestResult, outcome::Outcome,
+    plot::Plot, reference::Reference, verdict::Verdict,
 };
 
 pub(super) const SCHEMA: &str = "dk.dsp-baseline/1";
@@ -33,6 +33,9 @@ pub struct Report {
     pub(crate) plots: BTreeMap<String, Plot>,
     /// Devices that did not run, with the reason.
     pub(crate) not_run: Vec<String>,
+    /// The cases of the module's own test files.
+    #[serde(default)]
+    pub(crate) tests: Vec<TestResult>,
 }
 
 impl Report {

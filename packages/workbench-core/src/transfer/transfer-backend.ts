@@ -1,6 +1,8 @@
 // The Transfer backend of one app (createTransferBackend): the protocol client and the Transfer logic of packages/workbench-core/src/modules (TypeScript), over the selected target (target.ts).
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
+import { packageNotCurrent } from '../runtime/system-package.ts';
+import { errorText } from '@digi/error-text';
 import type { Note } from '../library/module-compiler.ts';
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
 import { createDeviceReader } from '../modules/device-listing.ts';
@@ -32,11 +34,11 @@ import {
   moduleFilePath,
   moduleFilesFolder,
   putModuleFile,
+  putCardFile,
   readStoreFile,
   removeModuleFile,
   restartDevice,
   refreshServices,
-  replaceInPlace,
   type DeviceListing,
   type InstallDeps,
   type LibraryListing,
@@ -53,8 +55,14 @@ import type { WasmSource } from '../wasm-source.ts';
 import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env.ts';
 import { createInstalledSinceBoot } from '../modules/installed-since-boot.ts';
-import { addToBootSelection, type BootSelectionResult } from './boot-selection.ts';
-import { staleOnCard } from './stale-update.ts';
+import {
+  addToBootSelection,
+  notLoadedText,
+  readBootSelection,
+  type BootSelection,
+  type BootSelectionResult,
+} from './boot-selection.ts';
+import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../firmware/card-update.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
 function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -401,34 +409,54 @@ export function createTransferBackend({
       });
     },
     /**
-     * Emulator only, before the restart that brings a runtime of version `runtime`: the selected modules that it would refuse as stale (`staleOnCard`)
-     * are built and put in place (`replaceInPlace`), so that restart already loads them. It never touches the selected target. `compileSeconds`: how
-     * long the builds took. `unread`: why the boot selection could not be read; then nothing was replaced.
+     * The card files to the version of the package `brought`, before it is written (`updateCardFiles`): the modules are compiled where they need it,
+     * then written. `where` picks the selected target or the emulator.
      */
-    async replaceStaleModules(
-      device: string,
-      runtime: number,
+    async updateCardFiles(
+      brought: BroughtPackage,
       onEvent: (e: TransferEvent) => void,
+      where: 'device' | 'emulator' = 'device',
       note?: Note,
       signal?: AbortSignal,
-    ): Promise<{ replaced: string[]; compileSeconds?: number; unread?: string }> {
-      const check = () => signal?.throwIfAborted();
-      const s = await emulatorSession();
+    ): Promise<CardUpdateResult> {
+      const s = where === 'emulator' ? await emulatorSession() : await asked(running);
+      const { port } = await asked(() => s.info());
       const reader = await needs();
-      const { ids, unread } = await staleOnCard(s, reader, await loadLibrary(device), runtime);
-      check();
-      if (ids.length === 0) return { replaced: [], ...(unread && { unread }) };
-      const began = performance.now();
-      const { library, failed, files } = await loadCompiled(device, ids, onEvent, note, signal);
-      const compileSeconds = (performance.now() - began) / 1000;
-      const deps = await installDeps(device, files);
-      check();
-      // one that did not build keeps its file: the banner names it after the restart
-      const built = ids.filter((id) => !failed.includes(id));
-      const replaced = await deviceReader.write(() =>
-        replaceInPlace(s, reader, { ids: built, library, deps }, onEvent, check),
-      );
-      return { replaced, compileSeconds };
+      const load = async (ids: string[]) => {
+        const { library, failed, files } = await loadCompiled(port, ids, onEvent, note, signal);
+        const deps = await installDeps(port, files);
+        if (!deps) throw new Error('the library has no services for this device');
+        return { library, failed, deps };
+      };
+      const run = () =>
+        updateCardFiles({ session: s, reader, load, brought, check: () => signal?.throwIfAborted(), emit: onEvent });
+      // the emulator's card is not the one read while another target is selected
+      if (where === 'emulator' && target().kind !== 'emulator') return run();
+      return deviceReader.write(run);
+    },
+    /** Whether the card holds another system package than `pkg`, for the Install System Package button (`packageNotCurrent`). */
+    async packageNotCurrent(pkg: BroughtPackage): Promise<boolean> {
+      const { s, info } = await opened();
+      return asked(() => packageNotCurrent(s, info, pkg));
+    },
+    /** The line that names what the last boot did not load (`notLoadedText`). Never fails: no report is no line. */
+    async notLoaded(where: 'device' | 'emulator' = 'device'): Promise<string | undefined> {
+      try {
+        const s = where === 'emulator' ? await emulatorSession() : await running();
+        return notLoadedText(await s.loadStates());
+      } catch {
+        return undefined;
+      }
+    },
+    /** What the target says of its boot selection, for a compare after a flash. Never fails: no runtime to ask is unknown. */
+    async bootSelection(where: 'device' | 'emulator' = 'device'): Promise<BootSelection> {
+      try {
+        const s = where === 'emulator' ? await emulatorSession() : await running();
+        await s.probe((q) => s.info(q), true);
+        return await readBootSelection(s);
+      } catch (e) {
+        return { kind: 'unknown', why: errorText(e) };
+      }
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on
@@ -543,6 +571,7 @@ export function createTransferBackend({
     /** Put .dkm files from outside the library on the card (the same file hash is not sent again); returns what was done, one line each. */
     add: writing(async (files: { name: string; data: Uint8Array }[]): Promise<string[]> => {
       const s = await asked(running);
+      const reader = await needs();
       return asked(async () => {
         const onCard = new Map((await s.list()).map((e) => [e.path, e.hash]));
         const lines: string[] = [];
@@ -552,7 +581,7 @@ export function createTransferBackend({
             lines.push(`${path}: already on the card`);
             continue;
           }
-          await s.put(path, f.data);
+          await putCardFile(s, reader, path, f.data);
           installed.add(path);
           lines.push(`Added ${path}`);
         }

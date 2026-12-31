@@ -40,7 +40,9 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
             data.render(&file).map_err(|e| err!("{file}: {e}"))?,
         ));
         let _ = writeln!(numbers, "\n[{stem}]");
-        for (name, n) in crate::chain_numbers::chain_numbers(&text).map_err(|e| err!("{file}: {e}"))? {
+        for (name, n) in
+            crate::chain_numbers::chain_numbers(&text).map_err(|e| err!("{file}: {e}"))?
+        {
             let _ = writeln!(numbers, "{name} = {n}");
         }
     }

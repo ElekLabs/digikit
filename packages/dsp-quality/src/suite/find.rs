@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use patchkit_module::module::{Library, LibrarySource, library_with};
 
 use super::stamp;
-use crate::QualityModule;
+use crate::{QualityModule, plan::TestPlan};
 
 /// Why the rig cannot load `id`.
 fn refusal(library: &Library, id: &str) -> String {
@@ -46,9 +46,9 @@ pub(super) fn modules(root: &Path, ids: &[String]) -> Result<Vec<QualityModule>,
     Ok(out)
 }
 
-/// The stamp of `id` now; a result with another one is outdated. `None` without the module.
-pub fn source_digest(root: &Path, id: &str) -> Result<Option<String>, String> {
+/// The stamp of `id` with `plans` now; a result with another one is outdated. `None` without the module.
+pub fn source_digest(root: &Path, id: &str, plans: &[TestPlan]) -> Result<Option<String>, String> {
     QualityModule::find(root, id)?
-        .map(|module| stamp::of(&module))
+        .map(|module| stamp::of(&module, plans))
         .transpose()
 }

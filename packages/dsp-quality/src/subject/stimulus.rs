@@ -2,6 +2,8 @@
 
 use std::f64::consts::TAU;
 
+use crate::plan::Sound;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Stimulus {
     /// Frequency and peak level in dBFS.
@@ -14,6 +16,20 @@ pub(crate) enum Stimulus {
     Note(u32),
     /// A pool sample holding a sine of this pitch, played at note 60 (machines that play samples).
     SineSample(f64),
+}
+
+impl From<Sound> for Stimulus {
+    fn from(sound: Sound) -> Self {
+        match sound {
+            Sound::Sine { hz, dbfs, amp } => Self::Sine(
+                hz,
+                dbfs.unwrap_or_else(|| 20.0 * amp.unwrap_or(1.0).log10()),
+            ),
+            Sound::Chord => Self::Chord,
+            Sound::Note { note, .. } => Self::Note(note),
+            Sound::SineSample { hz } => Self::SineSample(hz),
+        }
+    }
 }
 
 impl Stimulus {

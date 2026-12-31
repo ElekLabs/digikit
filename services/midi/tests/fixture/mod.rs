@@ -3,11 +3,12 @@
 //! the MIDI task into the firmware.
 use core::cell::Cell;
 use core::mem::MaybeUninit;
-use dkrt_abi::provider::{Provider, Status, Step, Ticker};
+use dkrt_abi::provider::{name_hash, Provider, Status, Step, Ticker};
 use dkrt_service_suite::{
     subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture, Work,
 };
 use dkrt_svc_midi::{Mapping, Row};
+use dkrt_test_support::{Readers, TableDesc};
 
 // the service file's source: its `service!` call is the one place that lists the parts
 dkrt_service_suite::service_file!();
@@ -84,6 +85,13 @@ impl ServiceFixture for MidiFixture {
     type Service = Driven;
 
     const WORK: Work = Work::Outlives(enter_the_firmware);
+
+    /// The shared table `key_subscribers` of `core/input` (one column of routine pointers): the service takes a row of it when it starts.
+    fn image(core: &mut FakeCore) {
+        let name = name_hash("key_subscribers");
+        let table = TableDesc::new(name, 16, 0, Readers::UI, 1, 0, &[4]).expect("the table");
+        core.set_tables(&[table], 0);
+    }
 
     fn modules() -> Modules {
         Modules {

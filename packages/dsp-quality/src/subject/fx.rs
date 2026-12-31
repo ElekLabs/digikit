@@ -23,17 +23,21 @@ impl FxSubject {
         let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
         let knob = |name: &str, lo: f64, hi: f64, default: f64, stepped: bool| Knob {
             name: name.into(),
+            short: None,
             lo,
             hi,
             default,
             grid: (hi - lo) / 127.0,
             stepped,
+            unit: 1.0,
+            stock_tune: false,
         };
         let mut knobs: Vec<Knob> = module
             .knobs()?
             .iter()
-            .map(|k| {
-                knob(
+            .map(|k| Knob {
+                short: (!k.short.is_empty()).then(|| k.short.clone()),
+                ..knob(
                     &k.name,
                     f64::from(k.min),
                     f64::from(k.max),
@@ -86,11 +90,9 @@ impl Subject for FxSubject {
             false,
         )?;
         // as the fx service says it: the DSP's smoother gives a stepped knob each value at once
-        rig.set_stepped(
-            (0..mix_knob)
-                .filter(|&i| self.knobs[i].stepped)
-                .fold(0, |mask, i| mask | 1 << i),
-        )?;
+        rig.set_stepped(crate::fx::stepped_mask(
+            self.knobs[..mix_knob].iter().map(|knob| knob.stepped),
+        ))?;
         let (mut left, mut right) = (Vec::new(), Vec::new());
         for k in 0..drive.blocks {
             if let Some((knob, value)) = drive.change(k) {
@@ -114,7 +116,7 @@ impl Subject for FxSubject {
                     }
                 }
             }
-            let block = rig.block(&input, None, false)?;
+            let block = rig.block(&input)?;
             if let Some(why) = block.implicit_failure {
                 return Err(format!("{} block {k}: {why}", self.process));
             }

@@ -325,7 +325,6 @@ function buildFxUncached(sources: readonly string[], device: 'dt2' | 'dn2', with
   for (let i = 0; i < FX_AUTO_STATES; i++) {
     data[`_fx_auto_state${i}`] = addr;
     inits.push({ address: addr, bytes: new Uint8Array(FX_AUTO_STATE_BYTES), bss: true });
-    own.at(-1)!.push({ address: addr, bytes: FX_AUTO_STATE_BYTES });
     addr += FX_AUTO_STATE_BYTES;
   }
   // the module step word (`DK_STEP`, sdk/dsp/contract/dk_trace.inc); core/dyndsp exports it on the device

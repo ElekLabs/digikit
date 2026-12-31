@@ -3,7 +3,7 @@ import { fileHashHex, RECORD_KIND, RECORD_SERVICE, TABLE_VERSION } from '@digi/d
 import type { FitReader, Needs } from '@digi/workbench-core/modules/fit.ts';
 import { FakeHeaders } from '@digi/workbench-core/modules/fake-headers.ts';
 import { libraryModule, type InstallDeps } from '@digi/workbench-core/modules/dktransfer.ts';
-import type { InstallableModule } from '@digi/workbench-core/modules/transfer-types.ts';
+import type { BuiltModule, InstallableModule } from '@digi/workbench-core/modules/transfer-types.ts';
 import {
   nameHash,
   portFileOf,
@@ -107,7 +107,9 @@ export function dkm(
 }
 
 /** `libraryModule` of a file whose header table the test expects to be read: it has a store path. */
-export async function installableModule(...args: Parameters<typeof libraryModule>): Promise<InstallableModule | null> {
+export async function installableModule(
+  ...args: Parameters<typeof libraryModule>
+): Promise<(InstallableModule & BuiltModule) | null> {
   const m = await libraryModule(...args);
   if (m?.group === null) throw new Error(`${m.id} has no readable header table`);
   return m;

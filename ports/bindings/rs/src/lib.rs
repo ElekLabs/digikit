@@ -1499,21 +1499,24 @@ pub mod view {
         assert!(core::mem::offset_of!(MainScreenViewPages, master_view) == 0x144);
     };
 
-    /// `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).
+    /// `ParameterPageView` prefix: the track reference of the page (the argument of `cf.page.fn.view_track`), the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).
     #[repr(C)]
     pub struct ParameterPageView {
         pub vptr: u32,
-        pub _pad0: [u8; 120],
+        pub _pad0: [u8; 112],
+        pub track_ref: u32,
+        pub _pad1: [u8; 4],
         pub pages_begin: u32,
         pub pages_end: u32,
         pub pages_cap: u32,
-        pub _pad1: [u8; 8],
+        pub _pad2: [u8; 8],
         pub page_index: u32,
     }
     #[cfg(target_arch = "m68k")]
     const _: () = {
         assert!(core::mem::size_of::<ParameterPageView>() == 0x94);
         assert!(core::mem::offset_of!(ParameterPageView, vptr) == 0x0);
+        assert!(core::mem::offset_of!(ParameterPageView, track_ref) == 0x74);
         assert!(core::mem::offset_of!(ParameterPageView, pages_begin) == 0x7c);
         assert!(core::mem::offset_of!(ParameterPageView, pages_end) == 0x80);
         assert!(core::mem::offset_of!(ParameterPageView, pages_cap) == 0x84);
@@ -1619,6 +1622,12 @@ pub mod view {
         /// `View::invalidate(View *)`, DT2 0x4011b126, DN2 0x4011ca9a (34 bytes): when +0x17 is clear sets +0x14 and tail-jumps through the manager (+0x2c) to set the redraw flag VC+0x20. The render draws only when that flag is set, from the topmost opaque view up.
         #[link_name = "cf.view.fn.invalidate"]
         pub fn invalidate(view: *mut u8);
+    }
+
+    unsafe extern "C" {
+        /// Show `value` on the panel LED `id` - 1 for `ticks` of about 8 ms, then the firmware's own state shows again (DT2 0x40133e58, DN2 0x40132240, ST 0x40113c58; finding 250). Called from the UI task. On ST it sends to the panel MCU's UART only; nothing of the analog side or the FPGA.
+        #[link_name = "cf.view.fn.led_pulse"]
+        pub fn led_pulse(id: u32, ticks: u32, value: u32);
     }
 
     unsafe extern "C" {

@@ -99,9 +99,10 @@ depends on parity, below) and high for step 2. Step 3 shares its unknowns with t
 
 ## Open questions
 
-- **Parity between the two existing implementations.** The `test-dsp` gate evaluates checks in TypeScript (`sharc-rig-kit`), and
-  Workbench evaluates them in Rust (`dsp-quality`). Is parity tested? Should the gate move onto `dsp-quality`? Moving it touches
-  `sharc-rig-kit` placement, which another session is changing; agree the order with it first.
+- **One evaluator.** Effects are done: their tests are test files, `test-dsp` runs them in `dsp-quality`, and the TypeScript effect
+  evaluator is gone. Machines still have TOML cases, which `test-dsp` evaluates in TypeScript and the rig report in Rust. Next:
+  machine test files, then both TOML readers and the TypeScript evaluator go. `tests/target/*.toml` (ascend's send scenario) stays
+  until the target runner is built.
 - **Relative levels on the target** for master inserts, where the dry take is the baseline boot.
 - **True-peak and aliasing methods** on 48 kHz SHARC output: settle the oversampling factor and the sweep.
 - **USB capture:** whether each device is a class-compliant USB audio input (from the 2026-11-02 draft).

@@ -3,7 +3,7 @@ the data that the old Python tests compared the routine with.
 
     uv run python -m tools.devtools.rig_refs MODULE_DIR [--check]
 
-Runs `generate(check)` of `MODULE_DIR/tests/rig_refs_gen.py`, which writes `MODULE_DIR/tests/rig/ref/*.f32` (and, for a module with many cases, the toml).
+Runs `generate(check)` of `MODULE_DIR/tests/rig_refs_gen.py`, which writes the tables and PCM files into `MODULE_DIR/tests/dsp/ref/`.
 With --check it only compares the files with what the model gives now. The tables are the pin once the model is retired; changing one is a re-pin
 (review as for a PCM pin of tests/scenarios).
 """
@@ -21,8 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 
-def write(path: Path, data: np.ndarray, check: bool) -> None:
-    raw = np.asarray(data, dtype="<f4").tobytes()
+def write_bytes(path: Path, raw: bytes, check: bool) -> None:
     if check:
         same = path.is_file() and path.read_bytes() == raw
         print(f"{path.relative_to(ROOT)}: {'same' if same else 'DIFFERENT'}")
@@ -31,7 +30,11 @@ def write(path: Path, data: np.ndarray, check: bool) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(raw)
-    print(f"{path.relative_to(ROOT)}: {len(raw) // 4} words")
+    print(f"{path.relative_to(ROOT)}: {len(raw)} bytes")
+
+
+def write(path: Path, data: np.ndarray, check: bool) -> None:
+    write_bytes(path, np.asarray(data, dtype="<f4").tobytes(), check)
 
 
 def main() -> int:

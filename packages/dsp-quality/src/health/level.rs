@@ -3,6 +3,7 @@
 use super::{Check, Plan, Reading, settings};
 use crate::{
     measure::{db, dc, loudness, peak, rms, true_peak},
+    result::State,
     subject::{Drive, Kind, Subject},
 };
 
@@ -10,6 +11,8 @@ use crate::{
 const FULL_SCALE: f32 = 1.0;
 /// 1 s.
 const BLOCKS: usize = 1500;
+/// Said in place of a loudness.
+const NO_LOUDNESS: &str = "not measured: silent, not finite or under 400 ms";
 
 pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, String> {
     let kind = subject.kind();
@@ -38,16 +41,19 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
             } else {
                 y.clone()
             };
-            if let Some(lufs) = loudness(&both) {
-                let (value, rank) = match (kind, input) {
-                    (Kind::Effect, Some(input)) => (
-                        format!("{lufs:.1} LUFS ({:+.1} LU)", lufs - input),
-                        lufs - input,
-                    ),
-                    _ => (format!("{lufs:.1} LUFS"), lufs),
-                };
-                out.push(reading(Check::Level, value, rank.abs()));
-            }
+            out.push(match loudness(&both) {
+                Some(lufs) => {
+                    let (value, rank) = match (kind, input) {
+                        (Kind::Effect, Some(input)) => (
+                            format!("{lufs:.1} LUFS ({:+.1} LU)", lufs - input),
+                            lufs - input,
+                        ),
+                        _ => (format!("{lufs:.1} LUFS"), lufs),
+                    };
+                    reading(Check::Level, value, rank.abs())
+                }
+                None => reading(Check::Level, NO_LOUDNESS.into(), 0.0).state(State::NotMeasured),
+            });
             let top = y.iter().map(|c| db(true_peak(c))).fold(-100.0, f64::max);
             let at = y[0]
                 .iter()

@@ -112,7 +112,7 @@ E_TABLE_FULL = { code = -14, text = "no free module record, or no free row in a 
 E_LOST = { code = -15, text = "the sample backing was lost and the reload failed; or a file listing ended after 10 seconds without a poll" }
 E_POOL = { code = -16, text = "the sample pool is full" }
 E_CHANGED = { code = -17, text = "the data changed since it was read" }
-E_EXISTS = { code = -18, text = "the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table" }
+E_EXISTS = { code = -18, text = "it exists already: the file (dk_files_create does not overwrite), the key of a platform table row, or a MIDI mapping of the control and knob" }
 E_CONTEXT = { code = -19, text = "the call is not allowed in this context (dk_files_* writes run in an I/O step)" }
 E_NO_REGISTRY = { code = -20, text = "register records, but the image has no registry" }
 E_REG_DEVICE = { code = -21, text = "the records are for another device" }

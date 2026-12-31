@@ -1,7 +1,7 @@
 /**
  * PCM pins: a numeric fingerprint (v2) of a signal, compared with tolerances (docs/TESTING.md "PCM pins").
  *
- * One comparer serves the rig pins (`tests/rig/fingerprint/<key>.json`, mono, the machine's own output) and the device pins
+ * One comparer serves the rig pins (`tests/dsp/pins/*.json`, mono, the module's own output) and the device pins
  * (`<case>.pcm.json`, interleaved stereo from the PCM tap). A pin stores what the signal is, as plain numbers: onset, peak, the level per
  * 10 ms, 64 band levels and, for a periodic signal, pitch, crest factor and harmonics. `compare` returns the differences in plain words.
  * A SHA-256 gates a pin only when it is `exact`. A pin is never set from a hash: it is written from the numeric report of a capture
@@ -78,7 +78,7 @@ export interface FingerprintV2 {
   bandHz: number[];
   bandDb: number[];
   periodic: Periodic | null;
-  /** rig pins: RMS per block of `block` frames, linear (the classifier of a changed rig output reads it) */
+  /** rig pins: RMS per block of `block` frames, linear */
   block?: number;
   block_rms?: number[];
   tolerance?: Partial<Tolerance>;

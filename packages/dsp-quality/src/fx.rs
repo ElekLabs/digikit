@@ -1,5 +1,9 @@
-//! Run the real master or send hook for one effect on a persistent SHARC rig.
+//! Run the real master hook for one effect on a persistent SHARC rig.
 
+mod row_control;
+
+pub(crate) use row_control::stepped_mask;
+use row_control::RowControl;
 use sharc_native::{GenCore, vectors};
 use sharc_rig::{Call, CallResult, Op, Request, Session};
 
@@ -14,7 +18,6 @@ const ROW_WORDS: u32 = 24;
 const MAX_ROWS: u32 = 4;
 const MAX_PARAMS: usize = 8;
 const TRACKS: u32 = 16;
-const SEND_TRACK: u32 = 2;
 const BLOCK_WORDS: u32 = 64;
 const SLOT_WORDS: u32 = 16;
 const GUARD_WORDS: u32 = 16;
@@ -29,8 +32,6 @@ const P0: u32 = 4;
 const CONTROL: u32 = 12;
 const MIX: u32 = 13;
 const NFAULT: u32 = 17;
-const ROUTE: u32 = 18;
-const AMT0: u32 = 19;
 
 const CONTEXT: [(&str, u32); 13] = [
     ("M5", 0),
@@ -51,24 +52,24 @@ const CONTEXT: [(&str, u32); 13] = [
 pub(crate) struct FxBlock {
     pub(crate) scratch: [f32; 64],
     pub(crate) master: [f32; 64],
-    pub(crate) ret: [f32; 64],
     pub(crate) instructions: u64,
     pub(crate) implicit_failure: Option<String>,
-    pub(crate) state: Option<Vec<Option<u32>>>,
 }
 
 pub(crate) struct FxRig {
     session: Session,
     desc: [u32; 6],
-    state: u32,
-    state_read_words: u32,
     scratch: u32,
     master_entry: u32,
-    send_entry: u32,
     registers: Vec<(String, usize, u32)>,
     allowed: Vec<(u32, u32)>,
+    /// The reserved memory (`.PKBSS`) of the module, which `fill_reserved` writes.
+    reserved: Vec<(u32, u32)>,
+    /// The adapter's count of blocks, which an effect reads as `dk_fx_in.block`.
+    block_count: u32,
     nearby: [(u32, u32, &'static str); 4],
     faults: u32,
+    control: RowControl,
 }
 
 impl FxRig {
@@ -115,8 +116,8 @@ impl FxRig {
             }
         }
 
-        let (state, state_read_words) = if state_bytes < AUTO_STATE_BYTES {
-            (built.data("_fx_auto_state0")?, AUTO_STATE_BYTES / 4)
+        let state = if state_bytes < AUTO_STATE_BYTES {
+            built.data("_fx_auto_state0")?
         } else {
             // Match reserveLargeStates: the extended state starts after placement, with a poison guard.
             let end = built
@@ -131,7 +132,7 @@ impl FxRig {
                 return Err(format!("FX state ({state_bytes} bytes) exceeds rig L2"));
             }
             fill(&mut pokes, address, words, POISON);
-            (address, words)
+            address
         };
 
         fill(&mut pokes, SLOTS, SLOT_WORDS, 0);
@@ -147,7 +148,6 @@ impl FxRig {
 
         let scratch = built.data("_fx_scratch")?;
         let master_entry = built.pc("_fx_entry")?;
-        let send_entry = built.pc("_fxs_entry")?;
         let registers = registers()?;
         let mut allowed = built.module_data.clone();
         allowed.extend([
@@ -165,6 +165,19 @@ impl FxRig {
             ),
             (TABLE, (MAX_ROWS + 1) * ROW_WORDS * 4, "the chain table"),
         ];
+        let reserved = built
+            .inits
+            .iter()
+            .filter(|init| {
+                init.bss
+                    && built
+                        .module_data
+                        .iter()
+                        .any(|&(address, _)| address == init.address)
+            })
+            .map(|init| (init.address, init.bytes.len() as u32))
+            .collect();
+        let block_count = built.data("_fx_blk")?;
         let request = Request {
             return_sw: RETURN_SW,
             breaks: vec![STOCK_BP],
@@ -182,15 +195,15 @@ impl FxRig {
         let mut rig = Self {
             session,
             desc: desc_words,
-            state,
-            state_read_words,
             scratch,
             master_entry,
-            send_entry,
             registers,
             allowed,
+            reserved,
+            block_count,
             nearby,
             faults: 0,
+            control: RowControl::default(),
         };
         rig.set_params(params)?;
         Ok(rig)
@@ -198,10 +211,6 @@ impl FxRig {
 
     pub(crate) fn desc(&self) -> [u32; 6] {
         self.desc
-    }
-
-    pub(crate) fn state_bytes(&self) -> u32 {
-        self.desc[3]
     }
 
     pub(crate) fn set_params(&mut self, params: &[f32]) -> Result<(), String> {
@@ -245,10 +254,21 @@ impl FxRig {
         }
     }
 
-    /// The row's control word: bit `j` of MASK makes knob `j` stepped (`services/fx/dks/dsp/fx-smooth.inc`).
-    pub(crate) fn set_stepped(&mut self, mask: u32) -> Result<(), String> {
+    /// Bit `j` of MASK makes knob `j` stepped: the module gets each of its values at once.
+    pub(crate) fn set_stepped(&mut self, mask: u8) -> Result<(), String> {
+        self.control.set_stepped(mask);
+        self.write_control()
+    }
+
+    /// The next block takes every knob word and MIX as written, as after a new kit.
+    pub(crate) fn jump(&mut self) -> Result<(), String> {
+        self.control.jump();
+        self.write_control()
+    }
+
+    fn write_control(&mut self) -> Result<(), String> {
         self.session
-            .ops(&[Op::Poke(vec![(nw(TABLE) + CONTROL, mask)])])?;
+            .ops(&[Op::Poke(vec![(nw(TABLE) + CONTROL, self.control.word())])])?;
         Ok(())
     }
 
@@ -258,59 +278,47 @@ impl FxRig {
         Ok(())
     }
 
-    pub(crate) fn set_send_amount(&mut self, amount: u8) -> Result<(), String> {
-        if amount > 127 {
-            return Err("send amount must be between 0 and 127".into());
-        }
-        let mut pokes = vec![
-            (nw(TABLE) + ROUTE, 1),
-            (
-                nw(TABLE) + AMT0 + SEND_TRACK / 4,
-                u32::from(amount) << (8 * (SEND_TRACK % 4)),
-            ),
-        ];
-        for word in 0..TRACKS / 2 {
-            let slot = 2 * word;
-            pokes.push((nw(FX_SLOTMAP) + word, slot | ((slot + 1) << 16)));
-        }
+    /// Fill the reserved memory of the module with seeded words, as an earlier module can leave it.
+    pub(crate) fn fill_reserved(&mut self, seed: u64) -> Result<(), String> {
+        let mut rng = PyRandom::new(seed);
+        let pokes = self
+            .reserved
+            .iter()
+            .flat_map(|&(address, bytes)| (0..bytes / 4).map(move |i| nw(address) + i))
+            .map(|word| (word, rng.rand_below(1 << 31)))
+            .collect();
         self.session.ops(&[Op::Poke(pokes)])?;
         Ok(())
     }
 
-    pub(crate) fn fill_state(&mut self, value: u32) -> Result<(), String> {
-        let mut pokes = Vec::new();
-        fill(&mut pokes, self.state, self.state_bytes() / 4, value);
-        self.session.ops(&[Op::Poke(pokes)])?;
+    /// Set the blocks that the chain counted before the next block. The count goes on from there.
+    pub(crate) fn set_blocks_before(&mut self, blocks: u32) -> Result<(), String> {
+        self.session
+            .ops(&[Op::Poke(vec![(nw(self.block_count), blocks)])])?;
         Ok(())
     }
 
-    pub(crate) fn block(
-        &mut self,
-        input: &[f32; 64],
-        send: Option<&[f32; 64]>,
-        read_state: bool,
-    ) -> Result<FxBlock, String> {
+    /// Switch the effect off and on again. Returns the block that fades it out. The next block is a start: the adapter
+    /// clears the declared state. The block count goes on.
+    pub(crate) fn switch_off_and_on(&mut self, input: &[f32; 64]) -> Result<FxBlock, String> {
+        self.set_enabled(false)?;
+        let block = self.block(input)?;
+        self.set_enabled(true)?;
+        Ok(block)
+    }
+
+    pub(crate) fn block(&mut self, input: &[f32; 64]) -> Result<FxBlock, String> {
         let mut pokes = Vec::new();
         write_block(&mut pokes, FX_MASTER, input);
-        let pc = if let Some(send) = send {
-            write_block(&mut pokes, FX_TRACKBUS + SEND_TRACK * BLOCK_WORDS * 4, send);
-            fill(&mut pokes, FX_RETURN, BLOCK_WORDS, 0);
-            self.send_entry
-        } else {
-            self.master_entry
-        };
         pokes.extend([(nw(STACK) - 1, RETURN_SW - 1), (nw(STACK), 0x2000_0ff0)]);
-        let mut reads = vec![
+        let reads = vec![
             (nw(FX_MASTER), BLOCK_WORDS),
             (nw(FX_RETURN), BLOCK_WORDS),
             (nw(self.scratch), BLOCK_WORDS),
             (nw(TABLE) + NFAULT, 1),
         ];
-        if read_state {
-            reads.push((nw(self.state), self.state_read_words));
-        }
         let call = Call {
-            pc,
+            pc: self.master_entry,
             regs: self
                 .registers
                 .iter()
@@ -332,18 +340,15 @@ impl FxRig {
             read_specials: Vec::new(),
         };
         let mut replies = self.session.ops(&[Op::Poke(pokes), Op::Call(call)])?;
-        let mut result = replies.pop().ok_or("the FX rig returned no block result")?;
+        let result = replies.pop().ok_or("the FX rig returned no block result")?;
         let faults = result.reads[3][0].unwrap_or(0);
         let implicit_failure = self.failure(&result, faults)?;
         self.faults = faults;
-        let state = if read_state { result.reads.pop() } else { None };
         Ok(FxBlock {
             master: read_block(&result.reads[0]),
-            ret: read_block(&result.reads[1]),
             scratch: read_block(&result.reads[2]),
             instructions: result.instructions,
             implicit_failure,
-            state,
         })
     }
 
@@ -378,7 +383,7 @@ impl FxRig {
         let stores = self.foreign_stores(&result.stores);
         if !stores.is_empty() {
             return Ok(Some(format!(
-                "the module wrote memory it does not own ({})",
+                "the module wrote memory it does not own ({}); an effect writes only its output block, the state it declares (state_bytes), its stack and its own data: declare a larger state_bytes or keep the index inside",
                 stores.join("; ")
             )));
         }

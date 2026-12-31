@@ -92,18 +92,14 @@ Four steps, no judging which tests to run:
 
 1. **Iterating:** `mise run test:changed`. It runs the affected lint, type and format tasks and the changed projects' own quick tests and contract suites, leaving the other affected ones to CI (`mise run test` runs them all; a one-line pass, or the failures), and prints the merge gate's primary-device command (only under 10 runs; preflighted, not run). Fix what it reports. Its `rig preflight` line must show 0 problems. Its `integration` line names the affected integration tests it did not run (information); run its command at a milestone.
 2. **Named device runs:** while the code changes, run at most 9 named device tests. A by-eye `dk:dev` check is no proof.
-3. **Device gate:** finish the code, merge main, push, green CI; then `mise run test:all` once ([testing](docs/TESTING.md) "A big device run"). After a failure rerun the failed tests, fix, then one last gate. Quote its selected line in the PR. `test:plan` runs nothing; `test:full` only when Em asks.
+3. **Device gate:** finish the code, merge main, push, green CI; then `mise run test:all` once. It needs that green CI and runs only what CI did not: device runs, builds and the tests CI cannot run ([testing](docs/TESTING.md) "What test:all leaves to CI"). After a failure rerun the failed tests, fix, then one last gate. Quote its selected line in the PR. `test:plan` runs nothing; `test:full` only when Em asks.
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
-   `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
-   moved since the gate, merge `origin/main` into the branch and, in the lane that ran the gate, run `node tools/nx/gate.mjs --tier merge --explain --reprove-from`
-   (the option takes the newest passed device gate that is an ancestor of HEAD,
-   or `--reprove-from <commit>` for one named commit that has a passed gate record, never the PR's merge base): its `cache rerun` lines are the device tasks to re-prove, the `cache hit` and `reproved by the gate` lines need nothing ([testing](docs/TESTING.md) "Merge queue"
-   step 4). What decides is the task's Nx key as the gate computes it: the task's own inputs, the production inputs of the projects it
-   depends on, and the bytes of the outputs of the tasks it depends on (images, objects, daemons, patchkit). So a source change in a crate
-   that every image build reads (patchkit, dkcontrols) re-keys every device task. A lane with a cold cache, or without the builds, lists
-   every task as rerun;
-   CI runs firmware-free integration tests; after merging main, run what it doesn't and your change reaches, per `test:changed`'s `integration` line. Before merging a change to a shared interface
+   `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. When main
+   moved since a passed device gate, the passed tests count: merge `origin/main` into the branch, and CI and the merge queue check the
+   result. Run device tests again only when the merge had conflicts; CI runs firmware-free
+   integration tests; after merging main, run what it doesn't and your change reaches, per `test:changed`'s `integration` line
+   ([testing](docs/TESTING.md) "Merge queue"). Before merging a change to a shared interface
    (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
    tell the other sessions. Design: [merge workflow](docs/plans/merge-workflow.md).
 

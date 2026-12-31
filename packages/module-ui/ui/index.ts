@@ -14,4 +14,5 @@ export { default as SettingsSubhead } from './SettingsSubhead.tsx';
 export { default as Slider, type SliderProps } from './Slider.tsx';
 export { default as StatusChip, type ChipTone } from './StatusChip.tsx';
 export { default as Switch, type SwitchProps } from './Switch.tsx';
+export { default as Tabs, type Tab, type TabsProps } from './Tabs.tsx';
 export { default as TextInput, type TextInputProps } from './TextInput.tsx';

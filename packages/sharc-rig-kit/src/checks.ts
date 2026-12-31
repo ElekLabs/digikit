@@ -113,7 +113,11 @@ export function fxBlockFailure(
   if (b.ctxBad.length || b.regsBad.length)
     return `${where}: registers ${[...b.ctxBad, ...b.regsBad].join(',')} did not come back as they went in`;
   const stray = foreign();
-  if (stray.length) return `${where}: the module wrote memory it does not own (${stray.join('; ')})`;
+  if (stray.length)
+    return (
+      `${where}: the module wrote memory it does not own (${stray.join('; ')}); an effect writes only its output block, ` +
+      'the state it declares (state_bytes), its stack and its own data: declare a larger state_bytes or keep the index inside'
+    );
   const bad = firstBad(b.master, (x) => !Number.isFinite(x) || Math.abs(x) > LEVEL_BOUND);
   if (bad !== undefined) return `${where}: master sample ${bad} is ${pyRepr(b.master[bad]!)} after the hook`;
   return null;

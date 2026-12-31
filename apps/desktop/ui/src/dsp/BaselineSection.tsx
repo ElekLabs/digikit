@@ -2,7 +2,7 @@ import { Show, createEffect, createSignal, on } from 'solid-js';
 import { Select } from '@digi/module-ui/ui';
 import ReportView from '@digi/workbench-core/ui/dsp-report/ReportView.tsx';
 import type { Outcome } from '@digi/workbench-core/ui/dsp-report/result.ts';
-import type { BaselineRuns, ExportFormat } from './baseline-runs';
+import { jobOf, type BaselineRuns, type ExportFormat } from './baseline-runs';
 
 /** The baseline of the chosen module: run, progress, export and the report. */
 export default function BaselineSection(props: {
@@ -25,7 +25,7 @@ export default function BaselineSection(props: {
   );
   const result = () => props.runs.result(props.module);
   const run = () => props.runs.run();
-  const running = () => run().phase === 'running';
+  const running = () => !!jobOf(run());
   const here = () => {
     const held = run();
     return held.phase !== 'idle' && held.module === props.module ? held : undefined;
@@ -81,16 +81,11 @@ export default function BaselineSection(props: {
       <Show when={props.refusal}>
         <p role="status">{props.refusal}</p>
       </Show>
-      <Show
-        when={(() => {
-          const held = run();
-          return held.phase === 'running' ? held : undefined;
-        })()}
-      >
+      <Show when={jobOf(run())}>
         {(held) => (
           <div class="dsp-baseline-progress" role="status">
             <span>
-              Running {held().module}
+              {{ declaring: 'Preparing', running: 'Running', cancelling: 'Cancelling' }[held().phase]} {held().module}
               <Show when={held().progress}>
                 {(step) => (
                   <>
@@ -101,7 +96,12 @@ export default function BaselineSection(props: {
               </Show>
             </span>
             <progress value={held().progress?.done ?? 0} max={Math.max(1, held().progress?.total ?? 1)} />
-            <button type="button" class="btn sm" disabled={held().cancelling} onClick={() => void props.runs.cancel()}>
+            <button
+              type="button"
+              class="btn sm"
+              disabled={held().phase === 'cancelling'}
+              onClick={() => void props.runs.cancel()}
+            >
               Cancel
             </button>
           </div>
@@ -136,10 +136,17 @@ export default function BaselineSection(props: {
                 </button>
               </p>
             </Show>
-            <Show when={shown.outdated}>
+            <Show when={shown.freshness.state === 'outdated'}>
               <p class="dsp-outdated" role="alert">
                 ! Outdated: the module changed after this run.
               </p>
+            </Show>
+            <Show when={shown.freshness.state === 'unknown' && shown.freshness.why}>
+              {(why) => (
+                <p class="dsp-outdated" role="alert">
+                  ! Cannot compare with the module: {why()}
+                </p>
+              )}
             </Show>
             <ReportView
               report={shown.report}

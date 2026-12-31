@@ -5,7 +5,12 @@ use sharc_native::GenCore;
 use super::{Drive, Kind, Knob, Stimulus, Subject};
 use crate::{
     QualityModule,
-    machine::{MachineRig, placement::MachineBuild, sine_sample, spec::MachineSpec},
+    machine::{
+        MachineRig,
+        placement::MachineBuild,
+        sine_sample,
+        spec::{MachineSpec, Voice},
+    },
     source::core,
 };
 
@@ -46,11 +51,14 @@ impl MachineSubject {
                     } else {
                         p.id.clone()
                     },
+                    short: None,
                     lo,
                     hi,
                     default: f64::from(p.default),
                     grid: 256.0,
                     stepped: Knob::chooses(p.latched_word.is_some(), lo, hi, 256.0),
+                    unit: 256.0,
+                    stock_tune: p.stock || p.voice_knob.is_some(),
                 }
             })
             .collect();
@@ -70,6 +78,14 @@ impl Subject for MachineSubject {
 
     fn knobs(&self) -> &[Knob] {
         &self.knobs
+    }
+
+    fn voice(&self) -> Option<Voice> {
+        Some(self.spec.layout.voice())
+    }
+
+    fn plays_samples(&self) -> bool {
+        self.spec.sample_records.is_some()
     }
 
     fn stimuli(&self) -> &[Stimulus] {

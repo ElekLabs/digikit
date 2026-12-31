@@ -1,5 +1,5 @@
 use std::{
-    fs, io,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -8,49 +8,6 @@ use patchkit_module::module::{LibrarySource, ModuleKind, library_with};
 use serde::Deserialize;
 use sharc_native::GenCore;
 use sharc_peer::dsp_core::core_for_device;
-
-pub(crate) const LISTENING_CONFIG: &str = "tests/listening.toml";
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-struct Listening {
-    rig_device: Option<String>,
-    #[serde(default)]
-    preview: Preview,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-#[serde(default)]
-pub(crate) struct Preview {
-    pub(crate) device: Option<String>,
-    pub(crate) scene: String,
-    pub(crate) repeat: u8,
-    pub(crate) params_f32: Vec<f32>,
-    pub(crate) send_amount: u8,
-    pub(crate) route: Route,
-}
-
-#[derive(Clone, Copy, Deserialize, Default, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Route {
-    #[default]
-    Send,
-    Master,
-}
-
-impl Default for Preview {
-    fn default() -> Self {
-        Self {
-            device: None,
-            scene: "send/percussion".into(),
-            repeat: 1,
-            params_f32: Vec::new(),
-            send_amount: 127,
-            route: Route::Send,
-        }
-    }
-}
 
 #[derive(Deserialize)]
 struct Builds {
@@ -82,6 +39,8 @@ struct GalleryEffect {
 pub(crate) struct KnobRange {
     #[serde(default)]
     pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) short: String,
     pub(crate) min: f32,
     pub(crate) max: f32,
     #[serde(default)]
@@ -91,7 +50,7 @@ pub(crate) struct KnobRange {
     pub(crate) stepped: bool,
 }
 
-/// Source module with an offline SHARC rig suite.
+/// A source module that the SHARC rig can load.
 pub struct QualityModule {
     root: PathBuf,
     dir: PathBuf,
@@ -101,13 +60,11 @@ pub struct QualityModule {
     kind: ModuleKind,
     prefix: String,
     devices: Vec<String>,
-    config: Listening,
-    listening_error: Option<String>,
     objects: Builds,
 }
 
 impl QualityModule {
-    /// Resolve a source module with authored rig cases in the module library.
+    /// The module in the library; `None` when it is not one that the rig loads.
     pub fn find(root: &Path, id: &str) -> Result<Option<Self>, String> {
         let library = library_with(root, &LibrarySource::default(), false, Some(&[]))
             .map_err(|e| e.to_string())?;
@@ -122,16 +79,6 @@ impl QualityModule {
             },
             ModuleKind::Machine if !module.manifest.machines.is_empty() => String::new(),
             _ => return Ok(None),
-        };
-        let config_path = module.dir.join(LISTENING_CONFIG);
-        let config = match fs::read_to_string(&config_path) {
-            Ok(raw) => toml::from_str(&raw).map_err(|e| format!("{}: {e}", config_path.display())),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Listening::default()),
-            Err(e) => Err(format!("{}: {e}", config_path.display())),
-        };
-        let (config, listening_error) = match config {
-            Ok(config) => (config, None),
-            Err(error) => (Listening::default(), Some(error)),
         };
         let registry = Registry::load().map_err(|e| e.to_string())?;
         let devices = rig_profiles(&registry)
@@ -149,8 +96,6 @@ impl QualityModule {
             version: module.manifest.module.version.clone(),
             kind,
             prefix,
-            config,
-            listening_error,
             devices,
             objects,
         }))
@@ -184,67 +129,11 @@ impl QualityModule {
         &self.devices
     }
 
-    pub(crate) fn check_core(&self) -> Result<(&str, &'static GenCore), String> {
-        self.first_core(self.config.rig_device.as_deref())
-    }
-
-    pub(crate) fn preview_core(&self) -> Result<(&str, &'static GenCore), String> {
-        if let Some(error) = &self.listening_error {
-            return Err(error.clone());
-        }
-        if let Some(device) = self.preview().device.as_deref() {
-            if !self.devices.iter().any(|candidate| candidate == device) {
-                return Err(format!("{} has no rig preview for {device}.", self.id));
-            }
-            return Ok((device, core(device)?));
-        }
-        self.first_core(None)
-    }
-
-    fn first_core<'a>(
-        &'a self,
-        preferred: Option<&'a str>,
-    ) -> Result<(&'a str, &'static GenCore), String> {
-        if let Some(device) = preferred {
-            if !self.devices.iter().any(|candidate| candidate == device) {
-                return Err(format!("{} has no rig profile for {device}.", self.id));
-            }
-        }
-        let devices = preferred.into_iter().chain(
-            self.devices
-                .iter()
-                .map(String::as_str)
-                .filter(|&d| Some(d) != preferred),
-        );
-        let mut errors = Vec::new();
-        for device in devices {
-            match core(device) {
-                Ok(core) => return Ok((device, core)),
-                Err(error) => errors.push(error),
-            }
-        }
-        if errors.is_empty() {
-            return Err(format!("{} has no supported rig profiles.", self.id));
-        }
-        Err(errors.join("\n"))
-    }
-
-    pub(crate) fn preview(&self) -> &Preview {
-        &self.config.preview
-    }
-
     pub(crate) fn process(&self) -> String {
         format!("_{}_process", self.prefix)
     }
     pub(crate) fn desc(&self) -> String {
         format!("_{}_desc", self.prefix)
-    }
-
-    pub(crate) fn preview_params(&self) -> Result<Vec<f32>, String> {
-        if !self.preview().params_f32.is_empty() {
-            return Ok(self.preview().params_f32.clone());
-        }
-        Ok(self.knobs()?.into_iter().map(|knob| knob.default).collect())
     }
 
     pub(crate) fn knob_ranges(&self) -> Result<Vec<[f32; 2]>, String> {
@@ -253,6 +142,13 @@ impl QualityModule {
             .into_iter()
             .map(|knob| [knob.min, knob.max])
             .collect())
+    }
+
+    /// Bit `j` for each knob `j` that is declared `DK_PARAM_STEPPED`.
+    pub(crate) fn stepped_mask(&self) -> Result<u8, String> {
+        Ok(crate::fx::stepped_mask(
+            self.knobs()?.iter().map(|knob| knob.stepped),
+        ))
     }
 
     pub(crate) fn knobs(&self) -> Result<Vec<KnobRange>, String> {
@@ -300,20 +196,6 @@ impl QualityModule {
             ));
         }
         Ok(sources)
-    }
-
-    pub(crate) fn case_files(&self) -> Result<Vec<PathBuf>, String> {
-        let dir = self.dir.join("tests/rig");
-        let entries = fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let mut files = Vec::new();
-        for entry in entries {
-            let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
-            if path.extension().is_some_and(|ext| ext == "toml") && path.is_file() {
-                files.push(path);
-            }
-        }
-        files.sort();
-        Ok(files)
     }
 }
 

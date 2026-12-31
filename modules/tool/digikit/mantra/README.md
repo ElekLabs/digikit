@@ -40,9 +40,10 @@ track. [TRK] and a trig key select another track.
   The dots at the right edge show the page. With one page, the keys go to the firmware.
 - A turned cell shows its value in place of its label, until the knob is still for 4 s.
 - Knobs have the stock feel (finding 201). A wide range turns like a stock 0 to 127 param.
-- The row of 16 steps is the page on the trig keys. A filled box plays; an outline rests. A bar
-  marks the current step. A track that is off or taken shows every step playing. With no known
-  length (sequencer busy, pattern change) there is no row.
+- The row of 16 steps is the page on the trig keys. A filled box plays: a trig that the generator
+  picks. An outline rests: a trig that it does not pick. A dot has no trig, or a muted one. A bar
+  marks the current step. A track that is off or taken shows every trig playing. With no known
+  length or trigs (sequencer busy, pattern change) there is no row.
 - While the transport is stopped, the row shows the first pass, which the next PLAY plays.
 - [PAGE] goes to the firmware, which moves the trig keys to the next pattern page.
 - [NO] closes the page. [YES] is not used.
@@ -64,13 +65,16 @@ as ordinary trigs, and you can unmute any of them by hand. The firmware has no u
 
 ### The Workbench page
 
-The page (`workbench/`) lists all voice tracks: switch, generator, the playing steps, and "Off",
+The page (`workbench/`) lists all voice tracks: switch, generator, the steps, and "Off",
 "Taken by another module" or "Generator missing". For the selected track it shows the settings and
 the next 8 passes ("Now", +1, +2, ...). Every control comes from the generator declaration that the
-device returns. A pass longer than a bar wraps at each bar.
+device returns. A pass longer than a bar wraps at each bar. A step is filled when it plays, an
+outline when its trig rests, and dark with no trig or a muted one. A track with no trigs to play says so.
 
-- The page asks for the state about four times a second while it is open and visible. It reads the
-  tracks and the preview again when the revision, the pass or the length changes.
+- The page asks for the state and the trigs about four times a second while it is open and visible.
+  It reads the tracks and the preview again when the revision, the pass or the length changes.
+- While the trigs of a track are unknown, the page shows none of its steps and says so. For an
+  older mantra on the device it asks for an update.
 - A preview with no length is not asked again until the track has a length. A failed request is
   asked again after a second.
 - A chosen generator shows no controls until the device returns its stored values.
@@ -78,6 +82,37 @@ device returns. A pass longer than a bar wraps at each bar.
 - The generators are read when the page opens, and again when the module is loaded again.
 
 Preview it with no device: `mise run wb:preview`, then Mantra in the sidebar.
+
+### The Script tab
+
+The page's second tab (`workbench/script-editor/`). You write a generator in the
+[generator language](../../../../packages/script-lang/README.md) and see which steps play. It
+needs no device.
+
+- In the desktop Workbench, the editor, the compiler and the wasm load when the tab first opens.
+  The one-file page bundle (the page in a `.dkmod`) holds them from the start.
+- "Example" puts a short script or wander in the editor. It asks first when you changed the text.
+- A script chooses which trigs play. It cannot add notes: the device drops a trig that the script
+  leaves out.
+- The preview has the track length, the params and a step sequencer. Click a step to add or remove
+  a trig. Play runs pass after pass at the tempo (40 to 300 BPM). It makes no sound.
+- A change of the script, a param, a trig or the length takes effect at the next pass while it
+  plays.
+- The page does not save the text and cannot send it to a device
+  ([plan](../../../../docs/plans/generator-language.md) step 4). The preview runs on the page's
+  thread, so a very large script or a high pass number can delay the page.
+
+| File | What it does |
+| --- | --- |
+| `ScriptEditor.tsx`, `code-view.ts` | the component and the CodeMirror 6 editor |
+| `examples.ts`, `ExampleChoice.tsx` | the example scripts (wander is the module's file) and their buttons |
+| `script-check.ts` | compiles the text 300 ms after typing stops |
+| `completions.ts`, `hover-help.ts` | help from the built-in table and `namesAt` |
+| `script-run.ts` | joins the interpreter, the passes and the playback |
+| `preview-passes.ts` | makes each pass from the one before on the wasm interpreter |
+| `playback.ts` | moves the position at the tempo |
+| `preview-settings.ts` | keeps the trigs, the length, the tempo and the params |
+| `shown-steps.ts` | the state of each step: plays, rests or empty |
 
 ## Timing
 
@@ -167,9 +202,9 @@ The folders of `src/c/`. The includes between them go one way:
 
 `workbench/` (in the module folder) is the Workbench page.
 
-The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState` and `Preview`;
-[`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest replies are 167,
-512, 706, 94, 652 and 654 bytes. `SetTrack` is safe to repeat.
+The queries are `GetGenerator`, `GetParam`, `GetTracks`, `SetTrack`, `GetState`, `Preview` and
+`GetTrigs`; [`workbench/mantra.proto`](workbench/mantra.proto) describes each one. The largest
+replies are 167, 512, 706, 94, 652, 654 and 320 bytes. `SetTrack` is safe to repeat.
 
 ## Tests
 
@@ -186,6 +221,10 @@ pnpm nx:pilot run digikit/mantra:test-host-integration  # device page on dk_focu
 - Integration: the device page (`page/mantra_page_*-driver.c`), and spiral, gravity and wander on
   the wasm interpreter (`generator/generators-as-scripts.integration.test.ts`).
 - Workbench page: `mantra-store.page.test.ts` and `mantra.page.test.ts`.
+- Script tab: `script-completions.test.ts`, `script-diagnostics.test.ts`,
+  `script-preview-passes.test.ts`, `script-playback.test.ts` and `script-run.test.ts` (unit), `script-editor.page.test.ts`
+  (the editor with a fake interpreter), `script-preview.integration.test.ts` (the examples on the
+  real wasm).
 - Device: `wander.device.test.ts` (the script and Freeze), `freeze.device.test.ts`, and
   `rested-steps-silent.device.test.ts` (audio: rested steps are silent).
 

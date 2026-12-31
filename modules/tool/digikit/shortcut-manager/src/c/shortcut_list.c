@@ -72,24 +72,24 @@ void shortcut_list_module_row(const shortcut_list *l, uint32_t k, shortcuts_scre
     const uint32_t actions = shortcut_list_span(l, k, &first);
     for (uint32_t i = 0; i < actions; i++)
         marks |= l->entry[first + i].marks;
-    line_text name = line_text_make(out->name, sizeof out->name);
-    line_text keys = line_text_make(out->keys, sizeof out->keys);
+    dk_line_text name = dk_line_text_make(out->name, sizeof out->name);
+    dk_line_text keys = dk_line_text_make(out->keys, sizeof out->keys);
     out->mark = mark_of(marks & (DK_SHORTCUT_CLASH | DK_SHORTCUT_NO_ROOM));
     if (!actions)
         return;
-    line_text_add(&name, l->entry[first].module_name);
-    line_text_number(&keys, actions);
+    dk_line_text_add(&name, l->entry[first].module_name);
+    dk_line_text_number(&keys, actions);
 }
 
 void shortcut_list_action_row(const shortcut_list *l, uint32_t index, shortcuts_screen_row *out)
 {
-    line_text name = line_text_make(out->name, sizeof out->name);
-    line_text keys = line_text_make(out->keys, sizeof out->keys);
+    dk_line_text name = dk_line_text_make(out->name, sizeof out->name);
+    dk_line_text keys = dk_line_text_make(out->keys, sizeof out->keys);
     out->mark = DK_COLUMN_MARK_NONE;
     if (index >= l->count)
         return;
     const dk_shortcut_entry *e = &l->entry[index];
-    line_text_add(&name, e->label);
+    dk_line_text_add(&name, e->label);
     key_text_add(&keys, l->device, e->hold, e->press, e->press_count);
     out->mark = mark_of(e->marks);
 }

@@ -22,6 +22,11 @@ export class Scope {
     return undefined;
   }
 
+  /** All names that `lookup` finds, outer blocks first. */
+  visible(): Local[] {
+    return [...new Map(this.#blocks.flatMap((block) => [...block])).values()];
+  }
+
   /** A loop counter needs two registers: the counter and its limit. */
   declare(name: string, ty: Ty, mutable: boolean, width: number, at: Span): Local {
     const block = this.#blocks.at(-1)!;

@@ -17,7 +17,7 @@ export interface Reads {
 }
 
 export type CompileResult =
-  | { ok: true; bytes: Uint8Array; params: ParamDecl[]; reads: Reads; cost: number; diagnostics: Diagnostic[] }
+  | { ok: true; bytes: Uint8Array; params: readonly ParamDecl[]; reads: Reads; cost: number; diagnostics: Diagnostic[] }
   | { ok: false; diagnostics: Diagnostic[] };
 
 /** Compiles `tree` for tracks of at most `length` steps, with its worst case on them. */

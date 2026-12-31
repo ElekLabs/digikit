@@ -1,6 +1,6 @@
 [module]
 id = "core/services/midi"
-version = "0.1.0"
+version = "0.2.0"
 name = "midi service"
 category = "core"
 role = "service"
@@ -19,6 +19,12 @@ conflicts = []
 pools = "none"
 pools_reason = "modules claim nothing: the 64 mapping slots are the user's, not a module's"
 
+# The key routine of LEARN takes one row of the shared platform table `key_subscribers` of core/input when the service starts (`table_hold_free`); the table clears the
+# row when the service stops.
+[[service.uses]]
+table = "key_subscribers"
+rows = 1
+
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
@@ -29,6 +35,11 @@ pools_reason = "modules claim nothing: the 64 mapping slots are the user's, not 
 # The CC entry of the MIDI task's status table (finding 249): the service writes the address of its leaf when it loads and the stock word goes back before `stop`.
 [[patch]]
 name = "cf.midi.hook.cc_word"
+
+# The key ids of the data knobs' push and of NO and the LED id of NO, from the device files.
+[[gen]]
+kind = "rust-midi-panel"
+path = "src/device/tables.rs"
 
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/midi`): the file is `midi.dks`.
 [[object]]
@@ -44,3 +55,9 @@ midi_project = "cf.project.fn.singleton"
 midi_object_of = "cf.param.fn.object_of"
 midi_receive_sound = "cf.param.fn.receive_sound"
 midi_receive_fx = "cf.param.fn.receive_fx"
+# LEARN: the Brain (its view stack), the track of a parameter page and the pulse of one LED.
+midi_brain = "cf.view.fn.brain.instance"
+midi_cover_vptr = "cf.view.site.help_bubble_view.vptr"
+midi_page_vptr = "cf.view.site.parameter_page_view.vptr"
+midi_view_track = "cf.page.fn.view_track"
+midi_led_pulse = "cf.view.fn.led_pulse"

@@ -71,6 +71,11 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'patchkit bins and tests/*.rs (read firmware only when run, not listed)',
   },
+  'rust-tests-stock': {
+    level: 'integration',
+    gate: 'part',
+    note: 'the tests/stock_*.rs of a crate alone: what level `all` runs of rust-tests-integration when CI ran the rest',
+  },
   // e2e: firmware in the emulator
   'test-device': { level: 'e2e', note: 'parent of the per-file device runs' },
   'test-device-full': { level: 'e2e', gate: 'full', note: 'tier:full device tests' },
@@ -107,11 +112,6 @@ export const TARGET_LEVELS = {
     gate: 'check',
     reason: 'check of the test-source pattern file (a static check run through lint), not a test',
   },
-  'vitest-host': {
-    level: 'unknown',
-    gate: 'check',
-    reason: 'check that vitest.host/*.json and the targets agree (a dependency of lint), not a test',
-  },
   'ports-test': {
     level: 'unknown',
     gate: 'build',
@@ -126,6 +126,7 @@ export const GATE_REASONS = {
   toolchain: 'needs a toolchain built from source; nothing runs it automatically',
   check: 'a static check reached through lint',
   build: 'a build another target depends on',
+  part: 'a part of another target, which the gate names where only that part is needed',
 };
 
 /** Target families by pattern, first match wins (after TARGET_LEVELS). */
@@ -201,6 +202,7 @@ export const levelOfTarget = (project, target, tags = []) => {
 export const VITEST_PROJECTS = {
   // host config
   'sharc-rig-kit-integration': 'test-host-integration',
+  'dsp-test-integration': 'test-host-integration',
   'dkglyph-integration': 'test-host-integration',
   'workbench-core-integration': 'test-host-integration',
   'regression-host-integration': 'test-host-integration',
