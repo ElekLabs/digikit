@@ -3,6 +3,7 @@
 use crate::hooks::dk_midi_key;
 use dkrt_svc_midi::control_word::ControlWord;
 use dkrt_svc_midi::mappings::Mappings;
+use dkrt_svc_midi::source::Sources;
 use dkrt_svc_midi::stock_call::{Firmware, Set, StockCall};
 use dkrt_svc_midi::{Host, StockRow};
 use dkrt_svc_rows::rows_info;
@@ -16,6 +17,7 @@ use dkrt_svc_rt::ImportCore;
 pub static MAPPINGS: Mappings = Mappings::new();
 pub static CALLS: StockCall = StockCall::new();
 pub static WORD: ControlWord = ControlWord::new();
+pub static SOURCES: Sources = Sources::new();
 
 #[derive(Default)]
 pub struct Fw;

@@ -3,6 +3,7 @@
  * file. Every verb is safe to repeat. */
 #ifndef MIDI_MAPPING_PAGE_H
 #define MIDI_MAPPING_PAGE_H
+#include "action_picker.h"
 #include "group_filter.h"
 #include "mapping_menu.h"
 #include "mapping_refusal.h"
@@ -11,7 +12,10 @@ typedef struct mapping_page_effects {
     mapping_source source;
     int32_t (*remove)(const dk_midi_row *seen); /* dk_midi_delete */
     int32_t (*learn)(void);                     /* starts LEARN: 0 or a negative status */
-    uint32_t (*blocks)(void);                   /* dk_time_blocks */
+    action_source actions;
+    /* starts LEARN for the action `id`, which the header names `label`: 0 or a negative status */
+    int32_t (*learn_action)(dk_param_id id, const char *label);
+    uint32_t (*blocks)(void); /* dk_time_blocks */
 } mapping_page_effects;
 
 typedef enum mapping_page_answer {
@@ -31,6 +35,8 @@ typedef struct mapping_page {
     dk_component rows_list;
     mapping_menu menu;
     group_filter filter;
+    action_list actions;
+    action_picker picker;
     dk_midi_row
         target; /* the row that a DELETE in progress means: taken at the press or when the menu opens */
     uint8_t has_target;

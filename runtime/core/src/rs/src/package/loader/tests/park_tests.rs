@@ -73,7 +73,7 @@ fn site(l: &Fake) -> Vec<u8> {
 
 #[test]
 fn at_run_time_a_task_hook_goes_in_only_while_the_tasks_wait_and_comes_out_the_same_way() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, svc, _) = started(0, &task_names());
         found_at(&mut l, 1);
@@ -110,7 +110,7 @@ fn at_run_time_a_task_hook_goes_in_only_while_the_tasks_wait_and_comes_out_the_s
 
 #[test]
 fn at_the_boot_the_same_hook_goes_in_while_no_task_has_run() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, svc, _) = started(0, &task_names());
         found_at(&mut l, 1);
@@ -131,7 +131,7 @@ fn at_the_boot_the_same_hook_goes_in_while_no_task_has_run() {
 
 #[test]
 fn a_ui_hook_never_waits_for_a_task() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let flags = dkheader::CTX_UI << dkheader::FLAG_CTX_SHIFT;
         let (mut l, svc, _) = started(flags, &task_names());
@@ -207,7 +207,7 @@ fn the_facts_come_from_the_port_file_a_task_the_firmware_lacks_is_left_out_and_a
 
 #[test]
 fn a_run_time_task_site_with_no_task_facts_is_e_import_and_the_load_names_the_cause() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // a port file of an older build: the site is listed, the task names are not
         let (mut l, svc, _) = started(0, &[]);

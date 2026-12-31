@@ -92,13 +92,14 @@ static void the_menu_and_delete(void)
 {
     sample();
     tap(DK_KEY_RIGHT);
-    menu_is(2, "LEARN");
+    menu_is(3, "LEARN KNOB");
     assert(tap(DK_KEY_NO) == MAPPING_PAGE_TAKEN && !page.menu.open);
     tap(DK_KEY_RIGHT);
     tap(DK_KEY_LEFT);
     assert(!page.menu.open && !page.filter.open);
     /* DELETE deletes the mapping under the cursor */
     tap(DK_KEY_RIGHT);
+    tap(DK_KEY_DOWN);
     tap(DK_KEY_DOWN);
     tap(DK_KEY_YES);
     assert(!page.menu.open && midi_fake.deletes == 1 && !midi_fake.used[0] && page.slot == 1);
@@ -139,7 +140,7 @@ static void an_empty_list(void)
     tap_with(DK_KEY_NO, DK_INPUT_FLAG_FUNC);
     assert(!midi_fake.deletes);
     tap(DK_KEY_RIGHT);
-    menu_is(1, "LEARN");
+    menu_is(2, "LEARN KNOB");
     tap(DK_KEY_NO);
     assert(tap(DK_KEY_NO) == MAPPING_PAGE_CLOSE);
 }
@@ -152,8 +153,8 @@ static void the_filter(void)
     /* ALL, TRACK 1, TRACK 2, FX; the cursor on ALL, the group that shows */
     assert(page.filter.open && page.filter.count == 4);
     char first[MAPPING_TEXT_BYTES], last[MAPPING_TEXT_BYTES];
-    group_filter_text(&page.filter, 0, first);
-    group_filter_text(&page.filter, 3, last);
+    group_filter_text(&page.filter, 0, &page.actions, first);
+    group_filter_text(&page.filter, 3, &page.actions, last);
     assert(!strcmp(first, "ALL") && !strcmp(last, "FX"));
     tap(DK_KEY_DOWN);
     tap(DK_KEY_DOWN);
@@ -191,6 +192,7 @@ static void delete_names_the_row_that_the_user_chose(void)
     sample();
     tap(DK_KEY_RIGHT);
     tap(DK_KEY_DOWN);
+    tap(DK_KEY_DOWN);
     midi_fake_remove(0);
     mapping_page_poll(&page);
     assert(!page.menu.open);
@@ -199,6 +201,7 @@ static void delete_names_the_row_that_the_user_chose(void)
     /* a change that no tick saw closes it before the key reaches it */
     sample();
     tap(DK_KEY_RIGHT);
+    tap(DK_KEY_DOWN);
     tap(DK_KEY_DOWN);
     midi_fake_stock(0, FAKE_PAN, 74, 0, 0);
     tap(DK_KEY_YES);
@@ -236,7 +239,7 @@ static void the_filter_follows_the_list(void)
         midi_fake_remove(slot);
     mapping_page_poll(&page);
     assert(page.filter.open && group_filter_group(&page.filter) == MAPPING_ALL_GROUPS);
-    group_filter_text(&page.filter, 1, text);
+    group_filter_text(&page.filter, 1, &page.actions, text);
     assert(!strcmp(text, "TRACK 6"));
     /* one group left: nothing to narrow */
     midi_fake_remove(7);
@@ -270,8 +273,35 @@ static void the_hint_shows_after_a_moment(void)
     assert(!mapping_page_hints(&page));
 }
 
+/* LEARN ACTION: the list of actions; YES starts LEARN for the action under the cursor, NO leaves it */
+static void learn_of_an_action(void)
+{
+    midi_fake_empty();
+    midi_fake_sample_actions();
+    open_page();
+    tap(DK_KEY_RIGHT);
+    tap(DK_KEY_DOWN);
+    assert(tap(DK_KEY_YES) == MAPPING_PAGE_TAKEN && page.picker.open && !midi_fake.starts);
+    assert(tap(DK_KEY_NO) == MAPPING_PAGE_TAKEN && !page.picker.open);
+    tap(DK_KEY_RIGHT);
+    tap(DK_KEY_DOWN);
+    tap(DK_KEY_YES);
+    /* past the heading of the next module */
+    tap(DK_KEY_DOWN);
+    tap(DK_KEY_DOWN);
+    dk_detail_list_view view = action_picker_view(&page.picker);
+    assert(!strcmp(view.group, "TRACK MANAGER") && view.item_count == 3 && view.item_position == 2);
+    midi_fake.refuse = DK_E_BUSY;
+    assert(tap(DK_KEY_YES) == MAPPING_PAGE_TAKEN && page.picker.open &&
+           page.note == MAPPING_REFUSAL_BUSY);
+    midi_fake.refuse = 0;
+    assert(tap(DK_KEY_YES) == MAPPING_PAGE_LEARN && !page.picker.open);
+    assert(midi_fake.learned.module == 200 && midi_fake.learned.item == 1);
+}
+
 int main(void)
 {
+    learn_of_an_action();
     the_cursor_stays_on_its_mapping();
     the_menu_and_delete();
     learn_leaves_the_page();

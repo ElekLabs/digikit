@@ -18,7 +18,7 @@ pub(crate) fn host_module(rec: usize) -> &'static mut Module {
 
 #[test]
 fn an_entry_in_the_index_is_found_by_number_and_an_empty_slot_is_not() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock();
     unsafe {
         assert!(ModuleEntries::get(2).is_none());
         host_module(2).used = 1;
@@ -31,17 +31,20 @@ fn an_entry_in_the_index_is_found_by_number_and_an_empty_slot_is_not() {
 
 #[test]
 fn a_module_that_is_not_in_use_is_not_loaded() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock();
     unsafe {
         host_module(0).used = 0;
         assert!(ModuleEntries::get(0).is_some());
-        assert!(ModuleEntries::loaded(0).is_none(), "an image-less record is no loaded module");
+        assert!(
+            ModuleEntries::loaded(0).is_none(),
+            "an image-less record is no loaded module"
+        );
     }
 }
 
 #[test]
 fn a_module_that_was_just_unloaded_is_still_named_for_a_fault_record() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock();
     unsafe {
         let m = host_module(5);
         m.used = 0;
@@ -55,7 +58,7 @@ fn a_module_that_was_just_unloaded_is_still_named_for_a_fault_record() {
 
 #[test]
 fn an_entry_that_lost_its_magic_is_no_entry() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock();
     unsafe {
         host_module(3).used = 1;
         ModuleEntries::get(3).unwrap().clear_magic();
@@ -70,7 +73,7 @@ fn an_entry_that_lost_its_magic_is_no_entry() {
 
 #[test]
 fn the_menu_holds_are_read_from_the_entry() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock();
     unsafe {
         host_module(4);
         assert!(!ModuleEntries::menus_held(4));

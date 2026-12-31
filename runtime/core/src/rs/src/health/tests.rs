@@ -57,9 +57,7 @@ fn the_import_answers_not_found_without_core_health_and_leaves_out_alone() {
 /// One heap walk's figures reach the boot record, and a walk that finds the free lists corrupt keeps `HEALTH_HEAP_BAD` on every later report, light ones (no walk) included.
 #[test]
 fn a_bad_heap_walk_keeps_the_flag_on_the_light_reports_after_it() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {
@@ -95,9 +93,7 @@ fn a_bad_heap_walk_keeps_the_flag_on_the_light_reports_after_it() {
 /// The capacity report reads the heap sample the walks left in the boot record: any number of `dkrt_capacity` calls make no walk, and the HEAP row is the last sample.
 #[test]
 fn the_capacity_report_makes_no_heap_walk_and_shows_the_last_sample() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {
@@ -143,9 +139,7 @@ fn the_capacity_report_makes_no_heap_walk_and_shows_the_last_sample() {
 /// The boot's one walk fills the sample (the boot record's heap words), and a heap it finds corrupt is latched for every later report, walked or not.
 #[test]
 fn the_boot_walk_fills_the_sample_and_any_walk_sets_the_latch() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {
@@ -181,9 +175,7 @@ fn the_boot_walk_fills_the_sample_and_any_walk_sets_the_latch() {
 /// A display refresh walks at most twice a second (750 blocks of 1500 a second), counted from the latest walk of anyone, and always when there is no counter.
 #[test]
 fn a_display_refresh_walks_at_most_twice_a_second() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {

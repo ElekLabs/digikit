@@ -47,7 +47,7 @@ fn put_b(l: &mut Fake, arena: u32) {
 
 #[test]
 fn a_reload_that_needs_more_than_is_free_and_its_own_claim_is_refused_before_the_take_down() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -81,7 +81,7 @@ fn a_reload_that_needs_more_than_is_free_and_its_own_claim_is_refused_before_the
 
 #[test]
 fn a_reload_that_fits_only_with_its_own_claim_returned_is_accepted() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -102,7 +102,7 @@ fn a_reload_that_fits_only_with_its_own_claim_returned_is_accepted() {
 
 #[test]
 fn a_live_check_predicts_the_shortage_the_load_would_meet() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -147,7 +147,7 @@ fn a_live_check_predicts_the_shortage_the_load_would_meet() {
 /// table of module 0 is never replaced or judged, whether the check passes or refuses.
 #[test]
 fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tables_alone() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -173,7 +173,7 @@ fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tabl
 /// before anything is placed, and the same file fits when the claim leaves room for the scratch.
 #[test]
 fn a_live_check_counts_the_load_scratch_with_the_claim() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -238,7 +238,7 @@ fn a_live_check_counts_the_load_scratch_with_the_claim() {
 /// block and its header (a count of both as one block would leave one header more).
 #[test]
 fn a_live_check_counts_a_header_for_the_settle_block_and_one_for_the_scratch() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -274,7 +274,7 @@ fn a_live_check_counts_a_header_for_the_settle_block_and_one_for_the_scratch() {
 /// A reload that fits only without its scratch is refused by the fit, with the module, its blocks and its table as they were.
 #[test]
 fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);

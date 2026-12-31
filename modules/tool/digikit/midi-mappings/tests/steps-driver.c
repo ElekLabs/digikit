@@ -14,10 +14,12 @@ static learn_steps steps;
 static learn_screen header;
 static dk_midi_learn state;
 static int32_t track;
+static const char *action = "";
 
 static void shows(uint32_t at, int lights, const char *words, const dk_glyph *icon, uint32_t step)
 {
-    assert(learn_steps_show(&steps, &state, at, track, lights, &header) == LEARN_SHOWS_HEADER);
+    assert(learn_steps_show(&steps, &state, at, track, lights, action, &header) ==
+           LEARN_SHOWS_HEADER);
     assert(!strcmp(header.words, words) &&
            (icon ? header.icon && header.icon->w == icon->w &&
                        !memcmp(header.icon->frames, icon->frames, 9 * sizeof(uint32_t))
@@ -36,7 +38,7 @@ static void change(uint8_t stage, int32_t reason, uint8_t slot)
 int main(void)
 {
     learn_steps_reset(&steps);
-    assert(learn_steps_show(&steps, &state, 0, 0, 1, &header) == LEARN_SHOWS_NOTHING);
+    assert(learn_steps_show(&steps, &state, 0, 0, 1, "", &header) == LEARN_SHOWS_NOTHING);
 
     change(DK_MIDI_LEARN_KNOB, 0, DK_MIDI_NO_SLOT);
     shows(10, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
@@ -66,22 +68,49 @@ int main(void)
     change(DK_MIDI_LEARN_KNOB, 0, DK_MIDI_NO_SLOT);
     shows(50 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
     track = 3;
-    assert(learn_steps_show(&steps, &state, 51 * SECOND, track, 1, &header) == LEARN_SHOWS_PAGE);
-    assert(learn_steps_show(&steps, &state, 52 * SECOND - 1, track, 1, &header) ==
+    assert(learn_steps_show(&steps, &state, 51 * SECOND, track, 1, "", &header) ==
+           LEARN_SHOWS_PAGE);
+    assert(learn_steps_show(&steps, &state, 52 * SECOND - 1, track, 1, "", &header) ==
            LEARN_SHOWS_PAGE);
     shows(52 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
     /* a press during that second shows its step at once */
     track = 4;
-    assert(learn_steps_show(&steps, &state, 53 * SECOND, track, 1, &header) == LEARN_SHOWS_PAGE);
+    assert(learn_steps_show(&steps, &state, 53 * SECOND, track, 1, "", &header) ==
+           LEARN_SHOWS_PAGE);
     change(DK_MIDI_LEARN_CONTROL, 0, DK_MIDI_NO_SLOT);
     shows(53 * SECOND + 1, 1, "MOVE A CONTROL", &dk_screen_icon_move, 2);
+
+    /* another page shows its header too; a menu over the page, which has no mark, does not */
+    change(DK_MIDI_LEARN_KNOB, 0, DK_MIDI_NO_SLOT);
+    state.page = 3;
+    shows(55 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
+    state.page = 0;
+    shows(56 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
+    state.page = 3;
+    shows(57 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
+    state.page = 4;
+    assert(learn_steps_show(&steps, &state, 58 * SECOND, track, 1, "", &header) ==
+           LEARN_SHOWS_PAGE);
+    shows(59 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
 
     /* a project that went away: the save is refused and LEARN waits for the next knob */
     change(DK_MIDI_LEARN_KNOB, DK_E_SET_NO_PROJECT, DK_MIDI_NO_SLOT);
     shows(60 * SECOND, 1, "NO PROJECT", &dk_screen_icon_warn, 0);
     shows(62 * SECOND, 1, "PRESS A KNOB", &dk_screen_icon_press, 1);
 
+    /* LEARN for an action names it for a second, then asks for its control */
+    action = "NEXT MANTRA";
+    state.mapping.target = dk_midi_target(DK_MIDI_ACTION, 0);
+    change(DK_MIDI_LEARN_CONTROL, 0, DK_MIDI_NO_SLOT);
+    shows(70 * SECOND, 1, "NEXT MANTRA", 0, 2);
+    shows(71 * SECOND, 1, "SEND A NOTE OR CC", &dk_screen_icon_move, 2);
+    state.mapping.number = 60;
+    state.mapping.source = dk_midi_source(DK_MIDI_NOTE, 0);
+    change(DK_MIDI_LEARN_KNOB, 0, 3);
+    shows(72 * SECOND, 1, "NOTE C5 SAVED", &dk_screen_icon_tick, 3);
+
     change(DK_MIDI_LEARN_OFF, 0, DK_MIDI_NO_SLOT);
-    assert(learn_steps_show(&steps, &state, 64 * SECOND, track, 1, &header) == LEARN_SHOWS_NOTHING);
+    assert(learn_steps_show(&steps, &state, 64 * SECOND, track, 1, "", &header) ==
+           LEARN_SHOWS_NOTHING);
     return 0;
 }

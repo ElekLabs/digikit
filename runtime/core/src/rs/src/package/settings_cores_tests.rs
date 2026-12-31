@@ -44,9 +44,7 @@ unsafe fn answers<C: CoreApi>(core: &C) -> Vec<String> {
 
 #[test]
 fn every_settings_call_answers_the_same_on_the_real_core_its_c_shape_and_the_fake() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     for project in [false, true] {
         unsafe {
             fake::setup(project);

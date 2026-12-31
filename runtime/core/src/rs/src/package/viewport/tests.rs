@@ -16,7 +16,7 @@ unsafe extern "C" fn sink(e: *const dlog::Ev) {
 
 #[test]
 fn a_page_that_draws_with_a_bad_state_every_pass_logs_each_cause_once() {
-    let _g = LOCK.lock_with_package().unwrap();
+    let _g = LOCK.lock_with_package();
     unsafe {
         dlog::test_reset_sinks();
         SAID.get().set(ViewportFaults::new());

@@ -16,7 +16,8 @@ typedef enum mapping_refusal {
     MAPPING_REFUSAL_UPDATE_DIGIKIT = 8,
     MAPPING_REFUSAL_NOT_SAVED = 9,
     MAPPING_REFUSAL_CHANGED = 10, /* the slot holds a different mapping now */
-    MAPPING_REFUSAL_EXISTS = 11   /* another mapping has the control and knob */
+    MAPPING_REFUSAL_EXISTS = 11,  /* another mapping has the control and knob */
+    MAPPING_REFUSAL_SOURCE = 12   /* no mapping can have this control */
 } mapping_refusal;
 
 /* The reason of a status; MAPPING_REFUSAL_NONE for 0 and above. */

@@ -1,6 +1,6 @@
 use super::*;
 use crate::fake::FakeFirmware;
-use crate::midi::calls::stock_names;
+use crate::midi::bind::stock_names;
 use crate::stock_call::limits;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::profiles;

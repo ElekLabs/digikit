@@ -1,7 +1,8 @@
 //! The control change as the MIDI task brings it: the leaf of `hooks.s` and the function it calls.
-use crate::firmware::{Fw, CALLS, MAPPINGS, WORD};
+use crate::firmware::{Fw, CALLS, MAPPINGS, SOURCES, WORD};
 use crate::Owner;
 use core::ffi::c_void;
+use dkrt_svc_midi::receive::Receiver;
 use dkrt_svc_midi::stock_call::limits;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
@@ -13,31 +14,46 @@ core::arch::global_asm!(include_str!("hooks.s"));
 #[cfg(target_arch = "m68k")]
 extern "C" {
     fn midi_cc_leaf();
+    fn midi_note_on_leaf();
+    fn midi_note_off_leaf();
 }
 #[cfg(not(target_arch = "m68k"))]
-extern "C" fn midi_cc_leaf() {}
+mod host_leaves {
+    pub extern "C" fn midi_cc_leaf() {}
+    pub extern "C" fn midi_note_on_leaf() {}
+    pub extern "C" fn midi_note_off_leaf() {}
+}
+#[cfg(not(target_arch = "m68k"))]
+use host_leaves::*;
 
-/// The bytes of the patch: the address of the leaf.
+/// The bytes of each patch: the address of its leaf.
 pub fn leaf(_: &Owner) -> u32 {
     DevAddr::of_code(midi_cc_leaf as *const ()).get()
 }
 
-/// One control change in the MIDI task: not 0 when LEARN caught it or a mapping set a knob.
+pub fn note_on_leaf(_: &Owner) -> u32 {
+    DevAddr::of_code(midi_note_on_leaf as *const ()).get()
+}
+
+pub fn note_off_leaf(_: &Owner) -> u32 {
+    DevAddr::of_code(midi_note_off_leaf as *const ()).get()
+}
+
+/// One control change or note message in the MIDI task: not 0 when LEARN caught it or a mapping took it.
 ///
 /// # Safety
 /// `message` points at the three bytes of the message.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn midi_cc_take(message: *const [u8; 3]) -> u32 {
+pub unsafe extern "C" fn midi_take(message: *const [u8; 3]) -> u32 {
     // SAFETY: the dispatch gives the message
     let message = unsafe { *message };
-    // the control that LEARN waits for sets nothing
-    if WORD.catch(message) {
-        return 1;
-    }
-    let Some(limits) = limits(ImportCore.device_id()) else {
-        return 0;
+    let receiver = Receiver {
+        sources: &SOURCES,
+        word: &WORD,
+        mappings: &MAPPINGS,
+        calls: &CALLS,
     };
-    u32::from(CALLS.run(&MAPPINGS, message, &Fw, limits))
+    u32::from(receiver.receive(message, &Fw, limits(ImportCore.device_id())))
 }
 
 /// The words of the firmware's `KeyEvent` that the key routine reads: the key's id at +0xc and the flags at +0x10.

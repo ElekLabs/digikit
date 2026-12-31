@@ -17,7 +17,7 @@ fn directory() -> HostDir {
 /// static, and none of the core's. The package never marks the directory ready: that is the core's last step.
 #[test]
 fn the_package_entry_publishes_every_package_owned_id_with_the_address_of_its_static() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let map = AddressMap::new();
         let at = |p: *mut u8, len: usize| map.place(p, len);

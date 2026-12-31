@@ -12,7 +12,7 @@ const PACKAGE_AT: u32 = HEAP_AT + ARENA_SPAN + 4;
 fn the_package_claim_sets_the_length_the_capacity_report_reads_and_a_refusing_heap_sets_nothing() {
     let published = || unsafe { crate::boot::info().package_block_bytes };
     // the need rounded up to 16; nothing when the heap refuses
-    let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _lock = LOCK.lock_with_package();
     let heap = Ram::at(HEAP_AT, ARENA_SPAN + (1 << 19));
     heap.with(|| unsafe {
         crate::memory::test_claim::claim_heap(HEAP_AT + 4).unwrap();
@@ -29,7 +29,7 @@ fn the_package_claim_sets_the_length_the_capacity_report_reads_and_a_refusing_he
 /// A heap that refuses the arena at boot leaves the memory empty: `claim_for_device` reports the refusal (the boot then runs core-only, `boot::run`), and nothing is published.
 #[test]
 fn a_refused_arena_claim_at_boot_leaves_the_memory_empty() {
-    let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _lock = LOCK.lock_with_package();
     let heap = Ram::at(HEAP_AT, ARENA_SPAN + (1 << 19));
     heap.with(|| unsafe {
         crate::memory::test_claim::release();

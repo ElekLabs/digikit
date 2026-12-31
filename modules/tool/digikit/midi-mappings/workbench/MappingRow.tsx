@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import { Button, ErrorLine, Select, SettingRow, StatusChip, TextInput } from '@digi/module-ui/ui';
 import { State, type Mapping, type Record as SavedRecord } from './gen/midi_mappings_pb.js';
-import { channelOf, deleteFailure, sourceText, stateText, writeFailure } from './mapping-text';
+import { NOTE, NRPN, channelOf, deleteFailure, isAction, kindOf, sourceText, stateText, writeFailure } from './mapping-text';
 import type { MappingsService } from './midi-mappings-service';
 
 export interface MappingRowProps {
@@ -12,11 +12,16 @@ export interface MappingRowProps {
 }
 
 const CHANNELS = Array.from({ length: 16 }, (_, channel) => channel);
-const FIELDS = [
+const RANGE = [
   { name: 'from', label: 'From', max: 127 },
   { name: 'to', label: 'To', max: 127 },
-  { name: 'number', label: 'CC', max: 127 },
 ] as const;
+
+/** What the form changes: the range of a knob, and the number of the control as its kind has it. */
+const fieldsOf = (record: SavedRecord) => [
+  ...(isAction(record) ? [] : RANGE),
+  { name: 'number' as const, label: kindOf(record) === NRPN ? 'NRPN' : kindOf(record) === NOTE ? 'Note' : 'CC', max: kindOf(record) === NRPN ? 16383 : 127 },
+];
 
 /** One mapping: its knob, its source and range, what to know about it, and the form that changes it. */
 export default function MappingRow(props: MappingRowProps) {
@@ -31,7 +36,7 @@ export default function MappingRow(props: MappingRowProps) {
 
   const usable = () => props.mapping.state !== State.UNUSABLE;
   const name = () => props.mapping.name;
-  const valid = () => FIELDS.every(({ name: field, max }) => Number.isInteger(draft()![field]) && draft()![field] >= 0 && draft()![field] <= max);
+  const valid = () => fieldsOf(draft()!.seen).every(({ name: field, max }) => Number.isInteger(draft()![field]) && draft()![field] >= 0 && draft()![field] <= max);
 
   function edit() {
     const seen = props.mapping.record;
@@ -65,7 +70,8 @@ export default function MappingRow(props: MappingRowProps) {
           <>
             <Show when={usable()}>
               <span class="mm-line">
-                {sourceText(props.mapping.record)}, {props.mapping.record?.from} to {props.mapping.record?.to}
+                {sourceText(props.mapping.record)}
+                {isAction(props.mapping.record) ? '' : `, ${props.mapping.record?.from} to ${props.mapping.record?.to}`}
               </span>
             </Show>
           </>
@@ -98,7 +104,7 @@ export default function MappingRow(props: MappingRowProps) {
             save();
           }}
         >
-          <For each={FIELDS}>
+          <For each={fieldsOf(draft()!.seen)}>
             {(field) => (
               <label class="mm-field">
                 <span>{field.label}</span>

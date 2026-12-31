@@ -13,7 +13,7 @@ unsafe fn open_session(kind: u8, last: u32) {
 
 #[test]
 fn an_idle_session_expires_after_20_seconds_of_block_clock_and_not_before() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         open_session(SYSEX, 1000);
         TEST_NOW = 1000 + 20 * 1500 - 1;
@@ -31,7 +31,7 @@ fn an_idle_session_expires_after_20_seconds_of_block_clock_and_not_before() {
 
 #[test]
 fn a_session_is_not_dropped_while_the_store_lock_is_held() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         open_session(SDK, 0);
         TEST_NOW = 100_000;
@@ -46,7 +46,7 @@ fn a_session_is_not_dropped_while_the_store_lock_is_held() {
 
 #[test]
 fn the_idle_knob_overrides_the_default() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         open_session(SYSEX, 0);
         write_volatile(addr_of_mut!(DKRT_SESSION_IDLE), 10);
@@ -103,11 +103,38 @@ fn the_readback_accepts_the_card_bytes_and_refuses_a_flipped_bit_or_a_failed_rea
     unsafe {
         let p = buf.0.as_mut_ptr();
         for cap in [32768usize, 16384, 512] {
-            assert_eq!(readback(fake(&GOOD, None), 100, GOOD.len() as u32, p, cap, &want), OK, "cap {cap}");
+            assert_eq!(
+                readback(fake(&GOOD, None), 100, GOOD.len() as u32, p, cap, &want),
+                OK,
+                "cap {cap}"
+            );
         }
-        assert_eq!(readback(fake(&BAD, None), 100, GOOD.len() as u32, p, 32768, &want), E_HASH);
-        assert_eq!(readback(fake(&BAD_MID, None), 100, GOOD.len() as u32, p, 16384, &want), E_HASH);
-        assert_eq!(readback(fake(&GOOD, Some(150)), 100, GOOD.len() as u32, p, 32768, &want), E_READ);
+        assert_eq!(
+            readback(fake(&BAD, None), 100, GOOD.len() as u32, p, 32768, &want),
+            E_HASH
+        );
+        assert_eq!(
+            readback(
+                fake(&BAD_MID, None),
+                100,
+                GOOD.len() as u32,
+                p,
+                16384,
+                &want
+            ),
+            E_HASH
+        );
+        assert_eq!(
+            readback(
+                fake(&GOOD, Some(150)),
+                100,
+                GOOD.len() as u32,
+                p,
+                32768,
+                &want
+            ),
+            E_READ
+        );
         // a size in whole sectors, and one byte
         let w1 = hash32::slot({
             let mut h = Hash32::new();
@@ -117,10 +144,29 @@ fn the_readback_accepts_the_card_bytes_and_refuses_a_flipped_bit_or_a_failed_rea
         assert_eq!(readback(fake(&GOOD, None), 100, 1, p, 32768, &w1), OK);
         assert_eq!(readback(fake(&GOOD, None), 100, 1, p, 32768, &want), E_HASH);
         // two buffers (the hash of one piece overlaps the read of the next): the same slot, the same refusals, a bad read still returns
-        assert_eq!(readback_hash(fake(&GOOD, None), 100, GOOD.len() as u32, p, 16384, true), Ok(want));
-        assert_eq!(readback_hash(fake(&GOOD, None), 100, GOOD.len() as u32, p, 512, true), Ok(want));
-        assert_ne!(readback_hash(fake(&BAD_MID, None), 100, GOOD.len() as u32, p, 16384, true), Ok(want));
-        assert_eq!(readback_hash(fake(&GOOD, Some(150)), 100, GOOD.len() as u32, p, 16384, true), Err(E_READ));
+        assert_eq!(
+            readback_hash(fake(&GOOD, None), 100, GOOD.len() as u32, p, 16384, true),
+            Ok(want)
+        );
+        assert_eq!(
+            readback_hash(fake(&GOOD, None), 100, GOOD.len() as u32, p, 512, true),
+            Ok(want)
+        );
+        assert_ne!(
+            readback_hash(fake(&BAD_MID, None), 100, GOOD.len() as u32, p, 16384, true),
+            Ok(want)
+        );
+        assert_eq!(
+            readback_hash(
+                fake(&GOOD, Some(150)),
+                100,
+                GOOD.len() as u32,
+                p,
+                16384,
+                true
+            ),
+            Err(E_READ)
+        );
     }
 }
 
@@ -128,7 +174,12 @@ fn file_entry(path: &str, first: u32, size: u32) -> [u8; store::ENTRY] {
     let mut ent = [0u8; store::ENTRY];
     let mut p = [0u8; 160];
     p[..path.len()].copy_from_slice(path.as_bytes());
-    let e = Entry { first, size, kind: KIND_FILE, sha: [first as u8; 32] };
+    let e = Entry {
+        first,
+        size,
+        kind: KIND_FILE,
+        sha: [first as u8; 32],
+    };
     unsafe { store::encode_entry(p.as_ptr(), &e, ent.as_mut_ptr()) };
     ent
 }
@@ -148,7 +199,7 @@ fn cpath(s: &str) -> [u8; 32] {
 
 #[test]
 fn pending_files_keep_their_extents_out_and_count_for_their_owner() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         pend_clear();
         put("samples/a", 500, 1024, 3);
@@ -161,7 +212,11 @@ fn pending_files_keep_their_extents_out_and_count_for_their_owner() {
         ex[0] = (900, 4);
         let n = pend_extents(&mut ex, 1);
         let got = &ex[..n];
-        assert_eq!(got, &[(900, 4), (500, 2), (600, 1)], "the file without data has no extent");
+        assert_eq!(
+            got,
+            &[(900, 4), (500, 2), (600, 1)],
+            "the file without data has no extent"
+        );
         // a path is found by `pend_remove_path` and its slot closes
         let p = cpath("samples/b");
         assert!(pend_remove_path(p.as_ptr()));
@@ -174,7 +229,7 @@ fn pending_files_keep_their_extents_out_and_count_for_their_owner() {
 
 #[test]
 fn a_pending_replace_takes_the_slot_of_its_path() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         pend_clear();
         TEST_NOW = 10;
@@ -183,15 +238,20 @@ fn a_pending_replace_takes_the_slot_of_its_path() {
         assert_eq!(pend_add(3, 8, &file_entry("samples/a", 800, 1024)), OK);
         assert_eq!(pf().n, 2);
         let a = store::entry_of(pf().ent[1].as_ptr());
-        assert_eq!((a.first, a.size), (800, 1024), "the new file of the path is the pending one");
+        assert_eq!(
+            (a.first, a.size),
+            (800, 1024),
+            "the new file of the path is the pending one"
+        );
         assert_eq!((pf().job, pf().last), (8, 10));
         pend_clear();
     }
 }
 
 #[test]
-fn pending_files_are_due_when_the_owner_is_idle_for_a_second_or_its_job_ends_and_never_dropped_by_the_session_idle() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+fn pending_files_are_due_when_the_owner_is_idle_for_a_second_or_its_job_ends_and_never_dropped_by_the_session_idle(
+) {
+    let _g = LOCK.lock_with_package();
     unsafe {
         pend_clear();
         put("samples/a", 500, 512, 3);
@@ -200,7 +260,10 @@ fn pending_files_are_due_when_the_owner_is_idle_for_a_second_or_its_job_ends_and
         p.job = 7;
         p.posted = false;
         p.retrying = false;
-        assert!(!pend_due(p, 100 + PENDING_IDLE - 1), "999 ms after the last call");
+        assert!(
+            !pend_due(p, 100 + PENDING_IDLE - 1),
+            "999 ms after the last call"
+        );
         assert!(pend_due(p, 100 + PENDING_IDLE), "1 s");
         // the job ends: due at once
         end_job(9);
@@ -227,7 +290,7 @@ fn pending_files_are_due_when_the_owner_is_idle_for_a_second_or_its_job_ends_and
 
 #[test]
 fn a_module_that_goes_gets_its_pending_files_flushed() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         pend_clear();
         put("samples/a", 500, 512, 3);
@@ -243,20 +306,42 @@ fn a_module_that_goes_gets_its_pending_files_flushed() {
 
 #[test]
 fn a_deferred_create_commits_first_only_at_the_limits() {
-    assert!(!room_needed(0, 0, 100 * 1024 * 1024), "nothing pending: nothing to commit, whatever the size");
+    assert!(
+        !room_needed(0, 0, 100 * 1024 * 1024),
+        "nothing pending: nothing to commit, whatever the size"
+    );
     assert!(!room_needed(15, 1000, 1000));
     assert!(room_needed(16, 0, 1), "16 files pending");
-    assert!(!room_needed(3, PENDING_BYTES_MAX - 10, 10), "exactly 16 MiB is allowed");
-    assert!(room_needed(3, PENDING_BYTES_MAX - 10, 11), "this file would pass 16 MiB");
+    assert!(
+        !room_needed(3, PENDING_BYTES_MAX - 10, 10),
+        "exactly 16 MiB is allowed"
+    );
+    assert!(
+        room_needed(3, PENDING_BYTES_MAX - 10, 11),
+        "this file would pass 16 MiB"
+    );
 }
 
 #[test]
 fn free_bytes_leaves_room_for_the_pending_entries_and_their_data() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         pend_clear();
-        crate::store::TEST_LAYOUT.with(|c| c.set(Some(Layout { first: 100, sectors: 100_000 })));
-        let h = Hdr { count: 0, table_sectors: 0, table_first: 0, table_crc: 0, seq: 1, used: 1, area: 100_000 };
+        crate::store::TEST_LAYOUT.with(|c| {
+            c.set(Some(Layout {
+                first: 100,
+                sectors: 100_000,
+            }))
+        });
+        let h = Hdr {
+            count: 0,
+            table_sectors: 0,
+            table_first: 0,
+            table_crc: 0,
+            seq: 1,
+            used: 1,
+            area: 100_000,
+        };
         let none = free_bytes(&h);
         put("samples/a", 500, 1024, 3); // 2 sectors of data, one more table entry
         put("samples/b", 600, 512, 3);
@@ -271,13 +356,17 @@ fn free_bytes_leaves_room_for_the_pending_entries_and_their_data() {
 
 #[test]
 fn a_pending_path_is_found_without_being_removed() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         pend_clear();
         put("samples/a", 500, 512, 3);
         let p = cpath("samples/a");
         assert!(pend_has_path(p.as_ptr()));
-        assert_eq!(pf().n, 1, "looking does not drop it (delete drops only after its checks)");
+        assert_eq!(
+            pf().n,
+            1,
+            "looking does not drop it (delete drops only after its checks)"
+        );
         assert!(pend_remove_path(p.as_ptr()));
         assert!(!pend_has_path(p.as_ptr()));
         pend_clear();
@@ -286,7 +375,7 @@ fn a_pending_path_is_found_without_being_removed() {
 
 #[test]
 fn a_stale_or_foreign_handle_is_refused() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         open_session(SDK, 0);
         up().handle = 7;
@@ -300,7 +389,7 @@ fn a_stale_or_foreign_handle_is_refused() {
 
 #[test]
 fn a_write_and_a_close_with_a_stale_or_foreign_handle_are_refused_and_leave_the_session_open() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         open_session(SDK, 0);
         up().handle = 7;
