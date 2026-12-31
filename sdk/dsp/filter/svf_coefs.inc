@@ -1,9 +1,8 @@
 // digikit DSP kernels: from frequency and resonance to the coefficients of one TPT state-variable band (filter/svf.inc,
 // filter/rbank.inc). Compute only, so it also runs under SIMD, two bands at once.
 //
-// The level is part of a band's coefficients, because it follows from the resonance: ks = k times a level, k = 1 / Q. With
-// level 1 the gain at the centre is 1 for every Q. A bank of equally spaced bands takes level = 1 / S (DK_SVF_SPACED_GAIN), so
-// that the sum of its bands stays about 1 at a centre. S is in filter/svf_level.inc.
+// ks sets the output: the gain at the centre is ks / k, k = 1 / Q. So ks = k gives a gain of 1 for every Q. A bank that takes
+// its level on the input (filter/rbank.inc) uses ks = 1.
 // DK_SVF_COEFS(KA1, E1, A2D, KA2, A3D, G, K, KS, T1, T2, CR, CF)
 //   maths:         the record's coefficients from g, k and ks = k times the band's output gain (ks = k for unity peak gain):
 //                  d = 1 + g (g + k), a1 = 1 / d, a2d = 2 g a1, a3d = g a2d, ka1 = ks a1, ka2 = ka1 g, e1 = 2 a1 - 1

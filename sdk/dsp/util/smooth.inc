@@ -1,5 +1,5 @@
-// digikit DSP kernels: the knob smoother, one pole each block, with an exact arrival. The fx service smooths the knobs of every effect with it; a module uses
-// it for a value that it computes itself. The time is 22 ms, that of the knobs of the stock machines.
+// digikit DSP kernels: the knob smoother, one pole each block, with an exact arrival, for a value that a module computes
+// itself. DK_SMOOTH_A gives 22 ms, the time of the knobs of the stock machines; a module can give its own A.
 //
 // DK_SMOOTH_STEP(CUR, TGT, NEAR, A, K, D, M)
 //   maths:         cur = cur + a (tgt - cur), a = 1 - exp(-32 / (48000 * 0.022)). cur = tgt exactly when the rest is at most near, or when the step no longer

@@ -6,8 +6,12 @@
 //   in:    I1 = the coefficients, one record of DK_RBANK_PAIR_BYTES for each pair, 8-byte aligned;
 //          I2 = the state, DK_RBANK_STATE_BYTES for each pair, 8-byte aligned, zeroed for a new source;
 //          I3 = the block (read and written with SIMD off, so it can be in any data memory);
-//          R8 = the number of pairs, 1 or more.
-//   out:   block = the sum of the bands' outputs. A band with the coefficients of svf_coefs.inc has gain ks / k at its centre.
+//          R8 = the number of pairs, 1 or more;
+//          F9 = the level of the input, the same for every band.
+//   out:   block = the sum of the bands' outputs. A band with the coefficients of svf_coefs.inc has gain F9 ks / k at its
+//          centre.
+//   The level scales the input, before the state, so what rings in a band keeps its size when the level or the resonance
+//   changes. A level on the output would make a ringing band as loud as the new level at once.
 //   State far below 1e-18 is set to zero, so a silent input ends in silence (or, at low frequencies, stays below -240 dB)
 //   and no value comes near the denormal range.
 //
@@ -60,8 +64,8 @@ _dk_rbank:
     R1 = 0;
     LCNTR = DK_BLOCK, DO _dk_rbank_double_end UNTIL LCE;
         R3 = DM(I4, M6);
+        F3 = F3 * F9, DM(I5, M6) = R1;
         DM(I0, M6) = R3;
-        DM(I5, M6) = R1;
         DM(I0, M6) = R3;
 _dk_rbank_double_end: DM(I5, M6) = R1;
     M1 = R0;                           // the doubled input and the sums: the band loop uses every data register

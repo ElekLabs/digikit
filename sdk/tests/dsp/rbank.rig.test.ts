@@ -16,7 +16,7 @@ const BLOCK = 32;
 const RECORDS = 0x20080000;
 const STATE = 0x20080400;
 const FREQUENCIES = 0x20080800;
-const CELL = 0x20080c00; // blocks left, block pointer, pairs
+const CELL = 0x20080c00; // blocks left, block pointer, pairs, input level
 const AUDIO = 0x200c0000;
 const nw = (byte: number): number => byte / 4;
 const PAIRS = 4;
@@ -43,6 +43,7 @@ _h_run:
     R0 = DM(1, I4);
     I3 = R0;
     R8 = DM(2, I4);
+    F9 = DM(3, I4);
     I1 = ${RECORDS};
     I2 = ${STATE};
     CALL _dk_rbank;
@@ -92,10 +93,10 @@ function loadRecords(bands: readonly Band[]): void {
 const clear = (): void => poke(nw(STATE), Array<number>(STATE_WORDS).fill(0));
 
 /** `x` (whole blocks) through the bank in one call. */
-async function bank(x: ArrayLike<number>, pairs = PAIRS): Promise<number[]> {
+async function bank(x: ArrayLike<number>, pairs = PAIRS, level = 1): Promise<number[]> {
   const blocks = x.length / BLOCK;
   for (let i = 0; i < x.length; i++) rig.poke(nw(AUDIO) + i, f2w(x[i]!));
-  poke(nw(CELL), [blocks, AUDIO, pairs]);
+  poke(nw(CELL), [blocks, AUDIO, pairs, f2w(level)]);
   const res = await rig.call('_h_run', regs(), { reads: [[nw(AUDIO), x.length]], maxSteps: 2000 * blocks });
   expect(res.halt).toBe('breakpoint');
   return res.reads[0]!.map((w) => w2f(w ?? 0));
@@ -116,8 +117,9 @@ describe('sdk/dsp bank of bandpass bands on the rig', () => {
       const x = noise(7, 64 * BLOCK, 0.3);
       loadRecords(BANDS);
       clear();
-      const out = await bank(x, pairs);
-      const want = filtered(BANDS.slice(0, 2 * pairs), x);
+      const out = await bank(x, pairs, 0.5);
+      // at held coefficients a level on the input is a level on the output
+      const want = filtered(BANDS.slice(0, 2 * pairs), x).map((v) => 0.5 * v);
       expect(Math.max(...out.map((v, n) => Math.abs(v - want[n]!)))).toBeLessThan(5e-6);
     }
   });
@@ -139,17 +141,17 @@ describe('sdk/dsp bank of bandpass bands on the rig', () => {
     }
   }, 600_000);
 
-  it('makes the records of eight frequencies, one resonance and one level', async () => {
+  it('makes the records of eight frequencies and one resonance', async () => {
     const hz = [20, 55, 220, 880, 3520, 9000, 15000, 21600];
-    const k = 1 / 12;
-    const ks = k / 3;
+    const q = 12;
     hz.forEach((v, i) => rig.poke(nw(FREQUENCIES) + i, f2w(v / 48000)));
     poke(nw(RECORDS), Array<number>(RECORD_WORDS).fill(0));
-    const res = await rig.call('_h_coefs', regs({ R14: f2w(k), R15: f2w(ks) }));
+    const res = await rig.call('_h_coefs', regs({ R14: f2w(1 / q) }));
     expect(res.halt).toBe('breakpoint');
     const words = await floats(nw(RECORDS), RECORD_WORDS);
     hz.forEach((v, i) => {
-      const want = coefsOf({ hz: v, q: 12, gain: 1 / 3 });
+      // ks = 1: the gain at the centre is q
+      const want = coefsOf({ hz: v, q, gain: q });
       const at = 10 * (i >> 1) + (i & 1);
       [want.ka1, want.e1, want.a2d, want.ka2, want.a3d].forEach((w, word) =>
         expect(Math.abs(words[at + 2 * word]! - w), `band ${i}, word ${word}`).toBeLessThan(4e-6 * Math.max(1, Math.abs(w))),
@@ -158,18 +160,23 @@ describe('sdk/dsp bank of bandpass bands on the rig', () => {
   });
 
   it('takes the level of equally spaced bands: one over the gain they add up to', async () => {
-    for (const [spacing, q] of [
-      [0, 0.7],
-      [0, 50],
-      [0.3, 9],
-      [2, 0.7],
-      [2, 50],
+    for (const [bands, spacing, q] of [
+      [8, 0, 0.7],
+      [8, 0, 50],
+      [8, 0.3, 9],
+      [8, 2, 0.7],
+      [8, 2, 50],
+      [6, 0.3, 9],
+      [5, 0.3, 9],
+      [2, 0.3, 9],
     ] as const) {
       const u = 2 ** spacing;
-      const sum = [-3, -2, -1, 0, 1, 2, 3, 4].reduce((a, d) => a + 1 / Math.sqrt(1 + q * q * (u ** d - u ** -d) ** 2), 0);
-      const res = await rig.call('_h_level', regs({ R13: f2w(u), R14: f2w(1 / q) }), { readRegs: ['R15'] });
+      const middle = Math.floor((bands - 1) / 2);
+      let sum = 0;
+      for (let i = 0; i < bands; i++) sum += 1 / Math.sqrt(1 + q * q * (u ** (i - middle) - u ** (middle - i)) ** 2);
+      const res = await rig.call('_h_level', regs({ R8: bands, R13: f2w(u), R14: f2w(1 / q) }), { readRegs: ['R15'] });
       expect(res.halt).toBe('breakpoint');
-      expect(Math.abs(w2f(res.regs.R15! >>> 0) * q * sum - 1), `spacing ${spacing}, Q ${q}`).toBeLessThan(1e-5);
+      expect(Math.abs(w2f(res.regs.R15! >>> 0) * q * sum - 1), `${bands} bands, spacing ${spacing}, Q ${q}`).toBeLessThan(1e-5);
     }
   });
 });

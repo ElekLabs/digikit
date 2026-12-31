@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { filterCallFailure } from '../src/checks.ts';
 import type { FilterCall } from '../src/filter.ts';
+import { filterDescOf } from '../src/filter-desc.ts';
+import { DK_FILTER_MAGIC, DK_FILTER_V1 } from '../src/gen_filter_contract.ts';
 import { strayStores } from '../src/stores.ts';
 
 const good = (): FilterCall => ({
@@ -52,5 +54,20 @@ describe('the write set of a call', () => {
         [50, 0, 4],
       ]),
     ).toEqual([{ pc: 150, at: 0x1006, width: 4 }]);
+  });
+});
+
+describe('the descriptor of a filter', () => {
+  const words = [DK_FILTER_MAGIC, DK_FILTER_V1, 0, 64, 32, 1, 0];
+
+  it('reads each field from its word', () => {
+    expect(filterDescOf('_x_desc', words)).toMatchObject({ coef_bytes: 64, state_bytes: 32, max_call_depth: 1 });
+  });
+
+  it('refuses data that is no descriptor and a version it does not know', () => {
+    expect(() => filterDescOf('_x_desc', [0, ...words.slice(1)])).toThrow('_x_desc is no dk_filter_desc');
+    expect(() => filterDescOf('_x_desc', [DK_FILTER_MAGIC, DK_FILTER_V1 + 1])).toThrow(
+      `_x_desc follows version ${DK_FILTER_V1 + 1} of the filter contract; this rig knows version ${DK_FILTER_V1}.`,
+    );
   });
 });

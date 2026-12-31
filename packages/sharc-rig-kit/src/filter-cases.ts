@@ -47,9 +47,13 @@ class Checked {
     return c;
   }
 
+  async coef(voice: number, knobs: Knobs): Promise<void> {
+    this.check('coef', knobs, await this.rig.coef(voice, ...knobs));
+  }
+
   /** One block of one voice: `coef`, then `process` for each given channel. */
   async block(voice: number, knobs: Knobs, channels: readonly ArrayLike<number>[]): Promise<number[][]> {
-    this.check('coef', knobs, await this.rig.coef(voice, ...knobs));
+    await this.coef(voice, knobs);
     const out: number[][] = [];
     for (const [ch, x] of channels.entries())
       out.push(this.check('process', knobs, await this.rig.process(voice, ch, x)).samples);
@@ -126,6 +130,24 @@ export const FILTER_CASES: Record<string, (c: Checked) => Promise<void>> = {
     }
     same('left of a pair', both[0], left);
     same('right of a pair', both[1], right);
+  },
+  async 'a new note takes the knobs at once'(c) {
+    const next: Knobs = [0.9, 0.1, 1];
+    await c.coef(1, next);
+    await run(c, 'noise', 4, () => MID);
+    c.rig.noteOn(0);
+    await c.coef(0, next);
+    same('coefficients after a new note', (await c.rig.peek(0)).coef, (await c.rig.peek(1)).coef);
+  },
+  async 'a knob that is not a number or is infinite leaves no trace'(c) {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      await run(c, 'noise', 2, () => [bad, bad, bad]);
+      await run(c, 'noise', 2, () => MID);
+    }
+    // long enough for a smoother with the 22 ms of the stock knobs to arrive
+    for (let k = 0; k < 400; k++) await c.coef(0, MID);
+    await c.coef(1, MID);
+    same('coefficients after bad knobs', (await c.rig.peek(0)).coef, (await c.rig.peek(1)).coef);
   },
   async 'a cleared voice forgets what it played'(c) {
     const fresh = await run(c, 'impulse', 6, () => MID);

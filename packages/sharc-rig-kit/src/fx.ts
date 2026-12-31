@@ -14,6 +14,7 @@
  */
 import {
   CONTEXT_REGS,
+  registerMarks,
   RETURN_SW,
   SLOTS,
   SLOT_WORDS,
@@ -72,34 +73,12 @@ export const FX_ENTRY_SLOT = 2; // words of core/dsp-link's slot block (DK_SLOT_
 export const FX_SEND_SLOT = 3;
 
 /** Registers the stock function expects back (callee-saved, its arguments) and the markers they carry into the hook. */
-const MARKS: Record<string, number> = {};
-for (let n = 0; n < 16; n++) MARKS[`R${n}`] = 0x7000 + n;
-Object.assign(MARKS, {
-  I0: 0x20000010,
-  I1: 0x20000020,
-  I2: 0x20000030,
-  I3: 0x20000040,
-  I4: 0x20000050,
-  I5: 0x20000060,
-  I12: 0x20000070,
-  I13: 0x20000080,
-  I8: 0x20000090,
-  I9: 0x200000a0,
-  I10: 0x200000b0,
-  I11: 0x200000c0,
-  I14: 0x200000d0,
-  I15: 0x200000e0,
-  M1: 11,
-  M2: 12,
-  M3: 13,
-  M4: 14,
-  M8: 5,
-  M9: 6,
-  M10: 7,
-  M11: 8,
-  M12: 9,
-  B3: 0x20000040,
-});
+const MARKS = registerMarks([
+  ...Array.from({ length: 16 }, (_, n) => `R${n}`),
+  ...[0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => `I${n}`),
+  ...[1, 2, 3, 4, 8, 9, 10, 11, 12].map((n) => `M${n}`),
+  'B3',
+]);
 
 export interface Row {
   /** the process routine's symbol; "" is a free row (pc 0xffffffff) */

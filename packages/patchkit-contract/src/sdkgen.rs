@@ -56,6 +56,8 @@ pub const FILTER_INC_OUT: &str = "sdk/dsp/contract/dk_filter.inc";
 pub const C_FILTER_OUT: &str = "sdk/include/dk/filters/gen/filter_consts.h";
 /// The generated C header of the filter contract's descriptor and entry points, relative to the repository root.
 pub const C_FILTER_VIEW_OUT: &str = "sdk/include/dk/filters/gen/filter.h";
+/// The generated TypeScript numbers and descriptor fields of the filter contract, for the filter rig.
+pub const FILTER_TS_OUT: &str = "packages/sharc-rig-kit/src/gen_filter_contract.ts";
 /// The generated C header of the machine contract's numbers, relative to the repository root.
 pub const C_MACHINE_OUT: &str = "sdk/include/dk/machines/gen/machine_consts.h";
 /// The generated C header of the FX contract's numbers, relative to the repository root.
@@ -2005,6 +2007,39 @@ fn ts_bulk(sdk: &Sdk) -> String {
     s
 }
 
+/// `packages/sharc-rig-kit/src/gen_filter_contract.ts`: the numbers of the filter contract and the names of the words of
+/// `dk_filter_desc`, as Prettier prints them.
+fn ts_filter(sdk: &Sdk) -> String {
+    let m = &sdk.filter;
+    let mut s = format!("// {HEADER}\n\n");
+    for c in &m.consts {
+        if let Some(doc) = &c.doc {
+            let _ = writeln!(s, "/** {doc} */");
+        }
+        if c.name.ends_with("_MAGIC") {
+            let _ = writeln!(s, "export const {} = {:#010x};", c.name, c.value);
+        } else {
+            let _ = writeln!(s, "export const {} = {};", c.name, c.value);
+        }
+    }
+    let fields: Vec<String> = m.desc.iter().map(|f| ts_str(f)).collect();
+    s.push_str("\n/** The words of `dk_filter_desc` in order, 32 bits each. */\n");
+    let line = format!(
+        "export const FILTER_DESC_FIELDS = [{}] as const;",
+        fields.join(", ")
+    );
+    if line.len() <= TS_WIDTH {
+        let _ = writeln!(s, "{line}");
+    } else {
+        s.push_str("export const FILTER_DESC_FIELDS = [\n");
+        for f in &fields {
+            let _ = writeln!(s, "  {f},");
+        }
+        s.push_str("] as const;\n");
+    }
+    s
+}
+
 /// A single-quoted TypeScript string (Prettier's choice when the text has no single quote).
 fn ts_str(text: &str) -> String {
     if text.contains('\'') {
@@ -3652,6 +3687,7 @@ pub fn render(
         (FILTER_INC_OUT.to_string(), filter_inc(&sdk)),
         (C_FILTER_OUT.to_string(), filter_consts_h(&sdk)),
         (C_FILTER_VIEW_OUT.to_string(), filter_h(&sdk)?),
+        (FILTER_TS_OUT.to_string(), ts_filter(&sdk)),
         (C_MACHINE_OUT.to_string(), machine_consts_h(&sdk)),
         (C_FX_OUT.to_string(), fx_consts_h(&sdk)),
         (C_LIMITS_OUT.to_string(), limits_h(&sdk)),

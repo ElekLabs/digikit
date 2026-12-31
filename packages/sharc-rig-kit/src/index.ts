@@ -5,6 +5,7 @@ export * from './conform.ts';
 export * from './context.ts';
 export * from './filter.ts';
 export * from './filter-cases.ts';
+export * from './filter-desc.ts';
 export * from './fx.ts';
 export * from './loads.ts';
 export * from './machine.ts';

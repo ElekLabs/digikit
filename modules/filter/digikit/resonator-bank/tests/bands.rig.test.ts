@@ -39,8 +39,6 @@ const TABLE: { knobs: [number, number, number]; hz: number[]; q: number }[] = [
   { knobs: [0, 1, 0], hz: [20, 20, 20, 20, 40, 160, 640, 2560], q: 0.7 },
   // one octave a step around 316 Hz
   { knobs: [0.5, 0.5, 0], hz: [-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5].map((o) => Math.max(20, 20 * Math.sqrt(250) * 2 ** o)), q: 0.7 },
-  // outside the knob range: the nearer end
-  { knobs: [2, -1, 9], hz: Array<number>(8).fill(5000), q: 50 },
 ];
 
 describe('the bands of Resonator Bank', () => {
@@ -55,7 +53,7 @@ describe('the bands of Resonator Bank', () => {
     res.reads[0]!.forEach((w, i) => expect(Math.abs((w2f(w ?? 0) * 48000) / hz[i]! - 1), `band ${i}`).toBeLessThan(2e-5));
     expect(Math.abs(w2f(res.regs.R14! >>> 0) * q - 1), 'Q').toBeLessThan(2e-5);
     // the step ratio that the level is made from
-    const spacing = 2 * Math.min(1, Math.max(0, knobs[1]));
+    const spacing = 2 * knobs[1];
     expect(Math.abs(w2f(res.regs.R13! >>> 0) / 2 ** spacing - 1), 'step').toBeLessThan(2e-6);
   });
 });

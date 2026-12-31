@@ -10,7 +10,9 @@
  * registers the contract keeps carry marks into each call and must come back, and the module may store only to the block, its
  * coefficients, its state and its own data. Both devices run the same core, so the counts are the same on both.
  */
-import { CONTEXT_REGS, FRIENDLY, OUT, RETURN_SW, STACK, contextBad, f2w, nw, w2f } from './context.ts';
+import { CONTEXT_REGS, FRIENDLY, OUT, RETURN_SW, STACK, contextBad, f2w, nw, registerMarks, w2f } from './context.ts';
+import { FILTER_DESC_WORDS, filterDescOf, type FilterDesc } from './filter-desc.ts';
+import { DK_BLOCK, DK_FILTER_CLEAR_AT_NOTE } from './gen_filter_contract.ts';
 import { OpQueue, realRig, type RigOpener } from './ops.ts';
 import {
   CODE_BASE,
@@ -29,27 +31,17 @@ import { ConformError } from './spec.ts';
 import { strayStores } from './stores.ts';
 import { SW_ALIAS_BASE, type Linked } from './toolchain.ts';
 
-export const FILTER_MAGIC = 0x444b464c; // DK_FILTER_MAGIC
-export const FILTER_CLEAR_AT_NOTE = 1;
-const BLOCK = 32;
-
 /** The registers a module keeps (sdk/dsp/REGISTERS.md) that no context draw covers, with the marks they carry in. */
-const KEPT: Record<string, number> = {};
-for (let n = 0; n < 16; n++) KEPT[`S${n}`] = 0x5100 + n;
-for (const n of [8, 9, 10, 11, 14, 15]) KEPT[`I${n}`] = 0x20000100 + 16 * n;
-for (const n of [0, 8, 9, 10, 11, 12]) KEPT[`M${n}`] = 3 + n;
+const KEPT = registerMarks([
+  ...Array.from({ length: 16 }, (_, n) => `S${n}`),
+  ...[8, 9, 10, 11, 14, 15].map((n) => `I${n}`),
+  ...[0, 8, 9, 10, 11, 12].map((n) => `M${n}`),
+]);
 
 export interface FilterSpec {
   /** the `<x>` of the symbols `_<x>_coef`, `_<x>_process` and `_<x>_desc` */
   prefix: string;
   sources: readonly string[];
-}
-
-export interface FilterDesc {
-  flags: number;
-  coefBytes: number;
-  stateBytes: number;
-  stackBytes: number;
 }
 
 export interface FilterBuilt {
@@ -67,17 +59,8 @@ export interface FilterBuilt {
 export function buildFilter(spec: FilterSpec): FilterBuilt {
   const objs = spec.sources.map((s) => sourceObject(s));
   const { data, inits, own, end } = placeData(objs, DATA_BASE);
-  const words = dataWords(inits, data[`_${spec.prefix}_desc`], 7);
-  if (words?.[0] !== FILTER_MAGIC) throw new ConformError(`_${spec.prefix}_desc is no dk_filter_desc`);
-  const [, , flags, coefBytes, stateBytes, , stackBytes] = words as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
+  const symbol = `_${spec.prefix}_desc`;
+  const desc = filterDescOf(symbol, dataWords(inits, data[symbol], FILTER_DESC_WORDS));
   const code = placeCode(objs);
   if (code.bases[0] !== CODE_BASE) throw new ConformError('filter code is not at the code base');
   const { linked, symbols } = linkAll(objs, code.bases, data);
@@ -87,7 +70,7 @@ export function buildFilter(spec: FilterSpec): FilterBuilt {
     inits,
     data,
     end,
-    desc: { flags, coefBytes, stateBytes, stackBytes },
+    desc,
     moduleCode: objs.map((o, i) => [code.bases[i]!, code.bases[i]! + o.parcels]),
     moduleData: own.flat(),
   };
@@ -128,6 +111,8 @@ export class FilterRig {
   private readonly q = new OpQueue();
   private readonly coefAt: number[] = [];
   private readonly stateAt: number[][] = [];
+  /** the voices whose next `coef` is the first of a note */
+  private readonly starting = new Set<number>();
   private port!: RigPort;
 
   private constructor(spec: FilterSpec, o: FilterRigOptions) {
@@ -145,8 +130,8 @@ export class FilterRig {
       return start;
     };
     for (let v = 0; v < this.voices; v++) {
-      this.coefAt.push(take(desc.coefBytes));
-      this.stateAt.push(Array.from({ length: this.channels }, () => take(desc.stateBytes)));
+      this.coefAt.push(take(desc.coef_bytes));
+      this.stateAt.push(Array.from({ length: this.channels }, () => take(desc.state_bytes)));
     }
     if (at > DATA_END) throw new ConformError('the filter does not fit the rig memory');
   }
@@ -181,19 +166,21 @@ export class FilterRig {
 
   /** The voice takes a new filter: its coefficients and the states of its channels become zero. */
   clear(voice: number): void {
-    this.zero(this.coefAt[voice]!, this.built.desc.coefBytes);
-    for (const state of this.stateAt[voice]!) this.zero(state, this.built.desc.stateBytes);
+    this.starting.add(voice);
+    this.zero(this.coefAt[voice]!, this.built.desc.coef_bytes);
+    for (const state of this.stateAt[voice]!) this.zero(state, this.built.desc.state_bytes);
   }
 
-  /** A note starts on the voice: the states become zero if the filter asks for it. */
+  /** A note starts on the voice: the next `coef` is told so, and the states become zero if the filter asks for it. */
   noteOn(voice: number): void {
-    if (this.built.desc.flags & FILTER_CLEAR_AT_NOTE)
-      for (const state of this.stateAt[voice]!) this.zero(state, this.built.desc.stateBytes);
+    this.starting.add(voice);
+    if (this.built.desc.flags & DK_FILTER_CLEAR_AT_NOTE)
+      for (const state of this.stateAt[voice]!) this.zero(state, this.built.desc.state_bytes);
   }
 
   private async call(entry: string, args: number[], allowed: Range[], block: boolean): Promise<FilterCall> {
     const q = this.q;
-    const [r4, r8, r12, r14] = args as [number, number, number, number];
+    const [r4, r8, r12, r14, r0 = 0] = args;
     const marks = { ...KEPT };
     q.poke(nw(STACK) - 1, RETURN_SW - 1);
     q.push({
@@ -202,17 +189,18 @@ export class FilterRig {
         regs: {
           ...marks,
           ...FRIENDLY,
-          R4: r4,
-          R8: r8,
-          R12: r12,
-          R14: r14,
+          R0: r0,
+          R4: r4!,
+          R8: r8!,
+          R12: r12!,
+          R14: r14!,
           I6: STACK,
           I7: STACK,
           I13: RETURN_SW,
           M13: 0,
         },
         max_steps: this.stepLimit,
-        reads: block ? [[nw(OUT), BLOCK]] : [],
+        reads: block ? [[nw(OUT), DK_BLOCK]] : [],
         read_regs: ['R0', 'I6', 'I7', ...Object.keys(marks), ...CONTEXT_REGS],
         ...(this.profile ? { profile: true } : {}),
       },
@@ -225,7 +213,7 @@ export class FilterRig {
       regsBad.push(...['I6', 'I7'].filter((n) => res.regs[n] !== STACK));
       regsBad.push(...contextBad(res.regs, FRIENDLY, res.final_pc));
     }
-    const stack = this.built.desc.stackBytes;
+    const stack = this.built.desc.stack_bytes;
     return {
       samples: block ? (res.reads[0] ?? []).map((w) => w2f(w ?? 0)) : [],
       instructions: res.instructions,
@@ -246,25 +234,26 @@ export class FilterRig {
   /** The coefficients of the voice's next block: the stock cutoff and the two knobs, each 0.0 to 1.0. */
   coef(voice: number, cutoff: number, k1: number, k2: number): Promise<FilterCall> {
     const at = this.coefAt[voice]!;
+    const start = this.starting.delete(voice) ? 1 : 0;
     return this.call(
       'coef',
-      [at, f2w(cutoff), f2w(k1), f2w(k2)],
-      [{ address: at, bytes: this.built.desc.coefBytes }],
+      [at, f2w(cutoff), f2w(k1), f2w(k2), start],
+      [{ address: at, bytes: this.built.desc.coef_bytes }],
       false,
     );
   }
 
   /** One block of one channel, in place. */
   process(voice: number, channel: number, samples: ArrayLike<number>): Promise<FilterCall> {
-    for (let k = 0; k < BLOCK; k++) this.q.poke(nw(OUT) + k, f2w(samples[k]!));
+    for (let k = 0; k < DK_BLOCK; k++) this.q.poke(nw(OUT) + k, f2w(samples[k]!));
     const state = this.stateAt[voice]![channel]!;
     const coef = this.coefAt[voice]!;
     return this.call(
       'process',
-      [coef, state, OUT, BLOCK],
+      [coef, state, OUT, DK_BLOCK],
       [
-        { address: OUT, bytes: 4 * BLOCK },
-        { address: state, bytes: this.built.desc.stateBytes },
+        { address: OUT, bytes: 4 * DK_BLOCK },
+        { address: state, bytes: this.built.desc.state_bytes },
       ],
       true,
     );
@@ -279,8 +268,8 @@ export class FilterRig {
         regs: {},
         max_steps: 0,
         reads: [
-          read(this.coefAt[voice]!, this.built.desc.coefBytes),
-          read(this.stateAt[voice]![channel]!, this.built.desc.stateBytes),
+          read(this.coefAt[voice]!, this.built.desc.coef_bytes),
+          read(this.stateAt[voice]![channel]!, this.built.desc.state_bytes),
         ],
         read_regs: [],
       },

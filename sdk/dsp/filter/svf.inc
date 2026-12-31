@@ -21,7 +21,7 @@
 //   arguments:     R4 = band record, R8 = args block (2 words: input block, output block), R12 unused;
 //                  all normal-word DM addresses
 //                  band record, 8 words: ic1, ic2, ka1, e1, a2d, ka2, a3d, unused (ic1 and ic2 are read at entry and written
-//                  back at exit; the coefficients are only read; the bank scales ka1 and ka2 by its output gain)
+//                  back at exit; the coefficients are only read; a caller that sums bands scales ka1 and ka2 by the band's output gain)
 //                  The input block and the output block must not overlap; the routine reads x[0] .. x[31] and reads and
 //                  writes out[0] .. out[31] (accumulate mode: the caller clears the block for the first band).
 //   block:         DK_BLOCK (32) samples; the sample count is fixed by the loop schedule (peeled first and last sample).

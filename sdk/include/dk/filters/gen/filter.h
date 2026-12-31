@@ -24,7 +24,7 @@ typedef struct dk_filter_desc {
 
 /* Entry points (`<x>_coef` and `<x>_process`). The caller enters as the machine adapter enters a machine: `I13 = return address;
    JUMP (M13, I12)`, with M5 = 0, M6 = 1, M7 = -1, M13 = 0, M14 = 1, M15 = -1, L0-L5 = 0 and MODE1 with SIMD off. The filter returns
-   with `JUMP (M13, I13)`. Arguments in R4, R8, R12 and R14, in this order.
+   with `JUMP (M13, I13)`. Arguments in R4, R8, R12 and R14, in this order; `start`, the fifth argument of `coef`, in R0.
 
    The caller promises:
    - `coef` is `coef_bytes` and `state` is `state_bytes`, both 8-byte aligned. `coef` belongs to one voice, `state` to one voice
@@ -32,10 +32,13 @@ typedef struct dk_filter_desc {
    - Both are zeroed when the voice takes a new filter, and after a block in which the voice had no filter. With
      DK_FILTER_CLEAR_AT_NOTE the state (not `coef`) is also zeroed at each note-on.
    - For each block `coef` runs one time for each voice, then `process` one time for each channel of the voice.
+   - `start` is not 0 in the first block of a note and in the first block after `coef` was zeroed. In all other blocks it is 0.
    - `block` is DK_BLOCK floats. It can be in any data memory, so use no SIMD access on it.
 
    The filter promises:
-   - Every output sample is finite and at most DK_LEVEL_BOUND in size, for any finite input inside that bound and any knob values.
+   - Every output sample is finite and at most DK_LEVEL_BOUND in size, for any finite input inside that bound and any knob
+     values. A knob value that is not a number or is infinite does not stay in `coef`.
+   - In the block with `start`, `coef` takes the knob values at once: nothing of an earlier note moves towards them.
    - It writes only `coef`, `state`, `block`, its own data and `stack_bytes` below I7.
    Registers (the table is sdk/dsp/REGISTERS.md):
    clobber (free to use): R0-R15, I0-I5, I12, M1-M4, B3, MR, PX, ASTAT, STKY, LCNTR, USTAT1, USTAT2, USTAT3, USTAT4, PX1, PX2, BFFWRP, BFF_HI, BFF_LO
@@ -44,8 +47,8 @@ typedef struct dk_filter_desc {
    never_write (no write at all: the stock interrupt code reads these at any instruction): B7, L6, L7, M5, M6, M7, M13, IMASK, IMASKP, IRPTL, MMASK, TPERIOD, TCOUNT, FLAGS
    entry: I12 is the entry address (it may be overwritten), I13 the return address (keep). */
 
-/** Makes the coefficients of the next block. `cutoff` is the stock cutoff, 0.0 to 1.0, with the filter envelope and the key tracking already in it. `k1` and `k2` are the values of the second and third filter knobs, 0.0 to 1.0. */
-void filter_coef(void *coef, float cutoff, float k1, float k2);
+/** Makes the coefficients of the next block. `cutoff` is the stock cutoff, 0.0 to 1.0, with the filter envelope and the key tracking already in it. `k1` and `k2` are the values of the second and third filter knobs, 0.0 to 1.0. `start` is not 0 when nothing of an earlier block may move on: at a new note and after `coef` was zeroed. */
+void filter_coef(void *coef, float cutoff, float k1, float k2, uint32_t start);
 
 /** Filters `block` in place. `samples` is DK_BLOCK. Returns DK_FILTER_OK, or a negative number for a fault. */
 int32_t filter_process(const void *coef, void *state, float *block, uint32_t samples);

@@ -94,6 +94,46 @@ export function blockHookStateFailures(
 
 const hex = (n: number): string => `0x${(n >>> 0).toString(16)}`;
 
+/**
+ * The mark a rig puts into each register that the code under test must give back, one for each name, so that a change or a
+ * swap shows.
+ */
+const REGISTER_MARKS: Record<string, number> = {
+  ...Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`R${n}`, 0x7000 + n])),
+  ...Object.fromEntries(Array.from({ length: 16 }, (_, n) => [`S${n}`, 0x5100 + n])),
+  ...Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`I${n}`, 0x20000010 + 0x10 * n])),
+  I8: 0x20000090,
+  I9: 0x200000a0,
+  I10: 0x200000b0,
+  I11: 0x200000c0,
+  I12: 0x20000070,
+  I13: 0x20000080,
+  I14: 0x200000d0,
+  I15: 0x200000e0,
+  M0: 2,
+  M1: 11,
+  M2: 12,
+  M3: 13,
+  M4: 14,
+  M8: 5,
+  M9: 6,
+  M10: 7,
+  M11: 8,
+  M12: 9,
+  B3: 0x20000040,
+};
+
+/** The marks of the given registers. */
+export function registerMarks(names: readonly string[]): Record<string, number> {
+  return Object.fromEntries(
+    names.map((name) => {
+      const mark = REGISTER_MARKS[name];
+      if (mark === undefined) throw new Error(`no mark for register ${name}`);
+      return [name, mark];
+    }),
+  );
+}
+
 /** Byte address to normal-word address. */
 export const nw = (byte: number): number => Math.floor(byte / 4);
 

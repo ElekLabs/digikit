@@ -4,32 +4,30 @@
 //   SPRD  the step from a band to the next: 0 octaves at 0, 2 octaves at 1                      s = 2 SPRD
 //   Q     the resonance of every band: 0.7 at 0, 50 at 1, the same ratio for the same turn      Q = 0.7 (50 / 0.7)^Q
 //
-// The eight bands lie around the middle, three and a half steps below it to three and a half above. A band that would leave
+// The DK_RBNK_BANDS bands lie around the middle, (bands - 1) / 2 steps below it to as many above. A band that would leave
 // 20 Hz .. 0.45 fs waits at the limit, so it does not click in or out.
 //
 // _rbnk_bands (CALL, returns with RTS):
-//   in:    F0 = FREQ, F1 = SPRD, F2 = Q, each 0.0 to 1.0 (a value outside is taken as the nearer end);
+//   in:    F0 = FREQ, F1 = SPRD, F2 = Q, each 0.0 to 1.0 (the caller limits them);
 //          I0 = where the DK_RBNK_BANDS frequencies over fs go, the lowest first.
 //   out:   F13 = the ratio of two neighbouring bands, 2^s; F14 = k = 1 / Q.
 //   Clobbers F0 .. F12, I0, ASTAT, the loop registers. SIMD off.
 // Needs "dsp/util/exp2.inc" included before this file.
 
+// The number of bands, even, and half of it: the bank takes two bands at a time.
 #define DK_RBNK_BANDS 8
+#define DK_RBNK_PAIRS 4
+#if DK_RBNK_BANDS - 2 * DK_RBNK_PAIRS
+#error "DK_RBNK_PAIRS is not half of DK_RBNK_BANDS"
+#endif
 
 .SECTION/PM seg_pmco;
 _rbnk_bands:
-    R9 = 0x3f800000;                   // 1.0
-    R4 = 0;
-    F0 = MIN(F0, F9);
-    F1 = MIN(F1, F9);
-    F2 = MIN(F2, F9);
-    F0 = MAX(F0, F4);
-    F1 = MAX(F1, F4);
-    F2 = MAX(F2, F4);
-    // the lowest band over fs = 2^(log2(20 / 48000) + log2(250) FREQ - 7 SPRD)
+    // the lowest band over fs = 2^(log2(20 / 48000) + log2(250) FREQ - (bands - 1) SPRD)
     R4 = 0x40fee7b4;                   // log2(250)
     R5 = 0xc133a93e;                   // log2(20 / 48000)
-    R6 = 0x40e00000;                   // 7
+    R6 = DK_RBNK_BANDS - 1;
+    F6 = FLOAT R6;
     F3 = F0 * F4;
     F6 = F1 * F6;
     F3 = F3 - F6;

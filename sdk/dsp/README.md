@@ -217,6 +217,7 @@ Rules that apply to the loop around a macro (style.md 5a):
 | --- | --- | --- | --- |
 | `dynamics/gain.inc` | `DK_GAIN_STEP(OUT, IN1, GN)` | 1 | y = x g |
 | `util/smooth.inc` | `DK_SMOOTH_STEP(CUR, TGT, NEAR, A, K, D, M)` | 16 per value, per block | one pole towards a target with an exact arrival; `A` sets the time (`DK_SMOOTH_A` is 22 ms) |
+| `util/unit.inc` | `DK_UNIT(R, ONE, ZERO)` | 2 per value | a float taken into 0.0 to 1.0, also one that is not a number or is infinite |
 | `util/simd_keep.inc` | `DK_KEEP_S_SAVE(BUF, PTR)`, `DK_KEEP_S_RESTORE` | 17 each | keep S0 to S15 around a routine that uses SIMD |
 | `dynamics/gain.inc` | `DK_MIX_STEP(OUT, IA, IB, MIXV, TMP)` | 3 | y = a + m (b - a) |
 | `util/ramp.inc` | `DK_RAMP_SETUP(STEP, CUR, TGT, INVN)` | 2 per block | step = (target - cur) / 32 |
@@ -333,9 +334,9 @@ overwrites the adapter's context. This does not define a general module-call API
 | --- | --- | --- | --- | --- |
 | `filter/biquad.inc` | `_dk_biquad` | 5 | 203 | transposed direct form II; R12 = 7 words b0, b1, b2, a1, a2, s1, s2; in place allowed; reads only the input block |
 | `filter/svf.inc` | `_dk_svf_bp` | 6 in the band loop (6 multiplies, 6 adds) | 252 | one TPT state-variable band, bandpass with unity peak gain, added into the output block; R4 = band record of 8 words (ic1, ic2, ka1, e1, a2d, ka2, a3d), R8 = args (input block, output block), R12 unused; the band loop `filter/rbank.inc` runs the same schedule two bands at a time |
-| `filter/rbank.inc` | `_dk_rbank` | two bands in one instruction | 1,121 for 4 pairs | bank of bandpass bands summed, one channel in place; private entry (CALL), not the C convention: coefficient records of 40 bytes and state of 16 bytes for each pair, R8 = pairs; SIMD, the caller keeps S0 to S15; needs simd.inc; test `sdk/tests/dsp/rbank.rig.test.ts` |
-| `filter/rbank_coefs.inc` | `_dk_rbank_coefs` | 2 bands | about 60 per pair | the bank's records from the frequencies, k and ks; private entry, SIMD |
-| `filter/svf_level.inc` | `_dk_svf_level` | - | about 90 | the level of equally spaced bands of one Q: ks = k / S; private entry |
+| `filter/rbank.inc` | `_dk_rbank` | two bands in one instruction | 1,121 for 4 pairs | bank of bandpass bands summed, one channel in place; private entry (CALL), not the C convention: coefficient records of 40 bytes and state of 16 bytes for each pair, R8 = pairs, F9 = the level of the input (before the state, so a change of level or Q does not scale what rings); SIMD, the caller keeps S0 to S15; needs simd.inc; test `sdk/tests/dsp/rbank.rig.test.ts` |
+| `filter/rbank_coefs.inc` | `_dk_rbank_coefs` | 2 bands | about 60 per pair | the bank's records from the frequencies and k, with ks = 1; private entry, SIMD |
+| `filter/svf_level.inc` | `_dk_svf_level` | - | about 130 for 8 bands | the level of R8 equally spaced bands of one Q: k / S, for `_dk_rbank`; private entry |
 | `delay/delay.inc` | `_dk_delay` | 4 | 175 | linearly interpolated delay, hardware circular ring; R12 = 4 words ring base, ring length L (>= 34), write offset w, delay d (float, 1 <= d <= L - 2); in place allowed; L1 and L2 are 0 on return |
 | `filter/halfband.inc` | `_dk_halfband_down` | 20 per output (2 inputs) | 701 | 2x decimator, 23-tap half-band (Kaiser window), 64 inputs to 32 outputs; R12 = 2 words history ring base (32 words), offset (unchanged by a call); coefficient table 2 c_j in DM (`.SECTION/DM`); L1 is 0 on return |
 | `dynamics/gain_ramp.inc` | `_dk_gain_ramp_stereo` | 7 | ceiling 254 including three argument loads | in-place gain ramp on two 32-float buffers; R12 = pair [start, step]; writes the reached gain back to pair[0] |

@@ -2,9 +2,9 @@
 //
 // _dk_rbank_coefs (private entry: CALL, returns with RTS):
 //   in:    I0 = the frequencies over fs, one float for each band, each above 0 and at most 0.45, 8-byte aligned;
-//          I1 = the records to write; F14 = k = 1 / Q; F15 = ks, k times the level of a band (filter/svf_coefs.inc);
-//          R8 = the number of pairs.
-//   maths: g = tan(pi f / fs) (util/tan.inc), then filter/svf_coefs.inc.
+//          I1 = the records to write; F14 = k = 1 / Q; R8 = the number of pairs.
+//   maths: g = tan(pi f / fs) (util/tan.inc), then filter/svf_coefs.inc with ks = 1: the level of the bank is an input of
+//          _dk_rbank.
 // Two bands at a time under SIMD: off on entry and on return; the caller keeps the S registers.
 // Clobbers F0 .. F9, R14, R15, their S registers, I0, I1, ASTAT, the loop registers.
 // Needs "dsp/util/recip.inc", "dsp/util/tan.inc", "dsp/util/simd.inc", "dsp/filter/svf_coefs.inc" and
@@ -13,6 +13,7 @@
 .SECTION/PM seg_pmco;
 _dk_rbank_coefs:
     S14 = R14;
+    R15 = 0x3f800000;                  // ks = 1
     S15 = R15;
     DK_SIMD_ON;
     NOP;
