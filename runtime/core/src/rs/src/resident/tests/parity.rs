@@ -91,7 +91,7 @@ fn forwarding_entries_are_the_owners_functions() {
 /// The platform: out parameters (`blocks`, `play_state`, `info_dsp_slot`) and error codes (`stat`, `stat_head`, `read_all`).
 #[test]
 fn the_platform_group_gives_what_the_platform_gives() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let direct = &crate::platform::PLATFORM;
     let table = &facade::platform::PLATFORM;
     let path = b"no/such/file";
@@ -133,7 +133,7 @@ fn the_platform_group_gives_what_the_platform_gives() {
 /// The arena: the figures (out parameter), the size and base, and a block taken through the table and given back directly.
 #[test]
 fn the_arena_group_gives_what_the_arena_gives() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
     unsafe {
         assert_eq!(facade::arena::stats(), crate::arena::stats());
@@ -150,7 +150,7 @@ fn the_arena_group_gives_what_the_arena_gives() {
 /// The log: the source and span figures, a span that is not measured (`-1`) and an event with its five words.
 #[test]
 fn the_dlog_group_gives_what_the_log_gives() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         assert_eq!(
             facade::dlog::current_source(),
@@ -183,7 +183,7 @@ fn the_dlog_group_gives_what_the_log_gives() {
 /// The store, settings, selection and the queues: error codes of an unknown file or key, the capacity figures (out parameter) and the state words.
 #[test]
 fn the_store_settings_and_selection_groups_give_what_the_owners_give() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let path = b"no/such/file\0";
         assert_eq!(

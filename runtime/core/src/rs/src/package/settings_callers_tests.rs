@@ -57,9 +57,7 @@ const LFO: Owner = Owner::service(b"lfo");
 
 #[test]
 fn a_module_write_without_a_project_changes_the_record_and_marks_it_changed() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         fake::setup(false);
         assert_eq!(held().0, None);
@@ -100,9 +98,7 @@ fn a_module_write_without_a_project_changes_the_record_and_marks_it_changed() {
 
 #[test]
 fn a_module_write_with_a_project_layer_goes_to_the_layer_then_the_record() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         fake::setup(true);
         assert_eq!(entry::module_put(1, KEY, b"v1".as_ptr(), 2), 0);
@@ -129,9 +125,7 @@ fn a_module_write_with_a_project_layer_goes_to_the_layer_then_the_record() {
 
 #[test]
 fn a_layer_refusal_leaves_the_record_and_its_timing_and_off_counts_as_no_layer() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         fake::setup(true);
         assert_eq!(entry::module_put(1, KEY, b"old".as_ptr(), 3), 0);
@@ -158,9 +152,7 @@ fn a_layer_refusal_leaves_the_record_and_its_timing_and_off_counts_as_no_layer()
 
 #[test]
 fn with_the_settings_store_off_a_module_write_touches_neither_layer_nor_record() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         fake::setup(true);
         settings::DKRT_SET.off = 1;
@@ -175,9 +167,7 @@ fn with_the_settings_store_off_a_module_write_touches_neither_layer_nor_record()
 
 #[test]
 fn a_service_key_goes_to_the_record_alone_with_the_key_as_given() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         fake::setup(true);
         assert_eq!(
@@ -218,9 +208,7 @@ fn a_service_key_goes_to_the_record_alone_with_the_key_as_given() {
 
 #[test]
 fn a_module_read_takes_the_layer_first_then_the_record() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         use dkrt_sdk::proto::{E_SET_KEY, E_SET_VALUE};
         fake::setup(true);

@@ -68,7 +68,7 @@ fn put_svc(l: &mut Fake, file: Vec<u8>) {
 
 #[test]
 fn a_service_check_accepts_a_file_that_keeps_its_exports_and_changes_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = up();
         let (base, sites, exports, table) = (
@@ -107,7 +107,7 @@ fn a_service_check_accepts_a_file_that_keeps_its_exports_and_changes_nothing() {
 #[test]
 fn a_service_hooking_only_a_relay_interrupt_site_is_not_boot_only_and_one_hooking_a_plain_interrupt_site_still_is(
 ) {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = up();
         let irq = dkheader::CTX_IRQ << dkheader::FLAG_CTX_SHIFT;
@@ -145,7 +145,7 @@ fn a_service_hooking_only_a_relay_interrupt_site_is_not_boot_only_and_one_hookin
 #[test]
 fn the_hook_mode_of_a_port_site_is_plain_relay_with_its_tail_or_a_format_error() {
     use crate::package::loader::install::HookMode;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = up();
         let irq = dkheader::CTX_IRQ << dkheader::FLAG_CTX_SHIFT;
@@ -198,7 +198,7 @@ fn the_hook_mode_of_a_port_site_is_plain_relay_with_its_tail_or_a_format_error()
 #[test]
 fn a_service_check_refuses_a_dropped_export_another_name_a_new_major_a_damaged_file_and_a_dsp_part()
 {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = up();
         let mut check = |l: &mut Fake, f: Vec<u8>| {
@@ -251,7 +251,7 @@ fn a_service_check_refuses_a_dropped_export_another_name_a_new_major_a_damaged_f
 
 #[test]
 fn a_service_check_takes_a_file_that_imports_the_settings_overlay_registration() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = up();
         let plain = svc_with(&[("dk_svctest_ping", 8)], 0x000802);
@@ -277,7 +277,7 @@ fn a_service_check_takes_a_file_that_imports_the_settings_overlay_registration()
 
 #[test]
 fn a_service_prepare_keeps_the_new_table_for_the_graph_and_a_check_does_not() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = up();
         let old = l.found.table(0).to_vec();
@@ -309,7 +309,7 @@ fn a_service_prepare_keeps_the_new_table_for_the_graph_and_a_check_does_not() {
 
 #[test]
 fn a_service_quiesce_stops_its_tick_and_an_abort_gives_it_back() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = up();
         crate::package::entry::publish_tick(SVC_REC, 0x1234);

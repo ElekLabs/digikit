@@ -4,7 +4,7 @@ use dkrt_abi::binding::{ActionInfo, BindingRow, SourceKind};
 
 #[test]
 fn a_call_from_another_task_than_the_ui_task_is_refused() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     reset();
     let target = TargetId::new(1, 2);
     let mut info = ActionInfo::EMPTY;
@@ -35,7 +35,7 @@ fn a_call_from_another_task_than_the_ui_task_is_refused() {
 #[test]
 fn a_modules_change_with_a_wrong_argument_or_task_is_refused() {
     use module_calls::{dk_bindings_rebind, dk_bindings_reset, dk_bindings_stores};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     reset();
     let keys = [0u8, 16, 0, 22];
     let no_press = [0u8, 16, 0, 0];

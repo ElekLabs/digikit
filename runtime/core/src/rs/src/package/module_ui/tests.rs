@@ -78,9 +78,7 @@ fn descriptor_checks_its_full_shape_and_settings_namespace() {
 
 #[test]
 fn ticket_retries_keep_the_original_operation_and_completed_reply() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = Registry::EMPTY;
     ui(0).descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap();
@@ -178,9 +176,7 @@ unsafe fn perform_at(
 
 #[test]
 fn workbench_edits_use_module_settings_and_reject_stale_revisions() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     unsafe {
         use crate::{dlog, settings};
@@ -237,9 +233,7 @@ fn workbench_edits_use_module_settings_and_reject_stale_revisions() {
 
 #[test]
 fn workbench_reads_the_overlay_but_edits_require_device_scope() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     unsafe {
         use crate::settings;
@@ -281,9 +275,7 @@ fn workbench_reads_the_overlay_but_edits_require_device_scope() {
 
 #[test]
 fn workbench_edits_save_the_record_as_a_module_write_does() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     unsafe {
         use crate::settings;
@@ -379,9 +371,7 @@ fn workbench_file_edits_require_an_ascii_leaf_in_the_modules_own_data_directory(
 
 #[test]
 fn typed_writes_are_checked_with_the_shared_vectors() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let descriptors = vectors::descriptors();
     let mut out = [0; DESCRIPTOR_MAX];
@@ -430,9 +420,7 @@ unsafe fn retire() {
 #[test]
 fn stored_values_are_checked_on_read_with_the_shared_vectors() {
     // The store takes any bytes: a value that the write path would refuse (an older file, another writer) still reads as invalid.
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let values = vectors::values();
     for vector in vectors::descriptors() {
@@ -469,9 +457,7 @@ fn stored_values_are_checked_on_read_with_the_shared_vectors() {
 
 #[test]
 fn a_stored_file_name_is_checked_on_read_against_the_declared_extension() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     unsafe {
         crate::settings::tests::setup(false);
@@ -517,9 +503,7 @@ fn a_module_without_settings_registers_queries_and_answers_a_setting_as_unknown(
         0
     }
     static TABLE: [Query; 2] = [Query::new(1, call), Query::new(2, call)];
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = Registry::EMPTY;
     ui(0).descriptor = Descriptor::parse(b"test/m", b"\x01\x04Tool\x00").unwrap();
@@ -534,9 +518,7 @@ fn a_module_without_settings_registers_queries_and_answers_a_setting_as_unknown(
 
 #[test]
 fn a_handle_after_the_record_is_released_answers_not_found() {
-    let _guard = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::test_lock::LOCK.lock_with_package();
     enroll_blocks();
     let mut reg = Registry::EMPTY;
     ui(0).descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap();

@@ -5,7 +5,7 @@ use crate::package::reload::Change;
 
 #[test]
 fn a_module_loads_and_unloads_and_gives_back_every_block() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         assert_eq!(l.load(PATH.as_ptr()), OK);
@@ -57,7 +57,7 @@ fn a_module_loads_and_unloads_and_gives_back_every_block() {
 
 #[test]
 fn a_failed_init_undoes_the_load() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Fails(E_INIT));
         assert_eq!(l.load(PATH.as_ptr()), E_INIT);
@@ -81,7 +81,7 @@ fn a_failed_init_undoes_the_load() {
 
 #[test]
 fn a_failed_commit_undoes_the_load() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         l.r.add_result = E_NO_REGISTRY;
@@ -102,7 +102,7 @@ fn a_failed_commit_undoes_the_load() {
 /// version passes and the load is refused by the name, with no module named as missing.
 #[test]
 fn a_call_that_a_runtime_of_the_same_version_lacks_is_refused_as_an_import() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut f = module_file_with(&[(12, 1 << 24)], &[b"dk_not_yet"]);
         put(&mut f, dkheader::H_RUNTIME, dkrt_sdk::RUNTIME_VERSION);
@@ -116,7 +116,7 @@ fn a_call_that_a_runtime_of_the_same_version_lacks_is_refused_as_an_import() {
 
 #[test]
 fn a_need_of_init_is_returned_as_the_missing_service() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::NeedsUsbBulk);
         assert_eq!(l.load(PATH.as_ptr()), E_IMPORT);
@@ -128,7 +128,7 @@ fn a_need_of_init_is_returned_as_the_missing_service() {
 
 #[test]
 fn an_arena_that_is_full_gives_no_memory_error_and_keeps_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the module block
         let mut l = loader(Init::Ok);
@@ -149,7 +149,7 @@ fn an_arena_that_is_full_gives_no_memory_error_and_keeps_nothing() {
 
 #[test]
 fn a_load_outside_the_boot_or_of_a_missing_file_touches_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         l.phase = Phase::Closed;
@@ -164,7 +164,7 @@ fn a_load_outside_the_boot_or_of_a_missing_file_touches_nothing() {
 
 #[test]
 fn a_damaged_file_is_refused_before_anything_is_allocated() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         let f = l.m.files.get_mut(&PATH[..PATH.len() - 1].to_vec()).unwrap();
@@ -177,7 +177,7 @@ fn a_damaged_file_is_refused_before_anything_is_allocated() {
 
 #[test]
 fn a_module_file_with_provides_or_hooks_is_refused_before_anything_is_allocated() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         for hooks_only in [false, true] {
             let mut table = svc_table();
@@ -197,7 +197,7 @@ fn a_module_file_with_provides_or_hooks_is_refused_before_anything_is_allocated(
 
 #[test]
 fn relocations_name_the_block_or_an_import_of_the_runtime() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // word at 8 holds 0x20 (relative to the block), word at 12 holds 4 (plus the import)
         let mut file = module_file_with(&[(8, 0), (12, 1 << 24)], &[b"dk_alloc"]);
@@ -215,7 +215,7 @@ fn relocations_name_the_block_or_an_import_of_the_runtime() {
 
 #[test]
 fn an_import_of_a_module_that_is_not_there_names_it_and_allocates_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader_of(Init::Ok, module_file_with(&[], &[b"dk_usb_bulk_open"]));
         assert_eq!(l.load(PATH.as_ptr()), E_IMPORT);
@@ -230,7 +230,7 @@ fn an_import_of_a_module_that_is_not_there_names_it_and_allocates_nothing() {
 
 #[test]
 fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_hooks_last() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
@@ -292,7 +292,7 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
 #[test]
 fn a_slot_fill_of_an_info_data_entry_is_refused_and_writes_nothing() {
     use dkheader::{name_hash, Slot, Table};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     static SLOTS: std::sync::OnceLock<[Slot; 1]> = std::sync::OnceLock::new();
     unsafe {
         let slots = SLOTS.get_or_init(|| {
@@ -344,7 +344,7 @@ fn a_slot_fill_of_an_info_data_entry_is_refused_and_writes_nothing() {
 
 #[test]
 fn a_service_import_is_linked_for_a_service_file_only() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the word at 12 holds 4, plus the import
         let base = || {
@@ -370,7 +370,7 @@ fn a_service_import_is_linked_for_a_service_file_only() {
 
 #[test]
 fn the_row_a_service_file_declares_is_added_at_the_commit() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let rec = PROVIDER_BASE;
         let mut l = loader_of(Init::DeclaresRow, row_service_file());
@@ -390,7 +390,7 @@ fn the_row_a_service_file_declares_is_added_at_the_commit() {
 #[test]
 fn a_row_named_other_than_the_header_provides_refuses_the_load() {
     use dkheader::{name_hash, Pair, Table};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the header says it provides "other"; `init` declares the row of "svc-test"
         static PROVIDES: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
@@ -416,7 +416,7 @@ fn a_row_named_other_than_the_header_provides_refuses_the_load() {
 
 #[test]
 fn a_row_the_registry_refuses_undoes_the_load() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let rec = PROVIDER_BASE;
         let mut l = loader_of(Init::DeclaresRow, row_service_file());
@@ -435,7 +435,7 @@ fn a_row_the_registry_refuses_undoes_the_load() {
 
 #[test]
 fn the_real_registry_puts_the_row_into_the_service_table_and_takes_it_out() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut r = RealRegistry;
         // the host tests of the runtime run with the machines row loaded (`provider_rows::test_machines`): the loaded rows start at one
@@ -463,7 +463,7 @@ fn the_real_registry_puts_the_row_into_the_service_table_and_takes_it_out() {
 
 #[test]
 fn a_hook_site_that_is_not_stock_refuses_the_provider_before_anything_is_allocated() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         l.p.put_code(SITE + 3, &[0x99]);
@@ -480,7 +480,7 @@ fn a_hook_site_that_is_not_stock_refuses_the_provider_before_anything_is_allocat
 #[test]
 fn a_bound_service_file_is_refused_before_anything_is_allocated() {
     use dkheader::{Bind, Table};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let stock = STOCK;
         let bind = [Bind {
@@ -520,7 +520,7 @@ fn a_bound_service_file_is_refused_before_anything_is_allocated() {
 /// and the site stays stock. A site the runtime cannot use is `E_RANGE`.
 #[test]
 fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is_optional() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let hook = |flags: u8, len: u16| {
             (
@@ -618,7 +618,7 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
 #[test]
 fn a_service_file_gets_the_listing_client_in_init_runs_its_tick_and_loses_both_with_its_record() {
     use std::sync::atomic::Ordering::SeqCst;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let rec = PROVIDER_BASE + 1;
         PROBE_FILES.store(true, SeqCst);
@@ -665,7 +665,7 @@ fn a_service_file_gets_the_listing_client_in_init_runs_its_tick_and_loses_both_w
 
 #[test]
 fn a_provider_whose_init_fails_leaves_no_export_no_site_and_no_block() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::Fails(E_INIT));
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_INIT);
@@ -686,7 +686,7 @@ fn a_provider_whose_init_fails_leaves_no_export_no_site_and_no_block() {
 
 #[test]
 fn a_declaration_that_differs_from_the_table_refuses_the_provider_and_the_site_stays_stock() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // init declares nothing: the HOOKS and EXPORTS of the table are not repeated
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::Ok);
@@ -699,7 +699,7 @@ fn a_declaration_that_differs_from_the_table_refuses_the_provider_and_the_site_s
 
 #[test]
 fn a_provider_in_safe_mode_installs_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         l.installer.set_armed(false);
@@ -711,7 +711,7 @@ fn a_provider_in_safe_mode_installs_nothing() {
 
 #[test]
 fn a_service_file_loads_only_as_a_provider_and_a_module_file_only_as_a_module() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let svc = service_file(&svc_table(), 0);
         let mut l = provider_loader(svc.clone(), svc_init());
@@ -741,7 +741,7 @@ fn a_service_file_loads_only_as_a_provider_and_a_module_file_only_as_a_module() 
 
 #[test]
 fn a_module_import_that_the_runtime_lacks_resolves_to_a_published_export_and_not_before() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // word at 12 holds 4 (plus the import)
         let mut file = module_file_with(&[(12, 1 << 24)], &[b"dk_svctest_ping"]);
@@ -766,7 +766,7 @@ fn a_module_import_that_the_runtime_lacks_resolves_to_a_published_export_and_not
 #[test]
 fn a_bound_export_requires_the_named_provider_and_compatible_version() {
     use dkheader::{name_hash, Need, Pair, Table};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let symbol = b"local_ping_value";
     let hash = dkheader::name_hash_bytes(symbol);
     let owner = name_hash("local-ping");
@@ -844,7 +844,7 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
 fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused_before_anything_is_allocated(
 ) {
     use dkheader::{Pair, Table};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the table lies outside the file
         let mut f = service_file(&svc_table(), 0);
@@ -875,7 +875,7 @@ fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused
 fn a_provider_with_an_export_past_the_image_or_a_table_copy_that_does_not_fit_is_refused_and_undone(
 ) {
     use dkheader::{name_hash, Pair, Table};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the export entry is the image size (32): past the last byte
         let exports: &'static [Pair] = Box::leak(Box::new([Pair {
@@ -910,7 +910,7 @@ fn a_provider_with_an_export_past_the_image_or_a_table_copy_that_does_not_fit_is
 
 #[test]
 fn a_slot_fill_past_the_image_or_of_a_slot_the_image_lacks_undoes_the_load() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the entry is the image size
         let mut l = slot_provider(32);
@@ -931,7 +931,7 @@ fn a_slot_fill_past_the_image_or_of_a_slot_the_image_lacks_undoes_the_load() {
 #[test]
 fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_refused() {
     use dkheader::SLOT_DEVICES_SHIFT;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let me = masked_slot_provider(0, false).p.device_id();
         let other = if me == 1 { 2 } else { 1 };
@@ -970,7 +970,7 @@ fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_r
 
 #[test]
 fn an_export_name_another_provider_published_undoes_the_load_and_keeps_the_other_export() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         l.exports
@@ -994,7 +994,7 @@ fn an_export_name_another_provider_published_undoes_the_load_and_keeps_the_other
 #[test]
 fn the_device_mask_in_a_hooks_entry_is_dropped() {
     use dkheader::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let me = provider_loader(service_file(&svc_table(), 0), svc_init())
             .p
@@ -1029,7 +1029,7 @@ fn the_device_mask_in_a_hooks_entry_is_dropped() {
 #[test]
 fn one_hook_name_with_an_entry_for_each_device_installs_the_entry_of_the_running_device() {
     use dkheader::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let me = provider_loader(service_file(&svc_table(), 0), svc_init())
             .p
@@ -1103,7 +1103,7 @@ fn one_hook_name_with_an_entry_for_each_device_installs_the_entry_of_the_running
 #[test]
 fn two_hook_items_of_one_name_for_the_same_device_are_refused_before_a_site_is_taken() {
     use dkheader::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let me = provider_loader(service_file(&svc_table(), 0), svc_init())
             .p
@@ -1168,7 +1168,7 @@ fn the_name_of_a_module_event_is_the_part_of_the_id_after_the_slash_cut_to_the_l
 /// module: the block is freed then, and a queued job or poll slot would call freed code.
 #[test]
 fn a_refused_commit_after_init_leaves_no_job_and_no_poll_of_the_file() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let polls = |lo: u32, hi: u32| {
             (*core::ptr::addr_of!(crate::state::DKRT_POLLS))
@@ -1205,7 +1205,7 @@ fn a_refused_commit_after_init_leaves_no_job_and_no_poll_of_the_file() {
 /// owner `init` started is stopped, and a reload of the same file loads instead of answering `E_LOADED`.
 #[test]
 fn a_provider_refused_at_activation_is_finished_and_a_reload_loads() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         let rec = PROVIDER_BASE + 1;
@@ -1235,7 +1235,7 @@ fn a_provider_refused_at_activation_is_finished_and_a_reload_loads() {
 /// block stays, as an unload does: freeing it would free code the worker runs. Once the flight ended the jobs are gone.
 #[test]
 fn a_refused_load_while_a_worker_job_runs_is_busy_and_keeps_the_block() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         crate::worker::test_reset();
         // init declares nothing, so the commit refuses (E_DECL_KIND)
@@ -1268,7 +1268,7 @@ fn a_refused_load_while_a_worker_job_runs_is_busy_and_keeps_the_block() {
 /// runtime id) is refused by `load_provider` with `E_CONTRACT`: no block is kept, no hook site is taken. The same file packed for this runtime loads.
 #[test]
 fn a_service_file_packed_for_runtime_0_11_is_refused_by_load_provider() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let packed_for = |need: u32| {
         let mut f = service_file(&svc_table(), 0);
         put(&mut f, dkheader::H_RUNTIME, need);

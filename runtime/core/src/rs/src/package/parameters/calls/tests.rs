@@ -235,9 +235,7 @@ impl Drop for Wired {
 
 /// Run `test` under the package lock, on `device`, with the project's address mapped.
 fn on(device: dkrt_abi::platform::DeviceProfile, test: impl FnOnce()) {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let _device = ProfileGuard::set(device);
     let mut project = [0u8; 16];
     let map = AddressMap::new();

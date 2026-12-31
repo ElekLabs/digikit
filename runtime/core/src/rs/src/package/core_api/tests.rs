@@ -13,9 +13,7 @@ unsafe extern "C" fn callback(arg: *mut u8, index: u32) {
 
 #[test]
 fn a_loaded_module_runs_its_callback_as_the_source_and_the_source_comes_back() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         crate::package::records::test_module(1).used = 1;
         SEEN.store(0, SeqCst);
@@ -40,9 +38,7 @@ fn a_loaded_module_runs_its_callback_as_the_source_and_the_source_comes_back() {
 
 #[test]
 fn an_owner_that_is_not_loaded_is_refused_and_nothing_runs() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         crate::package::records::test_module(1).used = 0;
         SEEN.store(0, SeqCst);
@@ -66,9 +62,7 @@ fn an_owner_that_is_not_loaded_is_refused_and_nothing_runs() {
 
 #[test]
 fn a_callback_of_an_earlier_file_in_a_reloaded_record_is_refused_and_nothing_runs() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         crate::package::records::test_module(1).used = 1;
         let made_at = REAL_CORE.load_generation(2);
@@ -111,9 +105,7 @@ fn word(n: usize) -> *const u8 {
 
 #[test]
 fn a_callback_of_two_or_three_words_runs_as_its_module_and_calls_nest() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         crate::package::records::test_module(1).used = 1;
         crate::package::records::test_module(2).used = 1;

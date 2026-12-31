@@ -197,7 +197,7 @@ unsafe fn retire_drops_queued_and_waits_for_the_flight() {
 
 /// Run `body` once per executor, with the lock held: the queue's contract is the same on both.
 unsafe fn on(io: bool, body: unsafe fn()) {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     MODE_IO = io;
     body();
     MODE_IO = false;
@@ -318,7 +318,7 @@ fn the_port_declaration_chooses_the_executor() {
 
 #[test]
 fn absent_stock_worker_object_keeps_the_job_queued() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         reset();
         TEST_WORKER = false;
@@ -335,7 +335,7 @@ fn absent_stock_worker_object_keeps_the_job_queued() {
 
 #[test]
 fn full_io_table_keeps_the_job_queued_until_a_slot_frees() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         MODE_IO = true;
         reset();
@@ -360,7 +360,7 @@ fn full_io_table_keeps_the_job_queued_until_a_slot_frees() {
 
 #[test]
 fn a_refused_io_task_ends_the_job_with_its_own_status_and_logs_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         MODE_IO = true;
         reset();

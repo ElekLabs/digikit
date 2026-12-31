@@ -20,7 +20,7 @@ fn put_module(l: &mut Fake, k: usize, arena: u32) {
 
 #[test]
 fn twelve_modules_load_each_at_its_own_index_with_its_own_record() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -59,7 +59,7 @@ fn twelve_modules_load_each_at_its_own_index_with_its_own_record() {
 
 #[test]
 fn a_load_whose_memory_is_refused_leaves_nothing_whichever_step_it_was() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -110,7 +110,7 @@ fn a_load_whose_memory_is_refused_leaves_nothing_whichever_step_it_was() {
 
 #[test]
 fn one_of_twelve_modules_is_unloaded_and_loaded_again_and_the_others_are_not_touched() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -151,7 +151,7 @@ fn one_of_twelve_modules_is_unloaded_and_loaded_again_and_the_others_are_not_tou
 /// free, and the check refuses it (nothing placed) one unit over; a claim over what is free is refused by the load itself.
 #[test]
 fn the_fit_of_the_tenth_module_counts_the_records_of_the_nine() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
