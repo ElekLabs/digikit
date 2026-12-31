@@ -23,7 +23,7 @@ unsafe fn service_with(
 
 #[test]
 fn a_provider_brought_up_answers_queries_and_commands() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (l, _rt) = service_with(Some(0x4000));
         let name = name_hash(SVC);
@@ -34,7 +34,7 @@ fn a_provider_brought_up_answers_queries_and_commands() {
 
 #[test]
 fn a_provider_taken_down_answers_neither_a_query_nor_a_command() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (l, _rt) = service_with(None);
         let name = name_hash(SVC);
@@ -45,7 +45,7 @@ fn a_provider_taken_down_answers_neither_a_query_nor_a_command() {
 
 #[test]
 fn a_provider_with_no_query_entry_answers_commands_only() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (l, _rt) = service_with(Some(0));
         let name = name_hash(SVC);
@@ -56,7 +56,7 @@ fn a_provider_with_no_query_entry_answers_commands_only() {
 
 #[test]
 fn bringing_a_provider_up_twice_is_the_same_as_once_and_taking_it_down_withdraws_both() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (mut l, _rt) = service_with(Some(0x4000));
         let name = name_hash(SVC);

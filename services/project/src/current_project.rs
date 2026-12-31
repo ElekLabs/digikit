@@ -129,6 +129,7 @@ impl CurrentProject {
             dirty: self.dirty,
             has_data: dkp::has_data(&self.live.0),
             used: dkp::head_of(&self.live.0).used,
+            sealed: dkp::identity(&self.live.0),
         }
     }
 

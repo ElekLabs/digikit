@@ -101,7 +101,10 @@ impl ModuleIndex {
 }
 
 /// The index of the device: the resident's `DKRT_INDEX`, written by the loader on the UI task.
+#[cfg_attr(test, track_caller)]
 pub(crate) fn index() -> ModuleIndex {
+    #[cfg(test)]
+    crate::test_lock::assert_held("the module index");
     ModuleIndex::over(state::index_slots())
 }
 

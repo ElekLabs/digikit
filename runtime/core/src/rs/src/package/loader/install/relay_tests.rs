@@ -7,7 +7,6 @@ use crate::test_lock::LOCK;
 use dkheader::{CTX_IRQ, CTX_UI};
 use dkrt_abi::profiles;
 use std::boxed::Box;
-use std::sync::MutexGuard;
 use std::vec::Vec;
 
 const BASE: u32 = 0x4100_0000;
@@ -42,8 +41,8 @@ fn policy_hook(addr: u32, ctx: u8, relay: bool, policy: RelayPolicy) -> HookItem
 }
 
 /// The test lock with the package installed (the installer asks the resident's table) and no log sink: the installer logs its gate (`trace::emit`), and a sink that another test has set would run on this thread.
-fn turn() -> MutexGuard<'static, ()> {
-    let guard = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+fn turn() -> crate::test_lock::TestGuard {
+    let guard = LOCK.lock_with_package();
     // SAFETY: the lock is held, so no other test uses the sinks
     unsafe { crate::dlog::test_reset_sinks() };
     guard

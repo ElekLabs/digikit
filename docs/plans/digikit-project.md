@@ -13,7 +13,7 @@ A digikit project holds the digikit data that belongs to one Elektron project: t
    - A module keeps using `dk_settings_open`, `dk_settings_get`, `dk_settings_put` and `dk_settings_remove` (keys `<module id>/<key>` in the settings record, [digikit-store](../design/digikit-store.md), "The settings record").
    - While the `project` service is loaded, the runtime puts an overlay over a module's settings handle ([digikit-project](../design/digikit-project.md) section 1). A read returns the current project's value if its `.dkp` holds the key, else the record's value. A write goes into the project image (written to the `.dkp` on the stock save) and through to the record, so the record holds the last used value and a new project starts from it. Module-owned keys only: the runtime's own keys (effect routes and sends, the selection) stay device scope. Without the service settings work exactly as before.
    - On a project load the runtime live-reloads (E5) only the modules that opened settings and whose effective values differ between the old and the new project, so their `init` re-reads the settings. The service finds the differing owners; the runtime reloads.
-   - Entries use the settings-record format and limits (key 1-47 printable bytes including the module id and `/`, value at most 1024 bytes); the file holds at most 16 KiB.
+   - Entries use the settings-record format and limits (key 1-47 printable bytes including the module id and `/`, value at most 1024 bytes); the file holds at most 32 KiB (16 KiB until 2026-12-31).
 3. **The runtime stores; modules decide what to store.**
    - The runtime keeps the shared sample pool mechanics: memory, loading, dedup, refcount, DT2 stock-slot borrowing. These are shared between modules and tied to DSP reserve, the DSP-link queue and the capacity checks ([module-architecture](module-architecture.md) section 3.6), and there is no module-to-module API.
    - The runtime drops its per-project pool lists: the `Proj` rows and `project_changed` handling in `modules/core/runtime/sdk/src/sample_tracks.rs`.
@@ -71,7 +71,7 @@ Words and card paths: [taxonomy](../design/taxonomy.md). Hooks and anchors: [por
 
 - Module code is unchanged. The overlay is in the runtime ([digikit-project](../design/digikit-project.md) section 1): module-owned keys read the project first, write to project and record; the runtime's own keys stay device scope.
 - A module does not need the service: it loads with or without it, and without it its settings are what they were.
-- Limits equal the settings record: key 1 to 47 bytes, value at most 1024 bytes, the file at most 16 KiB.
+- Limits equal the settings record: key 1 to 47 bytes, value at most 1024 bytes, the file at most 32 KiB.
 
 ### Data flow
 
@@ -153,7 +153,7 @@ The one list of what is open. [O] marks an unchecked firmware fact.
 8. A load from project-manager's list calls the stock project load: a later step that needs its own firmware facts (task, locks, a real progress callback).
 9. Two limits of the restore are known and kept: two ids that map to one card file name (`a-b/c` and `a/b-c`), and a newer `.dkp` uploaded between the listing and the read, which binds the slot empty ([digikit-project](../design/digikit-project.md) "Module list and restore", Limits).
 
-The service's RAM, measured: packed `project.dks` 55264 bytes (DT2 and DN2 alike), bss 38052 bytes in the committed object `modules/core/services/project/dks/build/project.dko.json` (two 16 KiB images and the state). Fallback 8 KiB files if that is too much.
+The service's RAM, measured: packed `project.dks` 55264 bytes (DT2 and DN2 alike), bss 38052 bytes in the committed object `modules/core/services/project/dks/build/project.dko.json` (two images of 16 KiB then, and the state; 32 KiB each since 2026-12-31, [digikit-project](../design/digikit-project.md) "Room").
 
 ## Step 2 design: the .dkp format and the write path
 
@@ -184,7 +184,7 @@ Big-endian, as the store.
 
 - Sections follow the header: `u8 tag | u16 length | body`. An unknown tag is skipped. Tag 1: the module list (`u8 id length | id | u32 hash` per module). Tag 2: one module's project data (`u8 owner length | owner | entries` in the settings-record entry format, key 1-47 bytes including the owner prefix, value at most 1024 bytes). Later tags: the filter choices.
 - The codec reuses the settings-record encode and decode (`dkrt_sdk::settings`) and its vectors, with the new magic and header.
-- Size: a file holds at most 16 KiB. The service keeps two images in RAM: the live one (puts from the UI task) and a frozen copy that the I/O step writes (16-byte aligned). A put over the limit returns `E_SET_FULL`. Key and value rule breaches return `E_SET_KEY` and `E_SET_VALUE`, the same codes as module scope. The service's RAM is measured in "Open items".
+- Size: a file holds at most 32 KiB (`dkp::AREA`; 16 KiB until 2026-12-31). The service keeps two images in RAM: the live one (puts from the UI task) and a frozen copy that the I/O step writes (16-byte aligned). A put over the limit returns `E_SET_FULL`. Key and value rule breaches return `E_SET_KEY` and `E_SET_VALUE`, the same codes as module scope. The service's RAM is measured in "Open items".
 - A bad CRC, another device or an unknown version on load: ignore the file and write one warning, as for a stamp mismatch.
 
 ### Rename and duplicates

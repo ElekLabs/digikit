@@ -1,10 +1,8 @@
 use super::*;
 
 /// Loads into records bump the same statics: the tests that drive the runtime take the shared lock.
-fn locked() -> std::sync::MutexGuard<'static, ()> {
-    crate::test_lock::LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+fn locked() -> crate::test_lock::TestGuard {
+    crate::test_lock::LOCK.lock()
 }
 
 #[test]

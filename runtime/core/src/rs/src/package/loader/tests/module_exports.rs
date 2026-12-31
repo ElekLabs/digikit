@@ -70,7 +70,7 @@ fn assert_exports_kept(l: &Fake, at: u32, exports: &[Pair]) {
 
 #[test]
 fn a_content_module_with_exports_loads_and_commits_at_boot() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let ex = [
             Pair {
@@ -93,7 +93,7 @@ fn a_content_module_with_exports_loads_and_commits_at_boot() {
 
 #[test]
 fn the_size_of_a_loaded_modules_record_is_its_image_and_its_bss_and_not_the_record_behind_them() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let ex = [Pair {
             a: name_hash(SHARED),
@@ -109,7 +109,7 @@ fn the_size_of_a_loaded_modules_record_is_its_image_and_its_bss_and_not_the_reco
 
 #[test]
 fn a_content_module_with_exports_loads_live_and_again_on_reload() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let boot = [Pair {
             a: name_hash("dk_modexp_boot"),
@@ -151,7 +151,7 @@ fn a_content_module_with_exports_loads_live_and_again_on_reload() {
 
 #[test]
 fn two_content_modules_exporting_the_same_name_load_and_publish_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let ex = [Pair {
             a: name_hash(SHARED),
@@ -203,7 +203,7 @@ unsafe fn assert_refused_and_clean(file: Vec<u8>, want: i32, what: &str) {
 
 #[test]
 fn a_content_module_export_outside_its_image_and_bss_is_refused_and_leaves_the_loader_as_it_was() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let outside = [Pair {
             a: name_hash(SHARED),
@@ -220,7 +220,7 @@ fn a_content_module_export_outside_its_image_and_bss_is_refused_and_leaves_the_l
 /// The flag bits of a service's export are above any image offset, so a flagged value is out of range and the range check refuses it: this is that check, bits 31 and 30 included.
 #[test]
 fn a_content_module_export_value_with_bit_31_or_30_is_out_of_range_and_refused() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         for (flag, what) in [
             (dkheader::EXPORT_BOUND, "bit 31"),
@@ -238,7 +238,7 @@ fn a_content_module_export_value_with_bit_31_or_30_is_out_of_range_and_refused()
 #[test]
 fn a_content_module_with_more_than_exports_max_exports_is_refused_and_leaves_the_loader_as_it_was()
 {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let many: Vec<Pair> = (0..=crate::package::loader::exports::EXPORTS_MAX)
             .map(|i| Pair {
@@ -257,7 +257,7 @@ fn a_content_module_with_more_than_exports_max_exports_is_refused_and_leaves_the
 #[test]
 fn a_content_module_with_a_retired_shortcut_tag_is_refused_at_boot_and_leaves_the_loader_as_it_was()
 {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         for retired in [19u16, 20] {
             let item = [Pair {

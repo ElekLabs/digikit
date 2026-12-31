@@ -23,12 +23,14 @@ mod removals;
 mod rename;
 mod repeat;
 mod rig;
+mod room;
 mod save;
 mod save_order;
 mod save_race;
 mod scope;
 mod settings;
 mod start;
+mod unreadable;
 mod write;
 mod write_failed;
 

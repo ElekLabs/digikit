@@ -274,9 +274,7 @@ fn commit_ctx<'a>(
 
 #[test]
 fn rows_walk_in_callback_order_whatever_the_load_order() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     // the adds come in another order than the callback orders
     let t = table_of(std::vec![
         (provider_logging!(P300, "p300", OK), Some(300)),
@@ -304,9 +302,7 @@ fn rows_walk_in_callback_order_whatever_the_load_order() {
 
 #[test]
 fn the_first_refused_commit_stops_the_walk() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let t = table_of(std::vec![
         (provider_logging!(Pf, "first", OK), Some(100)),
         (
@@ -341,9 +337,7 @@ fn the_first_refused_commit_stops_the_walk() {
 
 #[test]
 fn a_part_the_provider_did_not_adopt_is_skipped() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let t = table_of(std::vec![
         (bare_provider("bare"), Some(100)),
         (provider_logging!(Pb, "after", OK), Some(200))

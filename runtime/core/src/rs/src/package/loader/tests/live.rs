@@ -5,7 +5,7 @@ use crate::package::reload::Change;
 
 #[test]
 fn a_reload_check_accepts_a_file_that_keeps_the_keys_and_changes_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let (live, allocs, base) = (
@@ -46,7 +46,7 @@ fn a_reload_check_accepts_a_file_that_keeps_the_keys_and_changes_nothing() {
 
 #[test]
 fn a_reload_check_refuses_a_missing_record_a_dropped_key_another_name_and_a_damaged_file() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let key = |l: &mut Fake, f: Vec<u8>| {
@@ -84,7 +84,7 @@ fn a_reload_check_refuses_a_missing_record_a_dropped_key_another_name_and_a_dama
 
 #[test]
 fn a_reload_check_runs_the_planner_over_the_live_set_with_the_file_in_the_old_slot() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         // a second live module `b` has key 9; a new `a` that also has key 9 clashes with it (the old `a` did not)
@@ -108,7 +108,7 @@ fn a_reload_check_runs_the_planner_over_the_live_set_with_the_file_in_the_old_sl
 
 #[test]
 fn a_module_with_no_dsp_part_leaves_while_the_dsp_is_retained() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -122,7 +122,7 @@ fn a_module_with_no_dsp_part_leaves_while_the_dsp_is_retained() {
 #[test]
 fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_gives_the_tick_back(
 ) {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -182,7 +182,7 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
 
 #[test]
 fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         l.m.files
@@ -251,7 +251,7 @@ fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
 
 #[test]
 fn a_reload_waits_for_commands_in_flight_and_two_blocks_after_it_closed_the_entries() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let base = crate::package::records::module(0).base;
@@ -287,7 +287,7 @@ fn a_reload_waits_for_commands_in_flight_and_two_blocks_after_it_closed_the_entr
 
 #[test]
 fn the_block_wait_survives_a_counter_wrap_and_a_platform_without_a_clock_waits_for_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         l.p.clock.set(Some(u32::MAX));
@@ -307,7 +307,7 @@ fn the_block_wait_survives_a_counter_wrap_and_a_platform_without_a_clock_waits_f
 
 #[test]
 fn an_aborted_reload_gives_back_the_tick_and_the_commands_and_the_sinks_stay_released() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let base = crate::package::records::module(0).base;
@@ -354,7 +354,7 @@ fn an_aborted_reload_gives_back_the_tick_and_the_commands_and_the_sinks_stay_rel
 
 #[test]
 fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_slot() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         l.m.files
@@ -406,7 +406,7 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
 
 #[test]
 fn a_reload_load_checks_the_name_and_the_keys_of_the_bytes_it_loads() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         assert_eq!(l.reload_check(0, PATH.as_ptr()), OK);
@@ -447,7 +447,7 @@ fn a_reload_load_checks_the_name_and_the_keys_of_the_bytes_it_loads() {
 #[test]
 fn a_reload_check_runs_the_file_checks_as_a_load_does_with_the_selection_index_of_the_module_set_and_restores_it(
 ) {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         l.m.boot_at_stage.clear();
@@ -479,7 +479,7 @@ fn a_reload_check_runs_the_file_checks_as_a_load_does_with_the_selection_index_o
 
 #[test]
 fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let (live, allocs) = (l.m.live.len(), l.m.held());
@@ -543,7 +543,7 @@ fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing
 
 #[test]
 fn a_live_check_refuses_a_loaded_name_a_key_clash_a_damaged_file_and_an_index_past_the_selection() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut check = |l: &mut Fake, f: Option<Vec<u8>>| {
@@ -588,7 +588,7 @@ fn a_live_check_refuses_a_loaded_name_a_key_clash_a_damaged_file_and_an_index_pa
 
 #[test]
 fn a_live_load_that_fails_leaves_the_index_free_and_the_next_load_works() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
@@ -661,7 +661,7 @@ fn a_live_load_that_fails_leaves_the_index_free_and_the_next_load_works() {
 
 #[test]
 fn a_load_after_the_boot_needs_the_live_phase_and_a_provider_record_is_never_loaded_by_it() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         // outside a live job the loader loads nothing after the boot
@@ -684,7 +684,7 @@ fn a_load_after_the_boot_needs_the_live_phase_and_a_provider_record_is_never_loa
 fn a_live_check_answers_e_missing_for_a_service_nobody_provides_before_it_looks_at_the_files_imports(
 ) {
     use dkheader::{name_hash, write_table, Need, Table};
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         // a module that needs a service no loaded provider offers, and imports a name that nothing resolves (what the file of a machine does: its imports are the exports of the service)
@@ -785,7 +785,7 @@ unsafe fn card_without_the_service() -> Fake {
 
 #[test]
 fn a_live_load_finds_the_service_on_the_card_that_the_boot_did_not_look_for_and_brings_it_up() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = card_without_the_service();
         let mut rt = boot_selection(&mut l, &[PATH]);
@@ -811,7 +811,7 @@ fn a_live_load_finds_the_service_on_the_card_that_the_boot_did_not_look_for_and_
 #[test]
 fn a_live_check_answers_e_missing_when_the_card_has_no_such_service_and_a_service_that_fails_to_come_up_refuses_the_module(
 ) {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // no service file on the card
         let mut l = card_without_the_service();
@@ -835,7 +835,7 @@ fn a_live_check_answers_e_missing_when_the_card_has_no_such_service_and_a_servic
 
 #[test]
 fn a_busy_store_at_job_time_answers_e_busy_not_e_missing_and_a_later_pass_loads() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = card_without_the_service();
         let mut rt = boot_selection(&mut l, &[PATH]);
@@ -858,7 +858,7 @@ fn a_busy_store_at_job_time_answers_e_busy_not_e_missing_and_a_later_pass_loads(
 
 #[test]
 fn a_file_that_cannot_be_staged_again_after_the_search_gives_its_error() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = card_without_the_service();
         let _rt = boot_selection(&mut l, &[PATH]);
@@ -871,7 +871,7 @@ fn a_file_that_cannot_be_staged_again_after_the_search_gives_its_error() {
 
 #[test]
 fn an_unrelated_missing_import_refuses_early_even_when_a_found_service_is_not_up() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = card_without_the_service();
         let _rt = boot_selection(&mut l, &[PATH]);
@@ -885,7 +885,7 @@ fn an_unrelated_missing_import_refuses_early_even_when_a_found_service_is_not_up
 
 #[test]
 fn a_damaged_runtime_memory_refuses_a_live_job_from_the_boot_info_word_with_no_card_read() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let p = FakePlatform::new(profiles::ALL[0]);
         let word = |v: u32| crate::package::resident::boot::info().memory_damaged = v;
@@ -917,7 +917,7 @@ fn a_damaged_runtime_memory_refuses_a_live_job_from_the_boot_info_word_with_no_c
 #[test]
 fn a_live_check_or_load_with_no_room_for_the_settle_block_is_refused_and_leaves_the_arena_as_it_was(
 ) {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         let (live, held, allocs) = (l.m.live.len(), l.m.held(), l.m.allocs);

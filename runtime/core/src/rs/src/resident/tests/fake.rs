@@ -27,12 +27,21 @@ extern "C" fn fake_base() -> u32 {
     0x4000
 }
 
-static FAKE_CARD: Group<CardFns> = Group::new(CardFns { writable: fake_writable });
-static FAKE_ARENA: Group<ArenaFns> = Group::new(ArenaFns { alloc: fake_alloc, free: fake_free, stats: fake_stats, size: fake_size, base: fake_base, alloc_tail: fake_alloc_tail });
+static FAKE_CARD: Group<CardFns> = Group::new(CardFns {
+    writable: fake_writable,
+});
+static FAKE_ARENA: Group<ArenaFns> = Group::new(ArenaFns {
+    alloc: fake_alloc,
+    free: fake_free,
+    stats: fake_stats,
+    size: fake_size,
+    base: fake_base,
+    alloc_tail: fake_alloc_tail,
+});
 
 #[test]
 fn the_facade_calls_the_entry_of_its_group() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     // the real table with two groups swapped for fakes (leaked: the package keeps `'static` tables)
     let mut t: ResidentTable = unsafe { core::ptr::read(&TABLE) };
     t.card = &FAKE_CARD;
@@ -42,8 +51,12 @@ fn the_facade_calls_the_entry_of_its_group() {
         facade::install(t).expect("the fake table fits");
         assert!(!facade::card::writable());
         assert_eq!(facade::arena::alloc(16).get(), 0x1010);
-        assert!(facade::arena::free(dkrt_abi::dev_addr::DevAddr::new(0x1010)));
-        assert!(!facade::arena::free(dkrt_abi::dev_addr::DevAddr::new(0x1020)));
+        assert!(facade::arena::free(dkrt_abi::dev_addr::DevAddr::new(
+            0x1010
+        )));
+        assert!(!facade::arena::free(dkrt_abi::dev_addr::DevAddr::new(
+            0x1020
+        )));
         assert_eq!(facade::arena::stats(), (11, 22));
         assert_eq!(facade::arena::alloc_tail(16).get(), 0x2010);
         assert_eq!(facade::arena::size(), 333);
@@ -57,7 +70,7 @@ fn the_facade_calls_the_entry_of_its_group() {
 /// A refused table changes nothing: the package keeps the table it had.
 #[test]
 fn a_refused_table_leaves_the_installed_one() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let mut t: ResidentTable = unsafe { core::ptr::read(&TABLE) };
     t.header.major += 1;
     let t: &'static ResidentTable = std::boxed::Box::leak(std::boxed::Box::new(t));
@@ -70,7 +83,7 @@ fn a_refused_table_leaves_the_installed_one() {
 /// The core logs the reason of a refusal and installs no hooks: it runs without the package.
 #[test]
 fn the_core_logs_a_refusal_and_installs_no_hooks() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     let mut t: ResidentTable = unsafe { core::ptr::read(&TABLE) };
     t.header.major += 1;
     let t: &'static ResidentTable = std::boxed::Box::leak(std::boxed::Box::new(t));

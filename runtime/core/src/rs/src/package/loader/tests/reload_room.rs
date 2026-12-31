@@ -93,7 +93,7 @@ fn keys() -> Vec<BindingRow> {
 
 #[test]
 fn a_reload_past_the_shortcut_limits_is_refused_while_the_old_module_still_works() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         bindings::reset();
         let mut l = loader_of(Init::Ok, tabled_file(4));
@@ -135,7 +135,7 @@ fn a_reload_past_the_shortcut_limits_is_refused_while_the_old_module_still_works
 
 #[test]
 fn a_reload_with_damaged_shortcut_tables_is_refused_while_the_old_module_still_works() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         bindings::reset();
         let mut l = loader_of(Init::Ok, tabled_file(4));

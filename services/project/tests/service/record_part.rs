@@ -11,6 +11,8 @@ use dkrt_svc_project::*;
 use dkrt_test_support::FakeCore;
 
 const TAG: u8 = 3;
+/// The settings of a project that is already inside a reserve of 4000 bytes.
+const INSIDE_THE_RESERVE: usize = (AREA - 4000) / 1000 + 1;
 
 /// A saved project that is `keys` thousand bytes large: the keys `k0`, `k1`, ... of the owner.
 fn full_file(keys: usize) -> Vec<u8> {
@@ -318,10 +320,12 @@ fn a_part_that_does_not_fit_gets_one_refusal_and_the_image_as_it_was() {
 
 #[test]
 fn the_reserve_keeps_the_settings_out_of_the_parts_room_until_the_part_asks_for_none() {
-    // a project saved before the update: 13 thousand bytes, already inside the 4000 bytes the part will ask for
+    // a project saved before the update: already inside the 4000 bytes the part will ask for
     let mut r = Rig::new();
     r.rec(12, b"SONG", 7);
-    r.f().store.insert(path(12, b"SONG"), full_file(13));
+    r.f()
+        .store
+        .insert(path(12, b"SONG"), full_file(INSIDE_THE_RESERVE));
     r.load(12);
     // no part: a put that fits is accepted (the behaviour as it always was)
     assert_eq!(r.put(b"c", &[1u8; 200]), OK);
@@ -361,7 +365,9 @@ fn the_reserve_keeps_the_settings_out_of_the_parts_room_until_the_part_asks_for_
 fn a_part_whose_service_went_away_is_forgotten_and_gives_the_reserve_back() {
     let mut r = Rig::new();
     r.rec(12, b"SONG", 7);
-    r.f().store.insert(path(12, b"SONG"), full_file(13));
+    r.f()
+        .store
+        .insert(path(12, b"SONG"), full_file(INSIDE_THE_RESERVE));
     r.p.part_register(TAG, callback());
     r.p.part_reserve(TAG, 4000);
     let mut part = Part {

@@ -3,6 +3,7 @@ use crate::*;
 use dkrt_sdk::logk::{PROJECT_DEFERRED, PROJECT_IGNORED};
 use dkrt_sdk::E_BUSY;
 use dkrt_svc_project::dkp::Ignore;
+use dkrt_svc_project::dkp::TOAST_SAVE_FAILED;
 use dkrt_svc_project::*;
 
 /// Passes with the clock moving `RETRY_MS` and a little more each time, `rounds` times.
@@ -85,7 +86,7 @@ fn a_clear_the_store_refuses_for_another_reason_is_logged_and_dropped() {
     assert_eq!(r.f().refuse_list, 1, "no retry");
     assert_eq!(r.f().count(PROJECT_IGNORED), 1);
     assert_eq!(r.f().count(PROJECT_DEFERRED), 0);
-    assert!(r.f().toasts.is_empty(), "only a load warns");
+    assert_eq!(r.f().toasts, [TOAST_SAVE_FAILED], "the clear is told");
     assert_eq!(r.f().store[&path(5, b"PROJ")], file);
 }
 

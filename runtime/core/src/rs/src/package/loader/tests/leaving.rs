@@ -78,7 +78,7 @@ unsafe fn pump() {
 
 #[test]
 fn a_given_up_unload_keeps_the_jobs_and_done_still_comes_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         for running in [false, true] {
             let mut l = live_a();
@@ -98,7 +98,7 @@ fn a_given_up_unload_keeps_the_jobs_and_done_still_comes_once() {
 
 #[test]
 fn an_unload_waits_for_a_running_job_and_calls_no_done_of_the_freed_module() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         for running in [false, true] {
             let mut l = live_a();
@@ -125,7 +125,7 @@ fn an_unload_waits_for_a_running_job_and_calls_no_done_of_the_freed_module() {
 /// A DSP part that is given up takes its module down without the live job's drain.
 #[test]
 fn a_failed_dsp_part_frees_no_code_while_a_command_of_the_module_runs() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -149,7 +149,7 @@ fn a_failed_dsp_part_frees_no_code_while_a_command_of_the_module_runs() {
 /// Another take-down that waits refuses this one before a row is cleared.
 #[test]
 fn an_unload_refused_for_a_pending_take_down_clears_no_dsp_row() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a_with_b();
         booted(&mut l, 1, PATH_B);
@@ -170,7 +170,7 @@ fn an_unload_refused_for_a_pending_take_down_clears_no_dsp_row() {
 /// A clear that fails has cleared what it could: the module is leaving, and goes when the clear goes through.
 #[test]
 fn an_unload_whose_dsp_clear_has_begun_is_never_given_back() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -186,7 +186,7 @@ fn an_unload_whose_dsp_clear_has_begun_is_never_given_back() {
 /// The live job has drained the module and its DSP part fails before the job's unload: the take-down drops the jobs, so the job cannot give the module back.
 #[test]
 fn a_dsp_part_that_fails_under_the_live_job_leaves_nothing_to_give_back() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
@@ -206,7 +206,7 @@ fn a_dsp_part_that_fails_under_the_live_job_leaves_nothing_to_give_back() {
 
 #[test]
 fn a_refused_load_keeps_its_block_while_a_command_of_the_file_runs() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         l.r.add_result = E_NO_REGISTRY;

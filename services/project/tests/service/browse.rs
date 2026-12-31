@@ -211,14 +211,10 @@ fn a_file_the_loader_does_not_use_keeps_the_data_bit_while_it_stays() {
     );
     r.load(13);
     assert_eq!(flags_of(&r, 13), ENTRY_CURRENT | ENTRY_DATA);
-    // a clear archives the files that pass the checks; the refused file stays
+    // a clear puts the refused file aside too, by its name
     r.hook_clear(13);
     r.settle();
-    assert_eq!(
-        flags_of(&r, 13),
-        ENTRY_CURRENT | ENTRY_DATA,
-        "the file stays after the clear"
-    );
+    assert_eq!(flags_of(&r, 13), ENTRY_CURRENT, "the file left projects/");
     r.hook_clear(12);
     r.settle();
     assert_eq!(

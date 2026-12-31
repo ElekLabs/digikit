@@ -1,7 +1,6 @@
 {
  "about": "Test vectors of the project file .dkp (docs/design/digikit-project.md section 4): dkrt_svc_project::dkp reads this file. valid: a file as hex bytes with its header fields, its entries [owner, key, value hex] in order and its module list [id, hash]; the decoder must read them and the encoder (reset, set_modules, put in order, seal with the counter) must give the same bytes unless `reencode` is false (a tag the encoder never writes). invalid: a file that the checker refuses with `why` (format, device, version). The device id is the fake 0x1234.",
  "device": 4660,
- "area_bytes": 16384,
  "valid": [
   {
    "name": "empty",
