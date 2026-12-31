@@ -34,11 +34,10 @@ export const FILTER_CLEAR_AT_NOTE = 1;
 const BLOCK = 32;
 
 /** The registers a module keeps (sdk/dsp/REGISTERS.md) that no context draw covers, with the marks they carry in. */
-const KEPT: Record<string, number> = Object.fromEntries([
-  ...Array.from({ length: 16 }, (_, n) => [`S${n}`, 0x5100 + n]),
-  ...[8, 9, 10, 11, 14, 15].map((n) => [`I${n}`, 0x20000100 + 16 * n]),
-  ...[0, 8, 9, 10, 11, 12].map((n) => [`M${n}`, 3 + n]),
-]);
+const KEPT: Record<string, number> = {};
+for (let n = 0; n < 16; n++) KEPT[`S${n}`] = 0x5100 + n;
+for (const n of [8, 9, 10, 11, 14, 15]) KEPT[`I${n}`] = 0x20000100 + 16 * n;
+for (const n of [0, 8, 9, 10, 11, 12]) KEPT[`M${n}`] = 3 + n;
 
 export interface FilterSpec {
   /** the `<x>` of the symbols `_<x>_coef`, `_<x>_process` and `_<x>_desc` */

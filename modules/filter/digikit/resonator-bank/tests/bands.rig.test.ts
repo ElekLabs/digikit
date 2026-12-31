@@ -24,7 +24,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await rig?.close();
+  await rig.close();
 });
 
 const top = 0.45 * 48000;

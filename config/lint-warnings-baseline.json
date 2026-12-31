@@ -556,7 +556,6 @@
   "runtime/platform/usb-bulk-audio/tests/usb-bulk-audio.device.test.ts: vitest/no-conditional-expect": 2,
   "sdk/templates/fx/tests/rig.rig.test.ts: typescript/no-unsafe-call": 1,
   "sdk/templates/machine/tests/rig.rig.test.ts: typescript/no-unsafe-call": 1,
-  "sdk/tests/dsp/rbank.rig.test.ts: typescript/no-unnecessary-condition": 1,
   "services/fx/tests/pages/effect-pages-suite.ts: vitest/no-conditional-expect": 26,
   "services/fx/tests/pages/kit-persistence.device.test.ts: vitest/no-conditional-expect": 4,
   "services/fx/tests/pages/signed-knob.device.test.ts: vitest/no-conditional-expect": 3,

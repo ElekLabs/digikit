@@ -100,7 +100,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await rig?.close();
+  await rig.close();
 });
 
 const poke = (address: number, words: readonly number[]): void => words.forEach((w, i) => rig.poke(address + i, w));
