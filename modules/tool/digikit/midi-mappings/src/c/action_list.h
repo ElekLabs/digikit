@@ -1,5 +1,5 @@
 /* action_list: the actions of the loaded modules as the midi service lists them from the core's list (dk_midi_actions). It reads when it opens and when the service
- * says that a list changed. Where the entries come from is the source that the caller passes in. */
+ * says that a list changed. The names are kept in capitals. Where the entries come from is the source that the caller passes in. */
 #ifndef MIDI_ACTION_LIST_H
 #define MIDI_ACTION_LIST_H
 #include <dk/platform/midi.h>

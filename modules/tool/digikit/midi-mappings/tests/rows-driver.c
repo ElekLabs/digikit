@@ -142,6 +142,7 @@ int main(void)
            mapping_refusal_of(3) == MAPPING_REFUSAL_NONE);
     is(mapping_refusal_text(mapping_refusal_of(DK_E_UNMAPPABLE)), "KNOB CANNOT BE MAPPED");
     is(mapping_refusal_text(mapping_refusal_of(DK_E_TABLE_FULL)), "LIST FULL");
+    is(mapping_refusal_text(mapping_refusal_of(DK_E_CONTRACT)), "CANNOT MAP CONTROL");
     is(mapping_refusal_text(mapping_refusal_of(-9999)), "NOT SAVED");
     action_mappings();
     return 0;

@@ -73,7 +73,8 @@ const refusals: Record<Refusal, string> = {
   [Refusal.UPDATE_DIGIKIT]: 'Update digikit on the instrument.',
   [Refusal.NOT_SAVED]: 'Not saved',
   [Refusal.CHANGED]: 'The mapping changed. Cancel, then edit again.',
-  [Refusal.EXISTS]: 'This control already sets this knob.',
+  [Refusal.EXISTS]: 'This mapping exists already.',
+  [Refusal.SOURCE]: 'This control cannot be mapped.',
 };
 
 // a newer device can send a value that this page does not know
@@ -97,10 +98,11 @@ export function deleteFailure(out: QueryOutcome<WriteReply>): string {
 export function learnText(learn: LearnReply): string[] {
   if (learn.stage === Stage.OFF) return [];
   const knob = learn.name;
-  const lines =
-    learn.stage === Stage.CONTROL
-      ? [`Step 2 of 2: move a control on your controller. Knob: ${knob}, ${trackName(learn.track)}.`]
-      : ['Step 1 of 2: press a knob on the instrument.'];
+  // an action has no track, and a key or a pad of the controller starts it
+  const control = isAction(learn)
+    ? `Step 2 of 2: send a note or CC. Action: ${knob}.`
+    : `Step 2 of 2: move a control on your controller. Knob: ${knob}, ${trackName(learn.track)}.`;
+  const lines = [learn.stage === Stage.CONTROL ? control : 'Step 1 of 2: press a knob on the instrument.'];
   if (learn.refusal !== Refusal.NONE) lines.push(refusalText(learn.refusal));
   else if (learn.saved) lines.push(`${controlText(learn.source, learn.number)} saved for ${knob}.`);
   return lines;

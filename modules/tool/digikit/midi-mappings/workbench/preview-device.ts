@@ -21,7 +21,7 @@ export class SampleDevice {
   #revision = 1;
   /** A refusal that every write gets, for the tests and the pictures. */
   refuse = Refusal.NONE;
-  learn = { stage: Stage.OFF, refusal: Refusal.NONE, saved: false, number: 0, name: '', track: 0 };
+  learn = { stage: Stage.OFF, refusal: Refusal.NONE, saved: false, number: 0, name: '', track: 0, target: 0 };
 
   constructor(mappings: readonly SampleMapping[]) {
     this.#mappings = mappings.map((mapping) => ({ ...mapping }));

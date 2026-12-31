@@ -224,9 +224,10 @@ void midi_fake_action_mapping(uint32_t slot, uint32_t kind, uint32_t number, uin
 
 void midi_fake_sample_actions(void)
 {
-    midi_fake_action(100, "MANTRA PLAYER", 1, "NEXT MANTRA");
-    midi_fake_action(100, "MANTRA PLAYER", 2, "RANDOM MANTRA");
-    midi_fake_action(200, "TRACK MANAGER", 1, "NEXT TRACK");
+    /* the names as a module writes them: the screens show them in capitals */
+    midi_fake_action(100, "Mantra player", 1, "Next mantra");
+    midi_fake_action(100, "Mantra player", 2, "Random mantra");
+    midi_fake_action(200, "Track manager", 1, "Next track");
     midi_fake_action_mapping(8, DK_MIDI_NOTE, 60, 100, 2);
 }
 

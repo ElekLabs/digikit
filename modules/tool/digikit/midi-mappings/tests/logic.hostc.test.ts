@@ -37,5 +37,5 @@ test('the page as a view: LEARN takes the screen by one path, and FUNC keeps the
 }, 120_000);
 
 test('the Workbench queries: the handlers over a fake service', () => {
-  run('queries-driver.c', [`${MODULE}/tests/fake_service.c`, ...LIST, source('mapping_queries')]);
+  run('queries-driver.c', [`${MODULE}/tests/fake_service.c`, ...LIST, source('mapping_queries'), source('learn_queries'), source('query_names')]);
 }, 120_000);

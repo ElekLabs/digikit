@@ -14,7 +14,11 @@ DIGIKIT > MIDI Mappings opens the list. It shows the mappings by track (FX after
 | FUNC + NO | delete the mapping at the cursor |
 | NO | back or close |
 
-LEARN ACTION shows the actions of the loaded modules by module, with the source of an action that has one (`NO ACTIONS` when there is none). YES picks: the header names the action for a second, then asks for the control (a control change, an NRPN or a note). LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track or of page the header of the firmware shows for a second. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment. LEARN does not stay on unseen: when the header cannot open, or the module is unloaded, LEARN ends; and the service ends it one second after the header stops asking (`dk_midi_learn_show`). The Workbench page only reads the state, which does not keep LEARN on. A start while the header is closing is refused (`TRY AGAIN`).
+LEARN ACTION shows the actions of the loaded modules by module, with the source of an action that has one (`NO ACTIONS` when there is none). YES picks: the header names the action for a second, then asks for the control (a control change, an NRPN or a note: `SEND A NOTE OR CC`). LEARN closes the menus and shows its step over the page of the firmware (with FUNC down the menus stay, because FUNC + SETTINGS saves the project). After a change of track or of page the header of the firmware shows for a second. The steps: press a knob (`PRESS A KNOB`), then move a control of the MIDI controller (`MOVE A CONTROL`). The service saves the mapping (`CC 74 SAVED`) and waits for the next knob. A knob that cannot be mapped is refused with a short text. A tap of NO ends LEARN; where NO cannot blink (Syntakt), the header says `NO: CANCEL` after a moment. LEARN does not stay on unseen: when the header cannot open, or the module is unloaded, LEARN ends; and the service ends it one second after the header stops asking (`dk_midi_learn_show`). The Workbench page only reads the state, which does not keep LEARN on. A start while the header is closing is refused (`TRY AGAIN`).
+
+## Controls
+
+A control is a control change (CC), an NRPN or a note. A note starts actions only. CC 98 to 101 cannot be mapped: the MIDI standard reserves them to choose NRPN and RPN numbers. CC 6, 38, 96 and 97 are ordinary controls while no NRPN or RPN number is chosen on their channel. A saved mapping on CC 98 to 101 stays in the list and does nothing; you can delete it.
 
 ## Workbench page
 
@@ -39,6 +43,6 @@ The module saves nothing: the mappings and LEARN belong to the midi service.
 | `learn_steps.c` | what the header says for a state of LEARN, and for how long |
 | `learn_screen.c`, `learn_view.c` | the header over the page, an overlay view |
 | `mappings_view.c` | the page as a view |
-| `mapping_queries.c` | the Workbench queries |
+| `mapping_queries.c`, `learn_queries.c`, `query_names.c` | the Workbench queries of the list, of LEARN, and the names of their replies |
 
 Tests: `tests/logic.hostc.test.ts` (the pure parts), `tests/midi-mappings.page.test.ts` (the page), the stories `mappings-*` (`sdk/stories/scenarios/midi_mappings.c`) and `tests/midi-mappings.device.test.ts`.

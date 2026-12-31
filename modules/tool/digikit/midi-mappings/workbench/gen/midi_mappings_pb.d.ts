@@ -304,6 +304,13 @@ export declare type LearnReply = Message<"mappings.LearnReply"> & {
    * @generated from field: uint32 source = 7;
    */
   source: number;
+
+  /**
+   * What is selected or was last saved, as Record.target; 0 when there is nothing.
+   *
+   * @generated from field: uint32 target = 8;
+   */
+  target: number;
 };
 
 /**
@@ -431,6 +438,13 @@ export enum Refusal {
    * @generated from enum value: REFUSAL_EXISTS = 11;
    */
   EXISTS = 11,
+
+  /**
+   * No mapping can have this control.
+   *
+   * @generated from enum value: REFUSAL_SOURCE = 12;
+   */
+  SOURCE = 12,
 }
 
 /**

@@ -234,6 +234,10 @@ static void mm_learn_full(const dk_canvas *c)
 {
     mm_learn(c, -1, DK_MIDI_LEARN_KNOB, DK_E_TABLE_FULL, DK_MIDI_NO_SLOT, 0, 1);
 }
+static void mm_learn_refused_source(const dk_canvas *c)
+{
+    mm_learn(c, -1, DK_MIDI_LEARN_KNOB, DK_E_CONTRACT, DK_MIDI_NO_SLOT, 0, 1);
+}
 static void mm_learn_end(const dk_canvas *c)
 {
     mm_learn(c, -1, DK_MIDI_LEARN_KNOB, 0, DK_MIDI_NO_SLOT, 3 * 1500, 0);
@@ -276,6 +280,8 @@ static const dk_story mm_stories[] = {
     {"mappings-learn-3", mm_learn_control, 0, "LEARN waits for a control", DK_STORY_SCREEN},
     {"mappings-learn-4-saved", mm_learn_saved, 0, "saved", DK_STORY_SCREEN},
     {"mappings-learn-refused", mm_learn_refused, 0, "a knob that cannot be mapped",
+     DK_STORY_SCREEN},
+    {"mappings-learn-refused-source", mm_learn_refused_source, 0, "a control that cannot be mapped",
      DK_STORY_SCREEN},
     {"mappings-learn-full", mm_learn_full, 0, "no room for another mapping", DK_STORY_SCREEN},
     {"mappings-learn-end-hint", mm_learn_end, 0, "where NO cannot blink: how to end LEARN",
