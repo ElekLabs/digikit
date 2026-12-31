@@ -187,10 +187,12 @@ dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-ste
     const word = (position: number) => () => storedKnobWord(runtime, 'dn2', 1, position);
     const playWord = word(slots[3]!);
     const pitchWord = word(slots[4]!);
-    /** PLAY is one stock unit for each mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD. */
+    /** PLAY is one stock unit for each value. The knob offers them in this order: REV, REV.L, FWD.L, FWD; its loops are 6 and 7 (src/shot_params.h). */
+    const OFFERED = [0, 6, 7, 3];
     const setPlay = async (mode: number) => {
-      for (let i = 0; i < 4 && (await playWord()) >> 8 !== mode; i++)
-        await turns.turnUntilMoved('ENC B', playWord, (await playWord()) >> 8 < mode ? 4 : -4);
+      const at = async () => OFFERED.indexOf((await playWord()) >> 8);
+      for (let i = 0; i < OFFERED.length && (await at()) !== OFFERED.indexOf(mode); i++)
+        await turns.turnUntilMoved('ENC B', playWord, (await at()) < OFFERED.indexOf(mode) ? 4 : -4);
       expect((await playWord()) >> 8, 'PLAY is set').toBe(mode);
     };
     const note = async (name: string, seconds: number) => {
@@ -217,7 +219,7 @@ dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-ste
     expect(rev(1.4, 2.2).b, `reverse plays B first ${text}`).toBeGreaterThan(AUDIBLE);
     expect(rev(2.6, 3.4).a, `reverse plays A after B ${text}`).toBeGreaterThan(AUDIBLE);
 
-    await setPlay(2);
+    await setPlay(7);
     const loop = await note('loop', 4.8);
     out.loop = { a: loop(0.2, 1.0), b: loop(1.4, 2.2), again: loop(3.8, 4.6) };
     text = JSON.stringify(out.loop);
