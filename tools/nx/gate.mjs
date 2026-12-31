@@ -359,7 +359,9 @@ const gapOf = ({ explain }, facts) => (explain ? undefined : (baseGap() ?? ciGap
 // selection of the CI job `integration`, and a change of the toolchain image's recipe skips that job (ci.yml).
 function unrunGap(root) {
   if (diffArgs(process.env.DIGI_GATE_BASE, undefined, root)[0] === '--files') return 'a lock or manifest changed';
-  const recipe = spawnSync('tools/ci/toolchain-tag.sh', ['--files'], { encoding: 'utf8' }).stdout.split('\n');
+  const listed = spawnSync('tools/ci/toolchain-tag.sh', ['--files'], { cwd: root, encoding: 'utf8' });
+  if (listed.status !== 0) return 'tools/ci/toolchain-tag.sh failed, so it is unknown whether CI runs integration';
+  const recipe = listed.stdout.split('\n');
   const changed = changedFiles(root, process.env.DIGI_GATE_BASE).files;
   if (changed.some((f) => recipe.includes(f) || f.startsWith('tools/patchkit/toolchain/')))
     return 'the toolchain image changed, and CI skips integration until it is built';
