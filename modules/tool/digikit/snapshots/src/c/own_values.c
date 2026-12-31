@@ -1,89 +1,118 @@
-/* own_values: see own_values.h. A first walk counts, a second fills. */
+/* own_values: see own_values.h. The knobs are listed once; a first read of the tracks counts, a second fills. */
 #include "own_values.h"
 
 #include <dk/core/status.h>
 
-typedef struct walk {
-    const snapshots_calls *calls;
-    own_value *to; /* 0: only count */
-    uint32_t count, room;
-} walk;
+/* The knobs that there are, listed once for all tracks: a step of the list costs far more than a read. */
+#define LIST_MAX 1024
 
-static int32_t see(walk *w, dk_param_id id, uint32_t track)
+typedef struct knob_ids {
+    dk_param_id *ids;
+    uint32_t count;
+} knob_ids;
+
+static int listed(const knob_ids *list, dk_param_id id)
 {
-    int32_t value = 0;
-    const int32_t r = w->calls->get(id, track, &value);
-    if (r == DK_E_BUSY)
-        return r;
-    /* a knob that this track does not have is none, and one of the kit is no knob of a track */
-    if (r != 0 || !w->calls->of_track(id))
-        return 0;
-    if (w->to && w->count < w->room)
-        w->to[w->count] = (own_value){id, (int16_t)value};
-    w->count++;
+    for (uint32_t i = 0; i < list->count; i++)
+        if (list->ids[i].module == id.module && list->ids[i].item == id.item)
+            return 1;
     return 0;
 }
 
-/* The knobs from `id` on, `id` too when `first_too`. */
-static int32_t walk_from(walk *w, dk_param_id id, int first_too, uint32_t track)
+static int32_t add(knob_ids *list, dk_param_id id)
 {
-    for (int32_t r = first_too ? 0 : w->calls->next(&id);; r = w->calls->next(&id)) {
+    if (list->count >= LIST_MAX)
+        return DK_E_NOMEM;
+    list->ids[list->count++] = id;
+    return 0;
+}
+
+/* The modules' knobs with a value for each track. */
+static int32_t list_modules(knob_ids *list, const snapshots_calls *calls)
+{
+    dk_param_id id = {0, 0};
+    int32_t r = calls->next(&id);
+    for (; r == 0; r = calls->next(&id))
+        if (calls->of_track(id) && add(list, id) != 0)
+            return DK_E_NOMEM;
+    return r == DK_E_BUSY ? r : 0;
+}
+
+/* The device's knobs: from the first one of each track until one that is listed. */
+static int32_t list_device(knob_ids *list, const snapshots_calls *calls)
+{
+    for (uint32_t track = 0; track < OWN_TRACKS; track++) {
+        dk_param_id id;
+        int32_t r = calls->device_first(track, &id);
+        /* a track that digikit may not name, or one without a knob */
+        for (; r == 0 && !listed(list, id); r = calls->next(&id))
+            if (add(list, id) != 0)
+                return DK_E_NOMEM;
         if (r == DK_E_BUSY)
             return r;
-        if (r != 0)
-            return 0;
-        if (see(w, id, track) != 0)
-            return DK_E_BUSY;
     }
+    return 0;
 }
 
-/* The modules' knobs, then the device's. */
-static int32_t walk_track(walk *w, uint32_t track)
+/* Reads every listed knob of every track into `to` (0: only counts). `*count`: the knobs that are there. */
+static int32_t read_all(const knob_ids *list, const snapshots_calls *calls, own_value *to,
+                        uint32_t room, uint32_t first[OWN_TRACKS + 1], uint32_t *count)
 {
-    const dk_param_id none = {0, 0};
-    if (walk_from(w, none, 0, track) != 0)
-        return DK_E_BUSY;
-    dk_param_id device;
-    const int32_t r = w->calls->device_first(track, &device);
-    if (r == DK_E_BUSY)
-        return r;
-    /* a track that digikit may not name has no knob of the device */
-    return r == 0 ? walk_from(w, device, 1, track) : 0;
-}
-
-static int32_t walk_all(walk *w, uint32_t first[OWN_TRACKS + 1])
-{
-    w->count = 0;
+    uint32_t n = 0;
     for (uint32_t track = 0; track < OWN_TRACKS; track++) {
-        first[track] = w->count;
-        const int32_t r = walk_track(w, track);
-        if (r != 0)
-            return r;
+        first[track] = n;
+        for (uint32_t i = 0; i < list->count; i++) {
+            int32_t value = 0;
+            const int32_t r = calls->get(list->ids[i], track, &value);
+            if (r == DK_E_BUSY)
+                return r;
+            /* a knob that this track does not have is none */
+            if (r != 0)
+                continue;
+            if (to && n < room)
+                to[n] = (own_value){list->ids[i], (int16_t)value};
+            n++;
+        }
     }
-    first[OWN_TRACKS] = w->count;
+    first[OWN_TRACKS] = n;
+    *count = n;
+    return 0;
+}
+
+static int32_t read_listed(own_values *own, const knob_ids *list, const snapshots_calls *calls)
+{
+    uint32_t room = 0, filled = 0;
+    int32_t r = read_all(list, calls, 0, 0, own->first, &room);
+    if (r != 0)
+        return r;
+    own_value *to = calls->alloc((room ? room : 1u) * (uint32_t)sizeof *to);
+    if (!to)
+        return DK_E_NOMEM;
+    r = read_all(list, calls, to, room, own->first, &filled);
+    if (r == 0 && filled != room)
+        r = DK_E_BUSY; /* a knob came or went between the two reads */
+    if (r != 0) {
+        calls->free(to);
+        return r;
+    }
+    own->entries = to;
     return 0;
 }
 
 int32_t own_values_read(own_values *own, const snapshots_calls *calls)
 {
-    walk w = {calls, 0, 0, 0};
+    knob_ids list = {0, 0};
     own->entries = 0;
-    int32_t r = walk_all(&w, own->first);
-    if (r != 0)
-        return r;
-    w.room = w.count;
-    w.to = calls->alloc((w.room ? w.room : 1u) * (uint32_t)sizeof *w.to);
-    if (!w.to)
+    list.ids = calls->alloc(LIST_MAX * (uint32_t)sizeof *list.ids);
+    if (!list.ids)
         return DK_E_NOMEM;
-    r = walk_all(&w, own->first);
-    if (r == 0 && w.count != w.room)
-        r = DK_E_BUSY; /* a module came or went between the two walks */
-    if (r != 0) {
-        calls->free(w.to);
-        return r;
-    }
-    own->entries = w.to;
-    return 0;
+    int32_t r = list_modules(&list, calls);
+    if (r == 0)
+        r = list_device(&list, calls);
+    if (r == 0)
+        r = read_listed(own, &list, calls);
+    calls->free(list.ids);
+    return r;
 }
 
 void own_values_free(own_values *own, const snapshots_calls *calls)

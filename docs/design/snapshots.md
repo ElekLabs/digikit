@@ -137,6 +137,7 @@ A project that is full refuses the save of a snapshot and the press that needs a
 ## Measured [D, emulator, finding numbers in the PR]
 
 - Reading a knob (`object_of` and the value): 4.6 µs on DN2; 1,536 knobs about 7 ms of a UI pass of about 31 ms.
+- From YES on EDIT to the line, the UI waits 0.3 s (DT2 0.36 s, DN2 0.48 s, ST 0.30 s): all knobs of all tracks are read once.
 - YES + TRIG with the shortcuts service: on and off are called; stock does nothing with it on the main screen, in grid recording (no trig is set), in the SETTINGS
   menu, and the TRIG key does not play its track (live recording records no trig).
 

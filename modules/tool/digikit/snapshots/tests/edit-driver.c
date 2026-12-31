@@ -184,8 +184,23 @@ static void limits(void)
     assert(edit_save(&e, &fake_calls) == 0 && saved_knobs(2) == 48 && fake.values[10][0] == 0);
 }
 
+/* the device's knobs are listed once, also the one that only a later track starts with */
+static void knobs_of_the_device(void)
+{
+    start();
+    fake.device = 1;
+    assert(edit_begin(&e, &fake_calls, 2) == 0);
+    /* the items 1 to 8 of the module and 20 to 25 of the device, on each of the 16 tracks */
+    assert(e.own.first[1] == 14 && e.own.first[16] == 16 * 14);
+    fake.values[20][1] = 3;
+    fake.selected = 1;
+    assert(edit_watch(&e, &fake_calls) == EDIT_SEEN_TURN && e.taken.count == 1);
+    assert(edit_cancel(&e, &fake_calls) == 0 && !fake.values[20][1] && !fake.blocks);
+}
+
 int main(void)
 {
+    knobs_of_the_device();
     edit_of_an_empty_one();
     edit_of_a_saved_one();
     yes_with_no_turn();

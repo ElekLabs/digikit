@@ -1,5 +1,5 @@
 /* A runtime of a few knobs: the values by (item, track), the settings by key, the kit, the pattern and the arena. The module's knobs are the items 1 to 9 of module 1,
-   the device's those of module 2 (3 to 8). */
+   the device's, when `device` is set, those of module 2, items 20 to 25: track 2 has a knob that comes earlier in the list than the first of track 1. */
 #ifndef DK_SNAPSHOTS_FAKE_H
 #define DK_SNAPSHOTS_FAKE_H
 #include <stdlib.h>
@@ -20,6 +20,7 @@ static struct {
     uint32_t knobs;  /* the knobs of the module in the list: MODULE_KNOBS, or more */
     uint32_t kit;
     int32_t pattern, recording, selected;
+    int device; /* the device has knobs */
     struct {
         char key[8];
         uint8_t bytes[1024];
@@ -101,7 +102,7 @@ static int32_t fake_next(dk_param_id *p)
     const uint32_t last = fake.knobs;
     if (!p->module && !p->item)
         *p = (dk_param_id){1, 1};
-    else if (p->item < (p->module == 1 ? last : 8u))
+    else if (p->item < (p->module == 1 ? last : 25u))
         p->item++;
     else
         return DK_E_NOT_FOUND;
@@ -112,8 +113,10 @@ static int32_t fake_device_first(uint32_t track, dk_param_id *out)
 {
     if (track >= 8)
         return DK_E_RANGE;
-    *out = (dk_param_id){2, 20};
-    return DK_E_NOT_FOUND;
+    if (!fake.device)
+        return DK_E_NOT_FOUND;
+    *out = (dk_param_id){2, track == 1 ? 20u : 22u};
+    return 0;
 }
 
 static int fake_of_track(dk_param_id id)
