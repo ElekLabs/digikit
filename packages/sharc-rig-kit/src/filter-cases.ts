@@ -23,12 +23,17 @@ const MID: Knobs = [0.5, 0.25, 0.6];
 /** A rig that fails a case on the first call that breaks a rule, and keeps the largest counts. */
 class Checked {
   private k = 0;
-  constructor(
-    readonly rig: FilterRig,
-    private readonly name: string,
-    private readonly claim: FilterClaim,
-    readonly worst: FilterWorst,
-  ) {}
+  readonly rig: FilterRig;
+  readonly worst: FilterWorst;
+  private readonly name: string;
+  private readonly claim: FilterClaim;
+
+  constructor(rig: FilterRig, name: string, claim: FilterClaim, worst: FilterWorst) {
+    this.rig = rig;
+    this.name = name;
+    this.claim = claim;
+    this.worst = worst;
+  }
 
   private check(entry: 'coef' | 'process', knobs: Knobs, c: FilterCall): FilterCall {
     const where = `case ${this.name}, call ${this.k++} (${entry}, cutoff ${knobs[0]}, knobs ${knobs[1]} and ${knobs[2]})`;
