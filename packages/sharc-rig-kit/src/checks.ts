@@ -16,6 +16,7 @@
  */
 import { f2w, w2f } from './context.ts';
 import type { FxBlock } from './fx.ts';
+import type { FilterCall } from './filter.ts';
 import type { MachineBlock } from './machine.ts';
 import { hex } from './ops.ts';
 import type { PyRandom } from './prng.ts';
@@ -130,6 +131,19 @@ export function fxBudgetFailure(where: string, instructions: number, effectBudge
     : null;
 }
 
+/** The first rule of the filter suite that a call breaks, or null. */
+export function filterCallFailure(where: string, c: FilterCall, stepLimit: number): string | null {
+  if (!c.returned)
+    return `${where}: the call did not return to the caller within ${stepLimit} steps (halt ${c.halt} at ${hex(c.finalPc)}, ${c.instructions} instructions)`;
+  if (c.fault) return `${where}: the filter returned ${c.fault} (a fault)`;
+  if (c.foreign.length) return `${where}: the module wrote memory it does not own (${c.foreign.join('; ')})`;
+  if (c.regsBad.length) return `${where}: registers ${c.regsBad.join(',')} did not come back as they went in`;
+  const bad = firstBad(c.samples, (x) => !Number.isFinite(x) || Math.abs(x) > LEVEL_BOUND);
+  if (bad !== undefined)
+    return `${where}: output sample ${bad} of 32 is ${pyRepr(c.samples[bad]!)} (the bound is ${BOUND})`;
+  return null;
+}
+
 /** 64 floats (32 left, 32 right) of block k of a test signal, within +-1.0 like the clipped master. */
 export function signalBlock(name: string, k: number, rng: PyRandom): number[] {
   const out: number[] = [];
@@ -156,6 +170,12 @@ export function signalBlock(name: string, k: number, rng: PyRandom): number[] {
         case 'sine':
           x = 0.9 * Math.sin((2 * Math.PI * (220 + 110 * ch) * n) / 48000);
           break;
+        case 'sweep': {
+          // 20 Hz to 20 kHz, ten octaves in 64 blocks, then again; the right channel starts a quarter later
+          const t = ((n + ch * 512) % 2048) / 2048;
+          x = 0.9 * Math.sin((2 * Math.PI * 20 * 2048 * (1000 ** t - 1)) / (Math.log(1000) * 48000));
+          break;
+        }
         case 'ramp':
           x = ((n % 64) / 32.0 - 1.0) * (ch === 0 ? 1 : -1);
           break;

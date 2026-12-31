@@ -38,11 +38,13 @@ import {
   FX_SLOTMAP,
   FX_TRACKBUS,
   buildFx,
+  dataWords,
   type FxBuilt,
   type Range,
 } from './place.ts';
 import { PyRandom } from './prng.ts';
 import type { CallResult, RigPort } from './rig.ts';
+import { strayStores } from './stores.ts';
 import { SW_ALIAS_BASE } from './toolchain.ts';
 
 export const ROW_WORDS = 24;
@@ -410,13 +412,9 @@ export class FxRig {
 
   /** The words of a `dk_fx_desc` data symbol as built (before any call). */
   descWords(symbol: string, n = 6): number[] {
-    const at = this.built.data[symbol];
-    for (const init of this.built.inits)
-      if (at !== undefined && init.address <= at && at < init.address + init.bytes.length) {
-        const view = new DataView(init.bytes.buffer, init.bytes.byteOffset, init.bytes.byteLength);
-        return Array.from({ length: n }, (_, k) => view.getUint32(at - init.address + 4 * k, true));
-      }
-    throw new Error(`no data symbol ${symbol}`);
+    const words = dataWords(this.built.inits, this.built.data[symbol], n);
+    if (!words) throw new Error(`no data symbol ${symbol}`);
+    return words;
   }
 
   /** One block of the hook: the master as set before the call, and the registers and context the stock function holds. */
@@ -506,17 +504,9 @@ export class FxRig {
       { address: FX_MASTER, bytes: 256, name: 'the master block (read only for an effect)' },
       { address: TABLE, bytes: (MAX_ROWS + 1) * ROW_WORDS * 4, name: 'the chain table' },
     ];
-    const found: string[] = [];
-    for (const [pc, address, width] of stores) {
-      if (!this.built.moduleCode.some(([lo, hi]) => lo <= pc && pc < hi)) continue;
-      const at = address >= SW_ALIAS_BASE ? address - SW_ALIAS_BASE : address;
-      if (allowed.some((a) => a.address <= at && at + width <= a.address + a.bytes)) continue;
+    return strayStores(this.built.moduleCode, allowed, stores).map(({ pc, at, width }) => {
       const near = names.find((n) => n.address <= at && at < n.address + n.bytes);
-      found.push(
-        `store of ${width} bytes to ${hex(at)} at pc ${hex(pc)}, ${near ? `inside ${near.name} +${hex(at - near.address)}` : 'unknown memory'}`,
-      );
-      if (found.length === 4) break;
-    }
-    return found;
+      return `store of ${width} bytes to ${hex(at)} at pc ${hex(pc)}, ${near ? `inside ${near.name} +${hex(at - near.address)}` : 'unknown memory'}`;
+    });
   }
 }

@@ -46,6 +46,7 @@ import { OpQueue, hex, pokeHalf, realRig, type RigOpener } from './ops.ts';
 import { buildMachine, type MachineBuilt, type Range } from './place.ts';
 import { PyRandom } from './prng.ts';
 import type { CallResult, RigPort } from './rig.ts';
+import { strayStores } from './stores.ts';
 import { checkMachineGallery, machineLabel, paramHw, rowPlaces, type MachineSpec } from './spec.ts';
 import { SW_ALIAS_BASE } from './toolchain.ts';
 
@@ -532,18 +533,10 @@ export class MachineRig {
   /** Stores of the last call made by the module's code outside `allowed`, as text (at most 4). */
   private foreignStores(outAddr: number, stores: CallResult['stores']): string[] {
     const allowed = this.allowed(outAddr);
-    const found: string[] = [];
-    for (const [pc, address, width] of stores) {
-      if (!this.built.moduleCode.some(([lo, hi]) => lo <= pc && pc < hi)) continue;
-      // the core keeps a store to a not yet mapped address at the loader alias (SW_ALIAS_BASE + address)
-      const at = address >= SW_ALIAS_BASE ? address - SW_ALIAS_BASE : address;
-      if (allowed.some((a) => a.address <= at && at + width <= a.address + a.bytes)) continue;
-      found.push(
+    return strayStores(this.built.moduleCode, allowed, stores).map(
+      ({ pc, at, width }) =>
         `in ${this.callOf(pc)}: store of ${width} bytes to ${hex(at)} at pc ${hex(pc)}, ${this.near(at, allowed)}`,
-      );
-      if (found.length === 4) break;
-    }
-    return found;
+    );
   }
 
   /** `note_on` or `render`: the entry symbol at or below the pc (the routines they call are in the same object, after them). */

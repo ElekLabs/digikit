@@ -131,7 +131,7 @@ export function placeCode(objs: SharcObject[]): { bases: number[]; end: number }
   return { bases, end: base };
 }
 
-function linkAll(
+export function linkAll(
   objs: SharcObject[],
   bases: number[],
   externs: Record<string, number>,
@@ -142,6 +142,16 @@ function linkAll(
   });
   const ext = { ...externs, ...symbols };
   return { linked: objs.map((o, i) => link(o, bases[i]!, ext)), symbols };
+}
+
+/** The first `count` words that the built data holds at byte address `at` (a module's descriptor); null when no run holds them all. */
+export function dataWords(inits: readonly Init[], at: number | undefined, count: number): number[] | null {
+  for (const init of inits)
+    if (at !== undefined && init.address <= at && at + 4 * count <= init.address + init.bytes.length) {
+      const view = new DataView(init.bytes.buffer, init.bytes.byteOffset, init.bytes.byteLength);
+      return Array.from({ length: count }, (_, k) => view.getUint32(at - init.address + 4 * k, true));
+    }
+  return null;
 }
 
 /** The directories of an object of module MODDIR: its own and the shared ones, then the source's directory. */
@@ -226,13 +236,7 @@ function buildMachineUncached(sp: MachineSpec, withoutSpans: boolean): MachineBu
   if (sp.desc !== null) {
     const at = data[sp.desc];
     if (at === undefined) throw new ConformError(`${sp.module}: no data symbol ${sp.desc}`);
-    for (const init of inits)
-      if (init.address <= at && at < init.address + init.bytes.length) {
-        const view = new DataView(init.bytes.buffer, init.bytes.byteOffset, init.bytes.byteLength);
-        const off = at - init.address;
-        if (off + 32 <= init.bytes.length)
-          desc = Array.from({ length: 8 }, (_, i) => view.getUint32(off + 4 * i, true));
-      }
+    desc = dataWords(inits, at, 8) ?? [];
     if (desc.length !== 8 || desc[0] !== 0x444b4d41)
       throw new ConformError(`${sp.module}: ${sp.desc} is no dk_machine_desc`);
     stride = (desc[4]! + 7) & ~7;
@@ -304,8 +308,8 @@ export function buildFx(sources: readonly string[], device: 'dt2' | 'dn2' = 'dt2
   return b;
 }
 
-/** A DSP source of an effect: its module's directories and the SDK's, or the SDK's alone for a source outside a module. */
-function fxObject(file: string, withoutSpans = false): SharcObject {
+/** A DSP source of a module: its module's directories and the SDK's, or the SDK's alone for a source outside a module. */
+export function sourceObject(file: string, withoutSpans = false): SharcObject {
   const mod = moduleAround(file);
   const sdk = [path.join(ROOT, 'sdk/dsp/contract'), path.join(ROOT, 'sdk')];
   return assembleSource(file, mod ? includeDirs(mod) : sdk, withoutSpans ? stripSpans : undefined);
@@ -313,10 +317,10 @@ function fxObject(file: string, withoutSpans = false): SharcObject {
 
 function buildFxUncached(sources: readonly string[], device: 'dt2' | 'dn2', withoutSpans: boolean): FxBuilt {
   const objs = [
-    fxObject(FX_ADAPTER),
-    fxObject(FX_SEND[device]!),
-    fxObject(FX_DISPATCH[device]!, withoutSpans),
-    ...sources.map((s) => fxObject(s)),
+    sourceObject(FX_ADAPTER),
+    sourceObject(FX_SEND[device]!),
+    sourceObject(FX_DISPATCH[device]!, withoutSpans),
+    ...sources.map((s) => sourceObject(s)),
   ];
   const layout = placeData(objs, DATA_BASE);
   let { end: addr } = layout;

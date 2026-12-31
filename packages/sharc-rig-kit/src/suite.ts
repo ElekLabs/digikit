@@ -8,6 +8,8 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FILTER_CASES, runFilterCase, type FilterClaim } from './filter-cases.ts';
+import type { FilterSpec } from './filter.ts';
 import { loadRigFile, pinRigFile, reportRigFile, runRigFile } from './soundcheck.ts';
 import { moduleIdOfDir } from './spec.ts';
 import { runTestFiles } from './test-files.ts';
@@ -58,4 +60,15 @@ export function rigSuite(testsDir: string): void {
         });
     });
   }
+}
+
+/** The common cases of a filter (filter-cases.ts), one test each, with the filter's cost claim. */
+export function filterSuite(label: string, spec: FilterSpec, claim: FilterClaim): void {
+  describe(`${label}: the common filter cases`, () => {
+    for (const name of Object.keys(FILTER_CASES))
+      it(name, async () => {
+        const worst = await runFilterCase(spec, name, claim);
+        console.log(`${label} ${name}: coef ${worst.coef}, process ${worst.process} instructions at most`);
+      });
+  });
 }
