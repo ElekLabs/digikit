@@ -278,7 +278,12 @@ function setupActivation({
   return {
     session,
     check,
-    pkg: { runtime: info.runtime, bytes: build, plan: vi.fn<SystemPackage['plan']>().mockResolvedValue(actions) },
+    pkg: {
+      runtime: info.runtime,
+      bytes: build,
+      facts: '',
+      plan: vi.fn<SystemPackage['plan']>().mockResolvedValue(actions),
+    },
   };
 }
 
@@ -308,10 +313,16 @@ test('core-only activation verifies before restarting and waits for module suppo
     repair: false,
     moduleSupport: false,
     verifiedPackageOnCard: false,
+    device: info.port,
+    name: '',
+    built: '',
+    image: info.image_id ?? '',
+    facts: '',
   });
   expect(session.modules).toHaveBeenCalledTimes(3);
   expect(session.waitForBoot).not.toHaveBeenCalled();
-  expect(session.retry).not.toHaveBeenCalled();
+  // the crash counter of the core is cleared before every restart
+  expect(session.retry).toHaveBeenCalledBefore(session.restart);
 });
 
 test.each([false, true])(
@@ -323,7 +334,9 @@ test.each([false, true])(
     session.verify.mockResolvedValueOnce(fileHashHex(Uint8Array.of(3, 2, 1)));
 
     await expect(activateSystemPackage(session, pkg, { check, repair })).resolves.toBe(true);
-    expect(pkg.plan).toHaveBeenCalledExactlyOnceWith({ repair, moduleSupport: false, verifiedPackageOnCard: false });
+    expect(pkg.plan).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ repair, moduleSupport: false, verifiedPackageOnCard: false }),
+    );
     expect(session.verify.mock.invocationCallOrder[0]).toBeLessThan(session.put.mock.invocationCallOrder[0]!);
     expect(session.put.mock.invocationCallOrder[0]).toBeLessThan(session.verify.mock.invocationCallOrder[1]!);
     expect(session.verify.mock.invocationCallOrder[1]).toBeLessThan(session.restart.mock.invocationCallOrder[0]!);
@@ -372,11 +385,9 @@ test('an identical healthy package is left alone; an identical core-only package
   await expect(
     activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, repair: true }),
   ).rejects.toThrow(/already has module support/);
-  expect(healthy.pkg.plan).toHaveBeenLastCalledWith({
-    repair: true,
-    moduleSupport: true,
-    verifiedPackageOnCard: false,
-  });
+  expect(healthy.pkg.plan).toHaveBeenLastCalledWith(
+    expect.objectContaining({ repair: true, moduleSupport: true, verifiedPackageOnCard: false }),
+  );
   expect(healthy.session.list).not.toHaveBeenCalled();
 
   const { session, check, pkg } = setupActivation({ have: true, actions: ['retry', 'restart', 'confirm_support'] });
@@ -389,18 +400,18 @@ test('an identical healthy package is left alone; an identical core-only package
   expect(session.put).not.toHaveBeenCalled();
 });
 
-test('what must be on the card before the restart is written before the package, and only when a restart is due', async () => {
+test('the card files go up before the package is written, and only when a restart is due', async () => {
   const due = setupActivation();
   due.session.info.mockResolvedValue(info);
   due.session.modules.mockRejectedValueOnce(pkgAbsent());
-  const beforeWrite = vi.fn(async () => {});
-  await activateSystemPackage(due.session, due.pkg, { check: due.check, beforeWrite });
-  expect(beforeWrite).toHaveBeenCalledBefore(due.session.put);
+  const cardFiles = vi.fn(async () => {});
+  await activateSystemPackage(due.session, due.pkg, { check: due.check, cardFiles });
+  expect(cardFiles).toHaveBeenCalledBefore(due.session.put);
   expect(due.session.restart).toHaveBeenCalledOnce();
 
   const healthy = setupActivation({ ready: true, have: true, actions: [] });
   const not = vi.fn(async () => {});
-  await activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, beforeWrite: not });
+  await activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, cardFiles: not });
   expect(not).not.toHaveBeenCalled();
 
   const stopped = setupActivation();
@@ -409,7 +420,7 @@ test('what must be on the card before the restart is written before the package,
     activateSystemPackage(stopped.session, stopped.pkg, {
       check: stopped.check,
       signal: stop.signal,
-      beforeWrite: async () => stop.abort(new Error('cancelled')),
+      cardFiles: async () => stop.abort(new Error('cancelled')),
     }),
   ).rejects.toThrow(/cancelled/);
   expect(stopped.session.put).not.toHaveBeenCalled();
@@ -430,7 +441,8 @@ test('a healthy target with changed bytes waits for boot before confirming modul
 
 test('post-restart confirmation survives a native MIDI IPC rejection while the port reopens', async () => {
   const { session, check, pkg } = setupActivation();
-  session.info.mockResolvedValueOnce(info).mockResolvedValueOnce(info).mockResolvedValueOnce(info);
+  // the reads before PUT, RETRY and RESTART, and the first one
+  for (let i = 0; i < 4; i++) session.info.mockResolvedValueOnce(info);
   session.info.mockRejectedValueOnce('MIDI port closed');
   await expect(activateSystemPackage(session, pkg, { check })).resolves.toBe(true);
   expect(await session.clock.now()).toBeGreaterThan(0);
@@ -479,15 +491,14 @@ test.each(['retry', 'restart'] as const)('a same-port reconnect before %s refuse
   expect(session.restart).not.toHaveBeenCalled();
 });
 
-test('a different image or runtime cannot receive the desktop package', async () => {
+test('a different image, or a core the plan refuses, cannot receive the desktop package', async () => {
   const { session, check, pkg } = setupActivation();
   await expect(
     activateSystemPackage(session, pkg, { check, identity: { device: info.port, imageId: 'ab' } }),
   ).rejects.toThrow(/firmware changed/);
-  await expect(activateSystemPackage(session, { ...pkg, runtime: pkg.runtime - 1 }, { check })).rejects.toThrow(
-    /requires runtime/,
-  );
   expect(session.list).not.toHaveBeenCalled();
+  pkg.plan.mockRejectedValueOnce(new Error('Flash needed.'));
+  await expect(activateSystemPackage(session, pkg, { check })).rejects.toThrow(/Flash needed/);
   expect(session.put).not.toHaveBeenCalled();
 });
 

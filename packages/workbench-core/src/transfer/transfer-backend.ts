@@ -1,10 +1,10 @@
 // The Transfer backend of one app (createTransferBackend): the protocol client and the Transfer logic of packages/workbench-core/src/modules (TypeScript), over the selected target (target.ts).
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
-import { packageNotCurrent } from '../runtime/system-package.ts';
 import { errorText } from '@digi/error-text';
 import type { Note } from '../library/module-compiler.ts';
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
+import { deviceRuntime } from '../modules/device-runtime.ts';
 import { createDeviceReader } from '../modules/device-listing.ts';
 import { libraryMarks, type LibraryMark } from '../target-ops/store.ts';
 import { setFitReader } from '../modules/fit.ts';
@@ -62,6 +62,7 @@ import {
   type BootSelection,
   type BootSelectionResult,
 } from './boot-selection.ts';
+import { packageOffer, type PackageOffer } from '../firmware/package-offer.ts';
 import { updateCardFiles, type BroughtPackage, type CardUpdateResult } from '../firmware/card-update.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
@@ -106,7 +107,7 @@ export interface BackendDeps {
    * backend splits off by their extension. Install and the view are service-aware when the library has `.dks` files; a service goes on the card as
    * built, with the port file whose FW item equals the device's `fw_id`.
    */
-  /** The runtime of the device as the service check sees it (default: its version, the INFO `svc_abi` and `fw_id`; a runtime that reports none of them is not checked, and has no port file). */
+  /** The runtime of the device as the service check sees it (default: `deviceRuntime`; a runtime that reports no ABI or firmware id is not checked, and has no port file). */
   runtimeIdentity?: (info: DkInfoFull) => RuntimeIdentity;
   /** The name hashes of the services the runtime provides itself (default: the generated `RUNTIME_SERVICE_NAMES`). */
   runtimeServices?: Set<number>;
@@ -118,7 +119,7 @@ export function createTransferBackend({
   inventory,
   connection,
   needs: makeNeeds = async (wasm) => DkNeeds.create(await wasm.bytes('patchkit.wasm')),
-  runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
+  runtimeIdentity = deviceRuntime,
   beforeRead,
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
@@ -418,6 +419,8 @@ export function createTransferBackend({
       where: 'device' | 'emulator' = 'device',
       note?: Note,
       signal?: AbortSignal,
+      /** The paths of the files that will be replaced, before the first write (`updateCardFiles`). */
+      replacing?: (paths: string[]) => Promise<void>,
     ): Promise<CardUpdateResult> {
       const s = where === 'emulator' ? await emulatorSession() : await asked(running);
       const { port } = await asked(() => s.info());
@@ -429,15 +432,25 @@ export function createTransferBackend({
         return { library, failed, deps };
       };
       const run = () =>
-        updateCardFiles({ session: s, reader, load, brought, check: () => signal?.throwIfAborted(), emit: onEvent });
+        updateCardFiles({
+          session: s,
+          reader,
+          load,
+          brought,
+          replacing,
+          check: () => signal?.throwIfAborted(),
+          emit: onEvent,
+        });
       // the emulator's card is not the one read while another target is selected
       if (where === 'emulator' && target().kind !== 'emulator') return run();
       return deviceReader.write(run);
     },
-    /** Whether the card holds another system package than `pkg`, for the Install System Package button (`packageNotCurrent`). */
-    async packageNotCurrent(pkg: BroughtPackage): Promise<boolean> {
-      const { s, info } = await opened();
-      return asked(() => packageNotCurrent(s, info, pkg));
+    /** The reader of module, service and port headers, for a caller that writes card files. */
+    headerReader: needs,
+    /** What the page offers for the system package (`packageOffer`). */
+    async packageOffer(pkg: BroughtPackage): Promise<PackageOffer> {
+      const { s } = await opened();
+      return asked(() => packageOffer(s, pkg));
     },
     /** The line that names what the last boot did not load (`notLoadedText`). Never fails: no report is no line. */
     async notLoaded(where: 'device' | 'emulator' = 'device'): Promise<string | undefined> {

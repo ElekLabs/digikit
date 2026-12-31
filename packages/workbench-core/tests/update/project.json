@@ -2,7 +2,7 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "workbench-core-update-tests",
   "tags": ["test-only"],
-  "implicitDependencies": ["core/runtime", "core/runtime-storage"],
+  "implicitDependencies": ["core/runtime", "core/runtime-storage", "core/runtime-package", "patchkit-module"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -71,6 +71,81 @@
             "module": "core/services/sequencer",
             "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
           }
+        ]
+      },
+      {
+        "files": ["update-without-flash.device.test.ts"],
+        "dsp": "sharc",
+        "oldestCoreImage": true,
+        "patchkitWasm": true,
+        "modules": [
+          "digikit/debug",
+          "digikit/remote",
+          "test/dyn-fx-gain",
+          "test/sine",
+          "test/shortcut-demo",
+          "core/services/fx",
+          "core/services/machines",
+          "core/services/project",
+          "core/services/shortcuts",
+          "core/services/sequencer"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "digikit/remote",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "test/dyn-fx-gain",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "test/sine",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "test/shortcut-demo",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/fx",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/machines",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/project",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/shortcuts",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          },
+          {
+            "module": "core/services/sequencer",
+            "reason": "a selected module or its service on the card: the test asserts that the update keeps it and that it loads, not what it does"
+          }
+        ],
+        "plusdrive": true,
+        "sources": [
+          "packages/workbench-core/src/firmware/package-update.ts",
+          "packages/workbench-core/src/firmware/package-restore.ts",
+          "packages/workbench-core/src/firmware/update-record.ts",
+          "packages/workbench-core/src/firmware/update-state.ts",
+          "packages/workbench-core/src/firmware/card-moves.ts",
+          "packages/workbench-core/src/firmware/package-remove.ts",
+          "packages/workbench-core/src/firmware/package-offer.ts",
+          "tools/devtools/wb_update.mjs",
+          "packages/workbench-core/src/firmware/card-update.ts",
+          "packages/workbench-core/src/runtime/activate-system-package.ts",
+          "packages/workbench-core/src/node/node-host.ts",
+          "packages/patchkit-module/src/syspkg/cores.toml"
         ]
       }
     ]

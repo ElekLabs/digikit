@@ -1,7 +1,7 @@
 // A thin, host-neutral wrapper over patchkit.wasm (packages/patchkit-wasm/src/wasm.rs). Used by the patch
 // worker in the browser and by the node tests, so both run the same code. Everything stays in memory:
 // the firmware is never sent anywhere. Written without TS-only runtime syntax so node can import it.
-import type { SystemPackageAction, SystemPackagePlanInput } from '../runtime/activate-system-package.ts';
+import type { InstallAnswer, SystemPackagePlanInput } from '../runtime/activate-system-package.ts';
 
 export interface CheckModule {
   id: string;
@@ -164,7 +164,7 @@ interface Exports {
   pk_check(...a: number[]): number;
   pk_verify(...a: number[]): number;
   pk_prepare(...a: number[]): number;
-  pk_system_package_plan(repair: number, moduleSupport: number, verifiedPackageOnCard: number): number;
+  pk_system_package_plan(repair: number, moduleSupport: number, verifiedPackageOnCard: number, ...of: number[]): number;
   pk_sender_new(total: number): number;
   pk_sender_next(handle: number, nowMs: number): number;
   pk_sender_fail(handle: number): void;
@@ -253,11 +253,27 @@ export class PatchKit {
     }
   }
 
+  /** The ranges and words that name a core and a package to the flash rule. */
+  private subject<T>(input: SystemPackagePlanInput, call: (args: number[]) => T): T {
+    const name = this.put(new TextEncoder().encode(input.name));
+    const built = this.put(new TextEncoder().encode(input.built));
+    const device = this.put(new TextEncoder().encode(input.device));
+    const image = this.put(new TextEncoder().encode(input.image));
+    const facts = this.put(new TextEncoder().encode(input.facts));
+    try {
+      return call([...device, ...facts, ...name, ...built, ...image]);
+    } finally {
+      this.free([device, facts, name, built, image]);
+    }
+  }
+
   /** The same install order and refusals as the native system package installer. */
-  systemPackagePlan(input: SystemPackagePlanInput): SystemPackageAction[] {
+  systemPackagePlan(input: SystemPackagePlanInput): InstallAnswer {
     const { repair, moduleSupport, verifiedPackageOnCard } = input;
-    if (this.x.pk_system_package_plan(+repair, +moduleSupport, +verifiedPackageOnCard) !== 0) this.fail();
-    return JSON.parse(this.plan()) as SystemPackageAction[];
+    return this.subject(input, (of) => {
+      if (this.x.pk_system_package_plan(+repair, +moduleSupport, +verifiedPackageOnCard, ...of) !== 0) this.fail();
+      return JSON.parse(this.plan()) as InstallAnswer;
+    });
   }
 
   /** A sender for `total` messages: the Rust `flash::Sender`, so the pacing has one source of truth. Call `free` when done. */

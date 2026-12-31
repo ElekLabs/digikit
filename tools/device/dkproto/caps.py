@@ -27,4 +27,5 @@ CAP: dict[str, int] = {
     "POOLS": 23,
     "SERVICE_LIST": 24,
     "PAGED_LISTS": 25,
+    "CORE_IDENTITY": 26,
 }

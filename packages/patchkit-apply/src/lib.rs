@@ -5,6 +5,7 @@
 extern crate patchkit_firmware;
 
 pub mod apply;
+pub mod core_name;
 pub mod dspscan;
 pub mod explain;
 pub mod fit;

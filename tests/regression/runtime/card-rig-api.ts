@@ -17,6 +17,8 @@ export interface CardRigOptions {
   full?: boolean;
   /** Skip with this reason (the Python scenario still covers it); see the scenario-migration handover. */
   skip?: Partial<Record<Device, string>>;
+  /** Boot the oldest core image in place of the tree's runtime image; the record declares `oldestCoreImage`. */
+  oldestCore?: boolean;
   /** Module roots of the runtime image (`patchkit apply --modules`); omit for the emulator patch set. */
   roots?: string[];
   /** Patchkit runner (`patchkit` of runtime/patchkit.ts, which marks the test live) for a device with no prebuilt images: it builds the emulator patch set image at test time, `roots` do not apply. */

@@ -976,6 +976,22 @@ identity, then verifies and activates the package. If the flash completes but pa
 [package-only repair](#repair-module-support-from-the-command-line) on the core-only target. A stock restore skips
 package setup. The package activation flow still needs physical hardware validation.
 
+#### Update without a flash from the command line (`wb transfer update`)
+
+The step of the Transfer page ([update without a flash](design/update-without-flash.md)), over a device or the emulator. The package is this checkout's, the card files are the packed modules in `dist/modules/`.
+
+```sh
+pnpm nx:pilot run patchkit-tools:cli
+pnpm nx:pilot run-many -t pack
+pnpm nx:pilot run patchkit:ports
+node tools/devtools/wb.mjs --port Digitakt transfer update          # "update: System package verified and active."
+node tools/devtools/wb.mjs --port Digitakt transfer update --back   # only after "The new system package did not start."
+node tools/devtools/wb.mjs --port Digitakt transfer update --remove-old  # "update: The old files are removed. ..."
+node tools/devtools/wb.mjs --port Digitakt transfer update --again        # only after "This system package did not start last time."
+```
+
+The old system package and the old card files stay on the card until the new package runs and the selected modules have loaded, so another computer can finish the update or take the way back. When a module does not load, the output says that the old files are still on the card: `--back` takes the way back, `--remove-old` keeps the new package: the old one cannot be put back after it. When the answer is that the firmware on the device cannot run the update, nothing was changed: the output gives the device's image id; use `wb flash`. To read the id alone (nothing is written): `node tools/devtools/wb.mjs --port Digitone info`.
+
 #### Flash and set up from the command line (`wb flash`)
 
 `patchkit flash` alone leaves the card as it was. A flash changes the runtime version, so the old `digikit/debug` on the card is refused (E_CONTRACT, -48) and the

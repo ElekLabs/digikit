@@ -2,8 +2,8 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FAN_OUT_LIMIT, OWNER_PARTS, SHARED_GLOBS } from './device-owners.mjs';
-import { selectDeviceTests } from './device-selection.mjs';
+import { DEVICE_DATA, FAN_OUT_LIMIT, OWNER_PARTS, SHARED_GLOBS } from './device-owners.mjs';
+import { basicRunsOf, selectDeviceTests } from './device-selection.mjs';
 import { primaryDevice } from './primary-device.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
 import { loadAreas } from './runtime-areas.mjs';
@@ -70,8 +70,9 @@ const basicDeviceRuns = (projects) =>
 
 /**
  * What the changed files since `base` select: the `tests`, `conformance`, `suites` and `basic` reasons of selectDeviceTests,
- * `pairs` (the `{ project, target }` tasks to run, the basic device check as its one aggregate) and `runs` (the same with the
- * aggregate replaced by its device runs, `basicRuns`). `gate`: ignore untracked files. `allDevices`: no primary-device cut.
+ * `runs` (the `{ project, target }` tasks to run, with `basicRuns`: the runs picked from the basic device check) and `pairs` (the
+ * same with that check named as its one aggregate, for test:changed). `gate`: ignore untracked files. `allDevices`: no
+ * primary-device cut.
  */
 export const selectTasks = (root, projects, { base, gate = false, allDevices = false }) => {
   const head = process.env.DIGI_GATE_HEAD === '' ? undefined : process.env.DIGI_GATE_HEAD;
@@ -94,7 +95,14 @@ export const selectTasks = (root, projects, { base, gate = false, allDevices = f
     primary,
     allDevices,
   });
-  const basicRuns = picked.basic.length ? basicDeviceRuns(projects) : [];
+  const basicRuns = basicRunsOf({
+    projects,
+    runs: picked.basic.length ? basicDeviceRuns(projects) : [],
+    changed,
+    deviceData: DEVICE_DATA,
+    primary,
+    allDevices,
+  });
   const unique = (ids) => [...new Set(ids)].map(pairOf);
   const tests = picked.tests.flatMap((t) => t.targets.map((target) => `${t.project}:${target}`));
   const others = [...picked.conformance, ...picked.suites].map((t) => t.id);

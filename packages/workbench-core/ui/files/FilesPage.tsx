@@ -595,7 +595,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       <Show when={snap()?.coreOnly}>
         <p class="note">
           Module support not found.
-          <Show when={app.env.extras?.systemPackage}> Install the system package on the Transfer page.</Show>
+          <Show when={app.env.extras?.systemUpdate}> Install the system package on the Transfer page.</Show>
         </p>
       </Show>
       <Show when={props.halted?.()}>{(why) => <p class="note">{why()}</p>}</Show>

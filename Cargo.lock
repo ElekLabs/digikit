@@ -4041,6 +4041,7 @@ version = "0.1.0"
 dependencies = [
  "coldfire",
  "dkaddrmap",
+ "dkdecl",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -4086,13 +4087,16 @@ name = "patchkit-tools"
 version = "0.1.0"
 dependencies = [
  "dk-service-rules",
+ "dkdecl",
  "dkheader",
+ "dkpatchrecord",
  "dkrt-abi",
  "dkrt-sdk",
  "dkupload",
  "emmc-card",
  "midir",
  "patchkit",
+ "patchkit-contract",
  "patchkit-firmware",
  "plusdrive-format",
  "proc-macro2",

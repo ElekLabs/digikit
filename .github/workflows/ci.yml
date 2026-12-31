@@ -163,7 +163,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/work" -w /work -e GITHUB_TOKEN "$IMAGE" bash -c '
             git config --global --add safe.directory /work
-            bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar'
+            bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar --proof'
       # the test job unpacks the objects and their sidecars into its checkout
       - uses: actions/upload-artifact@v4.6.2
         with:
@@ -407,6 +407,10 @@ jobs:
       - name: Size budget
         if: matrix.shard == 1 && !cancelled()
         run: pnpm nx:pilot run workspace:size-budget --output-style=static
+      # A change of the flashed part must say whether an update needs a flash (docs/DEVELOPMENT.md "When the flashed part changes").
+      - name: Core list
+        if: matrix.shard == 1 && !cancelled()
+        run: pnpm nx:pilot run workspace:core-list --output-style=static
       - name: Save Rust builds
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-matched-key != steps.rust-cache.outputs.cache-primary-key
         uses: actions/cache/save@v6.1.0

@@ -5,12 +5,13 @@ import type { PatchExec, PreparedRuntimePlan } from './runtime-plan.ts';
 import type { SafetyPolicy, runtimeSafety } from '../safety/write-safety.ts';
 import type { DspMode } from '../session-policy.ts';
 
-/** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime (the roots and the runner as `listed` and `patchExec` take them); `daemon`: the daemon patches stock itself. */
+/** The image a rig boots. `oldest-core`: the oldest core image (tools/nx/oldest-core-image.mjs), made ahead; its record declares `oldestCoreImage`. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime (the roots and the runner as `listed` and `patchExec` take them); `daemon`: the daemon patches stock itself. */
 export type RigImageRequest =
   | { kind: 'listed'; roots?: string[]; symbols?: string[]; patchSet?: string; exec?: PatchExec }
   | { kind: 'patchExec'; exec?: PatchExec; symbols?: string[] }
   | { kind: 'plain'; symbols?: string[]; roots?: string[]; exec?: PatchExec }
-  | { kind: 'daemon'; patchSet?: string };
+  | { kind: 'daemon'; patchSet?: string }
+  | { kind: 'oldest-core'; symbols?: string[] };
 
 /**
  * The first card is `small` (a blank 1 MiB file), `daemon` (a fresh rig leaves the card to the daemon: the stock initialisation of a blank card), or the spec a function

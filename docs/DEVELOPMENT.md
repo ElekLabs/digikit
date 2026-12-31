@@ -544,6 +544,55 @@ pnpm dev                                # the gallery at /patch: patch in the br
 [docs/PATCHING.md](PATCHING.md). Manifest reference: [modules/README.md](../modules/README.md). Facts behind it: [findings 01](findings/01-container-and-patching.md),
 [02](findings/02-machines-and-parameters.md) and [21](findings/21-patchkit-core.md).
 
+## When the flashed part changes
+
+An update of digikit needs a flash only when the flashed core on the device was not built from the same source as
+the new system package and is not in that package's list ([design](design/update-without-flash.md)). Each device has a
+record in `packages/patchkit-module/src/syspkg/cores.toml`: the listed `cores`, the commit of the `oldest` one, and a
+`hash` of what the flashed part was built from, for a machine with no stock firmware (CI). A core's name is its
+content, so a change of anything that is flashed (patchkit's own site writers too) gives it a new one.
+
+```sh
+mise run cores:check       # "core-list: the flashed part matches its record"
+```
+
+When it fails, say what the change means for a device that has an older core. Run this with the stock firmware of
+each port in `firmware/`, and commit the record.
+
+```sh
+mise run cores:declare still-runs "REASON"   # the package runs on the listed cores too: the new one is added
+mise run cores:declare needs-this-core       # older cores need a flash: the list starts anew (commit the change first)
+```
+
+Declare `still-runs` only when today's package and services behave correctly on the older cores; the test
+`patchkit-module-update-tests:test-device`, which a change of the list picks, proves it for the oldest. A merge of two branches builds a third core: declare the merged state again.
+
+The resident code must read the version, the service ABI, the core's name and what it was built from from the identity record only. This proof
+builds the runtime as another release and checks the records again (CI runs it in the object build of a pull request):
+
+```sh
+pnpm nx:pilot run workspace:core-list-proof      # "... only in the identity record"
+```
+
+The system package carries the list in its envelope, so an older Workbench or command line decides by the package. A
+package without it needs a flash.
+
+### The oldest core image
+
+`tools/nx/oldest-core-image.mjs` makes the stock firmware with the core of the `oldest` commit, in a throwaway
+worktree, and keeps it in `out/oldest-core/` (inputs: the commit, the stock image's hash). With the Digitakt II and Digitone II images goes the card of
+that release, built at the same commit (`<device>.card.<name>`: system package, five modules, their services, the port file). For the card the throwaway
+worktree runs `pnpm install --offline` and the release's own pack targets.
+
+```sh
+pnpm nx:pilot run workspace:oldest-core-image    # "oldest core image: dn2, dt2 in dist/bytes/oldest-core/"
+```
+
+A first build of the images takes about a minute (52 s with the compiled crates cached), of the cards about 17 minutes; a stored one is a copy. `needs-this-core` stores the image of its commit at once.
+The commit must stay reachable: a rebase of it after the declaration loses the image; the recipe then fails and says
+to copy the stored image or to declare a newer oldest core. The device tests that boot it
+set `"oldestCoreImage": true` in their record.
+
 ## The WebAssembly module toolchain
 
 The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. A toolchain is built once per recipe (CI publishes it, below), then copied or downloaded.

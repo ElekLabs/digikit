@@ -3,9 +3,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { provision, type ProvisionTarget } from '../src/firmware/provisioner.ts';
+import { CardFilesError } from '../src/runtime/activate-system-package.ts';
 
 const activate = vi.hoisted(() => vi.fn());
-vi.mock('../src/runtime/activate-system-package.ts', () => ({ activateSystemPackage: activate }));
+vi.mock('../src/runtime/activate-system-package.ts', async (actual) => ({
+  ...(await actual<typeof import('../src/runtime/activate-system-package.ts')>()),
+  activateSystemPackage: activate,
+}));
 
 const order: string[] = [];
 beforeEach(() => {
@@ -124,8 +128,12 @@ test('the package step runs inside the target wrapper, and a changed target stop
 });
 
 /** The package step with a restart due: it asks for what goes on the card first. */
-const restartDue = async (_session: unknown, _pkg: unknown, options: { beforeWrite?: () => Promise<void> }) => {
-  await options.beforeWrite?.();
+const restartDue = async (_session: unknown, _pkg: unknown, options: { cardFiles?: () => Promise<void> }) => {
+  try {
+    await options.cardFiles?.();
+  } catch (e) {
+    throw new CardFilesError(e);
+  }
   order.push('package');
   return true;
 };
