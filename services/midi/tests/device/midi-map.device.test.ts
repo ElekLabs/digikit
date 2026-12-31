@@ -17,20 +17,40 @@ import { ask, live, WITHIN } from './midi-user.ts';
 
 // The midi service over the firmware: a control change sets a knob by way of the firmware's per-knob function, in its MIDI task. test/midi-user makes the calls.
 
-/** A stock knob of the sound that each device sets with a CC of its own: that CC, the code of the knob and its place in the sound. */
+/** A stock knob of the sound that each device sets with a CC and an NRPN of its own: that CC and NRPN, the code of the knob and its place in the sound. */
 const STOCK = {
-  dt2: { cc: 74, code: 36, place: 36 },
-  dn2: { cc: 86, code: 64, place: 83 },
-  st: { cc: 80, code: 74, place: 41 },
+  dt2: { cc: 74, code: 36, place: 36, nrpn: [1, 20] },
+  dn2: { cc: 86, code: 64, place: 83, nrpn: [1, 32] },
+  st: { cc: 80, code: 74, place: 41, nrpn: [1, 25] },
 } as const;
 /** The mapped range of that knob, unlike what the CC gives the knob without a mapping. */
 const FROM = 10;
 const TO = 20;
 /** The kinds of `dk_midi_mapping::source` and `::target`, and `dk_midi_row::state`. */
 const SOURCE_CC = 1;
+const SOURCE_NRPN = 2;
 const TARGET = { stock: 1, module: 2 } as const;
+/** An NRPN number the firmware gives no meaning. */
+const MAPPED_NRPN = [100, 1] as const;
 /** A CC number the firmware gives no meaning, for the knob of the module. */
 const MODULE_CC = 20;
+/** The request of the fixture that saves a mapping on channel 1 and track 1. */
+function record(m: { source: number; number: number; target: number; from: number; to: number; code: number }) {
+  const body = Buffer.alloc(17);
+  body.write('s');
+  body.writeUInt16BE(m.number, 1);
+  body.set([m.source << 4, m.target << 5, m.from, m.to], 3);
+  body.writeUInt16BE(m.code, 7);
+  return body;
+}
+
+/** The NRPN `msb`, `lsb` with the data `value` on channel 1. */
+async function sendNrpn(rt: TestRuntime, [msb, lsb]: readonly [number, number], value: number) {
+  await sendCc(rt, 1, 99, msb);
+  await sendCc(rt, 1, 98, lsb);
+  await sendCc(rt, 1, 6, value);
+}
+
 cardRigs(
   'a control change sets a knob',
   { devices: ['dt2', 'dn2', 'st'], dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
@@ -76,6 +96,16 @@ cardRigs(
       await becomes(rt, () => knob(rt), TO << 8, 'the top of the range');
       await sendCc(rt, 1, cc, 0);
       await becomes(rt, () => knob(rt), FROM << 8, 'the bottom of the range');
+
+      // an NRPN of its own sets the knob; the knob's own NRPN, which no mapping uses, reaches the firmware whole
+      const nrpn = await ask(run, rt, record({ source: SOURCE_NRPN, number: MAPPED_NRPN[0] << 7 | MAPPED_NRPN[1], target: TARGET.stock, from: FROM, to: TO, code }));
+      await live(run, rt, nrpn.result);
+      await sendNrpn(rt, MAPPED_NRPN, 127);
+      await becomes(rt, () => knob(rt), TO << 8, 'the mapped NRPN');
+      await sendNrpn(rt, STOCK[device()].nrpn, 90);
+      await becomes(rt, () => knob(rt), 90 << 8, 'the NRPN of the firmware');
+      await sendNrpn(rt, MAPPED_NRPN, 0);
+      await becomes(rt, () => knob(rt), FROM << 8, 'the mapped NRPN again');
       await rt.session.client.inputButton(rt.session.key('FUNC'), true);
       await sendCc(rt, 1, cc, 127);
       await becomes(rt, () => knob(rt), TO << 8, 'set while FUNC is held');

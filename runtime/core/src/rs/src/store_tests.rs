@@ -34,7 +34,6 @@ use dkrt_sdk::{DkrtStoreEntry, CARD_UNKNOWN, OK};
 use dkrt_test_support::routes::{Backend, Op, RouteRow, ROUTES};
 use std::collections::BTreeMap;
 use std::string::{String, ToString};
-use std::sync::MutexGuard;
 use std::vec;
 use std::vec::Vec;
 
@@ -50,12 +49,12 @@ const OWNER: u8 = 3;
 /// A blank card of the layout `L`, the card gate unchecked, the writer's statics at rest. Holds the test lock.
 pub(crate) struct Fixture {
     _card: CardGuard,
-    _lock: MutexGuard<'static, ()>,
+    _lock: crate::test_lock::TestGuard,
 }
 
 impl Fixture {
     pub(crate) fn new() -> Fixture {
-        let lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let lock = LOCK.lock_with_package();
         unsafe { rest() };
         *card_gate::info() = card_gate::CardInfo {
             state: CARD_UNKNOWN,

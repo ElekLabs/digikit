@@ -3,10 +3,8 @@ use crate::hooks::without_package;
 use crate::watch::diag_link::DiagLink;
 use crate::watch::reply::{D_FXLAST, D_STEP};
 
-fn locked() -> std::sync::MutexGuard<'static, ()> {
-    crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner())
+fn locked() -> crate::test_lock::TestGuard {
+    crate::test_lock::LOCK.lock_with_package()
 }
 
 struct One([u32; DIAG_WORDS]);

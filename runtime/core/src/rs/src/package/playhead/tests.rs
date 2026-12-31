@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_device_without_a_sharc_has_no_playhead_source_and_says_so_to_both_calls() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap();
+    let _g = crate::test_lock::LOCK.lock_with_package();
     for kind in [DspKind::Peer, DspKind::None] {
         let mut host = DeviceHost::of(kind);
         assert_eq!(host.publish(1), Err(Error::NoSource), "{kind:?}");
@@ -44,7 +44,7 @@ mod logging {
     // The host fixture has a SHARC device whose DSP link answers no playhead record (`dl_playhead` -1): each position is refused with NoSource.
     #[test]
     fn a_page_asking_at_every_redraw_logs_the_missing_source_once() {
-        let _g = LOCK.lock_with_package().unwrap();
+        let _g = LOCK.lock_with_package();
         unsafe {
             dlog::test_reset_sinks();
             *PLAYHEAD.get().borrow_mut() = None;
@@ -76,7 +76,7 @@ mod c_face {
     // The host fixture's DSP link has no playhead record: a read answers the NoSource status, writes no frame, and a negative track clears without a status.
     #[test]
     fn a_read_without_a_source_is_a_negative_status_and_leaves_the_frame() {
-        let _g = LOCK.lock_with_package().unwrap();
+        let _g = LOCK.lock_with_package();
         unsafe {
             *PLAYHEAD.get().borrow_mut() = None;
             let mut frame = 77u32;

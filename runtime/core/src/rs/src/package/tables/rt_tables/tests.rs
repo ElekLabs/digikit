@@ -71,9 +71,7 @@ fn handle() -> u32 {
 
 #[test]
 fn the_verbs_of_the_real_core_write_the_row_in_memory_and_a_vacate_puts_the_gap_back() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let map = AddressMap::new();
     map.with_addresses(|| unsafe {
         // before the start no table is bound: nothing to open
@@ -108,9 +106,7 @@ fn the_verbs_of_the_real_core_write_the_row_in_memory_and_a_vacate_puts_the_gap_
 
 #[test]
 fn a_services_row_in_a_table_a_task_reads_is_free_after_the_grace_in_ui_passes() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let map = AddressMap::new();
     map.with_addresses(|| unsafe {
         let (t, ram) = ram_table(&map, Readers::UI | Readers::TASK, GRACE);

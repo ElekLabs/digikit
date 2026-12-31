@@ -295,8 +295,17 @@ static mut IN_FLIGHT: [u8; dkrt_abi::REC_CEIL] = [0; dkrt_abi::REC_CEIL];
 /// another slot never sees it half done and the set needs no read-modify-write of a shared word; the mask in `set_draining` orders it against the command lookup.
 static mut DRAINING: [bool; dkrt_abi::REC_CEIL] = [false; dkrt_abi::REC_CEIL];
 
+/// Test only: every module takes commands and none is in flight.
+#[cfg(test)]
+pub(crate) unsafe fn test_reset_gates() {
+    *addr_of_mut!(IN_FLIGHT) = [0; dkrt_abi::REC_CEIL];
+    *addr_of_mut!(DRAINING) = [false; dkrt_abi::REC_CEIL];
+}
+
 /// Refuse (`on`) or accept again the commands of the module whose source index is `owner`.
 pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
+    #[cfg(test)]
+    crate::test_lock::assert_held("the module command gates");
     if owner == 0 || owner as usize > dkrt_abi::REC_CEIL {
         return;
     }
@@ -307,12 +316,6 @@ pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
 
 pub(crate) unsafe fn is_draining(rec: usize) -> bool {
     rec < dkrt_abi::REC_CEIL && core::ptr::read_volatile(&(*addr_of!(DRAINING))[rec])
-}
-
-/// No module is draining: a release that a test leaves unfinished would keep its record busy for the tests after it.
-#[cfg(test)]
-pub(crate) unsafe fn test_reset_draining() {
-    *addr_of_mut!(DRAINING) = [false; dkrt_abi::REC_CEIL];
 }
 
 /// The handler of command `cmd` and its owner, with the command counted as in flight for that owner: the lookup and the count are one step under the interrupt mask,

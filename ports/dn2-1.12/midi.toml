@@ -11,6 +11,26 @@ mark = "D"
 rule = "fw/midi:cf_func"
 
 [[anchor]]
+name = "cf.midi.fn.note_off"
+cpu = "cf"
+kind = "code"
+addr = 0x40121d8e
+len = 4
+sha256 = "1f6b50a3616f922607a92f5ea30e249ecfae4035c48517445d22acbd059dd2ec"
+mark = "D"
+rule = "fw/midi:cf_func"
+
+[[anchor]]
+name = "cf.midi.fn.note_on"
+cpu = "cf"
+kind = "code"
+addr = 0x401222ea
+len = 4
+sha256 = "4588d2f3db332715f3deb955e001dc741b54e633be8ffc3c2a4da9948cf6274d"
+mark = "D"
+rule = "fw/midi:cf_func"
+
+[[anchor]]
 name = "cf.midi.fn.send"
 cpu = "cf"
 kind = "code"
@@ -69,6 +89,24 @@ mode = "replace"
 len = 4
 kind = "patch"
 check = "dde54e9aec6c4557"
+
+[[hook]]
+name = "cf.midi.hook.note_off_word"
+site = "cf.midi.site.status_table"
+offset = 0x20
+mode = "replace"
+len = 4
+kind = "patch"
+check = "644ce9b53719139d"
+
+[[hook]]
+name = "cf.midi.hook.note_on_word"
+site = "cf.midi.site.status_table"
+offset = 0x24
+mode = "replace"
+len = 4
+kind = "patch"
+check = "2c6c4dca4e10c303"
 
 [[hook]]
 name = "cf.midi.hook.rx"

@@ -46,8 +46,8 @@
       "reason": "2026-12-31: parameters on two more words of a track, their places in the voice row and retired options of a list add about 6.3 KB, loaded only with a machine of ours"
     },
     "service/midi": {
-      "limit": 18432,
-      "reason": "2026-12-30: LEARN by the push of a knob, and writes that name the mapping the caller saw, add about 4.7 KB"
+      "limit": 21504,
+      "reason": "2026-12-31: NRPN and note sources, actions as targets, their list and LEARN of an action add about 4 KB to the file; the service is loaded only while a module needs it"
     },
     "service/project": {
       "limit": 97280,

@@ -96,7 +96,7 @@ unsafe fn settled_since(before: u32) -> Vec<(u16, [u32; 5])> {
 
 #[test]
 fn a_restart_makes_one_selection_write_and_no_settings_write() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         let before = held(&f);
@@ -125,7 +125,7 @@ fn a_restart_makes_one_selection_write_and_no_settings_write() {
 
 #[test]
 fn a_restart_refused_after_the_note_leaves_the_flags_as_they_were() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         let before = held(&f);
@@ -147,7 +147,7 @@ fn a_restart_refused_after_the_note_leaves_the_flags_as_they_were() {
 
 #[test]
 fn a_fresh_card_gets_its_record_with_the_mark_and_a_card_that_may_not_be_written_gets_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = FakePlatform::new(profiles::ALL[0]);
         new_boot();
@@ -188,7 +188,7 @@ unsafe fn boot_after_restart(f: &FakePlatform, rsr: Option<u8>) -> Vec<(u16, [u3
 
 #[test]
 fn the_boot_after_a_restart_settles_it_and_clears_the_mark_in_its_counter_write() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         new_boot();
@@ -223,7 +223,7 @@ fn the_boot_after_a_restart_settles_it_and_clears_the_mark_in_its_counter_write(
 
 #[test]
 fn a_restart_that_never_came_back_is_a_kept_warning() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         new_boot();
@@ -242,7 +242,7 @@ fn a_restart_that_never_came_back_is_a_kept_warning() {
 
 #[test]
 fn an_unreadable_status_settles_as_unknown_with_no_register_value() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         new_boot();
@@ -256,7 +256,7 @@ fn an_unreadable_status_settles_as_unknown_with_no_register_value() {
 
 #[test]
 fn a_cold_start_with_no_mark_logs_nothing_and_a_boot_writes_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         let n = writes(&f);
@@ -282,7 +282,7 @@ unsafe fn marked_boot(
 
 #[test]
 fn a_key_safe_boot_clears_the_mark_with_one_write_of_its_own_and_logs_after() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (f, w, ev) = marked_boot(|f| f.key_held.set(true), 0x20);
         assert_eq!(w, 1, "no counter write: the clear is the one write");
@@ -299,7 +299,7 @@ fn a_key_safe_boot_clears_the_mark_with_one_write_of_its_own_and_logs_after() {
 
 #[test]
 fn a_one_shot_safe_boot_clears_the_mark_in_the_write_that_consumes_the_flag() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         new_boot();
@@ -318,7 +318,7 @@ fn a_one_shot_safe_boot_clears_the_mark_in_the_write_that_consumes_the_flag() {
 
 #[test]
 fn a_clear_the_card_refuses_logs_the_outcome_once_as_not_cleared_and_leaves_the_mark() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let (f, w, ev) = marked_boot(
             |f| {
@@ -341,7 +341,7 @@ fn a_clear_the_card_refuses_logs_the_outcome_once_as_not_cleared_and_leaves_the_
 
 #[test]
 fn a_boot_that_does_not_reach_its_clear_logs_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let f = booted_card();
         new_boot();

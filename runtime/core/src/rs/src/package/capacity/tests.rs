@@ -150,9 +150,7 @@ fn the_body_is_total_start_count_and_fixed_size_entries() {
 /// The HEAP row is the last walk's sample from the boot record (taken = total - free, largest free block), and hidden (limit 0) before the first walk or on a static device.
 #[test]
 fn the_heap_row_is_the_last_samples_figures_and_hidden_on_a_static_device() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         let b = crate::boot::info();
         b.memory_on_heap = 1;
@@ -191,9 +189,7 @@ fn scan_claiming(names: &[u32]) -> dkrt_sdk::DkrtScan {
 
 #[test]
 fn a_fit_working_set_that_is_too_small_is_an_error_and_never_a_silent_cut() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     // `out` holds fewer than the six core pools
     let mut small = [nil_pool(); 3];
     assert_eq!(
@@ -209,9 +205,7 @@ fn a_fit_working_set_that_is_too_small_is_an_error_and_never_a_silent_cut() {
 
 #[test]
 fn more_distinct_claimed_pools_than_the_ledger_can_hold_is_an_error() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let names: Vec<u32> = (1..=WANT_MAX as u32 + 1).collect();
     let entries: Vec<_> = names
         .chunks(dkrt_sdk::SCAN_CLAIMS)
@@ -227,9 +221,7 @@ fn more_distinct_claimed_pools_than_the_ledger_can_hold_is_an_error() {
 /// The loader refuses a claim on a resource that no service offers, so the fit says no for one of a loaded service; a service that is not up may come with the module.
 #[test]
 fn a_claim_on_a_pool_that_a_loaded_service_does_not_have_does_not_fit() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let entries = [scan_claiming(&[7])];
     let mut claim = dkrt_fit::Needs::default();
     claim.claim(2, 7, 1).unwrap();

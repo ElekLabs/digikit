@@ -60,9 +60,7 @@ fn last_log() -> String {
 
 #[test]
 fn the_entry_is_called_with_the_resident_table_and_its_hooks_are_given_back() {
-    let _lock = crate::test_lock::LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let _lock = crate::test_lock::LOCK.lock();
     let map = AddressMap::new();
     map.with_addresses(|| unsafe {
         let hooks = start(DevAddr::of_fn(entry_with_hooks as usize), &TABLE)
@@ -77,9 +75,7 @@ fn the_entry_is_called_with_the_resident_table_and_its_hooks_are_given_back() {
 
 #[test]
 fn an_entry_that_answers_null_is_logged_and_gives_no_hooks() {
-    let _lock = crate::test_lock::LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let _lock = crate::test_lock::LOCK.lock();
     let map = AddressMap::new();
     map.with_addresses(|| unsafe {
         assert!(start(DevAddr::of_fn(entry_without_hooks as usize), &TABLE).is_none());
@@ -89,9 +85,7 @@ fn an_entry_that_answers_null_is_logged_and_gives_no_hooks() {
 
 #[test]
 fn the_table_check_refuses_a_null_table_and_a_newer_package_with_the_reason_in_the_log() {
-    let _lock = crate::test_lock::LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let _lock = crate::test_lock::LOCK.lock();
     unsafe {
         let none = accept_table(core::ptr::null(), 0).expect_err("no table");
         assert_eq!(none.reason, Reason::NoTable);
@@ -120,9 +114,7 @@ fn the_table_check_refuses_a_null_table_and_a_newer_package_with_the_reason_in_t
 /// package placed.
 #[test]
 fn load_checked_logs_a_refused_table_and_abandons_the_package_but_keeps_one_that_fits() {
-    let _lock = crate::test_lock::LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let _lock = crate::test_lock::LOCK.lock();
     let file = super::package(
         RESIDENT_TABLE_MAJOR,
         RESIDENT_TABLE_MINOR,

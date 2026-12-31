@@ -8,7 +8,6 @@ use dkrt_abi::dev_addr::SpaceGuard;
 use dkrt_test_support::address_map::AddressMap;
 use std::boxed::Box;
 use std::rc::Rc;
-use std::sync::MutexGuard;
 
 /// The device address of the host RAM that stands for the firmware heap in a test, and its size: the arena block and 1.5 MiB for a package.
 const HEAP_BASE: u32 = 0x2000_0000;
@@ -74,12 +73,12 @@ impl Drop for ArenaMap {
 pub(crate) struct TestArena {
     // the map goes first, then the lock is released
     _map: ArenaMap,
-    _lock: MutexGuard<'static, ()>,
+    _lock: crate::test_lock::TestGuard,
 }
 
 impl TestArena {
     pub(crate) fn lock() -> TestArena {
-        let lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let lock = LOCK.lock_with_package();
         TestArena {
             _map: ArenaMap::install(),
             _lock: lock,

@@ -972,11 +972,11 @@ pub(super) type Boot = Loader<FakePlatform, Card, DeviceRegistry>;
 pub(super) struct Clean {
     // the image's tables go down before the lock is given back (fields drop in order)
     _image: crate::package::handlers::lfo_tests::WaveImage,
-    _lock: std::sync::MutexGuard<'static, ()>,
+    _lock: crate::test_lock::TestGuard,
 }
 
 pub(super) fn clean() -> Clean {
-    let g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let g = LOCK.lock_with_package();
     let image;
     unsafe {
         let _ = crate::package::handlers::services(); // the first call adds the test row
