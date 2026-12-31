@@ -250,6 +250,17 @@ test('a new package on the card that does not run yet is not active: it gets its
   expect(dev.running()).toEqual(NEW.package);
 });
 
+test('a Workbench that brings the old package removes nothing of an update that is not complete', async () => {
+  const dev = fakeDevice();
+  // stopped after the old files were kept
+  dev.stopAfter(5);
+  await expect(update(dev)).rejects.toThrow();
+  dev.stopAfter(0);
+  expect((await update(dev, brought(OLD.package))).changed).toBe(false);
+  await back(dev);
+  expect(cardOf(dev)).toEqual(oldCard);
+});
+
 test('a later Workbench with another package keeps the first old one', async () => {
   const dev = fakeDevice();
   await expect(update(dev, brought(badPackage))).rejects.toThrow(PackageNotStartedError);

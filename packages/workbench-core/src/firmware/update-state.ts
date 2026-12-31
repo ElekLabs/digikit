@@ -74,7 +74,7 @@ export function swapMoves(begun: Begun | undefined, card: Card): Move[] {
   const out: Move[] = [];
   if (live !== undefined)
     out.push(
-      begun && live === begun.from && !card.has(old)
+      begun?.from === live && !card.has(old)
         ? { rename: SYSTEM_PACKAGE_PATH, to: old }
         : { delete: SYSTEM_PACKAGE_PATH },
     );

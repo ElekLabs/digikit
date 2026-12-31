@@ -102,7 +102,8 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
       .catch(() => false);
     throw down ? new PackageNotStartedError(e) : e;
   }
-  await record.clear();
+  // nothing was written and an update is not complete: this Workbench brings the old package, and the old files stay for the way back
+  if (changed || state !== 'pending') await record.clear();
   if (!changed) return { changed, lines: ['The system package is already active.'] };
   const failed = notLoadedText(await session.loadStates());
   const lost = selectionLostText(selected, await readBootSelection(session));
