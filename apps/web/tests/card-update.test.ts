@@ -94,6 +94,32 @@ test('an update and then back: each time every file is the one of the package th
   for (const [path, bytes] of newer) assert.deepEqual(dev.files.get(path), bytes, path);
 });
 
+test('an empty module file on the card does not stop the run', async () => {
+  const { dev, run, want } = await rig();
+  dev.files.set('modules/tool/empty.dkm', new Uint8Array(0));
+  const r = await run();
+  assert.deepEqual(r.written, [...want.keys()]);
+  assert.deepEqual(r.notUpdated, [{ name: 'empty', reason: 'unreadable' }]);
+});
+
+test.each([
+  ['empty', new Uint8Array(0)],
+  ['without a header', new Uint8Array(800).fill(7)],
+])('a library file that is %s replaces no card file: nothing is sent', async (_what, bytes) => {
+  const { dev, session, fx, modules } = await rig();
+  const before = new Map(dev.files);
+  await expect(
+    updateCardFiles({
+      session,
+      reader: headers,
+      load: async () => ({ library: modules, failed: [], deps: depsOf([{ ...fx, bytes }]) }),
+      brought: { runtime: 0x205, bytes: PACKAGE },
+    }),
+  ).rejects.toThrow(/services\/fx\.dks: not written/);
+  assert.deepEqual(dev.files, before);
+  expect(dev.seen.filter((c) => c === 'BEGIN')).toEqual([]);
+});
+
 test('the runtime and the service ABI that count are those of the package, not those INFO reports', async () => {
   const { dev, session, fx } = await rig();
   // INFO: runtime 0x205 and another service ABI, as the core of a flash answers before its package is written

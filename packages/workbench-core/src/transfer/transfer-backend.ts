@@ -34,6 +34,7 @@ import {
   moduleFilePath,
   moduleFilesFolder,
   putModuleFile,
+  putCardFile,
   readStoreFile,
   removeModuleFile,
   restartDevice,
@@ -570,6 +571,7 @@ export function createTransferBackend({
     /** Put .dkm files from outside the library on the card (the same file hash is not sent again); returns what was done, one line each. */
     add: writing(async (files: { name: string; data: Uint8Array }[]): Promise<string[]> => {
       const s = await asked(running);
+      const reader = await needs();
       return asked(async () => {
         const onCard = new Map((await s.list()).map((e) => [e.path, e.hash]));
         const lines: string[] = [];
@@ -579,7 +581,7 @@ export function createTransferBackend({
             lines.push(`${path}: already on the card`);
             continue;
           }
-          await s.put(path, f.data);
+          await putCardFile(s, reader, path, f.data);
           installed.add(path);
           lines.push(`Added ${path}`);
         }

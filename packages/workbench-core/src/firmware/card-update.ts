@@ -2,7 +2,15 @@
 // It is the step before the package is written, so a run that stops leaves the old package and the next run does the rest: a file that already has
 // the bytes is not written. It reads no selection and deletes nothing. It does not know whether a flash came before it.
 import { fileHashHex, hasCap, storeSpace, type DkSession } from '@digi/dk-session';
-import { headerWithKeys, listModules, listPorts, listServices, requireRuntime } from '../modules/card-store.ts';
+import {
+  headerWithKeys,
+  listModules,
+  listPorts,
+  listServices,
+  putCardFile,
+  requireCardFile,
+  requireRuntime,
+} from '../modules/card-store.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { uploadProgress, verifyStored } from '../modules/install.ts';
 import { headerInfo } from '../modules/library-module.ts';
@@ -50,7 +58,8 @@ export async function updateCardFiles(input: {
   requireRuntime(info);
   const modules: CardModule[] = [];
   for (const entry of await listModules(s, info))
-    modules.push({ ...entry, header: await headerWithKeys(s, entry.path) });
+    // the runtime refuses a read of an empty file
+    modules.push({ ...entry, header: entry.size ? await headerWithKeys(s, entry.path) : new Uint8Array(0) });
   const providers = [...(await listServices(s, info)), ...(await listPorts(s, info))];
   const ids = [...new Set(modules.flatMap((m) => headerInfo(reader, m.header)?.name ?? []))];
   const { library, failed, deps } = await load(ids);
@@ -66,11 +75,13 @@ export async function updateCardFiles(input: {
   if (need > free)
     throw new Error(`Not enough card space. ${freeText(need - free)} more is necessary. Nothing was changed`);
 
+  // every file is checked before the first one is sent
+  for (const w of plan.writes) requireCardFile(reader, w.path, w.bytes);
   const written: string[] = [];
   for (const w of plan.writes) {
     check();
     emit({ event: 'upload', id: w.id, path: w.path, bytes: w.bytes.length });
-    await s.put(w.path, w.bytes, uploadProgress(emit, w.id, w.bytes.length));
+    await putCardFile(s, reader, w.path, w.bytes, uploadProgress(emit, w.id, w.bytes.length));
     await verifyStored(s, info, { id: w.id, path: w.path, hash: fileHashHex(w.bytes) }, emit);
     written.push(w.path);
   }

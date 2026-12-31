@@ -28,7 +28,7 @@ function setup(over: Partial<ProvisionTarget> = {}) {
     ...over,
   };
   const installer = {
-    run: vi.fn(async () => (order.push('defaults'), { kind: 'done' as const, ids: ['x'], lines: [] })),
+    run: vi.fn(async () => (order.push('defaults'), { kind: 'done' as const, ids: ['x'], lines: [], warnings: [] })),
   };
   return { target, installer };
 }

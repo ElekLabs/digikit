@@ -44,7 +44,6 @@ test('a selected file that is missing keeps its entry by the library path', () =
 test.each([
   ['an unknown selection', { selection: { kind: 'unknown' as const, why: 'the device is in safe mode' } }, /safe mode/],
   ['a name with no path', { cardPaths: cardPaths.slice(0, 4) }, /e\.dkm is not on the card/],
-  ['a name with two paths', { cardPaths: [...cardPaths, 'modules/a.dkm'] }, /a\.dkm is not on the card/],
   [
     'no room in the selection',
     {
@@ -55,6 +54,18 @@ test.each([
   ],
 ])('%s: it throws, so nothing is written', (_what, over, message) => {
   expect(() => planSelectionAdd({ ...base, ...over, added: [path('z')] })).toThrow(message);
+});
+
+test('a name with two card files: nothing is written, and both files are named', async () => {
+  const twice = [...cardPaths, 'modules/a.dkm'];
+  expect(planSelectionAdd({ ...base, cardPaths: twice, added: [path('z')] })).toEqual({
+    kind: 'blocked',
+    reason: 'Boot selection not changed: a.dkm is on the card twice: modules/tool/a.dkm, modules/a.dkm.',
+  });
+  const select = vi.fn(async () => {});
+  const target = { ...session(false, () => five), list: async () => twice.map((p) => ({ path: p })), select };
+  expect(await addToSelection(target as never, [path('z')])).toMatchObject({ kind: 'blocked' });
+  expect(select).not.toHaveBeenCalled();
 });
 
 const session = (safe: boolean, loads: () => string[]) =>

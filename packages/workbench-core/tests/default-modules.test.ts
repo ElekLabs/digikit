@@ -91,13 +91,17 @@ class Fake implements DefaultOps {
   async loaded() {
     return this.now;
   }
+  /** Why the selection cannot be written, when it cannot. */
+  blocked: string | undefined;
   async addToSelection(paths: string[]) {
     this.calls.push('select');
+    if (this.blocked) return this.blocked;
     this.selected.push(paths);
+    return undefined;
   }
   async restart() {
     this.calls.push('restart');
-    if (this.loadsAfterRestart)
+    if (this.loadsAfterRestart && !this.blocked)
       this.now = [
         ...new Set([...this.now, ...this.selected.at(-1)!.map((p) => [...this.paths].find(([, v]) => v === p)![0])]),
       ];
@@ -189,6 +193,16 @@ test('a module that does not load after the restart is reported', async () => {
   const d = new Fake();
   d.loadsAfterRestart = false;
   await assert.rejects(installDefaults(d, ['digikit/remote']), /digikit\/remote: it is not loaded after the restart/);
+});
+
+test('a selection that cannot be written does not stop the install: the runtime restarts and the reason is a warning', async () => {
+  const d = new Fake();
+  d.blocked = 'Boot selection not changed: a.dkm is on the card twice: x, y.';
+  const warned: string[] = [];
+  const lines = await installDefaults(d, ['digikit/remote'], undefined, { warn: (t) => warned.push(t) });
+  assert.deepEqual(d.calls, ['build', 'wait', 'upload digikit/remote', 'select', 'restart']);
+  assert.deepEqual(warned, [d.blocked]);
+  assert.deepEqual(lines, ['digikit/remote: uploaded', d.blocked]);
 });
 
 test('the Custom boot screen toggle picks the patch set that adds core/introblank', () => {

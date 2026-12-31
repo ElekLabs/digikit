@@ -4,10 +4,10 @@ import { fileHashHex, runtimeAccepts } from '@digi/dk-session';
 import { leafName, servicePath, SERVICE_EXT } from '../modules/card-store.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { resolveModules } from '../modules/install-plan.ts';
-import { headerInfo } from '../modules/library-module.ts';
+import { headerInfo, isBuilt } from '../modules/library-module.ts';
 import { matchCard } from '../modules/match-card.ts';
 import { builtRuntime, moduleFacts, resolveServices, type RuntimeIdentity } from '../modules/services.ts';
-import type { InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
+import type { BuiltModule, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 
 export const isOwnModule = (id: string): boolean => id.startsWith('digikit/');
 
@@ -81,7 +81,7 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
   };
 
   const notUpdated: NotUpdated[] = [];
-  const going: { card: CardModule; module: LibraryModule }[] = [];
+  const going: { card: CardModule; module: BuiltModule }[] = [];
   for (const card of modules) {
     const header = info.get(card.path);
     if (!header) {
@@ -95,8 +95,10 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
     if (!own && fits) continue;
     const match = matches.get(card.path)!;
     const leave = (reason: NotUpdatedReason) => void notUpdated.push({ name: id, reason });
-    if (match.kind === 'secondCopy' || (match.kind === 'module' && match.module.path !== card.path)) leave('copy');
-    else if (match.kind !== 'module') leave(failed.includes(id) ? 'did not build' : 'no build for this version');
+    // the only file of a module is the module, wherever it is: it is replaced in its place
+    if (match.kind === 'secondCopy') leave('copy');
+    else if (match.kind !== 'module' || !isBuilt(match.module))
+      leave(failed.includes(id) ? 'did not build' : 'no build for this version');
     else if (fits && newer(header.version, match.module.version)) leave('newer on the card');
     else going.push({ card, module: match.module });
   }

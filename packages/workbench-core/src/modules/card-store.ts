@@ -1,6 +1,7 @@
 // The folders of the card store (modules, services, ports), their listings and the reads of a store file and its header.
 import { DkError, DkSession, HEADER_BYTES, fmtVersion, hasCap, isFolderEntry } from '@digi/dk-session';
 import type { DkEntry, DkInfoFull } from '@digi/dk-session';
+import type { HeaderReader } from './header-reader.ts';
 
 /** The runtime must answer with the upload protocol of runtime 4 (SELECT, RESTART) and write the card. */
 export function requireRuntime(info: DkInfoFull): void {
@@ -56,6 +57,25 @@ export const listPorts = (s: DkSession, info: DkInfoFull, all?: DkEntry[]): Prom
 
 /** The files of the store that provide something other files need: the service files and the port files. */
 export const isProvider = (path: string): boolean => path.endsWith(SERVICE_EXT) || path.endsWith(PORT_EXT);
+
+/** Throws unless `bytes` can be the card file at `path`: a module, service or port file has a header. An empty or broken one replaces nothing. */
+export function requireCardFile(reader: HeaderReader, path: string, bytes: Uint8Array): void {
+  if (!path.endsWith('.dkm') && !isProvider(path)) return;
+  if (bytes.length && reader.header(bytes)) return;
+  throw new DkError({ error: `${path}: not written: the file is empty or has no header`, kind: 'request' });
+}
+
+/** The one upload of a module, service or port file: `requireCardFile`, then PUT. */
+export async function putCardFile(
+  s: DkSession,
+  reader: HeaderReader,
+  path: string,
+  bytes: Uint8Array,
+  progress?: (sent: number, total: number) => void,
+): Promise<void> {
+  requireCardFile(reader, path, bytes);
+  await s.put(path, bytes, progress);
+}
 
 /** The whole file at `path` of the store, read in pieces of READ (runtime 0.2.4, capability READ). */
 export async function readStoreFile(s: DkSession, path: string, piece = 768): Promise<Uint8Array> {

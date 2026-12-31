@@ -111,7 +111,13 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
   // the selection is what the next boot loads: the chosen modules are added to it (`--replace-selection`: it is exactly these), whether they are reloaded now or restarted
   const replace = !!opts['replace-selection'];
   if (replace) await session.select(chosenPaths);
-  else await addToSelection(session, chosenPaths);
+  else {
+    const added = await addToSelection(session, chosenPaths);
+    if (added.kind === 'blocked') {
+      console.error(`wb: ${added.reason}`);
+      return 1;
+    }
+  }
   let toBoot = chosen;
   if (opts.reload) {
     // a module that is loaded and can be reloaded is swapped without a boot. The others go through the restart below, which loads the selection: a module that was refused

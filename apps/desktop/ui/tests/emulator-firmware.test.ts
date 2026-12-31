@@ -25,7 +25,7 @@ test('disposal aborts an in-flight default install on a fresh card and ignores i
 
   dispose();
   expect(installSignal?.aborted).toBe(true);
-  finishInstall({ kind: 'done', ids: ['test/module'], lines: ['late result'] });
+  finishInstall({ kind: 'done', ids: ['test/module'], lines: ['late result'], warnings: [] });
   expect(await booted, 'a boot the app ended reports no setup').toMatchObject({ kind: 'cancelled' });
   await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(false));
 
@@ -39,7 +39,7 @@ test('a card never set up installs the defaults once and reports it; a set-up ca
   const { installer, ticked, runtime, boot } = mountFirmware();
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
   ticked.mockReturnValue(['test/module']);
-  installer.run.mockResolvedValue({ kind: 'done', ids: ['test/module'], lines: [] });
+  installer.run.mockResolvedValue({ kind: 'done', ids: ['test/module'], lines: [], warnings: [] });
 
   expect(await boot(pin())).toMatchObject({ kind: 'running', setup: 'installed' });
 
@@ -474,7 +474,7 @@ test('Choose file issues one load: the watcher reads and reloads nothing while t
   ticked.mockReturnValue(['test/module']);
   installer.run.mockImplementation(async () => {
     installed.push('install');
-    return { kind: 'done', ids: ['test/module'], lines: [] };
+    return { kind: 'done', ids: ['test/module'], lines: [], warnings: [] };
   });
   const sourceInfo = vi.fn(() => file(path, 9));
   host.replies['emu.sourceInfo'] = sourceInfo;
