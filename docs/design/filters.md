@@ -1,6 +1,6 @@
 # Filters
 
-Status: design, waits for Em's OK (2026-12-31). Probes: lane filter-probe, "A filter module without a flash". Nothing built.
+Status: agreed with Em 2026-12-31, being built. Probes: lane filter-probe, "A filter module without a flash". Nothing built.
 
 Marks: (code) read at file:line in /Users/em/src/digi/lanes/shot-loop; (find) finding 148 or 252, bytes not re-read; (plan) extensible-architecture.md; (inf) inferred; (O) open. Nothing was run.
 
@@ -53,6 +53,8 @@ Differences and reasons:
 | Stock firmware | reset to Multi-Mode (find 148 [V]); a save there forgets the choice |
 
 `can_leave` is no once up, as machines (docs/ARCHITECTURE.md:118): sounds in memory hold numbers that stock cannot read.
+
+**Another device.** The number is given by the device, so the same number can mean another filter on another device. The project therefore keeps, in its digikit data, the names of the filters behind the numbers it uses. When the two differ, the service goes by the name: it uses the filter with that name under the number of this device, or no filter with a message. It never plays a filter only because the number fits. Machines keep their numbers on the device alone today; the same rule is a follow-up there.
 
 ## 3. Knobs
 - FREQ is stock: envelope and key tracking arrive in the cutoff (find 148).
