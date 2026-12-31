@@ -67,11 +67,12 @@ export function sessionOps(
     },
     loaded: async () => (await s.modules()).map((m) => m.name),
     async addToSelection(paths) {
-      await addToSelection(
+      const added = await addToSelection(
         s,
         paths,
         library.flatMap((m) => m.path ?? []),
       );
+      return added.kind === 'blocked' ? added.reason : undefined;
     },
     async restart(opts) {
       return (await restartDevice(s, undefined, { ...limits, ...opts })).loaded;

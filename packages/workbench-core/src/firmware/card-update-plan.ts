@@ -2,12 +2,12 @@
 // modules, and a module of another author that the package's runtime would refuse. Pure. The run is card-update.ts.
 import { fileHashHex, runtimeAccepts } from '@digi/dk-session';
 import { leafName, servicePath, SERVICE_EXT } from '../modules/card-store.ts';
-import type { HeaderReader } from '../modules/header-reader.ts';
 import { resolveModules } from '../modules/install-plan.ts';
-import { headerInfo } from '../modules/library-module.ts';
+import { isWholeFile, type HeaderReader } from '../modules/header-reader.ts';
+import { headerInfo, isBuilt } from '../modules/library-module.ts';
 import { matchCard } from '../modules/match-card.ts';
 import { builtRuntime, moduleFacts, resolveServices, type RuntimeIdentity } from '../modules/services.ts';
-import type { InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
+import type { BuiltModule, InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 
 export const isOwnModule = (id: string): boolean => id.startsWith('digikit/');
 
@@ -24,6 +24,8 @@ export interface CardEntry {
 /** A module file of the card with the header read from it. */
 export interface CardModule extends CardEntry {
   header: Uint8Array;
+  /** The card does not give the whole header table (`readCardHeader`). */
+  unreadable?: true;
 }
 
 /** One file to write. `replaces` is the size of the file at the path now (0: none). */
@@ -45,6 +47,8 @@ export interface NotUpdated {
 export interface CardUpdatePlan {
   /** In write order: port file, services, modules. */
   writes: CardWrite[];
+  /** The files that LIST says hold the bytes already: the run reads each back before it believes that. */
+  kept: CardWrite[];
   /** The modules whose file is replaced. */
   updated: string[];
   notUpdated: NotUpdated[];
@@ -81,7 +85,7 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
   };
 
   const notUpdated: NotUpdated[] = [];
-  const going: { card: CardModule; module: LibraryModule }[] = [];
+  const going: { card: CardModule; module: BuiltModule }[] = [];
   for (const card of modules) {
     const header = info.get(card.path);
     if (!header) {
@@ -90,13 +94,21 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
     }
     const id = header.name;
     const own = isOwnModule(id);
-    const fits = accepted(card, id);
+    // cut short or on a bad sector: only a file of ours is written over
+    const damaged = card.unreadable === true || !isWholeFile(header, card.size);
+    if (damaged && !own) {
+      notUpdated.push({ name: id, reason: 'unreadable' });
+      continue;
+    }
+    const fits = !damaged && accepted(card, id);
     // a module of another author that the new version loads is left as it is
     if (!own && fits) continue;
     const match = matches.get(card.path)!;
     const leave = (reason: NotUpdatedReason) => void notUpdated.push({ name: id, reason });
-    if (match.kind === 'secondCopy' || (match.kind === 'module' && match.module.path !== card.path)) leave('copy');
-    else if (match.kind !== 'module') leave(failed.includes(id) ? 'did not build' : 'no build for this version');
+    // the only file of a module is the module, wherever it is: it is replaced in its place
+    if (match.kind === 'secondCopy') leave('copy');
+    else if (match.kind !== 'module' || !isBuilt(match.module))
+      leave(failed.includes(id) ? 'did not build' : 'no build for this version');
     else if (fits && newer(header.version, match.module.version)) leave('newer on the card');
     else going.push({ card, module: match.module });
   }
@@ -107,12 +119,13 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
   for (const id of refused) notUpdated.push({ name: id, reason: 'no matching service' });
 
   const writes: CardWrite[] = [];
+  const kept: CardWrite[] = [];
   const held = new Map(providers.map((c) => [c.path, c]));
   const write = (id: string, path: string, bytes: Uint8Array, there: CardEntry | undefined): boolean => {
-    if (writes.some((w) => w.path === path)) return false;
-    if (there && there.size === bytes.length && there.hash === fileHashHex(bytes)) return false;
-    writes.push({ id, path, bytes, replaces: there?.size ?? 0 });
-    return true;
+    if ([...writes, ...kept].some((w) => w.path === path)) return false;
+    const listed = !!there && there.size === bytes.length && there.hash === fileHashHex(bytes);
+    (listed ? kept : writes).push({ id, path, bytes, replaces: there?.size ?? 0 });
+    return !listed;
   };
   // the port file first: the services resolve their firmware names from it
   for (const p of deps.ports)
@@ -128,6 +141,7 @@ export function planCardUpdate(input: CardUpdateInput): CardUpdatePlan {
     if (!refused.has(module.id) && write(module.id, card.path, module.bytes, card)) updated.push(module.id);
   return {
     writes,
+    kept,
     updated: updated.toSorted(),
     notUpdated: notUpdated.toSorted((a, b) => a.name.localeCompare(b.name)),
   };

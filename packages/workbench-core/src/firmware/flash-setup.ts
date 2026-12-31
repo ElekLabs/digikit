@@ -131,9 +131,13 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
     const info = await session.info();
     const loaded = (await session.modules()).map((m) => m.name);
     const missing = ids.filter((id) => !loaded.includes(id));
-    if (missing.length)
+    // a selection that could not be written is why: the result says so, and the update itself is done
+    const warnings = defaults.kind === 'done' ? defaults.warnings : [];
+    if (missing.length && !warnings.length)
       return { ok: false, step: 'confirm', message: `not loaded after the restart: ${missing.join(', ')}` };
-    const confirmed = [...ids].toSorted((a, b) => Number(b === 'digikit/debug') - Number(a === 'digikit/debug'));
+    const confirmed = ids
+      .filter((id) => loaded.includes(id))
+      .toSorted((a, b) => Number(b === 'digikit/debug') - Number(a === 'digikit/debug'));
     if (servicesError !== undefined)
       return {
         ok: false,
@@ -142,7 +146,7 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
       };
     const lost = input.before && selectionLostText(input.before, await readBootSelection(session));
     const failed = notLoadedText(await session.loadStates());
-    const lines = [...cardLines, ...[failed, lost].filter((l) => l !== undefined)];
+    const lines = [...cardLines, ...warnings, ...[failed, lost].filter((l) => l !== undefined)];
     return { ok: true, info, defaults, replacedServices, loaded, confirmed, lines };
   } catch (e) {
     return { ok: false, step: 'setup', message: errorText(e) };

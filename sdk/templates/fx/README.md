@@ -15,7 +15,7 @@ patched-in core modules only. `module:check` writes the `[uses.*]` lines, `recor
 
 ```sh
 mise run module:check -- __ID__    # build and conformance check on both devices
-pnpm nx:pilot run __ID__:test-dsp  # check the wet gain in tests/rig/gain.toml
+pnpm nx:pilot run __ID__:test-dsp  # check the wet gain in tests/dsp/gain.dsp.ts
 mise run module:pack -- __ID__ --device dt2     # make the .dkm (or --device dn2)
 mise run dk:run -- __ID__ --emu --seconds 10    # run in the running emulator (mise run workbench)
 ```

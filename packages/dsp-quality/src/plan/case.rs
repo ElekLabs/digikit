@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Expect, Segment, Sound};
+use super::{Expect, Input, Segment, Sound, Step};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -31,15 +31,13 @@ pub(crate) struct MoveCase {
     pub(crate) expect: Vec<Expect>,
 }
 
-/// One sound with fixed values, and checks on the output.
+/// One input with values that are fixed for each step, and checks on the output.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlayCase {
     pub(crate) name: String,
-    pub(crate) play: Sound,
-    /// The values of the first parameters, in declared order.
-    pub(crate) values: Vec<f64>,
-    pub(crate) seconds: f64,
+    pub(crate) play: Input,
+    pub(crate) steps: Vec<Step>,
     /// As the rig's cases name them (`crate::cases`), which read them.
     pub(crate) checks: Vec<Value>,
 }

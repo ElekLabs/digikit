@@ -117,7 +117,7 @@ cardRigs('update without a flash', options, (h) => {
     const broken = today.bytes.slice();
     broken[broken.length - 1]! ^= 1;
     await expect(update({ ...today, bytes: broken })).rejects.toThrow(PackageNotStartedError);
-    await restorePackage({ session, backup, check: () => {} });
+    await restorePackage({ session, reader: needs, backup, check: () => {} });
     expect(await allActive(session), 'the old release runs again').toEqual(active);
 
     const restart = vi.spyOn(session, 'restart');

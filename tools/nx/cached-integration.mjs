@@ -36,13 +36,16 @@ export const CACHED_INTEGRATION = {
   },
 };
 
-/** The cached `rust-tests-integration` target of crate `name`: `tests/*.rs` and the binaries' tests, with the crate's `inputs` and `env` and those of its entry above. `cachedTests` builds a cached Rust test target (cargo.mjs). */
-export const cachedIntegration = (name, { rust, cachedTests, inputs, env }) => {
+/**
+ * A cached integration target of crate `name`, with the crate's `inputs` and `env` and those of its entry above. `tests`: the
+ * cargo selection of its test binaries; `label` names its test report. `cachedTests` builds a cached Rust test target (cargo.mjs).
+ */
+export const cachedIntegration = (name, { rust, cachedTests, inputs, env, tests, label }) => {
   const entry = CACHED_INTEGRATION[name];
   return {
     ...cachedTests(
       name,
-      `node tools/nx/junit-archive.mjs ${name}-integration target -- rustup run ${rust} cargo nextest run -p ${name} --bins --test '*' --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+      `node tools/nx/junit-archive.mjs ${name}-${label} target -- rustup run ${rust} cargo nextest run -p ${name} ${tests} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
       [...inputs, ...entry.inputs],
       { ...env, ...entry.env },
     ),

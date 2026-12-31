@@ -86,13 +86,16 @@ export function mergeSelection(current: string[], add: string[]): string[] {
   return merged;
 }
 
-/** What to do to have `added` in the selection. `kept`: all are in it, so nothing is written. */
-export type SelectionAdd = { kind: 'kept' } | { kind: 'write'; paths: string[] };
+/**
+ * What to do to have `added` in the selection. `kept`: all are in it, so nothing is written. `blocked`: nothing can be written without a guess,
+ * because LOADS gives the name of an entry only and several card files have it.
+ */
+export type SelectionAdd = { kind: 'kept' } | { kind: 'write'; paths: string[] } | { kind: 'blocked'; reason: string };
 
 /**
  * The write that adds `added` to `selection`. Every entry stays, also one that was refused or whose file is missing. The path of a name is the one
  * card file with that name, else the one library module path. Throws, and so nothing is written, when the selection is unknown or a name has no
- * single path.
+ * path; `blocked` when it has two or more.
  */
 export function planSelectionAdd(input: {
   selection: BootSelection;
@@ -107,10 +110,19 @@ export function planSelectionAdd(input: {
   const has = new Set(names.map(loadsName));
   const fresh = added.filter((p) => !has.has(loadsName(p)));
   if (fresh.length === 0) return { kind: 'kept' };
+  const named = (name: string, paths: string[]) => [...new Set(paths.filter((p) => loadsName(p) === loadsName(name)))];
+  for (const name of names) {
+    const hits = named(name, cardPaths);
+    if (hits.length < 2) continue;
+    const times = hits.length === 2 ? 'twice' : `${hits.length} times`;
+    return {
+      kind: 'blocked',
+      reason: `Boot selection not changed: ${name} is on the card ${times}: ${hits.join(', ')}.`,
+    };
+  }
   const old = names.map((name) => {
-    const named = (paths: string[]) => [...new Set(paths.filter((p) => loadsName(p) === loadsName(name)))];
-    const onCard = named(cardPaths);
-    const hits = onCard.length ? onCard : named([...libraryPaths, ...added]);
+    const onCard = named(name, cardPaths);
+    const hits = onCard.length ? onCard : named(name, [...libraryPaths, ...added]);
     if (hits.length !== 1) throw new Error(`Boot selection not changed: ${name} is not on the card.`);
     return hits[0]!;
   });
@@ -140,7 +152,10 @@ export async function addToBootSelection(
   opts: { emit?: Emit; replace?: boolean; bootTimeoutMs?: number; loadedTimeoutMs?: number } = {},
 ): Promise<BootSelectionResult> {
   if (opts.replace) await s.select(mergeSelection([], paths));
-  else await addToSelection(s, paths);
+  else {
+    const added = await addToSelection(s, paths);
+    if (added.kind === 'blocked') throw new Error(added.reason);
+  }
   const { loaded, modules } = await restartDevice(s as DkSession, opts.emit, {
     bootTimeoutMs: opts.bootTimeoutMs,
     loadedTimeoutMs: opts.loadedTimeoutMs,

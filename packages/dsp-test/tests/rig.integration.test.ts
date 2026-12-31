@@ -34,11 +34,14 @@ it('moves every parameter by the baseline and runs each case of the module test 
   const report = set.reports[0]!;
 
   expect(report.notRun).toEqual([]);
-  expect(report.tests).toEqual(
+  // the gain fixture's other file, the law, has plays of its own: they ran on the same first device
+  const tests = report.tests as { test: string; status: string }[];
+  expect(tests.filter((one) => one.test === 'Gain')).toEqual(
     ['gain 1 keeps the level', 'move Gain', 'check'].map((name): unknown =>
       expect.objectContaining({ test: 'Gain', name, status: 'pass', notes: [] }),
     ),
   );
+  expect(tests.filter((one) => one.status !== 'pass')).toEqual([]);
   // the module's test moves a knob too: the outcomes are the baseline's alone
   const clicks = report.outcomes.filter((outcome) => outcome.check === 'Click');
   expect(clicks.map((outcome) => outcome.knob).toSorted()).toEqual(['Gain', 'MIX (runtime)']);

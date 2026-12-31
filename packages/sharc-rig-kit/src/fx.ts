@@ -155,6 +155,8 @@ export interface FxRigOptions {
   recordStores?: boolean | 'all';
   device?: 'dt2' | 'dn2';
   profile?: boolean;
+  /** the blocks that the chain counted before the first block (`dk_fx_in.block` goes on from there); default 0, as at boot */
+  blocksBefore?: number;
   open?: RigOpener;
   /** the placed and linked code: built from `sources` by default (a host test passes a made-up one) */
   built?: FxBuilt;
@@ -166,11 +168,14 @@ export class FxRig {
   lastCtx: Context = {};
   private readonly rows: Row[];
   private readonly extendedStates = new Map<number, Range>();
+  /** The declared size of each state that the rig reserved: the effect may write that far and no further. */
+  private readonly ownStates = new Map<number, Range>();
   private readonly ctxRng: PyRandom;
   private readonly q = new OpQueue();
   private port!: RigPort;
   private readonly recordStores: boolean | 'all';
   private readonly profile: boolean;
+  private readonly blocksBefore: number;
 
   private constructor(rows: Row[], o: FxRigOptions) {
     if (rows.length > MAX_ROWS) throw new Error(`a chain has at most ${MAX_ROWS} effects`);
@@ -180,6 +185,7 @@ export class FxRig {
     this.stepLimit = o.stepLimit ?? 200_000;
     this.recordStores = o.recordStores ?? false;
     this.profile = o.profile ?? false;
+    this.blocksBefore = o.blocksBefore ?? 0;
   }
 
   static async open(rows: Row[], o: FxRigOptions): Promise<FxRig> {
@@ -208,6 +214,7 @@ export class FxRig {
       for (let k = 0; k < Math.floor(init.bytes.length / 4); k++)
         q.poke(nw(init.address) + k, init.bss ? POISON : view.getUint32(4 * k, true));
     }
+    if (this.blocksBefore) q.poke(nw(b.data._fx_blk!), this.blocksBefore);
     this.reserveLargeStates(q);
     // what the fx service installs (R12-8): the stubs of core/fx jump to the dispatch entries through these slots (DK_SLOT_FX_ENTRY, DK_SLOT_FX_SEND)
     for (let k = 0; k < SLOT_WORDS; k++) q.poke(nw(SLOTS) + k, 0);
@@ -245,7 +252,11 @@ export class FxRig {
     this.rows.forEach((row, i) => {
       if (!row.pc || row.state) return;
       const [, , , bytes] = this.descWords(row.desc ?? '_te_desc');
-      if (bytes === undefined || bytes < FX_AUTO_STATE_BYTES) return;
+      if (bytes === undefined) return;
+      if (bytes < FX_AUTO_STATE_BYTES) {
+        this.ownStates.set(i, { address: this.built.data[this.stateSymbol(i)]!, bytes });
+        return;
+      }
       const address = Math.ceil(end / 8) * 8;
       const words = bytes / 4 + FX_STATE_GUARD_WORDS;
       end = address + words * 4;
@@ -268,6 +279,26 @@ export class FxRig {
 
   private stateSymbol(i: number): string {
     return this.rows[i]!.state || `_fx_auto_state${i}`;
+  }
+
+  /** Fill the reserved memory (`.PKBSS`) of the modules with seeded words, as an earlier module can leave it. */
+  fillReserved(seed: number): void {
+    const rng = new PyRandom(seed);
+    for (const init of this.built.inits)
+      if (init.bss && this.built.moduleData.some((r) => r.address === init.address))
+        for (let k = 0; k < Math.floor(init.bytes.length / 4); k++)
+          this.q.poke(nw(init.address) + k, rng.randRange(0, 2 ** 31));
+  }
+
+  /**
+   * Switch row I off and on again. Returns the block that fades it out. The next block is a start: the adapter clears the
+   * declared state. The block count goes on.
+   */
+  async switchOffAndOn(i: number, master: readonly number[]): Promise<FxBlock> {
+    this.setEnabled(i, false);
+    const block = await this.block(master);
+    this.setEnabled(i, true);
+    return block;
   }
 
   /** Write a DM word (normal-word address) for the following calls. */
@@ -329,7 +360,9 @@ export class FxRig {
 
   /** The DM words at byte address ADDRESS now (null: nothing wrote the word). Pending pokes are sent first. */
   async peek(address: number, count = 1): Promise<(number | null)[]> {
-    this.q.push({ call: { pc: RETURN_SW, regs: {}, max_steps: 0, reads: [[nw(address), count]], read_regs: [] } });
+    this.q.push({
+      call: { pc: RETURN_SW, regs: {}, max_steps: 0, reads: [[nw(address), count]], read_regs: [] },
+    });
     const res = (await this.port.run(this.q.take())).at(-1)!;
     return res.reads[0] ?? [];
   }
@@ -459,6 +492,7 @@ export class FxRig {
       { address: this.built.data._fx_scratch!, bytes: 4 * 64 },
       ...this.built.moduleData,
       ...this.extendedStates.values(),
+      ...this.ownStates.values(),
       { address: STACK - stackBytes, bytes: stackBytes },
     ];
   }

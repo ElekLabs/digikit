@@ -249,11 +249,13 @@ The card follows the workspace through these stages. Each is a step or an event 
 
 **After a runtime change: two boots.** The first boot of a new runtime has the old system package, and the Provisioner writes the new one and restarts. When that restart is due, the card files go to the version of the package before it (`updateCardFiles`, `firmware/card-update.ts`), on the emulator and on a device, on every route.
 
-- The files: every service and port file of the card that the library has, older or newer; digikit's own modules; a module of another author only when the new version would refuse its file and the library has a build for it. A copy, and a digikit module that is newer on the card and loads, keep their file. The result names what was not updated and why.
+- The files: every service and port file of the card that the library has, older or newer; digikit's own modules; a module of another author only when the new version would refuse its file and the library has a build for it. The only file of a module is the module: it is replaced where it is, also outside its library path. A second copy, and a digikit module that is newer on the card and loads, keep their file. A module without a build has no bytes to write. The result names what was not updated and why.
+- A module, service or port file has one upload, `putCardFile` (`modules/card-store.ts`): an empty file, one without a header or one shorter than its header says replaces nothing.
+- A card file that is cut short or on a bad sector is unreadable: digikit's module or a service of the library replaces it, any other is left and named. A file that LIST calls current is read back (VERIFY) and written again when it differs.
 - The order of writes is the port file, the services, the modules, then the package (`activateSystemPackage`'s `beforeWrite`). The package is written last: a stop or a failure before it leaves the package out of date, and the next run does the rest (a file that has the bytes is skipped). A failure stops before the package.
 - The room is checked before the first write. Nothing is deleted.
 - The versions that the files must fit come from the package that is brought, not from the runtime that is up.
-- The boot selection is not read or written by the step. It has one reader and writer, `transfer/boot-selection.ts`: the default modules are added to it and every entry stays. A boot without the package cannot report it: unknown is not empty, and nothing is written then.
+- The boot selection is not read or written by the step. It has one reader and writer, `transfer/boot-selection.ts`: the default modules are added to it and every entry stays. A boot without the package cannot report it: unknown is not empty, and nothing is written then. It reports file names, not paths. When an entry's name has two card files, nothing is written either: the result names both files, and the update goes on.
 
 `updateCardModules` is on `EmulatorTarget` only; `DeviceTarget` gets it in a later step.
 

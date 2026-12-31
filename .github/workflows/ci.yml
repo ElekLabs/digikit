@@ -445,9 +445,9 @@ jobs:
   # builds need the ColdFire compilers), in two parts side by side so that neither is the longest job. Affected against the same base
   # as the shards. A test that needs the stock image says so in its name (`*.stock.test.ts`, `tests/stock_*.rs`) and is left out. A
   # project whose integration tests cannot run on a runner for another reason has the tag `integration-local` and says why in its
-  # project.json. control-client (it builds the emulator daemon, slow and of no value on a runner) is named here instead: device
-  # tests hash every file of its folder, so a tag there would select device runs. No cache: the repository's cache limit is already
-  # full with the shards' builds.
+  # project.json. tools/nx/ci-coverage.mjs names the targets and the further excluded project of `integration (host)`, and
+  # `mise run test:all` does not run again what this workflow ran: a change of the `rust` part changes that file too.
+  # No cache: the repository's cache limit is already full with the shards' builds.
   integration:
     name: integration (${{ matrix.part }})
     needs: [objects, objects-build, objects-publish, objects-index]
@@ -503,8 +503,9 @@ jobs:
       - name: Checks and host integration tests
         if: matrix.part == 'host'
         run: |
-          pnpm nx:pilot affected --base="$BASE" --exclude=tag:integration-local,control-client --output-style=static \
-            -t workbench-ts-check repo-check catalog-check test-host-integration 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          # the targets and the excluded projects; `mise run test:all` reads the same list and does not run them again
+          args="$(mise exec node -- node tools/nx/ci-coverage.mjs)"
+          pnpm nx:pilot affected --base="$BASE" --output-style=static $args 2>&1 | tee "$RUNNER_TEMP/tests.log"
       # Every Rust crate with integration tests, unless its project.json has the tag `integration-local` (and says why). Cargo is
       # called here for the `tests/*.rs` kind, because a crate's rust-tests-integration target also runs its stock_* tests. The
       # patchkit tests read the core objects and patchkit.wasm (tools/nx/cached-integration.mjs says the same for the local target).

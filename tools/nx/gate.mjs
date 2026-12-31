@@ -4,9 +4,11 @@
 //     [--explain] [--shard N/M [--durations FILE]] [--wide] [--all-devices] [other nx flags]
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deviceGate } from './device-ready.mjs';
+import { CI_CHECKS, ciSplit } from './ci-coverage.mjs';
+import { SHARED_GLOBS } from './device-owners.mjs';
+import { ciGap, deviceGate, factsOf } from './device-ready.mjs';
 import { closingLines, detailsWriter, NARRATION, newTally, PASSED_TASK_LINE, tallyLine } from './failures.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
@@ -228,8 +230,23 @@ function sharded(commands, text, durations, explain) {
   return { index: shard.index, commands: explain ? [] : parts };
 }
 
-// The host commands of a level, as `nx` arguments.
-async function hostCommands({ level, tier, flags, shard, durations, explain }) {
+// What level `all` leaves to CI: the calls that run the rest, and the targets left out. Every other level runs all of its own.
+function leftToCi(commands, { projects, diff, targets }) {
+  const known = { testTargets: TEST.targets, integration: diff[0] !== '--files' };
+  const { calls, left } = ciSplit(targets, projects, known);
+  const [command] = commands;
+  const narrowed = calls.map((call) => ({
+    ...command,
+    targets: call.targets,
+    flags: call.only ? [...command.flags, '--exclude', call.only.map((n) => `!${n}`).join(',')] : command.flags,
+  }));
+  const why = known.integration ? '' : '; a lock or manifest changed, so integration runs here';
+  const line = `left to CI (${CI_CHECKS.join(', ')}): workspace:lint, ${left.join(', ')}${why}; (part): see --exclude`;
+  return { commands: narrowed, line };
+}
+
+// The host commands of a level, as `nx` arguments. `ci`: the projects and whether CI's run of this commit counts (level `all`).
+async function hostCommands({ level, tier, flags, shard, durations, explain }, ci) {
   const diff = tier.runMany ? [] : diffArgs(process.env.DIGI_GATE_BASE, process.env.DIGI_GATE_HEAD, process.cwd());
   const verb = tier.runMany ? 'run-many' : 'affected';
   const targets = tier.ownedDevice ? tier.targets.filter((t) => levelNameOf('', t) !== 'e2e') : tier.targets;
@@ -244,6 +261,9 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }) {
       flags: ['--exclude', '!tag:rust-cached'],
     });
   commands = commands.filter((c) => c.targets.length);
+  const split = ci && !ci.gap ? leftToCi(commands, { projects: ci.projects, diff, targets }) : undefined;
+  if (split) commands = split.commands;
+  if (ci?.stock.length) commands.push({ verb: 'run-many', targets: ['rust-tests-stock'], flags, projects: ci.stock });
   if (explain) for (const c of commands) if (!c.flags.some((f) => f.startsWith('--explain'))) c.flags.push('--explain');
   let index = 1;
   if (shard) {
@@ -253,14 +273,15 @@ async function hostCommands({ level, tier, flags, shard, durations, explain }) {
     const { byFolder } = await import('./local-tests.mjs');
     commands = byFolder(commands, diff);
   }
-  const lint = !tier.runMany && tier.targets.includes('lint') && index === 1;
-  return { lint, commands: commands.map(nxArgs) };
+  const lint = !split && !tier.runMany && tier.targets.includes('lint') && index === 1;
+  const ciLine = split?.line ?? (ci ? `nothing is left to CI: ${ci.gap}` : undefined);
+  return { lint, ciLine, commands: commands.map(nxArgs) };
 }
 
 // The device part of a level with `ownedDevice`: what the change selects, the call that builds what those tasks depend on, the
 // calls that run exactly them, and the rig preflight. It refuses, before anything runs, a fan-out (without --wide) and a branch
-// that is not ready for that many device tests (device-ready.mjs).
-function devicePart(root, { wide, allDevices, explain }) {
+// that is not ready for that many device tests, and at level `all` one whose CI did not pass (device-ready.mjs).
+function devicePart(root, { level, wide, allDevices, explain }) {
   const projects = loadProjects(root);
   const base = process.env.DIGI_GATE_BASE;
   const picked = selectTasks(root, projects, { base, gate: true, allDevices });
@@ -274,7 +295,9 @@ function devicePart(root, { wide, allDevices, explain }) {
     if (!explain) process.exit(2);
   }
   const deviceRuns = picked.runs.filter((p) => p.target.startsWith('test-device')).length;
-  const refused = explain ? undefined : deviceGate(deviceRuns);
+  const checks = level === 'all' ? CI_CHECKS : undefined;
+  const facts = factsOf(root, process.env);
+  const refused = explain ? undefined : deviceGate(deviceRuns, process.env, root, checks, facts);
   if (refused) fail(refused);
   // The dependencies: every task of the graph of the selection that is not itself selected.
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
@@ -286,6 +309,8 @@ function devicePart(root, { wide, allDevices, explain }) {
     .filter((p) => have.get(p.project)?.has(p.target));
   const parallel = `--parallel=${deviceParallel(emulatorBudget(workCores(), process.env.DIGI_BUDGET))}`;
   return {
+    facts,
+    projects,
     picked,
     prebuild: invocations(deps, projects),
     calls: invocations(picked.runs, projects).map((call) => [...call, parallel]),
@@ -311,6 +336,23 @@ function printSelection({ picked, preflight: check, prebuild, calls }) {
   for (const line of lines) console.log(`gate: ${line}`);
 }
 
+// The crates whose stock tests level `all` runs: CI has no stock image. A change of shared product code (test files included) or
+// of a crate that reads ports or firmware (`shared` in config/gate.json) may change what they see.
+function stockProjects({ projects, picked }) {
+  const shared = (file) => SHARED_GLOBS.some((glob) => matchesGlob(file, glob));
+  if (!picked.basic.length && !picked.changed.some(shared)) return [];
+  return projects.filter((p) => p.targets.includes('rust-tests-stock')).map((p) => p.name);
+}
+
+// Why level `all` runs everything here, or undefined to leave to CI what CI ran. `--explain` shows the split of a green CI.
+function gapOf({ explain }, facts) {
+  if (explain) return undefined;
+  if (process.env.CI) return 'this is a CI runner';
+  if (process.env.DIGI_GATE_BASE !== 'origin/main' || process.env.DIGI_GATE_HEAD)
+    return 'DIGI_GATE_BASE or DIGI_GATE_HEAD is set, and CI compared with main';
+  return ciGap(facts, process.env);
+}
+
 // --- the run ---
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -324,7 +366,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   Object.assign(process.env, tier.env);
 
   const device = tier.ownedDevice ? devicePart(root, opts) : undefined;
-  const host = await hostCommands(opts);
+  const ci =
+    level === 'all'
+      ? { projects: device.projects, gap: gapOf(opts, device.facts), stock: stockProjects(device) }
+      : undefined;
+  const host = await hostCommands(opts, ci);
   const runsDevice = Boolean(device?.calls.length);
 
   if (device && !runsDevice) console.log('gate: no device test selected');
@@ -333,13 +379,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     let status = 0;
     for (const args of host.commands) {
       console.log(`gate: pnpm nx:pilot ${args.join(' ')}`);
-      status ||= await spawnTagged('pnpm', ['nx:pilot', ...args], process.env);
+      // only `affected` knows `--explain`; `run-many` would run its tasks, so those are listed from the task graph
+      if (args[0] === 'affected') status ||= await spawnTagged('pnpm', ['nx:pilot', ...args], process.env);
+      else for (const id of Object.keys(graphOf(args).tasks.tasks)) console.log(`gate: task ${id}`);
     }
     if (runsDevice) printSelection(device);
+    if (host.ciLine) console.log(`gate: ${host.ciLine}`);
     process.exit(status);
   }
 
   installShutdown();
+  if (host.ciLine) console.log(`gate: ${host.ciLine}`);
   // A run prints its results only (not under CI or DIGI_NX_TICKS): the narration goes to the details file.
   const quiet = !process.env.CI && !process.env.DIGI_NX_TICKS;
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
@@ -347,9 +397,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const narration = details ? detailsWriter(resolve(details)) : console.log;
   const divert = (line) => quiet && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
   const tallies = { host: newTally(), device: newTally() };
+  // A passed level `all` says what else it rests on: what CI ran, on the commit device-ready.mjs checked, or that CI ran nothing.
+  const proof =
+    ci &&
+    (ci.gap
+      ? `gate: ${host.ciLine}`
+      : `gate: CI ran the rest on ${device.facts.head().slice(0, 10)} (${CI_CHECKS.join(', ')})`);
+  if (!details) process.on('exit', (code) => !code && proof && console.log(proof));
   if (details)
     process.on('exit', (code) => {
-      for (const line of closingLines(code, Object.values(tallies), details)) console.log(line);
+      for (const line of closingLines(code, Object.values(tallies), details, proof)) console.log(line);
     });
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = objectState('.');

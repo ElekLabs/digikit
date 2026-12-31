@@ -7,7 +7,8 @@
 // The way back is the same activation with the copy: the files, then the old package, one restart.
 import { fileHashHex, hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
-import { readStoreFile } from '../modules/card-store.ts';
+import { isDamagedRead, readStoreFile, requireCardFile } from '../modules/card-store.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Emit } from '../modules/transfer-types.ts';
 import {
   activateSystemPackage,
@@ -16,8 +17,8 @@ import {
 } from '../runtime/activate-system-package.ts';
 import { moduleSupport, packageNotCurrent, SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import { notLoadedText, readBootSelection, selectionLostText } from '../transfer/boot-selection.ts';
-import { cardUpdateLines, writeCardFiles, type CardUpdateResult } from './card-update.ts';
-import type { PackageBackup } from './package-backup.ts';
+import { cardUpdateLines, storedAs, writeCardFiles, type CardUpdateResult } from './card-update.ts';
+import type { CopiedFile, PackageBackup } from './package-backup.ts';
 import { CardFilesError } from './provisioner.ts';
 
 /** The start of the planner's answer when the flashed part cannot run the package (patchkit `install_plan.rs`, `FLASH_NEEDED`). */
@@ -76,7 +77,14 @@ async function keepCopy(input: PackageUpdateInput, info: DkInfoFull, paths: stri
   // the new package is on the card already: it is no way back, and a copy from before this run stays as it is
   if (fileHashHex(old) === fileHashHex(pkg.bytes) && !(await backup.read(info))) return;
   const files = [];
-  for (const path of paths) files.push({ path, bytes: await readStoreFile(session, path) });
+  for (const path of paths) {
+    try {
+      files.push({ path, bytes: await readStoreFile(session, path) });
+    } catch (e) {
+      // a file that the card cannot give back is no part of the way back, and it must not stop the update
+      if (!isDamagedRead(e)) throw e;
+    }
+  }
   await backup.keep(info, old, files);
 }
 
@@ -140,13 +148,36 @@ export async function updatePackage(input: PackageUpdateInput): Promise<PackageU
 
 export interface PackageRestoreInput extends Activation {
   session: DkSession;
+  reader: HeaderReader;
   backup: PackageBackup;
   emit?: Emit;
 }
 
-/** Put the old package and its files back. Safe to run again: a file that already has the bytes is not written. */
+/** Whether `file` can be a card file: a cut one of the old release is not written back. */
+function canBeWritten(reader: HeaderReader, file: CopiedFile): boolean {
+  try {
+    requireCardFile(reader, file.path, file.bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The files of the copy that the card does not give back with these bytes. */
+async function filesToWrite(session: DkSession, reader: HeaderReader, files: CopiedFile[]): Promise<CopiedFile[]> {
+  const info = await session.info();
+  const out = [];
+  for (const f of files.filter((f) => canBeWritten(reader, f))) {
+    const listed = (await session.list(hasCap(info, 'FOLDERS') ? f.path : undefined)).find((e) => e.path === f.path);
+    if (listed?.size !== f.bytes.length || listed.hash !== fileHashHex(f.bytes) || !(await storedAs(session, f)))
+      out.push(f);
+  }
+  return out;
+}
+
+/** Put the old package and its files back. Safe to run again: a file that the card gives back with the bytes is not written. */
 export async function restorePackage(input: PackageRestoreInput): Promise<void> {
-  const { session, backup, check, signal, emit } = input;
+  const { session, reader, backup, check, signal, emit } = input;
   const info = await readInfo(session);
   const copy = await backup.read(info);
   if (!copy) throw new Error('There is no copy of an old system package for this device. Nothing was changed.');
@@ -169,7 +200,8 @@ export async function restorePackage(input: PackageRestoreInput): Promise<void> 
       beforeWrite: async () => {
         await writeCardFiles({
           session,
-          writes: copy.files.map((f) => ({ id: f.path, ...f })),
+          reader,
+          writes: (await filesToWrite(session, reader, copy.files)).map((f) => ({ id: f.path, ...f })),
           check: () => {
             signal?.throwIfAborted();
             check();

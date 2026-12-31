@@ -26,14 +26,10 @@ function trace(blocks: number, f: (n: number) => number, extra: Partial<Trace> =
     Array.from({ length: 32 }, (_, i) => Math.fround(f(b * 32 + i))),
   );
   return {
-    kind: 'machine',
     out,
-    input: [],
-    master: [],
     instructions: Array.from({ length: blocks }, () => 100),
     active: Array.from({ length: blocks }, () => 1),
     failure: null,
-    stepOf: Array.from({ length: blocks }, () => 0),
     ...extra,
   };
 }
@@ -250,101 +246,6 @@ describe('instruction limits', () => {
     expect(check(t, { kind: 'instructions', max: 120 })).toBeNull();
     expect(check(t, { kind: 'instructions', max: 119 })).toContain('120 instructions in a block (steady)');
     expect(check(t, { kind: 'instructions', of: 'idle', max: 40 })).toBeNull();
-  });
-});
-
-describe('effect checks', () => {
-  const fx = (
-    master: (k: number) => number[],
-    out: (k: number) => number[],
-    input: (k: number) => number[],
-  ): Trace => ({
-    kind: 'fx',
-    out: Array.from({ length: 6 }, (_, k) => out(k)),
-    master: Array.from({ length: 6 }, (_, k) => master(k)),
-    input: Array.from({ length: 6 }, (_, k) => input(k)),
-    instructions: [],
-    active: [],
-    failure: null,
-    stepOf: [],
-  });
-  const block = (v: number) => Array<number>(64).fill(v);
-
-  it('compare the master with the input and with the effect output from a block on', () => {
-    const t = fx(
-      (k) => block(k < 1 ? 0.5 : 0.25),
-      (k) => block(k < 1 ? 0.1 : 0.25),
-      () => block(0.5),
-    );
-    expect(check(t, { kind: 'master-equals-scratch', from_block: 1 })).toBeNull();
-    expect(check(t, { kind: 'master-equals-scratch' })).toContain('block 0');
-    expect(check(t, { kind: 'master-equals-input' })).toContain('block 1');
-    expect(
-      check(
-        fx(
-          () => block(0.5),
-          () => block(0),
-          () => block(0.5),
-        ),
-        { kind: 'master-equals-input' },
-      ),
-    ).toBeNull();
-  });
-
-  it('scales-input holds the output to the input times a gain within a part of the reference peak', () => {
-    const t = fx(
-      () => block(0.5),
-      () => block(0.75),
-      () => block(0.5),
-    );
-    expect(check(t, { kind: 'scales-input', gain: 1.5, channel: 'both' })).toBeNull();
-    expect(check(t, { kind: 'scales-input', gain: 1.4, channel: 'both' })).toContain('error');
-    expect(check(t, { kind: 'scales-input', gain: 1.5 + 1e-5, channel: 'both' })).toContain('error');
-  });
-
-  it('take one channel of the output', () => {
-    const t = fx(
-      () => block(0),
-      () => [...Array<number>(32).fill(0.1), ...Array<number>(32).fill(0.8)],
-      () => block(0),
-    );
-    expect(check(t, { kind: 'peak', max: 0.11 })).toBeNull();
-    expect(check(t, { kind: 'peak', channel: 'right', min: 0.8 })).toBeNull();
-    expect(check(t, { kind: 'peak', channel: 'both', min: 0.8 })).toBeNull();
-  });
-
-  it('read a tone and its image, and the stability of a tone over windows', () => {
-    const left = (k: number) =>
-      Array.from({ length: 32 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1100 * (k * 32 + i)) / FS));
-    const t: Trace = {
-      kind: 'fx',
-      out: Array.from({ length: 200 }, (_, k) => [...left(k), ...left(k)]),
-      master: [],
-      input: [],
-      instructions: [],
-      active: [],
-      failure: null,
-      stepOf: [],
-    };
-    expect(
-      check(t, { kind: 'tone', freq: 1100, amp: 0.5, tol: 0.005, skip_blocks: 20, image_freq: 900, image_db_min: 40 }),
-    ).toBeNull();
-    expect(check(t, { kind: 'tone', freq: 1200, amp: 0.5, tol: 0.005 })).toContain('has amplitude');
-    expect(check(t, { kind: 'tone', freq: 1100, amp: 0.5, tol: 0.005, image_freq: 1100, image_db_min: 40 })).toContain(
-      'dB down',
-    );
-    const stable = {
-      kind: 'tone-stable',
-      freq: 1100,
-      windows: 4,
-      window_blocks: 40,
-      amp: 0.5,
-      tol: 0.01,
-      amp_spread: 1e-3,
-      phase_drift: 1e-2,
-    };
-    expect(check(t, stable)).toBeNull();
-    expect(check(t, { ...stable, freq: 1100.5, phase_drift: 1e-4 })).not.toBeNull();
   });
 });
 

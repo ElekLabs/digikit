@@ -26,6 +26,7 @@ import {
   type TransferEvent,
   type TransferRow,
 } from '../../src/transfer/transfer-core.ts';
+import { settled } from '../settled.ts';
 import './target-select.css';
 
 /** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). `onFlash`: the firmware page. */
@@ -50,8 +51,8 @@ export default function ModulesMode(props: {
       return app.backend.packageOffer(await update.package(), backup).catch(() => undefined);
     },
   );
-  const offerInstall = () => coreOnly() || (!browsing() && offer.latest?.install === true);
-  const offerBack = () => coreOnly() && offer.latest?.back === true;
+  const offerInstall = () => coreOnly() || (!browsing() && settled(offer)?.install === true);
+  const offerBack = () => coreOnly() && settled(offer)?.back === true;
   /** Why the last install asked for a flash. */
   const [flashNeeded, setFlashNeeded] = createSignal<string>();
 
@@ -118,6 +119,7 @@ export default function ModulesMode(props: {
       if (!backup) return [];
       await restorePackage({
         session: await binding.session(),
+        reader: await app.backend.headerReader(),
         backup,
         check: binding.check,
         signal,

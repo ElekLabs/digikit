@@ -12,6 +12,7 @@ import type { DefaultModulesApp } from './default-modules-state.ts';
 import type { FirmwareEnv } from './env.ts';
 import { CardFilesError, provision, type ProvisionTarget } from './provisioner.ts';
 import { cardUpdateLines } from './card-update.ts';
+import type { InstallOutcome } from './module-installer.ts';
 import { selectionLostText, type BootSelection } from '../transfer/boot-selection.ts';
 import { eventText, type TransferEvent } from '../transfer/transfer-core.ts';
 import {
@@ -332,7 +333,7 @@ export function createFirmwareState({
                     defaults: true,
                   },
                 );
-                flashed.lines.push(...done.cardLines);
+                flashed.lines.push(...done.cardLines, ...defaultWarnings(done.defaults));
                 await reportModules(flashed.lines);
               } catch (e) {
                 notePackageFailure(flashed, e);
@@ -376,7 +377,7 @@ export function createFirmwareState({
                 defaults: true,
               },
             );
-            flashed.lines.push(...done.cardLines);
+            flashed.lines.push(...done.cardLines, ...defaultWarnings(done.defaults));
             await reportModules(flashed.lines);
             setRun(flashed);
           } catch (e) {
@@ -465,6 +466,8 @@ export function createFirmwareState({
     flashed.lines.push(message);
     env.log({ level: 'error', text: message });
   }
+
+  const defaultWarnings = (outcome: InstallOutcome): string[] => (outcome.kind === 'done' ? outcome.warnings : []);
 
   const packageLine = (changed: boolean): string =>
     changed ? 'System package verified and active.' : 'System package already active.';

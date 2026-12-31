@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { fileHashHex } from '@digi/dk-session';
 import { expect, test } from 'vitest';
+import { uncompiledModule } from '@digi/workbench-core/modules/library-module.ts';
 import { planCardUpdate, roomNeeded, type CardModule } from '@digi/workbench-core/firmware/card-update-plan.ts';
 import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import { dkm, depsOf, headers, installableModule, needing, needsOf, service, V1_0, withTable } from './support/dkm.ts';
@@ -70,6 +71,39 @@ test('a digikit file is left only when newer and loadable, or a copy', async () 
     ['digikit/one'],
   );
   assert.deepEqual(copy.notUpdated, [{ name: 'digikit/one', reason: 'copy' }]);
+});
+
+test('a module that did not compile has no bytes to write: the card file stays and is named', async () => {
+  const one = await module('digikit/one');
+  // what `compileTicked` leaves of a module that does not build: its source row, at the same card path
+  const row = uncompiledModule({ id: 'digikit/one', version: '0.1.3', group: 'Machines', needs: [], requires: [] });
+  const out = planCardUpdate({
+    modules: [onCard(one.path, fine('digikit/one'))],
+    providers: [entry('services/fx.dks', staleFx)],
+    library: [{ ...row, path: one.path }],
+    failed: ['digikit/one'],
+    deps: depsOf([fx]),
+    reader: headers,
+    target: { version: 0x205, fingerprint: null, fw: null },
+  });
+  assert.deepEqual(
+    out.writes.map((w) => w.path),
+    ['services/fx.dks'],
+  );
+  assert.deepEqual(out.updated, []);
+  assert.deepEqual(out.notUpdated, [{ name: 'digikit/one', reason: 'did not build' }]);
+});
+
+test('the only file of a module outside its library path is the module: it is updated where it is', async () => {
+  for (const path of ['modules/digikit-one.dkm', 'modules/tool/digikit-one.dkm']) {
+    const out = await plan([onCard(path, fine('digikit/one'))], ['digikit/one']);
+    assert.deepEqual(out.updated, ['digikit/one'], path);
+    assert.deepEqual(
+      out.writes.map((w) => w.path),
+      ['services/fx.dks', path],
+    );
+    assert.deepEqual(out.notUpdated, []);
+  }
 });
 
 test('a file that has the library bytes is not written again', async () => {

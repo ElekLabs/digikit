@@ -76,7 +76,10 @@ async function afterBoot(inputs: CardInputs, ids: string[]) {
         ? 'uploaded'
         : 'same',
     loaded: async () => [],
-    addToSelection: async (paths) => void (await addToSelection(s, paths)),
+    addToSelection: async (paths) => {
+      await addToSelection(s, paths);
+      return undefined;
+    },
     restart: async () => ids,
   };
   await installDefaults(ops, ids);

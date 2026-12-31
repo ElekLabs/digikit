@@ -64,6 +64,7 @@ impl OwnCases<'_> {
                 device: self.device.into(),
                 status,
                 notes,
+                needs_baseline: matches!(case, Case::Check { .. }),
             });
         }
         Ok(results)

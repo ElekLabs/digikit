@@ -6,6 +6,7 @@
 import type { CardRequest, StoreSource } from '../host/workspace.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { servicePath } from '../modules/card-store.ts';
+import { isBuilt } from '../modules/library-module.ts';
 import { longPathOf, refusedText, resolveModules } from '../modules/install-plan.ts';
 import type { RuntimeIdentity } from '../modules/services.ts';
 import type { InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
@@ -64,7 +65,8 @@ export async function planCard(
   const ids = plan.defaults ? installer.ticked(plan.device) : [];
   if (!installsDefaults(ids)) return { files, selection: [], setUp: false };
   const { library, failures, deps, reader, identity, selected } = inputs;
-  const by = new Map(library.map((m) => [m.id, m]));
+  // a module that is not built has no bytes to put on the card
+  const by = new Map(library.filter(isBuilt).map((m) => [m.id, m]));
   requireBuilt(ids, failures, (id) => (by.has(id) ? id : undefined));
   const longId = longPathOf(ids, by);
   if (longId) throw new DefaultModuleError(longId.id, longId.path_error!);

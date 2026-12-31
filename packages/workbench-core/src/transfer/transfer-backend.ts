@@ -34,6 +34,7 @@ import {
   moduleFilePath,
   moduleFilesFolder,
   putModuleFile,
+  putCardFile,
   readStoreFile,
   removeModuleFile,
   restartDevice,
@@ -445,6 +446,8 @@ export function createTransferBackend({
       if (where === 'emulator' && target().kind !== 'emulator') return run();
       return deviceReader.write(run);
     },
+    /** The reader of module, service and port headers, for a caller that writes card files. */
+    headerReader: needs,
     /** Which of Install System Package and Put Old Package Back the page offers (`packageOffer`). */
     async packageOffer(pkg: BroughtPackage, backup: PackageBackup): Promise<PackageOffer> {
       const { s } = await opened();
@@ -582,6 +585,7 @@ export function createTransferBackend({
     /** Put .dkm files from outside the library on the card (the same file hash is not sent again); returns what was done, one line each. */
     add: writing(async (files: { name: string; data: Uint8Array }[]): Promise<string[]> => {
       const s = await asked(running);
+      const reader = await needs();
       return asked(async () => {
         const onCard = new Map((await s.list()).map((e) => [e.path, e.hash]));
         const lines: string[] = [];
@@ -591,7 +595,7 @@ export function createTransferBackend({
             lines.push(`${path}: already on the card`);
             continue;
           }
-          await s.put(path, f.data);
+          await putCardFile(s, reader, path, f.data);
           installed.add(path);
           lines.push(`Added ${path}`);
         }

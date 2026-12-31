@@ -5,6 +5,7 @@ import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test } from 'vitest';
 import { memoryBlobStore } from '../src/blob-store.ts';
 import { writeCardFiles } from '../src/firmware/card-update.ts';
+import type { HeaderReader } from '../src/modules/header-reader.ts';
 import { createPackageBackup } from '../src/firmware/package-backup.ts';
 import {
   FlashNeededError,
@@ -114,7 +115,7 @@ const update = (dev: Device, backup: ReturnType<typeof createPackageBackup>, pkg
       await replacing(
         writes.filter((w) => fileHashHex(dev.card.get(w.path)!) !== fileHashHex(w.bytes)).map((w) => w.path),
       );
-      const written = await writeCardFiles({ session: dev.session, writes });
+      const written = await writeCardFiles({ session: dev.session, reader, writes });
       return { written, updated: [], notUpdated: [] };
     },
   });
@@ -123,6 +124,8 @@ const cardOf = (dev: Device) => [dev.card.get(SYSTEM_PACKAGE_PATH), dev.card.get
 const newCard = [NEW.package, NEW.service, NEW.module];
 const oldCard = [OLD.package, OLD.service, OLD.module];
 const info = (dev: Device) => dev.session.info();
+/** Every file here has a header that names its size, but an empty one. */
+const reader = { header: (bytes: Uint8Array) => ({ size: bytes.length }) } as unknown as HeaderReader;
 
 test('the card files first, then the package, one restart, and the copy is gone', async () => {
   const dev = fakeDevice();
@@ -174,7 +177,7 @@ test('a package that does not start offers the way back, and the way back puts t
   const backup = createPackageBackup(memoryBlobStore());
   await expect(update(dev, backup, brought(badPackage))).rejects.toThrow(PackageNotStartedError);
   expect(await packageOffer(dev.session, { bytes: badPackage }, backup)).toEqual({ install: true, back: true });
-  await restorePackage({ session: dev.session, backup, check: () => {} });
+  await restorePackage({ session: dev.session, reader, backup, check: () => {} });
   expect(cardOf(dev)).toEqual(oldCard);
   expect(dev.running()).toEqual(OLD.package);
   expect(await backup.read(await info(dev))).toBeUndefined();
@@ -185,9 +188,9 @@ test.each([1, 2, 3, 4])('a stop after step %i of the way back: the same step aga
   const backup = createPackageBackup(memoryBlobStore());
   await expect(update(dev, backup, brought(badPackage))).rejects.toThrow(PackageNotStartedError);
   dev.stopAfter(stop);
-  await expect(restorePackage({ session: dev.session, backup, check: () => {} })).rejects.toThrow();
+  await expect(restorePackage({ session: dev.session, reader, backup, check: () => {} })).rejects.toThrow();
   dev.stopAfter(0);
-  await restorePackage({ session: dev.session, backup, check: () => {} });
+  await restorePackage({ session: dev.session, reader, backup, check: () => {} });
   expect(cardOf(dev)).toEqual(oldCard);
   expect(dev.running()).toEqual(OLD.package);
 });
@@ -216,12 +219,12 @@ test('a copy of another core is not offered', async () => {
   expect(await backup.read({ port: 'dt2', core_name: 'two', runtime: 1 })).toBeUndefined();
 });
 
-test('an empty file is never written, and no other file of that write either', async () => {
+test('a file of the copy that is empty is not written back', async () => {
   const dev = fakeDevice();
-  const writes = [
-    { id: 'service', path: SERVICE, bytes: NEW.service },
-    { id: 'module', path: MODULE, bytes: new Uint8Array() },
-  ];
-  await expect(writeCardFiles({ session: dev.session, writes })).rejects.toThrow(/has no content/);
-  expect(dev.steps).toEqual([]);
+  const backup = createPackageBackup(memoryBlobStore());
+  await backup.keep(await info(dev), OLD.package, [{ path: MODULE, bytes: new Uint8Array() }]);
+  dev.card.set(SYSTEM_PACKAGE_PATH, badPackage);
+  await dev.session.restart();
+  await restorePackage({ session: dev.session, reader, backup, check: () => {} });
+  expect(dev.card.get(MODULE)).toEqual(OLD.module);
 });

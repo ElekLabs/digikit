@@ -47,7 +47,8 @@ export async function updateCommand({ host, root, session, opts, fail }) {
   const say = (text) => console.log(`update: ${text}`);
   const backup = createPackageBackup(fileBlobStore(opts['backup-dir'] ?? path.join(root, 'out/package-backup')));
   const progress = (_fraction, text) => say(text);
-  const on = { session, backup, check: () => {}, progress };
+  const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
+  const on = { session, reader: needs, backup, check: () => {}, progress };
   try {
     if (opts.back) {
       await restorePackage({ ...on, emit });
@@ -55,7 +56,6 @@ export async function updateCommand({ host, root, session, opts, fail }) {
       return 0;
     }
     const pkg = await checkoutPackage(host, root, fail);
-    const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
     const device = (await session.info()).port;
     const library = await loadHostLibrary(host.library, device, needs);
     const done = await updatePackage({

@@ -27,7 +27,7 @@ test('a run installs the ticked ids, reports progress, shows done on the page an
   const i = installer(install);
   const seen: number[] = [];
   const out = await i.run('dt2', { where: 'emulator', progress: (p) => seen.push(p.done) });
-  assert.deepEqual(out, { kind: 'done', ids: ['digikit/remote'], lines: ['digikit/remote: uploaded'] });
+  assert.deepEqual(out, { kind: 'done', ids: ['digikit/remote'], lines: ['digikit/remote: uploaded'], warnings: [] });
   expect(install).toHaveBeenCalledWith('emulator', 'dt2', ['digikit/remote'], expect.any(Function), expect.any(Object));
   assert.deepEqual(seen, [0, 1]);
   assert.deepEqual(i.postRun(), { kind: 'done', lines: ['digikit/remote: uploaded'] });

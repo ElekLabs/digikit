@@ -73,8 +73,8 @@ export interface DefaultOps {
   upload(id: string): Promise<'uploaded' | 'same'>;
   /** The ids of the modules loaded now. */
   loaded(): Promise<string[]>;
-  /** Add the paths to the boot selection; every entry that is there stays. Writes nothing when all are in it. */
-  addToSelection(paths: string[]): Promise<void>;
+  /** Add the paths to the boot selection; every entry that is there stays. Writes nothing when all are in it. Answers why when it cannot be written. */
+  addToSelection(paths: string[]): Promise<string | undefined>;
   /** Restart and wait for the boot; the ids loaded after it. */
   restart(opts?: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> }): Promise<string[]>;
 }
@@ -109,7 +109,12 @@ export async function installDefaults(
   ops: DefaultOps,
   ids: string[],
   progress: (p: DefaultProgress) => void = () => {},
-  opts: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> } = {},
+  opts: {
+    signal?: AbortSignal;
+    stillBooting?: () => boolean | Promise<boolean>;
+    /** A line of the result that the person must see: the selection was not changed. */
+    warn?: (text: string) => void;
+  } = {},
 ): Promise<string[]> {
   if (ids.length === 0) return [];
   const lines: string[] = [];
@@ -144,12 +149,18 @@ export async function installDefaults(
   }
   progress({ text: `Enabling ${missing.join(', ')}: restarting the runtime`, done: ids.length + 1, total });
   const paths = ids.map((id) => ops.pathOf(id)!);
-  await wrap(missing[0]!, ops.addToSelection(paths));
+  const blocked = await wrap(missing[0]!, ops.addToSelection(paths));
+  if (blocked) {
+    lines.push(blocked);
+    opts.warn?.(blocked);
+  }
+  // also with a blocked selection: the restart loads the files that were replaced
   const after = await wrap(missing[0]!, ops.restart(opts));
   const still = missing.filter((id) => !after.includes(id));
-  if (still.length)
+  if (still.length && !blocked)
     throw new DefaultModuleError(still[0]!, 'it is not loaded after the restart (see the Log for the reason)');
-  lines.push(`enabled ${missing.join(', ')} (restarted once)`);
+  const enabled = missing.filter((id) => after.includes(id));
+  if (enabled.length) lines.push(`enabled ${enabled.join(', ')} (restarted once)`);
   progress({ text: 'Default modules installed', done: total, total });
   return lines;
 }
