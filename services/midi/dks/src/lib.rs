@@ -1,5 +1,5 @@
-//! The `midi` service as a service file: the `service!` call, the two statics the MIDI task shares with the UI task, and the leaf that takes the firmware's control change
-//! handler word (`hooks.s`, patch `cf.midi.hook.cc_word`).
+//! The `midi` service as a service file: the `service!` call, the statics the MIDI task shares with the UI task, and the leaves that take the firmware's handler words for a
+//! control change and a note (`hooks.s`, the patches `cf.midi.hook.*_word`).
 // a host build (the contract test) has std; the file is `no_std` on the ColdFire
 #![cfg_attr(target_arch = "m68k", no_std)]
 #![cfg_attr(target_arch = "m68k", feature(asm_experimental_arch))]
@@ -20,6 +20,10 @@ dkrt_svc_rt::service!(
     parts = [Tick],
     hooks = [],
     fills = [],
-    patches = [("cf.midi.hook.cc_word", 4, hooks::leaf)],
+    patches = [
+        ("cf.midi.hook.cc_word", 4, hooks::leaf),
+        ("cf.midi.hook.note_on_word", 4, hooks::note_on_leaf),
+        ("cf.midi.hook.note_off_word", 4, hooks::note_off_leaf)
+    ],
     exports = gen_exports::exports(),
 );

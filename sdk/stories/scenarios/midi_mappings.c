@@ -12,12 +12,14 @@
 #include "../../../modules/tool/digikit/midi-mappings/tests/fake_service.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_text.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_refusal.c"
+#include "../../../modules/tool/digikit/midi-mappings/src/c/action_list.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_info.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_list.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_rows.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/panel_cursor.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_menu.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/group_filter.c"
+#include "../../../modules/tool/digikit/midi-mappings/src/c/action_picker.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_page.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_screen.c"
 #include "../../../modules/tool/digikit/midi-mappings/src/c/mapping_fill.c"
@@ -123,6 +125,7 @@ static const uint16_t keys_walk[] = {
     DK_KEY_YES, /* only TRACK 2 */
     DK_KEY_RIGHT,
     DK_KEY_DOWN,
+    DK_KEY_DOWN,
     DK_KEY_YES,                   /* DELETE */
     (uint16_t)(DK_KEY_NO | 0x100) /* FUNC + NO */
 };
@@ -134,9 +137,32 @@ static const uint16_t keys_walk[] = {
 MM_WALK(mm_keys_moved, 4)
 MM_WALK(mm_keys_filter, 7)
 MM_WALK(mm_keys_only, 8)
-MM_WALK(mm_keys_menu, 10)
-MM_WALK(mm_keys_deleted, 11)
-MM_WALK(mm_keys_func_no, 12)
+MM_WALK(mm_keys_menu, 11)
+MM_WALK(mm_keys_deleted, 12)
+MM_WALK(mm_keys_func_no, 13)
+
+/* ---- actions: the list of LEARN ACTION and their mappings ---- */
+/* the sample's knobs with a mapping of each kind of source, and two modules with actions */
+static void sources_sample(void)
+{
+    midi_fake_sample();
+    midi_fake_sample_actions();
+    midi_fake_action_mapping(9, DK_MIDI_NRPN, 127u << 7 | 126u, 200, 1);
+}
+static void no_actions_sample(void)
+{
+    midi_fake_empty();
+}
+static const uint16_t to_actions[] = {DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_YES};
+static const uint16_t to_next_action[] = {DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_YES, DK_KEY_DOWN};
+static const uint16_t to_no_actions[] = {DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_YES};
+static const uint16_t to_source[] = {DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN,
+                                     DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN,
+                                     DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN};
+MM_STORY(mm_sources, sources_sample, to_source, 0)
+MM_STORY(mm_actions, midi_fake_sample_actions, to_actions, 0)
+MM_STORY(mm_actions_next, midi_fake_sample_actions, to_next_action, 0)
+MM_STORY(mm_actions_empty, no_actions_sample, to_no_actions, 0)
 
 /* ---- the header of LEARN over a stock page ---- */
 
@@ -153,10 +179,39 @@ static void mm_learn(const dk_canvas *c, int32_t touched, uint8_t stage, int32_t
     learn_steps steps;
     learn_screen header;
     learn_steps_reset(&steps);
-    learn_steps_show(&steps, &state, 0, 0, lights, &header);
-    learn_steps_show(&steps, &state, age, 0, lights, &header);
+    learn_steps_show(&steps, &state, 0, 0, lights, "", &header);
+    learn_steps_show(&steps, &state, age, 0, lights, "", &header);
     stock_page_draw(c, &stock_filter_page, touched);
     learn_screen_draw(c, &header);
+}
+/* LEARN for the action `RANDOM MANTRA`, `age` blocks after YES. */
+static void mm_learn_action(const dk_canvas *c, uint8_t stage, uint8_t slot, uint32_t age)
+{
+    const dk_midi_learn state = {.stage = stage,
+                                 .slot = slot,
+                                 .serial = 1,
+                                 .mapping = {.number = 60,
+                                             .source = dk_midi_source(DK_MIDI_NOTE, 0),
+                                             .target = dk_midi_target(DK_MIDI_ACTION, 0)}};
+    learn_steps steps;
+    learn_screen header;
+    learn_steps_reset(&steps);
+    learn_steps_show(&steps, &state, 0, 0, 1, "RANDOM MANTRA", &header);
+    learn_steps_show(&steps, &state, age, 0, 1, "RANDOM MANTRA", &header);
+    stock_page_draw(c, &stock_filter_page, -1);
+    learn_screen_draw(c, &header);
+}
+static void mm_learn_action_name(const dk_canvas *c)
+{
+    mm_learn_action(c, DK_MIDI_LEARN_CONTROL, DK_MIDI_NO_SLOT, 0);
+}
+static void mm_learn_action_control(const dk_canvas *c)
+{
+    mm_learn_action(c, DK_MIDI_LEARN_CONTROL, DK_MIDI_NO_SLOT, 1500);
+}
+static void mm_learn_action_saved(const dk_canvas *c)
+{
+    mm_learn_action(c, DK_MIDI_LEARN_KNOB, 0, 0);
 }
 static void mm_learn_knob(const dk_canvas *c)
 {
@@ -203,6 +258,17 @@ static const dk_story mm_stories[] = {
     {"mappings-keys-4-menu", mm_keys_menu, 0, "RIGHT, DOWN: DELETE", DK_STORY_SCREEN},
     {"mappings-keys-5-deleted", mm_keys_deleted, 0, "YES: deleted", DK_STORY_SCREEN},
     {"mappings-keys-6-func-no", mm_keys_func_no, 0, "FUNC + NO: deleted", DK_STORY_SCREEN},
+    {"mappings-list-sources", mm_sources, 0, "actions under their module: NRPN and note",
+     DK_STORY_SCREEN},
+    {"mappings-learn-actions", mm_actions, 0, "LEARN ACTION: the actions by module",
+     DK_STORY_SCREEN},
+    {"mappings-learn-actions-next", mm_actions_next, 0, "an action with a source", DK_STORY_SCREEN},
+    {"mappings-learn-actions-empty", mm_actions_empty, 0, "no loaded module has an action",
+     DK_STORY_SCREEN},
+    {"mappings-learn-action-1", mm_learn_action_name, 0, "the name of the picked action",
+     DK_STORY_SCREEN},
+    {"mappings-learn-action-2", mm_learn_action_control, 0, "then the control", DK_STORY_SCREEN},
+    {"mappings-learn-action-3", mm_learn_action_saved, 0, "saved", DK_STORY_SCREEN},
     {"mappings-learn-1", mm_learn_knob, 0, "LEARN waits for a knob", DK_STORY_SCREEN},
     {"mappings-learn-3", mm_learn_control, 0, "LEARN waits for a control", DK_STORY_SCREEN},
     {"mappings-learn-4-saved", mm_learn_saved, 0, "saved", DK_STORY_SCREEN},
