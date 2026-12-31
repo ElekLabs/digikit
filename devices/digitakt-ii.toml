@@ -763,6 +763,9 @@ mirror_base = 25
 # interrupt, which the machines service gates per machine type (docs/findings/253-words-29-30-as-track-values.md). The hooks name these two words.
 [machines]
 native_words = [29, 30]
+# The rows of words that the frame builder smooths once a block (finding 04, "The smoother"): one row a track, `header_words` words and then the words of the sound.
+# The service copies the choice words over the smoothed row. The machine type of a track is in the sounds behind the kit pointer (the rows hold stock types only).
+mirror = { row_words = 71, header_words = 17 }
 
 # The machine adapter's device facts (docs/design/module-sdk.md 5.2); generated into core/dsp-voice build/gen/adapter-{dev}.inc.
 [adapter.machine]

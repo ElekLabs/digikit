@@ -1,4 +1,5 @@
 //! Giving rows back: `remove` frees the machine, page and parameter rows of a module; `reset_machine_row` hides one machine row and resets it to a gap row or a MISSING placeholder.
+use crate::choices::ChoiceWords;
 use crate::controls::click_queue::ClickQueue;
 use crate::controls::knob_turns::KnobTurns;
 use crate::native_page::PageTable;
@@ -30,6 +31,7 @@ pub(crate) unsafe fn reset_machine_row<C: CoreApi>(
     let t = iw(inf, w::M_DYN0) + k as u32;
     // the type has no parameter of a module from here on: its words are the sample number's again
     NativeWords::bound().give_back(k);
+    ChoiceWords::bound().give_back(k);
     if !missing {
         // a free row has no descriptor strings of its own (they were this service's buffers): the table's vacant row is the gap row
         let _ = s.types.release(core, t);

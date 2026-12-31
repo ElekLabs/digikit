@@ -7,6 +7,9 @@ pub const KIND_STATIC: u8 = 0;
 pub const KIND_VALUE: u8 = 1;
 pub const KIND_STATES: u8 = 2;
 
+/// The byte of a `dk_glyph` that holds its kind (`KIND_*`).
+pub const OFF_KIND: usize = 2;
+
 /// Offsets of the C struct: four bytes (`w`, `h`, `kind`, `range`), three `u16` counts and a reserved `u16`, then the three pointers.
 #[cfg(target_pointer_width = "32")]
 const OFF_FRAME_COUNT: usize = 4;
@@ -81,7 +84,7 @@ impl<'a> Shape<'a> {
                 *p.add(off + 3),
             ])
         };
-        let (w, h, kind) = (*p, *p.add(1), *p.add(2));
+        let (w, h, kind) = (*p, *p.add(1), *p.add(OFF_KIND));
         let (frames, map) = (word(OFF_FRAMES) as usize, word(OFF_VALUE_MAP) as usize);
         let (fc, vc) = (half(OFF_FRAME_COUNT), half(OFF_VALUE_COUNT));
         if frames == 0 || w == 0 || w as usize > MAX_WIDTH {

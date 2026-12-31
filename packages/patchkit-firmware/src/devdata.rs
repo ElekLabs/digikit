@@ -237,16 +237,16 @@ fn machine_places(f: &File) -> Option<MachinePlaces> {
             .filter(|k| k.level.is_some())
             .and_then(|k| k.level_knob)
             .map(|k| k as u32),
-        words: f
-            .machines
-            .as_ref()
-            .map_or_else(Vec::new, |m| m.native_words.iter().map(|&w| w as u8).collect()),
+        words: f.machines.as_ref().map_or_else(Vec::new, |m| {
+            m.native_words.iter().map(|&w| w as u8).collect()
+        }),
     })
 }
 
 /// `[machines]`: what only the machines service reads of a device.
 #[derive(Deserialize)]
 struct MachinesDoc {
+    #[serde(default)]
     native_words: Vec<u64>,
 }
 

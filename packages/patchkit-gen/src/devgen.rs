@@ -57,7 +57,22 @@ struct Doc {
 #[serde(deny_unknown_fields)]
 struct MachinesDoc {
     /// The words of a track's sound with no knob position that a machine can use (finding 253).
+    #[serde(default)]
     native_words: Vec<u64>,
+    mirror: Option<MirrorDoc>,
+}
+/// `[machines] mirror`: the rows of words that the firmware's frame builder smooths once a block, one row for each track.
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+struct MirrorDoc {
+    /// Words of one row, and how many of them stand before the words of the sound.
+    row_words: u64,
+    header_words: u64,
+    /// Where the machine type of a track is: one byte each `type_stride` bytes from `type_at`; 0: in the sounds behind the kit pointer.
+    #[serde(default)]
+    type_at: u64,
+    #[serde(default)]
+    type_stride: u64,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`
 /// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, the words at the end of `rows_info`).
@@ -603,6 +618,8 @@ struct Entry {
     no_led: u64,
     /// `[machines] native_words`.
     native_words: Vec<u64>,
+    /// `[machines] mirror`.
+    mirror: Option<MirrorDoc>,
     fx: FxF,
     rows: RowsF,
     profile: ProfileF,
@@ -1114,6 +1131,7 @@ impl Facts {
                         click_first,
                         no_led: 0,
                         lit_keys: Vec::new(),
+                        mirror: d.machines.as_ref().and_then(|m| m.mirror),
                         native_words: d.machines.map_or_else(Vec::new, |m| m.native_words),
                         key_labels,
                         panel_codes: BTreeMap::new(),
@@ -3285,13 +3303,34 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
         }
         let _ = writeln!(
             body,
-            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        native_words: &{:?},\n    }},",
-            e.digikit.id, e.click_first, e.native_words
+            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        native_words: &{:?},\n        mirror: {},\n    }},",
+            e.digikit.id,
+            e.click_first,
+            e.native_words,
+            rust_mirror_rows(e.mirror, tracks)
         );
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow), and the words of a sound with no knob position that a machine can use ([machines] native_words).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow), the words of a sound with no knob position that a machine can use ([machines] native_words), and the rows that the frame builder smooths\n// ([machines] mirror).\n\nuse super::ServiceDevice;\nuse crate::choices::{{MirrorRows, TrackType}};\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
+    )
+}
+
+/// The `MirrorRows` of a device with `[machines] mirror`, as Rust.
+fn rust_mirror_rows(mirror: Option<MirrorDoc>, tracks: u64) -> String {
+    let Some(m) = mirror else {
+        return "None".into();
+    };
+    let types = match m.type_stride {
+        0 => "TrackType::KitSound".into(),
+        stride => format!(
+            "TrackType::Byte {{\n                at: {:#x},\n                stride: {stride:#x},\n            }}",
+            m.type_at
+        ),
+    };
+    format!(
+        "Some(MirrorRows {{\n            tracks: {tracks},\n            row_words: {},\n            header_words: {},\n            types: {types},\n        }})",
+        m.row_words, m.header_words
     )
 }
 

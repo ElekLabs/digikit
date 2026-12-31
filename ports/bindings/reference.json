@@ -4320,6 +4320,58 @@
     },
     {
       "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400db1ce"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400db332"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400d94aa"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40097ab2"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "After the smoother of the frame builder's interrupt, before anything reads its output: the choices of our machines are copied over the output and the filter's state.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.smoothed",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.machine.site.smoothed",
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dt2-1.17": [
           {
             "addr": "0x40016ebc"
@@ -6375,6 +6427,67 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x400db1ce",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400db332",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400d94aa",
+            "len": 6
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40097ab2",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The end of the smoother: `move.l #<output>,D0`, its saved registers restored and its argument (the raw rows it read) at 0x20(SP).",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.smoothed",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 164
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 164
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 232
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x400dd286",
             "len": 2
           }
@@ -7093,6 +7206,171 @@
           "kind": "cf_sram_literal",
           "len": 4,
           "offset": 76
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x800068e4",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x800068e4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x80005b50",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x80006348",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_smoothed",
+        "rust": "dkfw::machine::SMOOTHED"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The smoother's output: the rows of the tracks as the frame builder reads them.",
+      "file": "devices/fw/machine.toml",
+      "kind": "value",
+      "mark": "D",
+      "name": "cf.machine.value.smoothed",
+      "rule": {
+        "dn2": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 34
+        },
+        "dt2": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 34
+        },
+        "st": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 34
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x8000de60",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x8000de60",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x8000dd40",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x8000e9b0",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_smoother_state",
+        "rust": "dkfw::machine::SMOOTHER_STATE"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The smoother's filter state: one 32-bit value (the word << 16) for each word of the output.",
+      "file": "devices/fw/machine.toml",
+      "kind": "value",
+      "mark": "D",
+      "name": "cf.machine.value.smoother_state",
+      "rule": {
+        "dn2": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 28
+        },
+        "dt2": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 28
+        },
+        "st": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 28
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x80002f50",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_track_types",
+        "rust": "dkfw::machine::TRACK_TYPES"
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: the machine type of each track, one byte each, as the smoother reads it.",
+      "file": "devices/fw/machine.toml",
+      "kind": "value",
+      "mark": "D",
+      "name": "cf.machine.value.track_types",
+      "rule": {
+        "st": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 118
         }
       },
       "subsystem": "machine",
@@ -32371,7 +32649,7 @@
       "name": "link"
     },
     {
-      "count": 107,
+      "count": 112,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",

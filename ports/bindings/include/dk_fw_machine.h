@@ -56,6 +56,12 @@ extern const uint8_t dk_fw_machine_permit_table __asm__("cf.machine.data.permit.
 extern const uint8_t dk_fw_machine_pertype_table __asm__("cf.machine.data.pertype.table");
 /* DT2: the frame builder's pointer to the live kit, the literal of the sound-pointer test in the per-word mirror setter (0x80004704). Behind it at +8, one pointer a track: the sound whose words the frame builder's copy holds (0 when the copy is not one sound's); a track's sound of the kit lies at kit + 0x34 + 0x450 per track, its machine type at +0xa2. Stock copies the type into the frame builder's rows only for its own types (`FUN_400da514`: below 7). */
 extern const uint8_t dk_fw_machine_frame_kit __asm__("cf.machine.value.frame_kit");
+/* The smoother's output: the rows of the tracks as the frame builder reads them. */
+extern const uint8_t dk_fw_machine_smoothed __asm__("cf.machine.value.smoothed");
+/* The smoother's filter state: one 32-bit value (the word << 16) for each word of the output. */
+extern const uint8_t dk_fw_machine_smoother_state __asm__("cf.machine.value.smoother_state");
+/* Syntakt: the machine type of each track, one byte each, as the smoother reads it. */
+extern const uint8_t dk_fw_machine_track_types __asm__("cf.machine.value.track_types");
 /* Entry of the machine selection view's item builder (view at 4(sp)); the hook remembers the view for a reload's list rebuild. */
 typedef void dk_fw_machine_view_build_hook(uint32_t view);
 

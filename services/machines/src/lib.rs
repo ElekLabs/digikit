@@ -15,6 +15,7 @@
 #[cfg(any(test, feature = "test-support"))]
 extern crate std;
 
+pub mod choices;
 pub mod controls;
 pub mod declared;
 pub mod device;

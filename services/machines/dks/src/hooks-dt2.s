@@ -57,24 +57,12 @@ mf_clone5:
 | ---- words 29 and 30: the two places of the frame builder (the vector-191 handler) that ask whether the sample number is to be split into them, and rebuilt from them.
 | A track whose machine has parameters on the words (`DKRT_NATIVE_WORDS`, one entry for each run-time type) answers 0, every other track what the stock test (a3) answers.
 | Site (6 bytes): `move.l Dn,-(sp); jsr (a3); addq.l #4,sp`; d0 is the result, d0/d1/a0/a1 are free (the site is a call). An interrupt site: no call but the stock one.
-| The type is the sound's own: the frame builder's copy of it holds stock types only. The sound is the one the copy names (a sound lock), else the kit's.
-    .equ    KIT_SOUNDS, 8           | the sound pointers behind the kit pointer
-    .equ    KIT_SOUND, 0x34         | the first sound in the kit
-    .equ    SOUND_STRIDE, 0x450
-    .equ    SOUND_TYPE, 0xa2
+| The type is the sound's own (`dks_kit_type`, `TrackType::KitSound`): the frame builder's copy of it holds stock types only.
     .macro native_gate track, done
-    move.l  \track,%d1
-    lea     mf_frame_kit,%a0
-    move.l  KIT_SOUNDS(%a0,%d1.l*4),%d0
-    bne.s   2f
-    tst.l   (%a0)
-    beq.s   1f
-    movea.l (%a0),%a0
-    mulu.w  #SOUND_STRIDE,%d1
-    lea     KIT_SOUND(%a0,%d1.l),%a0
-    bra.s   3f
-2:  movea.l %d0,%a0
-3:  mvs.b   SOUND_TYPE(%a0),%d0
+    move.l  \track,-(%sp)
+    pea     mf_frame_kit
+    jsr     dks_kit_type            | d0 = the type, 0 without a sound
+    addq.l  #8,%sp
     bsr.w   mfn_codes
     beq.s   1f
     clr.l   %d0

@@ -2,6 +2,8 @@
 //! ids and the words of the sound a machine can use beside its knobs.
 mod tables;
 
+use crate::choices::MirrorRows;
+
 /// One device's facts, from the device files.
 pub(crate) struct ServiceDevice {
     device: u32,
@@ -9,6 +11,8 @@ pub(crate) struct ServiceDevice {
     first_encoder: u32,
     /// The words of a track's sound with no knob position that a machine can use (finding 253); empty: none.
     native_words: &'static [u8],
+    /// The rows of words that the frame builder smooths; None: the device file names none.
+    mirror: Option<MirrorRows>,
 }
 
 impl ServiceDevice {
@@ -18,6 +22,7 @@ impl ServiceDevice {
             device: 0,
             first_encoder: 0,
             native_words: &[],
+            mirror: None,
         };
         tables::DEVICES
             .iter()
@@ -31,5 +36,9 @@ impl ServiceDevice {
 
     pub(crate) fn native_words(device: u32) -> &'static [u8] {
         Self::of(device).native_words
+    }
+
+    pub(crate) fn mirror_rows(device: u32) -> Option<&'static MirrorRows> {
+        Self::of(device).mirror.as_ref()
     }
 }

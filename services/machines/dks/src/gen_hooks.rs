@@ -86,6 +86,12 @@ extern "C" {
 pub extern "C" fn mf_sample_join() {}
 #[cfg(target_arch = "m68k")]
 extern "C" {
+    pub fn mf_choices();
+}
+#[cfg(not(target_arch = "m68k"))]
+pub extern "C" fn mf_choices() {}
+#[cfg(target_arch = "m68k")]
+extern "C" {
     pub fn mf_list_getter();
 }
 #[allow(dead_code)]
@@ -125,8 +131,12 @@ pub extern "C" fn mf_multi_hook() {}
 /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
 #[cfg(feature = "peer-audio")]
 #[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 5] {
+pub fn hook_words() -> [(u32, *const u8); 6] {
     [
+        (
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.smoothed") },
+            mf_choices as *const () as *const u8,
+        ),
         (
             const { dkrt_svc_rt::name_hash("cf.page.hook.source_draw") },
             mf_draw_hook as *const () as *const u8,
@@ -152,7 +162,7 @@ pub fn hook_words() -> [(u32, *const u8); 5] {
 /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
 #[cfg(not(any(feature = "peer-audio")))]
 #[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 17] {
+pub fn hook_words() -> [(u32, *const u8); 18] {
     [
         (
             const { dkrt_svc_rt::name_hash("cf.machine.hook.clone.5") },
@@ -201,6 +211,10 @@ pub fn hook_words() -> [(u32, *const u8); 17] {
         (
             const { dkrt_svc_rt::name_hash("cf.machine.hook.sample_join") },
             mf_sample_join as *const () as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.smoothed") },
+            mf_choices as *const () as *const u8,
         ),
         (
             const { dkrt_svc_rt::name_hash("cf.machine.hook.list.getter") },
