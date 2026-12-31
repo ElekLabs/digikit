@@ -1,4 +1,4 @@
-import { For, Show, Suspense, createSignal, lazy, onCleanup } from 'solid-js';
+import { For, Show, Suspense, createSignal, lazy, onCleanup, untrack } from 'solid-js';
 import { Button } from '@digi/module-ui/ui';
 import { dbfs } from '@digi/signal';
 import { SPECTRUM_FLOOR } from '../../analyzer/frame';
@@ -64,8 +64,7 @@ function TakeSummary(props: { taken: Take; save(): void }) {
 function Playback(props: { dry?: Take; wet?: Take }) {
   const objectUrl = (taken: Take | undefined) =>
     taken && URL.createObjectURL(new Blob([taken.media.wav], { type: 'audio/wav' }));
-  const urls = () => [objectUrl(props.dry), objectUrl(props.wet)] as const;
-  const [dry, wet] = urls();
+  const [dry, wet] = untrack(() => [objectUrl(props.dry), objectUrl(props.wet)] as const);
   onCleanup(() => {
     if (dry) URL.revokeObjectURL(dry);
     if (wet) URL.revokeObjectURL(wet);

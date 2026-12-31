@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { expect, test, vi } from 'vitest';
-import { Suspense, createComponent } from 'solid-js';
+import { Suspense, createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import type { ProvisionPort } from '@digi/workbench-core/audition/provision.ts';
 import type { TestProjectRecord } from '@digi/workbench-core/audition/test-project.ts';
@@ -10,7 +10,7 @@ import type { RecordingTarget } from '../../src/dsp-page/recording/recording-tar
 import TargetTest from '../../src/dsp-page/recording/target-test/TargetTest';
 
 const button = (root: Element, label: string) =>
-  Array.from(root.querySelectorAll('button')).find((button) => button.textContent === label)!;
+  Array.from(root.querySelectorAll('button')).find((found) => found.textContent === label)!;
 
 /** The target test on a device whose session fails, under a Suspense that shows if a read suspends. */
 function renderOfflineTargetTest(readJournal: () => Promise<TestProjectRecord | undefined>, provision?: ProvisionPort) {
@@ -39,7 +39,7 @@ function renderOfflineTargetTest(readJournal: () => Promise<TestProjectRecord | 
         fallback: 'suspended',
         get children() {
           return createComponent(TargetTest, {
-            session: createRecordingSession(target, 'acme/fx'),
+            session: createRecordingSession(target, 'acme/fx', createSignal(false)),
             source: { kind: 'usb', input: 'usb' },
           });
         },

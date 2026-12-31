@@ -2,7 +2,7 @@
 
 import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { expect, test, vi } from 'vitest';
-import { createSignal } from 'solid-js';
+import { createComponent, createSignal, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 import DspPage from '../../src/dsp-page/DspPage';
 
@@ -30,7 +30,7 @@ const savedWorkspace = (root: string, module: string, reportFolder?: string): Sa
   },
 });
 
-const withRoot = async (view: () => ReturnType<typeof DspPage>, check: (root: HTMLElement) => Promise<void>) => {
+const withRoot = async (view: () => JSX.Element, check: (root: HTMLElement) => Promise<void>) => {
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(view, root);
@@ -49,7 +49,13 @@ test('the picker refreshes on opening and shows catalog failures', async () => {
   listModules.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('Checkout missing'));
   listModules.mockResolvedValueOnce([module]);
   await withRoot(
-    () => <DspPage active={active()} rig={{ listModules }} />,
+    () =>
+      createComponent(DspPage, {
+        get active() {
+          return active();
+        },
+        rig: { listModules },
+      }),
     async (root) => {
       expect(listModules).not.toHaveBeenCalled();
       setActive(true);
@@ -70,7 +76,15 @@ test('the workspace gives the module and keeps each choice', async () => {
   const saveDsp = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Disk full'));
   const listModules = vi.fn().mockResolvedValue([{ id: 'another/fx', name: 'Another Effect' }]);
   await withRoot(
-    () => <DspPage active workspace={workspace()} saveDsp={saveDsp} rig={{ listModules }} />,
+    () =>
+      createComponent(DspPage, {
+        active: true,
+        get workspace() {
+          return workspace();
+        },
+        saveDsp: saveDsp,
+        rig: { listModules },
+      }),
     async (root) => {
       const select = root.querySelector('select')!;
       await vi.waitFor(() => expect(select.selectedOptions[0]?.textContent).toBe('selected/fx (unavailable)'));

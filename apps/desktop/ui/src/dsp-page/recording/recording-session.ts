@@ -27,8 +27,10 @@ const comparable = (a: EffectTake, b: EffectTake) =>
 export function createRecordingSession(
   target: RecordingTarget,
   module: string,
-  [busy, setBusy]: Signal<boolean> = createSignal(false),
+  /** Shared with the page, which shows it outside the recording. */
+  claimed: Signal<boolean>,
 ) {
+  const [busy, setBusy] = claimed;
   const [inputId, setInputId] = createSignal('');
   const [prepared, setPrepared] = createSignal(false);
   const [dry, setDry] = createSignal<Take>();

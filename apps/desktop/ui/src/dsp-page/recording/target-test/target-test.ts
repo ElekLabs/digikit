@@ -186,7 +186,8 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
     const flow = settled(setup);
     const projectCarrier = flow?.ok ? flow.carrier : undefined;
     if (!projectCarrier) return void setError('Project service module not found. The library is not readable here.');
-    const testSlotChosen = keep() ? slot(testSlot().trim()) : undefined;
+    const keeping = keep();
+    const testSlotChosen = keeping ? slot(testSlot().trim()) : undefined;
     await holding('running', '', async () => {
       batch(() => {
         setSaved(false);
@@ -203,7 +204,7 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
         checkTakes,
         publish: publishRun && { port: publishRun, onArtifacts: setArtifacts },
         project: {
-          plan: { keep: keep(), testSlot: testSlotChosen, saveApproved: true, projectCarrier },
+          plan: { keep: keeping, testSlot: testSlotChosen, saveApproved: true, projectCarrier },
           journal: target.journal,
           onNotice: setNotice,
           cancelRestore: cancelWait!.signal,
@@ -261,7 +262,7 @@ export function createTargetTest(session: RecordingSession, source: () => Captur
   return {
     session,
     phase,
-    error: () => scenario()?.error || error(),
+    error: () => scenario()?.error ?? error(),
     notice,
     /** Stops the wait that the notice describes. */
     stopWaiting: () => cancelWait?.abort(),

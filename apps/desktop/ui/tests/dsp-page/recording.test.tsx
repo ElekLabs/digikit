@@ -4,13 +4,13 @@ import type { DkSession } from '@digi/dk-session';
 import { memoryJournal } from '@digi/workbench-core/audition/test-project.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { expect, test, vi } from 'vitest';
-import { createSignal } from 'solid-js';
+import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import DspPage from '../../src/dsp-page/DspPage';
 import type { RecordingTarget } from '../../src/dsp-page/recording/recording-target';
 
 const button = (root: Element, label: string) =>
-  Array.from(root.querySelectorAll('button')).find((button) => button.textContent === label)!;
+  Array.from(root.querySelectorAll('button')).find((found) => found.textContent === label)!;
 /** A dialog stays in the page when it is closed: its buttons are found all the same. */
 const openRecording = (root: Element) => button(root, 'Record from target…').click();
 function selectModule(root: Element, module: string) {
@@ -61,13 +61,16 @@ test('recording requires explicit USB audio, retains dry while preparing wet, an
   document.body.append(root);
   const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:audition');
   const dispose = render(
-    () => (
-      <DspPage
-        active={active()}
-        rig={{ listModules: async () => [{ id: module, name: 'FX' }] }}
-        recordingTarget={recordingTarget()}
-      />
-    ),
+    () =>
+      createComponent(DspPage, {
+        get active() {
+          return active();
+        },
+        rig: { listModules: async () => [{ id: module, name: 'FX' }] },
+        get recordingTarget() {
+          return recordingTarget();
+        },
+      }),
     root,
   );
   try {
