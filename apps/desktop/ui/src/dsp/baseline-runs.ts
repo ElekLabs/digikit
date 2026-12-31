@@ -18,12 +18,26 @@ export type BaselineRun =
   | { phase: 'idle' }
   | BaselineJob
   | { phase: 'done'; module: string }
-  | { phase: 'failed'; module: string; message: string }
+  /** `load`: the module could not be loaded; `run`: it loaded, and its build or a play failed. */
+  | { phase: 'failed'; module: string; stage: 'load' | 'run'; message: string }
   | { phase: 'cancelled'; module: string };
 
 /** The job of a run; undefined when none goes on. */
 export const jobOf = (run: BaselineRun): BaselineJob | undefined =>
   run.phase === 'declaring' || run.phase === 'running' || run.phase === 'cancelling' ? run : undefined;
+
+/** "Cancel · 7/24": what the button of a running job says. */
+export const cancelText = (job: BaselineJob) => {
+  if (job.phase === 'cancelling') return 'Cancelling';
+  return job.progress ? `Cancel · ${job.progress.done}/${job.progress.total}` : 'Cancel';
+};
+
+/** "Digitone II · Knobs 7 / 24": where a job is. */
+export const progressText = (job: BaselineJob, deviceName: (id: string) => string) => {
+  const step = job.progress;
+  if (!step) return job.phase === 'declaring' ? 'Preparing' : 'Running';
+  return `${deviceName(step.device)} · ${step.stage} ${step.done} / ${step.total}`;
+};
 
 /** How a shown result compares with the module as it is now. */
 export type Freshness = { state: 'current' | 'outdated' } | { state: 'unknown'; why: string };
@@ -152,9 +166,13 @@ export function createBaselineRuns(
       const cancelling = () => jobOf(run())?.phase === 'cancelling';
       setNotice('');
       setRun({ phase: 'declaring', module, job });
+      let stage: 'load' | 'run' = 'load';
       try {
         const declared = await port.declare(module, quick, job);
         if (cancelling()) return void setRun({ phase: 'cancelled', module });
+        // one device that loads is enough for a run; its result says what did not run
+        if (declared.length && declared.every((one) => one.error)) throw new Error(declared[0]!.error);
+        stage = 'run';
         const plans = plan(declared, quick);
         setRun({ phase: 'running', module, job });
         const json = await port.run(job, module, quick, plans, (progress) =>
@@ -170,7 +188,7 @@ export function createBaselineRuns(
         setRun(
           cancelling() || message.includes('cancelled')
             ? { phase: 'cancelled', module }
-            : { phase: 'failed', module, message },
+            : { phase: 'failed', module, stage, message },
         );
       }
     },

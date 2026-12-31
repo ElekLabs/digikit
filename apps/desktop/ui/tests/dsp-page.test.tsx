@@ -13,9 +13,10 @@ import { memoryJournal, type TestProjectRecord } from '@digi/workbench-core/audi
 import TargetTest from '../src/dsp/TargetTest';
 import type { AuditionTarget } from '../src/dsp/Audition';
 
-const read = vi.fn<(_root: string, path: string) => Promise<ArrayBuffer>>();
 const button = (root: Element, label: string) =>
   Array.from(root.querySelectorAll('button')).find((button) => button.textContent === label)!;
+/** A dialog stays in the page when it is closed: its buttons are found all the same. */
+const openRecording = (root: Element) => button(root, 'Record from target…').click();
 function selectModule(root: Element, module: string) {
   const select = root.querySelector('select')!;
   expect(select.disabled).toBe(false);
@@ -110,7 +111,6 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
     () => (
       <DspPage
         active={active()}
-        fs={{ read }}
         rig={{ listModules: async () => [{ id: module, name: 'FX' }] }}
         audition={audition()}
       />
@@ -120,8 +120,9 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
   try {
     await vi.waitFor(() => expect(root.querySelector(`option[value="${module}"]`)).not.toBeNull());
     selectModule(root, module);
-    const panel = () => root.querySelector('[aria-label="Selected target audition"]')!;
-    await vi.waitFor(() => expect(panel().textContent).toContain('Recording from: USB stereo (USB audio)'));
+    openRecording(root);
+    const panel = () => root.querySelector('dialog')!;
+    await vi.waitFor(() => expect(panel().textContent).toContain('USB audio: USB stereo'));
     expect(panel().querySelector('option[value="host-usb-id"]')).toBeNull();
     const checkbox = panel().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     checkbox.checked = true;
@@ -133,8 +134,11 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
     expect(panel().textContent).toContain('Peak -6.0 dBFS · RMS -6.0 dBFS');
     expect(remoteKey).toHaveBeenCalledTimes(2);
 
+    // closing keeps the takes, and so does leaving the page
+    button(panel(), 'Close').click();
     setActive(false);
     setActive(true);
+    openRecording(root);
     await vi.waitFor(() => expect(button(panel(), 'Record Wet').disabled).toBe(false));
     button(panel(), 'Record Wet').click();
     await vi.waitFor(() => expect(remoteKey).toHaveBeenCalledTimes(4));
@@ -150,7 +154,7 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
       binding: { ...target.binding, target: { kind: 'midi', port: 'Second MIDI port' } },
       source: { kind: 'usb', selected: () => ({ inputs: [], choice: 'auto' }) },
     });
-    expect(panel().textContent).toContain('No USB audio input matches Second MIDI port');
+    expect(panel().textContent).toContain('No USB audio input for Second MIDI port');
     expect(button(panel(), 'Save WAV')).toBeUndefined();
     expect(button(panel(), 'Record Wet')).toBeUndefined();
   } finally {
@@ -247,133 +251,57 @@ test('the target test keeps its content, and offers no action, while its journal
   }
 });
 
+const withRoot = async (view: () => ReturnType<typeof DspPage>, check: (root: HTMLElement) => Promise<void>) => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const dispose = render(view, root);
+  try {
+    await check(root);
+  } finally {
+    dispose();
+    root.remove();
+  }
+};
+
 test('the picker refreshes on opening and shows catalog failures', async () => {
   const module = { id: 'acme/short-delay', name: 'Short Delay' };
   const [active, setActive] = createSignal(false);
   const listModules = vi.fn<() => Promise<{ id: string; name: string }[]>>();
-  const root = document.createElement('div');
-  document.body.append(root);
   listModules.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('Checkout missing'));
   listModules.mockResolvedValueOnce([module]);
-  const dispose = render(() => <DspPage active={active()} fs={{ read }} rig={{ listModules }} />, root);
-  expect(listModules).not.toHaveBeenCalled();
-  setActive(true);
-  expect(root.textContent).toContain('Loading modules…');
-  await vi.waitFor(() => expect(root.textContent).toContain('No source machines or effects'));
-  setActive(false);
-  setActive(true);
-  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain('Checkout missing'));
-  setActive(false);
-  setActive(true);
-  await vi.waitFor(() => expect(root.textContent).toContain(`${module.name} (${module.id})`));
-  dispose();
-  root.remove();
+  await withRoot(
+    () => <DspPage active={active()} rig={{ listModules }} />,
+    async (root) => {
+      expect(listModules).not.toHaveBeenCalled();
+      setActive(true);
+      expect(root.textContent).toContain('Loading modules…');
+      await vi.waitFor(() => expect(root.textContent).toContain('No machine or effect found.'));
+      setActive(false);
+      setActive(true);
+      await vi.waitFor(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain('Checkout missing'));
+      setActive(false);
+      setActive(true);
+      await vi.waitFor(() => expect(root.querySelector(`option[value="${module.id}"]`)).not.toBeNull());
+    },
+  );
 });
 
-test('runs a prepared fixture for a source module', async () => {
-  const module = { id: 'acme/new-machine', name: 'New Machine' };
-  const device = registry.devices.find(({ acceptance }) => acceptance)!.id;
-  const runFixture = vi.fn().mockImplementation(async (_module, _device, { onProgress }) => {
-    onProgress('Booting a private fixture');
-    return { folder: '/fixture', outcome: 'fail', detail: 'Wet capture is silent.' };
-  });
-  const root = document.createElement('div');
-  document.body.append(root);
-  const dispose = render(
-    () => (
-      <DspPage
-        active
-        fixtureEmulator
-        fixtureDevice={device}
-        fs={{ read: async () => new ArrayBuffer(0) }}
-        rig={{ listModules: async () => [module] }}
-        runFixture={runFixture}
-      />
-    ),
-    root,
-  );
-  try {
-    await vi.waitFor(() => expect(root.textContent).toContain(module.name));
-    selectModule(root, module.id);
-    button(root, 'Run Target Test').click();
-    await vi.waitFor(() => expect(root.textContent).toContain('Wet capture is silent.'));
-    expect(root.textContent).toContain('/fixture');
-    expect(runFixture).toHaveBeenCalledWith(
-      module.id,
-      device,
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    );
-  } finally {
-    dispose();
-    root.remove();
-  }
-});
-
-test('cancelling a running target test aborts it and shows the outcome', async () => {
-  const module = { id: 'acme/new-machine', name: 'New Machine' };
-  const device = registry.devices.find(({ acceptance }) => acceptance)!.id;
-  const runFixture = vi.fn().mockImplementation(
-    (_module, _device, { signal, onProgress }: { signal: AbortSignal; onProgress(line: string): void }) =>
-      new Promise((resolve) => {
-        onProgress('Booting a private fixture');
-        signal.addEventListener('abort', () =>
-          resolve({ folder: '/fixture', outcome: 'fail', detail: 'Target fixture cancelled.' }),
-        );
-      }),
-  );
-  const root = document.createElement('div');
-  document.body.append(root);
-  const dispose = render(
-    () => (
-      <DspPage
-        active
-        fixtureEmulator
-        fixtureDevice={device}
-        fs={{ read: async () => new ArrayBuffer(0) }}
-        rig={{ listModules: async () => [module] }}
-        runFixture={runFixture}
-      />
-    ),
-    root,
-  );
-  try {
-    await vi.waitFor(() => expect(root.textContent).toContain(module.name));
-    selectModule(root, module.id);
-    button(root, 'Run Target Test').click();
-    await vi.waitFor(() => expect(root.textContent).toContain('Booting a private fixture'));
-    button(root, 'Cancel').click();
-    await vi.waitFor(() => expect(root.textContent).toContain('Target fixture cancelled.'));
-    expect(root.textContent).not.toContain('Booting a private fixture');
-  } finally {
-    dispose();
-    root.remove();
-  }
-});
-
-test('a workspace with a saved report shows its module, and Save keeps the selection', async () => {
-  const [workspace, setWorkspace] = createSignal(savedWorkspace('/selection', 'selected/fx', `dsp/${'a'.repeat(64)}`));
+test('the workspace gives the module and keeps each choice', async () => {
+  const [workspace, setWorkspace] = createSignal(savedWorkspace('/selection', 'selected/fx'));
   const saveDsp = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Disk full'));
   const listModules = vi.fn().mockResolvedValue([{ id: 'another/fx', name: 'Another Effect' }]);
-  const root = document.createElement('div');
-  document.body.append(root);
-  const dispose = render(
-    () => <DspPage active fs={{ read }} workspace={workspace()} saveDsp={saveDsp} rig={{ listModules }} />,
-    root,
+  await withRoot(
+    () => <DspPage active workspace={workspace()} saveDsp={saveDsp} rig={{ listModules }} />,
+    async (root) => {
+      const select = root.querySelector('select')!;
+      await vi.waitFor(() => expect(select.selectedOptions[0]?.textContent).toBe('selected/fx (unavailable)'));
+      expect(select.value).toBe('selected/fx');
+      selectModule(root, 'another/fx');
+      expect(saveDsp).toHaveBeenLastCalledWith('another/fx');
+      setWorkspace(savedWorkspace('/other', 'new/fx'));
+      expect(select.value).toBe('new/fx');
+      selectModule(root, 'another/fx');
+      await vi.waitFor(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain('Disk full'));
+    },
   );
-  const select = root.querySelector('select')!;
-  expect(select.value).toBe('selected/fx');
-  await vi.waitFor(() => expect(select.selectedOptions[0]?.textContent).toContain('(unavailable)'));
-  const save = button(root, 'Save to Workspace');
-  save.click();
-  await vi.waitFor(() => expect(root.textContent).toContain('DSP selection saved to the workspace.'));
-  expect(saveDsp).toHaveBeenCalledWith('selected/fx');
-  setWorkspace(savedWorkspace('/other', 'new/fx'));
-  expect(select.value).toBe('new/fx');
-  expect(root.textContent).not.toContain('DSP selection saved');
-  selectModule(root, 'another/fx');
-  save.click();
-  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain('Disk full'));
-  expect(saveDsp).toHaveBeenLastCalledWith('another/fx');
-  dispose();
-  root.remove();
 });

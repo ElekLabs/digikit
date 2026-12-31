@@ -365,7 +365,7 @@ export default function TargetTest(props: {
         </button>
       </div>
       <Show when={scenario()?.parsed && selected() !== 'file' && !scripts().length}>
-        <p>Using the default Track 1 send test.</p>
+        <p>Script: default Track 1 send.</p>
       </Show>
       <Show when={catalog.loading || reading()}>
         <p role="status">{reading() ? 'Opening target script…' : 'Finding module target scripts…'}</p>
@@ -427,7 +427,7 @@ export default function TargetTest(props: {
             <p role="alert" class="dsp-fail">
               An earlier run left{' '}
               {left().testSlot >= 0 ? `the test project (slot ${left().testSlot + 1})` : 'its new test project'} on a{' '}
-              {left().device}. Your original project is {projectLabel(left().originalSlot, originalName(left()))}.
+              {left().device}. Original project: {projectLabel(left().originalSlot, originalName(left()))}.
             </p>
             <button
               type="button"
@@ -451,11 +451,8 @@ export default function TargetTest(props: {
         )}
       </Show>
       <p>
-        The test first saves your current project to its own slot, then creates a new project on the target and runs in
-        it. Nothing is saved except your own project: Workbench then loads your original project back on the device and
-        discards the test project (the device asks whether to proceed because the changes will be lost, and Workbench
-        confirms, only for the project the test created). If the device does not allow that, it asks you to load your
-        project yourself and waits. The test stops the transport.
+        Saves your project, runs in a new project, then loads your project again and discards the test project. Stops
+        the transport. If the device refuses, load your project on the device.
       </p>
       <div class="dsp-actions dsp-run">
         <label>
@@ -465,11 +462,11 @@ export default function TargetTest(props: {
             disabled={props.busy || reading()}
             onChange={(event) => setKeep(event.currentTarget.checked)}
           />
-          Keep the test project (saved to the highest empty slot)
+          Keep the test project
         </label>
         <Show when={keep()}>
           <label>
-            Test slot (optional, empty: highest empty slot)
+            Test slot (blank: highest empty)
             <input
               type="number"
               min="1"
@@ -481,7 +478,7 @@ export default function TargetTest(props: {
           </label>
         </Show>
         <p>
-          Current project (loaded on the device):{' '}
+          Current project:{' '}
           {original.state === 'pending'
             ? '…'
             : settled(original) === undefined
@@ -492,7 +489,7 @@ export default function TargetTest(props: {
         </p>
       </div>
       <Show when={keep()}>
-        <p>The test slot must be empty on the device: the test refuses a slot that holds a project.</p>
+        <p>The test slot must be empty.</p>
       </Show>
       <div class="dsp-actions dsp-run">
         <label>

@@ -36,7 +36,6 @@ import {
 import LivePanel, { type LivePanelApi } from '@digi/workbench-core/ui/components/LivePanel.tsx';
 import { defaultFaceplate, panelOf, panels } from '@digi/workbench-core/data/faceplates.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
-import { runHostFixture } from '@digi/workbench-core/audition/host-fixture.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import { bootingStatus } from './startup/boot-core';
 import { createBootMonitor } from './startup/boot-monitor';
@@ -1179,30 +1178,11 @@ export default function WorkbenchShell(
                 </Show>
                 <DspPage
                   active={page() === 'dsp'}
-                  fs={props.host.fs}
                   rig={props.host.dspQuality}
                   baseline={baseline}
                   revealFailure={() => showInDock('Test result')}
-                  runFixture={
-                    props.host.dspQuality?.targetFixture
-                      ? (module, device, { signal, onProgress }) =>
-                          runHostFixture({
-                            port: props.host.dspQuality!.targetFixture!,
-                            devices: registry,
-                            panel: (id) => panels[id],
-                            module,
-                            device,
-                            signal,
-                            onProgress,
-                            sampleWasm: () => props.host.firmware.sampleWasm(),
-                          })
-                      : undefined
-                  }
                   audition={audition()}
-                  fixtureEmulator={isEmulator()}
-                  fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
                   workspace={workspace?.dspWorkspace()}
-                  workspaceBusy={workspace?.occupied()}
                   saveDsp={workspace?.saveDsp}
                 />
                 <Show when={page() === 'transfer'}>
