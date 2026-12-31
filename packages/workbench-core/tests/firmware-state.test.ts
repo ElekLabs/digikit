@@ -55,7 +55,11 @@ function page(
   const transfer = {
     target: target ?? { target: () => ({ kind: 'emulator' }) },
     jobs: createJobs(),
-    backend,
+    backend: {
+      bootSelection: async () => ({ kind: 'unknown', why: 'test' }),
+      notLoaded: async () => undefined,
+      ...backend,
+    },
     connection: { asked: async () => ({}), noteConnection: () => {} },
     stock: { remember: async () => {} },
   } as unknown as TransferApp;

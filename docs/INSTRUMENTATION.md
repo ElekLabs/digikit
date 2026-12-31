@@ -1124,6 +1124,10 @@ change vanish and steps stay; each 20 ms window is compared with the rest at the
 positions. They cannot tell whether a fault is heard, or whether a change the knob asks for (a new
 pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
 
+Loudness and true peak come from the `ebur128` crate (ITU-R BS.1770, EBU R128) and the Fourier
+transforms from `rustfft`. A mono output counts on both sides for loudness. A sound that is silent,
+not finite or under 400 ms has no loudness: the result says `not measured`.
+
 A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
 and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only) when its
 word is latched at note-on or its range holds 16 positions or fewer: no declaration says so yet.

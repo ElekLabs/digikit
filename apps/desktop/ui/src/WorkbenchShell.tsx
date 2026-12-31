@@ -49,8 +49,9 @@ import { holdReload } from './startup/held-reload';
 import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
 import { cardRows, compileStaleModules, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
-import { eventText, hasLogLine } from '@digi/workbench-core/transfer/transfer-core.ts';
+import { eventText, hasLogLine, type TransferEvent } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { logTransferEvent } from '@digi/workbench-core/transfer/event-log.ts';
+import { cardUpdateLines } from '@digi/workbench-core/firmware/card-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { firmwareReady, modulesLoaded } from './emulator/modules-loaded';
 import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
@@ -316,18 +317,11 @@ export default function WorkbenchShell(
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
-    cardModules: {
-      compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
-      replaceStale: (on, version, stop, line) =>
-        app.backend.replaceStaleModules(
-          on,
-          version,
-          (e) => {
-            if (hasLogLine(e)) logTransferEvent(app, e, line);
-          },
-          line,
-          stop,
-        ),
+    updateCardFiles: async (pkg, stop, line) => {
+      const onEvent = (e: TransferEvent) => {
+        if (hasLogLine(e)) logTransferEvent(app, e, line);
+      };
+      return cardUpdateLines(await app.backend.updateCardFiles(pkg, onEvent, 'emulator', line, stop));
     },
     logWriter,
     showSnapshot: (snapshot) => live?.show(snapshot),

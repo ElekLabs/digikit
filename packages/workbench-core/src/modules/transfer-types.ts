@@ -143,7 +143,9 @@ export interface HeaderInfo {
 }
 
 /** A module of the library that can be installed: its type is known. */
-export interface InstallableModule extends LibraryModuleFields {
+export type InstallableModule = LibraryModuleFields & ModuleContent & InstallableFields;
+
+interface InstallableFields {
   group: Group;
   /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
   path: string;
@@ -152,7 +154,9 @@ export interface InstallableModule extends LibraryModuleFields {
 }
 
 /** A built file whose header table cannot be read: listed (refused as built for an older runtime) and removable, never installed. It has no card path. */
-export interface UnreadableModule extends LibraryModuleFields {
+export type UnreadableModule = LibraryModuleFields & ModuleContent & UnreadableFields;
+
+interface UnreadableFields {
   group: null;
   path?: never;
   path_error?: never;
@@ -160,7 +164,19 @@ export interface UnreadableModule extends LibraryModuleFields {
 
 export type LibraryModule = InstallableModule | UnreadableModule;
 
-/** A built module of the library folder: its header fields, its needs (none when the loader would refuse the file), its hash and its bytes. */
+/** A module with its file. */
+export type BuiltModule = LibraryModule & { bytes: Uint8Array };
+
+/** What a module of the library holds: the bytes of its built file, or the manifest facts of a source that is not built. Only a built one can be written. */
+export type ModuleContent =
+  | { bytes: Uint8Array; uncompiled?: never }
+  | {
+      bytes?: never;
+      /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
+      uncompiled: { needs: ManifestNeed[]; requires: string[] };
+    };
+
+/** A module of the library folder: its header fields, its needs (none when the loader would refuse the file) and its hash. */
 interface LibraryModuleFields extends Omit<HeaderInfo, 'group'> {
   needs: Needs | null;
   /** The module id (the header's name: `<author/name>`). */
@@ -172,9 +188,6 @@ interface LibraryModuleFields extends Omit<HeaderInfo, 'group'> {
   /** `fileHashHex` of the file: what the store's LIST and VERIFY say of it. */
   hash: string;
   file_size: number;
-  bytes: Uint8Array;
   /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
   compatibility?: Compatibility;
-  /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
-  uncompiled?: { needs: ManifestNeed[]; requires: string[] };
 }

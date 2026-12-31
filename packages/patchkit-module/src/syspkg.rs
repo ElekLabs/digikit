@@ -275,6 +275,13 @@ impl Artifact {
         &self.bytes
     }
 
+    /// The package behind its packed runtime version (big endian): what `readSystemPackage` reads.
+    pub fn envelope(&self) -> Vec<u8> {
+        let mut out = self.metadata().runtime_version().to_be_bytes().to_vec();
+        out.extend_from_slice(&self.bytes);
+        out
+    }
+
     /// The bytes stage 1 asks the heap for: the one measure of what the package takes, `BodyHeader::placed_bytes` (the placer's own function).
     pub fn placed_bytes(&self) -> u64 {
         self.body.placed_bytes()
@@ -314,11 +321,7 @@ pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact>
 /// desktop app and the site hand to the workbench (`readSystemPackage`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn envelope(root: &Path) -> Result<Vec<u8>> {
-    let package = build_from_repo(root)?;
-    let mut out = Vec::with_capacity(4 + package.bytes().len());
-    out.extend_from_slice(&package.metadata().runtime_version().to_be_bytes());
-    out.extend_from_slice(package.bytes());
-    Ok(out)
+    Ok(build_from_repo(root)?.envelope())
 }
 
 /// `patchkit syspkg envelope --out FILE`: write [`envelope`] of the repository.

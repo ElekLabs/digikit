@@ -55,7 +55,7 @@ test('only the ticked source modules are compiled; the rest of the library is le
   ]);
   assert.deepEqual(failed, []);
   const byId = new Map(library.map((m) => [m.id, m]));
-  assert.ok(byId.get('em/a')!.bytes.length > 0 && !byId.get('em/a')!.uncompiled, 'the ticked one has its .dkm');
+  assert.ok(byId.get('em/a')!.bytes?.length, 'the ticked one has its .dkm');
   assert.ok(byId.get('em/b')!.uncompiled, 'the unticked one is still a row');
   assert.equal(library.length, 4);
 });
@@ -70,7 +70,7 @@ test('a module that does not compile is told with its log and left out, and the 
     { event: 'compile-failed', id: 'em/bad', log: 'x.c:1: error: bad', done: 1, total: 2 },
     { event: 'built', id: 'em/b', done: 2, total: 2 },
   ]);
-  assert.ok(library.find((m) => m.id === 'em/b')!.bytes.length > 0);
+  assert.ok(library.find((m) => m.id === 'em/b')!.bytes?.length);
   assert.ok(library.find((m) => m.id === 'em/bad')!.uncompiled);
 });
 
