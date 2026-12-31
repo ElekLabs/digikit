@@ -14,6 +14,7 @@ import {
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { refusedText } from '../modules/install-plan.ts';
 import { conflictText } from '../modules/migration.ts';
+import { addToSelection } from '../transfer/boot-selection.ts';
 import { compilingAfter, compilingText, type Compiling } from '../transfer/transfer-core.ts';
 
 /** What `build` gets of the library: the one compile step of Transfer's Install (`TransferApp.loadCompiled`). */
@@ -65,7 +66,14 @@ export function sessionOps(
       return r.uploaded.includes(id) ? 'uploaded' : 'same';
     },
     loaded: async () => (await s.modules()).map((m) => m.name),
-    select: (paths) => s.select(paths),
+    async addToSelection(paths) {
+      const added = await addToSelection(
+        s,
+        paths,
+        library.flatMap((m) => m.path ?? []),
+      );
+      return added.kind === 'blocked' ? added.reason : undefined;
+    },
     async restart(opts) {
       return (await restartDevice(s, undefined, { ...limits, ...opts })).loaded;
     },

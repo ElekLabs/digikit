@@ -25,7 +25,7 @@ test('disposal aborts an in-flight default install on a fresh card and ignores i
 
   dispose();
   expect(installSignal?.aborted).toBe(true);
-  finishInstall({ kind: 'done', ids: ['test/module'], lines: ['late result'] });
+  finishInstall({ kind: 'done', ids: ['test/module'], lines: ['late result'], warnings: [] });
   expect(await booted, 'a boot the app ended reports no setup').toMatchObject({ kind: 'cancelled' });
   await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(false));
 
@@ -39,7 +39,7 @@ test('a card never set up installs the defaults once and reports it; a set-up ca
   const { installer, ticked, runtime, boot } = mountFirmware();
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
   ticked.mockReturnValue(['test/module']);
-  installer.run.mockResolvedValue({ kind: 'done', ids: ['test/module'], lines: [] });
+  installer.run.mockResolvedValue({ kind: 'done', ids: ['test/module'], lines: [], warnings: [] });
 
   expect(await boot(pin())).toMatchObject({ kind: 'running', setup: 'installed' });
 
@@ -211,7 +211,7 @@ test.each([
       read: vi.fn(async () => ({ runtime: runtimeVersion, bytes, plan })),
       session: vi.fn(async () => session),
     };
-    const { runtime, installer, ticked, refreshServices, jobs, boot } = mountFirmware(
+    const { runtime, installer, ticked, updateCardFiles, jobs, boot } = mountFirmware(
       {},
       { kind: 'midi', port: 'USB' },
       systemPackage,
@@ -225,16 +225,16 @@ test.each([
     await boot(pin({ path: '/tmp/stock.syx' }));
     if (!matches) {
       expect(session.put).not.toHaveBeenCalled();
-      expect(refreshServices).not.toHaveBeenCalled();
+      expect(updateCardFiles).not.toHaveBeenCalled();
       expect(installer.run).not.toHaveBeenCalled();
       return;
     }
     await vi.waitFor(() => expect(installer.run).toHaveBeenCalledOnce());
     expect(runtime.loadPath).toHaveBeenCalledBefore(systemPackage.read);
     expect(session.verify).toHaveBeenCalledBefore(session.restart);
-    // the shared Provisioner order: package, services on the emulator's card, defaults
-    expect(session.restart).toHaveBeenCalledBefore(refreshServices);
-    expect(refreshServices).toHaveBeenCalledBefore(installer.run);
+    // the shared Provisioner order: card files, package, defaults
+    expect(updateCardFiles).toHaveBeenCalledBefore(session.put);
+    expect(session.restart).toHaveBeenCalledBefore(installer.run);
     expect(session.modules).toHaveBeenCalledTimes(2);
   },
 );
@@ -280,38 +280,17 @@ function outdatedPackage() {
   };
 }
 
-test.each([
-  { compilerReady: true, builds: 1, line: 'The restart waited 4.0 s for card modules to compile.' },
-  // a compiler that is not built is not waited for: the modules are left for the notice after the boot
-  {
-    compilerReady: false,
-    builds: 0,
-    line: 'The module compiler is not built yet: any outdated card modules are left for Update Card Modules.',
-  },
-])(
-  'after a runtime change everything outdated goes on the card before the one restart (compiler ready: $compilerReady)',
-  async ({ compilerReady, builds, line }) => {
-    const { session, systemPackage, runtimeVersion } = outdatedPackage();
-    const replaceStale = vi.fn(async () => ({ replaced: ['a/pluck'], compileSeconds: 4 }));
-    const { runtime, refreshServices, logWriter, boot } = mountFirmware({}, { kind: 'emulator' }, systemPackage, {
-      cardModules: { compilerReady: () => compilerReady, replaceStale },
-    });
-    runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator', image_id: 'fixture' } });
-    await boot(pin({ path: '/tmp/stock.syx' }));
-    expect(session.restart).toHaveBeenCalledOnce();
-    expect(runtime.restart).not.toHaveBeenCalled();
-    expect(runtime.loadPath).toHaveBeenCalledOnce();
-    expect(refreshServices).toHaveBeenCalledOnce();
-    // before the package too: an interrupted update leaves the package out of date, so the next boot does it all again
-    expect(refreshServices).toHaveBeenCalledBefore(session.put);
-    const asked = [device, runtimeVersion, expect.anything(), expect.anything()];
-    expect(replaceStale.mock.calls).toEqual([asked].slice(0, builds));
-    expect(replaceStale.mock.invocationCallOrder.every((at) => at < refreshServices.mock.invocationCallOrder[0]!)).toBe(
-      true,
-    );
-    expect(logWriter.logInput).toHaveBeenCalledWith(expect.objectContaining({ text: line }));
-  },
-);
+test('after a runtime change the card files go up before the package, and there is one restart', async () => {
+  const { session, systemPackage } = outdatedPackage();
+  const { runtime, refreshServices, updateCardFiles, boot } = mountFirmware({}, { kind: 'emulator' }, systemPackage);
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator', image_id: 'fixture' } });
+  await boot(pin({ path: '/tmp/stock.syx' }));
+  expect(session.restart).toHaveBeenCalledOnce();
+  expect(runtime.restart).not.toHaveBeenCalled();
+  expect(updateCardFiles).toHaveBeenCalledOnce();
+  expect(updateCardFiles).toHaveBeenCalledBefore(session.put);
+  expect(refreshServices).not.toHaveBeenCalled();
+});
 
 test('a patched boot without an image id writes no system package', async () => {
   const session = vi.fn(async () => {
@@ -495,7 +474,7 @@ test('Choose file issues one load: the watcher reads and reloads nothing while t
   ticked.mockReturnValue(['test/module']);
   installer.run.mockImplementation(async () => {
     installed.push('install');
-    return { kind: 'done', ids: ['test/module'], lines: [] };
+    return { kind: 'done', ids: ['test/module'], lines: [], warnings: [] };
   });
   const sourceInfo = vi.fn(() => file(path, 9));
   host.replies['emu.sourceInfo'] = sourceInfo;

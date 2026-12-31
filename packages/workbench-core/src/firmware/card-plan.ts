@@ -1,17 +1,19 @@
 // The files of a card that the Provisioner would install after a boot, worked out on the host before there is a boot: the system package, the port file and
 // the services the ticked modules need, the modules, and the selection that enables them. The plan of WHAT to install is the Provisioner's own
 // (`ProvisionPlan`: a package step or none, the defaults or none) and the same rules the after-boot install applies (`resolveModules`, `longPathOf`,
-// `requireBuilt`, `selectionPaths`); only the writer differs: the after-boot install puts these files over the runtime's protocol, the desktop host reads
+// `requireBuilt`, `mergeSelection`); only the writer differs: the after-boot install puts these files over the runtime's protocol, the desktop host reads
 // them from its own store (`cardRequest` names where) and the card build (`build_card`) encodes them into the module store.
 import type { CardRequest, StoreSource } from '../host/workspace.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { servicePath } from '../modules/card-store.ts';
+import { isBuilt } from '../modules/library-module.ts';
 import { longPathOf, refusedText, resolveModules } from '../modules/install-plan.ts';
 import type { RuntimeIdentity } from '../modules/services.ts';
 import type { InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
-import { DefaultModuleError, installsDefaults, mergeSelection, requireBuilt } from './default-modules-core.ts';
+import { mergeSelection } from '../transfer/boot-selection.ts';
+import { DefaultModuleError, installsDefaults, requireBuilt } from './default-modules-core.ts';
 import type { ModuleInstaller } from './module-installer.ts';
 import type { ProvisionPlan } from './provisioner.ts';
 
@@ -63,7 +65,8 @@ export async function planCard(
   const ids = plan.defaults ? installer.ticked(plan.device) : [];
   if (!installsDefaults(ids)) return { files, selection: [], setUp: false };
   const { library, failures, deps, reader, identity, selected } = inputs;
-  const by = new Map(library.map((m) => [m.id, m]));
+  // a module that is not built has no bytes to put on the card
+  const by = new Map(library.filter(isBuilt).map((m) => [m.id, m]));
   requireBuilt(ids, failures, (id) => (by.has(id) ? id : undefined));
   const longId = longPathOf(ids, by);
   if (longId) throw new DefaultModuleError(longId.id, longId.path_error!);
@@ -86,7 +89,7 @@ export async function planCard(
   for (const m of modules)
     files.push({ path: m.path, from: libraryFile(plan.device, m.entry ?? m.path), bytes: m.bytes });
   const added = modules.map((m) => m.path);
-  return { files, selection: mergeSelection(selected, added, ids[0]!), setUp: true };
+  return { files, selection: mergeSelection(selected, added), setUp: true };
 }
 
 const readPackage = async (read: () => Promise<SystemPackage>): Promise<Uint8Array> => (await read()).bytes;

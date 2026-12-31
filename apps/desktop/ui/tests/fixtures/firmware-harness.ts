@@ -74,7 +74,7 @@ export function mountFirmware(
     /** The open workspace the controls act on; none: the ticks are the defaults of the next one. */
     workspace?: ControlsWorkspace;
     /** The card's outdated modules and the compiler; none: the app has none. */
-    cardModules?: Parameters<typeof createEmulatorFirmware>[0]['cardModules'];
+    updateCardFiles?: Parameters<typeof createEmulatorFirmware>[0]['updateCardFiles'];
     /** The native session's stop (the controller's `firmware.stop`). */
     stopSession?: () => Promise<void>;
   } = {},
@@ -116,6 +116,7 @@ export function mountFirmware(
     const installer = { run: vi.fn<ModuleInstaller['run']>(async () => ({ kind: 'skipped' })) };
     const ticked = vi.fn((_device: string): string[] => []);
     const refreshServices = vi.fn(async (_device: string, _signal?: AbortSignal) => [] as string[]);
+    const updateCardFiles = vi.fn(extras.updateCardFiles ?? (async () => [] as string[]));
     const firmware = createEmulatorFirmware({
       emu: host.emu,
       storage,
@@ -128,7 +129,7 @@ export function mountFirmware(
       ticked,
       refreshServices,
       systemPackage,
-      cardModules: extras.cardModules,
+      updateCardFiles,
       stopSession: extras.stopSession,
       logWriter,
       ...callbacks,
@@ -149,7 +150,7 @@ export function mountFirmware(
       busy: jobs.busy,
       report: callbacks.setError,
     });
-    return { dispose, setTarget, jobs, installer, ticked, refreshServices, firmware, controls, boot };
+    return { dispose, setTarget, jobs, installer, ticked, refreshServices, updateCardFiles, firmware, controls, boot };
   });
   onTestFinished(owner.dispose);
   return { ...owner, callbacks, host, runtime, storage, logWriter };

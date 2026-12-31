@@ -8,7 +8,7 @@ import {
   type RuntimeIdentity,
   type ServiceRefusal,
 } from './services.ts';
-import type { InstallDeps, LibraryModule } from './transfer-types.ts';
+import type { BuiltModule, InstallDeps, LibraryModule } from './transfer-types.ts';
 
 /** The first of `ids` whose store path `modulePath` refused (`path_error`), or undefined. */
 export const longPathOf = (ids: string[], by: Map<string, LibraryModule>): LibraryModule | undefined =>
@@ -18,7 +18,7 @@ export const longPathOf = (ids: string[], by: Map<string, LibraryModule>): Libra
 export function resolveModules(
   reader: HeaderReader,
   ids: string[],
-  by: Map<string, LibraryModule>,
+  by: Map<string, BuiltModule>,
   deps: InstallDeps,
   identity: RuntimeIdentity,
 ): ResolvedServices {
