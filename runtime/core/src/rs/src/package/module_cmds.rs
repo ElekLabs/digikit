@@ -309,6 +309,12 @@ pub(crate) unsafe fn is_draining(rec: usize) -> bool {
     rec < dkrt_abi::REC_CEIL && core::ptr::read_volatile(&(*addr_of!(DRAINING))[rec])
 }
 
+/// No module is draining: a release that a test leaves unfinished would keep its record busy for the tests after it.
+#[cfg(test)]
+pub(crate) unsafe fn test_reset_draining() {
+    *addr_of_mut!(DRAINING) = [false; dkrt_abi::REC_CEIL];
+}
+
 /// The handler of command `cmd` and its owner, with the command counted as in flight for that owner: the lookup and the count are one step under the interrupt mask,
 /// so a module that is torn down either is not found or is counted. `Ok(None)`: no module registered the command; `Err(())`: its module is being reloaded
 /// (`set_draining`). Pair a found handler with `end_cmd`.

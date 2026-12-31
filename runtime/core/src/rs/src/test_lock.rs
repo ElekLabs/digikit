@@ -54,10 +54,11 @@ impl TestLock {
 }
 
 /// No module record enrolled: the resident's index (`DKRT_INDEX`), which is the package's index too; no sink set: a sink is the device address of a function in the map of the
-/// thread that set it, so a sink a finished test left behind would name nothing (or another function) in the map of the next test.
+/// thread that set it, so a sink a finished test left behind would name nothing (or another function) in the map of the next test. No module is draining.
 fn reset_index() {
     unsafe {
         crate::dlog::test_reset_sinks();
+        crate::package::module_cmds::test_reset_draining();
         *core::ptr::addr_of_mut!(crate::state::DKRT_INDEX) =
             [core::ptr::null_mut(); dkrt_abi::REC_CEIL];
     }
