@@ -13,6 +13,7 @@ import { createSamplesSlot } from '@digi/workbench-core/ui/transfer/samples/slot
 import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts';
 import { createEmulatorActions } from './emulator/emulator-actions';
 import { createRecording, type Recording } from './dsp-page/recording/recording';
+import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import { createSpeaker, type Speaker } from '@digi/workbench-core/ui/dsp-report/speaker.ts';
 import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
@@ -98,7 +99,7 @@ export function createDesktopApps(
     emulatorActions,
     app,
     speaker,
-    recording: createRecording(app.jobs, speaker),
+    recording: createRecording(app.jobs, speaker, keyValueJournal(storage)),
     firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions, edition), app),
   };
 }

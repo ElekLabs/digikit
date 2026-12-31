@@ -6,6 +6,7 @@ import { createModuleChoice } from './module-choice';
 import { createModuleList } from './module-list';
 import ModuleResult from './ModuleResult';
 import RecordDialog from './recording/RecordDialog';
+import LeftProjectOffer from './recording/LeftProjectOffer';
 import type { Recording } from './recording/recording';
 import RecordingView from './recording/RecordingView';
 import type { RecordingTarget } from './recording/recording-target';
@@ -126,6 +127,7 @@ export default function DspPage(props: {
         <Show when={props.recording}>
           {(recording) => (
             <RecordDialog open={recording().isOpen()} close={recording().close}>
+              <LeftProjectOffer project={recording().project} />
               <Show when={session()} keyed fallback={<p role="status">{noSession()}</p>}>
                 {(held) => <RecordingView recording={recording()} session={held} />}
               </Show>

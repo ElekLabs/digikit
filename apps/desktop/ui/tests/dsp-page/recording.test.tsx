@@ -55,11 +55,10 @@ test('recording requires explicit USB audio, retains dry while preparing wet, an
     },
     capture: { start, finish: finishing },
     saveWav,
-    journal: memoryJournal(),
     quiet: () => () => {},
   };
   const [active, setActive] = createSignal(true);
-  const recording = createRecording(createJobs(), createSpeaker());
+  const recording = createRecording(createJobs(), createSpeaker(), memoryJournal());
   const [recordingTarget, setRecordingTarget] = createSignal(target);
   const root = document.createElement('div');
   document.body.append(root);
@@ -146,11 +145,10 @@ async function recordingPage(finish: RecordingTarget['capture']['finish']) {
     source: { kind: 'usb', selected: () => ({ inputs: [], choice: 'auto', input: { id: 'usb', name: 'USB' } }) },
     capture: { start: async () => 1, finish },
     saveWav: vi.fn(),
-    journal: memoryJournal(),
     quiet: () => () => {},
   };
   const jobs = createJobs();
-  const recording = createRecording(jobs, createSpeaker());
+  const recording = createRecording(jobs, createSpeaker(), memoryJournal());
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(
@@ -230,5 +228,59 @@ test('closing the dialog stops the take that plays', async () => {
   } finally {
     page.leave();
     vi.restoreAllMocks();
+  }
+});
+
+test('a project that was not loaded again is named and offered without USB audio, for any module', async () => {
+  const journal = memoryJournal();
+  await journal.write({
+    device: 'other',
+    identity: '',
+    unit: '',
+    module: 'acme/a',
+    originalSlot: 0,
+    testSlot: -1,
+    slots: [{ slot: 0, name: 'KIT A' }],
+    at: '',
+    stage: 'created',
+  });
+  const target: RecordingTarget = {
+    binding: {
+      target: { kind: 'midi', port: 'MIDI port' },
+      check: () => {},
+      beforeLeave: () => () => true,
+      session: async () => {
+        throw new Error('Offline');
+      },
+    },
+    source: { kind: 'usb', selected: () => ({ inputs: [], choice: 'auto' }) },
+    capture: { start: vi.fn(), finish: vi.fn() },
+    saveWav: vi.fn(),
+    quiet: () => () => {},
+  };
+  const recording = createRecording(createJobs(), createSpeaker(), journal);
+  const root = document.createElement('div');
+  document.body.append(root);
+  const dispose = render(
+    () =>
+      createComponent(DspPage, {
+        active: true,
+        rig: { listModules: async () => [{ id: 'acme/b', name: 'B' }] },
+        recordingTarget: target,
+        recording,
+      }),
+    root,
+  );
+  try {
+    await vi.waitFor(() => expect(root.querySelector('option[value="acme/b"]')).not.toBeNull());
+    pick(root, 'acme/b');
+    // the header names it at once, and leads to the offer
+    const named = "Your project 'KIT A' is not loaded";
+    await vi.waitFor(() => expect(button(root, named)).toBeDefined());
+    button(root, named).click();
+    await vi.waitFor(() => expect(root.querySelector('dialog')!.textContent).toContain('Restore original project'));
+  } finally {
+    dispose();
+    root.remove();
   }
 });

@@ -1,11 +1,13 @@
 // The owner of the one piece of work that a recording does on a target: a take, a module install, a target test or a
 // restore of the user's project. It is a job on the target, so nothing else goes there meanwhile, and it has its own
-// state: idle, preparing, recording, running, restoring, waiting (for the user), cancelling, done or failed.
+// state: idle, preparing, recording, running, restoring, waiting (for the user), reloading and asking (the same two for
+// the restore that the user starts), cancelling, done or failed. What a state allows is in the two sets below: the
+// restore that follows a test has no cancel.
 import { createSignal } from 'solid-js';
 import { errorText } from '@digi/error-text';
 import type { JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 
-export type Phase = 'preparing' | 'recording' | 'running' | 'restoring' | 'waiting';
+export type Phase = 'preparing' | 'recording' | 'running' | 'restoring' | 'waiting' | 'reloading' | 'asking';
 
 /** Work that goes on. `notice`: what the user is asked to do while it waits. */
 export interface Going {
@@ -22,6 +24,8 @@ export const STATE_TEXT: Record<Exclude<ActivityState['name'], 'idle'>, string> 
   running: 'Running test…',
   restoring: 'Restoring project…',
   waiting: 'Load your project on the device',
+  reloading: 'Restoring project…',
+  asking: 'Load your project on the device',
   cancelling: 'Cancelling…',
   done: 'Finished',
   failed: 'Failed',
@@ -33,7 +37,7 @@ export interface Work {
   signal: AbortSignal;
   /** The user stopped a wait: for a restore of the project. */
   stopped: AbortSignal;
-  say(phase: Exclude<Phase, 'waiting'>): void;
+  say(phase: Exclude<Phase, 'waiting' | 'asking'>): void;
   /** Waits for the user with this request; undefined: the wait is over. */
   ask(notice: string | undefined): void;
 }
@@ -42,7 +46,7 @@ export interface WorkOptions {
   module: string;
   /** The job's name in the status bar and the Log. */
   label: string;
-  phase: Exclude<Phase, 'waiting'>;
+  phase: Exclude<Phase, 'waiting' | 'asking'>;
   /** What closing the app comes to while this work goes on. */
   closeWarning?: string;
   /** Keeps others' MIDI off the target until the returned call. */
@@ -53,17 +57,33 @@ export interface WorkOptions {
 export const goingOn = (state: ActivityState): state is Going =>
   state.name !== 'idle' && state.name !== 'done' && state.name !== 'failed';
 
+/** The states that a cancel ends. */
+const CANCELS: ReadonlySet<ActivityState['name']> = new Set([
+  'preparing',
+  'recording',
+  'running',
+  'reloading',
+  'asking',
+]);
+/** The states that wait for the user to load a project. */
+const WAITS: ReadonlySet<ActivityState['name']> = new Set(['waiting', 'asking']);
+
+export const canCancel = (state: ActivityState) => CANCELS.has(state.name);
+export const waitsForUser = (state: ActivityState) => WAITS.has(state.name);
+
 export function createActivity(jobs: Pick<JobsApp, 'runJob'>, ended: () => void = () => {}) {
   const [state, setState] = createSignal<ActivityState>({ name: 'idle' });
   let held: { cancel: AbortController; stop: AbortController } | undefined;
 
   function cancel() {
     const now = state();
-    if (!held || !goingOn(now) || now.name === 'cancelling') return;
+    if (!held || !goingOn(now) || !canCancel(now)) return;
     setState({ name: 'cancelling', module: now.module });
     held.cancel.abort(new Error('Cancelled.'));
-    // a restore goes on after a cancel of the run; a cancel during the restore ends it
-    if (now.name === 'restoring' || now.name === 'waiting') held.stop.abort();
+  }
+
+  function stopWaiting() {
+    if (waitsForUser(state())) held?.stop.abort();
   }
 
   /**
@@ -74,22 +94,30 @@ export function createActivity(jobs: Pick<JobsApp, 'runJob'>, ended: () => void 
     if (held) return;
     await jobs.runJob(label, { group: 'target', cancel }, async (job) => {
       const own = (held = { cancel: new AbortController(), stop: new AbortController() });
+      /** The restore that the user started: all of it can be cancelled. */
+      const reload = phase === 'reloading';
       setState({ name: phase, module });
-      if (closeWarning) job.warnOnClose?.({ message: closeWarning, stay: 'Keep open' });
+      if (closeWarning) job.warnOnClose?.({ message: closeWarning, stay: 'Keep open', stop: true });
       const release = quiet();
       let failed = true;
+      const enter = (next: ActivityState) => {
+        if (held !== own) return;
+        // the status bar's cancel goes where the state has none
+        if (next.name === 'restoring' || next.name === 'waiting') job.disableCancel?.();
+        setState(next);
+      };
       try {
         await work({
           signal: own.cancel.signal,
           stopped: own.stop.signal,
           say(next) {
             // a cancelled run still restores: that is what it does now
-            if (held === own && (state().name !== 'cancelling' || next === 'restoring'))
-              setState({ name: next, module });
+            if (state().name !== 'cancelling' || next === 'restoring') enter({ name: next, module });
           },
           ask(notice) {
-            if (held !== own) return;
-            setState(notice ? { name: 'waiting', module, notice } : { name: 'restoring', module });
+            if (reload && state().name === 'cancelling') return;
+            const name = notice ? (reload ? 'asking' : 'waiting') : reload ? 'reloading' : 'restoring';
+            enter({ name, module, ...(notice ? { notice } : {}) });
           },
         });
         failed = false;
@@ -113,7 +141,7 @@ export function createActivity(jobs: Pick<JobsApp, 'runJob'>, ended: () => void 
     busy: () => goingOn(state()),
     run,
     cancel,
-    stopWaiting: () => held?.stop.abort(),
+    stopWaiting,
     /** The user saw the end of the work. */
     dismiss() {
       const { name } = state();

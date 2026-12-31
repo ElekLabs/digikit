@@ -96,6 +96,9 @@ test('the DSP recording dialog loads and switches input while the page stays mou
   await p.eval(
     `localStorage.setItem('dsp.targetTest.project', JSON.stringify({ testSlot: -1, device: 'other', originalSlot: 0, slots: [] }))`,
   );
+  // as after a restart of the app in the middle of a run
+  await p.reload();
+  await p.workspaceOpen();
   const dsp = byRole('button', 'DSP', { within: PAGES });
   await p.click(dsp);
   await p.until(`${dsp}?.getAttribute('aria-current') === 'page'`);
@@ -115,7 +118,7 @@ test('the DSP recording dialog loads and switches input while the page stays mou
       if (records.some(fellBack)) window.__seen.push('page fallback');
       // once the panel's data is in, a change keeps it on screen
       if (window.__loaded) {
-        const text = document.querySelector('[aria-label="Target test"]')?.textContent ?? '';
+        const text = document.querySelector('dialog.dsp-record')?.textContent ?? '';
         if (text.includes('Reading your project…') || !text.includes('An earlier run left')) window.__seen.push('panel content');
       }
       for (const record of records) {
@@ -129,7 +132,8 @@ test('the DSP recording dialog loads and switches input while the page stays mou
     select.value = 'acme/send-effect';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  await p.click(byRole('button', 'Record from target…'));
+  // the header names the project that is not loaded, and leads to the offer
+  await p.click(byRole('button', /^Your project .* is not loaded$/));
 
   const restore = byRole('button', /^Restore original project/);
   const panel = `document.querySelector('[aria-label="Target test"]')`;
@@ -145,7 +149,7 @@ test('the DSP recording dialog loads and switches input while the page stays mou
   await until(loaded);
   await p.eval('window.__loaded = true');
   await p.click(restore);
-  await until(`${panel}?.textContent.includes('Did not load your project')`);
+  await until(`document.querySelector('dialog.dsp-record')?.textContent.includes('Did not load your project')`);
   await until(loaded);
   await p.eval('window.__loaded = false');
 

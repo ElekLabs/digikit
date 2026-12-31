@@ -104,7 +104,7 @@ import { underrunRate, type UnderrunReading } from './profile/underrun-rate';
 import type { Instrument } from './layout/dock-layout';
 import DspPage from './dsp-page/DspPage';
 import RecordingStatus from './dsp-page/recording/RecordingStatus';
-import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
+import type { ProjectTarget } from './dsp-page/recording/left-project';
 import type { RecordingTarget } from './dsp-page/recording/recording-target';
 import LogPanel from './log/LogPanel';
 import { AddressLinksContext, type AddressLinks } from './address/address-links';
@@ -438,7 +438,6 @@ export default function WorkbenchShell(
     failures: async (states) => bootFailures(states, await cardRows(app.backend).catch(() => [])),
     shown: windowShown,
   });
-  const journal = keyValueJournal(app.storage);
   // when the selected target takes MIDI: the MIDI Controller plays through it, and an audition holds it while it records
   const targetMidi = createTargetMidi({
     target: app.target,
@@ -471,7 +470,6 @@ export default function WorkbenchShell(
         install: (ids: string[]) => app.backend.install(ids, () => {}),
         addToBootSelection: (paths: string[]) => app.backend.addToBootSelection(paths, () => {}),
       },
-      journal,
       quiet,
     };
     if (binding.target.kind === 'midi') {
@@ -524,6 +522,27 @@ export default function WorkbenchShell(
         }),
     };
   });
+  // What a restore of the user's project needs of the selected target: no audio, so it is there when a recording is not.
+  const projectTarget = createMemo<ProjectTarget | undefined>(() => {
+    if (app.target.switching() || targetBusy() || app.target.libraryOnly()) return;
+    const binding = selected();
+    if (binding.target.kind === 'none') return;
+    if (binding.target.kind === 'emulator') {
+      emulatorGeneration();
+      if (!emulatorLoaded() || paused() || emulatorBusy()) return;
+    }
+    return { binding, quiet };
+  });
+  createEffect(() => {
+    const held = projectTarget();
+    untrack(() => recording.project.watch(held));
+  });
+  // a project that the user loads on the device takes the notice away
+  const leftProjectCheck = window.setInterval(
+    () => recording.project.record() && void recording.project.check(),
+    10_000,
+  );
+  onCleanup(() => window.clearInterval(leftProjectCheck));
   const connectionState = createMemo(() => app.connection.connection().state);
   const symbolSource = () =>
     app.target.switching() || busy('target') || (isEmulator() && !emulatorLoaded()) ? undefined : selected();
@@ -1002,7 +1021,7 @@ export default function WorkbenchShell(
         router={router}
         status={
           // the DSP page's own header shows it there
-          <Show when={page() !== 'dsp' && recording.state().name !== 'idle'}>
+          <Show when={page() !== 'dsp' && recording.headline()}>
             <RecordingStatus
               recording={recording}
               show={() => {

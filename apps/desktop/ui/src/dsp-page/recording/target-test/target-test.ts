@@ -10,19 +10,17 @@ import {
   parseTargetScenario,
   TARGET_SCRIPT_LIMIT,
 } from '@digi/workbench-core/audition/target-scenario.ts';
-import { currentProject, restorePendingProject } from '@digi/workbench-core/audition/test-project.ts';
-import { projectLabel } from '@digi/workbench-core/audition/project-panel.ts';
+import { currentProject } from '@digi/workbench-core/audition/test-project.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { Activity, Work, WorkOptions } from '../activity';
+import { CLOSE_WARNING, notLoadedText, type LeftProject } from '../left-project';
 import { captureSource, type RecordingTarget } from '../recording-target';
 
 export type TargetReport = Awaited<ReturnType<typeof runEffectTargetTest>>;
 export type StepResult = TargetReport['steps'][number];
 type Script = { name: string; text: string };
-
-const CLOSE_WARNING = 'A target test runs. Your project is not loaded again yet.';
 
 /** The keys a test plays on a device. */
 const controls = (device: string) => {
@@ -41,7 +39,12 @@ const withoutPcm = (take: EffectTake | undefined) => {
   return { ...metadata, frames: pcm.byteLength / 8 };
 };
 
-export function createTargetTest(activity: Activity, target: () => RecordingTarget, module: string) {
+export function createTargetTest(
+  activity: Activity,
+  project: LeftProject,
+  target: () => RecordingTarget,
+  module: string,
+) {
   const [reading, setReading] = createSignal(false);
   const [error, setError] = createSignal('');
   const [selected, setSelected] = createSignal('0');
@@ -60,7 +63,6 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
       return { scripts: [], error: `Scripts did not list. ${errorText(cause)}` };
     }
   });
-  const [pending, { refetch: recheckPending }] = createResource(() => target().journal.read());
   // The original project is the one the device has loaded: shown with its name, never typed.
   const [original, { refetch: recheckOriginal }] = createResource(async () => {
     try {
@@ -88,7 +90,6 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
   /** Reads again what the test read of the target. */
   function recheck() {
     void recheckSetup();
-    void recheckPending();
     void recheckOriginal();
   }
 
@@ -123,13 +124,12 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
     setupReady() &&
     !setup.loading &&
     !original.loading &&
-    pending.state === 'ready' &&
     !locked() &&
     !!scenario()?.parsed &&
     slotValid() &&
     saveable() &&
     saved() &&
-    !settled(pending);
+    !project.record();
 
   function select(script: string) {
     batch(() => {
@@ -157,11 +157,9 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
   }
 
   /** What to do about the project that the journal still holds; undefined: the user's project is loaded. */
-  async function projectLeft(held: RecordingTarget) {
-    const left = await held.journal.read();
-    if (!left) return;
-    const name = left.slots.find((entry) => entry.slot === left.originalSlot)?.name;
-    return `Did not load your project (${projectLabel(left.originalSlot, name)}). Load it on the device.`;
+  async function projectLeft() {
+    const left = await project.journal.read();
+    return left && notLoadedText(left);
   }
 
   /** One piece of work on the target; `what` starts the message of a failure. */
@@ -211,7 +209,7 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
           publish: publishRun && { port: publishRun, onArtifacts: setArtifacts },
           project: {
             plan: { keep: keeping, testSlot: testSlotChosen, saveApproved: true, projectCarrier },
-            journal: held.journal,
+            journal: project.journal,
             onNotice: work.ask,
             onPhase: work.say,
             cancelRestore: work.stopped,
@@ -223,12 +221,12 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
         });
         setReport(result);
       } catch (cause) {
-        const left = await projectLeft(held);
+        const left = await projectLeft();
         if (left) throw new Error(`${left} ${errorText(cause)}`, { cause });
         if (!work.signal.aborted) throw cause;
         return;
       }
-      const left = await projectLeft(held);
+      const left = await projectLeft();
       if (left) throw new Error(left);
     });
   }
@@ -243,24 +241,6 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
         await provision(port, [...plan.ids, module], plan.needed, signal);
       } catch (cause) {
         if (!signal.aborted) throw cause;
-      }
-    });
-  }
-
-  /** Loads the original project that an earlier run left. */
-  async function restore() {
-    if (locked()) return;
-    const held = target();
-    const job = { label: 'Restore project', phase: 'restoring' as const, closeWarning: CLOSE_WARNING };
-    await working(job, '', async (work) => {
-      try {
-        await restorePendingProject(await held.binding.session(), registry, held.journal, {
-          signal: AbortSignal.any([work.signal, work.stopped]),
-          onNotice: work.ask,
-        });
-      } catch (cause) {
-        const left = await projectLeft(held);
-        throw left ? new Error(`${left} ${errorText(cause)}`, { cause }) : cause;
       }
     });
   }
@@ -305,9 +285,6 @@ export function createTargetTest(activity: Activity, target: () => RecordingTarg
     /** The device's modules are being read again. */
     rereadingSetup: () => setup.loading,
     install,
-    pending: () => settled(pending),
-    rereadingPending: () => pending.loading,
-    restore,
     recheck,
     original: () => settled(original),
     readingOriginal: () => original.state === 'pending',

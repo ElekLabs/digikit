@@ -34,7 +34,7 @@ export default function TitleRow(props: {
       </Show>
       <span class="dsp-space" />
       <Show
-        when={props.recording?.state().name !== 'idle' && props.recording}
+        when={props.recording?.headline() ? props.recording : undefined}
         fallback={
           <Show when={props.record}>
             {(record) => (

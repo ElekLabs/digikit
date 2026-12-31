@@ -2,7 +2,6 @@
 import type { Clock } from '@digi/dk-session';
 import type { ProvisionPort } from '@digi/workbench-core/audition/provision.ts';
 import type { CaptureHost, CaptureSource } from '@digi/workbench-core/audition/capture.ts';
-import type { TestProjectJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { FsHost } from '@digi/workbench-core/host/host.ts';
 import type { CheckTakes, TargetRunPublisher } from '@digi/workbench-core/host/target-fixture.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -23,8 +22,6 @@ export interface RecordingTarget {
   provision?: ProvisionPort;
   /** Opens a finished run's report folder (by its name) in the file manager. */
   openRunFolder?(run: string): Promise<void>;
-  /** Where the target test records the project it will restore. */
-  journal: TestProjectJournal;
   /** Keeps others' MIDI off the target until the returned call: it would sound in what is recorded. `failed`: the work did not finish. */
   quiet(): (failed?: boolean) => void;
 }

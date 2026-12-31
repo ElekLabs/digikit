@@ -2,14 +2,21 @@
 import { createSignal } from 'solid-js';
 import type { Speaker } from '@digi/workbench-core/ui/dsp-report/speaker.ts';
 import type { Activity } from './activity';
+import type { LeftProject } from './left-project';
 import type { RecordingTarget } from './recording-target';
 import { createTakes } from './takes';
 import { createTargetTest } from './target-test/target-test';
 
-export function createRecordingSession(activity: Activity, speaker: Speaker, initial: RecordingTarget, module: string) {
+export function createRecordingSession(
+  activity: Activity,
+  speaker: Speaker,
+  project: LeftProject,
+  initial: RecordingTarget,
+  module: string,
+) {
   const [target, setTarget] = createSignal(initial);
   const takes = createTakes(activity, target, module);
-  const test = createTargetTest(activity, target, module);
+  const test = createTargetTest(activity, project, target, module);
   return {
     module,
     speaker,
