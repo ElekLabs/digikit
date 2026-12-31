@@ -536,6 +536,13 @@ fn modules_with_the_flag_lists_the_running_services_after_the_modules() {
             "the file hash"
         );
         assert_eq!(rec[61], 0, "no sections");
+        // a request for no record that asks for the package's identity: the header, then the identity of this build
+        let asked = ask(&[255, 4]);
+        assert_eq!((asked[16], asked[17]), (1, 0), "no record on the page");
+        assert_eq!(
+            u32::from_be_bytes(asked[18..22].try_into().unwrap()),
+            dkrt_sdk::RUNTIME_VERSION
+        );
         let from = ask(&[dkheader::SERVICE_RECORD_BASE as u8, 1]);
         assert_eq!(
             (from[16], from[17]),

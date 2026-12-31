@@ -215,7 +215,7 @@ pub unsafe extern "C" fn pk_free(p: *mut u8, n: usize) {
 /// Apply. 0 on success (read `pk_out_*` and `pk_plan_*`), 1 on failure (read `pk_err_*`).
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_apply(
     fw: *const u8,
@@ -236,20 +236,71 @@ pub unsafe extern "C" fn pk_apply(
     set(apply_bundle(fw, bundle, &ids))
 }
 
-/// System package installation actions as JSON in `pk_plan_*`, or a refusal in `pk_err_*`.
+/// The flash advice of a system package for a core, from five ranges: the device's short name, the package's flash facts, the name of the
+/// core, what it was built from and the id of its image (each of the last four empty: none).
+///
+/// # Safety
+/// The five ranges must be readable.
+unsafe fn advice(
+    device: (*const u8, usize),
+    facts: (*const u8, usize),
+    name: (*const u8, usize),
+    built: (*const u8, usize),
+    image: (*const u8, usize),
+) -> Result<crate::syspkg::FlashAdvice> {
+    let text = |(ptr, len): (*const u8, usize)| {
+        core::str::from_utf8(unsafe { core::slice::from_raw_parts(ptr, len) })
+            .map_err(|e| err!("system package facts: {e}"))
+    };
+    let core = crate::syspkg::Core {
+        image: Some(text(image)?).filter(|i| !i.is_empty()),
+        name: Some(text(name)?).filter(|n| !n.is_empty()),
+        built: Some(text(built)?).filter(|b| !b.is_empty()),
+    };
+    let facts = Some(text(facts)?).filter(|f| !f.is_empty());
+    crate::syspkg::flash_advice(core, facts, text(device)?)
+}
+
+/// The planner's `Answer` as JSON in `pk_plan_*`, or a refusal in `pk_err_*`. `name` and `built` are of the core's identity record, `image`
+/// the id of the flashed image.
+///
+/// # Safety
+/// The five ranges must be readable.
 #[unsafe(no_mangle)]
-pub extern "C" fn pk_system_package_plan(
+pub unsafe extern "C" fn pk_system_package_plan(
     repair: i32,
     module_support: i32,
     verified_package_on_card: i32,
+    device: *const u8,
+    device_len: usize,
+    facts: *const u8,
+    facts_len: usize,
+    name: *const u8,
+    name_len: usize,
+    built: *const u8,
+    built_len: usize,
+    image: *const u8,
+    image_len: usize,
 ) -> i32 {
-    set(crate::syspkg::install_plan(
-        repair != 0,
-        module_support != 0,
-        verified_package_on_card != 0,
-    )
-    .map_err(|e| err!("{e}"))
-    .and_then(|actions| Ok((vec![], serde_json::to_string(actions)?))))
+    set(unsafe {
+        advice(
+            (device, device_len),
+            (facts, facts_len),
+            (name, name_len),
+            (built, built_len),
+            (image, image_len),
+        )
+    }
+    .and_then(|flash| {
+        crate::syspkg::answer(crate::syspkg::install_plan(
+            flash,
+            repair != 0,
+            module_support != 0,
+            verified_package_on_card != 0,
+        ))
+        .map_err(|e| err!("{e}"))
+    })
+    .and_then(|answer| Ok((vec![], serde_json::to_string(&answer)?))))
 }
 
 /// Identify an image; the JSON is in `pk_plan_*`.
@@ -424,7 +475,7 @@ pub unsafe extern "C" fn pk_verify(
 /// `device`); `restore` is 0 or 1.
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_prepare(
     stock: *const u8,
@@ -507,7 +558,7 @@ pub unsafe extern "C" fn pk_cf_object(
 /// Pack a module of the bundle as a `.dkm`: the file is in `pk_out_*`, its address map (JSON) in `pk_plan_*`.
 ///
 /// # Safety
-/// The three ranges must be readable.
+/// The four ranges must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pk_pack(
     bundle: *const u8,

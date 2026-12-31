@@ -64,7 +64,7 @@ export interface CardUpdateInput {
   deps: InstallDeps;
   reader: HeaderReader;
   /** What the card files must fit: the runtime version and service ABI of the package that is brought, never those of the runtime that is up. */
-  target: RuntimeIdentity;
+  target: RuntimeIdentity & { version: number };
 }
 
 const newer = (a: string, b: string): boolean => a.localeCompare(b, undefined, { numeric: true }) > 0;

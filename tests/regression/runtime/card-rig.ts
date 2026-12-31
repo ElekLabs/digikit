@@ -88,9 +88,11 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
 
   // rigPlan decides: a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
   const rt = runtimeRig(device, scope, {
-    image: o.plain
-      ? { kind: 'plain', symbols, roots: o.roots, exec: o.patchExec }
-      : { kind: 'listed', roots: o.roots, symbols, exec: o.patchExec },
+    image: o.oldestCore
+      ? { kind: 'oldest-core', symbols }
+      : o.plain
+        ? { kind: 'plain', symbols, roots: o.roots, exec: o.patchExec }
+        : { kind: 'listed', roots: o.roots, symbols, exec: o.patchExec },
     dsp: o.dsp,
     cards: { initial: o.initial },
     safety: {

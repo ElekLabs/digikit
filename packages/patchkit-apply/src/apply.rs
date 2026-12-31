@@ -225,7 +225,7 @@ pub struct Applied {
     pub image_id: Option<[u8; 8]>,
 }
 
-fn anchor_value(a: &Anchor) -> u64 {
+pub(crate) fn anchor_value(a: &Anchor) -> u64 {
     if a.cpu == SHARC && a.kind == "code" {
         a.pm.unwrap_or(a.addr)
     } else {
@@ -707,6 +707,8 @@ pub struct Options {
     /// Refuse a container over the port's `container_max`. The limit protects the OS-upgrade flash path (the receiver
     /// copies the image into a RAM stage without a size check); an image that is only booted in the emulator turns it off.
     pub flash_cap: bool,
+    /// Write the name of the release's core into the identity record (`core_name`); off only while that name is computed.
+    pub core_name: bool,
 }
 
 impl Default for Options {
@@ -714,6 +716,7 @@ impl Default for Options {
         Options {
             record: true,
             flash_cap: true,
+            core_name: true,
         }
     }
 }
@@ -2068,9 +2071,29 @@ pub fn apply_with(
                 ext.insert(sy.name.clone(), 0);
             }
         }
-        let l = link::link(&p.dko, p.base, &ext)?;
+        let mut l = link::link(&p.dko, p.base, &ext)?;
         for (k, v) in &l.symbols {
             all_symbols.insert(format!("{}:{k}", p.owner), *v);
+        }
+        if let Some(at) = l.symbols.get(crate::core_name::IDENTITY)
+            && opts.core_name
+            && p.cpu == CF
+        {
+            let info = crate::devdata::by_short(&dev)
+                .ok_or_else(|| err!("the core's identity: {dev} has no device file"))?;
+            let record = (*at - p.base) as usize;
+            let name = crate::core_name::of(fw_bytes, reg, lib)?;
+            let built = patchkit_module::built_from::of(lib, reg, info)?;
+            for (offset, value) in [
+                (crate::core_name::NAME_AT, name),
+                (crate::core_name::BUILT_AT, built),
+            ] {
+                let at = record + offset;
+                l.image
+                    .get_mut(at..at + value.len())
+                    .ok_or_else(|| err!("{}: the identity record is too small", p.owner))?
+                    .copy_from_slice(&value);
+            }
         }
         if p.cpu == CF {
             addr_entries.extend(crate::addrmap::text_entries(&p.dko, &l, None));

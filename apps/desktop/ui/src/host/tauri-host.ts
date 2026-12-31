@@ -323,7 +323,7 @@ export function createTauriHost(build: { reportPage?: () => Promise<string> } = 
         }),
       save: (bytes, name) => invoke('firmware_save', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
       systemPackage: () => invoke('system_package'),
-      systemPackagePlan: (input) => invoke('system_package_plan', { ...input }),
+      systemPackagePlan: (input) => invoke('system_package_plan', { input }),
       identity: (path) => invoke('firmware_identity', { path }),
       patchkitWasm: () => invoke('patchkit_wasm'),
       dkprofWasm: () => invoke('dkprof_wasm'),

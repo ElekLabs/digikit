@@ -6,7 +6,7 @@ import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import type { SamplesSlot, TransferEnv, TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { bumpCardRefresh } from './card/card-state';
-import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
+import { hostSystemPackage } from '@digi/workbench-core/runtime/host-system-package.ts';
 import { portAddressesOf } from './target/usb-port-data';
 import type { FlashStatus } from './firmware/emulator-flash';
 import { hostWasmSource } from './desktop-wasm';
@@ -55,7 +55,9 @@ export function createDesktopEnv(
   samples: SamplesSlot,
   reloadWithRuntime: () => void,
   modules: ModuleBuildDeps,
+  /** Where the copy of an old system package lies, for the way back. */
 ): TransferEnv {
+  const systemPackage = hostSystemPackage(host.firmware);
   const emulatorCall = <T>(method: string, params?: Record<string, unknown>) => host.rpc.call<T>(method, params ?? {});
   /** The bulk opener of the connected emulator's firmware: its USB port table addresses come from that firmware's port file. */
   const emulatorBulk: Pick<BulkOpener, 'candidates' | 'open'> = {
@@ -165,7 +167,7 @@ export function createDesktopEnv(
     extras: {
       samples,
       reloadWithRuntime,
-      systemPackage: hostSystemPackage(host.firmware),
+      ...(systemPackage && { systemUpdate: { package: systemPackage } }),
       onJobEnd() {
         // the card-folder strip reads the folder now and again after the emulator's quiet period (the folder follows the card about 2 s later)
         bumpCardRefresh();

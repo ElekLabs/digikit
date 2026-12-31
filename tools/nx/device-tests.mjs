@@ -97,6 +97,7 @@ export const deviceParts = (
     }
     if (Object.keys(rec.aliases ?? {}).length) dependsOn.push('pack-aliases');
     if (rec.plusdrive) dependsOn.push('plusdrive-format:cli');
+    if (rec.oldestCoreImage) dependsOn.push('workspace:oldest-core-image');
     if (rec.dksampleWasm) dependsOn.push('dksample:wasm');
     if (rec.dkprofWasm) dependsOn.push('dkprof:wasm');
   }

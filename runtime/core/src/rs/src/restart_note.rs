@@ -133,7 +133,7 @@ impl Settled {
                 self.outcome as u32,
                 self.reason | if cleared { 0 } else { NOT_CLEARED },
                 self.seq,
-                RUNTIME_VERSION,
+                crate::build_identity::version(),
                 self.rsr.map_or(u32::MAX, |r| r as u32),
             ],
         );

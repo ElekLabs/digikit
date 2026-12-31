@@ -238,7 +238,7 @@ export default function TransferPage(props: {
 
       <Switch>
         <Match when={activeMode() === 'modules'}>
-          <ModulesMode ctx={ctx} pages={props.pages} />
+          <ModulesMode ctx={ctx} pages={props.pages} onFlash={props.onFlash} />
         </Match>
         <Match when={activeMode() === 'samples' && samples()}>
           {(slot) => <Dynamic component={slot().Mode} ctx={ctx} />}

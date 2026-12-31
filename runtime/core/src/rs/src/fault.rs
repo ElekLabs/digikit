@@ -248,7 +248,7 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
         write_volatile(r.add(W_HSITE), dkrt_sdk::fault::SITE_RUNNING);
     }
     write_volatile(r.add(W_HKIND), dkrt_sdk::fault::KIND_CPU);
-    write_volatile(r.add(W_HRT), RUNTIME_VERSION);
+    write_volatile(r.add(W_HRT), crate::build_identity::version());
     seal(true);
     loop {}
 }
@@ -362,7 +362,7 @@ unsafe fn begin(kind: u32) {
     write_volatile(r.add(W_MODULE), u32::MAX);
     write_tail(r);
     write_volatile(r.add(W_HKIND), kind);
-    write_volatile(r.add(W_HRT), RUNTIME_VERSION);
+    write_volatile(r.add(W_HRT), crate::build_identity::version());
 }
 
 /// The name a panic record carries (what ABOUT shows after `IN`).

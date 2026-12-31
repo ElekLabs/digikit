@@ -126,7 +126,7 @@ pub fn run(root: &Path, source: &LibrarySource, rest: &[String]) -> Result<()> {
     let package_out = flag(rest, "--package-out");
     let package = package_object
         .filter(|_| !dry || save.is_some() || package_out.is_some())
-        .map(|object| syspkg::build_from_runtime_object(root, &object))
+        .map(|object| syspkg::build_from_runtime_object(root, &object)?.with_facts(root))
         .transpose()?;
     if let Some(f) = save {
         let output = Path::new(&f);

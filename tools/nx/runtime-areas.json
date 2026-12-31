@@ -107,7 +107,7 @@
     },
     "services": {
       "globs": [
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,package_identity,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
         "runtime/core/src/rs/src/package/{handlers,provider_rows,core_api,host_dir,module_scope}/**",
         "runtime/core/src/rs/src/package/bindings/**",
         "runtime/core/src/rs/src/package/declarations/**",
@@ -264,7 +264,7 @@
     },
     "resident": {
       "globs": [
-        "runtime/core/src/rs/src/{api,state,stock_kit,lib,resident,resident_query,hash32}.rs",
+        "runtime/core/src/rs/src/{api,state,stock_kit,lib,resident,resident_query,hash32,build_identity}.rs",
         "runtime/core/src/rs/src/resident/**",
         "runtime/core/src/rs/src/package/{mod,resident}.rs",
         "runtime/core/src/rs/src/package/resident/**",

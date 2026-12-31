@@ -54,3 +54,9 @@ fn a_page_starts_at_a_wire_index() {
     assert!(!old.on_page(PROVIDER_BASE) && old.on_page(PROVIDER_BASE + 1));
     assert!(!old.on_page(3), "a module before the start");
 }
+
+#[test]
+fn only_bit_2_asks_for_the_package_identity() {
+    assert!(ModulesRequest::parse(&[255, 4]).unwrap().has_identity());
+    assert!(!ModulesRequest::parse(&[0, 3]).unwrap().has_identity());
+}

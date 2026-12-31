@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 fn route(c: &Chunk) -> Result<String> {
     let file = match c.top() {
         "runtime" | "declaration_tables" => "version.toml".to_string(),
-        "load" | "format" | "spans" => "runtime.toml".to_string(),
+        "load" | "format" | "spans" | "flash" => "runtime.toml".to_string(),
         "service" | "core_table" | "core_pool" => "services.toml".to_string(),
         "keys" | "limits" | "settings" | "records" | "log" | "machine" | "fx" | "sample"
         | "page" | "dsp" => format!("{}.toml", c.top()),

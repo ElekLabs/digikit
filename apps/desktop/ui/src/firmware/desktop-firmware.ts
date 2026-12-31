@@ -10,7 +10,7 @@ import { createDesktopDefaultModules } from '../modules/default-modules';
 import { hostWasmSource } from '../desktop-wasm';
 import { flashEntry } from '../log/log-core';
 import type { LogWriter } from '../log/log';
-import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
+import { hostSystemPackage } from '@digi/workbench-core/runtime/host-system-package.ts';
 import { createEmulatorFlash } from './emulator-flash';
 import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';

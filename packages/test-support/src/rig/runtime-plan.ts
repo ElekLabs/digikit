@@ -14,6 +14,7 @@ import { rigPlan } from '../emulator/devices.ts';
 import { patchSetOf } from './declared-patch-sets.ts';
 import { hasRootSet, rootSets } from './image-roots.ts';
 import { patchkitCovered } from './patchkit-exec.ts';
+import { requireDeclared } from './declared-artifacts.ts';
 
 export interface RuntimePlan {
   base: { device: string; version: string; syx_sha256: string };
@@ -166,23 +167,21 @@ export function builtRoots(device: string, id: string): string[] {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as string[];
 }
 
-/** The copy of the image, plan and address map made ahead for list `id`: no patchkit runs. A missing file fails. */
-const copyListed =
-  (device: string, id: string): PatchExec =>
+/** The copy of the image, plan and address map made ahead at `from`.{syx,plan.json,addrmap.json}: no patchkit runs. A missing file fails. */
+const copyMade =
+  (from: string, target_: string, note: string): PatchExec =>
   async (args) => {
     const at = (flag: string) => args[args.indexOf(flag) + 1]!;
-    const from = listedBase(device, id);
-    const planFile = at('--plan');
     const copies: [string, string][] = [
       [`${from}.syx`, at('-o')],
-      [`${from}.plan.json`, planFile],
+      [`${from}.plan.json`, at('--plan')],
       [`${from}.addrmap.json`, at('--addrmap')],
     ];
     for (const [source, target] of copies) {
-      if (!fs.existsSync(source)) throw new Error(`missing ${source}: run nx run patchkit:device-images`);
+      if (!fs.existsSync(source)) throw new Error(`missing ${source}: run nx run ${target_}`);
       fs.copyFileSync(source, target);
     }
-    return { stdout: `listed roots ${id}: copied from ${from}.*`, stderr: '' };
+    return { stdout: `${note}: copied from ${from}.*`, stderr: '' };
   };
 
 /**
@@ -198,8 +197,27 @@ export function prepareRuntimePlanListedOffline(
 ): Promise<PreparedRuntimePlan> {
   const id = listedRoots(options.device, selection.modules);
   // the plan is checked against the roots the device got, not the requested list (a device without a DSP has no port for some roots)
-  return prepareOfflineWith(copyListed(options.device, id), options, directory, artifacts, symbols, {
+  const copy = copyMade(listedBase(options.device, id), 'patchkit:device-images', `listed roots ${id}`);
+  return prepareOfflineWith(copy, options, directory, artifacts, symbols, {
     modules: builtRoots(options.device, id),
+  });
+}
+
+/** The oldest core image of the device: its record declares `oldestCoreImage`. The plan is the old core's own, so its modules are what it names. */
+export function prepareRuntimePlanOldestCore(
+  options: Pick<SessionOptions, 'device' | 'firmware' | 'runtime'>,
+  directory: string,
+  artifacts: string,
+  symbols: string[],
+): Promise<PreparedRuntimePlan> {
+  requireDeclared('oldest-core');
+  const from = path.join(repoRoot(), 'dist/bytes/oldest-core', options.device);
+  const planFile = `${from}.plan.json`;
+  if (!fs.existsSync(planFile)) throw new Error(`missing ${planFile}: run nx run workspace:oldest-core-image`);
+  const made = JSON.parse(fs.readFileSync(planFile, 'utf8')) as RuntimePlan;
+  const copy = copyMade(from, 'workspace:oldest-core-image', 'oldest core');
+  return prepareOfflineWith(copy, options, directory, artifacts, symbols, {
+    modules: made.modules.map((module) => module.split('@', 1)[0]!),
   });
 }
 

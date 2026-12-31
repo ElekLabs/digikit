@@ -5,7 +5,7 @@ import type { RigImageRequest } from './rig-options.ts';
 
 /** Where a rig's image comes from, with the device rule applied. */
 export interface ResolvedImage {
-  source: 'listed' | 'patchExec' | 'daemon';
+  source: 'listed' | 'patchExec' | 'daemon' | 'oldest-core';
   /** `listed`: the roots of image-roots.json (undefined: the emulator patch set, copied from the image made ahead). */
   roots?: string[];
   /** `patchExec`: the runner that builds the image. */
@@ -34,6 +34,7 @@ export function resolveImage(
   const symbols = [...new Set([...(hasRuntime && requested.kind !== 'daemon' ? RUNTIME_SYMBOLS : []), ...own])];
   // the daemon patches stock itself: there is no image to build or copy, whatever the device
   if (requested.kind === 'daemon') return { source: 'daemon', patchSet: plan.patchSet, symbols, hasRuntime };
+  if (requested.kind === 'oldest-core') return { source: 'oldest-core', symbols, hasRuntime };
   if (plan.image === 'patchExec' || requested.kind === 'patchExec')
     return {
       source: 'patchExec',
