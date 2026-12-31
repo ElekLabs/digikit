@@ -1234,6 +1234,7 @@ fn pack_inner(
             module_exports: o.service.is_none() && !exports.is_empty(),
             module_identity: o.identity.is_some(),
             module_bindings: !shortcuts.bindings().is_empty(),
+            action_numbers: shortcuts.actions().iter().any(|a| a.count() != 0),
             large_arena,
             menu_row: menu_row.is_some(),
         }

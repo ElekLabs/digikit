@@ -9,7 +9,7 @@ built yet. The page is the grid of 16. Screens: the stories of `modules/tool/dig
 
 ```text
    shortcuts, MIDI mappings, Workbench, scripts
-                     |  actions of the module (set snapshot 1 to 16); MORPH later: a parameter
+                     |  one numbered action of the module (snapshot 1 to 16); MORPH later: a parameter
           digikit/snapshots  (module: snapshots, EDIT, way back)
                      |  dk_param_id + track: next, info, get, set
              parameter directory (system package)
@@ -43,8 +43,8 @@ there are, what a knob is called, its range, and the firmware's row for it on a 
 ## The module: `modules/tool/digikit/snapshots`
 
 Owners: `snapshot` (one: its knobs), `knob_list`, `snapshot_store` (project settings), `way_back`, `recall` (pure: what a key press writes, and the new way back),
-`edit`, then pages and drawing without decisions. The runtime calls sit behind one table that a host test replaces. Actions "snapshot 1" to "snapshot 16" call the
-same path as the keys.
+`edit`, then pages and drawing without decisions. The runtime calls sit behind one table that a host test replaces. The action "snapshot" calls the same
+path as the keys.
 
 - **A turned knob wins.** Off restores only knobs that still hold the value we wrote. Another snapshot puts the first off and itself on in one pass; a shared knob
   is written once.
@@ -59,6 +59,19 @@ same path as the keys.
   frees them then. EDIT is refused in live recording.
 - A lock plays on its step; an LFO moves around the new value. We record nothing.
 
+## One numbered action
+
+"Snapshot 1 to 16" is one action with 16 numbers, not 16 actions: a module has at most 16 actions, all modules together 32, and 16 key bindings. `count` of
+`dk_action_def` (in the place of `reserved_a`) says how many numbers there are: 0 or 1 is a plain action, `n` gives the numbers 0 to `n - 1` in `index` of `on`
+and `off`. One binding, YES + the key group TRIG, serves all of them.
+
+- The packer refuses a key group with more keys than the action has numbers. The package's `fire` refuses a number outside (`DK_E_RANGE`), so a key group that
+  the user chose, or a later source, cannot reach the module with another number.
+- A module with a numbered action needs runtime 0.21.9: an older runtime reads the word as reserved and would refuse the module with `E_FORMAT`.
+- Later, MIDI MAPPINGS shows "SNAPSHOT 1" to "SNAPSHOT 16" as targets (after PR #1674). It needs: `count` in the rows of `CoreApi::actions` (`ActionRow`), so the
+  list can show one line for each number; the number in the track bits of the mapping's target byte, which are 0 for an action today (5 bits: 32 numbers); and
+  the midi service firing the action with that number as `index`. A mapping saved today reads as number 0, the first one.
+
 ## EDIT takes YES and NO: a mode of the module (to build)
 
 The EDIT line is drawn over the firmware's page, and a view over that page gets no keys. So `services/shortcuts`, which sees each key before the firmware, gets a
@@ -71,7 +84,6 @@ begins and ends the mode.
   and every module page keep YES and NO.
 - YES saves at its release, and only if no TRIG was pressed while it was down; a snapshot's action is refused while EDIT is on. So YES + TRIG saves nothing.
 - A list of actions shows a mode's action as it shows a page's: it acts only in one place.
-- Open: the 16 snapshot actions and the two of EDIT are 18, and a module has at most 16.
 
 Follow-up: LEARN's own handling of NO can move to such a mode.
 

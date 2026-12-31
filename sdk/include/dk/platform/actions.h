@@ -17,6 +17,8 @@
  *
  * The keys of an action are in <dk/platform/bindings.h>. A module with actions but no key bindings needs no other module.
  * Each action is a trigger. A value is a parameter, not an action.
+ * For a set of the same thing, such as sixteen slots, declare one numbered action: set `count`. One key binding on a key group operates all the numbers, and a
+ * number that is not there is refused.
  * The callbacks run in the UI task. They must be short and must not wait.
  *
  * A page action: set `scope` to the `id` of a view of your module (`dk_ui_view_desc.id`). Use one constant for both, so that the names always agree.
@@ -38,7 +40,7 @@ _Static_assert(DK_ACTION_TRIGGER == DK_ACTION_KIND_TRIGGER, "action kind trigger
 
 /** Runs a trigger action, at the press or at the release.
     @param arg the `arg` of the action
-    @param index 0 for one key, or the position of the key in its key group, from 0 */
+    @param index 0 for one key, or the position of the key in its key group, from 0. For a numbered action, the number */
 typedef void dk_action_trigger_fn(void *arg, uint32_t index);
 
 /** One action of a module. */
@@ -46,9 +48,10 @@ typedef struct dk_action_def {
     uint32_t size; /**< `sizeof(dk_action_def)` */
     const char *
         id; /**< the name: lower-case letters, digits, "-" and "_", different for each action of the module */
-    const char *label;         /**< the text that a list shows, 1 to 23 printable characters */
-    uint32_t kind;             /**< DK_ACTION_TRIGGER */
-    uint32_t reserved_a;       /**< 0 */
+    const char *label; /**< the text that a list shows, 1 to 23 printable characters */
+    uint32_t kind;     /**< DK_ACTION_TRIGGER */
+    uint32_t
+        count; /**< 0 or 1: a plain action. n: the action has the numbers 0 to n - 1, and `index` is the number. A key group of the action has at most n keys. Since runtime 0.21.9 */
     uint32_t reserved_b;       /**< 0 */
     dk_action_trigger_fn *on;  /**< runs at the press */
     dk_action_trigger_fn *off; /**< runs at the release, or NULL */
@@ -65,8 +68,7 @@ _Static_assert(offsetof(dk_action_def, size) == 0, "dk_action_def.size");
 _Static_assert(offsetof(dk_action_def, id) == DK_ACTION_DEF_ID, "dk_action_def.id");
 _Static_assert(offsetof(dk_action_def, label) == DK_ACTION_DEF_LABEL, "dk_action_def.label");
 _Static_assert(offsetof(dk_action_def, kind) == DK_ACTION_DEF_KIND, "dk_action_def.kind");
-_Static_assert(offsetof(dk_action_def, reserved_a) == DK_ACTION_DEF_RESERVED_A,
-               "dk_action_def.reserved_a");
+_Static_assert(offsetof(dk_action_def, count) == DK_ACTION_DEF_COUNT, "dk_action_def.count");
 _Static_assert(offsetof(dk_action_def, reserved_b) == DK_ACTION_DEF_RESERVED_B,
                "dk_action_def.reserved_b");
 _Static_assert(offsetof(dk_action_def, on) == DK_ACTION_DEF_ON, "dk_action_def.on");

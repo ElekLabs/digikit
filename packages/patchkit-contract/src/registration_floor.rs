@@ -3,7 +3,7 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    command_part_runtime, declaration_tables_runtime, declaration_tables_services,
+    action_numbers_runtime, command_part_runtime, declaration_tables_runtime, declaration_tables_services,
     device_knobs_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime,
     module_menu_row_runtime, parameters_part_runtime, processor_part_runtime,
     resident_query_runtime, service_registration_runtime,
@@ -37,6 +37,8 @@ pub struct RegistrationFloor {
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
     pub module_identity: bool,
+    /// The file is a content module with a numbered action: an older runtime refuses the word as a reserved field.
+    pub action_numbers: bool,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
     /// The file is a content module with declaration tables: an older runtime would load it and read none of them.
@@ -103,6 +105,11 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let numbers = if self.action_numbers {
+            action_numbers_runtime()
+        } else {
+            0
+        };
         let tables = if self.declaration_tables {
             declaration_tables_runtime()
         } else {
@@ -128,6 +135,7 @@ impl RegistrationFloor {
             .max(knobs)
             .max(exports)
             .max(bindings)
+            .max(numbers)
     }
 }
 

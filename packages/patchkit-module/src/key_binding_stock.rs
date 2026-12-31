@@ -19,6 +19,8 @@ pub struct BindingKeys {
     name: String,
     hold: u16,
     press: u16,
+    /// The `count` of the action the binding names: above 1, the action has that many numbers.
+    numbers: u32,
 }
 
 impl BindingKeys {
@@ -27,6 +29,15 @@ impl BindingKeys {
             name: name.into(),
             hold,
             press,
+            numbers: 0,
+        }
+    }
+
+    /// The same binding of an action with `count` numbers.
+    pub fn numbered(self, count: u32) -> BindingKeys {
+        BindingKeys {
+            numbers: count,
+            ..self
         }
     }
 
@@ -51,12 +62,10 @@ impl BindingKeys {
             .iter()
             .filter_map(|b| {
                 let (hold, press) = b.keys()?;
-                let label = shortcuts
-                    .actions()
-                    .iter()
-                    .find(|a| a.id() == b.target())
-                    .map_or_else(|| b.target(), |a| a.label());
-                Some(BindingKeys::new(label, hold, press))
+                let action = shortcuts.actions().iter().find(|a| a.id() == b.target());
+                let label = action.map_or_else(|| b.target(), |a| a.label());
+                let count = action.map_or(0, |a| a.count());
+                Some(BindingKeys::new(label, hold, press).numbered(count))
             })
             .collect())
     }
@@ -110,13 +119,22 @@ impl<'a> KeyBindingStock<'a> {
         Ok(keys)
     }
 
-    /// What no device can bind, on each of `devices` (short names): a key group the device lacks or whose keys are not consecutive, a hold key inside the press range (`keys_on`), and two
+    /// What no device can bind, on each of `devices` (short names): a key group the device lacks or whose keys are not consecutive, a hold key inside the press range (`keys_on`), a key
+    /// group with more keys than a numbered action has numbers, and two
     /// bindings of one module that take the same keys (`KeyPair::clashes`, the rule the service applies between modules). The packer runs it on every path that packs.
     pub fn check(&self, devices: &[String], bindings: &[BindingKeys]) -> Result<()> {
         for device in devices {
             let mut taken: Vec<(&BindingKeys, KeyPair)> = vec![];
             for b in bindings {
                 let keys = self.keys_on(device, b)?;
+                let size = u32::from(keys.press().count());
+                if b.numbers > 1 && size > b.numbers {
+                    return Err(err!(
+                        "key binding {:?}: {size} keys on {device} for {} numbers: make `count` of the action at least {size}",
+                        b.name(),
+                        b.numbers
+                    ));
+                }
                 if let Some((other, _)) = taken.iter().find(|(_, k)| k.clashes(&keys)) {
                     return Err(err!(
                         "key bindings {:?} and {:?} take overlapping keys under one hold key on {device}",
