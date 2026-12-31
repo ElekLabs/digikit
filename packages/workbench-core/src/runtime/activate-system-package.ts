@@ -97,7 +97,9 @@ export async function activateSystemPackage(
         return (
           typeof error === 'string' ||
           (retryLegacyModules && error instanceof LegacyModulesReplyError) ||
-          (error instanceof DkError && (error.kind === 'timeout' || error.kind === 'transport'))
+          // a boot that loads its modules keeps the store busy for longer than the session asks again
+          (error instanceof DkError &&
+            (error.kind === 'timeout' || error.kind === 'transport' || error.status === 'E_BUSY'))
         );
       },
     });

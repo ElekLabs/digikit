@@ -4,7 +4,10 @@ import type { ManifestNeed } from '../library/manifest.ts';
 import { KIND_FOLDER, modulePath, type Group } from './module-path.ts';
 import { ROLE_PORT, type HeaderReader } from './header-reader.ts';
 import { type Needs } from './fit.ts';
-import type { HeaderInfo, InstallableModule, LibraryModule } from './transfer-types.ts';
+import type { BuiltModule, HeaderInfo, InstallableModule, LibraryModule } from './transfer-types.ts';
+
+/** Whether the module has a file that can be written to a card. */
+export const isBuilt = <M extends LibraryModule>(m: M): m is M & BuiltModule => m.bytes !== undefined;
 
 /** The header fields of a .dkm (its first 0xa0 bytes, or the whole file for the group); null when the bytes are not one. A port file (role 2) is not a module or a service: null. */
 export function headerInfo(reader: HeaderReader, h: Uint8Array): HeaderInfo | null {
@@ -22,7 +25,7 @@ export async function libraryModule(
   reader: HeaderReader,
   bytes: Uint8Array,
   needsOf?: (file: Uint8Array) => Needs | null,
-): Promise<LibraryModule | null> {
+): Promise<BuiltModule | null> {
   const h = headerInfo(reader, bytes);
   if (!h) return null;
   const { group, ...head } = h;
@@ -83,7 +86,6 @@ export function uncompiledModule(u: {
     ...(path_error ? { path_error } : {}),
     hash: '',
     file_size: u.size ?? 0,
-    bytes: new Uint8Array(0),
     uncompiled: { needs: u.needs, requires: u.requires },
   };
 }

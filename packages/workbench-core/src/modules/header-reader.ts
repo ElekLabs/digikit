@@ -49,6 +49,9 @@ export interface DecodedHeader {
   tableError: string | null;
 }
 
+/** Whether a file of `length` bytes is the whole file: its header names the file's size. A cut file is not. */
+export const isWholeFile = (header: Pick<DecodedHeader, 'size'>, length: number): boolean => header.size === length;
+
 /** What the workbench asks of the header decoder: null for bytes that are not a file of the format. The bytes may be a prefix that holds the header and its table. */
 export interface HeaderReader {
   header(bytes: Uint8Array): DecodedHeader | null;
