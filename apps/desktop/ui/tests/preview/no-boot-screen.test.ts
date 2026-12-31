@@ -15,7 +15,7 @@ const BOOT = byTestId('boot-screen');
 // what each sidebar page shows as its own content; any other entry is a module page
 const CONTENT: Record<string, string> = {
   Device: '[data-testid="device-stage"]',
-  DSP: 'main[aria-label="DSP quality"]',
+  DSP: 'main[aria-label="DSP"]',
   Explore: 'section[aria-label="Explore firmware"]',
   Transfer: 'section[aria-label="Transfer"]',
   Files: 'section[aria-label="Files"]',
@@ -88,7 +88,7 @@ test('the logo shows at the first start of a window and never on a reload', asyn
   expect(await p.eval('window.__logo')).toBe(false);
 });
 
-test('the DSP test panel loads and switches input inside a page that stays mounted', async () => {
+test('the DSP recording dialog loads and switches input while the page stays mounted', async () => {
   const p = await preview.newPage();
   await p.openClean('page=remote');
   await p.workspaceOpen();
@@ -96,6 +96,9 @@ test('the DSP test panel loads and switches input inside a page that stays mount
   await p.eval(
     `localStorage.setItem('dsp.targetTest.project', JSON.stringify({ testSlot: -1, device: 'other', originalSlot: 0, slots: [] }))`,
   );
+  // as after a restart of the app in the middle of a run
+  await p.reload();
+  await p.workspaceOpen();
   const dsp = byRole('button', 'DSP', { within: PAGES });
   await p.click(dsp);
   await p.until(`${dsp}?.getAttribute('aria-current') === 'page'`);
@@ -108,15 +111,15 @@ test('the DSP test panel loads and switches input inside a page that stays mount
     const kept = {
       sidebar: ${PAGES},
       titleBar: ${byRole('button', 'Workspace')},
-      page: document.querySelector('[aria-label="DSP quality"]'),
+      page: document.querySelector('main[aria-label="DSP"]'),
     };
     const fellBack = ${FELL_BACK};
     new MutationObserver((records) => {
       if (records.some(fellBack)) window.__seen.push('page fallback');
       // once the panel's data is in, a change keeps it on screen
       if (window.__loaded) {
-        const text = document.querySelector('[aria-label="Target test"]')?.textContent ?? '';
-        if (text.includes('device): …') || !text.includes('An earlier run left')) window.__seen.push('panel content');
+        const text = document.querySelector('dialog.dsp-record')?.textContent ?? '';
+        if (text.includes('Reading your project…') || !text.includes('An earlier run left')) window.__seen.push('panel content');
       }
       for (const record of records) {
         for (const node of record.addedNodes)
@@ -129,6 +132,8 @@ test('the DSP test panel loads and switches input inside a page that stays mount
     select.value = 'acme/send-effect';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
+  // the header names the project that is not loaded, and leads to the offer
+  await p.click(byRole('button', /^Your project .* is not loaded$/));
 
   const restore = byRole('button', /^Restore original project/);
   const panel = `document.querySelector('[aria-label="Target test"]')`;
@@ -140,18 +145,18 @@ test('the DSP test panel loads and switches input inside a page that stays mount
       [],
     );
   };
-  const loaded = `${ready} && !${panel}.textContent.includes('Checking device modules') && !${panel}.textContent.includes('device): …')`;
+  const loaded = `${ready} && !${panel}.textContent.includes('Checking modules') && !${panel}.textContent.includes('Reading your project…')`;
   await until(loaded);
   await p.eval('window.__loaded = true');
   await p.click(restore);
-  await until(`${panel}?.textContent.includes('Restoring the original project failed')`);
+  await until(`document.querySelector('dialog.dsp-record')?.textContent.includes('Did not load your project')`);
   await until(loaded);
   await p.eval('window.__loaded = false');
 
   const input = byRole('button', 'USB audio input');
   await p.click(input);
   await p.click(byRole('menuitemcheckbox', 'Off'));
-  await until(`document.body.textContent.includes('USB audio is Off')`);
+  await until(`document.body.textContent.includes('USB audio is off')`);
   await p.click(input);
   await p.click(byRole('menuitemcheckbox', 'Elektron Digitone II'));
   await until(loaded);

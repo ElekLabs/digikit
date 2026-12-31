@@ -88,9 +88,9 @@ function madeUp(): Report {
         marks: [[2.76, 4.08]],
         excerpt: [3, 3.6],
         players: [
-          { label: 'Knob held', src: 'data:audio/wav;base64,' },
-          { label: 'Knob moving', src: 'data:audio/wav;base64,' },
-          { label: 'Residual +20 dB', src: 'data:audio/wav;base64,' },
+          { label: 'Source', src: 'data:audio/wav;base64,' },
+          { label: 'Output', src: 'data:audio/wav;base64,' },
+          { label: 'Residual', note: '+20 dB', src: 'data:audio/wav;base64,' },
         ],
       },
     },

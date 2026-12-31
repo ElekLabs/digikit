@@ -1,8 +1,8 @@
 import type { EffectTake } from '@digi/workbench-core/audition/capture.ts';
 import { dbfs } from '@digi/signal';
-import { SPECTRUM_FLOOR, type EnvelopeTrace } from '../analyzer/frame';
+import { SPECTRUM_FLOOR, type EnvelopeTrace } from '../../analyzer/frame';
 
-export function auditionMedia({ pcm, sampleRate }: EffectTake) {
+export function takeMedia({ pcm, sampleRate }: EffectTake) {
   const frameBytes = 8;
   if (!pcm.byteLength || pcm.byteLength % frameBytes) throw new Error('Capture did not return complete stereo frames.');
   const frames = pcm.byteLength / frameBytes;
