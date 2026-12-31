@@ -14,7 +14,11 @@ use crate::{
 };
 
 /// Judge every play of the plans by its recording under `captures`. A case with no recording is listed as not run.
-pub fn judge_cases(root: &Path, captures: &Path, plans: &[TestPlan]) -> Result<ModuleCases, String> {
+pub fn judge_cases(
+    root: &Path,
+    captures: &Path,
+    plans: &[TestPlan],
+) -> Result<ModuleCases, String> {
     let mut recordings: Vec<(Recorded, PathBuf)> = Vec::new();
     let entries = fs::read_dir(captures).map_err(|e| format!("{}: {e}", captures.display()))?;
     for entry in entries {

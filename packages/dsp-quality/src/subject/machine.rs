@@ -5,7 +5,12 @@ use sharc_native::GenCore;
 use super::{Drive, Kind, Knob, Stimulus, Subject};
 use crate::{
     QualityModule,
-    machine::{MachineRig, placement::MachineBuild, sine_sample, spec::{MachineSpec, Voice}},
+    machine::{
+        MachineRig,
+        placement::MachineBuild,
+        sine_sample,
+        spec::{MachineSpec, Voice},
+    },
     source::core,
 };
 

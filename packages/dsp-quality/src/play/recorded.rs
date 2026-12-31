@@ -127,3 +127,6 @@ impl Recorded {
         Ok(judged)
     }
 }
+
+#[cfg(test)]
+mod tests;

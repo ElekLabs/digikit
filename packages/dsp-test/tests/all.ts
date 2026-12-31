@@ -9,14 +9,28 @@ import {
   correlation,
   dc,
   dropout,
+  differsFrom,
   dspTest,
   jump,
+  level,
   note,
   inputTimes,
   instructions,
   matches,
+  pcm,
   peak,
+  pitch,
   play,
+  playhead,
+  readFrame,
+  release,
+  repeats,
+  replaced,
+  silence,
+  strike,
+  unchanged,
+  voiceEnds,
+  voiceOff,
   recording,
   safe,
   sameChannels,
@@ -106,4 +120,46 @@ export default dspTest('All', ({ module }) => [
     .for('1 blocks')
     .expect(peak({ max: 1 }))
     .named('unrepeating'),
+  play(note('C4', { velocity: 90 }))
+    .load(3, pcm('ref/in.i16', { frames: 100, rate: 24000, channels: 1 }), {
+      state: 'closed',
+      followedBy: pcm('ref/marker.i16', { frames: 8 }),
+    })
+    .playheadOn(1)
+    .onTrack(5)
+    .for('2 blocks')
+    .next()
+    .for('1 blocks')
+    .next(note('G4'))
+    .for('1 blocks')
+    .next(strike())
+    .for('1 blocks')
+    .next(release())
+    .for('1 blocks')
+    .next(voiceOff())
+    .for('1 blocks')
+    .next(replaced(3))
+    .for('1 blocks')
+    .expect(
+      matches('ref/pair').from('1 blocks'),
+      level(0.5, { tolerance: 0.01 }).at('2 blocks'),
+      silence().on('both'),
+      unchanged(),
+      repeats('0 blocks').from('4 blocks'),
+      differsFrom('0 blocks').at('5 blocks'),
+      pitch('A4', { within: '1 cent' }).firstPartial({ after: '4 periods' }),
+      pitch('750 Hz', { within: '0.5 cent' }).from('1 blocks'),
+      voiceEnds({ after: '1 blocks', by: '7 blocks' }),
+      readFrame(96).at('2 blocks'),
+      playhead().followsReading().until('4 blocks'),
+      playhead().slot(3).at('1 blocks'),
+      playhead().off().at('7 blocks'),
+    )
+    .named('a machine'),
+  play(note('C4'))
+    .set({ MODE: 2 })
+    .for('1 blocks')
+    .expect(peak({ max: 1 }))
+    .named('not for this device')
+    .notRunIf(true, 'The device cannot run it.'),
 ]);

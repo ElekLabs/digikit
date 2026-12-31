@@ -9,8 +9,8 @@ use super::{declare, find, own_cases::OwnCases};
 use crate::{
     control::Control,
     motion::ParameterPath,
-    play,
     plan::TestPlan,
+    play,
     result::{Status, TestResult},
     subject,
 };

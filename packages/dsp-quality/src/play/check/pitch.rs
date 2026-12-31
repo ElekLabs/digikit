@@ -36,9 +36,8 @@ impl Check {
         };
         let cents = 1200.0 * (got / want).log2();
         *observed = json!({ "hz": got, "cents": cents, "skippedSamples": skip });
-        Ok((cents.abs() >= limit || cents.is_nan()).then(|| {
-            format!("pitch {got} Hz is {cents:.3} cents from {want} Hz (limit {limit})")
-        }))
+        Ok((cents.abs() >= limit || cents.is_nan())
+            .then(|| format!("pitch {got} Hz is {cents:.3} cents from {want} Hz (limit {limit})")))
     }
 }
 

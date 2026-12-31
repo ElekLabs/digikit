@@ -48,11 +48,9 @@ pub(super) fn render(
             let input = source.block(k)?;
             let block = rig.block(&input)?;
             trace.input.push(input);
-            trace.output.push(if master {
-                block.master
-            } else {
-                block.scratch
-            });
+            trace
+                .output
+                .push(if master { block.master } else { block.scratch });
             if trace.implicit_failure.is_none() {
                 trace.implicit_failure = block
                     .implicit_failure

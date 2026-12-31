@@ -63,7 +63,12 @@ impl Machine<'_> {
             for n in 0..step.blocks + lead {
                 if let Some(each) = &step.each {
                     // a value acts on what comes out in its call, also after the blocks before a note
-                    set_each(&mut rig, spec, step, n.saturating_sub(lead).min(each.values.len() - 1))?;
+                    set_each(
+                        &mut rig,
+                        spec,
+                        step,
+                        n.saturating_sub(lead).min(each.values.len() - 1),
+                    )?;
                 }
                 let block = rig.block(false, &extra)?;
                 let odd = right.then(|| rig.odd_block()).transpose()?;
@@ -96,7 +101,11 @@ impl Machine<'_> {
                 }
                 let odd = odd.unwrap_or([0.0; 32]);
                 trace.output.push(std::array::from_fn(|i| {
-                    if i < 32 { block.samples[i] } else { odd[i - 32] }
+                    if i < 32 {
+                        block.samples[i]
+                    } else {
+                        odd[i - 32]
+                    }
                 }));
                 trace.cursor.push(cursor);
                 trace.active.push(block.active);

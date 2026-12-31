@@ -101,7 +101,10 @@ pub(super) fn on_channels(check: &Value, right: bool) -> Vec<Value> {
         check
     };
     // a level is of all samples at once, everything else is measured on each channel by itself
-    if matches!(kind, "peak" | "finite" | "no-clip" | "matches-table" | "scales-input") {
+    if matches!(
+        kind,
+        "peak" | "finite" | "no-clip" | "matches-table" | "scales-input"
+    ) {
         vec![on("both")]
     } else {
         vec![on("left"), on("right")]

@@ -70,4 +70,3 @@ pub(crate) fn sine_sample(
     );
     Ok(())
 }
-

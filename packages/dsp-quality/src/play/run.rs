@@ -121,9 +121,7 @@ fn judge(
         }
         let result = check.evaluate(&heard, expected);
         if result["ok"] == false {
-            failures.push(
-                format!("{}: {}", result["kind"], result["message"]).replace('"', ""),
-            );
+            failures.push(format!("{}: {}", result["kind"], result["message"]).replace('"', ""));
         }
     }
     Ok(Outcome { failures, pinned })

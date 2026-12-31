@@ -89,9 +89,8 @@ impl Check {
                 Playhead::Reading if (word >> 29) & 3 != 0 => {
                     Some("the voice set the generation bits of the playhead word".into())
                 }
-                Playhead::Reading => (Some(frame) != reading).then(|| {
-                    format!("the playhead frame is {frame}, the voice reads {reading:?}")
-                }),
+                Playhead::Reading => (Some(frame) != reading)
+                    .then(|| format!("the playhead frame is {frame}, the voice reads {reading:?}")),
             };
             if let Some(failure) = failure {
                 return Ok(Some(format!("after block {block}: {failure}")));
@@ -100,3 +99,6 @@ impl Check {
         Ok(None)
     }
 }
+
+#[cfg(test)]
+mod tests;

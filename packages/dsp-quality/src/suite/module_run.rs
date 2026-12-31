@@ -2,14 +2,13 @@
 
 use std::time::Instant;
 
-use super::{
-    BaselineOptions, assemble, conformance, declare, own_cases::OwnCases, stamp,
-};
+use super::{BaselineOptions, assemble, conformance, declare, own_cases::OwnCases, stamp};
 use crate::{
     QualityModule,
     control::Control,
-    health, motion, play,
+    health, motion,
     plan::{Case, MoveCase, TestPlan},
+    play,
     result::{
         Expectations, Measurement, Report, fault_plot, of_conformance, of_reading, of_row,
         sound_plot,

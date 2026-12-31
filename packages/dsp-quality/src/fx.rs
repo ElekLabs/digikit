@@ -282,10 +282,7 @@ impl FxRig {
         Ok(block)
     }
 
-    pub(crate) fn block(
-        &mut self,
-        input: &[f32; 64],
-    ) -> Result<FxBlock, String> {
+    pub(crate) fn block(&mut self, input: &[f32; 64]) -> Result<FxBlock, String> {
         let mut pokes = Vec::new();
         write_block(&mut pokes, FX_MASTER, input);
         pokes.extend([(nw(STACK) - 1, RETURN_SW - 1), (nw(STACK), 0x2000_0ff0)]);

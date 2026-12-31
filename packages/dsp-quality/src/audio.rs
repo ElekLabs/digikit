@@ -24,7 +24,6 @@ pub(crate) fn wav(samples: &[f32], channels: usize) -> Vec<u8> {
     wav
 }
 
-
 /// One channel at the rig rate as a float32 WAV file.
 pub fn mono_wav(samples: &[f32]) -> Vec<u8> {
     wav(samples, 1)
