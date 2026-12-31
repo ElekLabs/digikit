@@ -29,6 +29,7 @@ static struct {
         uint32_t len;
     } settings[20];
     int32_t refuse; /* what a save answers */
+    int full;       /* a full project: no save that takes more room */
     int no_memory;
     int blocks; /* blocks of the arena that are not freed */
     int sets;
@@ -87,6 +88,8 @@ static int32_t fake_save(const char *key, const void *value, uint32_t len)
     if (fake.refuse)
         return fake.refuse;
     int at = find(key);
+    if (fake.full && (at < 0 || len > fake.settings[at].len))
+        return DK_E_SET_FULL;
     if (at < 0)
         at = find("");
     strcpy(fake.settings[at].key, key);

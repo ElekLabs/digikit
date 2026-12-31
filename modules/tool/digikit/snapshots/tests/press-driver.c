@@ -164,6 +164,18 @@ static void a_write_that_fails_is_not_lost(void)
     assert(press(1) == SNAPSHOTS_OFF && V(3) == 100);
 }
 
+/* a full project: an entry stays in the way back until its knob has taken the value */
+static void a_failed_write_in_a_full_project_is_not_lost(void)
+{
+    start();
+    assert(press(1) == SNAPSHOTS_ON);
+    fake.full = 1;
+    fake.fail_set = 1;
+    assert(press(1) == SNAPSHOTS_OFF && V(3) == 100 && V(4) == 20);
+    snapshots_settle(&fake_calls);
+    assert(V(3) == 10);
+}
+
 /* The example of the design, in its numbers: item 3 is the cutoff, a pattern has a kit (A 100, B 200) with its own value. A project save and load keeps the settings
    and the kits' values, and nothing else. */
 static void a_snapshot_on_in_two_patterns(int reload)
@@ -202,6 +214,7 @@ int main(void)
     a_missing_shared_knob_keeps_its_way_back();
     a_busy_knob_refuses_the_press();
     a_write_that_fails_is_not_lost();
+    a_failed_write_in_a_full_project_is_not_lost();
     not_known_refuses();
     a_full_way_back_makes_room();
     no_room_refuses_before_a_knob_moves();

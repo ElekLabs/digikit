@@ -5,26 +5,31 @@
 
 #include "work.h"
 
-/* A write that failed: the way back keeps what the knob still holds, so that the knob can yet be put back. While the project takes no write of an entry that comes
-   back to the way back, it is not kept. */
-static void keep_failed(const snapshots_calls *calls, uint32_t kit, recall *plan)
+/* Keeps in the way back the knobs that are put back, until each has taken its value: after the writes it only gets smaller, which a full project takes. One with no
+   place among the 48 is let go. */
+static void hold_put_backs(recall *plan)
 {
-    int failed = 0;
+    for (int i = 0; i < plan->count; i++)
+        if (plan->writes[i].puts_back)
+            knob_list_put(&plan->next.knobs, &plan->writes[i].entry);
+}
+
+/* After the writes: a knob that is put back leaves the way back, and one that did not take a value stays with what it holds. */
+static void settle_writes(const snapshots_calls *calls, uint32_t kit, recall *plan)
+{
+    int changed = 0;
     for (int i = 0; i < plan->count; i++) {
         recall_write *w = &plan->writes[i];
-        if (w->done)
-            continue;
-        w->entry.target = w->was;
-        failed += way_back_hold(&plan->next, &w->entry, calls) == 0;
+        if (w->done && w->puts_back) {
+            changed |= way_back_forget(&plan->next, w->entry.id, w->entry.track);
+        } else if (!w->done && !w->puts_back) {
+            w->entry.target = w->was;
+            knob_list_put(&plan->next.knobs, &w->entry);
+            changed = 1;
+        }
     }
-    if (!failed || snapshot_store_keep_way_back(calls, kit, &plan->next) == 0)
-        return;
-    for (int i = 0; i < plan->count; i++) {
-        const recall_write *w = &plan->writes[i];
-        if (!w->done && w->puts_back)
-            way_back_forget(&plan->next, w->entry.id, w->entry.track);
-    }
-    snapshot_store_keep_way_back(calls, kit, &plan->next);
+    if (changed)
+        snapshot_store_keep_way_back(calls, kit, &plan->next);
 }
 
 /* The one place that writes a knob. */
@@ -32,6 +37,7 @@ int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *
 {
     if (plan->refused)
         return plan->refused;
+    hold_put_backs(plan);
     const int32_t kept = snapshot_store_keep_way_back(calls, kit, &plan->next);
     if (kept != 0)
         return kept;
@@ -39,7 +45,7 @@ int32_t snapshots_carry_out(const snapshots_calls *calls, uint32_t kit, recall *
         recall_write *w = &plan->writes[i];
         w->done = calls->set(w->entry.id, w->entry.track, w->value) == 0;
     }
-    keep_failed(calls, kit, plan);
+    settle_writes(calls, kit, plan);
     return 0;
 }
 
