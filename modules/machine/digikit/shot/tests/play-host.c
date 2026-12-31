@@ -4,18 +4,19 @@
 
 int main(void)
 {
-    /* each mode, REV first: backwards, loop points, the mode the screen shows */
+    /* each mode, REV first: backwards, a loop, loop points, the mode the screen shows */
     static const struct {
-        int reverses, points;
+        int reverses, loops, points;
         unsigned shown;
     } mode[] = {
-        {1, 0, SHOT_PLAY_REV},      {1, 0, SHOT_PLAY_REV_LOOP}, {0, 0, SHOT_PLAY_FWD_LOOP},
-        {0, 0, SHOT_PLAY_FWD},      {0, 0, SHOT_PLAY_FWD},      {0, 0, SHOT_PLAY_FWD},
-        {1, 1, SHOT_PLAY_REV_LOOP}, {0, 1, SHOT_PLAY_FWD_LOOP},
+        {1, 0, 0, SHOT_PLAY_REV},      {1, 1, 0, SHOT_PLAY_REV_LOOP}, {0, 1, 0, SHOT_PLAY_FWD_LOOP},
+        {0, 0, 0, SHOT_PLAY_FWD},      {0, 0, 0, SHOT_PLAY_FWD},      {0, 0, 0, SHOT_PLAY_FWD},
+        {1, 1, 1, SHOT_PLAY_REV_LOOP}, {0, 1, 1, SHOT_PLAY_FWD_LOOP},
     };
     for (unsigned stored = 0; stored < sizeof mode / sizeof mode[0]; stored++) {
         unsigned m = shot_play_of(stored);
         assert(shot_play_reverses(m) == mode[m].reverses);
+        assert(shot_play_loops(m) == mode[stored].loops);
         assert(shot_play_uses_loop_points(m) == mode[m].points);
         assert(shot_play_shown(m) == mode[m].shown);
     }

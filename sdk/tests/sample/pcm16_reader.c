@@ -41,8 +41,8 @@ static int table(const char *path)
         const uint32_t at = (uint32_t)(first * 65536);
         dk_pcm16_cursor c = {(int32_t)(at >> 16), at & 0xffff};
         int32_t out[DK_BLOCK];
-        const uint32_t done =
-            dk_pcm16_read(ramp, &c, &region, (uint32_t)(rate * 65536), (uint32_t)reverse, out);
+        const uint32_t done = dk_pcm16_read(ramp, (uint32_t)length, &c, &region,
+                                            (uint32_t)(rate * 65536), (uint32_t)reverse, out);
         const int sounds = strcmp(ends, "on") ? atoi(ends) : DK_BLOCK;
         assert(done == (strcmp(ends, "on") != 0));
         for (int i = sounds; i < DK_BLOCK; ++i)
@@ -69,8 +69,48 @@ static int table(const char *path)
     return cases;
 }
 
+/* Regions that leave the sample: the buffer has the length of the sample, so a read outside it stops the run (the sanitizer). The values are those of a
+   sample whose first and last frames go on. */
+static void outside(void)
+{
+    enum { SIZE = 64, AROUND = 4096 };
+    static int16_t wide[SIZE + 2 * AROUND];
+    int16_t *tight = malloc(SIZE * sizeof *tight);
+    assert(tight);
+    for (int i = 0; i < SIZE; ++i)
+        tight[i] = (int16_t)next_random(65536);
+    for (int i = -AROUND; i < SIZE + AROUND; ++i)
+        wide[AROUND + i] = tight[i < 0 ? 0 : i >= SIZE ? SIZE - 1 : i];
+    for (int round = 0; round < 20000; ++round) {
+        dk_pcm16_region r;
+        r.lo = (int32_t)next_random(3 * SIZE) - SIZE;
+        r.hi = r.lo + 1 + (int32_t)next_random(2 * SIZE);
+        r.loop = next_random(2);
+        r.first = r.lo + (int32_t)next_random((uint32_t)(r.hi - r.lo));
+        const uint32_t reverse = next_random(2), rate = 1 + next_random(1u << 18);
+        dk_pcm16_cursor c = {r.lo + (int32_t)next_random((uint32_t)(r.hi - r.lo)),
+                             next_random(65536)};
+        /* the same read over a buffer that has those frames */
+        dk_pcm16_cursor at = {c.index + AROUND, c.frac};
+        const dk_pcm16_region moved = {r.lo + AROUND, r.hi + AROUND, r.loop, r.first + AROUND};
+        int32_t got[DK_BLOCK], want[DK_BLOCK];
+        const uint32_t done = dk_pcm16_read(tight, SIZE, &c, &r, rate, reverse, got);
+        assert(dk_pcm16_read(wide, SIZE + 2 * AROUND, &at, &moved, rate, reverse, want) == done);
+        assert(!memcmp(got, want, sizeof got));
+        assert(c.index + AROUND == at.index && c.frac == at.frac);
+    }
+    int32_t none[DK_BLOCK];
+    dk_pcm16_cursor c = {0, 0};
+    const dk_pcm16_region r = {0, 8, 0, 0};
+    assert(dk_pcm16_read(tight, 0, &c, &r, 65536, 0, none) == 1);
+    for (int i = 0; i < DK_BLOCK; ++i)
+        assert(none[i] == 0);
+    free(tight);
+}
+
 int main(void)
 {
+    outside();
     assert(table("sdk/tests/sample/reader_cases.txt") == 26);
     static int16_t pcm[FRAMES];
     for (int i = 0; i < FRAMES; ++i)
@@ -112,7 +152,7 @@ int main(void)
         }
 
         int32_t got[DK_BLOCK];
-        const uint32_t done = dk_pcm16_read(pcm, &c, &r, rate, reverse, got);
+        const uint32_t done = dk_pcm16_read(pcm, FRAMES, &c, &r, rate, reverse, got);
         assert(done == want_done);
         for (int i = 0; i < DK_BLOCK; ++i)
             assert(got[i] == want[i]);

@@ -36,6 +36,7 @@ Back to a stock sample machine on the Digitakt II: step locks on LOOP and XFD st
 | --- | --- |
 | the piece of a loop, `<dk/sample/...>` | START, LOOP, END, direction and amount give the frames of the loop and of the fade; one rule for the page and both voices, one table of cases |
 | the fade, `sdk/dsp/sample` and the peer's C | reads the second place and mixes; knows no SHOT |
+| the fade in force, `<dk/peer/loop_in_force.h>` and `sdk/dsp/sample/loop_fade.inc` | which fade a block plays while LOOP, XFD or the direction change under a note; one table of cases for both processors |
 | waveform component | three markers, hatched pieces |
 | machines service | places 29 and 30 on the Digitakt II |
 | SHOT | the knobs, PLAY, the switch from an old loop |

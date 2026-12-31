@@ -28,13 +28,18 @@ static inline int shot_play_reverses(unsigned play)
 {
     return play == SHOT_PLAY_REV || play == SHOT_PLAY_REV_LOOP || play == SHOT_PLAY_REV_LOOP_PLUS;
 }
+/* Is the sample played in a loop? Inline, like `shot_loop_words_of`: a voice links no other object of the module. */
+static inline int shot_play_loops(unsigned play)
+{
+    return play != SHOT_PLAY_REV && play != SHOT_PLAY_FWD;
+}
 /* Does the loop begin at LOOP and fade by XFD? Inline, like `shot_loop_words_of`: a voice links no other object of the module. */
 static inline int shot_play_uses_loop_points(unsigned play)
 {
     return play == SHOT_PLAY_REV_LOOP_PLUS || play == SHOT_PLAY_FWD_LOOP_PLUS;
 }
 
-/* The LOOP and XFD words that count under `play`, both 0 in a mode that ignores them. The pages use it; the voices take LOOP and XFD through it when they are joined. */
+/* The LOOP and XFD words that count under `play`, both 0 in a mode that ignores them. The pages and the peer voice use it; the SHARC voice has the same rule. */
 typedef struct shot_loop_words {
     int loop, fade;
 } shot_loop_words;

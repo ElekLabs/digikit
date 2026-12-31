@@ -5,6 +5,8 @@
  *
  * The position of a voice is a cursor. A region gives the frames that the cursor can use, and tells whether it is a loop. One call reads one block of `DK_BLOCK`
  * values. The output is Q31: a sample of 32767 is 32767 * 65536. Use it for a voice that runs on a ColdFire; a voice for a SHARC DSP uses the SDK sample kernels.
+ *
+ * A read never leaves the sample, whatever the region says: a frame before the first or after the last is read as that frame.
  */
 #ifndef DK_PEER_PCM16_READER_H
 #define DK_PEER_PCM16_READER_H
@@ -55,6 +57,14 @@ dk_pcm16_inside(const dk_pcm16_cursor *c, const dk_pcm16_region *r, uint32_t rat
     return c->index >= r->lo && c->index + (int32_t)((c->frac + travel) >> 16) < r->hi - 1;
 }
 
+/* The frame that is read for `index` in a sample of `frames` frames: the nearest one inside it. */
+static inline __attribute__((always_inline)) int32_t dk_pcm16_frame(int32_t index, int32_t frames)
+{
+    if ((uint32_t)index < (uint32_t)frames) /* one test for both ends */
+        return index;
+    return index < 0 ? 0 : frames - 1;
+}
+
 /**
  * Moves a cursor one value on, forward or in reverse, and in a loop back into it when it left the region. The one rule of `dk_pcm16_read`: code that follows the
  * places of a read (a mix that weighs them) moves its own cursor with this.
@@ -92,6 +102,7 @@ static inline __attribute__((always_inline)) uint32_t dk_pcm16_step(dk_pcm16_cur
 /**
  * Reads one block and moves the cursor.
  * @param pcm the frames of the sample
+ * @param frames the number of frames at `pcm`; 0: a silent block, and the sound ended
  * @param c the cursor, inside the region
  * @param r the region
  * @param rate the frames to move for each value, Q16.16, at most 64 << 16
@@ -99,15 +110,15 @@ static inline __attribute__((always_inline)) uint32_t dk_pcm16_step(dk_pcm16_cur
  * @param out `DK_BLOCK` values; after the last frame of a region that is not a loop they are 0
  * @return 1 when the cursor left the region: the sound ended in this block
  */
-static inline __attribute__((always_inline)) uint32_t dk_pcm16_read(const int16_t *pcm,
-                                                                    dk_pcm16_cursor *c,
-                                                                    const dk_pcm16_region *r,
-                                                                    uint32_t rate, uint32_t reverse,
-                                                                    int32_t *out)
+static inline __attribute__((always_inline)) uint32_t
+dk_pcm16_read(const int16_t *pcm, uint32_t frames, dk_pcm16_cursor *c, const dk_pcm16_region *r,
+              uint32_t rate, uint32_t reverse, int32_t *out)
 {
     int32_t idx = c->index, lo = r->lo, hi = r->hi;
-    uint32_t frac = c->frac, done = 0, i = 0;
-    if (dk_pcm16_inside(c, r, rate, reverse)) {
+    const int32_t size = (int32_t)frames;
+    uint32_t frac = c->frac, done = !size, i = 0;
+    /* the loop without a test for each frame needs a region inside the sample */
+    if (lo >= 0 && hi <= size && dk_pcm16_inside(c, r, rate, reverse)) {
         /* one Q16.16 offset from the first frame for both directions: a block moves at most 2^27 */
         const int16_t *p = pcm + idx;
         int32_t at = (int32_t)frac, step = reverse ? -(int32_t)rate : (int32_t)rate;
@@ -131,7 +142,8 @@ static inline __attribute__((always_inline)) uint32_t dk_pcm16_read(const int16_
             next = r->first;
         else if (next > hi - 1)
             next = hi - 1;
-        out[i++] = dk_pcm16_lerp(pcm[idx], pcm[next], frac);
+        out[i++] =
+            dk_pcm16_lerp(pcm[dk_pcm16_frame(idx, size)], pcm[dk_pcm16_frame(next, size)], frac);
         {
             dk_pcm16_cursor at = {idx, frac};
             done = dk_pcm16_step(&at, r, rate, reverse);

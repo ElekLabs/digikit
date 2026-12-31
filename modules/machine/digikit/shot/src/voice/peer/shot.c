@@ -7,6 +7,7 @@
    never kept from an earlier block. A record that is not ready or has another token than at note-on gives a silent block and DK_DONE. */
 #include <dk/fixed/q31.h>
 #include <dk/peer/loop_fade.h>
+#include <dk/peer/loop_in_force.h>
 #include <dk/peer/loop_piece.h>
 #include <dk/peer/pcm16_reader.h>
 #include "voice/shot_voice.h"
@@ -157,33 +158,6 @@ INLINE dk_loop_piece loop_of(const int32_t *params, uint32_t mode, uint32_t fram
     return dk_loop_piece_inline(&in);
 }
 
-/* A block of 32 from the cursor at `index`, `travel` frames long, can sound a fade of `fade` frames of the loop `first` to `end`. */
-INLINE int reaches_fade(int32_t index, int32_t travel, int32_t first, int32_t end, uint32_t fade,
-                        uint32_t reverse)
-{
-    if (!fade)
-        return 0;
-    if (reverse)
-        return index - travel - 1 < first + (int32_t)fade;
-    return index + travel + 1 >= end - (int32_t)fade;
-}
-
-/* The fade in force. A new loop holds at once. A new length holds from the next pass: it is taken in a block that sounds neither the old nor the new fade, so no
-   weight jumps under a sounding frame. A loop that a block covers whole takes it at once. */
-INLINE uint32_t fade_held(shot_state *s, const dk_loop_piece *piece, int32_t index, int32_t travel,
-                          uint32_t reverse)
-{
-    const uint32_t longer = piece->fade > s->fade ? piece->fade : s->fade;
-    if (s->fade_first != piece->first || s->fade_end != piece->end ||
-        travel + 8 >= (int32_t)(piece->end - piece->first) ||
-        !reaches_fade(index, travel, (int32_t)piece->first, (int32_t)piece->end, longer, reverse)) {
-        s->fade_first = piece->first;
-        s->fade_end = piece->end;
-        s->fade = piece->fade;
-    }
-    return s->fade;
-}
-
 SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t *params)
 {
     shot_state *s = state;
@@ -245,7 +219,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
 
     mode = play_of(params[SHOT_P_PLAY]);
     reverse = shot_play_reverses(mode);
-    loop = mode != SHOT_PLAY_REV && mode != SHOT_PLAY_FWD;
+    loop = shot_play_loops(mode);
     region_of(params, frames, &first, &last);
     start = (int32_t)first;
     end = (int32_t)last;
@@ -256,7 +230,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     bottom = loop ? (int32_t)piece.first : lo; /* where a loop goes back to */
     c.index = s->index;
     c.frac = s->frac;
-    travel = (int32_t)(rate >> 11) + 1; /* the frames a block of 32 can move, rounded up */
+    travel = dk_loop_travel(rate);
     /* In a loop a cursor behind the piece (below it forward, above it in reverse) plays on into it, so that an edge that moves faster than the
        sound cannot restart it in every block. Not when the block can reach the far end: there the cursor goes into the region, as a wrap does. */
     if (loop) {
@@ -284,15 +258,17 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     region[0].loop = loop && !forced;
     region[0].first = region[0].loop ? bottom : lo;
     at[0] = c;
-    fade = region[0].loop ? fade_held(s, &piece, c.index, travel, reverse) : 0;
-    if (reaches_fade(c.index, travel, bottom, hi, fade, reverse)) {
+    fade = region[0].loop
+               ? dk_loop_in_force_take(&s->in_force, &piece, frames, c.index, rate, reverse)
+               : 0;
+    if (dk_loop_fade_reaches(c.index, travel, bottom, hi, fade, reverse)) {
         const dk_loop_fade_read second = dk_loop_fade_second(&c, &region[0], fade, reverse);
         at[1] = second.cursor;
         region[1] = second.region;
         reads = 2;
     }
     for (uint32_t k = 0; k < reads; ++k)
-        done |= dk_pcm16_read(pcm, &at[k], &region[k], rate, reverse, v[k]) & (k == 0);
+        done |= dk_pcm16_read(pcm, frames, &at[k], &region[k], rate, reverse, v[k]) & (k == 0);
     if (reads == 2)
         dk_loop_fade_mix(v[0], v[1], c, &region[0], rate, reverse, fade);
     c = at[0];

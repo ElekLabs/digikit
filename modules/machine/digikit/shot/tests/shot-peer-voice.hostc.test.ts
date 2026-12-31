@@ -158,3 +158,17 @@ it('plays the pinned scripts with the output bits of the old voice', () => {
     .join('');
   expect(got).toBe(fs.readFileSync(path.join(module, 'tests/peer-voice-old-outputs.txt'), 'utf8'));
 });
+
+// A change of direction turns the side of the sample that a fade reads from: PLAY 7 to 6 in the fade at the start of a loop that ends at the sample's end, and 6 to 7 in
+// the fade at the end of a loop that starts near frame 0. The voice host's PCM buffer has the length of the sample, so a read outside it ends the run (the sanitizer).
+it.each([
+  { flip: 'forward to reverse, END at the last frame', from: 7, to: 6, end: 0x7f00, loop: 0x4000, blocks: 11 },
+  { flip: 'reverse to forward, a loop from near frame 0', from: 6, to: 7, end: 0x4000, loop: 0x100, blocks: 2 },
+])('stays inside the sample: $flip', ({ from, to, end, loop, blocks }) => {
+  const pcm = path.join(directory, 'flip.bin');
+  fs.writeFileSync(pcm, new Uint8Array(new Int16Array(600).fill(1000).buffer));
+  const knobs = (mode: number) => `params 0 0 ${end} ${mode << 8} 16384 ${loop} ${0x7f00}`;
+  const script = [`pcm 0 600 48000 7 ${pcm}`, knobs(from), 'note 60 100', 'trig', `render ${blocks}`, knobs(to), 'render 40'];
+  const text = execFileSync(binary, { timeout: 120_000, input: `${script.join('\n')}\n`, encoding: 'utf8' });
+  expect(text.trim().split('\n')).toHaveLength(blocks + 40);
+});

@@ -1,6 +1,6 @@
 /* shot_voice.h: what the voices of SHOT share. The peer voice (src/voice/peer/shot.c, C on the ColdFire of a device without a SHARC DSP) and the
    SHARC voice (src/voice/dsp/shot.s) implement the same playback; one case table (tests/rig/shot.toml) checks both: the SHARC voice on the
-   rig, the peer voice on the host (the peer voice host test, tests/voice-*.test.ts).
+   rig, the peer voice on the host (tests/shot-peer-voice.hostc.test.ts).
 
    The parameter words are those of src/shot_params.h, in the order SMP, START, END, PLAY, PITCH (unit << 8: 0 .. 0x7f00 is UI 0 .. 127).
    The decoding below is the contract; shot.s writes the same numbers as literals, because assembly cannot read a C header:
@@ -8,8 +8,11 @@
             published one below it, else the nearest above; silent only when none is published. Latched at note-on.
      START, END  frame = round(frames * word / SHOT_WORD_SPAN), at most `frames`. Read every block. An END at or before START gives the piece
             between them, never shorter than the closest knobs (src/shot_piece.h).
-     PLAY   mode = word >> 8, at most 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD. Read every block; a change flips the direction at the cursor.
-     Loops  a cursor behind [START, END) (below it in FWD.L, above it in REV.L) is not moved: it plays on into the piece. One past the far end
+     PLAY   mode = word >> 8 by shot_play_of (src/shot_play.h): 0 REV, 1 REV.L, 2 FWD.L, 3 FWD, 6 REV.L+, 7 FWD.L+. Read every block; a change flips
+            the direction at the cursor.
+     LOOP, XFD  the frame where the loop of REV.L+ and FWD.L+ begins (rounded as START), and the length of its fade (<dk/sample/loop_piece.h>,
+            <dk/peer/loop_in_force.h>). Read every block.
+     Loops  a cursor behind [START, END) (below it forward, above it in reverse) is not moved: it plays on into the piece. One past the far end
             wraps into it. When the block (32 frames of travel) can reach the far end, a cursor behind the piece goes into it at once.
      PITCH  SHOT_PITCH_NEUTRAL plays the note unchanged, each unit is 3/8 semitone.
    The cursor rate in frames per output sample, Q16.16, is srcrate / 48000 * 2^((note - 60 + (PITCH - NEUTRAL) * 3 / 2048) / 12), limited to
@@ -21,6 +24,7 @@
 #include <dk/host/playhead.h>     /* dk_voice_playhead */
 #include <dk/host/sample_store.h> /* dk_voice_pool */
 #include <dk/host/voice_defaults.h>
+#include <dk/peer/loop_in_force.h>
 #include <dk/sample/pool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -65,9 +69,8 @@ typedef struct shot_state {
     uint32_t frac; /* ... and fraction, 0 .. 65535 */
     uint32_t
         playhead; /* the word the voice host hands to the page (<dk/host/playhead.h>): the cursor while the voice sounds, else 0 */
-    shot_rate held; /* cleared at note-on, so the first block computes it */
-    uint32_t fade_first, fade_end,
-        fade; /* the loop and the fade in force (frames); cleared at note-on */
+    shot_rate held;            /* cleared at note-on, so the first block computes it */
+    dk_loop_in_force in_force; /* the loop and the fade that play; cleared at note-on */
     dk_sample_pool_entry pool[SHOT_POOL_ENTRIES];
     int32_t block
         [2]

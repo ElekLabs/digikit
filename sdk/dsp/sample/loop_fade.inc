@@ -2,6 +2,9 @@
 // first frame or end) holds at once, a new fade over the same loop only in a block whose reads stay outside both the old
 // and the new fade, so that no weight jumps under a sounding frame. Where a block covers the whole loop it holds at once.
 //
+// The rule is that of <dk/peer/loop_in_force.h>, the voice of a peer CPU; both are tested against
+// sdk/tests/sample/loop_in_force_cases.txt.
+//
 // _dk_loop_fade_take (private entry: CALL, returns with RTS):
 //   I4       six words of the voice: asked first frame, asked fade, then the first frame, end, fade and step in force
 //   I1       the cursor
@@ -20,6 +23,7 @@
 #define DK_LOOP_FADE_WORDS 6
 
 .SECTION/PM seg_pmco;
+.GLOBAL _dk_loop_fade_take;
 _dk_loop_fade_take:
     R3 = 2;
     R3 = R2 AND R3;

@@ -44,8 +44,8 @@ const dk_machine_def dk_module_machines[] = {
 const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
 
 /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; a modulated word above 15 selects 15; an empty entry plays the nearest published one below it, else above).
-   START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
-   START .. END (the glyph is the stock PLAY knob on the Digitakt II).
+   START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 6 REV.L, 7 FWD.L, 3 FWD (default); the .L loops go from
+   LOOP to END with the fade of XFD; 1 and 2 are the loops of older sounds (src/shot_play.h; the glyph is the stock PLAY knob on the Digitakt II).
    PITCH: 64 is the played note unchanged, each unit is 0.375 semitones, so 0 .. 127 is -24 .. +23.6 semitones.
    The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH, LOOP, XFD. */
 const dk_parameter_def dk_module_parameters[] = {
