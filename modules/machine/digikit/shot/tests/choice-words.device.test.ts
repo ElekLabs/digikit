@@ -29,6 +29,7 @@ const LFO_SPEED_CC = 102;
 
 type Device = 'dt2' | 'dn2' | 'st';
 type Rt = ReturnType<ReturnType<typeof runtimeRig>['fresh']>['runtime'];
+type Events = Awaited<ReturnType<Rt['listen']>>;
 
 /** The firmware's smoothed copy of the tracks' knob words (finding 04, "The smoother"): where track 1 begins, the bytes of a track and the bytes before its words. */
 const ROWS: Record<Device, { smoothed: number; row: number; header: number }> = {
@@ -94,7 +95,10 @@ async function selectTrack(rt: Rt, track: number) {
   for (const key of keys.toReversed()) await client.inputButton(key, false);
 }
 
-/** The words at `addresses` every `every` instructions, `count` times. The daemon reads longs, so two words of one long are read together. */
+/**
+ * The words at `addresses` now and after each further `every` instructions, `count` times. The daemon reads longs, so two words of one long are read together, and at
+ * most 64 longs a call: one call for a window, as between two calls the emulator runs on by a part of a chunk.
+ */
 async function blocks(rt: Rt, addresses: number[], count: number, every = BLOCK): Promise<number[][]> {
   const longs = [...new Set(addresses.map((a) => (a & ~3) >>> 0))];
   const r = await rt.session.client.memSample(longs, every, count);
@@ -103,26 +107,107 @@ async function blocks(rt: Rt, addresses: number[], count: number, every = BLOCK)
 }
 
 /**
- * The first words of the stock track's LFO 1 (its speed among them) as the smoother's output holds them after a new speed over MIDI: for each word, the values it
- * takes in turn. The sample's place in the block differs from boot to boot, so the run compares the values a word takes, not the block that shows them.
+ * The control change that moves each word on the stock track, by the knob position of SHOT that holds the word (manuals, "MIDI implementation"; read on the emulator).
+ * The stock track of the Digitone II has no parameter on the word of SHOT's first position.
  */
-async function stockGlide(device: Device, rt: Rt): Promise<number[][]> {
-  await expectRuntimeBoot(rt);
+const CHOICE_CC: Record<Device, Partial<Record<number, number>>> = { dt2: { 1: 17, 5: 21 }, dn2: { 5: 45 }, st: { 1: 21, 4: 23 } };
+
+/** Values that one boot's reads may miss: the interrupt that a busy firmware runs late is followed by the next one closer than two reads. */
+const MISSED = 2;
+
+/**
+ * Do two boots show one word take the same values in the same order? All but `MISSED` values of each list are in the other, in order. A word that the frame builder
+ * writes to and fro (two values) is judged by its values, as the first of the two depends on where the reads began.
+ */
+function sameValues(a: number[], b: number[]): boolean {
+  if (new Set(a).size <= 2 && new Set(b).size <= 2) return [...new Set(a)].toSorted().join() === [...new Set(b)].toSorted().join();
+  const inOrder = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => 0));
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) inOrder[i]![j] = a[i - 1] === b[j - 1] ? inOrder[i - 1]![j - 1]! + 1 : Math.max(inOrder[i - 1]![j]!, inOrder[i]![j - 1]!);
+  return Math.max(a.length, b.length) - inOrder[a.length]![b.length]! <= MISSED;
+}
+
+/**
+ * Every word of the stock track's smoothed row, block by block, while the words that would be choices on SHOT (`slots`, knob positions) are moved: by the knob, by
+ * MIDI and by an LFO that each note starts again. The block at which the firmware takes a key or a MIDI byte, and the place in a block of a write, depend on how busy
+ * it is, so the words are read many times a block and compared by the values that they take in turn:
+ * - MIDI: every value of each word after the new value is sent.
+ * - LFO: the same, without the value at rest (the LFO starts from where it stood).
+ * - knob: each word at rest, after a turn to the end of its range (how many counts the firmware takes depends on the same).
+ */
+async function stockGlide(device: Device, rt: Rt, events: Events, slots: number[]): Promise<Record<string, number[][]>> {
   const { smoothed, row, header } = ROWS[device];
-  // the Digitone II has a row for each voice, not for each track, and a new note takes the next one: every row is read
-  const rowsOfTrack = device === 'dn2' ? Array.from({ length: 16 }, (_, r) => r) : [STOCK_TRACK - 1];
-  const addresses = rowsOfTrack.flatMap((r) => [0, 1, 2, 3].map((i) => smoothed + row * r + header + 2 * i));
-  const midi = emuMidiSink((method, params) => rpc(rt.session, method, params));
+  // the Digitone II has a row for each voice, not for each track: the stock track's first note takes the first voice
+  const trackRow = device === 'dn2' ? 0 : STOCK_TRACK - 1;
+  const addresses = Array.from({ length: (row - header) / 2 }, (_, i) => smoothed + row * trackRow + header + 2 * i);
+  // a new note takes the next voice there: under the LFO, which a note starts, the choice words of every voice are read
+  const lfoAddresses = device === 'dn2' ? Array.from({ length: 16 }, (_, r) => slots.map((slot) => smoothed + row * r + header + 2 * knobIndex(device, slot))).flat() : addresses;
+  const { session } = rt;
+  const midi = emuMidiSink((method, params) => rpc(session, method, params));
   const send = (status: number, a: number, b: number) => midi.send(Uint8Array.from([status + STOCK_TRACK - 1, a, b]));
-  // a note, so that the frame builder's copy holds the track's sound; then two seconds of rest, so the filter holds it
-  await send(0x90, 60, 100);
-  await blocks(rt, addresses, 300);
+  const cc = (n: number, v: number) => send(0xb0, n, v);
+  const note = () => send(0x90, 60, 100);
+  const stored = async (slot: number) => soundWord(rt, device, STOCK_TRACK, knobIndex(device, slot));
+  // twenty reads a block: the frame builder writes some words twice, a part of a block apart
+  const fine = (read: number[], count: number) => blocks(rt, read, count * 20, BLOCK / 20);
+  /** The values that each word takes in turn over `rows`. */
+  const inTurn = (rows: number[][]) => rows[0]!.map((_, i) => rows.map((r) => r[i]!).filter((v, n, all) => n === 0 || v !== all[n - 1]));
+  /** `inTurn` over 300 blocks after `act`, the value before it first. */
+  const after = async (act: () => Promise<unknown>, read = addresses) => {
+    const before = await blocks(rt, read, 1);
+    await act();
+    return inTurn([...before, ...(await fine(read, 300))]).map((values) => values.slice(0, 200));
+  };
+  /** The words at rest: the filter holds the sound. */
+  const rest = () => blocks(rt, addresses.slice(0, 1), 3000);
+  // a note, so that the frame builder's copy holds the track's sound
+  await note();
+  await rest();
+  // each word up and down once, so that two boots come to rest from the same side: the filter keeps a fraction of a unit, and a voice of the Digitone II that was
+  // SHOT's holds its choice without one
+  for (const n of Object.values(CHOICE_CC[device]))
+    for (const v of [3, 0]) {
+      await cc(n!, v);
+      await rest();
+    }
+  const out: Record<string, number[][]> = {};
+  await selectTrack(rt, STOCK_TRACK);
+  // by the knob on the Digitakt II: on the others the encoder at that place of the stock track's page turns another word
+  await onSrcPage(rt, events, async () => {
+    for (const slot of device === 'dt2' ? slots : []) {
+      const before = await stored(slot);
+      // to the end of the range; a word that is at that end goes to the other
+      for (const detents of before >> 8 > 1 ? [-16, 16] : [16, -16]) {
+        const turns = Array.from({ length: 40 }, (_, i) => ({ at_instr: (i + 1) * 10 * MS, turn: encoder(`ENC ${'ABCDEFGH'[slot]!}`), detents }));
+        await session.client.inputSchedule(turns, true);
+        await rest();
+        if ((await stored(slot)) !== before) break;
+      }
+      expect(await stored(slot), `the knob moves the word of knob ${slot} of the stock track`).not.toBe(before);
+      out[`knob ${slot}`] = inTurn(await fine(addresses, 2)).map((values) => [...new Set(values)].toSorted((a, b) => a - b));
+    }
+  });
+  for (const slot of slots) {
+    const n = CHOICE_CC[device][slot];
+    if (n === undefined) continue;
+    const before = await stored(slot);
+    out[`midi ${slot}`] = await after(() => cc(n, before >> 8 > 1 ? 0 : 3));
+    expect(await stored(slot), `MIDI moves the word of knob ${slot} of the stock track`).not.toBe(before);
+    await rest();
+  }
+  // LFO 1: trigger mode, a fast rate, full depth, on each of the words, from the bottom of its range; a note starts it
+  for (const slot of slots) {
+    const n = CHOICE_CC[device][slot];
+    if (n !== undefined) await cc(n, 0);
+    for (const [n, v] of [[LFO_SPEED_CC, 112], [103, 5], [105, knobIndex(device, slot)], [107, 0], [108, 1], [109, 127]] as const) await cc(n, v);
+    await send(0x80, 60, 0);
+    await rest();
+    out[`lfo ${slot}`] = (await after(note, lfoAddresses)).map((values) => values.slice(1));
+    await cc(109, 64);
+    await rest();
+  }
   await send(0x80, 60, 0);
-  await blocks(rt, addresses, 3000);
-  await send(0xb0, LFO_SPEED_CC, 20);
-  // the filter comes to rest well within a second; read twice a block, so that no value of a word is missed
-  const rows = await blocks(rt, addresses, 3000, BLOCK / 2);
-  return addresses.map((_, i) => rows.map((r) => r[i]!).filter((v, n, all) => n === 0 || v !== all[n - 1]));
+  return out;
 }
 
 for (const device of ['dt2', 'dn2', 'st'] as const) {
@@ -135,7 +220,10 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
     const handle = rigFor(device, 'SHOT choice words', true).fresh();
     const stockHandle = rigFor(device, 'stock track without the service', false).fresh();
     afterAll(() => handle.runtime.session.keepDiagnostics());
-    let withService: number[][] = [];
+    const slots = profile.adapter?.machine?.param_slots ?? profile.modules.knobs.param_slots;
+    // the knob positions that SMP and PLAY of SHOT take
+    const choiceSlots = [slots[0]!, slots[3]!];
+    let withService: Record<string, number[][]> = {};
 
     test(`PLAY and SMP go whole to the voice on the ${device}`, async () => {
       const rt = handle.runtime;
@@ -145,18 +233,19 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
       const setup = trackSetup(rt.dk, events, { ready: { clock: rt.clock, withinMs: 30_000 }, runTime: { first: dynamicRange(device)[0], modules: () => rt.dk.modules() } });
       await setup.setMachine(0, assigned.args[1]!);
       // before any note or turn, so that both runs reach the stock turn with the same history (the keys and the encoders remember theirs)
-      withService = await stockGlide(device, rt);
+      withService = await stockGlide(device, rt, events, choiceSlots);
+      await selectTrack(rt, 1);
       const { session, ui } = rt;
       const { client } = session;
-      const slots = profile.adapter?.machine?.param_slots ?? profile.modules.knobs.param_slots;
-      const [SMP, PLAY] = [knobIndex(device, slots[0]!), knobIndex(device, slots[3]!)];
+      const [SMP, START, END, PLAY] = slots.slice(0, 4).map((slot) => knobIndex(device, slot)) as [number, number, number, number];
       const stored = async (index: number) => (await soundWord(rt, device, 1, index)) >> 8;
       const midi = emuMidiSink((method, params) => rpc(session, method, params));
       // a voice slot shows itself by the velocity of its note (the Digitone II takes a new slot for every note)
       const nslots = device === 'dn2' ? 16 : 1;
-      const velocityAt = (slot: number) => (device === 'st' ? 0x80002170 : profile.fx.lfo_frame - 0xda + 0x34 + 2 * slot);
+      const velocityAt = (slot: number) => (device === 'st' ? 0x80002170 + 2 * slot : profile.fx.lfo_frame - 0xda + 0x34 + 2 * slot);
       /** The halfword of the word `index` in the frame the voice reads. The Syntakt sends word 5 of a voice as 0x7f00 minus the value (finding 173). */
-      const frameAt = (index: number, slot: number) => (device === 'st' ? 0x80002000 + 2 * (index - 17) : profile.fx.lfo_frame + profile.fx.lfo_frame_stride * slot + 2 * (index - 25));
+      const frameAt = (index: number, slot: number) =>
+        device === 'st' ? 0x80002000 + 0x14 * slot + 2 * (index - 17) : profile.fx.lfo_frame + profile.fx.lfo_frame_stride * slot + 2 * (index - 25);
       const decode = (index: number, w: number) => (device === 'st' && index - 17 === 5 ? (0x7f00 - w) & 0xffff : w);
       type Sample = { velocity: number[]; words: number[] };
       const sample = async (index: number, count: number): Promise<Sample[]> => {
@@ -230,39 +319,75 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
       };
 
       /**
-       * A step lock arrives whole as before: the sample slot locked on step 1 of track 3 (which has no trig in the stock project), the sound stays at 0. PLAY takes no
-       * step lock.
+       * Step locks of PLAY, SMP, START and END on step 1 of track 3 (which has no trig in the stock project), by their knobs under the held step key: the sound stays, the
+       * voice takes each locked word at the step, the two choices with no word between.
        */
       async function lockStep() {
         await setup.setMachine(LOCK_TRACK - 1, assigned.args[1]!);
         await selectTrack(rt, LOCK_TRACK);
-        const smpOf = async () => (await soundWord(rt, device, LOCK_TRACK, SMP)) >> 8;
+        const locks = [
+          // the stock turn of the Digitakt II's PLAY row takes single small turns as rest: 16 counts each step it
+          { name: 'PLAY', index: PLAY, encoder: 'ENC B', detents: -16, choice: true },
+          { name: 'SMP', index: SMP, encoder: 'ENC D', detents: 4, choice: true },
+          { name: 'START', index: START, encoder: 'ENC E', detents: 4, choice: false },
+          { name: 'END', index: END, encoder: 'ENC H', detents: -4, choice: false },
+          // the Syntakt voice's frame does not carry the sample slot of a locked step as the stored word
+        ].filter((lock) => device !== 'st' || lock.name !== 'SMP');
+        const sound = () => Promise.all(locks.map((lock) => soundWord(rt, device, LOCK_TRACK, lock.index)));
+        const before = await sound();
         const turns = scheduledTurns(session, rt.clock);
         await onSrcPage(rt, events, async () => {
           await toKnobPage();
-          const before = JSON.stringify(await grid(session));
+          const shown = JSON.stringify(await grid(session));
           await tapMode(rt, 'RECORD');
-          await ui.tap('TRIG 1', { holdMs: 40, until: { state: () => grid(session), done: (x) => JSON.stringify(x) !== before, what: 'the trig press changes the screen', withinMs: 5000 } });
+          await ui.tap('TRIG 1', { holdMs: 40, until: { state: () => grid(session), done: (x) => JSON.stringify(x) !== shown, what: 'the trig press changes the screen', withinMs: 5000 } });
           const step = session.key('TRIG 1');
           await client.inputButton(step, true);
-          for (let i = 0; i < 8; i++) await turns.burst('ENC D', 1, 4);
+          for (const lock of locks) for (let i = 0; i < 8; i++) await turns.burst(lock.encoder, 1, lock.detents);
           await client.inputButton(step, false);
           await tapMode(rt, 'RECORD');
         });
-        expect(await smpOf(), 'the sound keeps SMP under the lock').toBe(0);
-        // a note on the track: the frame takes the track's sound (SMP 0)
-        await midi.send(Uint8Array.from([0x90 + LOCK_TRACK - 1, 60, 100]));
-        await blocks(rt, [frameAt(SMP, LOCK_TRACK - 1)], 300);
-        await midi.send(Uint8Array.from([0x80 + LOCK_TRACK - 1, 60, 0]));
-        // PLAY pressed while the frame is sampled: the word holds the sound's value until the locked step plays, and the lock's until the next trig
+        expect(await sound(), 'the sound keeps its words under the locks').toEqual(before);
+        // a note on the track: the frame takes the track's sound. The Digitone II gives a note its own voice: that one has the velocity
+        const note = device === 'dn2' ? await (async () => {
+          velocity += 1;
+          await midi.send(Uint8Array.from([0x90 + LOCK_TRACK - 1, 60, velocity]));
+          const seen = await sample(PLAY, 300);
+          await midi.send(Uint8Array.from([0x80 + LOCK_TRACK - 1, 60, 0]));
+          return noteIn(seen).slot;
+        })() : LOCK_TRACK - 1;
+        if (device !== 'dn2') {
+          await midi.send(Uint8Array.from([0x90 + LOCK_TRACK - 1, 60, 90]));
+          await blocks(rt, [frameAt(PLAY, note)], 300);
+          await midi.send(Uint8Array.from([0x80 + LOCK_TRACK - 1, 60, 0]));
+        }
+        await blocks(rt, [frameAt(PLAY, note)], 300);
+        // PLAY pressed while the frame is sampled: a word holds the sound's value until the locked step plays, and the lock's until the next trig
         const play = session.key('PLAY');
         await client.inputSchedule([{ at_instr: 100 * BLOCK, button: play, down: true }, { at_instr: 140 * BLOCK, button: play, down: false }], true);
-        const words = (await blocks(rt, [frameAt(SMP, LOCK_TRACK - 1)], 3000)).map((x) => x[0]!);
+        // the voice slots read: the track's own, on the Digitone II every slot
+        const slots = device === 'dn2' ? Array.from({ length: nslots }, (_, s) => s) : [LOCK_TRACK - 1];
+        const addresses = [...slots.map(velocityAt), ...locks.flatMap((lock) => slots.map((s) => frameAt(lock.index, s)))];
+        const played = await blocks(rt, addresses, 3000);
         await client.inputTap(session.key('STOP'), 40 * MS);
-        console.info(`choice-words ${device}: step lock: ${hex(words)}`);
-        expect.soft(words[0], 'the frame holds the sound before the step').toBe(0);
-        expect.soft(words.at(-1), 'the locked step reaches the frame').toBeGreaterThan(0);
-        expect.soft(words.filter((w) => w !== 0 && w !== words.at(-1)), `a lock of a choice has no word between: ${hex(words)}`).toEqual([]);
+        for (let n = 0; n < nslots; n++) {
+          const v = hex(played.map((b) => b[n]!));
+          console.info(`choice-words ${device}: step lock: slot ${slots[n]} velocity ${v}; ${locks.map((lock, i) => `${lock.name} ${hex(played.map((b) => decode(lock.index, b[nslots * (i + 1) + n]!)))}`).join('; ')}`);
+        }
+        // the trig of the step takes the default velocity 100
+        const slot = device === 'dn2' ? (played.find((b) => b.slice(0, nslots).includes(0x6400))?.indexOf(0x6400) ?? -1) : 0;
+        expect(played.map((b) => b[slot]), 'the locked step plays').toContain(0x6400);
+        // the Digitone II hands a voice on to later notes: read it at its note-on; a track of the others holds the lock until its next trig
+        const at = device === 'dn2' ? played.findIndex((x) => x[slot] === 0x6400) + 2 : played.length - 1;
+        for (const [i, lock] of locks.entries()) {
+          const words = played.map((b) => decode(lock.index, b[nslots * (i + 1) + slot]!));
+          const locked = words[at]!;
+          expect.soft(locked, `${lock.name}: the voice takes the lock ${hex(words)}`).not.toBe(before[i]);
+          if (lock.choice) {
+            expect.soft(locked & 0xff, `${lock.name}: the lock is a whole value`).toBe(0);
+            if (device !== 'dn2') expect.soft(words.filter((w) => w !== before[i] && w !== locked), `${lock.name}: no word between: ${hex(words)}`).toEqual([]);
+          }
+        }
       }
       /** PLAY and SMP are on the first of SHOT's two pages (its slot picture shows there), on encoders B and D. */
       async function toKnobPage() {
@@ -281,17 +406,36 @@ for (const device of ['dt2', 'dn2', 'st'] as const) {
         await held(SMP, 0, SMP_TO);
         await fresh(SMP, 0, SMP_TO);
       });
-      // the frame builder of the Digitakt II is the one whose step lock was not measured before
-      if (device === 'dt2') await lockStep();
+      await lockStep();
     }, 900_000);
 
     test(`a stock track glides bit for bit as without the service on the ${device}`, async () => {
-      const without = await stockGlide(device, stockHandle.runtime);
-      // only the words that moved (on the Digitone II the row is the voice's, not the track's), and their last 200 values: the first block of the new value can fall
-      // before the first sample
-      const moved = (words: number[][]) => words.filter((values) => values.length > 1).map((values) => values.slice(-200));
-      expect(Math.max(...moved(without).map((values) => values.length)), 'the turned word glides over many values').toBe(200);
-      expect(moved(withService)).toEqual(moved(without));
+      const rt = stockHandle.runtime;
+      await expectRuntimeBoot(rt);
+      const without = await stockGlide(device, rt, await rt.listen({ fromBoot: true }), choiceSlots);
+      for (const [run, words] of Object.entries(without))
+        if (!run.startsWith('knob')) expect(Math.max(...words.map((values) => new Set(values).size)), `${run}: a word glides over many values`).toBeGreaterThan(2);
+      expect(Object.keys(withService)).toEqual(Object.keys(without));
+      for (const [run, words] of Object.entries(without))
+        for (const [i, values] of words.entries()) {
+          const got = withService[run]![i]!;
+          if (JSON.stringify(got) !== JSON.stringify(values)) {
+            const at = values.findIndex((v, n) => got[n] !== v);
+            console.info(`choice-words ${device}: ${run}: word ${i} differs from step ${at} of ${values.length}/${got.length}: without ${values.slice(at, at + 8).join(' ')} with ${got.slice(at, at + 8).join(' ')}; first ${values.slice(0, 4).join(' ')} / ${got.slice(0, 4).join(' ')}`);
+          }
+        }
+      // on the Digitone II the voice and the LFO's place at a note differ from boot to boot, also with the copy taken out: of an LFO run only that the LFO moves a
+      // choice's word, in some voice, can be compared
+      for (const [run, words] of Object.entries(without)) {
+        const got = withService[run]!;
+        if (device === 'dn2' && run.startsWith('lfo')) {
+          const moved = (rows: number[][]) => rows.some((values) => values.length > 2);
+          expect.soft([moved(got), moved(words)], `${run}: the LFO moves a choice's word`).toEqual([true, true]);
+          continue;
+        }
+        const differ = words.flatMap((values, i) => (sameValues(values, got[i]!) ? [] : [`word ${i}: without ${values.slice(0, 12).join(' ')} with ${got[i]!.slice(0, 12).join(' ')}`]));
+        expect.soft(differ, `${run}: every word of the stock track`).toEqual([]);
+      }
     }, 900_000);
   });
 }
