@@ -30,8 +30,8 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "package/image": {
-      "limit": 531456,
-      "reason": "2026-12-29: first limits, main of that day"
+      "limit": 533504,
+      "reason": "2026-12-31: the waveform with three markers and hatches (674 B), a DSP budget that counts a replaced voice once (554 B) and the check of retired options (270 B) add 1.5 KB."
     },
     "service/fx": {
       "limit": 96256,
