@@ -2,7 +2,8 @@
 
 use crate::codec::*;
 use crate::gen_proto::{
-    CAP_FW_ID, CAP_LOG, CAP_LOGCFG, CAP_PEEK, CAP_RESTART, CAP_SELECT, CAP_SVC_ABI,
+    CAP_CORE_IDENTITY, CAP_FW_ID, CAP_LOG, CAP_LOGCFG, CAP_PEEK, CAP_RESTART, CAP_SELECT,
+    CAP_SVC_ABI,
 };
 use std::fmt;
 
@@ -176,6 +177,10 @@ pub struct Info {
     pub fw_id: Option<[u8; 8]>,
     /// The resident core's boot report, when the reply carries it (after the card words, as `parseBootReport` in dk-session reads it).
     pub boot: Option<BootReport>,
+    /// What the flashed core is, by content, and what it was built from (`CAP_CORE_IDENTITY`, the last 16 bytes); none for a core without
+    /// the record.
+    pub core_name: Option<[u8; 8]>,
+    pub core_built: Option<[u8; 8]>,
 }
 
 /// The boot record of the running boot as INFO reports it: what tells one boot from the next when no log is readable.
@@ -355,7 +360,14 @@ pub fn parse_info(body: &[u8]) -> Result<Info, Error> {
     } else {
         None
     };
+    let identity = caps
+        .filter(|c| c & CAP_CORE_IDENTITY != 0)
+        .and_then(|_| body.last_chunk::<16>());
+    let word = |at: usize| identity.and_then(|i| i[at..].first_chunk::<8>().copied());
+    let (core_name, core_built) = (word(0), word(8));
     Ok(Info {
+        core_name,
+        core_built,
         protocol,
         runtime_version,
         port,

@@ -497,7 +497,7 @@ in, checks the image and offers it as a download, flashes it over Web MIDI, or r
 starts the patched image in the browser core (screen and controls, no DSP audio yet). Machines and effects are installed over USB on
 `/transfer/`. The page reads module.toml at build time. `patchkit.wasm` reads
 `public/modules/bundle.json`, which `apps/web/scripts/gen-modules.mjs` generates from the committed `modules/` and
-`ports/` (never from `out/`). `patchkit.wasm` produces the same bytes as the command line (`apps/web/tests/patchkit.wasm.test.ts`). The
+`ports/` (never from `out/`). `patchkit.wasm` produces the same bytes as the command line (`apps/web/tests/patchkit.stock.test.ts`). The
 first `pnpm dev` in a fresh tree compiles the browser cores and takes several minutes. Use desktop Workbench or
 the native Patchkit CLI for system package setup and core-only recovery. The browser's firmware flow ends after the flash.
 
@@ -976,6 +976,22 @@ identity, then verifies and activates the package. If the flash completes but pa
 [package-only repair](#repair-module-support-from-the-command-line) on the core-only target. A stock restore skips
 package setup. The package activation flow still needs physical hardware validation.
 
+#### Update without a flash from the command line (`wb transfer update`)
+
+The step of the Transfer page ([update without a flash](design/update-without-flash.md)), over a device or the emulator. The package is this checkout's, the card files are the packed modules in `dist/modules/`.
+
+```sh
+pnpm nx:pilot run patchkit-tools:cli
+pnpm nx:pilot run-many -t pack
+pnpm nx:pilot run patchkit:ports
+node tools/devtools/wb.mjs --port Digitakt transfer update          # "update: System package verified and active."
+node tools/devtools/wb.mjs --port Digitakt transfer update --back   # only after "The new system package did not start."
+node tools/devtools/wb.mjs --port Digitakt transfer update --remove-old  # "update: The old files are removed. ..."
+node tools/devtools/wb.mjs --port Digitakt transfer update --again        # only after "This system package did not start last time."
+```
+
+The old system package and the old card files stay on the card until the new package runs and the selected modules have loaded, so another computer can finish the update or take the way back. When a module does not load, the output says that the old files are still on the card: `--back` takes the way back, `--remove-old` keeps the new package: the old one cannot be put back after it. When the answer is that the firmware on the device cannot run the update, nothing was changed: the output gives the device's image id; use `wb flash`. To read the id alone (nothing is written): `node tools/devtools/wb.mjs --port Digitone info`.
+
 #### Flash and set up from the command line (`wb flash`)
 
 `patchkit flash` alone leaves the card as it was. A flash changes the runtime version, so the old `digikit/debug` on the card is refused (E_CONTRACT, -48) and the
@@ -1016,8 +1032,8 @@ after that the button is gone. Flash is on only when every check
 passed and the device is the image's model. A small link, "Use the OS UPGRADE menu instead", brings back the old flow (the box "The device shows WAITING FOR
 SYSEX", paced sending, six steps). The page code is `apps/web/src/firmware/` (rules in `firmware-core.ts`, the runs in `firmware-flow.ts`); the checks, the
 2 ms sender and the RPC state machine (`patchkit::flash_rpc::RpcFlash`) are the Rust ones (`patchkit.wasm` in the browser and in the workbench).
-Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.wasm.test.ts` (the wasm image equals `patchkit-tools flash --save`), the
-state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emulator.wasm.test.ts`, which runs the page's flash against an emulated device
+Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.stock.test.ts` (the wasm image equals `patchkit-tools flash --save`), the
+state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emulator.stock.test.ts`, which runs the page's flash against an emulated device
 (`tools/emulator/os_upgrade_rig.py ... --rpc --exec`, finding 75). Screenshots of both apps: `node tools/devtools/firmware_shots.mjs --app web|desktop`.
 
 **Flashing with Transfer** (Em's description of the Transfer route; the screens were not checked here):

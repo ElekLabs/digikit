@@ -17,8 +17,13 @@ use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+mod envelope;
+pub mod core_list;
 mod install_plan;
-pub use install_plan::{InstallAction, InstallRefusal, install_plan};
+pub use envelope::{PackageFacts, package_of};
+pub use install_plan::{
+    Answer, Core, FLASH_NEEDED, FlashAdvice, InstallAction, InstallRefusal, answer, flash_advice, install_plan,
+};
 
 /// The entry function the package exports.
 pub const ENTRY: &str = "dkpkg_entry";
@@ -227,6 +232,7 @@ pub struct Artifact {
     bytes: Vec<u8>,
     header: Header,
     body: BodyHeader,
+    facts: Option<String>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -268,18 +274,33 @@ impl Artifact {
             bytes,
             header,
             body: placed,
+            facts: None,
         })
+    }
+
+    /// The same package with the flash facts of the tree `root`, which it was linked from.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_facts(mut self, root: &Path) -> Result<Self> {
+        self.facts = Some(package_facts(root)?);
+        Ok(self)
+    }
+
+    /// The package's flash facts (`envelope`); none for bytes read without their tree.
+    pub fn facts(&self) -> Option<&str> {
+        self.facts.as_deref()
     }
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
 
-    /// The package behind its packed runtime version (big endian): what `readSystemPackage` reads.
+    /// The package behind its packed runtime version and its flash facts (`envelope::seal`): what `readSystemPackage` reads.
     pub fn envelope(&self) -> Vec<u8> {
-        let mut out = self.metadata().runtime_version().to_be_bytes().to_vec();
-        out.extend_from_slice(&self.bytes);
-        out
+        envelope::seal(
+            self.metadata().runtime_version(),
+            self.facts(),
+            &self.bytes,
+        )
     }
 
     /// The bytes stage 1 asks the heap for: the one measure of what the package takes, `BodyHeader::placed_bytes` (the placer's own function).
@@ -298,7 +319,23 @@ impl Artifact {
 /// Link the same committed system package and menu objects used by `core/runtime:package`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_from_repo(root: &Path) -> Result<Artifact> {
-    build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))
+    build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))?.with_facts(root)
+}
+
+/// What a package built from the tree `root` says of the flashed cores: what each device's flashed part is built from, and the core list.
+#[cfg(not(target_arch = "wasm32"))]
+fn package_facts(root: &Path) -> Result<String> {
+    let lib = crate::module::library_with(root, &Default::default(), false, Some(&[]))?;
+    let reg = patchkit_firmware::port::Registry::from_dir(&root.join("ports"))?;
+    let mut built = std::collections::BTreeMap::new();
+    for info in patchkit_firmware::devdata::all()
+        .iter()
+        .filter(|info| info.digikit_id.is_some())
+    {
+        let value = crate::built_from::of(&lib, &reg, info)?;
+        built.insert(info.short.clone(), crate::built_from::text(value));
+    }
+    envelope::facts(&core_list::read(root)?, built)
 }
 
 /// The `[package_part]` objects of the repository that `core/runtime:package` links into the package (`--part` of its command): the DIGIKIT menu, the UI components and their shared compiler helpers. The one list
@@ -317,8 +354,7 @@ pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact>
     Artifact::from_bytes(bytes)
 }
 
-/// The checkout's built system package behind its packed runtime version (`dkm::runtime_version`, big endian): the one envelope both the
-/// desktop app and the site hand to the workbench (`readSystemPackage`).
+/// The checkout's built system package in its envelope: what both the desktop app and the site hand to the workbench (`readSystemPackage`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn envelope(root: &Path) -> Result<Vec<u8>> {
     Ok(build_from_repo(root)?.envelope())

@@ -28,3 +28,4 @@ pub const CAP_MODULE_QUERIES: u32 = 1 << 22;
 pub const CAP_POOLS: u32 = 1 << 23;
 pub const CAP_SERVICE_LIST: u32 = 1 << 24;
 pub const CAP_PAGED_LISTS: u32 = 1 << 25;
+pub const CAP_CORE_IDENTITY: u32 = 1 << 26;

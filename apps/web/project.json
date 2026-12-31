@@ -73,6 +73,7 @@
         "{projectRoot}/src/**/*",
         "{projectRoot}/tests/**/*",
         "!{projectRoot}/tests/*.wasm.test.ts",
+        "!{projectRoot}/tests/*.stock.test.ts",
         "{projectRoot}/scripts/**/*",
         "{projectRoot}/public/pcm-worklet.js",
         "{projectRoot}/package.json",
@@ -113,14 +114,50 @@
         }
       }
     },
-    "test-wasm": {
-      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit and dist/patchkit-tools/patchkit-tools, built by patchkit:cli and patchkit-tools:cli): the Vitest project web-wasm (tests/*.wasm.test.ts). Keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the TypeScript files the tests import (the closure, `webWasmImports`, with each package.json), the built wasm, the patchkit binary, the modules bundle and the dkmod fixture as dependency outputs, the module manifests and committed objects, the sources of the core objects that patchkit rebuilds when stale (`coreObjectSources`), the fixtures, sdk, devices and ports, and one hash of the stock images (`firmware-hash.mjs --stock`). Not `^production`, not the module trees.",
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration, no firmware (CI runs it): the Vitest project web-integration (tests/*.wasm.test.ts), which loads the built public/*.wasm, runs the patchkit command line (dist/patchkit/patchkit) and reads the modules bundle and the dkmod of test/settings-a.",
       "dependsOn": [
         "patchkit-wasm",
-        {
-          "projects": ["test/settings-a"],
-          "target": "dkmod-export"
-        },
+        { "projects": ["test/settings-a"], "target": "dkmod-export" },
+        { "projects": ["patchkit"], "target": "cli" },
+        { "projects": ["@digi/web"], "target": "modules-bundle" }
+      ],
+      "inputs": [
+        "{projectRoot}/scripts/**/*",
+        "{projectRoot}/tests/*.wasm.test.ts",
+        "{projectRoot}/tests/fit-wasm.ts",
+        "{projectRoot}/tests/support/**/*",
+        "{projectRoot}/package.json",
+        "{projectRoot}/tsconfig.json",
+        "{projectRoot}/site.config.mjs",
+        "webWasmImports",
+        "coreObjectSources",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
+        "{workspaceRoot}/{modules,runtime,services}/**/build/**/*.json",
+        "{workspaceRoot}/{modules,runtime,services}/**/gallery/icon.svg",
+        "{workspaceRoot}/tests/fixtures/modules/**/*",
+        "{workspaceRoot}/sdk/**/*",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
+        "{workspaceRoot}/ports/fw/**/*",
+        "jsToolchain",
+        { "externalDependencies": ["vitest", "happy-dom"] },
+        "{workspaceRoot}/vitest.host.config.ts",
+        "{workspaceRoot}/vitest.host/web-integration.json"
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config ../../vitest.host.config.ts --project web-integration --maxWorkers=${DIGI_JOBS:-4}",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "test-wasm": {
+      "description": "Tests that need a stock image, so CI never runs them: the Vitest project web-wasm (tests/*.stock.test.ts), which loads the built public/*.wasm and runs dist/patchkit/patchkit and dist/patchkit-tools/patchkit-tools on the stock images. Keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the TypeScript files the web tests import (the closure, `webWasmImports`, with each package.json), the built wasm, the binaries and the modules bundle as dependency outputs, the module manifests and committed objects, the sources of the core objects that patchkit rebuilds when stale (`coreObjectSources`), the fixtures, sdk, devices and ports, and one hash of the stock images (`firmware-hash.mjs --stock`). Not `^production`, not the module trees.",
+      "dependsOn": [
+        "patchkit-wasm",
         {
           "projects": ["patchkit", "patchkit-tools"],
           "target": "cli"
@@ -128,12 +165,12 @@
         {
           "projects": ["@digi/web"],
           "target": "modules-bundle"
-        }
+        },
+        { "projects": ["core/*", "core/services/*"], "target": "build-objects" }
       ],
       "inputs": [
         "{projectRoot}/scripts/**/*",
-        "{projectRoot}/tests/*.wasm.test.ts",
-        "{projectRoot}/tests/fit-wasm.ts",
+        "{projectRoot}/tests/*.stock.test.ts",
         "{projectRoot}/tests/support/**/*",
         "{projectRoot}/package.json",
         "{projectRoot}/tsconfig.json",
@@ -165,9 +202,6 @@
           "dependentTasksOutputFiles": "dist/web-test/bundle.json"
         },
         {
-          "dependentTasksOutputFiles": "dist/dkmod/test-settings-a-0.1.0.dkmod"
-        },
-        {
           "dependentTasksOutputFiles": "apps/web/public/modules/**/*"
         },
         {
@@ -184,7 +218,7 @@
         },
         "jsToolchain",
         {
-          "externalDependencies": ["happy-dom"]
+          "externalDependencies": ["vitest"]
         },
         "{workspaceRoot}/vitest.host.config.ts",
         "{workspaceRoot}/vitest.host/web-wasm.json"
@@ -312,7 +346,8 @@
         {
           "projects": ["patchkit"],
           "target": "cli"
-        }
+        },
+        { "projects": ["core/*", "core/services/*"], "target": "build-objects" }
       ],
       "inputs": [
         "{projectRoot}/scripts/gen-modules.mjs",
@@ -323,6 +358,7 @@
         "!{workspaceRoot}/{modules,runtime,services}/**/tests/**/*",
         "{workspaceRoot}/tests/fixtures/modules/**/*",
         "{workspaceRoot}/{devices,ports,sdk}/**/*",
+        "{workspaceRoot}/packages/patchkit-module/src/syspkg/cores.toml",
         "{workspaceRoot}/packages/dkheader/**/*",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",

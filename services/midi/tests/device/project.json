@@ -6,6 +6,18 @@
   "metadata": {
     "runtimeAcceptance": [
       {
+        "files": ["midi-action.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "link",
+        "firmwareOnly": "the firmware's note handlers and live recording: a note with a mapping runs the action of a module and writes no trig, a note without one still does, and LEARN of an action takes a note (the sources, the states and the refusals are host tests)",
+        "modules": ["test/midi-user", "test/shortcut-demo", "core/services/midi", "core/services/shortcuts", "digikit/debug"],
+        "plusdrive": true,
+        "incidental": [
+          { "module": "digikit/debug", "reason": "loaded for its debug service (the log of a failing run)" },
+          { "module": "core/services/shortcuts", "reason": "the fixture with the action needs it; its own behaviour is not asserted here" }
+        ]
+      },
+      {
         "files": ["midi-learn.device.test.ts"],
         "devices": ["dt2", "dn2", "st"],
         "dsp": "link",

@@ -47,6 +47,7 @@ pub mod log;
 pub mod mem;
 pub mod module;
 pub mod module_callback;
+pub mod module_label;
 pub mod package;
 pub mod package_platform;
 pub mod parameter;

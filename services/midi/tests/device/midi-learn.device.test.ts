@@ -88,6 +88,13 @@ cardRigs(
 
       await keys.tap(page, 400);
       await start(rt);
+      // the firmware's page number is how the header sees another page
+      const marked = (await state(rt)).page;
+      await keys.tap('SRC', 400);
+      expect((await state(rt)).page, 'another page has another mark').not.toBe(marked);
+      await keys.tap(page, 400);
+      expect((await state(rt)).page, 'the same page has its mark again').toBe(marked);
+      expect(marked, 'a page is open').not.toBe(0);
       const value = await word();
       await selects(rt, knob, { target: TARGET.stock, code }, 'the stock knob of the page');
       await unchanged(word, value, 'the push changes no value');

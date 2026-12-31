@@ -203,7 +203,7 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
         logk::BOOT_START,
         dlog::INFO,
         [
-            RUNTIME_VERSION,
+            crate::build_identity::version(),
             crate::platform::device(),
             r.stable_blocks,
             r.seq,

@@ -5,11 +5,12 @@
 
 typedef enum mapping_action {
     MAPPING_ACTION_NONE = 0,
-    MAPPING_ACTION_LEARN,
+    MAPPING_ACTION_LEARN_KNOB,
+    MAPPING_ACTION_LEARN_ACTION,
     MAPPING_ACTION_DELETE
 } mapping_action;
 
-#define MAPPING_MENU_MAX 2
+#define MAPPING_MENU_MAX 3
 
 typedef struct mapping_menu {
     uint8_t open;
@@ -19,7 +20,7 @@ typedef struct mapping_menu {
     panel_cursor cursor;
 } mapping_menu;
 
-/* Opens the menu: LEARN, and DELETE when the cursor of the list is on a mapping (`has_mapping`). */
+/* Opens the menu: LEARN KNOB, LEARN ACTION, and DELETE when the cursor of the list is on a mapping (`has_mapping`). */
 void mapping_menu_open(mapping_menu *m, dk_ui_view *view, int has_mapping);
 void mapping_menu_close(mapping_menu *m);
 /* A key or a turn while the menu is open: the chosen action, which closes the menu, or MAPPING_ACTION_NONE. NO and LEFT close the menu. */

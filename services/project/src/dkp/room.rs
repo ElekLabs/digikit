@@ -1,7 +1,7 @@
 //! `Room`: how many bytes of the image a write may use. The one rule of the image's size: the module list, the settings and the record part all ask it.
 use super::AREA;
 
-/// The bytes a write may fill in the 16 KiB image. A registered part keeps `reserve` bytes for itself, so the module list and the settings stop `reserve` bytes short of `AREA`.
+/// The bytes a write may fill in the image of `AREA` bytes. A registered part keeps `reserve` bytes for itself, so the module list and the settings stop `reserve` bytes short of `AREA`.
 /// The part's own writes use the whole image (`Room::whole`).
 ///
 /// A write that does not grow the image is never refused, so an image that is already past the reserve (a project saved before the part existed) stays whole and can still be edited

@@ -22,6 +22,7 @@ export interface LearnState {
   serial: number;
   reason: number;
   mapping: { number: number; source: number; target: number; code: number };
+  page: number;
 }
 
 /** One request of the fixture, served in the UI task; the answer it then holds. */
@@ -58,6 +59,7 @@ export function learnState(run: CardRig, rt: TestRuntime): Promise<LearnState> {
       serial: b.readUInt16BE(2),
       reason: b.readInt32BE(4),
       mapping: { number: b.readUInt16BE(8), source: b[10]!, target: b[11]!, code: b.readUInt16BE(14) },
+      page: b.readUInt32BE(24),
     };
   });
 }

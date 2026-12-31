@@ -15,7 +15,7 @@ fn alloc_sizes(l: &Loader<FakePlatform, FakeImages, FakeRegistry>) -> Vec<u32> {
 
 #[test]
 fn the_scratch_is_placed_before_init_lent_to_the_services_and_freed_after_the_commit() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         l.r.scratch_bytes = 96;
@@ -49,7 +49,7 @@ fn the_scratch_is_placed_before_init_lent_to_the_services_and_freed_after_the_co
 
 #[test]
 fn a_module_that_needs_no_scratch_places_none() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         assert_eq!(l.load(PATH.as_ptr()), OK);
@@ -64,7 +64,7 @@ fn a_module_that_needs_no_scratch_places_none() {
 
 #[test]
 fn the_scratch_is_freed_after_a_refusal_in_each_phase_of_the_commit() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the DECLARE pass runs after the registry walker's check, which refuses a record of a kind no service owns: that pass is reached with no record
         for (phase, code, record) in [
@@ -104,7 +104,7 @@ fn the_scratch_is_freed_after_a_refusal_in_each_phase_of_the_commit() {
 
 #[test]
 fn the_scratch_is_freed_after_a_failed_init() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Fails(-9));
         l.r.scratch_bytes = 64;
@@ -120,7 +120,7 @@ fn the_scratch_is_freed_after_a_failed_init() {
 
 #[test]
 fn a_scratch_the_arena_cannot_give_refuses_the_load_before_init_and_leaves_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut l = loader(Init::Ok);
         l.r.scratch_bytes = 64;

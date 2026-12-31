@@ -7,7 +7,7 @@ use dkrt_sdk::E_NOT_FOUND;
 
 #[test]
 fn a_call_from_another_task_than_the_ui_task_is_refused() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     reset();
     crate::resident_query::reset();
     let mut out = DeclaredMachine::EMPTY;

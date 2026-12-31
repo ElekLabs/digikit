@@ -3,6 +3,9 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// `dk_midi_actions`: Lists the actions of the loaded modules, which a mapping can run, from the `first`th on, in module load order. `dk_midi_revision` changes when the list can be different.
+pub type DkMidiActionsFn = unsafe extern "C" fn(first: u32, out: *mut u8, max: u32) -> i32;
+
 /// `dk_midi_add`: Adds a MIDI mapping for all projects. When a mapping with the same channel, CC number, track and knob is there already, it stays as it is, with its range. No other mapping is changed.
 pub type DkMidiAddFn = unsafe extern "C" fn(mapping: *const u8) -> i32;
 
@@ -12,10 +15,16 @@ pub type DkMidiChangeFn = unsafe extern "C" fn(seen: *const u8, mapping: *const 
 /// `dk_midi_delete`: Deletes the MIDI mapping that the caller saw. An empty slot stays as it is.
 pub type DkMidiDeleteFn = unsafe extern "C" fn(seen: *const u8) -> i32;
 
-/// `dk_midi_learn_start`: Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control. LEARN also ends when nobody calls `dk_midi_learn_state` for a second, so call it while you show LEARN. While LEARN is on, this call changes nothing.
+/// `dk_midi_learn_action`: Starts LEARN, if it is off, for an action of a module. The next control change or note of a controller saves the mapping. LEARN then waits for a knob, as after `dk_midi_learn_start`.
+pub type DkMidiLearnActionFn = unsafe extern "C" fn(action: *const u8) -> i32;
+
+/// `dk_midi_learn_show`: `dk_midi_learn_state` for the screen that shows LEARN: the call also keeps LEARN on. That screen calls it in each pass. LEARN ends when nobody does for a second.
+pub type DkMidiLearnShowFn = unsafe extern "C" fn(out: *mut u8) -> i32;
+
+/// `dk_midi_learn_start`: Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control. LEARN also ends when nobody calls `dk_midi_learn_show` for a second, so call it while you show LEARN. While LEARN is on, this call changes nothing.
 pub type DkMidiLearnStartFn = unsafe extern "C" fn() -> i32;
 
-/// `dk_midi_learn_state`: Gives the state of LEARN and the result of the last press or control. A screen that shows LEARN calls it in each pass: LEARN ends when nobody does for a second.
+/// `dk_midi_learn_state`: Gives the state of LEARN and the result of the last press or control. It only reads.
 pub type DkMidiLearnStateFn = unsafe extern "C" fn(out: *mut u8) -> i32;
 
 /// `dk_midi_learn_stop`: Stops LEARN. While LEARN is off, this call changes nothing.
@@ -27,5 +36,5 @@ pub type DkMidiListFn = unsafe extern "C" fn(first: u32, out: *mut u8, max: u32)
 /// `dk_midi_names`: Gives the names of the firmware knob of a mapping, as the firmware shows them. The names are pointers to the firmware's own texts. For a knob of a module, ask `dk_param_info` with `param`.
 pub type DkMidiNamesFn = unsafe extern "C" fn(mapping: *const u8, out: *mut u8) -> i32;
 
-/// `dk_midi_revision`: Gives a number that changes when the list of mappings can be different.
+/// `dk_midi_revision`: Gives a number that changes when the list of mappings, or of actions, can be different.
 pub type DkMidiRevisionFn = unsafe extern "C" fn() -> u32;

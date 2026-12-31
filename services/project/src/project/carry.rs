@@ -18,7 +18,7 @@ use crate::project_work::Pending;
 use dkrt_sdk::logk;
 
 /// The layout of the carried bytes.
-pub const VERSION: u16 = 7;
+pub const VERSION: u16 = 8;
 
 /// The most bytes `export` writes.
 pub const EXPORT_MAX: usize =

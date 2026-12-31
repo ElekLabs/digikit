@@ -238,7 +238,7 @@ To send from a DAW on macOS, turn on the IAC Driver (Audio MIDI Setup › Window
 - `tests/`: the Vitest project `workbench-core` (`pnpm nx:pilot run @digi/workbench-core:test-host`). The tests of the site-only and desktop-only code stay in the apps.
 - What stays in an app is the code that needs the app's platform: the site's WebMIDI, WebUSB, `browserWorkers()` (`apps/web/src/browser-workers.ts`, the only `new Worker`) and Astro pages; the desktop's `TauriHost` (`host/tauri-host.ts`, the only `invoke`), `createNativeRuntime` and its panels.
 - The apps do not import each other, and workbench-core imports no app (oxlint `no-restricted-imports`; `pnpm lint` fails it). Code that both need moves into workbench-core.
-- Nx: workbench-core is its own project. An edit in `src/` or `ui/` selects its own `test-host` and `typecheck`, the site's `check`, `test-host`, `test-wasm` and `build`, and the desktop's `typecheck` (the UI type check is part of it), `test-host` and `build:ui`; no cargo, wasm-build or device target. An edit in `tests/` selects only its own targets.
+- Nx: workbench-core is its own project. An edit in `src/` or `ui/` selects its own `test-host` and `typecheck`, the site's `check`, `test-host`, `test-host-integration`, `test-wasm` and `build`, and the desktop's `typecheck` (the UI type check is part of it), `test-host` and `build:ui`; no cargo, wasm-build or device target. An edit in `tests/` selects only its own targets.
 
 `createNodeHost(options)` (`src/node/node-host.ts`) is the `Host` for a command line, so a command runs the workbench's code over the same interfaces as the app: `fs` over `node:fs` (the rules of `local.rs`: one level, folders first, no dot files, no path outside the folder), `library` (`out/modules`), `ports.midi` and `ports.bulk` over the `dkmidi` and `dkbulk` bridge processes, `firmware.patchkitWasm` and `sampleWasm` from `apps/web/public`, and `rpc` over the control socket of a running emulator (`packages/control-client`). A command that needs a window or the app's own emulator session (a dialog, `library.services`, `emu.*`, `firmware.prepare`) fails with `NodeHostUnsupported`. `wb` (`tools/devtools/wb.mjs`) builds one: `wb ports` lists the MIDI ports through `host.ports.midi.ports()`, and the samples commands choose their backend from the device registry (`@digi/devices`, `[storage] samples`), as the desktop's Samples backend does. `wb samples put FILE --slot N` puts one WAV into numbered slot N of a device with sample slots and replaces what the slot holds; without `--slot` the lowest free slot is used and an occupied slot is never overwritten; `wb samples rm NAME` clears the slot that `wb samples ls` lists under that name. The paths follow the Samples pane's location model (`sampleLocations` and `resolveSamplePath` in `packages/dk-session/src/sample-locations.ts`): a device with one location (Digitakt II, Digitone II) takes paths as they are; a device with two or more (Syntakt: `stock-slots`, `digikit`) lists them for `wb samples ls` and starts every path at one: `wb samples ls digikit/test`, `wb samples put a.wav --folder digikit/test`, `wb samples put a.wav --folder stock-slots --slot 3`, `wb samples rm digikit/test`. A write to a read-only or unavailable location, an unknown location, and `--slot` outside `stock-slots` are refused; a location that applies after a restart says so. The digikit location needs the runtime's INFO, so it is absent with `--device ID`. Test it with temp folders and stand-in bridge programs (`tests/node-host.test.ts`).
 
@@ -317,7 +317,7 @@ What an app is given, so that a test gives something else:
 
 Code that needs a Web Worker takes a `WorkerFactory` (`apps/web/src/workers.ts`): `create(kind)` returns a `WorkerPort` (`postMessage`, `onmessage`, `onerror`, `addEventListener`, `terminate`) for the kind `runtime`, `dsp`, `cf` or `patch`. `browserWorkers()` is the browser's (`apps/web/src/browser-workers.ts`, the only `new Worker` in the apps; oxlint `no-restricted-globals` fails any other); `createFakeWorkers({ runtime: handler })` (`workers-fake.ts`) runs a function of the test instead of a thread: the handler gets each posted message and answers with `worker.reply(data)`; `made` and `posted` show what happened. A worker cannot be given the page's objects, so `patch-worker.ts`, `dsp-worker.ts` and `cf-worker.ts` build what they need from the URL or base in their start message.
 
-Wasm files come from a `WasmSource` (`packages/workbench-core/src/wasm-source.ts`): `bytes(name)` for `patchkit.wasm`, `emulator-core-sharc.wasm` and (desktop only) `dksample.wasm`. The site's is `fetchWasmSource(BASE)` (it also compiles while it downloads); the desktop's is `hostWasmSource(host)` (`desktop-wasm.ts`, over `Host.firmware`); a test gives `memoryWasmSource(files)` and `EMPTY_WASM`. `TransferEnv.wasm` is the Transfer pane's. Where real wasm is not the module under test, a test gives a stub of what it does: `PatchKitLike` (`patch/patchkit-core.ts`; `senderKit(wasm, create)` and `createWebFirmwareEnv({ createKit })` take one) and `NeedsLike` (`modules/dkneeds.ts`; `createFakeTransferApp` uses a stub). The tests that need the real wasm stay in `test-wasm` (`*.wasm.test.ts`).
+Wasm files come from a `WasmSource` (`packages/workbench-core/src/wasm-source.ts`): `bytes(name)` for `patchkit.wasm`, `emulator-core-sharc.wasm` and (desktop only) `dksample.wasm`. The site's is `fetchWasmSource(BASE)` (it also compiles while it downloads); the desktop's is `hostWasmSource(host)` (`desktop-wasm.ts`, over `Host.firmware`); a test gives `memoryWasmSource(files)` and `EMPTY_WASM`. `TransferEnv.wasm` is the Transfer pane's. Where real wasm is not the module under test, a test gives a stub of what it does: `PatchKitLike` (`patch/patchkit-core.ts`; `senderKit(wasm, create)` and `createWebFirmwareEnv({ createKit })` take one) and `NeedsLike` (`modules/dkneeds.ts`; `createFakeTransferApp` uses a stub). The tests that need the real wasm are in `test-host-integration` (`*.wasm.test.ts`), and in `test-wasm` (`*.stock.test.ts`) if they need a stock image too.
 
 `EmulatorRuntime` (`packages/workbench-core/src/runtime/runtime.ts`) has two implementations that share no code:
 
@@ -543,6 +543,55 @@ pnpm dev                                # the gallery at /patch: patch in the br
 [docs/MODULE-AUTHORING.md](MODULE-AUTHORING.md). See [card services with a local API](MODULE-AUTHORING.md#card-services-with-a-local-api) for packing a service and declaring its imports.
 [docs/PATCHING.md](PATCHING.md). Manifest reference: [modules/README.md](../modules/README.md). Facts behind it: [findings 01](findings/01-container-and-patching.md),
 [02](findings/02-machines-and-parameters.md) and [21](findings/21-patchkit-core.md).
+
+## When the flashed part changes
+
+An update of digikit needs a flash only when the flashed core on the device was not built from the same source as
+the new system package and is not in that package's list ([design](design/update-without-flash.md)). Each device has a
+record in `packages/patchkit-module/src/syspkg/cores.toml`: the listed `cores`, the commit of the `oldest` one, and a
+`hash` of what the flashed part was built from, for a machine with no stock firmware (CI). A core's name is its
+content, so a change of anything that is flashed (patchkit's own site writers too) gives it a new one.
+
+```sh
+mise run cores:check       # "core-list: the flashed part matches its record"
+```
+
+When it fails, say what the change means for a device that has an older core. Run this with the stock firmware of
+each port in `firmware/`, and commit the record.
+
+```sh
+mise run cores:declare still-runs "REASON"   # the package runs on the listed cores too: the new one is added
+mise run cores:declare needs-this-core       # older cores need a flash: the list starts anew (commit the change first)
+```
+
+Declare `still-runs` only when today's package and services behave correctly on the older cores; the test
+`patchkit-module-update-tests:test-device`, which a change of the list picks, proves it for the oldest. A merge of two branches builds a third core: declare the merged state again.
+
+The resident code must read the version, the service ABI, the core's name and what it was built from from the identity record only. This proof
+builds the runtime as another release and checks the records again (CI runs it in the object build of a pull request):
+
+```sh
+pnpm nx:pilot run workspace:core-list-proof      # "... only in the identity record"
+```
+
+The system package carries the list in its envelope, so an older Workbench or command line decides by the package. A
+package without it needs a flash.
+
+### The oldest core image
+
+`tools/nx/oldest-core-image.mjs` makes the stock firmware with the core of the `oldest` commit, in a throwaway
+worktree, and keeps it in `out/oldest-core/` (inputs: the commit, the stock image's hash). With the Digitakt II and Digitone II images goes the card of
+that release, built at the same commit (`<device>.card.<name>`: system package, five modules, their services, the port file). For the card the throwaway
+worktree runs `pnpm install --offline` and the release's own pack targets.
+
+```sh
+pnpm nx:pilot run workspace:oldest-core-image    # "oldest core image: dn2, dt2 in dist/bytes/oldest-core/"
+```
+
+A first build of the images takes about a minute (52 s with the compiled crates cached), of the cards about 17 minutes; a stored one is a copy. `needs-this-core` stores the image of its commit at once.
+The commit must stay reachable: a rebase of it after the declaration loses the image; the recipe then fails and says
+to copy the stored image or to declare a newer oldest core. The device tests that boot it
+set `"oldestCoreImage": true` in their record.
 
 ## The WebAssembly module toolchain
 
@@ -885,7 +934,7 @@ The social card is one deterministic frame: the preview opens with `?about=1&abo
 The Firmware page (`?page=firmware&fwdev=dt2|dn2&fwstate=stock|runtime|noreply|none`) runs the real patchkit checks (`patchkit.wasm`) over a fake
 device that restarts after the last message. `node tools/devtools/firmware_shots.mjs --app desktop|web [--url URL] [--out DIR] [scene ...]` takes its
 pictures for the workbench (this preview) and for the site (`astro dev` or `astro preview`, with a fake Web MIDI port); the firmware shots need the stock files in `firmware/`. The Workbench preview prepares `patchkit.wasm` and the module bundle at startup.
-The same flash against an emulated device at OS UPGRADE: `os_upgrade_rig.py ... --exec` runs `apps/web/tests/firmware-emulator.wasm.test.ts` (finding 75).
+The same flash against an emulated device at OS UPGRADE: `os_upgrade_rig.py ... --exec` runs `apps/web/tests/firmware-emulator.stock.test.ts` (finding 75).
 
 To test pages against a running emulator, `node tools/devtools/emu_live.mjs --device dn2 --run-dir DIR`
 starts a daemon, `apps/desktop/ui/preview/live.vite.config.ts` serves the pages over it

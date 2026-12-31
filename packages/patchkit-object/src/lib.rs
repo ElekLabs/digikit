@@ -10,6 +10,7 @@ pub mod interrupt;
 pub mod keys;
 pub mod link;
 pub mod objdiff;
+pub mod object_digest;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod objstore;
 pub mod owners;

@@ -1,4 +1,4 @@
-//! The store names of the project files (docs/design/digikit-project.md section 5): `projects/<number>-<name>.dkp`, the number `001` to `128` (the slot the stock menus show: firmware slot + 1), and `projects/archive/<name>-<stamp>.dkp`.
+//! The store names of the project files (docs/design/digikit-project.md section 5): `projects/<number>-<name>.dkp`, the number `001` to `128` (the slot the stock menus show: firmware slot + 1), `projects/archive/<name>-<stamp>.dkp` and `projects/archive/<name>-unread.dkp`.
 //!
 //! The name is the stock project name as the slot listing reads it: 16 bytes, zero padded, bytes of 0x80 and up stored as 0 by the firmware. A store path is 1 to 159 bytes of
 //! 0x20 to 0x7e, so the bytes of the stock table that are not (`c5 c4 d6 dc df c6 d8 c7 d1`, stored as 0 or kept) and anything else outside that range become `_`, and so does `/`.
@@ -145,16 +145,27 @@ pub fn archive_path(name: &[u8], stamp: u32) -> Path {
 
 /// The `copy`-th archive path of a name and stamp (`copy` 1 to [`ARCHIVE_COPIES_MAX`]): copy 1 is [`archive_path`], copy `n` adds `-n` before the extension.
 pub fn archive_path_copy(name: &[u8], stamp: u32, copy: u32) -> Path {
+    let mut h = [b'-'; 9];
+    let mut digits = [0u8; 8];
+    hex8(stamp, &mut digits);
+    h[1..].copy_from_slice(&digits);
+    archived(name, &h, copy)
+}
+
+/// `projects/archive/<name>-unread.dkp`, the `copy`-th of them as above: where a file that cannot be read goes, named from its file name alone.
+pub fn unread_path_copy(name: &[u8], copy: u32) -> Path {
+    archived(name, b"-unread", copy)
+}
+
+/// `projects/archive/<name><tail>.dkp`, with `-n` before the extension for copy `n` of 2 and up.
+fn archived(name: &[u8], tail: &[u8], copy: u32) -> Path {
     let mut p = Path::EMPTY;
     p.push(ARCHIVE_DIR);
     p.push(b"/");
     let mut c = [0u8; NAME_MAX];
     let n = clean(name, &mut c);
     p.push(&c[..n]);
-    p.push(b"-");
-    let mut h = [0u8; 8];
-    hex8(stamp, &mut h);
-    p.push(&h);
+    p.push(tail);
     if copy > 1 && copy <= ARCHIVE_COPIES_MAX {
         p.push(&[b'-', b'0' + copy as u8]);
     }

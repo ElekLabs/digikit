@@ -29,7 +29,7 @@ impl ProjectWork {
             return None;
         }
         if let ScanStep::Refused(status) = step {
-            return self.scan_refused(env, current, status, job);
+            return self.scan_refused(env, current, status, is_busy(status), job);
         }
         if self.scan.scan_for() == ScanFor::Index {
             // the whole folder was listed: the slots that have a file, nothing to read
@@ -43,7 +43,8 @@ impl ProjectWork {
         let result = match self.scan.finish(env, job.lend()) {
             Ok(result) => result,
             Err(status) => {
-                return self.scan_refused(env, current, status, job);
+                // a file the store did not give: asked again as a busy store is
+                return self.scan_refused(env, current, status, true, job);
             }
         };
         self.clock.answered();
@@ -63,7 +64,7 @@ impl ProjectWork {
             let applied = current.apply(env, job.lend(), effect);
             if let Applied::Refused(status) = applied {
                 // the read of the winner's file was refused after the listing found it: the same answer as a refused listing
-                return self.scan_refused(env, current, status, job);
+                return self.scan_refused(env, current, status, is_busy(status), job);
             }
             if applied == Applied::Vanished {
                 return Some(Outcome::File {
@@ -97,8 +98,8 @@ impl ProjectWork {
         }
     }
 
-    /// The store refused the listing, or it failed half way, or a read of the finish was busy, with `status`. A busy store is asked again after `RETRY_MS`, for up to `DEFER_MS`;
-    /// then the work gives up: one DEFERRED event per deferral (`BusyClock`). Any other status is an answer: it logs IGNORED with the store reason and ends the work. A load that
+    /// The store refused the listing, or it failed half way, or did not give a file, with `status`. With `again` (a busy store, a file the scan could not read) it is asked again
+    /// after `RETRY_MS`, for up to `DEFER_MS`; then the work gives up: one DEFERRED event per deferral (`BusyClock`). Any other status is an answer: it logs IGNORED with the store reason and ends the work. A load that
     /// ends leaves the project failed (`CurrentProject::fail_load`: module writes go to the settings record only, the next save into the slot, setter call or retry loads it
     /// again) and warns, except for a slot that failed before: that refusal is not logged or warned again (it is a quiet retry or the same answer).
     pub(super) fn scan_refused<E: Env + ?Sized>(
@@ -106,6 +107,7 @@ impl ProjectWork {
         env: &mut E,
         current: &mut CurrentProject,
         status: i32,
+        again: bool,
         job: &StoreJob,
     ) -> Option<Outcome<'static>> {
         self.stage = Stage::Idle;
@@ -121,7 +123,7 @@ impl ProjectWork {
             return Some(Outcome::PeekFailed);
         }
         let repeat = load && current.failed_load() == Some(slot);
-        if is_busy(status) {
+        if again {
             let BusyVerdict::GiveUp { waited, first } = self.clock.note_busy(env.now_ms()) else {
                 self.queue.requeue(&self.scan, env);
                 return None;
@@ -139,8 +141,8 @@ impl ProjectWork {
             );
         }
         self.clock.answered();
-        if self.scan.scan_for() == ScanFor::Save {
-            // the save is given up: the project stays unsaved, and a load after this may replace it
+        if !load {
+            // a save, a clear or a paste is given up; after a save the project stays unsaved, and a load after this may replace it
             env.toast(TOAST_SAVE_FAILED);
         }
         if load {

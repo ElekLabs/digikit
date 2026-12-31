@@ -149,8 +149,8 @@ export interface TransferEnv {
   /** Only the desktop app has these; the pane shows a part only when it is given. */
   extras?: {
     samples?: SamplesSlot;
-    /** The trusted build artifact for system package recovery. */
-    systemPackage?(): Promise<SystemPackage>;
+    /** The update of the system package without a flash: the trusted build artifact, and where the copy of the old package lies. */
+    systemUpdate?: { package(): Promise<SystemPackage> };
     /** A job ended (the Files page and its card-folder strip read the folder now and again after its quiet period). */
     onJobEnd?(): void;
     /** Reload the emulator with the digikit runtime (the desktop): offered next to an "emulator runs without the runtime" error. */

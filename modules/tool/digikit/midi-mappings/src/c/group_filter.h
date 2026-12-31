@@ -9,7 +9,7 @@
 typedef struct group_filter {
     uint8_t open;
     uint32_t count;
-    uint8_t group[GROUP_FILTER_MAX]; /* of each entry; entry 0 is ALL */
+    uint32_t group[GROUP_FILTER_MAX]; /* of each entry; entry 0 is ALL */
     panel_cursor cursor;
 } group_filter;
 
@@ -23,6 +23,7 @@ int group_filter_key(group_filter *f, const dk_input_event *e);
 /* The group under the cursor. */
 uint32_t group_filter_group(group_filter *f);
 /* The text of entry `index`: "ALL" or the name of its group. */
-void group_filter_text(const group_filter *f, uint32_t index, char out[MAPPING_TEXT_BYTES]);
+void group_filter_text(const group_filter *f, uint32_t index, const action_list *actions,
+                       char out[MAPPING_TEXT_BYTES]);
 
 #endif

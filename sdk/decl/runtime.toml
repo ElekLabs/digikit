@@ -174,4 +174,3 @@ ACTIVE = { code = 5, text = "loaded; its DSP part, if any, is in place" }
 FAILED = { code = 6, text = "loading failed after the plan accepted it; the result code says why" }
 SKIPPED = { code = 7, text = "not loaded on purpose: this boot is in safe mode" }
 UNLOADED = { code = 8, text = "taken down at run time by an unload (it can be loaded again)" }
-

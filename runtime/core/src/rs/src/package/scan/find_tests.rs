@@ -2,9 +2,7 @@ use super::*;
 
 #[test]
 fn only_a_module_record_that_is_in_use_has_a_path() {
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     unsafe {
         records::test_module(1);
         records::index().get(1).unwrap().entry_mut().path_mut()[..9].copy_from_slice(b"modules/a");
