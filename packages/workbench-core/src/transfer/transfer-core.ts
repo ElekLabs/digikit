@@ -491,7 +491,8 @@ export function dependencyItems(
 /** The tags of a file of the "On device" list: a loaded module says so first, a selected one that failed to load says why (`not_loaded`); a file the library does not have, and one that differs from
  * the library's build. A file that matches the library has no tag (that is the usual state), and one that is only going there has none yet. */
 export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): RowTag[] {
-  const out: RowTag[] = [];
+  // first: a narrow row cuts its last tags
+  const out: RowTag[] = r.damaged ? [DAMAGED_TAG] : [];
   if (r.loaded) out.push({ text: 'loaded', title: 'Loaded by the device until the next restart', tone: 'ok' });
   // only a module held until a restart is loaded and has a note
   if (r.not_loaded)
@@ -508,7 +509,6 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
       title: r.not_loaded,
       tone: 'warn',
     });
-  if (r.damaged) out.push(DAMAGED_TAG);
   for (const sv of r.card_services ?? [])
     if (sv.state !== 'on device')
       out.push({
