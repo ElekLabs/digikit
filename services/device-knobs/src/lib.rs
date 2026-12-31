@@ -5,22 +5,22 @@
 //! - `track_knobs`: [`TrackKnobs`] and [`KnobFacts`], which knobs a track has now.
 //! - `label`: the name a person reads of a knob.
 //! - `host`: [`Host`], the firmware as the service reads it.
-//! - `stock_knobs`: [`StockKnobs`], the service's owner and its `DeviceKnobStore` part.
+//! - `device_knobs`: [`DeviceKnobs`], the service's owner and its `DeviceKnobStore` part.
 #![cfg_attr(not(test), no_std)]
 
+mod device_knobs;
 mod host;
 mod knob;
 mod knob_index;
 mod label;
-mod stock_knobs;
 mod track_knobs;
 
 #[cfg(test)]
 mod fake;
 
+pub use device_knobs::DeviceKnobs;
 pub use host::Host;
 pub use knob::Knob;
 pub use knob_index::{KnobIndex, Rows, KNOBS_MAX};
 pub use label::label;
-pub use stock_knobs::StockKnobs;
 pub use track_knobs::{KnobFacts, TrackKnobs};

@@ -9,8 +9,8 @@ fn core() -> FakeCore {
     core
 }
 
-fn knobs() -> StockKnobs<FakeHost> {
-    StockKnobs::new(FakeHost::new(), FACTS)
+fn knobs() -> DeviceKnobs<FakeHost> {
+    DeviceKnobs::new(FakeHost::new(), FACTS)
 }
 
 /// The item number of a knob of the made-up firmware.
@@ -21,7 +21,7 @@ fn item(owner: u8, place: u8) -> u32 {
 }
 
 fn at(
-    knobs: &mut StockKnobs<FakeHost>,
+    knobs: &mut DeviceKnobs<FakeHost>,
     core: &FakeCore,
     item: u32,
     track: Option<u32>,
@@ -104,7 +104,7 @@ fn the_first_knob_of_a_track_is_one_that_it_has() {
 #[test]
 fn the_service_starts_with_an_empty_index_and_reads_it_at_the_first_question() {
     let core = core();
-    let mut slot = core::mem::MaybeUninit::<StockKnobs<FakeHost>>::uninit();
+    let mut slot = core::mem::MaybeUninit::<DeviceKnobs<FakeHost>>::uninit();
     assert_eq!(Provider::start_in(&core, &mut slot), Ok(()));
     // SAFETY: `start_in` wrote it
     let mut knobs = unsafe { slot.assume_init() };
@@ -122,6 +122,6 @@ fn a_saved_knob_whose_row_is_another_knob_now_is_not_found() {
     let mut host = FakeHost::new();
     // the same owner and place, another control change number
     host.rows[1][6] = 99;
-    let mut later = StockKnobs::new(host, FACTS);
+    let mut later = DeviceKnobs::new(host, FACTS);
     assert_eq!(at(&mut later, &core, saved, None), Err(E_NOT_FOUND));
 }

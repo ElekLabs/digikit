@@ -3316,7 +3316,7 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         let common: Vec<String> = k.common.iter().map(u64::to_string).collect();
         let _ = writeln!(
             body,
-            "    DeviceKnobs {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        filter_type_off: {},\n    }},",
+            "    DeviceFacts {{\n        device: {},\n        facts: KnobFacts {{\n            machine_owners: {},\n            filter_owner_first: {first},\n            filter_types: {},\n            common: &[{}],\n        }},\n        filter_type_off: {},\n    }},",
             e.digikit.id,
             k.machine_owners,
             k.filter_types,
@@ -3326,7 +3326,7 @@ fn rust_knob_facts(module: &str, facts: &Facts, devs: &[&String]) -> Result<Stri
         n += 1;
     }
     Ok(format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([sound_knobs]).\n\nuse super::DeviceKnobs;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceKnobs; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that the device-knobs service reads ([sound_knobs]).\n\nuse super::DeviceFacts;\nuse dkrt_svc_device_knobs::KnobFacts;\n\n/// Every device file's entry.\npub(super) static DEVICES: [DeviceFacts; {n}] = [\n{body}];\n"
     ))
 }
 

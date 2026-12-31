@@ -1,5 +1,5 @@
 //! [`Fw`]: the firmware as the file reads it. The externs are aliases of `[object.externs]` of `module.toml`; the loader resolves them from the port file.
-use crate::device::DeviceKnobs;
+use crate::device::DeviceFacts;
 use dkrt_svc_device_knobs::{Host, KnobFacts};
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
@@ -54,11 +54,11 @@ unsafe fn word(at: u32) -> u32 {
 pub struct Fw;
 
 /// The service's owner over this file's firmware.
-pub type Owner = dkrt_svc_device_knobs::StockKnobs<Fw>;
+pub type Owner = dkrt_svc_device_knobs::DeviceKnobs<Fw>;
 
 impl Host for Fw {
     fn facts(id: u32) -> Option<KnobFacts> {
-        DeviceKnobs::of(id).map(|d| d.facts)
+        DeviceFacts::of(id).map(|d| d.facts)
     }
 
     fn row<C: CoreApi>(&self, core: &C, code: u32) -> Option<&StockRow> {
@@ -82,7 +82,7 @@ impl Host for Fw {
     }
 
     fn filter_of(&self, device: u32, track: u32) -> Option<u8> {
-        let device = DeviceKnobs::of(device)?;
+        let device = DeviceFacts::of(device)?;
         let (_, record) = sound_record(track)?;
         // SAFETY: a byte of the sound's record
         let kind = unsafe {

@@ -1,4 +1,4 @@
-//! [`StockKnobs`]: the device's own knobs of a sound track, as the parameter directory asks for them (`DeviceKnobStore`). It reads; the directory writes.
+//! [`DeviceKnobs`]: the device's own knobs of a sound track, as the parameter directory asks for them (`DeviceKnobStore`). It reads; the directory writes.
 use crate::host::Host;
 use crate::knob::{tag, Knob};
 use crate::knob_index::{KnobIndex, Rows};
@@ -22,7 +22,7 @@ const RANGE_WORD: usize = 2;
 const TEXT_MAX: usize = 32;
 
 /// The service's owner: the index of the knobs, read once from the table, which does not change.
-pub struct StockKnobs<H: Host> {
+pub struct DeviceKnobs<H: Host> {
     host: H,
     facts: KnobFacts,
     index: KnobIndex,
@@ -37,9 +37,9 @@ impl<H: Host, C: CoreApi> Rows for Table<'_, H, C> {
     }
 }
 
-impl<H: Host> StockKnobs<H> {
-    pub const fn new(host: H, facts: KnobFacts) -> StockKnobs<H> {
-        StockKnobs {
+impl<H: Host> DeviceKnobs<H> {
+    pub const fn new(host: H, facts: KnobFacts) -> DeviceKnobs<H> {
+        DeviceKnobs {
             host,
             facts,
             index: KnobIndex::new(),
@@ -110,8 +110,8 @@ impl<H: Host> StockKnobs<H> {
 }
 
 /// Nothing is taken and nothing is given: the service only reads.
-impl<C: CoreApi, H: Host + Default> Provider<C> for StockKnobs<H> {
-    fn start_in(core: &C, slot: &mut MaybeUninit<StockKnobs<H>>) -> Result<(), Status> {
+impl<C: CoreApi, H: Host + Default> Provider<C> for DeviceKnobs<H> {
+    fn start_in(core: &C, slot: &mut MaybeUninit<DeviceKnobs<H>>) -> Result<(), Status> {
         let facts = H::facts(core.device_id()).ok_or(E_MISSING)?;
         let at = slot.as_mut_ptr();
         // SAFETY: zero bytes are an empty index, and the other fields are written whole. A whole owner from the stack would bring `memcpy` into the file
@@ -128,7 +128,7 @@ impl<C: CoreApi, H: Host + Default> Provider<C> for StockKnobs<H> {
     fn stop(&mut self, _: &C) {}
 }
 
-impl<C: CoreApi, H: Host> DeviceKnobStore<C> for StockKnobs<H> {
+impl<C: CoreApi, H: Host> DeviceKnobStore<C> for DeviceKnobs<H> {
     fn next(&mut self, core: &C, after: Option<u32>) -> Result<u32, Status> {
         self.index(core);
         let after = match after {
