@@ -11,6 +11,7 @@ import { ciGap, deviceGate, factsOf } from './device-ready.mjs';
 import { closingLines, detailsWriter, NARRATION, newTally, PASSED_TASK_LINE, tallyLine } from './failures.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { changedFiles, DEVICE_CHECK_BASIC, fanOut, invocations, loadProjects, selectTasks } from './gate-selection.mjs';
+import { HeavyPlace } from './heavy-place.mjs';
 import { parseGraph } from './heavy-tasks.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
@@ -133,18 +134,20 @@ const stopAll = (signal) => {
   }
 };
 
-/** A SIGINT or SIGTERM to the gate stops every command, waits for them (SIGKILL after `grace` ms) and exits 128 + the signal. */
-export function installShutdown({ grace = 20000 } = {}) {
+/** A SIGINT or SIGTERM to the gate stops every command and a wait for the heavy-run `place`, waits for the commands (SIGKILL
+ * after `grace` ms) and exits 128 + the signal. */
+export function installShutdown({ grace = 20000, place } = {}) {
   for (const [name, number] of Object.entries({ SIGINT: 2, SIGTERM: 15 }))
     process.on(name, () => {
       if (stopping) return;
       stopping = true;
       drained = () => process.exit(128 + number);
       stopAll(name);
+      place?.stop();
       if (!groups.size) drained();
       setTimeout(() => (stopAll('SIGKILL'), drained()), grace);
     });
-  process.on('exit', () => stopAll('SIGKILL')); // a throw leaves no command running
+  process.on('exit', () => (stopAll('SIGKILL'), place?.stop())); // a throw leaves no command and no wait
 }
 
 /** Runs a command to its end and gives its exit status. A `tag` prefixes each output line, so two commands at once stay readable. */
@@ -408,13 +411,24 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     process.exit(status);
   }
 
-  installShutdown();
+  let narration = console.log;
+  const place = new HeavyPlace(`gate ${level}`, {
+    cwd: root,
+    env: process.env,
+    // The line that says how long the wait was is narration; the rest (the place in the queue, an error) is shown.
+    say: (line) => {
+      const text = runsDevice ? `[host] ${line}` : line;
+      if (line.startsWith('benchlock: acquired')) narration(text);
+      else console.log(text);
+    },
+  });
+  installShutdown({ place });
   if (host.ciLine) console.log(`gate: ${host.ciLine}`);
   // A run prints its results only (not under CI or DIGI_NX_TICKS): the narration goes to the details file.
   const quiet = !process.env.CI && !process.env.DIGI_NX_TICKS;
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
   const details = quiet ? `out/runs/gate-log/${stamp()}-${process.pid}.txt` : undefined;
-  const narration = details ? detailsWriter(resolve(details)) : console.log;
+  if (details) narration = detailsWriter(resolve(details));
   const divert = (line) => quiet && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
   const tallies = { host: newTally(), device: newTally() };
   // A pass says what else it rests on: what CI ran, on the commit device-ready.mjs checked (level `all`), or what is left to CI.
@@ -423,6 +437,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     (ci.gap || level === 'integration'
       ? `gate: ${host.ciLine}`
       : `gate: CI ran the rest on ${device.facts.head().slice(0, 10)} (${CI_CHECKS.join(', ')})`);
+  // Registered first, so it stands above the outcome.
+  process.on('exit', () => place.waitedLine() && console.log(place.waitedLine()));
   if (!details) process.on('exit', (code) => !code && proof && console.log(proof));
   if (details)
     process.on('exit', (code) => {
@@ -438,7 +454,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   };
 
   // One `nx` call of the host or the device part, with the shared cache, its trace and the read audit of what it ran.
-  const run = async (args, part, dir = traceDir(part)) => {
+  const run = async (args, part, dir = traceDir(part), held = {}) => {
     const tag = runsDevice ? part : '';
     const say = (text) => divert(tag ? `[${tag}] ${text}` : text) || console.log(tag ? `[${tag}] ${text}` : text);
     // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end;
@@ -454,7 +470,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     say(`gate: ${file} ${fileArgs.join(' ')}`);
     say(`gate: trace dir ${dir}`);
     // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
-    const env = { ...process.env, DIGI_NX_TICKS: '1', DIGI_TRACE_DIR: dir };
+    const env = { ...process.env, ...held, DIGI_NX_TICKS: '1', DIGI_TRACE_DIR: dir };
     env.NX_PROFILE = relative(root, `${dir}/nx-profile.json`);
     const recording = readAuditRecording(dir, process.env);
     if (recording) Object.assign(env, recording.env);
@@ -473,14 +489,26 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     return status === 0 ? 1 : status;
   };
   // One after the other, up to the first failure: the later commands would only add output to a failed run.
-  const chain = async (commands, part) => {
+  // The calls of the host part, the dependency build included, share one heavy-run place.
+  const chain = async (commands) => {
     for (const args of commands) {
-      const status = await run(args, part);
+      let held;
+      try {
+        held = await place.envFor(args);
+      } catch (error) {
+        if (!stopping) console.error(`gate: ${error.message}`);
+        return 1;
+      }
+      const status = await run(args, 'host', undefined, held);
       if (status) return status;
     }
     return 0;
   };
-  const hostChain = () => chain([...(host.lint ? [WORKSPACE_LINT] : []), ...host.commands], 'host');
+  const hostChain = async () => {
+    const status = await chain([...(host.lint ? [WORKSPACE_LINT] : []), ...host.commands]);
+    place.release();
+    return status;
+  };
 
   // The picked tasks, after the rig preflight, with what each was picked for in selection.json (`tia:explain` reads it).
   const deviceChain = async () => {
@@ -510,7 +538,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   };
 
   // First what the device tasks depend on, then both parts at the same time; a failure in one does not stop the other.
-  const built = runsDevice ? await chain(device.prebuild, 'host') : 0;
+  const built = runsDevice ? await chain(device.prebuild) : 0;
   if (built) console.error('gate: building the device dependencies failed; the device part did not start');
   const [quick, picked] = await Promise.all([hostChain(), runsDevice && !built ? deviceChain() : 0]);
   // The coverage map of the device runs of a recording gate (`mise run tia:record`): a step after the run, never a failure of it.

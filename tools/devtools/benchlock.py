@@ -14,9 +14,9 @@ since N holders that each hold one slot and wait for another would deadlock. An 
 acquisition under a live holder cannot be granted (it would wait for its own caller) and
 raises NestedExclusive at once, naming the outer holder.
 
-tools/nx/gate.mjs holds no slot. A gate's host chain and its device command each take their
-own slot through nx.mjs, so one gate can hold two slots. That is safe: no slot holder waits
-on a sibling launch, so every holder finishes and frees its slot.
+tools/nx/gate.mjs holds no build slot. A gate's host part holds one heavy-run slot across its
+calls (tools/nx/heavy-place.mjs) and its device calls each take their own through nx.mjs. That
+is safe: a waiting device call has started nothing, so no holder waits on a sibling launch.
 
 State lives in files beside the lock path, all changed under a short flock on
 `<lock>.gate`: a holder sidecar `<lock>.d/<pid>.<n>.json` and a queue ticket
@@ -37,7 +37,7 @@ LOCK_NB and retried (honouring the timeout) and the waiter prints whom it waits 
 Heavy mode (tools/devtools/heavy_admission.py): a whole device or integration run holds one of
 N heavy-run slots (DIGI_HEAVY_SLOTS, default 3), a class apart from the build slots: heavy holders
 and waiters never count against or block builds, so the builds inside a heavy run keep taking build
-slots, and a heavy run inside a heavy run (the gate calling the Nx launcher) takes no second slot.
+slots, and a heavy run inside a heavy run (the gate's host calls of the Nx launcher) takes no second slot.
 The queue order is the same (FIFO). A waiter prints "waiting for a heavy-run slot (N ahead)"
 whenever N changes.
 
