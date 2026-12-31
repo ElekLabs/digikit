@@ -14,7 +14,8 @@ export interface MatchFile {
 export const cardHeader = (file: CardFile): CardHeader =>
   onCardFile<CardHeader>(file, {
     whole: (f) => (f.header.role === ROLE_PORT ? 'unreadable' : { id: f.header.name }),
-    damaged: () => 'unreadable',
+    // a damaged file is still the module its header names
+    damaged: (f) => (f.header && f.header.role !== ROLE_PORT ? { id: f.header.name } : 'unreadable'),
     foreign: () => 'unreadable',
     unread: () => 'unread',
   });

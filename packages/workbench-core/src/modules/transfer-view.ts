@@ -27,7 +27,7 @@ import { checkCardFile, serviceRefusalOf, type Compatibility } from '../library/
 import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
 import { headerInfo, isBuilt } from './library-module.ts';
 import { cardHeader, matchCard } from '../card/match.ts';
-import { cardFile, wholeHead, type CardRead } from '../card/contents.ts';
+import { cardFile, tableHead, wholeHead, type CardFile, type CardRead } from '../card/contents.ts';
 import { isStale } from './stale-modules.ts';
 import { loadsName } from './loads-name.ts';
 import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from '../card/paths.ts';
@@ -81,7 +81,7 @@ function serviceRefs(
   reader: HeaderReader,
   m: LibraryModule,
   sv: ServiceView,
-  card: Map<string, { size: number; hash: string }>,
+  card: ReadonlyMap<string, CardFile>,
 ): ServiceRef[] {
   const byHash = new Map(sv.services.map((x) => [x.file.hash32, x]));
   const out: ServiceRef[] = [];
@@ -99,9 +99,11 @@ function serviceRefs(
         version: x.file.version,
         state: !there
           ? 'not on device'
-          : there.size === x.file.file_size && there.hash === x.file.hash
-            ? 'on device'
-            : 'differs',
+          : there.state === 'damaged'
+            ? 'damaged'
+            : there.size === x.file.file_size && there.hash === x.file.hash
+              ? 'on device'
+              : 'differs',
         size: x.file.file_size,
         ...(x.needs ? { needs: x.needs } : {}),
       });
@@ -118,8 +120,8 @@ function cardServiceRefs(
   providers: ReadonlyMap<number, Extract<CardServiceRef, { state: 'on device' }>>,
   library: Map<number, string>,
   runtime: ReadonlySet<number>,
-  /** Every service header on the card is known: only then is a service without a provider missing (else it is left out, unknown). */
-  allProvidersKnown: boolean,
+  /** The service files of the card that are damaged or not read, by the name hash of their service. */
+  broken: ReadonlyMap<number, CardFile>,
 ): CardServiceRef[] {
   const out: CardServiceRef[] = [];
   const seen = new Set([nameHash(PORT_NAME), ...runtime]);
@@ -128,13 +130,16 @@ function cardServiceRefs(
       if (!n.hard || n.kind === 'firmware module' || seen.has(n.hash32)) continue;
       seen.add(n.hash32);
       const file = providers.get(n.hash32);
-      if (file) visit(needsByPath.get(file.path) ?? []);
+      const there = broken.get(n.hash32);
+      // not read yet: nothing is said of this service
+      if (!file && there?.state === 'unread') continue;
+      const path = file?.path ?? there?.path;
+      if (path) visit(needsByPath.get(path) ?? []);
+      const label = library.get(n.hash32);
       if (file) out.push(file);
-      else if (allProvidersKnown)
-        out.push({
-          label: library.get(n.hash32) ?? `Service 0x${n.hash32.toString(16).padStart(8, '0')}`,
-          state: 'not on device',
-        });
+      else if (there)
+        out.push({ label: label ?? `${leafName(there.path)} service`, state: 'damaged', path: there.path });
+      else out.push({ label: label ?? `Service 0x${n.hash32.toString(16).padStart(8, '0')}`, state: 'not on device' });
     }
   };
   visit(needs);
@@ -162,8 +167,12 @@ export function mergeView(
   /** The module files installed since the boot of `states`: what it said of them is about the files before. */
   installed: ReadonlySet<string> = new Set(),
 ): Pick<TransferView, 'modules' | 'card_only'> {
-  /** The header of each card file that is all there: a row and a match say nothing of a file that is not. */
-  const heads = new Map(card.map((c) => [c.path, wholeHead(cardFile(reader, c, headers[c.path]))]));
+  const files = new Map(card.map((c) => [c.path, cardFile(reader, c, headers[c.path])]));
+  /** The bytes of each card file that is all there: only of those is compatibility judged. */
+  const heads = new Map([...files].map(([path, file]) => [path, wholeHead(file)]));
+  /** What the header of a file says it is, also of a damaged one. */
+  const identity = (path: string) => headerInfo(reader, tableHead(files.get(path)!) ?? new Uint8Array(0));
+  const isDamaged = (path: string): boolean => files.get(path)!.state === 'damaged';
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
   const whyNot = (
     path: string,
@@ -220,17 +229,21 @@ export function mergeView(
   }
   const libraryLabels = new Map(sv?.services.map(({ file }) => [file.hash32, file.label]));
   const runtime = new Set([...RUNTIME_SERVICE_NAMES.map(nameHash), ...(sv?.runtimeServices ?? [])]);
-  const allProvidersKnown = card.every((c) => !c.path.endsWith(SERVICE_EXT) || heads.get(c.path));
+  // a service file is named after its service, so also a file that cannot be read says which service it is
+  const broken = new Map<number, CardFile>();
+  for (const file of files.values()) {
+    const stem = leafName(file.path);
+    if ((file.state === 'damaged' || file.state === 'unread') && file.path === servicePath(stem))
+      broken.set(nameHash(stem), file);
+  }
   const cardServices = (path: string) => {
     const needs = path.endsWith('.dkm') ? needsByPath.get(path) : undefined;
     if (!needs?.length) return {};
-    const refs = cardServiceRefs(needs, needsByPath, providers, libraryLabels, runtime, allProvidersKnown);
+    const refs = cardServiceRefs(needs, needsByPath, providers, libraryLabels, runtime, broken);
     return refs.length ? { card_services: refs } : {};
   };
   const matches = matchCard(
-    card
-      .filter((c) => c.path.endsWith('.dkm'))
-      .map((c) => ({ path: c.path, header: cardHeader(cardFile(reader, c, headers[c.path])) })),
+    card.filter((c) => c.path.endsWith('.dkm')).map((c) => ({ path: c.path, header: cardHeader(files.get(c.path)!) })),
     library,
   );
   /** The card path of each library module that the card holds, by id. */
@@ -242,6 +255,7 @@ export function mergeView(
     const note = have ? whyNot(have.path, loaded.includes(m.name)) : {};
     const header = have && heads.get(have.path);
     const cardVersion = header ? headerInfo(reader, header)?.version : undefined;
+    const damaged = !!have && isDamaged(have.path);
     const row: TransferRow = {
       id: m.id,
       ...(have ? { card_path: have.path } : {}),
@@ -257,11 +271,13 @@ export function mergeView(
       arena: m.needs?.ARENA,
       dsp: m.needs?.DSP_AREA,
       needs: m.needs ?? undefined,
+      // a damaged file is not the library's build, whatever LIST says of it
       on_card: !have
         ? 'no'
-        : m.group === null || m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
+        : !damaged && (m.group === null || m.uncompiled || (have.size === m.file_size && have.hash === m.hash))
           ? 'yes'
           : 'other version',
+      ...(damaged ? { damaged } : {}),
       loaded: loaded.includes(m.name),
       ...note,
       ...(have ? otherRuntime(have.path, note) : {}),
@@ -279,7 +295,7 @@ export function mergeView(
     row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
     row.fits = cap === null ? null : row.warnings.length === 0;
     if (sv) {
-      const refs = serviceRefs(reader, m, sv, onCard);
+      const refs = serviceRefs(reader, m, sv, files);
       if (refs.length) row.services = refs;
     }
     return row;
@@ -294,7 +310,7 @@ export function mergeView(
   for (const c of card) {
     const match = matches.get(c.path);
     if (match?.kind === 'module') continue;
-    const h = headerInfo(reader, heads.get(c.path) ?? new Uint8Array());
+    const h = identity(c.path);
     // another file is the module, which MODULES reports by name
     const second = match?.kind === 'secondCopy' ? match.module : undefined;
     const isLoaded = !!h && !second && loaded.includes(h.name);
@@ -311,12 +327,13 @@ export function mergeView(
       file_size: c.size,
       test: false,
       on_card: 'yes',
-      ...(heads.get(c.path) ? {} : { unread: true }),
+      ...(files.get(c.path)!.state === 'unread' ? { unread: true } : {}),
+      ...(isDamaged(c.path) ? { damaged: true } : {}),
       loaded: isLoaded,
       ...note,
       ...cardServices(c.path),
       // a file this runtime refuses: no header table of it, or built for another runtime version
-      ...(h ? cardWarnings(checkCardFile(reader, heads.get(c.path)!, deviceRuntime)) : {}),
+      ...(h && heads.get(c.path) ? cardWarnings(checkCardFile(reader, heads.get(c.path)!, deviceRuntime)) : {}),
       ...(second ? {} : otherRuntime(c.path, note)),
       ...(sv && isForOtherFirmware(sv, c.path)
         ? { for_firmware: sv.portFw![c.path]! }

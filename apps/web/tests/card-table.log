@@ -38,10 +38,12 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[]}
 # module cut short
 ## listing
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":512,"test":false,"on_card":"yes","unread":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
+marks {"modules/machine/digikit-one.dkm":"damaged"}
 facts {}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -79,10 +81,11 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[]}
 # service cut short
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false}
-row {"id":null,"card_path":"services/fx.dks","name":"fx","group":null,"known":false,"version":null,"file_size":512,"test":false,"on_card":"yes","unread":true,"loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
+row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
+row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":512,"test":false,"on_card":"yes","damaged":true,"loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+marks {"services/fx.dks":"damaged"}
 facts {}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -123,9 +126,10 @@ result {"written":["services/fx.dks"],"updated":[],"notUpdated":[]}
 # bad sector in a module
 ## listing
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":900,"test":false,"on_card":"yes","unread":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
+row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":900,"test":false,"on_card":"yes","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+marks {"modules/machine/digikit-one.dkm":"damaged"}
 facts {}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -158,10 +162,11 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[{"name":"digikit-one","reason":"unreadable"}]}
 # bad sector in a service
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false}
-row {"id":null,"card_path":"services/fx.dks","name":"fx","group":null,"known":false,"version":null,"file_size":800,"test":false,"on_card":"yes","unread":true,"loaded":false}
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
+row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"damaged","path":"services/fx.dks"}]}
+row {"id":null,"card_path":"services/fx.dks","name":"fx","group":null,"known":false,"version":null,"file_size":800,"test":false,"on_card":"yes","damaged":true,"loaded":false}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
+marks {"services/fx.dks":"damaged"}
 facts {"incomplete":true}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -202,9 +207,10 @@ result {"written":["services/fx.dks"],"updated":[],"notUpdated":[]}
 # empty module
 ## listing
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":0,"test":false,"on_card":"yes","unread":true,"loaded":false}
+row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":0,"test":false,"on_card":"yes","damaged":true,"loaded":false}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+marks {"modules/machine/digikit-one.dkm":"damaged"}
 facts {"incomplete":true}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -315,9 +321,10 @@ result {"written":[],"updated":[],"notUpdated":[{"name":"em/other","reason":"no 
 ## listing
 row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/em-other.dkm","name":"em-other","group":null,"known":false,"version":null,"file_size":512,"test":false,"on_card":"yes","unread":true,"loaded":false,"card_services":[{"label":"Service 0x1f62aaae","state":"not on device"}]}
+row {"id":null,"card_path":"modules/machine/em-other.dkm","not_in_library":true,"name":"em/other","group":"Machines","known":true,"version":"0.1.2","file_size":512,"test":false,"on_card":"yes","damaged":true,"loaded":false,"card_services":[{"label":"Service 0x1f62aaae","state":"not on device"}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+marks {"modules/machine/em-other.dkm":"damaged"}
 facts {}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -431,9 +438,11 @@ result {"written":[],"updated":[],"notUpdated":[]}
 # cut module at an old path
 ## listing
 row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/digikit-two.dkm","name":"digikit-two","group":null,"known":false,"version":null,"file_size":512,"test":false,"on_card":"yes","unread":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
+row {"id":"digikit/two","card_path":"modules/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/digikit-two.dkm","modules/machine/digikit-one.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+replace {"replace":["digikit/two"],"kept":0,"notInLibrary":0}
+marks {"modules/digikit-two.dkm":"damaged"}
 facts {}
 ## install
 event {"event":"rename","path":"modules/digikit-two.dkm","to":"modules/machine/digikit-two.dkm"}
@@ -568,11 +577,13 @@ error read: E_BUSY (a task is still inside the module, or the store is in use, o
 error read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))
 # service busy during the cleanup
 ## listing
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":512,"test":false,"on_card":"yes","unread":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"services/old.dks","name":"old","group":null,"known":false,"version":null,"file_size":800,"test":false,"on_card":"yes","unread":true,"loaded":false}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
+replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
+marks {"modules/machine/digikit-one.dkm":"damaged"}
 facts {"incomplete":true,"error":"read: E_BUSY (a task is still inside the module, or the store is in use, or a table row is not free (try again))","pending":true}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -604,12 +615,13 @@ change put modules/machine/digikit-one.dkm = one
 result {"written":["modules/machine/digikit-one.dkm"],"updated":["digikit/one"],"notUpdated":[{"name":"old service","reason":"no build for this version"}]}
 # module busy during the cleanup
 ## listing
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":512,"on_card":"other version","damaged":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
-row {"id":null,"card_path":"modules/machine/digikit-one.dkm","name":"digikit-one","group":null,"known":false,"version":null,"file_size":512,"test":false,"on_card":"yes","unread":true,"loaded":false,"card_services":[{"label":"fx service","state":"on device","path":"services/fx.dks","version":66048,"size":800}]}
 row {"id":null,"card_path":"modules/machine/em-other.dkm","not_in_library":true,"name":"em/other","group":"Machines","known":true,"version":"0.1.2","file_size":900,"test":false,"on_card":"yes","loaded":false}
 row {"id":null,"card_path":"services/fx.dks","name":"svc/fx","group":"Services","known":true,"version":"0.1.2","file_size":800,"test":false,"on_card":"yes","loaded":false,"needed_by":["modules/machine/digikit-one.dkm","modules/machine/digikit-two.dkm"]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":["services/fx.dks"]}
-marks {"modules/machine/em-other.dkm":"not in library"}
+replace {"replace":["digikit/one"],"kept":0,"notInLibrary":0}
+marks {"modules/machine/digikit-one.dkm":"damaged","modules/machine/em-other.dkm":"not in library"}
 facts {}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}
@@ -689,10 +701,11 @@ replacing
 result {"written":[],"updated":[],"notUpdated":[{"name":"old service","reason":"no build for this version"}]}
 # missing service, another one cut
 ## listing
-row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false}
-row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false}
-row {"id":null,"card_path":"services/old.dks","name":"old","group":null,"known":false,"version":null,"file_size":512,"test":false,"on_card":"yes","unread":true,"loaded":false,"needed_by":[]}
+row {"id":"digikit/one","card_path":"modules/machine/digikit-one.dkm","target_path":"modules/machine/digikit-one.dkm","name":"digikit/one","label":"one","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"not on device"}]}
+row {"id":"digikit/two","card_path":"modules/machine/digikit-two.dkm","target_path":"modules/machine/digikit-two.dkm","name":"digikit/two","label":"two","group":"Machines","test":false,"version":"0.1.2","file_size":900,"card_size":900,"on_card":"yes","loaded":false,"card_services":[{"label":"fx service","state":"not on device"}]}
+row {"id":null,"card_path":"services/old.dks","name":"svc/old","group":"Services","known":true,"version":"0.1.2","file_size":512,"test":false,"on_card":"yes","damaged":true,"loaded":false,"needed_by":[]}
 row {"id":null,"card_path":"ports/dt-1.dkport","name":"dt-1.dkport","group":null,"known":false,"version":null,"file_size":400,"test":false,"on_card":"yes","loaded":false,"needed_by":[]}
+marks {"services/old.dks":"damaged"}
 facts {}
 ## install
 event {"event":"start","device":"dt2","modules":["digikit/one","digikit/two"]}

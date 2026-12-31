@@ -389,12 +389,20 @@ export interface RowTag {
   wrap?: boolean;
 }
 
+/** The tag of a damaged card file, in both lists. */
+const DAMAGED_TAG: RowTag = {
+  text: 'damaged',
+  title: 'The file on the device is cut short or cannot be read.',
+  tone: 'warn',
+};
+
 /** The tags of a library module in the "On your computer" list: a test module and what the device holds of it. Installing is limited by the
  * card's storage only (the storage bar, `spaceError`); the runtime's capacity is a question of loading, shown on the device rows (`capacityTag`). */
 export function localTags(r: TransferRow): RowTag[] {
   const out: RowTag[] = [];
   if (r.test) out.push({ text: 'test', tone: 'dim' });
-  if (isOutOfDate(r))
+  if (r.damaged) out.push(DAMAGED_TAG);
+  else if (isOutOfDate(r))
     out.push({
       text: 'out of date',
       title: r.library_old
@@ -500,11 +508,15 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
       title: r.not_loaded,
       tone: 'warn',
     });
+  if (r.damaged) out.push(DAMAGED_TAG);
   for (const sv of r.card_services ?? [])
-    if (sv.state === 'not on device')
+    if (sv.state !== 'on device')
       out.push({
         text: `needs ${sv.label.replace(/ service$/, '')}`,
-        title: `${sv.label} is not on the card, so this module cannot load; install a module that carries it`,
+        title:
+          sv.state === 'damaged'
+            ? `${sv.label} is damaged on the card, so this module cannot load; install this module again`
+            : `${sv.label} is not on the card, so this module cannot load; install a module that carries it`,
         tone: 'warn',
       });
   if (r.for_firmware)
@@ -515,14 +527,14 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
       tone: 'dim',
     });
   // a file the library lacks sits in the "Not in library" group, whose heading says so: no tag of its own
-  else if (isOutOfDate(r)) {
+  else if (!r.damaged && isOutOfDate(r)) {
     if (!out.some((t) => t.text === 'out of date'))
       out.push({
         text: 'out of date',
         title: r.other_runtime ?? 'Differs from the build in your library',
         tone: 'warn',
       });
-  } else if (r.id && r.on_card === 'other version')
+  } else if (!r.damaged && r.id && r.on_card === 'other version')
     out.push({ text: 'differs', title: 'Differs from the build in your library', tone: 'warn' });
   if (r.second_copy)
     out.push({

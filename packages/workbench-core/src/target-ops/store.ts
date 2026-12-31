@@ -1,7 +1,7 @@
 // Pure helpers for the card store of a target: the categories, the usage by category, the folder tree, the .dkm header and a hex dump.
 // No I/O: the entries come from `StoreOps` (ops.ts).
 import { HEADER_BYTES, fmtVersion, isFolderEntry, readRuntimeWord, type DkEntry } from '@digi/dk-session';
-import { PORT_EXT, SERVICE_EXT } from '../card/paths.ts';
+import { PORT_EXT, SERVICE_EXT, isProvider } from '../card/paths.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { Group } from '../modules/module-path.ts';
 import { headerInfo } from '../modules/library-module.ts';
@@ -128,7 +128,7 @@ export function buildTree(entries: DkEntry[]): TreeNode {
 }
 
 /** How a module, service or port file on the store compares with the library. */
-export type LibraryMark = 'other version' | 'not in library' | 'second copy';
+export type LibraryMark = 'other version' | 'not in library' | 'second copy' | 'damaged';
 
 /** A module or service of the library; a module of unknown type (`group` null) has no store path. */
 type MarkModule = { id: string; hash: string } & ({ group?: Group; path: string } | { group: null; path?: never });
@@ -144,7 +144,7 @@ export interface MarkLibrary {
 
 /**
  * The mark of each module, service and port file of `card`. Modules and services are matched by the id in their header (match-card.ts), port files
- * by path. A file that matches gets no entry, and nor does a module or service whose header is not read.
+ * by path. A file that matches gets no entry, and nor does a module or service whose header is not read. A damaged file is marked so.
  */
 export function libraryMarks(
   reader: HeaderReader,
@@ -187,6 +187,10 @@ export function libraryMarks(
     const hash = ports.get(c.path);
     if (hash === undefined) marks.set(c.path, 'not in library');
     else if (hash !== c.hash) marks.set(c.path, 'other version');
+  }
+  for (const c of card) {
+    const known = c.path.endsWith('.dkm') || isProvider(c.path);
+    if (known && cardFile(reader, c, headers[c.path]).state === 'damaged') marks.set(c.path, 'damaged');
   }
   return marks;
 }
