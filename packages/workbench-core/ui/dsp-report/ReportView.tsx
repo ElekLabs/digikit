@@ -3,21 +3,29 @@
 import { For, Show, createSignal } from 'solid-js';
 import FailureDetail from './FailureDetail.tsx';
 import Matrix from './Matrix.tsx';
+import ModuleTests from './ModuleTests.tsx';
 import StatusBadge from './StatusBadge.tsx';
 import VerdictPanel from './VerdictPanel.tsx';
-import { failures, limitText, type Outcome, type Report } from './result.ts';
+import { failures, limitText, metaText, type Outcome, type Report } from './result.ts';
+import type { SoundPlayer } from './sound-player.ts';
+import { deviceNameOf } from '../../src/data/device-profiles.ts';
 import './report.css';
 
-export default function ReportView(props: {
-  report: Report;
-  /** Shows a failure somewhere else (the Workbench's drawer); without it a failure opens in place. */
-  open?(outcome: Outcome): void;
-  selected?: Outcome;
-}) {
+export default function ReportView(
+  props: {
+    report: Report;
+    /** Leaves out the module and run: the page around the view shows them. */
+    bare?: boolean;
+    selected?: Outcome;
+  } & (
+    | { /** Shows a failure somewhere else (the Workbench's drawer). */ open(outcome: Outcome): void }
+    | { /** A failure opens in place, and this plays its sounds. */ player: SoundPlayer }
+  ),
+) {
   const [expanded, setExpanded] = createSignal<Outcome>();
   const shown = () => props.selected ?? expanded();
   const show = (outcome: Outcome) => {
-    if (props.open) props.open(outcome);
+    if ('open' in props) props.open(outcome);
     else setExpanded((held) => (held === outcome ? undefined : outcome));
   };
   const failed = () => failures(props.report);
@@ -49,21 +57,13 @@ export default function ReportView(props: {
   );
 
   return (
-    <article class="dr-report" aria-label={`Baseline of ${props.report.module}`}>
-      <header class="dr-head">
-        <h2>{props.report.module}</h2>
-        <small>
-          {[
-            props.report.version,
-            new Date(props.report.dateMs).toLocaleString(),
-            props.report.quick ? 'quick run' : 'full run',
-            props.report.devices.join(', '),
-            props.report.path,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </small>
-      </header>
+    <article class="dr-report" aria-label={`Result of ${props.report.module}`}>
+      <Show when={!props.bare}>
+        <header class="dr-head">
+          <h2>{props.report.module}</h2>
+          <small>{metaText(props.report, deviceNameOf)}</small>
+        </header>
+      </Show>
       <VerdictPanel report={props.report} />
       <Show when={failed().length}>
         <section aria-label="Failures">
@@ -80,8 +80,8 @@ export default function ReportView(props: {
                     <span>{outcome.knob ?? ''}</span>
                     <small>{outcome.detail}</small>
                   </button>
-                  <Show when={!props.open && shown() === outcome}>
-                    <FailureDetail report={props.report} outcome={outcome} />
+                  <Show when={'player' in props && shown() === outcome && props.player}>
+                    {(player) => <FailureDetail report={props.report} outcome={outcome} player={player()} />}
                   </Show>
                 </li>
               )}
@@ -90,25 +90,7 @@ export default function ReportView(props: {
         </section>
       </Show>
       <Show when={tests().length}>
-        <section aria-label="Module tests">
-          <h3>Module tests</h3>
-          <ul class="dr-checks">
-            <For each={tests()}>
-              {(test) => (
-                <li>
-                  <StatusBadge status={test.status} />
-                  <span>{test.name}</span>
-                  <span>
-                    <For each={test.notes}>{(note) => <div>{note}</div>}</For>
-                  </span>
-                  <small>
-                    {test.test}, {test.device}
-                  </small>
-                </li>
-              )}
-            </For>
-          </ul>
-        </section>
+        <ModuleTests tests={tests()} deviceName={deviceNameOf} />
       </Show>
       <Matrix report={props.report} open={show} />
       <Checks title="Other checks" rows={checks()} />

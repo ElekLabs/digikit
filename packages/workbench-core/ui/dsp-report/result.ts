@@ -36,7 +36,15 @@ export interface Plot {
   levels: { label: string; db: number[]; limitDb: number } | null;
   marks: [number, number][];
   excerpt: [number, number];
-  players: { label: string; src: string }[];
+  players: Sound[];
+}
+
+/** One sound of a failure, as data. */
+export interface Sound {
+  label: string;
+  /** What was done to it, such as a gain. */
+  note?: string;
+  src: string;
 }
 
 /** One case of a module's own test file. It belongs to no level. */
@@ -122,3 +130,41 @@ export function matrix(report: Report) {
 
 export const overText = (outcome: Outcome) =>
   `+${outcome.over < 10 ? outcome.over.toFixed(1) : Math.round(outcome.over)}${outcome.limit?.includes('dB') ? ' dB' : ''}`;
+
+/** "Version 0.1.1 · 30 Dec 2026, 20:00 · Digitone II": which run a result is of. */
+export const metaText = (report: Report, deviceName: (id: string) => string) =>
+  [
+    report.version ? `Version ${report.version}` : '',
+    new Date(report.dateMs).toLocaleString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    report.devices.map(deviceName).join(', '),
+    report.quick ? '' : 'Full run',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+/** The cases of one test on one device: how many passed, and the others. */
+export interface TestFile {
+  test: string;
+  device: string;
+  passed: number;
+  others: TestResult[];
+}
+
+/** The cases by test and device, in the order of the result. */
+export function testFiles(tests: TestResult[]): TestFile[] {
+  const files = new Map<string, TestFile>();
+  for (const result of tests) {
+    const key = `${result.test}\n${result.device}`;
+    const file = files.get(key) ?? { test: result.test, device: result.device, passed: 0, others: [] };
+    files.set(key, file);
+    if (result.status === 'pass') file.passed++;
+    else file.others.push(result);
+  }
+  return [...files.values()];
+}
