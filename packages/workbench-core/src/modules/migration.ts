@@ -62,8 +62,8 @@ export async function planMigration(
   for (const e of files) {
     // a damaged file moves only when it is wanted: it is written again where it goes
     const wanted = (bytes: Uint8Array) => {
-      const info = headerInfo(reader, bytes);
-      return info && want.has(info.name) ? info : null;
+      const header = headerInfo(reader, bytes);
+      return header && want.has(header.name) ? header : null;
     };
     const head = onCardFile(await readCardFile(s, reader, e), {
       whole: (f) => headerInfo(reader, f.head),

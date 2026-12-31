@@ -1007,7 +1007,7 @@ test('Transfer on the misfiled card: every module matches its file in modules/to
 test('Transfer: card headers that give no id claim nothing about any library module or card file', async () => {
   const lib = await misfiledLibrary();
   const { card } = misfiledModuleFiles();
-  const failed = Object.fromEntries(card.map((c) => [c.path, null]));
+  const failed = Object.fromEntries(card.map((c) => [c.path, { head: new Uint8Array(0), failed: true as const }]));
   const view = mergeView(headers, lib, card, [], null, failed);
   assert.ok(view.modules.every((r) => localTags(r).length === 0));
   assert.ok(view.card_only.every((r) => !r.not_in_library));

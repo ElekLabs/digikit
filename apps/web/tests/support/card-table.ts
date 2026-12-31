@@ -73,8 +73,8 @@ for (const [name, bytes] of [
   ['two', two.bytes],
   ['fx', fx.bytes],
   ['port', port.bytes],
-  ['one-newer', newer[0]!.bytes],
-  ['two-newer', newer[1]!.bytes],
+  ['one-newer', newer[0].bytes],
+  ['two-newer', newer[1].bytes],
   ['one-older', older('digikit/one', 3)],
   ['two-older', older('digikit/two', 4)],
   ['fx-older', olderFx],
@@ -120,7 +120,7 @@ export class CardDevice extends FakeDevice {
     }
     if (cmd === CMD.RESTART) return 'restart';
     let at = 1;
-    const paths = Array.from({ length: body[0]! }, () => {
+    const paths = Array.from({ length: body[0] }, () => {
       const [path, used] = this.pathOf(body.subarray(at));
       at += used;
       return path;
@@ -181,7 +181,7 @@ export const ROWS: CardRow[] = [
       [ONE]: older('digikit/one', 3),
       [TWO]: older('digikit/two', 4),
       [FX]: olderFx,
-      'digikit/saved/modules/machine/digikit-one.dkm': newer[0]!.bytes,
+      'digikit/saved/modules/machine/digikit-one.dkm': newer[0].bytes,
     },
     library: newer,
   },
@@ -211,7 +211,8 @@ export function deviceOf(row: CardRow): CardDevice {
   dev.imageId = '1111111111111111';
   dev.svcAbi = 0;
   dev.fwId = FW;
-  for (const [path, bytes] of Object.entries({ ...GOOD, ...row.files })) if (bytes) dev.files.set(path, bytes);
+  for (const [path, bytes] of Object.entries<Uint8Array | undefined>({ ...GOOD, ...row.files }))
+    if (bytes) dev.files.set(path, bytes);
   dev.selection = [...(row.selection ?? [ONE, TWO])];
   dev.loaded = [];
   for (const p of row.bad ?? []) dev.bad.add(p);
@@ -275,7 +276,7 @@ export async function run(dev: CardDevice, row: CardRow, operation: string): Pro
   const from = dev.changed.length;
   let answer: string;
   try {
-    answer = `result ${JSON.stringify(await OPERATIONS[operation]!(dev, row, out))}`;
+    answer = `result ${JSON.stringify(await OPERATIONS[operation](dev, row, out))}`;
   } catch (e) {
     answer = `error ${(e as Error).message}`;
   }

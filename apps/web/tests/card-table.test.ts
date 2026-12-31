@@ -8,8 +8,9 @@ import { OPERATIONS, ROWS, deviceOf, listing, run, type CardRow } from './suppor
 // a busy answer is asked again after a real wait (2 s in all per request): shortened, the record is the same
 beforeAll(() => {
   const real = globalThis.setTimeout;
-  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((done: () => void, ms?: number) =>
-    real(done, ms === BUSY_WAIT_MS ? 0 : ms)) as typeof setTimeout);
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation((done: () => void, ms?: number) =>
+    real(done, ms === BUSY_WAIT_MS ? 0 : ms),
+  );
 });
 afterAll(() => vi.restoreAllMocks());
 
