@@ -8,6 +8,7 @@
 #include "../keys/slot_key_view.h"
 #include "../line/header_view.h"
 #include "../line/snapshot_words.h"
+#include "page_menu.h"
 #include "page_screen.h"
 #include "snapshot_page.h"
 
@@ -27,8 +28,8 @@ static void draw(void *arg, const dk_canvas *canvas)
     (void)arg;
     char line[SNAPSHOT_LINE_BYTES];
     snapshot_page_line(&g.page, line);
-    const page_screen screen = {g.page.cursor, g.page.on,   g.page.saved,
-                                line,          g.page.menu, g.page.row};
+    const page_screen screen = {g.page.cursor, g.page.on,  g.page.saved,     line,
+                                g.page.menu,   g.page.row, page_menu_labels, PAGE_MENU_ROWS};
     page_screen_draw(canvas, &screen);
 }
 

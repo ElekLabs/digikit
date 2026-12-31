@@ -1,18 +1,16 @@
 /* page_screen: see page_screen.h. */
 #include "page_screen.h"
 
-#include "page_menu.h"
-
 #define SNAPSHOT_CELLS 16
 
 /* The panel that RIGHT opens. */
-static void menu_draw(const dk_canvas *c, uint8_t row)
+static void menu_draw(const dk_canvas *c, const page_screen *screen)
 {
     const dk_side_panel_view panel = {.side = DK_PANEL_SIDE_RIGHT,
                                       .open = 1,
-                                      .items = page_menu_labels,
-                                      .count = PAGE_MENU_ROWS,
-                                      .selected = row};
+                                      .items = screen->rows,
+                                      .count = screen->row_count,
+                                      .selected = screen->row};
     dk_side_panel_draw(c, &panel, 0);
 }
 
@@ -41,5 +39,5 @@ void page_screen_draw(const dk_canvas *c, const page_screen *screen)
                           y + DK_TRACK_GRID_CELL_H + 1, 1);
     }
     if (screen->menu)
-        menu_draw(c, screen->row);
+        menu_draw(c, screen);
 }

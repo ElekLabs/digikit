@@ -9,9 +9,11 @@ typedef struct page_screen {
     uint8_t cursor;
     uint8_t on; /* 0 for none */
     uint16_t saved;
-    const char *line; /* the line under the title */
-    uint8_t menu;     /* the menu is open */
-    uint8_t row;      /* of the menu */
+    const char *line;        /* the line under the title */
+    uint8_t menu;            /* the menu is open */
+    uint8_t row;             /* of the menu */
+    const char *const *rows; /* the labels of the menu */
+    uint8_t row_count;
 } page_screen;
 
 void page_screen_draw(const dk_canvas *canvas, const page_screen *screen);

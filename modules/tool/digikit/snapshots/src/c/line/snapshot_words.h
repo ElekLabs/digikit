@@ -2,7 +2,7 @@
 #ifndef DK_SNAPSHOTS_WORDS_H
 #define DK_SNAPSHOTS_WORDS_H
 #include "../snapshot/snapshots.h"
-#include "header_line.h"
+#include "header_screen.h"
 
 /* What the line of a running EDIT says. */
 typedef struct snapshot_words_edit_line {

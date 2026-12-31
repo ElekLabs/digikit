@@ -2,7 +2,7 @@
    an EDIT runs (F of rules/rules.h): every way EDIT ends gives them back. What takes the keys and shows a note is behind `edit_session_ports`. */
 #ifndef DK_SNAPSHOTS_EDIT_SESSION_H
 #define DK_SNAPSHOTS_EDIT_SESSION_H
-#include "../line/header_line.h"
+#include "../line/header_state.h"
 #include "edit.h"
 #include "yes_key.h"
 

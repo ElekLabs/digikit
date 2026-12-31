@@ -21,13 +21,13 @@
         static const page_screen screen = {__VA_ARGS__};                                           \
         page_screen_draw(c, &screen);                                                              \
     }
-SN_PAGE(sn_on, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 0, 0)
-SN_PAGE(sn_empty_slot, 4, 3, SN_SAVED, "4: EMPTY", 0, 0)
-SN_PAGE(sn_none, 1, 0, 0, "NO SNAPSHOTS", 0, 0)
-SN_PAGE(sn_menu, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 1, 0)
-SN_PAGE(sn_project, 1, 0, 0, "SAVE PROJECT FIRST", 0, 0)
-SN_PAGE(sn_broke, 3, 0, SN_SAVED, "YES: PUT BACK EDIT 3", 0, 0)
-SN_PAGE(sn_unread, 3, 0, SN_SAVED, "CANNOT READ", 0, 0)
+SN_PAGE(sn_on, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_empty_slot, 4, 3, SN_SAVED, "4: EMPTY", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_none, 1, 0, 0, "NO SNAPSHOTS", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_menu, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 1, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_project, 1, 0, 0, "SAVE PROJECT FIRST", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_broke, 3, 0, SN_SAVED, "YES: PUT BACK EDIT 3", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
+SN_PAGE(sn_unread, 3, 0, SN_SAVED, "CANNOT READ", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
 
 /* The header line of EDIT 3 with `knobs` knobs, over the firmware's page. */
 static void sn_edit(const dk_canvas *c, uint8_t knobs, uint8_t quiet, uint8_t away,

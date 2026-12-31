@@ -2,7 +2,10 @@
    long as the source has one; a note covers the source's line while it lasts. All zero shows nothing. */
 #ifndef DK_SNAPSHOTS_HEADER_STATE_H
 #define DK_SNAPSHOTS_HEADER_STATE_H
-#include "header_line.h"
+#include "header_screen.h"
+
+/* the period of the timer that shows lines */
+#define HEADER_TICK_MS 50
 
 /* One pass of the source: fills `out`; 0 when it has no line any more. */
 typedef int (*header_source)(header_line *out);
