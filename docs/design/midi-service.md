@@ -154,3 +154,8 @@ Em's yes: show a knob by **pressing** it, not by turning it (finding 250), and a
 - **From the knob to its code:** the open page is asked (finding 250), and the same rule as for a save says whether it can be mapped. What cannot be mapped is refused with a short text and LEARN goes on.
 - **Names:** the service gives the name of a knob as the firmware writes it. A knob of a module has its name only while the module is loaded.
 - **Order:** 2a the service (LEARN, names, light), 2b the module `mappings` (screen and Workbench page).
+
+## Controls that choose a number (Em, 2026-12-31)
+
+CC 98 to 101 choose an NRPN or RPN number (MIDI standard) and cannot be mapped. CC 6, 38, 96 and 97 are ordinary controls while no number is chosen on their
+channel. A saved mapping on 98 to 101 stays listed, does nothing and can be deleted.
