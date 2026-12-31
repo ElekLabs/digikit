@@ -253,7 +253,7 @@ unsafe fn loads_afterwards(w: &mut World) {
 
 #[test]
 fn a_refusal_in_the_check_of_the_last_provider_applies_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut w = World::new();
         refuse_at(3, "check");
@@ -272,7 +272,7 @@ fn a_refusal_in_the_check_of_the_last_provider_applies_nothing() {
 #[test]
 fn a_refusal_in_apply_of_the_last_provider_detaches_every_one_once_and_the_module_loads_afterwards()
 {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut w = World::new();
         // in `attach` of the last: the earlier ones attached, the walk undid it for every row, the last first (the refusing one too: its `detach` is idempotent)
@@ -344,7 +344,7 @@ fn a_refusal_in_apply_of_the_last_provider_detaches_every_one_once_and_the_modul
 
 #[test]
 fn a_refusal_of_the_middle_provider_never_applies_the_one_after_it() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut w = World::new();
         // in `attach`: the walk stops at the second row, the third never attaches or applies, and is told to detach (idempotent) with the others
@@ -386,7 +386,7 @@ fn a_refusal_of_the_middle_provider_never_applies_the_one_after_it() {
 
 #[test]
 fn a_refusal_of_a_payload_after_apply_gives_every_provider_back() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut w = World::new();
         // the module's header table carries a payload for the last provider; no staged file holds its body, so the install step refuses with `E_FORMAT` after every record was applied
@@ -431,7 +431,7 @@ fn a_refusal_of_a_payload_after_apply_gives_every_provider_back() {
 
 #[test]
 fn a_replacement_that_is_refused_has_torn_down_the_old_version_and_gives_the_services_back() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let mut w = World::new();
         // the old version is up

@@ -42,7 +42,7 @@ fn h(p: &str) -> u32 {
 
 #[test]
 fn a_module_report_counts_ok_and_logs_and_names_the_missing_service_on_an_import_error() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(3);
         let mut missing = [0u8; NEEDS_LEN];
@@ -110,7 +110,7 @@ fn a_module_report_counts_ok_and_logs_and_names_the_missing_service_on_an_import
 
 #[test]
 fn a_provider_report_is_a_log_event_only_and_a_dsp_report_updates_one_row() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(2);
         for k in 0..2 {
@@ -150,7 +150,7 @@ fn a_provider_report_is_a_log_event_only_and_a_dsp_report_updates_one_row() {
 
 #[test]
 fn a_dsp_report_for_a_module_that_is_not_waiting_for_its_dsp_changes_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(2);
         active_module(0);
@@ -170,7 +170,7 @@ fn a_dsp_report_for_a_module_that_is_not_waiting_for_its_dsp_changes_nothing() {
 
 #[test]
 fn a_take_down_marks_an_active_module_failed_once_and_corrects_the_loaded_count() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(2);
         active_module(0);
@@ -202,7 +202,7 @@ fn a_take_down_marks_an_active_module_failed_once_and_corrects_the_loaded_count(
 
 #[test]
 fn a_live_load_puts_the_end_state_in_the_row_of_the_entry_and_the_index_joins_the_count() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(1);
         active_module(0);
@@ -259,7 +259,7 @@ fn a_live_load_puts_the_end_state_in_the_row_of_the_entry_and_the_index_joins_th
 
 #[test]
 fn a_live_load_starts_an_active_module_over_and_drops_the_count_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(2);
         active_module(0);
@@ -277,7 +277,7 @@ fn a_live_load_starts_an_active_module_over_and_drops_the_count_once() {
 
 #[test]
 fn an_index_is_picked_by_the_hash_of_the_path_its_entry_kept_from_the_boot() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(2);
         for (k, p) in ["modules/a.dkm", "modules/b.dkm"].iter().enumerate() {
@@ -312,7 +312,7 @@ fn an_index_is_picked_by_the_hash_of_the_path_its_entry_kept_from_the_boot() {
 
 #[test]
 fn the_loads_reply_and_the_c_view_come_from_the_entries_and_the_rules() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         fresh_boot(3);
         crate::selection::REC = dkrt_sdk::sel::Record::empty();

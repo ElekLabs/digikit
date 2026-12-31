@@ -22,9 +22,7 @@ mod sections {
 
     #[test]
     fn a_service_with_words_for_the_record_gives_a_section_and_a_silent_one_gives_none() {
-        let _g = crate::test_lock::LOCK
-            .lock_with_package()
-            .unwrap_or_else(|e| e.into_inner());
+        let _g = crate::test_lock::LOCK.lock_with_package();
         // consumer 1: only service 1 has words
         let mut want = std::vec![1u8];
         want.extend(section("fake1", &[0x1101, 2]));
@@ -39,7 +37,7 @@ mod sections {
     #[test]
     fn a_service_that_wants_more_words_than_the_limit_gives_no_section_and_is_counted() {
         use crate::package::handlers::tests::{set_describe, LOCK};
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _g = LOCK.lock_with_package();
         let limit = dkrt_abi::DESCRIBE_WORDS;
         let at_limit = std::vec![7u32; limit];
         let over = std::vec![7u32; limit + 1];
@@ -71,9 +69,7 @@ mod sections {
 
     #[test]
     fn sections_that_do_not_fit_are_refused_whole() {
-        let _g = crate::test_lock::LOCK
-            .lock_with_package()
-            .unwrap_or_else(|e| e.into_inner());
+        let _g = crate::test_lock::LOCK.lock_with_package();
         // consumer 3 needs 1 + (4 + 1 + 8) + (4 + 1 + 4) = 23 bytes
         assert_eq!(put(3, 23).map(|v| v.len()), Some(23));
         assert_eq!(
@@ -93,9 +89,7 @@ mod sections {
 #[test]
 fn the_machines_service_gives_a_section_to_a_module_with_a_voice_row_and_none_to_one_without() {
     use crate::package::fixture_provider::table;
-    let _g = crate::test_lock::LOCK
-        .lock_with_package()
-        .unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK.lock_with_package();
     let t = unsafe {
         table(std::vec![
             crate::package::handlers::test_seams::machines_row()
@@ -168,7 +162,7 @@ mod fixture {
     }
 
     fn reply() -> std::vec::Vec<u8> {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _g = LOCK.lock_with_package();
         set_describe(Some(&[(1, 1, &MACHINES), (2, 2, &FX)]));
         let t = table(std::vec![
             fake::<1>("machines", &KINDS_1),
@@ -253,7 +247,7 @@ mod fixture {
     /// hash of the file where a module has its Workbench token, and no sections. `tests/fixtures/protocol/modules-reply-services.json`, read by the TypeScript and Python decoders.
     #[test]
     fn the_services_reply_bytes_are_the_fixture_the_host_decoders_read() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _g = LOCK.lock_with_package();
         set_describe(Some(&[]));
         let t = table(std::vec![]);
         let mut body = std::vec::Vec::new();
@@ -306,7 +300,7 @@ mod fixture {
     /// the record number (a service at `PROVIDER_BASE` and up). `tests/fixtures/protocol/modules-reply-kinds.json`, read by the TypeScript and Python decoders.
     #[test]
     fn the_kinds_reply_bytes_are_the_fixture_the_host_decoders_read() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _g = LOCK.lock_with_package();
         set_describe(Some(&[(1, 1, &MACHINES)]));
         let t = table(std::vec![fake::<1>("machines", &KINDS_1)]);
         let mut body = std::vec::Vec::new();
@@ -388,7 +382,7 @@ unsafe fn ask(cmd: u8) -> i32 {
 
 #[test]
 fn a_command_of_a_module_that_is_being_reloaded_answers_busy_and_counts_nothing() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the runtime is initialised (the hook's `init_once` would set up the arena)
         crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
@@ -415,7 +409,7 @@ fn a_command_of_a_module_that_is_being_reloaded_answers_busy_and_counts_nothing(
 /// modules, and a start past the last record gives none.
 #[test]
 fn modules_pages_by_start_index_and_the_total_stays_the_loaded_count() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
         let used: Vec<u32> = (0..dkrt_abi::REC_CEIL)
@@ -468,7 +462,7 @@ fn modules_pages_by_start_index_and_the_total_stays_the_loaded_count() {
 #[test]
 fn modules_with_the_flag_lists_the_running_services_after_the_modules() {
     use crate::package::records;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         // the loader tests leave provider records behind (each starts from `reset`): this one counts the running services, so it starts with none
         records::reset();
@@ -567,7 +561,7 @@ fn modules_with_the_flag_lists_the_running_services_after_the_modules() {
 #[test]
 fn the_kinds_form_lists_the_modules_past_the_eighth_and_the_old_form_stays_at_eight() {
     use crate::package::records;
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         records::reset();
         crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
@@ -645,7 +639,7 @@ unsafe extern "C" fn answers_77(
 /// handler); a handler's own status reaches the host; a command nobody registered is E_PROTO.
 #[test]
 fn a_range_that_is_empty_unreserved_or_taken_is_refused_and_the_handlers_status_is_the_reply() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
         ModuleScope::run(0, dlog::PHASE_CALLBACK, || {
@@ -682,7 +676,7 @@ fn a_range_that_is_empty_unreserved_or_taken_is_refused_and_the_handlers_status_
 /// A service has a record past the module records, where no count of commands in flight is.
 #[test]
 fn a_service_cannot_register_a_command() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
         ModuleScope::run(dkrt_abi::PROVIDER_BASE, dlog::PHASE_CALLBACK, || {

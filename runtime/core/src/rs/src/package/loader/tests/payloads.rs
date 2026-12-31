@@ -73,7 +73,7 @@ unsafe fn checked(file: Vec<u8>) -> (i32, Fake, Checked) {
 
 #[test]
 fn the_bounds_the_count_and_the_owner_as_a_hard_need_are_checked_with_the_file() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let blob = [1u8, 2, 3, 4, 5, 6, 7, 8];
         // a body inside the file, its owner a hard need: accepted
@@ -148,7 +148,7 @@ fn the_bounds_the_count_and_the_owner_as_a_hard_need_are_checked_with_the_file()
 
 #[test]
 fn bodies_that_overlap_each_other_the_table_or_the_image_are_refused() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let blob = [0u8; 8];
         let base =
@@ -219,7 +219,7 @@ unsafe fn load_owner(with_part: bool) {
 
 #[test]
 fn the_owner_must_be_loaded_adopt_the_part_and_take_the_body() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = LOCK.lock_with_package();
     unsafe {
         let blob = [9u8, 8, 7];
         let ok = payload_file(&[owner_need(true)], &[item(1, 0, 3)], &blob);
