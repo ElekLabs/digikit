@@ -32,7 +32,8 @@ its begin and at each pass. Another number ends EDIT with `EDIT ENDED: NEW SOUND
 
 ### States in which a rule is not kept
 
-- **A pattern or project that is loaded again during EDIT with the same names and types** (FUNC + NO reaches the firmware) gives the same marks. EDIT goes on and
+- **A pattern, kit or project that is loaded during EDIT with the same names and types** gives the same marks (FUNC + NO reaches the firmware; on a new project the
+  kits of patterns 1 and 2 give the same mark [D, emulator, DT2 and DN2]). EDIT goes on and
   takes the values that came as turns: YES saves them, NO writes the values from before EDIT over them.
 - **A knob refuses its write while the project is full**, and the way back would grow by keeping it: the knob keeps what it has and has no way back.
 

@@ -115,11 +115,9 @@ cardRigs(
       const of = async (kit: number) => pollUntil(rt.clock, read, (r) => r.kit === kit, { ...WITHIN, message: 'the kit did not become active' });
 
       const one = (await read()).kit;
-      const mark = (await ask(run, rt, 'm', 0)).value;
       expect((await ask(run, rt, 's', 0, item, SET)).result).toBe(0);
       await switchTo(2);
       const two = (await read()).kit;
-      expect((await ask(run, rt, 'm', 0)).value, 'the kit of pattern 2 has another name or sound').not.toBe(mark);
       expect((await ask(run, rt, 's', 0, item, SET + 0x100)).result).toBe(0);
       await switchTo(1);
       expect((await of(one)).value, 'pattern 1').toBe(SET);
