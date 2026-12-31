@@ -1,4 +1,4 @@
-import type { LibraryModule } from '../modules/dktransfer.ts';
+import type { BuiltModule } from '../modules/dktransfer.ts';
 import type { Compatibility } from './compatibility.ts';
 import type { DkmodInfo } from './dkmod-reader.ts';
 import type { ModuleManifest } from './manifest.ts';
@@ -19,7 +19,7 @@ export interface LibraryEntry {
   readonly path: string;
   readonly compatibility: Compatibility;
   /** A built file: the `.dkm` the entry installs. A package or folder has none: `Library.compile` makes it for the device. */
-  readonly module?: LibraryModule;
+  readonly module?: BuiltModule;
   /** A package or folder: what its manifest says (id, version, type, ports, needs). */
   readonly manifest?: ModuleManifest;
   /** An imported package: what its file says. */

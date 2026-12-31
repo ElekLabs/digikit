@@ -14,6 +14,7 @@ import {
 import type { ProvisionPlan } from '@digi/workbench-core/firmware/provisioner.ts';
 import { install, libraryModule } from '@digi/workbench-core/modules/dktransfer.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
+import { addToSelection } from '@digi/workbench-core/transfer/boot-selection.ts';
 import { systemPackageStore, SYSTEM_PACKAGE_PATH } from '@digi/workbench-core/runtime/system-package.ts';
 import {
   FW,
@@ -75,7 +76,10 @@ async function afterBoot(inputs: CardInputs, ids: string[]) {
         ? 'uploaded'
         : 'same',
     loaded: async () => [],
-    select: (paths) => s.select(paths),
+    addToSelection: async (paths) => {
+      await addToSelection(s, paths);
+      return undefined;
+    },
     restart: async () => ids,
   };
   await installDefaults(ops, ids);

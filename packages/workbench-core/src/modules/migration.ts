@@ -187,8 +187,8 @@ async function planSelection(
 }
 
 /**
- * Writes `plan`. A file moves with RENAME (the data and its hash stay); a duplicate is deleted. Then the planned selection is written; a name of it that matches no file
- * is reported (a `stale-selection` event). A failed RENAME, DELETE or SELECT is thrown. A device without RENAME or READ is left as it is.
+ * Writes `plan`: the planned selection, then the moves. A file moves with RENAME (the data and its hash stay); a duplicate is deleted. A name of the selection that
+ * matches no file is reported (a `stale-selection` event). A failed RENAME, DELETE or SELECT is thrown. A device without RENAME or READ is left as it is.
  */
 export async function applyMigration(
   s: DkSession,
@@ -198,6 +198,16 @@ export async function applyMigration(
 ): Promise<Migration> {
   const result: Migration = { moved: [], conflicts: plan.conflicts };
   if (!canMigrate(info)) return result;
+  // the selection first (SELECT takes a path with no file): a run that stops now still has the files to move, so the next run does both again. The
+  // other order is lost for good: LOADS gives names, and a moved file has the name that the old entry has
+  if (plan.selection) {
+    const { paths, stale } = plan.selection;
+    if (stale.length) emit({ event: 'stale-selection', reason: 'missing', names: stale });
+    if (paths.length) {
+      emit({ event: 'select', paths });
+      await s.select(paths);
+    }
+  }
   for (const { from, to, duplicate } of plan.moves) {
     if (duplicate) {
       emit({ event: 'delete', path: from, why: 'duplicate' });
@@ -207,13 +217,6 @@ export async function applyMigration(
       await s.rename(from, to);
     }
     result.moved.push([from, to]);
-  }
-  if (!plan.selection) return result;
-  const { paths, stale } = plan.selection;
-  if (stale.length) emit({ event: 'stale-selection', reason: 'missing', names: stale });
-  if (paths.length) {
-    emit({ event: 'select', paths });
-    await s.select(paths);
   }
   return result;
 }

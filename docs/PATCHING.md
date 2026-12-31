@@ -993,10 +993,13 @@ Options: `--set`, `--route`, `--chunk`, `--restore`, `--yes` and `--dry-run` go 
 (`digikit/debug` and `digikit/remote` in the developer edition); `--library DIR` reads the built `.dkm`, `.dks` and `.dkport` files from `DIR/<device>/` (default
 `dist/modules/<device>/`, what `mise run flash` just packed from this checkout, so a flash never installs an older build; ids named with `--modules` need their own `nx run ID:pack`); `--format text` prints the Transfer lines. `--port` is a part of the port name, as for every `wb` command.
 
-The steps: (1) `patchkit flash`, which sends the image, writes and activates the system package and confirms the new boot; (2) the services on the card are replaced by this
-checkout's build; (3) each default module is uploaded and verified; (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
-included, is loaded. A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable, and
-`wb transfer install ID... --restart` (with `--port NAME` or `--emu`) repeats the setup. A restore and a dry run stop after step 1.
+The steps: (1) `patchkit flash --package-out`, which sends the image and confirms the new boot but writes no system package; (2) the services, the port file and
+digikit's modules on the card go to this checkout's build, and then the system package is written and activated; (3) each default module is uploaded and verified
+and added to the boot selection (every entry stays); (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
+included, is loaded. It prints `Card files updated: N.`, `Not updated: ...` and, when an entry of the selection before the flash is gone, `No longer selected: ...`.
+A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable. When the card files or the
+package failed, run the same `wb flash` again; when a default module failed, `wb transfer install ID... --restart` (with `--port NAME` or `--emu`) repeats that
+part. A restore and a dry run stop after step 1.
 
 `--chunk N` sets the stream bytes per chunk (the largest size a real device takes is not known). It prints the checks and the steps for the device (power
 adapter, the cable stays in), asks once, and sends. With `--route menu` it prints the old steps (SETTINGS > SYSTEM > OS UPGRADE until WAITING FOR SYSEX),

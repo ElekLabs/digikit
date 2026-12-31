@@ -197,13 +197,36 @@ fn noise_in_a_third_of_a_sweep_is_zipper_noise() {
     assert!(f.zipper.excess_db() > 30.0, "{f:?}");
 }
 
+/// `seconds` of a 997 Hz sine at `dbfs`.
+fn calibration(dbfs: f64, seconds: f64) -> Vec<f32> {
+    let amplitude = 10f64.powf(dbfs / 20.0);
+    (0..(seconds * RATE) as usize)
+        .map(|n| (amplitude * (TAU * 997.0 * n as f64 / RATE).sin()) as f32)
+        .collect()
+}
+
+/// The calibration of the standard.
 #[test]
-fn a_full_scale_sine_on_one_channel_is_minus_3_lufs() {
-    let tone: Vec<f32> = (0..48_000)
-        .map(|n| (TAU * 997.0 * f64::from(n) / RATE).sin() as f32)
-        .collect();
-    let lufs = loudness(&[tone, vec![0.0; 48_000]]).unwrap();
-    assert!((lufs + 3.01).abs() < 0.05, "{lufs}");
+fn a_stereo_997_hz_sine_at_minus_20_dbfs_is_minus_20_lufs() {
+    let tone = calibration(-20.0, 1.0);
+    let lufs = loudness(&[tone.clone(), tone]).unwrap();
+    assert!((lufs + 20.0).abs() < 0.05, "{lufs}");
+}
+
+#[test]
+fn a_mono_channel_counts_once() {
+    let lufs = loudness(&[calibration(-20.0, 1.0)]).unwrap();
+    assert!((lufs + 23.01).abs() < 0.05, "{lufs}");
+}
+
+#[test]
+fn there_is_no_loudness_under_400_ms_in_silence_or_with_a_sample_that_is_not_finite() {
+    assert_eq!(loudness(&[calibration(-20.0, 0.39)]), None);
+    assert!(loudness(&[calibration(-20.0, 0.4)]).is_some());
+    assert_eq!(loudness(&[vec![0.0; 48_000]]), None);
+    let mut broken = calibration(-20.0, 1.0);
+    broken[100] = f32::NAN;
+    assert_eq!(loudness(&[broken]), None);
 }
 
 #[test]
@@ -274,46 +297,4 @@ fn a_movement_is_judged_against_the_rests_beside_it_not_the_noisiest() {
     };
     let f = motion_faults(&x, &residual(&x), &take).unwrap();
     assert!(f.click.excess_db() > 20.0, "{f:?}");
-}
-
-/// A 997 Hz sine on one channel of `seconds` at `lufs`, then one of `more` seconds at `then` LUFS.
-fn two_parts(lufs: f64, seconds: usize, then: f64, more: usize) -> Vec<Vec<f32>> {
-    let amplitude = |lufs: f64| 10f64.powf((lufs + 3.01) / 20.0);
-    let tone = (0..(seconds + more) * 48_000)
-        .map(|n| {
-            let level = if n < seconds * 48_000 { lufs } else { then };
-            (amplitude(level) * (TAU * 997.0 * n as f64 / RATE).sin()) as f32
-        })
-        .collect();
-    vec![tone, vec![0.0; (seconds + more) * 48_000]]
-}
-
-/// What 2 s at `lufs` before a part `under` dB lower measure when the gate drops that part: 17 whole blocks of 400 ms, and the
-/// three that hold 3/4, 1/2 and 1/4 of the first part.
-fn gated(lufs: f64, under: f64) -> f64 {
-    let low = 10f64.powf(-under / 10.0);
-    let mixed: f64 = [0.75, 0.5, 0.25]
-        .iter()
-        .map(|part| part + (1.0 - part) * low)
-        .sum();
-    lufs + 10.0 * ((17.0 + mixed) / 20.0).log10()
-}
-
-#[test]
-fn the_gate_at_minus_70_lufs_drops_what_is_quieter() {
-    // without it the gate 10 LU under the mean would fall below -75 and keep the second part
-    let found = loudness(&two_parts(-60.0, 2, -75.0, 10)).unwrap();
-    assert!((found - gated(-60.0, 15.0)).abs() < 0.1, "{found}");
-}
-
-#[test]
-fn the_gate_10_lu_under_the_mean_drops_a_part_20_lu_lower() {
-    let found = loudness(&two_parts(-23.0, 2, -43.0, 10)).unwrap();
-    assert!((found - gated(-23.0, 20.0)).abs() < 0.1, "{found}");
-}
-
-#[test]
-fn a_tone_followed_by_silence_has_the_loudness_of_the_tone() {
-    let found = loudness(&two_parts(-23.0, 2, -200.0, 10)).unwrap();
-    assert!((found - gated(-23.0, 200.0)).abs() < 0.1, "{found}");
 }

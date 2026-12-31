@@ -516,6 +516,11 @@ function setupFlash() {
   });
   app.target.startOn({ kind: 'midi', port: 'MIDI' });
   const refresh = vi.spyOn(app.backend, 'refreshServices').mockResolvedValue([]);
+  // the read before the flash is not what these tests look at, and its INFO would use up theirs
+  vi.spyOn(app.backend, 'bootSelection').mockResolvedValue({ kind: 'unknown', why: 'test' });
+  const cardFiles = vi
+    .spyOn(app.backend, 'updateCardFiles')
+    .mockResolvedValue({ written: [], updated: [], notUpdated: [] });
   const install = vi.fn(async () => []);
   let next = 0;
   const packageSource = vi.fn(async () => pkg);
@@ -557,14 +562,14 @@ function setupFlash() {
   };
   fw.state.setRoute('menu');
   fw.state.setPrepared({ kind: 'ready', name: 'stock.syx', size: 1, p });
-  return { fw, session, send, refresh, install, packageSource, release, imageId };
+  return { fw, session, send, refresh, cardFiles, install, packageSource, release, imageId };
 }
 
 afterEach(() => vi.useRealTimers());
 
-test('the desktop flash snapshots the package before upload and activates it after releasing raw MIDI, before services and defaults', async () => {
+test('the desktop flash snapshots the package before upload; after releasing raw MIDI it updates the card files, the package and the defaults', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  const { fw, session, send, refresh, install, packageSource, release } = setupFlash();
+  const { fw, session, send, refresh, cardFiles, install, packageSource, release } = setupFlash();
   const run = fw.state.startFlash();
   await vi.runAllTimersAsync();
   await run;
@@ -573,9 +578,10 @@ test('the desktop flash snapshots the package before upload and activates it aft
     lines: expect.arrayContaining(['System package verified and active.']),
   });
   expect(packageSource).toHaveBeenCalledBefore(send);
-  expect(release).toHaveBeenCalledBefore(session.put);
-  expect(session.restart).toHaveBeenCalledBefore(refresh);
-  expect(refresh).toHaveBeenCalledBefore(install);
+  expect(release).toHaveBeenCalledBefore(cardFiles);
+  expect(cardFiles).toHaveBeenCalledBefore(session.put);
+  expect(session.restart).toHaveBeenCalledBefore(install);
+  expect(refresh).not.toHaveBeenCalled();
 });
 
 test('a different INFO image after a successful flash leaves the flash done and skips package and module writes', async () => {

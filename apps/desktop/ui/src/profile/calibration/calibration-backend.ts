@@ -2,6 +2,7 @@
 // runner (workbench-core/profile/calibration-run.ts, the code `wb profile calibrate run` plays) and fit a device run against an emulator run with
 // dkprof.wasm (`calibrateFit`). No module state: the session, the Transfer app pieces and the dkprof loader are arguments, so a
 // test gives fakes. The preview replaces this module (preview/calibration-backend.mock.ts).
+import { isBuilt } from '@digi/workbench-core/modules/library-module.ts';
 import type { DkSession } from '@digi/dk-session';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { profileTracks } from '@digi/workbench-core/calibration/runner.ts';
@@ -85,7 +86,7 @@ export function createCalibrator(deps: CalibrationDeps): Calibrator {
                 modules: {
                   library: async () =>
                     (await deps.loadLibrary((await session.info()).port)).flatMap((m) =>
-                      m.group === null ? [] : [{ id: m.id, path: m.path, bytes: m.bytes }],
+                      m.group === null || !isBuilt(m) ? [] : [{ id: m.id, path: m.path, bytes: m.bytes }],
                     ),
                   install,
                 },
