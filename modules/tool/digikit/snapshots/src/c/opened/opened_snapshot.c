@@ -25,7 +25,7 @@ uint32_t opened_snapshot_row(opened_snapshot *opened)
     return dk_focus_list_selected(&opened->focus, opened->list, &rows);
 }
 
-static void move_to(opened_snapshot *opened, uint32_t row)
+static void select_row(opened_snapshot *opened, uint32_t row)
 {
     const dk_browser_view rows = opened_snapshot_browser(opened);
     dk_focus_list_select(&opened->focus, opened->list, &rows, row);
@@ -57,7 +57,7 @@ void opened_snapshot_load(opened_snapshot *opened, const snapshots_calls *calls)
     const int there =
         now ? knob_rows_row(&opened->rows, knob_list_find(&opened->knobs, seen.id, seen.track))
             : -1;
-    move_to(opened, there >= 0 ? (uint32_t)there : row);
+    select_row(opened, there >= 0 ? (uint32_t)there : row);
     /* a list that changed outside is another one to choose from */
     opened->menu.open = 0;
     opened->filter.open = 0;
@@ -75,7 +75,7 @@ void opened_snapshot_open(opened_snapshot *opened, const snapshots_calls *calls,
     read_knobs(opened, calls);
     dk_focus_init(&opened->focus, view);
     opened->list = dk_focus_add_list(&opened->focus);
-    move_to(opened, 0);
+    select_row(opened, 0);
 }
 
 void opened_snapshot_close(opened_snapshot *opened)
@@ -126,7 +126,7 @@ static void keep_track(opened_snapshot *opened, uint32_t only)
         return;
     opened->only = (uint8_t)only;
     knob_rows_of(&opened->rows, &opened->knobs, only);
-    move_to(opened, 0);
+    select_row(opened, 0);
 }
 
 uint32_t opened_snapshot_shown_track(const opened_snapshot *opened)

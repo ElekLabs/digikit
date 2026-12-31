@@ -21,7 +21,7 @@ static const char *key_of(char letter, uint32_t number, char out[12])
 }
 
 /* The bytes of a key: their number, 0 for none, or the status. */
-static int32_t read(const snapshots_calls *calls, const char *key)
+static int32_t read_key(const snapshots_calls *calls, const char *key)
 {
     const int32_t n = calls->load(key, bytes, sizeof bytes);
     return n == DK_E_SET_NOKEY ? 0 : n;
@@ -30,7 +30,7 @@ static int32_t read(const snapshots_calls *calls, const char *key)
 int32_t snapshot_store_load(const snapshots_calls *calls, uint8_t slot, knob_list *list)
 {
     char key[12];
-    const int32_t n = read(calls, key_of('s', slot, key));
+    const int32_t n = read_key(calls, key_of('s', slot, key));
     knob_list_clear(list);
     if (n <= 0)
         return n;
@@ -50,7 +50,7 @@ int32_t snapshot_store_keep(const snapshots_calls *calls, uint8_t slot, const kn
 int32_t snapshot_store_way_back(const snapshots_calls *calls, uint32_t kit, way_back *back)
 {
     char key[12];
-    const int32_t n = read(calls, key_of('w', kit, key));
+    const int32_t n = read_key(calls, key_of('w', kit, key));
     way_back_clear(back);
     if (n <= 0)
         return n;
@@ -88,7 +88,7 @@ int32_t snapshot_store_clear(const snapshots_calls *calls, uint8_t slot)
 int32_t snapshot_store_mark(const snapshots_calls *calls, uint8_t slot, uint32_t *mark)
 {
     char key[12];
-    const int32_t n = read(calls, key_of('s', slot, key));
+    const int32_t n = read_key(calls, key_of('s', slot, key));
     *mark = n > 0 ? hash((uint32_t)n) : 0u;
     return n < 0 ? n : 0;
 }

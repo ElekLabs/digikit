@@ -9,6 +9,16 @@
 #include "../../../modules/tool/digikit/snapshots/src/c/line/snapshot_words.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/page/page_menu.c"
 #include "../../../modules/tool/digikit/snapshots/src/c/page/page_screen.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/menu/panel_menu.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/knob/knob_list.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/knob/knob_code.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/way_back/way_back.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/way_back/way_back_code.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/store/snapshot_store.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/opened/knob_rows.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/opened/knob_text.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_snapshot.c"
+#include "../../../modules/tool/digikit/snapshots/src/c/opened/opened_screen.c"
 #pragma GCC pop_options
 #pragma GCC diagnostic pop
 
@@ -24,7 +34,14 @@
 SN_PAGE(sn_on, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
 SN_PAGE(sn_empty_slot, 4, 3, SN_SAVED, "4: EMPTY", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
 SN_PAGE(sn_none, 1, 0, 0, "NO SNAPSHOTS", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
-SN_PAGE(sn_menu, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 1, 0, page_menu_labels, PAGE_MENU_ROWS)
+/* the rows of the menu of a saved place and of an empty one, after COPY */
+static const char *const sn_saved_rows[] = {"EDIT", "COPY", "CLEAR"};
+static const char *const sn_empty_rows[] = {"EDIT", "PASTE"};
+SN_PAGE(sn_menu, 3, 3, SN_SAVED, "3: 6 KNOBS, ON", 1, 0, sn_saved_rows, 3)
+SN_PAGE(sn_menu_empty, 4, 3, SN_SAVED, "4: EMPTY", 1, 0, sn_empty_rows, 2)
+SN_PAGE(sn_copied, 3, 3, SN_SAVED, "COPY SNAPSHOT 3", 0, 0, sn_saved_rows, 3)
+SN_PAGE(sn_pasted, 4, 3, SN_SAVED | 8u, "PASTE SNAPSHOT 4", 0, 0, sn_saved_rows, 3)
+SN_PAGE(sn_cleared, 3, 0, SN_SAVED & ~4u, "CLEAR SNAPSHOT 3", 0, 0, sn_saved_rows, 3)
 SN_PAGE(sn_project, 1, 0, 0, "SAVE PROJECT FIRST", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
 SN_PAGE(sn_broke, 3, 0, SN_SAVED, "YES: PUT BACK EDIT 3", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
 SN_PAGE(sn_unread, 3, 0, SN_SAVED, "CANNOT READ", 0, 0, page_menu_labels, PAGE_MENU_ROWS)
@@ -84,7 +101,117 @@ SN_NOTE(sn_note_missing, SNAPSHOTS_ON, 1, 0)
 SN_NOTE(sn_note_full, SNAPSHOTS_REFUSED, 0, DK_E_SET_FULL)
 SN_NOTE(sn_note_recording, SNAPSHOTS_REFUSED, 0, DK_E_STATE)
 
+/* ---- an opened snapshot: the module's own state and draw, over a runtime of a few made-up knobs ---- */
+
+/* item 1 to 3 are the device's knobs, 4 a knob of a module, 5 an LFO's, 6 one of another machine, 7 one of a module that is not loaded */
+static const char *const sn_labels[] = {
+    "",           "Filter Frequency", "Filter Resonance", "Delay Send", "Spray Amount",
+    "LFO1 Depth", "Sample Start"};
+static uint8_t sn_bytes[512];
+static uint32_t sn_len;
+
+static int32_t sn_get(dk_param_id id, uint32_t track, int32_t *value)
+{
+    (void)track;
+    *value = 0;
+    return id.item >= 6 ? DK_E_NOT_FOUND : 0;
+}
+
+static int32_t sn_info(dk_param_id id, dk_param_info_t *out)
+{
+    if (id.item >= 7)
+        return DK_E_NOT_FOUND;
+    *out = (dk_param_info_t){0};
+    dk_text_copy(out->label, sizeof out->label, sn_labels[id.item]);
+    return 0;
+}
+
+static int32_t sn_load(const char *key, void *out, uint32_t cap)
+{
+    (void)key;
+    if (!sn_len || sn_len > cap)
+        return DK_E_SET_NOKEY;
+    for (uint32_t i = 0; i < sn_len; i++)
+        ((uint8_t *)out)[i] = sn_bytes[i];
+    return (int32_t)sn_len;
+}
+
+static int32_t sn_save(const char *key, const void *value, uint32_t len)
+{
+    (void)key;
+    for (uint32_t i = 0; i < len && i < sizeof sn_bytes; i++)
+        sn_bytes[i] = ((const uint8_t *)value)[i];
+    sn_len = len;
+    return 0;
+}
+
+static const snapshots_calls sn_calls = {
+    .get = sn_get, .info = sn_info, .load = sn_load, .save = sn_save};
+
+typedef struct sn_knob {
+    uint8_t item, track;
+    int16_t steps;
+} sn_knob;
+
+/* Opens snapshot 3 with `knobs`, plays `keys` and draws it; `said`: words that a key press left in the heading. */
+static void sn_opened(const dk_canvas *c, const sn_knob *knobs, uint32_t count,
+                      const uint32_t *keys, uint32_t pressed, const char *said)
+{
+    static knob_list list;
+    static opened_snapshot opened;
+    knob_list_clear(&list);
+    for (uint32_t i = 0; i < count; i++) {
+        const knob k = {{1, knobs[i].item}, knobs[i].track, (int16_t)(knobs[i].steps * 256), 0};
+        knob_list_put(&list, &k);
+    }
+    snapshot_store_keep(&sn_calls, 3, &list);
+    opened_snapshot_open(&opened, &sn_calls, 0, 3);
+    for (uint32_t i = 0; i < pressed; i++) {
+        const dk_input_event e = {DK_INPUT_KEY, keys[i], DK_INPUT_FLAG_DOWN, 0, 0};
+        opened_snapshot_key(&opened, &e);
+    }
+    opened_snapshot_say(&opened, said);
+    dk_scroll_text scroll = dk_scroll_text_make();
+    opened_screen_draw(c, &opened, &sn_calls, &scroll);
+}
+
+static const sn_knob sn_some[] = {{1, 0, 36},  {2, 0, 90}, {3, 0, 110},
+                                  {1, 1, 127}, {4, 4, 64}, {5, 4, -24}};
+static const sn_knob sn_gone[] = {{7, 4, 64}, {6, 4, 12}, {5, 4, -24}};
+static const uint32_t sn_to_module[] = {DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN};
+static const uint32_t sn_to_filter[] = {DK_KEY_LEFT, DK_KEY_DOWN};
+static const uint32_t sn_to_menu[] = {DK_KEY_RIGHT};
+static const uint32_t sn_to_other[] = {DK_KEY_DOWN};
+
+#define SN_OPENED(fn, knobs, count, keys, pressed, said)                                           \
+    static void fn(const dk_canvas *c)                                                             \
+    {                                                                                              \
+        sn_opened(c, knobs, count, keys, pressed, said);                                           \
+    }
+SN_OPENED(sn_open, sn_some, 6, 0, 0, 0)
+SN_OPENED(sn_open_module, sn_some, 6, sn_to_module, 4, 0)
+SN_OPENED(sn_open_filter, sn_some, 6, sn_to_filter, 2, 0)
+SN_OPENED(sn_open_menu, sn_some, 6, sn_to_menu, 1, 0)
+SN_OPENED(sn_open_gone, sn_gone, 3, 0, 0, 0)
+SN_OPENED(sn_open_machine, sn_gone, 3, sn_to_other, 1, 0)
+SN_OPENED(sn_open_said, sn_some, 6, 0, 0, "SNAPSHOT 3 ON")
+SN_OPENED(sn_open_empty, sn_some, 0, 0, 0, 0)
+
 static const dk_story sn_stories[] = {
+    {"snapshots-open", sn_open, 0, "YES on a saved place: its knobs by track", DK_STORY_SCREEN},
+    {"snapshots-open-module", sn_open_module, 0, "a knob of a module on track 5", DK_STORY_SCREEN},
+    {"snapshots-open-filter", sn_open_filter, 0, "LEFT: one track", DK_STORY_SCREEN},
+    {"snapshots-open-menu", sn_open_menu, 0, "RIGHT: REMOVE", DK_STORY_SCREEN},
+    {"snapshots-open-gone", sn_open_gone, 0, "a knob of a module that is not loaded",
+     DK_STORY_SCREEN},
+    {"snapshots-open-machine", sn_open_machine, 0, "a knob of another machine", DK_STORY_SCREEN},
+    {"snapshots-open-said", sn_open_said, 0, "after YES + TRIG 3", DK_STORY_SCREEN},
+    {"snapshots-open-empty", sn_open_empty, 0, "after REMOVE of the last knob", DK_STORY_SCREEN},
+    {"snapshots-page-menu-empty", sn_menu_empty, 0, "RIGHT on an empty one, after COPY",
+     DK_STORY_SCREEN},
+    {"snapshots-page-copy", sn_copied, 0, "after COPY", DK_STORY_SCREEN},
+    {"snapshots-page-paste", sn_pasted, 0, "after PASTE on the empty 4", DK_STORY_SCREEN},
+    {"snapshots-page-clear", sn_cleared, 0, "after CLEAR of 3", DK_STORY_SCREEN},
     {"snapshots-page", sn_on, 0, "3 is on in this pattern; a dotted place is empty",
      DK_STORY_SCREEN},
     {"snapshots-page-empty-slot", sn_empty_slot, 0, "the cursor on an empty one", DK_STORY_SCREEN},

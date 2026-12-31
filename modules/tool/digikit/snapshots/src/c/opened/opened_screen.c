@@ -20,26 +20,26 @@ typedef struct rows_source {
     char track[TRACK_BYTES];
 } rows_source;
 
-static void track_name(char out[TRACK_BYTES], uint32_t track)
+static void knob_track_name(char out[TRACK_BYTES], uint32_t track)
 {
     char number[12];
     dk_text_utoa(number, track + 1u);
     dk_text_cat(out, TRACK_BYTES, "TRACK ", number);
 }
 
-static void item(void *arg, uint32_t index, dk_detail_list_item *out)
+static void knob_item(void *arg, uint32_t index, dk_detail_list_item *out)
 {
     rows_source *source = arg;
     const int at = knob_rows_knob(source->rows, index);
     if (at < 0) {
-        track_name(source->track, knob_rows_heading(source->rows, index));
+        knob_track_name(source->track, knob_rows_heading(source->rows, index));
         out->name = source->track;
         out->header = 1;
         return;
     }
     const knob *k = &source->opened->knobs.knobs[at];
     knob_text_of(source->calls, k, &source->text);
-    track_name(source->track, k->track);
+    knob_track_name(source->track, k->track);
     out->name = source->text.name;
     out->value = source->text.value;
     out->left = source->track;
@@ -60,12 +60,12 @@ static void heading_of(char out[HEADING_BYTES], const opened_snapshot *opened,
     if (at < 0)
         return;
     char track[TRACK_BYTES];
-    track_name(track, opened->knobs.knobs[at].track);
+    knob_track_name(track, opened->knobs.knobs[at].track);
     dk_text_append(out, HEADING_BYTES, n, track);
 }
 
-static uint32_t list_draw(const dk_canvas *c, rows_source *source, uint32_t cursor,
-                          dk_scroll_text *scroll)
+static uint32_t knobs_draw(const dk_canvas *c, rows_source *source, uint32_t cursor,
+                           dk_scroll_text *scroll)
 {
     const opened_snapshot *opened = source->opened;
     char heading[HEADING_BYTES];
@@ -75,17 +75,18 @@ static uint32_t list_draw(const dk_canvas *c, rows_source *source, uint32_t curs
     view.item_count = source->rows->knobs;
     view.item_position = knob_rows_position(source->rows, cursor);
     view.arg = source;
-    view.item = item;
+    view.item = knob_item;
     heading_of(heading, opened, source->rows, cursor);
-    view.group = opened->said[0] ? opened->said : heading;
-    view.narrowed = !opened->said[0] && opened_snapshot_shown_track(opened) != 0;
+    /* the panel of the filter covers the heading: none then */
+    view.group = opened->filter.open ? 0 : opened->said[0] ? opened->said : heading;
+    view.narrowed = !opened->filter.open && !opened->said[0] && opened->only != 0;
     view.scroll = scroll;
     dk_detail_list_advance(c, &view, scroll);
     return dk_detail_list_draw(c, &view);
 }
 
-static void panel_draw(const dk_canvas *c, const panel_menu *menu, dk_panel_side side,
-                       const char *const *items)
+static void menu_panel_draw(const dk_canvas *c, const panel_menu *menu, dk_panel_side side,
+                            const char *const *items)
 {
     dk_side_panel_view panel = {0};
     panel.side = side;
@@ -97,18 +98,18 @@ static void panel_draw(const dk_canvas *c, const panel_menu *menu, dk_panel_side
     dk_side_panel_draw(c, &panel, 0);
 }
 
-static void filter_draw(const dk_canvas *c, const panel_menu *filter)
+static void tracks_draw(const dk_canvas *c, const panel_menu *filter)
 {
     char names[PANEL_MENU_MAX][TRACK_BYTES];
     const char *items[PANEL_MENU_MAX];
     for (uint32_t i = 0; i < filter->count; i++) {
         if (filter->item[i])
-            track_name(names[i], filter->item[i] - 1u);
+            knob_track_name(names[i], filter->item[i] - 1u);
         else
             dk_text_copy(names[i], TRACK_BYTES, "ALL");
         items[i] = names[i];
     }
-    panel_draw(c, filter, DK_PANEL_SIDE_LEFT, items);
+    menu_panel_draw(c, filter, DK_PANEL_SIDE_LEFT, items);
 }
 
 void opened_screen_draw(const dk_canvas *c, opened_snapshot *opened, const snapshots_calls *calls,
@@ -133,13 +134,13 @@ void opened_screen_draw(const dk_canvas *c, opened_snapshot *opened, const snaps
         source.rows = &preview;
         cursor = 0;
     }
-    const uint32_t shown = list_draw(c, &source, cursor, scroll);
+    const uint32_t shown = knobs_draw(c, &source, cursor, scroll);
     if (opened->filter.open)
-        filter_draw(c, &opened->filter);
+        tracks_draw(c, &opened->filter);
     else if (shown)
         dk_focus_list_shown(&opened->focus, opened->list, shown);
     if (opened->menu.open) {
         static const char *const menu_items[] = {[OPENED_MENU_REMOVE] = "REMOVE"};
-        panel_draw(c, &opened->menu, DK_PANEL_SIDE_RIGHT, menu_items);
+        menu_panel_draw(c, &opened->menu, DK_PANEL_SIDE_RIGHT, menu_items);
     }
 }

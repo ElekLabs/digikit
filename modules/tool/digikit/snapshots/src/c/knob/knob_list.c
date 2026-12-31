@@ -6,7 +6,7 @@ void knob_list_clear(knob_list *list)
     list->count = 0;
 }
 
-static int same_group(const knob *a, const knob *b)
+static int same_knobs_group(const knob *a, const knob *b)
 {
     return a->track == b->track && a->id.module == b->id.module;
 }
@@ -32,7 +32,7 @@ int knob_list_put(knob_list *list, const knob *one)
         return -1;
     at = list->count;
     for (int i = list->count; i > 0; i--) {
-        if (same_group(&list->knobs[i - 1], one)) {
+        if (same_knobs_group(&list->knobs[i - 1], one)) {
             at = i;
             break;
         }
