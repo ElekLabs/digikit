@@ -32,10 +32,11 @@ its begin and at each pass. Another number ends EDIT with `EDIT ENDED: NEW SOUND
 
 ### States in which a rule is not kept
 
-- **A pattern, kit or project that is loaded during EDIT with the same names and types** gives the same marks (FUNC + NO reaches the firmware; on a new project the
-  kits of patterns 1 and 2 give the same mark [D, emulator, DT2 and DN2]). EDIT goes on and
-  takes the values that came as turns: YES saves them, NO writes the values from before EDIT over them.
-- **A knob refuses its write while the project is full**, and the way back would grow by keeping it: the knob keeps what it has and has no way back.
+- **A pattern or kit of the same names and types, loaded during EDIT, is not noticed**: it gives the same marks (FUNC + NO reaches the firmware; on a new project
+  the kits of patterns 1 and 2 give the same mark [D, emulator, DT2 and DN2]). EDIT goes on. YES and NO then write the values from before EDIT over the
+  loaded ones; loading again brings them back. YES also keeps what came as turns.
+- **A knob that goes back refuses its write and the way back has no place for it** (another snapshot's knobs fill the 48): it keeps what it has and has no way
+  back.
 
 ## The frame: one interface below, none above
 
@@ -99,7 +100,9 @@ A file named `*_view.c`, `*_screen.c` or `device_calls.c` meets the device; ever
 - A knob that is not there (another machine, a module not loaded) is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A
   way back holds 48 knobs; when a key needs room, the knobs that are not there give their places up.
 - A way back or a snapshot that cannot be read (busy, bytes of another version) refuses every key that would write, and the page and the line say why.
-- The way back is saved before a knob is written. A project that takes no write refuses the press (PROJECT FULL) and no knob moves.
+- The way back is saved before a knob is written, and a knob that goes back stays in it until it has taken its value: after the writes it only gets smaller. A
+  project that takes no write refuses the press (PROJECT FULL) and no knob moves; so does a full one a press that puts one snapshot off and another on, when
+  both do not fit at once.
 - Knobs are written by the stock setter, flags `(0, 0, 1)`: no step lock, no MIDI out [D, finding 238].
 - A lock plays on its step; an LFO moves around the new value. We record nothing.
 
