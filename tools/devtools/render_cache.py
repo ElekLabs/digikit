@@ -152,6 +152,9 @@ def semantic_env(env: Mapping[str, str]) -> dict[str, str]:
         value = env[name]
         if value.startswith("@") and Path(value[1:]).is_file():
             value = "@sha256:" + file_digest(value[1:])
+        elif name.startswith("DIGI_SHARC_CORE_LIB_") and Path(value).is_file():
+            # the core library by its bytes: one set by hand can be rebuilt at the same path
+            value = "sha256:" + file_digest(value)
         out[name] = value
     return out
 
