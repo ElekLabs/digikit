@@ -5,16 +5,16 @@
 # the command line give the id of a device (`wb info`, field image_id).
 [dn2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:6f34213390c9113a", "0df8ae96a527f45a"]
-hash = "53217e85e4cb4743"
-reason = "the core gains its identity record; today's package still runs on 0.21.7"
+cores = ["image:6f34213390c9113a", "0df8ae96a527f45a", "6d022cbc5ce528fc"]
+hash = "7c5ce7ad61a2aeef"
+reason = "only the order of text constants differs from main's listed core: the code is byte identical"
 [dt2]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["image:676b5aba799f3614", "80984dcd0368b5ce"]
-hash = "a1b2950a49324e23"
-reason = "the core gains its identity record; today's package still runs on 0.21.7"
+cores = ["image:676b5aba799f3614", "80984dcd0368b5ce", "1319e5136bb5d598"]
+hash = "c111b1005c971317"
+reason = "only the order of text constants differs from main's listed core: the code is byte identical"
 [st]
 oldest = "f571a1c591d18ff45911412da7215e9531bc5086"
-cores = ["0b48bab3e1277d1d"]
-hash = "abc35c3466725853"
-reason = "the core gains its identity record; today's package still runs on 0.21.7"
+cores = ["0b48bab3e1277d1d", "66f0fa190b0426c2"]
+hash = "c487e0a4a4ab393b"
+reason = "only the order of text constants differs from main's listed core: the code is byte identical"
