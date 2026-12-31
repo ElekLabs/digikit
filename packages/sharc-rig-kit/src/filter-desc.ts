@@ -8,7 +8,7 @@ export type FilterDesc = Record<(typeof FILTER_DESC_FIELDS)[number], number>;
 export const FILTER_DESC_WORDS = FILTER_DESC_FIELDS.length;
 
 /** `words` at `symbol` as a descriptor; refused when it is none or follows another version of the contract. */
-export function filterDescOf(symbol: string, words: readonly number[] | undefined): FilterDesc {
+export function filterDescOf(symbol: string, words: readonly number[] | null): FilterDesc {
   const desc = Object.fromEntries(FILTER_DESC_FIELDS.map((f, i) => [f, words?.[i] ?? 0])) as FilterDesc;
   if (desc.magic !== DK_FILTER_MAGIC) throw new ConformError(`${symbol} is no dk_filter_desc`);
   if (desc.contract !== DK_FILTER_V1)
