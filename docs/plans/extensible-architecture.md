@@ -536,6 +536,17 @@ A device model would describe each device in one place: its tracks, its signal p
 2. **The signal path in the workbench** (side track S4): a picture of the device's signal path that shows where each loaded module sits. It is the first reader of the stages, and it needs no firmware change.
 3. **Filters** (Phase 5): a filter stage, where a filter can go, and on which processor.
 
+4. **The device model as a step of its own, after filters and snapshots** (Em, 2026-12-31). `packages/chain` becomes one part of a wider, pure
+   model of the device. It starts with a design that Em sees first: what moves, what stays, what exists twice and goes. It grows in small steps,
+   each with a reader:
+   - Three things stay apart: *what the device is* (the model), *where it is in the firmware* (`ports/`, it changes with each OS version and
+     refers to the model's names), *what is happening now* (the services). The model calls no firmware, so host and device use the same code.
+   - Candidates: the names of the stock knobs and the stage each belongs to (made for snapshots), the filter's place, the facts of the
+     sequencer (steps, tracks, pages), plain device facts that several places read.
+   - The Workbench draws it (S4): the signal path, what of ours sits where, the knobs of a stage.
+   - Services give decisions about the device to the model, as `fx` does with `Planner`, and keep the work on the firmware. Which decisions
+     those are is found out in the design, for each service, with the lines that go away.
+
 **What it can allow later,** each when something needs it:
 
 - a per-track insert of our own effects: a new place, with the same decision. It needs a DSP hook on each device, and an effect may run once per track, so its cost is measured first. Not planned yet;
