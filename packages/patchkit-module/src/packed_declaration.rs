@@ -11,7 +11,9 @@ use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::module_shortcuts::TableSizes;
 use crate::packed_table::PackedTable;
+use dkcontrols::narrow_number;
 use dkrt_sdk::declaration as layout;
+use dkrt_svc_bitmap::glyph::{KIND_STATES, OFF_KIND};
 use module_tables::{Declaration, TableKind, check};
 
 /// One machine or effect, with the routes of an effect.
@@ -29,6 +31,8 @@ pub struct PackedDeclaration {
     parameters: Vec<(String, String, bool)>,
     pages: u32,
     exports: Vec<(u32, u32)>,
+    /// (the parameter's id, how many values): the narrow numbers of the machines, which the firmware smooths
+    gliding: Vec<(String, i32)>,
 }
 
 fn tables() -> [(TableKind, PackedTable); 4] {
@@ -126,6 +130,19 @@ impl PackedDeclaration {
         for i in 0..declaration.count(TableKind::Parameters) {
             let parameter = declaration.parameter(i).map_err(read)?;
             let unit = parameter.unit().map_or_else(|| "-".to_string(), text);
+            let states = parameter
+                .glyph()
+                .is_some_and(|at| image.get(at as usize + OFF_KIND) == Some(&KIND_STATES));
+            let narrow = narrow_number(
+                parameter.min(),
+                parameter.max(),
+                u32::from(parameter.feel()),
+                parameter.options()[0],
+                states,
+            );
+            if let Some(steps) = narrow.filter(|_| out.machines.iter().any(|m| m.id == unit)) {
+                out.gliding.push((text(parameter.id()), steps));
+            }
             let keeps_level =
                 u32::from(parameter.flags()) & layout::PARAMETER_FLAG_KEEPS_LEVEL != 0;
             out.parameters
@@ -150,6 +167,20 @@ impl PackedDeclaration {
             }))
         };
         Self::extract(&dkm.image, &dkm.reloc_words(), &symbol, TableSizes::Packed)
+    }
+
+    /// A warning for each parameter of a machine that looks like a list of modes and is declared as a number: the firmware smooths it, so a change plays the values
+    /// between two modes for a time.
+    pub fn warnings(&self, module: &str) -> Vec<String> {
+        self.gliding
+            .iter()
+            .map(|(id, steps)| {
+                format!(
+                    "{module}: parameter {id:?} has {steps} values and is a number, so the sound glides from one to the next. If they are modes, declare a list: \
+                     offered (DK_OFFERED, values 0 to 7), the row DK_ROW_ONOFF for two, or a glyph with one picture for each state"
+                )
+            })
+            .collect()
     }
 
     /// The `EXPORTS` items of the tables that have entries.

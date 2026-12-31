@@ -20,6 +20,7 @@ fn declared() -> PackedDeclaration {
         ],
         pages: 0,
         exports: vec![],
+        gliding: vec![],
     }
 }
 

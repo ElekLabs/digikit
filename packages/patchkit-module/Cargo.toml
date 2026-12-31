@@ -17,7 +17,9 @@ coldfire = { path = "../emulator/coldfire" }
 dkaddrmap = { path = "../dkaddrmap" }
 dksharc = { path = "../dksharc" }
 dkheader = { path = "../dkheader" }
+dkcontrols = { path = "../dkcontrols" }
 module-tables = { path = "../module-tables" }
+dkrt-svc-bitmap = { path = "../../services/bitmap" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

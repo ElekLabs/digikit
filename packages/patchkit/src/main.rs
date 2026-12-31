@@ -744,11 +744,18 @@ plan.json {}",
                 }
             }
             write(&out, &packed.bytes)?;
-            if opts.write_ids
-                && let Some(m) = lib.get(id)
-            {
-                patchkit::packed_declaration::PackedDeclaration::of_packed(&packed.dkm)?
-                    .write_ids(&m.dir)?;
+            // a content module's tables: warnings and the ids it commits
+            if !service {
+                let declaration =
+                    patchkit::packed_declaration::PackedDeclaration::of_packed(&packed.dkm)?;
+                for w in declaration.warnings(id) {
+                    eprintln!("warning: {w}");
+                }
+                if opts.write_ids
+                    && let Some(m) = lib.get(id)
+                {
+                    declaration.write_ids(&m.dir)?;
+                }
             }
             if let Some(p) = flag(rest, "--addrmap") {
                 packed.write_addrmap(std::path::Path::new(&p))?;
