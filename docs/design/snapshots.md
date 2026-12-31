@@ -55,9 +55,21 @@ path as the keys.
   is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A busy service refuses the whole press.
 - The way back is saved before a knob is written. A project that takes no write refuses the press (PROJECT FULL) and no knob moves.
 - Knobs are written by the stock setter, flags `(0, 0, 1)`: no step lock, no MIDI out [D, finding 238].
-- EDIT compares one track in each UI pass, and the selected track in every pass. It holds the start values of the knobs from EDIT until YES, NO or unload, and
-  frees them then. EDIT is refused in live recording.
+- EDIT compares one track in each pass of its 50 ms timer, and the selected track in every pass; YES and NO compare all tracks once more. It holds the kit's
+  own values of all knobs (`own_values`, `dk_alloc`) from EDIT until YES, NO or unload, and frees them then. EDIT is refused in live recording, without memory
+  and in a project that was never saved; a refusal leaves the knobs and the snapshot that is on as they were.
 - A lock plays on its step; an LFO moves around the new value. We record nothing.
+
+## EDIT
+
+- EDIT first puts off the snapshot that is on. A saved place is then set, so the screen and the sound show what will be saved; its knobs count as taken.
+- A knob whose value changes joins the snapshot (or changes in it). The 49th goes back at once, with a note.
+- **The way back of the kit is EDIT's from its begin** (a bit in its slot byte), so a project save, an unload or a power cut with a saved project loses
+  nothing. After such a break nothing is put back by itself: the page says `YES: PUT BACK EDIT n`, and YES there (or a snapshot's key) puts the kit's own
+  values back. A break before the first knob leaves nothing to offer.
+- YES saves and NO cancels; both give the kit's own values back and leave nothing on. A YES with no knob saves nothing.
+- Another pattern: the line says `EDIT n: GO TO A01` and nothing is compared or written. Another project: EDIT ends and writes nothing.
+- The live recording test and the selected pattern come from the `sequencer` service (`dk_sequencer_live_recording`, `dk_sequencer_selected_pattern`).
 
 ## One numbered action
 
@@ -79,8 +91,8 @@ The EDIT line is drawn over the firmware's page, and a view over that page gets 
 list shows them, MIDI cannot operate them and they cost none of the 16 actions. The service takes them only while the firmware's main page is on top, so a menu, a
 popup, a question and every module page keep YES and NO.
 
-A taken YES is still the hold key of YES + TRIG. EDIT's choice, so that YES + TRIG never saves by accident: **YES saves at its release, and only if no snapshot
-action came while it was down**; the snapshot's action is refused while EDIT is on.
+A taken YES is still the hold key of YES + TRIG. So that YES + TRIG never saves by accident, **YES acts at its release, and only if no snapshot action came
+while it was down** (`yes_key`, on the page and in EDIT); the snapshot's action does nothing while EDIT is on.
 
 Follow-up: LEARN's own handling of NO can move to such a mode.
 
@@ -140,5 +152,7 @@ A project that is full refuses the save of a snapshot and the press that needs a
 
 ## Open points
 
+- **YES + TRIG while the firmware asks a question** sets or puts off a snapshot: a global binding fires over every stock view. The question itself is not
+  answered. A rule in `shortcuts` (no combination that holds YES or NO while a question is on top) would close it.
 - The Workbench's list of settings does not learn of a value that is only in the project (`dk_project_setting_put`): that would need a new call of the runtime. No
   module shows such a value there.
