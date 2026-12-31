@@ -12,6 +12,9 @@ typedef struct midi_fake_service {
     int loaded;     /* the module of the module knobs is loaded */
     int32_t refuse; /* the status that a list, a save, a delete and a start of LEARN give, or 0 */
     dk_midi_learn learn;
+    dk_midi_action action[ACTION_SLOTS]; /* the actions of the loaded modules */
+    uint32_t actions;
+    dk_param_id learned; /* the action of the last LEARN ACTION */
     /* what was asked */
     int lists, deletes, saves, starts, stops;
     dk_midi_mapping saved; /* the mapping of the last save */
@@ -41,6 +44,13 @@ void midi_fake_stock(uint32_t slot, uint32_t knob, uint32_t cc, uint32_t channel
 void midi_fake_module_knob(uint32_t slot, uint32_t cc, uint32_t track);
 /* A record that this version cannot use. */
 void midi_fake_unusable(uint32_t slot);
+/* An action of a module, after those there are. */
+void midi_fake_action(uint32_t module, const char *module_name, uint32_t action, const char *label);
+/* A mapping of the note or control `number` to the action. */
+void midi_fake_action_mapping(uint32_t slot, uint32_t kind, uint32_t number, uint32_t module,
+                              uint32_t action);
+/* Two modules with three actions, the first of them mapped to a note. */
+void midi_fake_sample_actions(void);
 /* Two tracks and FX: what most pictures and tests show. */
 void midi_fake_sample(void);
 

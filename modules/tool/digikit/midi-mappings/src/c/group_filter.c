@@ -3,17 +3,15 @@
 
 #include <dk/core/text.h>
 
-#define ALL_ENTRY 0xffu
-
 /* The entries of `list`; returns the entry of `group`, or 0 (ALL). */
 static uint32_t entries(group_filter *f, const mapping_list *list, uint32_t group)
 {
     uint32_t groups[MAPPING_GROUPS], at = 0;
     const uint32_t n = mapping_list_groups(list, groups);
     f->count = n + 1;
-    f->group[0] = ALL_ENTRY;
+    f->group[0] = MAPPING_ALL_GROUPS;
     for (uint32_t i = 0; i < n; i++) {
-        f->group[i + 1] = (uint8_t)groups[i];
+        f->group[i + 1] = groups[i];
         if (groups[i] == group)
             at = i + 1;
     }
@@ -57,14 +55,14 @@ int group_filter_key(group_filter *f, const dk_input_event *e)
 
 uint32_t group_filter_group(group_filter *f)
 {
-    const uint32_t group = f->group[panel_cursor_at(&f->cursor)];
-    return group == ALL_ENTRY ? MAPPING_ALL_GROUPS : group;
+    return f->group[panel_cursor_at(&f->cursor)];
 }
 
-void group_filter_text(const group_filter *f, uint32_t index, char out[MAPPING_TEXT_BYTES])
+void group_filter_text(const group_filter *f, uint32_t index, const action_list *actions,
+                       char out[MAPPING_TEXT_BYTES])
 {
-    if (f->group[index] == ALL_ENTRY)
+    if (f->group[index] == MAPPING_ALL_GROUPS)
         dk_text_copy(out, MAPPING_TEXT_BYTES, "ALL");
     else
-        mapping_text_group(out, f->group[index]);
+        mapping_text_group(out, f->group[index], actions);
 }
