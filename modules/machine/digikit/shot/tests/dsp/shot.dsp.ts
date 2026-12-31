@@ -125,10 +125,9 @@ export default dspTest('Shot', ({ module }) => {
       )
       .named('an unpublished SMP plays the nearest published entry below it, else above'),
 
-    // A mono voice has no record word: that its voice ends cannot be seen there.
     voice()
       .for('12 blocks')
-      .expect(...stereo(voiceEnds({ by: '10 blocks' })), silence().from('11 blocks'))
+      .expect(voiceEnds({ by: '10 blocks' }), silence().from('11 blocks'))
       .named('the voice ends after the sample'),
 
     voice()
@@ -138,7 +137,7 @@ export default dspTest('Shot', ({ module }) => {
       .expect(
         peak({ min: 0.0001 }).until('2 blocks').on('left'),
         silence().from('2 blocks').on('both'),
-        ...stereo(voiceEnds({ after: '1 blocks', by: '2 blocks' })),
+        voiceEnds({ after: '1 blocks', by: '2 blocks' }),
       )
       .named('a stale token is silent and ends the voice'),
 
@@ -179,7 +178,7 @@ export default dspTest('Shot', ({ module }) => {
       .next()
       .set({ PLAY: 3 })
       .for('3 blocks')
-      .expect(whole('loop-to-fwd'), ...stereo(voiceEnds({ by: '5 blocks' })))
+      .expect(whole('loop-to-fwd'), voiceEnds({ by: '5 blocks' }))
       .named('a live switch from a loop to fwd ends at end with the ramp'),
 
     voice()
@@ -189,7 +188,7 @@ export default dspTest('Shot', ({ module }) => {
       .for('4 blocks')
       .expect(
         whole('a-live-end-moved-behind-the-cursor-fades-the-block-and-ends-the-voice'),
-        ...stereo(voiceEnds({ by: '6 blocks' })),
+        voiceEnds({ by: '6 blocks' }),
       )
       .named('a live end moved behind the cursor fades the block and ends the voice'),
 
@@ -217,7 +216,7 @@ export default dspTest('Shot', ({ module }) => {
       .expect(
         whole('a-live-start-above-the-cursor-ends-reverse-play-with-the-ramp'),
         readFrame(135).at('1 blocks'),
-        ...stereo(voiceEnds({ by: '4 blocks' })),
+        voiceEnds({ by: '4 blocks' }),
       )
       .named('a live start above the cursor ends reverse play with the ramp'),
 
@@ -228,7 +227,7 @@ export default dspTest('Shot', ({ module }) => {
       .for('3 blocks')
       .expect(
         whole('a-live-end-at-or-below-start-in-reverse-ends-the-voice-with-the-ramp'),
-        ...stereo(voiceEnds({ by: '4 blocks' })),
+        voiceEnds({ by: '4 blocks' }),
       )
       .named('a live end at or below start in reverse ends the voice with the ramp'),
 
@@ -239,7 +238,7 @@ export default dspTest('Shot', ({ module }) => {
       .for('3 blocks')
       .expect(
         whole('a-live-crossing-behind-the-cursor-ends-the-voice-with-the-ramp'),
-        ...stereo(voiceEnds({ by: '5 blocks' })),
+        voiceEnds({ by: '5 blocks' }),
       )
       .named('a live crossing behind the cursor ends the voice with the ramp'),
 
@@ -250,7 +249,7 @@ export default dspTest('Shot', ({ module }) => {
       .for('6 blocks')
       .expect(
         whole('a-live-crossing-ahead-of-the-cursor-plays-on-to-the-later-marker'),
-        ...stereo(voiceEnds({ by: '6 blocks' })),
+        voiceEnds({ by: '6 blocks' }),
       )
       .named('a live crossing ahead of the cursor plays on to the later marker'),
 

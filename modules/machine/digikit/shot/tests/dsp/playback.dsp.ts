@@ -44,7 +44,7 @@ export default dspTest('Playback', ({ module }) => {
         .expect(
           peak({ max: AT_MOST }).on('both'),
           silence().from(`${end} blocks`).on('both'),
-          ...stereo(voiceEnds({ by: `${end} blocks` })),
+          voiceEnds({ by: `${end} blocks` }),
         )
         .named(`the end of the sample at a raised pitch reads no marker: ${name}`),
     ),

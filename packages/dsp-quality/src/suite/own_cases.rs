@@ -14,6 +14,9 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
+/// The status of a play case and the notes under it; an error when it cannot run.
+pub(super) type Played = Result<(Status, Vec<String>), String>;
+
 /// The device that the tests of a module run on.
 pub(super) struct OwnCases<'a> {
     pub(super) module: &'a str,
@@ -22,8 +25,8 @@ pub(super) struct OwnCases<'a> {
     pub(super) subject: Result<&'a dyn Subject, &'a str>,
     /// What the baseline measured on this device: a `check` of a test judges these values.
     pub(super) measured: &'a [Measurement],
-    /// Plays a case with fixed values and returns the failed checks; an error when it cannot run.
-    pub(super) play: &'a dyn Fn(&PlayCase) -> Result<Vec<String>, String>,
+    /// Plays a case with fixed values.
+    pub(super) play: &'a dyn Fn(&PlayCase) -> Played,
     pub(super) path: ParameterPath,
     pub(super) threads: usize,
     pub(super) control: &'a Control,
@@ -53,14 +56,7 @@ impl OwnCases<'_> {
                         case.not_run.iter().cloned().collect::<Vec<_>>(),
                     )),
                 ),
-                Case::Play(case) => {
-                    let found = (self.play)(case).map(|failures| {
-                        let failed = !failures.is_empty();
-                        let status = if failed { Status::Fail } else { Status::Pass };
-                        (status, failures)
-                    });
-                    (case.name.clone(), found)
-                }
+                Case::Play(case) => (case.name.clone(), (self.play)(case)),
             };
             // what could not run was not judged
             let (status, notes) =

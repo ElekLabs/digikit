@@ -176,7 +176,6 @@ struct GalleryParam {
     max: u32,
     default: u32,
     latched_word: Option<u32>,
-    template: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -303,9 +302,6 @@ impl MachineSpec {
     }
 }
 
-/// The row template of the stock TUNE knob (`DK_ROW_TUNE`).
-const TUNE_ROW: u32 = 202;
-
 fn machine_type(
     root: &Path,
     module: &str,
@@ -410,7 +406,9 @@ fn machine_params(
                 params.iter().rev().find(|p| p.id == *id)
             });
             if let Some(p) = declared {
-                let on_tune = adapter.tune_slot == Some(knob) && p.template == Some(TUNE_ROW);
+                // a knob of the module is at the tune slot only when the machines service put it there: its role is
+                // TUNE, and the voice gets its pitch from the stock TUNE
+                let on_tune = adapter.tune_slot == Some(knob);
                 Some(Param {
                     voice_knob: on_tune
                         .then(|| {
@@ -474,3 +472,6 @@ impl MachineSpec {
         (f64::from(value) * 256.0).round() as u32
     }
 }
+
+#[cfg(test)]
+mod tests;

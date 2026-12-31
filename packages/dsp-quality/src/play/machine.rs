@@ -7,7 +7,7 @@ use std::path::Path;
 use sharc_native::GenCore;
 
 use self::pool::Pool;
-use super::Trace;
+use super::{Trace, before_note::BeforeNote};
 use crate::{
     machine::{MachineRig, placement::MachineBuild, record_word_address, spec::MachineSpec},
     plan::{Event, Input, PlayCase, Step},
@@ -60,6 +60,13 @@ impl Machine<'_> {
             let starts = self.apply(&mut rig, &pool, event)?;
             // the voice puts out its blocks before those of a note
             let lead = if starts { delay } else { 0 };
+            if lead != 0 {
+                trace.before.push(BeforeNote {
+                    step: index,
+                    at: trace.output.len(),
+                    heard: Vec::new(),
+                });
+            }
             for n in 0..step.blocks + lead {
                 if let Some(each) = &step.each {
                     // a value acts on what comes out in its call, also after the blocks before a note
@@ -94,25 +101,59 @@ impl Machine<'_> {
                     } else {
                         block.implicit_failure
                     }
-                    .map(|why| format!("block {k}: {why}"));
-                }
-                if n < lead {
-                    continue;
+                    .map(|why| {
+                        let before = if n < lead {
+                            "the block before the note at "
+                        } else {
+                            ""
+                        };
+                        format!("{before}block {k}: {why}")
+                    });
                 }
                 let odd = odd.unwrap_or([0.0; 32]);
-                trace.output.push(std::array::from_fn(|i| {
+                let heard = std::array::from_fn(|i| {
                     if i < 32 {
                         block.samples[i]
                     } else {
                         odd[i - 32]
                     }
-                }));
+                });
+                if n < lead {
+                    if let Some(before) = trace.before.last_mut() {
+                        before.heard.push(heard);
+                    }
+                    continue;
+                }
+                trace.output.push(heard);
                 trace.cursor.push(cursor);
                 trace.active.push(block.active);
                 trace.playhead.push(published);
             }
         }
         Ok(trace)
+    }
+
+    /// What the voice puts out where `before` was heard when the note of its step, a later one, does not come.
+    pub(super) fn rest(
+        &self,
+        case: &PlayCase,
+        dir: &Path,
+        right: bool,
+        before: &BeforeNote,
+    ) -> Result<Vec<[f32; 64]>, String> {
+        let mut held = case.clone();
+        held.steps.truncate(before.step + 1);
+        if let Some(step) = held.steps.last_mut() {
+            step.event = None;
+            step.blocks = before.heard.len();
+            // the blocks before a note take the first of the values that change
+            if let Some(each) = &mut step.each {
+                each.values.truncate(1);
+            }
+        }
+        let mut output = self.render(&held, dir, right, None)?.output;
+        let first = output.len() - before.heard.len();
+        Ok(output.split_off(first))
     }
 
     /// Whether a note starts with `event`.

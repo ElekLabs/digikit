@@ -329,7 +329,11 @@ class MachineRig:
             if self.device == "dt2":
                 poke(nw(dv.SLOTS) + 1, b.symbols["_dv_unpack_run"])
             for p in self.spec.params:  # words 2 to 9: the declared range of knob j (min | max << 16; none for a stock knob)
-                if not p.stock and 0 <= p.lo <= p.hi <= 0xFFFF:
+                if (
+                    p.voice_knob is not None
+                ):  # clamped to the default alone, as the machines service declares it
+                    poke(nw(dv.TABLE) + 2 + p.voice_knob, p.default | p.default << 16)
+                elif not p.stock and 0 <= p.lo <= p.hi <= 0xFFFF:
                     poke(nw(dv.TABLE) + 2 + p.knob, p.lo | p.hi << 16)
             if (
                 self.spec.note_on is not None

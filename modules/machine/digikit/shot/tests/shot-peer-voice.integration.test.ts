@@ -123,6 +123,26 @@ function record(c: PlayCase, plan: TestPlan, dir: string): void {
   fs.writeFileSync(path.join(dir, 'capture.json'), JSON.stringify(capture));
 }
 
+const judge = (captures: string, plans: string) =>
+  spawnSync(path.join(root, 'dist/bin/dsp-motion'), ['--judge', captures, '--plans', plans], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+
+/** Rewrite each recording as of a voice that never said that it ended; returns how many cases expect an end. */
+function keepSounding(captures: string, plans: readonly TestPlan[]): number {
+  let expecting = 0;
+  for (const name of fs.readdirSync(captures)) {
+    const manifest = path.join(captures, name, 'capture.json');
+    const capture = JSON.parse(fs.readFileSync(manifest, 'utf8')) as { case: string };
+    fs.writeFileSync(manifest, JSON.stringify({ ...capture, ends: null }));
+    const of = plans.flatMap((plan) => plan.cases).find((c) => c.kind === 'play' && c.name === capture.case);
+    if (of?.kind === 'play' && of.checks.some((check) => check.kind === 'voice-ends')) expecting++;
+  }
+  return expecting;
+}
+
 it('the peer voice passes the test files of the SHARC voice', async () => {
   const declared = {
     module: 'digikit/shot',
@@ -155,11 +175,12 @@ it('the peer voice passes the test files of the SHARC voice', async () => {
       }
   const file = path.join(directory, 'plans.json');
   fs.writeFileSync(file, JSON.stringify(plans));
-  const judged = spawnSync(path.join(root, 'dist/bin/dsp-motion'), ['--judge', captures, '--plans', file], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  const judged = judge(captures, file);
   expect(judged.status, `${judged.stdout}${judged.stderr}`).toBe(0);
   expect(judged.stdout.match(/^PASS /gm)?.length).toBe(judgeable);
+  // the same recordings of a voice that keeps sounding: every case that expects an end must fail
+  const expecting = keepSounding(captures, plans);
+  const kept = judge(captures, file);
+  expect(kept.stdout.match(/^ {2}voice-ends: the voice never ended$/gm)?.length ?? 0, kept.stdout).toBe(expecting);
+  expect(expecting).toBeGreaterThan(0);
 }, 600_000);

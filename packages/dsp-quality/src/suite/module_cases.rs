@@ -107,7 +107,7 @@ pub fn run_cases(
                             samples,
                         });
                     }
-                    Ok(outcome.failures)
+                    Ok(outcome.judged.result())
                 },
                 path: ParameterPath::Device,
                 threads,

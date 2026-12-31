@@ -8,7 +8,8 @@ use serde::Deserialize;
 
 use super::{
     Trace,
-    check::{Check, Heard, on_channels},
+    check::{Heard, on_channels},
+    judged::{Judged, Shows},
 };
 use crate::plan::PlayCase;
 
@@ -31,14 +32,6 @@ pub(crate) struct Recorded {
 /// A field that is there, also as `null`.
 fn told<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<usize>>, D::Error> {
     Option::<usize>::deserialize(from).map(Some)
-}
-
-/// What the checks of a recorded play found.
-pub(crate) struct Judged {
-    pub(crate) failures: Vec<String>,
-    /// The checks that need what the recorder did not record.
-    pub(crate) unjudged: Vec<String>,
-    pub(crate) passed: usize,
 }
 
 impl Recorded {
@@ -96,35 +89,18 @@ impl Recorded {
             trace: &trace,
             dir: tables,
         };
-        let mut judged = Judged {
-            failures: trace.implicit_failure.iter().cloned().collect(),
-            unjudged: Vec::new(),
-            passed: 0,
+        let checks = case
+            .checks
+            .iter()
+            .flat_map(|check| on_channels(check, right))
+            .collect();
+        let shows = Shows {
+            words: false,
+            end: self.ends.is_some(),
+            right,
+            why_not: "A recording does not show",
         };
-        for mut expected in case.checks.iter().flat_map(|c| on_channels(c, right)) {
-            let kind = expected["kind"].as_str().unwrap_or_default().to_owned();
-            let unseen = matches!(kind.as_str(), "instructions" | "cursor" | "playhead")
-                || (kind == "voice-ends" && self.ends.is_none())
-                || (expected["channel"] == "right" && !right);
-            if unseen {
-                judged.unjudged.push(kind);
-                continue;
-            }
-            if let Some(atol) = expected["atol"].as_f64() {
-                expected["atol"] = atol.max(self.tolerance).into();
-            }
-            let check: Check =
-                serde_json::from_value(expected.clone()).map_err(|err| err.to_string())?;
-            let result = check.evaluate(&heard, expected);
-            if result["ok"] == false {
-                judged
-                    .failures
-                    .push(format!("{}: {}", result["kind"], result["message"]).replace('"', ""));
-            } else {
-                judged.passed += 1;
-            }
-        }
-        Ok(judged)
+        Judged::of(&heard, checks, &shows, self.tolerance)
     }
 }
 

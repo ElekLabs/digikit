@@ -60,7 +60,7 @@ export function shot(module: Module) {
           .force(SMP === undefined ? {} : { SMP })
       );
     },
-    /** A check that only the voice with two channels can make. */
+    /** A check of the right channel, which only a voice with two channels has. */
     stereo: (...checks: OutputCheck[]) => (mono ? [] : checks),
   };
 }

@@ -52,22 +52,7 @@ pub fn judge_cases(
                 None => (Status::NotRun, vec!["No recording.".to_owned()]),
                 Some((recording, dir)) => {
                     used += 1;
-                    let judged = recording.judge(dir, case, &tables)?;
-                    let status = if !judged.failures.is_empty() {
-                        Status::Fail
-                    } else if judged.passed == 0 {
-                        Status::NotRun
-                    } else {
-                        Status::Pass
-                    };
-                    let mut notes = judged.failures;
-                    if !judged.unjudged.is_empty() {
-                        notes.push(format!(
-                            "A recording does not show: {}.",
-                            judged.unjudged.join(", ")
-                        ));
-                    }
-                    (status, notes)
+                    recording.judge(dir, case, &tables)?.result()
                 }
             };
             results.push((

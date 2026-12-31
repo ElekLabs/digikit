@@ -1,8 +1,10 @@
 //! The play cases of a test plan: play a module on the rig and check what comes out.
 
+mod before_note;
 mod check;
 mod effect;
 mod input;
+mod judged;
 mod machine;
 mod recorded;
 mod run;
