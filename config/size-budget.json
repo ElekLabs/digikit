@@ -43,7 +43,7 @@
     },
     "service/machines": {
       "limit": 119808,
-      "reason": "2026-12-31: parameters on two more words of a track, their places in the voice row and retired options of a list add about 4.7 KB, loaded only with a machine of ours"
+      "reason": "2026-12-31: parameters on two more words of a track, their places in the voice row and retired options of a list add about 6.3 KB, loaded only with a machine of ours"
     },
     "service/midi": {
       "limit": 18432,
