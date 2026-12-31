@@ -113,7 +113,7 @@ test('an Import that fails reaches the Log as an error', async () => {
 });
 
 const pathOf = (id: string) => `modules/tool/${id.replace('/', '-')}.dkm`;
-const moduleFile = (id: string) => fakeDkm({ name: id }).slice(0, 0xa0);
+const moduleFile = (id: string) => fakeDkm({ name: id, size: 0xa0 });
 
 /** A device whose card holds one file per module id, each another build than the library's. */
 const oldCard = (ids: string[]) =>
