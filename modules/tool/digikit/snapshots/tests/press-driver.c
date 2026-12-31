@@ -102,8 +102,39 @@ static void no_room_refuses_before_a_knob_moves(void)
            fake.sets == 0);
 }
 
+/* The example of the design, in its numbers: item 3 is the cutoff, a pattern has a kit (A 100, B 200) with its own value. A project save and load keeps the settings
+   and the kits' values, and nothing else. */
+static void a_snapshot_on_in_two_patterns(int reload)
+{
+    int16_t a, b;
+    fake_reset();
+    keep(1, 3, 0, 100);
+    keep(2, 3, 0, 20);
+    V(3) = 40;
+    assert(press(1) == SNAPSHOTS_ON && V(3) == 100);
+    a = V(3);
+    fake.kit = 200;
+    V(3) = 70;
+    assert(snapshots_on(&fake_calls) == 0 && press(2) == SNAPSHOTS_ON && V(3) == 20);
+    b = V(3);
+    if (reload) {
+        static uint8_t saved[sizeof fake.settings];
+        memcpy(saved, fake.settings, sizeof fake.settings);
+        fake_reset();
+        memcpy(fake.settings, saved, sizeof fake.settings);
+    }
+    fake.kit = 100;
+    V(3) = a;
+    assert(snapshots_on(&fake_calls) == 1 && press(1) == SNAPSHOTS_OFF && V(3) == 40);
+    fake.kit = 200;
+    V(3) = b;
+    assert(snapshots_on(&fake_calls) == 2 && press(2) == SNAPSHOTS_OFF && V(3) == 70);
+}
+
 int main(void)
 {
+    a_snapshot_on_in_two_patterns(0);
+    a_snapshot_on_in_two_patterns(1);
     one_way_back_for_each_kit();
     a_missing_knob_keeps_its_way_back();
     a_missing_shared_knob_keeps_its_way_back();

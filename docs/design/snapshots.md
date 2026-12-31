@@ -48,8 +48,9 @@ same path as the keys.
 
 - **A turned knob wins.** Off restores only knobs that still hold the value we wrote. Another snapshot puts the first off and itself on in one pass; a shared knob
   is written once.
-- **One way back for each kit.** What is on, and the way back, belong to a kit: a snapshot pressed in another pattern leaves this one as it is, and every pattern
-  shows what is on there.
+- **One way back for each kit** (agreed 31 December). The 16 snapshots belong to the project and can be used in every pattern. Which one is on, and the way back,
+  belong to the pattern's kit, and the page shows what is on in the pattern one is in. So a press in another pattern leaves this one as it is. Example: cutoff 40
+  in pattern A, set snapshot 1; cutoff 70 in B, set snapshot 2; snapshot 1 again in A gives 40, snapshot 2 again in B gives 70, also after a save and a load.
 - **An entry leaves the way back only when its value was put back or the hand has moved the knob.** A knob that is not there (another machine, a module not loaded)
   is skipped, counted and kept; with no snapshot on, it is put back as soon as it can be read. A busy service refuses the whole press.
 - The way back is saved before a knob is written. A project that takes no write refuses the press (PROJECT FULL) and no knob moves.
